@@ -8,16 +8,17 @@
  */
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { ask, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes } from '@nexgile/agent-connectors/calls'
+import { ask, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
 import { type AppFunctions, type AppPrepares, type AskHow, FIELD_READERS, type FieldReaders, FUNCTIONS, type KindName, type PrepareParts, PREPARES, type RecordKind } from '@nexgile/agent-connectors/run'
-import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, type Place, referencesIn, rightsOf } from '@nexgile/agent-connectors/schema'
+import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
 import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, type Json, type JsonObject, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { filePlaces } from '../../files/in-input.ts'
+import { lengthOf } from '../../interpreter/index.ts'
 import { CallFailure } from '../failure.ts'
 import { valueIn } from '../http/answer.ts'
 import { nameIn } from '../http/file.ts'
@@ -46,6 +47,10 @@ const MOST_HAPPENED = 1_000
 const MOST_FOUND = 100
 /** Where nobody can ask for a shorter time, all of it is read. */
 const MOST_WITHOUT_UNTIL = 10_000
+/** A function may need a request for each entry. With more of them, it is asked for a shorter time. */
+const MOST_BY_FUNCTION = 200
+/** Connections and starts whose systems have been asked to tell what is new by themselves. */
+const MOST_RENEWED = 5_000
 
 /** What a list needs of a description: an action has it, and so has a start. */
 type Listing = Reading & Pick<ActionDescription, 'request' | 'answer'>
@@ -91,7 +96,7 @@ export interface AccountAsk {
 }
 
 export interface AppConnector extends ToolConnector {
-  /** What has happened since a time, for a start of the kind `app`. It changes nothing. */
+  /** What has happened since a time, for a start of the kind `app`. It changes no data, and asks a system that tells what is new only for a time to go on with it. */
   happened(ask: AskForStart, signal?: AbortSignal): Promise<AskedForStart>
   /** The kinds of records whose fields the company has made its own, and the fields of one, as the account of the connection sees them. It changes nothing. */
   kinds(areaId: string, connection: string, forPerson: string | null, signal?: AbortSignal): Promise<Found<KindName[]>>
@@ -112,7 +117,7 @@ interface Prepared {
   action: ActionDescription
   input: JsonObject
 }
-/** What has a function in place of one request: an action, or the look for one. */
+/** What has a function in place of one request: an action, the look for one, or the question of a start. */
 interface OfFunction extends Pick<Prepared, 'system' | 'app'> {
   action: Pick<ActionDescription, 'code' | 'answer'>
 }
@@ -153,7 +158,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const search = new URLSearchParams(query).toString()
     const url = how.link === undefined ? checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base) : linkIn(system, request, how.link, 'what comes next')
     const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : await bodyOf(body, files, badOf(kind), system.signal)
-    const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(how.asFile !== undefined && { accept: '*/*' }) })
+    const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(how.asFile !== undefined && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
     return sent(system, { method, url, headers: all, body: ready.body }, given.run, answer, sending)
   }
 
@@ -171,7 +176,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }
     return system.ask(request, take, {
       hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
-      means: (body) => meantBy(body, system.settings.app.refusals),
+      means: (body, status) => meantBy(body, status, refusals),
     })
   }
 
@@ -262,7 +267,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** What the description has a function for. */
-  async function doneByFunction({ system, app, action }: OfFunction, call: ToolCall, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number): ReturnType<typeof byFunction> {
+  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number): ReturnType<typeof byFunction> {
     const named = Object.hasOwn(functions, app.id) && Object.hasOwn(functions[app.id]!, action.code!) ? functions[app.id]![action.code!]! : null
     if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${action.code}" for ${app.name}.`)
     const notes = new Set<string>()
@@ -274,7 +279,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** All its entries at once. One more than is wanted says that there are more. */
-  async function listedByFunction(work: Prepared, call: ToolCall, given: Given, { own, reading }: ReturnType<typeof openedFor>, most: number): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean; files: CameAlong[] }> {
+  async function listedByFunction(work: OfFunction, call: Parameters<typeof doneByFunction>[1], given: Given, { own, reading }: Pick<ReturnType<typeof openedFor>, 'own' | 'reading'>, most: number): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean; files: CameAlong[] }> {
     const { value, at, notes, files } = await doneByFunction(work, call, given, own, 'read', false, most)
     const { entries } = entriesIn(value, work.action.answer ?? {}, reading, given.run, work.system.name)
     return { entries: entries.slice(0, most), at, notes, more: entries.length > most, files }
@@ -287,10 +292,20 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     return doneByFunction({ system, app: system.settings.app, action: { code, answer } }, call, given, own, 'read', false, MOST_FOUND)
   }
 
+  /**
+   * What we know of the fields can be a day old, and a no can come from that: somebody has hidden one, or added a choice. Then it is done once more
+   * with the fields of now. A change too, because a clear no means that nothing was changed.
+   */
+  async function withNewFields(call: Asker, once: () => Promise<ToolOutcome>): Promise<ToolOutcome> {
+    const outcome = await once()
+    if (!(outcome.kind === 'refused' || outcome.kind === 'not_sent') || !['bad_input', 'server_refused'].includes(outcome.code)) return outcome
+    return company.forgetOld(call) ? once() : outcome
+  }
+
   async function run(kind: 'read' | 'write', call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
     const operation = operationOf(kind, call.operation)
     const wanted = outputSchemaOf(call.outputSchema)
-    return through(kind, call, async (opened) => {
+    return withNewFields(call, () => through(kind, call, async (opened) => {
       const work = await prepared(kind, operation, call, opened)
       const { system, action, input } = work
       const hasKey = action.repeat === 'key' && call.key !== null
@@ -315,7 +330,32 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const { output, notes: ofNumbers } = outputFrom(shape, whole.entries[0]!, system.name)
         return { ...said, output, notes: [...early, ...notes, ...whole.notes, ...ofNumbers] }
       })
-    }, signal)
+    }, signal))
+  }
+
+  /** When each start was last asked for, so that its system goes on telling what is new by itself. A program that begins anew asks again. */
+  const renewals = new Map<string, number>()
+  /**
+   * Asks the system to go on telling by itself, when its time has come. Undefined: nothing had to be asked. A no is only told: what is new is found
+   * by asking all the same.
+   */
+  async function renewed(system: System, { event }: StartDescription, given: Given, names: string[]): Promise<string | null | undefined> {
+    const { renew } = event ?? {}
+    const { fields } = system.settings
+    if (!renew || referencesIn(renew.request).some(([root, name]) => root === 'settings' && !Object.hasOwn(fields, name!))) return undefined
+    const key = JSON.stringify([...names, given.input, fields])
+    const at = now().getTime()
+    if (at - (renewals.get(key) ?? -Infinity) < lengthOf(renew.every)) return undefined
+    try {
+      await asked(system, renew.request, { input: given.input, run: {} }, undefined, { isRead: true })
+    } catch (error) {
+      if (error instanceof CallFailure) return error.message
+      throw error
+    }
+    renewals.delete(key)
+    renewals.set(key, at)
+    if (renewals.size > MOST_RENEWED) renewals.delete(renewals.keys().next().value!)
+    return null
   }
 
   /** What the account may not do, before the system says no. */
@@ -466,7 +506,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       const operation = operationOf('write', call.operation)
       const wanted = outputSchemaOf(call.outputSchema)
       let found: { times: number } | null = null
-      const outcome = await through('read', call, async (opened) => {
+      const outcome = await withNewFields(call, () => through('read', call, async (opened) => {
         const nothing: Extract<ToolOutcome, { kind: 'done' }> = { kind: 'done', output: null, at: now().toISOString(), version: null, more: false, notes: [] }
         const { app, fields } = opened.settings
         const action = app.id === operation.app ? actionIn(app, operation, fields) : null
@@ -484,7 +524,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const whole = await withOwnFields(system, call, action, input, own, entries.slice(0, 1))
         const { output, notes: ofNumbers } = outputFrom(shape, whole.entries[0]!, system.name)
         return { ...nothing, output, at: at.toISOString(), notes: [...notes, ...whole.notes, ...ofNumbers] }
-      }, signal)
+      }, signal))
       if (outcome.kind === 'refused' && outcome.code === 'not_found') return { kind: 'not_found' }
       if (outcome.kind !== 'done') return { kind: 'not_known', code: outcome.code, message: outcome.message }
       const { times } = (found ?? {}) as { times?: number }
@@ -494,7 +534,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
     async happened({ areaId, connection, since, until, chosen, ...named }, signal): Promise<AskedForStart> {
       let found: Extract<AskedForStart, { ok: true }> | null = null
-      const outcome = await through('read', { areaId, connection, forPerson: null, timeoutMs: HAPPENED_MS }, async (opened) => {
+      const asker = { areaId, connection, forPerson: null, timeoutMs: HAPPENED_MS }
+      const outcome = await withNewFields(asker, () => through('read', asker, async (opened) => {
         const { app } = opened.settings
         const start = startOf(opened.settings, { connection, ...named })
         const problem = choiceProblem(opened.settings, { connection, start: named.start, chosen })
@@ -502,19 +543,22 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const { system, input } = await inName(opened, start, chosen, connection)
         await lookAtRights(system, rightsOf(start), connection)
         return telling(system, start, async () => {
-          const { request, answer, prepare, open_end: isOpen = false } = start.ask
+          const { request, code, answer = {}, prepare, open_end: isOpen = false } = start.ask
           const run: Run = { since: atSecond(since), until: atSecond(until, 1) }
-          const given = await preparedFor(system, { areaId, connection, forPerson: null }, prepare, { input: withCodes(start.codes, input), run }, {}, 'read', new Set())
-          const listing: Listing = { request, answer: { ...answer, fields: answer.fields ?? start.fields }, output: { type: 'array', items: start.output }, codes: start.codes }
-          const hasUntil = (prepare !== undefined && !isOpen) || referencesIn(request).some(([root, name]) => root === 'run' && name === 'until')
-          const { entries, at, more } = await listed(system, listing, given, hasUntil ? MOST_HAPPENED : MOST_WITHOUT_UNTIL)
+          const given = await preparedFor(system, asker, prepare, { input: withCodes(start.codes, input), run }, {}, 'read', new Set())
+          const listing: Listing = { request, answer: { ...answer, fields: withMade(answer.fields ?? start.fields, given.made ?? {}) }, output: { type: 'array', items: start.output }, codes: start.codes }
+          const hasUntil = !isOpen && (prepare !== undefined || code !== undefined || referencesIn(request).some(([root, name]) => root === 'run' && name === 'until'))
+          const { entries, at, more } = code === undefined
+            ? await listed(system, listing, given, hasUntil ? MOST_HAPPENED : MOST_WITHOUT_UNTIL)
+            : await listedByFunction({ system, app, action: { code, answer: listing.answer } }, asker, given, { own: {}, reading: listing }, hasUntil ? MOST_BY_FUNCTION : MOST_WITHOUT_UNTIL)
           const read = entries.map((entry) => entryFor(start, entry, system.name))
           const whole = read.filter((one) => one !== null)
           const wanted = whole.filter(({ output }) => isWanted(system.settings, { start, name: named.start, chosen }, output))
-          found = { ok: true, system: app.name, entries: wanted.sort(inOrder), more, hasUntil, unread: read.length - whole.length }
+          const toldByItself = await renewed(system, start, given, [areaId, connection, named.start])
+          found = { ok: true, system: app.name, entries: wanted.sort(inOrder), more, hasUntil, unread: read.length - whole.length, ...(toldByItself !== undefined && { toldByItself }) }
           return { kind: 'done', output: null, at: at.toISOString(), version: null, more, notes: [] }
         })
-      }, signal)
+      }, signal))
       if (outcome.kind !== 'done') return { ok: false, code: outcome.code, message: outcome.message }
       return found!
     },
@@ -590,7 +634,7 @@ function tellsRights({ app, sign_in, acts_for }: OpenApp): boolean {
   if (typeof sign_in !== 'object' || acts_for) return false
   // what came with a consent is kept beside its tokens
   if ('person' in sign_in || 'area' in sign_in) return true
-  return 'oauth' in sign_in && app.sign_in.program?.told_in !== 'nowhere'
+  return 'oauth' in sign_in && (sign_in.oauth.signed ? app.sign_in.certificate : app.sign_in.program)?.told_in !== 'nowhere'
 }
 
 /** Which right is missing, and where somebody gives it. */

@@ -1,0 +1,161 @@
+/**
+ * The library of skills, `/o/:orgSlug/studio/skills` (LIB-2, docs/agents/skills.md): how something is done in the company, written once. The
+ * list stands beside the skill that is open. On a narrow page, each of them has the page for itself.
+ */
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ArrowLeft, ArrowUpFromLine, GitBranch, Plus, Search, Sparkles } from 'lucide-react'
+import { memberAllows, STUDIO_PROJECT_LIMITS, type StudioSkillInfo, type StudioSkillList } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
+import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
+import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { LoadingRows } from '../../shell/LoadingState'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { usePageHeadingFocus } from '../../shell/page-heading'
+import { platform } from '../../shell/platform'
+import { navigateShell, useShellSearch } from '../../shell/router'
+import { ShellLink } from '../../shell/ShellLink'
+import { useShellTitle } from '../../shell/titles'
+import { useTypedSearch } from '../../shell/use-typed-search'
+import { useMedia } from '../../specs/hooks/use-media'
+import { Problem, SaidHere } from '../changes/parts'
+import { useRead } from '../changes/use-read'
+import type { StudioClient } from '../home-store'
+import { CARD, STUDIO_PAGE } from '../layout'
+import { studioNewSkillPath, studioPath, studioSkillPath, studioSkillsPath } from '../paths'
+import { FIELD } from '../release/parts'
+import { useWhileOn } from '../while-on'
+import { fits } from './skill-words'
+import { SkillTable } from './SkillTable'
+import { SkillView } from './SkillView'
+
+const ZipDialog = lazy(() => import('./TakeInDialogs').then(({ ZipDialog: dialog }) => ({ default: dialog })))
+const GitDialog = lazy(() => import('./TakeInDialogs').then(({ GitDialog: dialog }) => ({ default: dialog })))
+
+/** What somebody else writes or approves shows without a reload. */
+const REFRESH_MS = 30_000
+/** With more skills than these, the list can be searched. */
+const FEW = 8
+const WIDE = '(min-width: 64rem)'
+
+const stampOf = ({ version, waiting, projects, older, title, audience, owner }: StudioSkillInfo): string => JSON.stringify([version, waiting, projects, older, title, audience, owner])
+const numberIn = (text: string | null): number | null => (text !== null && /^[1-9]\d{0,6}$/.test(text) ? Number(text) : null)
+
+function Tools({ list, search, waits, onChange }: { list: StudioSkillList; search: string; waits: boolean; onChange(next: { search?: string; waits?: boolean }): void }) {
+  const { t } = useTranslation()
+  const [words, setWords] = useTypedSearch(search, (next) => onChange({ search: next }))
+  const waiting = list.skills.filter((one) => one.waiting !== null).length
+  return (
+    <div role="search" aria-label={t('studio.skills.find')} className="flex min-w-0 flex-wrap items-center gap-2">
+      {(list.skills.length > FEW || search !== '') && (
+        <div className="relative flex min-w-0 flex-1 basis-48 items-center">
+          <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
+          <input type="search" dir="auto" aria-label={t('studio.skills.find')} placeholder={t('studio.skills.find')} maxLength={STUDIO_PROJECT_LIMITS.title} value={words} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8 text-label-sm max-sm:h-11`} data-find-skill="" />
+        </div>
+      )}
+      {(waiting > 0 || waits) && (
+        <button type="button" aria-pressed={waits} onClick={() => onChange({ waits: !waits })} className={`inline-flex min-h-8 items-center rounded-full border px-3 py-1 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-11 ${waits ? 'border-accent bg-accent-tint text-accent' : 'border-border bg-raised'}`} data-skills-waiting={waiting}>
+          {t('studio.skills.waitingCount', { count: waiting, number: formatNumber(waiting) })}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function OpenSkills({ client, textId }: { client: StudioClient; textId: string | null }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const { orgId, slug } = org
+  const heading = usePageHeadingFocus()
+  useShellTitle('studio.skills.title')
+  const query = new URLSearchParams(useShellSearch())
+  const [search, waits] = [query.get('search')?.slice(0, STUDIO_PROJECT_LIMITS.title) ?? '', query.get('waits') === '1']
+  const isWide = useMedia(WIDE)
+  const read = useCallback((signal: AbortSignal) => client.call('studio.skills.list', { params: { orgId } }, { signal }), [client, orgId])
+  const { value, error, reading, again } = useRead(read)
+  /** While the list is read again, the one of before stays. */
+  const known = useRef<StudioSkillList | null>(null)
+  if (value) known.current = value
+  usePeriodicRefresh(again, REFRESH_MS)
+  const [dialog, setDialog] = useState<'zip' | 'git' | null>(null)
+  const skillHeading = useRef<HTMLHeadingElement>(null)
+  // On a narrow page the list is gone when a skill opens, and with it the link that had the focus
+  const isAlone = textId !== null && !isWide
+  useEffect(() => { if (isAlone) skillHeading.current?.focus() }, [isAlone, textId])
+  const off = useWhileOn(error, orgId)
+  if (off) return off
+  const list = known.current
+  const mayWrite = memberAllows(org, 'studio.package.edit')
+  const isFull = list !== null && list.skills.length >= list.limit
+  const place = { search: search || null, waits: waits ? '1' : null }
+  const found = list?.skills.filter((skill) => (!waits || skill.waiting !== null) && (search.trim() === '' || fits(search, skill))) ?? []
+  const openId = textId ?? (isWide ? found[0]?.id ?? null : null)
+  const info = list?.skills.find(({ id }) => id === openId)
+  const onChange = (next: { search?: string; waits?: boolean }) => {
+    const now = { search: (next.search ?? search) || null, waits: next.waits ?? waits ? '1' : null }
+    navigateShell(textId === null ? studioSkillsPath(slug, now) : studioSkillPath(slug, textId, now), { replace: true })
+  }
+  const close = (id: string | null) => {
+    setDialog(null)
+    if (id !== null) navigateShell(studioSkillPath(slug, id))
+  }
+  const newSkill = <ShellLink href={studioNewSkillPath(slug)} className={`${PRIMARY_BUTTON_CLASS} ${HEADER_ACTION} inline-flex items-center`} data-skill-new=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.skills.new')}</ShellLink>
+  const actions = mayWrite && !isFull && (
+    <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+      <SecondaryButton onClick={() => setDialog('zip')} className={HEADER_ACTION} data-skill-zip=""><ArrowUpFromLine aria-hidden="true" className="size-4 shrink-0" />{t('studio.skills.takeIn.zip')}</SecondaryButton>
+      <SecondaryButton onClick={() => setDialog('git')} className={HEADER_ACTION} data-skill-git=""><GitBranch aria-hidden="true" className="size-4 shrink-0" />{t('studio.skills.takeIn.git')}</SecondaryButton>
+      {newSkill}
+    </div>
+  )
+  return (
+    <div className={STUDIO_PAGE} data-studio-skills="" data-ready={list ? '' : undefined}>
+      <header className="flex min-w-0 flex-col items-start gap-3">
+        <ShellLink href={isAlone ? studioSkillsPath(slug, place) : studioPath(slug)} className={`${PROJECT_BACK} min-h-6`} data-skills-back=""><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t(isAlone ? 'studio.skills.back' : 'studio.project.back')}</ShellLink>
+        <div className="flex w-full min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+          <div className="flex min-w-0 max-w-5xl flex-1 flex-col gap-1">
+            <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('studio.skills.title')}</h1>
+            {!isAlone && <p className={PAGE_DESCRIPTION}>{t('studio.skills.intro')}</p>}
+          </div>
+          {!isAlone && list && list.skills.length > 0 && actions}
+        </div>
+      </header>
+      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
+      {!list && error === null && <LoadingRows label={t('studio.skills.loading')} />}
+      {isFull && !isAlone && <p className="text-label-sm" data-skills-full="">{t('studio.skills.refused.tooMany', { max: formatNumber(list.limit) })}</p>}
+      {list?.skills.length === 0 && textId === null && (
+        <section className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-10 text-center shadow-lift-1" data-skills-none="">
+          <span className="grid size-12 place-items-center rounded-2xl border border-accent/15 bg-accent-tint text-accent"><Sparkles aria-hidden="true" className="size-6" strokeWidth={1.75} /></span>
+          <h2 className="text-label-lg font-semibold">{t('studio.skills.noneTitle')}</h2>
+          <p className="max-w-md text-label text-secondary">{t(mayWrite ? 'studio.skills.noneText' : 'studio.skills.noneTextView')}</p>
+          {actions}
+        </section>
+      )}
+      {list && (list.skills.length > 0 || textId !== null) && (
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(20rem,7fr)_minmax(0,13fr)]">
+          {!isAlone && (
+            <section aria-label={t('studio.skills.title')} className={`${CARD} lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto`}>
+              <Tools list={list} search={search} waits={waits} onChange={onChange} />
+              <SaidHere>{(search !== '' || waits) && <p className="text-label-sm text-secondary" data-skills-found={found.length}>{t('studio.skills.found', { count: found.length, number: formatNumber(found.length), all: formatNumber(list.skills.length) })}</p>}</SaidHere>
+              {found.length > 0 && <SkillTable skills={found} projects={list.projects} shown={openId} pathOf={({ id }) => studioSkillPath(slug, id, place)} />}
+            </section>
+          )}
+          {openId !== null && (
+            <SkillView
+              key={openId} client={client} textId={openId} stamp={info ? stampOf(info) : ''} heading={skillHeading} version={textId === null ? null : numberIn(query.get('version'))} file={textId === null ? null : query.get('file')} line={textId === null ? null : numberIn(query.get('line'))}
+              pathOf={({ version, file, line }) => studioSkillPath(slug, openId, { ...place, version: version ? String(version) : null, file: file ?? null, line: line ? String(line) : null })}
+              onChanged={again} onGone={() => { again(); navigateShell(studioSkillsPath(slug, place)) }}
+            />
+          )}
+        </div>
+      )}
+      {dialog === 'zip' && <Suspense><ZipDialog client={client} skills={list?.skills ?? []} onTaken={again} onClose={close} /></Suspense>}
+      {dialog === 'git' && <Suspense><GitDialog client={client} onTaken={again} onClose={close} /></Suspense>}
+    </div>
+  )
+}
+
+/** Another organisation starts anew: nothing of the one before shows. */
+export default function SkillsPage({ textId, client = platform }: { textId: string | null; client?: StudioClient }) {
+  return <OpenSkills key={useCurrentOrg().orgId} client={client} textId={textId} />
+}

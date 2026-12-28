@@ -6,7 +6,7 @@ import {
 import { behindResult, calculateResults, resultPlaces, resultsOfFiles, type Calculated, type Calculation, type ResultPath, type RowsRead, type RowsWanted } from '@nexgile/agent-spec/data-step'
 import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
-import { type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, personalReadsOf, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { type AgentStepRequest, type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, personalReadsOf, proposeAfter, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
 import { answerOf, inputFile, ownErrors, programOf, runCode, takenFrom } from '../code/index.ts'
@@ -18,6 +18,7 @@ import { startOfDay } from '../ledger/window.ts'
 import type { AskedWords } from '../people/asked-words.ts'
 import { formProblem } from '../people/form.ts'
 import { untilContinued } from '../stops/index.ts'
+import { agentRequest, later, mayGoAgain, mustFit, pinnedReads } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { subjectOf } from './case-name.ts'
 import { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf, historyOf } from './chat-turn.ts'
@@ -26,8 +27,9 @@ import { holdsSigns, knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
 import { notReadable, placeOf, StepProblem } from './problems.ts'
 import { readAgain } from './read-again.ts'
+import { classify, improve, rank } from './scores.ts'
 import { tooLarge } from './size.ts'
-import { eventSignal, goOnSignal, runSignal, type RunStart } from './services.ts'
+import { eventSignal, goOnSignal, runSignal, type RunStart, type TrySupport } from './services.ts'
 import type { FileRow } from '../store/index.ts'
 import type { FileSource, FileWritten, NotWritten } from '../written-files/index.ts'
 import {
@@ -55,7 +57,7 @@ const TURN_MS = 20
 const NAMED_ITEMS = 20
 
 const KINDS: { [Kind in Step['kind']]: (run: WorkflowRun, work: Work<Extract<Step, { kind: Kind }>>) => Promise<Done> } = {
-  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, script, 'write-file': writeFile, code, remember, workflow, end,
+  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, script, 'write-file': writeFile, code, classify, rank, improve, remember, workflow, end,
 }
 export const doStep = (run: WorkflowRun, work: Work): Promise<Done> => KINDS[work.step.kind](run, work as never)
 
@@ -95,9 +97,6 @@ async function remember(run: WorkflowRun, work: Work<RememberStep>): Promise<Don
 // --- What touches the world outside -------------------------------------------------------------------------------------------------------
 
 const triesOf = (retry: Retry | undefined, timeoutMs: number): Tries => ({ attempts: retry?.attempts ?? 1, timeoutMs: timeoutMs + GRACE_MS, ...(retry && { waitMs: lengthOf(retry.wait) }) })
-
-/** For the gateway: what the systems of a try say without being asked. */
-const pinnedReads = ({ trial }: RunStart): Pick<ActionRequest, 'pinned'> => (trial?.pins && { pinned: trial.pins.reads }) ?? {}
 
 /** A read or an action, through the gateway. While a person has to approve it, or to connect their account, the run waits in the engine. */
 async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): Promise<Done> {
@@ -366,22 +365,6 @@ async function wordsOfFunction(run: WorkflowRun, message: string, signal: AbortS
   return verdict === 'refuse' ? 'The words of the function are left out.' : value
 }
 
-/** Failures of an agent that a second attempt would only meet again, or must not. */
-const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
-  'content_refused', 'action_unknown', 'not_wanted', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'not_for_agent', 'step_too_large', 'filtered', 'in_circles', 'not_known',
-])
-
-/**
- * What a step hands on has to be what the other one takes, as for whoever starts a workflow from outside. Of a hidden value, the true one
- * counts. Reads, actions, code and exact rules look at their input themselves. Call it in the durable step that begins the work.
- */
-async function mustFit(run: WorkflowRun, input: Read<JsonObject>, takes: ObjectData | undefined, who: string): Promise<void> {
-  if (takes === undefined) return
-  const { value } = await knownValues(run.services.content, run.scope, (input as { value: JsonObject }).value)
-  const [wrong] = checkData(takes, value)
-  if (wrong) throw new StepProblem('input', `The input does not fit ${who}${wrong.path.length > 0 ? `, at "${wrong.path.join('.')}"` : ''}. ${wrong.message}`)
-}
-
 /** An agent works on its task until it has an answer. Its models and its tools are durable steps of their own. */
 async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
   const turn = chatTurnOf(run.start)
@@ -416,6 +399,8 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   const words = turn && before ? await readAgain(services.clock, () => chatsOf(run).words(scope, turn, before, { history, key: `${name.key}/older` })) : undefined
   if (words === null) return run.fails(`${name.key}@words`, new StepProblem('data_deleted', 'What was said in this conversation is deleted.'))
   const budgets = sharedBudgets(budgetsOver(start, run.checked.pkg, ctx.retries), run.checked.pkg, services.agents)
+  // whoever tries the agent of a draft by talking to it sees what it was told
+  const onAsked = turn && start.trial && services.tries ? (given: Parameters<TrySupport['keepTold']>[1]) => services.tries!.keepTold(scope, given) : undefined
   // the person hears that there is no answer, and says when to try again
   const waitsForModel = start.waitsForModels === true && !turn && !run.checked.answersFailureOf(step)
   // As it was when the step began: one that has failed for something under an older version does not wait for it now, because its run went on
@@ -425,10 +410,11 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   let { retries } = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
-    const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, ...run.seen(rests), startedAt: start.startedAt, ...(start.repeats && { origin: start.repeats.origin }), ...(start.trial?.model !== undefined && { model: start.trial.model }), ...pinnedReads(start) })
+    const request = agentRequest(run, step.agent, key, value, rests)
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-    const result = await runAgentStep({ ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
+    const asked: AgentStepRequest = { ...request, ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), ...(onAsked && { onAsked }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }
+    const result = await runAgentStep(asked, { ctx, ...services })
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++
@@ -451,7 +437,11 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
       if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person' }
       throw new StepProblem(result.code, result.attemptId === null ? result.message : `${result.message} (attempt ${result.attemptId})`)
     })
-    if ('output' in kept) return { kind: 'done', ...kept }
+    if ('output' in kept) {
+      // the answer stands and the person has it: what is worth keeping of the case is looked for afterwards
+      if (result.kind === 'done') await proposeAfter(asked, result, { ctx, ...services })
+      return { kind: 'done', ...kept }
+    }
     retries = kept.retries
     if (kept.by === 'person') failures = 0
     else await ctx.sleepUntil(later(ctx.now(), lengthOf(step.retry!.wait) * 2 ** (failures - 1)))
@@ -470,12 +460,6 @@ async function answerOfArea(run: WorkflowRun, turn: ChatTurn, harms: readonly Ha
 function chatsOf({ services: { chats } }: WorkflowRun): ChatTurns {
   if (!chats) throw new StepProblem('cannot_run', 'Nobody can talk with an agent here.')
   return chats
-}
-
-function mayGoAgain(retry: Retry | undefined, result: Extract<AgentStepResult, { kind: 'failed' }>): boolean {
-  if (FINAL_FOR_AGENTS.has(result.code)) return false
-  // Proven that nothing has happened: the agent has done no action
-  return retry?.errors === 'any_error' || result.receipts.length === 0
 }
 
 /** A run of its own, with the same release and the same case. */
@@ -924,6 +908,5 @@ async function end(run: WorkflowRun, work: Work<EndStep>): Promise<Done> {
 
 // --- Small things -------------------------------------------------------------------------------------------------------------------------
 
-const later = (time: Date, ms: number): Date => new Date(time.getTime() + ms)
 const untilOf = (deadline: Date | null): { until?: Date } => (deadline === null ? {} : { until: deadline })
 const restsOf = (read: Read<unknown>): readonly string[] => ('rests' in read ? read.rests : [])

@@ -19,6 +19,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInAs } from '../support/people.ts'
 import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
+import { showTab } from './support/side-panel.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -343,6 +344,8 @@ test('"not now" stays in the document with a mark, and nobody plans work for it'
 
   await test.step('Create work items leaves its line out, and says so', async () => {
     await openDocument(eddie, team, target, 'tasks')
+    // on the new screens it is part of what is connected with the document
+    await showTab(eddie, 'connections')
     const bar = eddie.locator('[data-create-work-items]')
     await expect(bar.locator('[data-new-task-lines]')).toHaveAttribute('data-new-task-lines', '2', { timeout: 30_000 })
     await expect(bar.locator('[data-task-lines-not-now]')).toHaveAttribute('data-task-lines-not-now', '1')

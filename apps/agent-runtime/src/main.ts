@@ -38,6 +38,7 @@ import { DEFAULT_SETTINGS, readSettings, type Settings, SettingsError } from './
 import { readSettingsCommand, SETTINGS_USAGE, settingsCommand } from './settings-command.ts'
 import { readStopsCommand, STOPS_USAGE, stopsCommand } from './stops-command.ts'
 import { readStudioCommand, STUDIO_USAGE, studioCommand } from './studio-command.ts'
+import { readSimulateCommand, SIMULATE_USAGE, simulateCommand } from './simulate-command.ts'
 import { readTestCommand, TEST_USAGE, testCommand } from './test-command.ts'
 import { tryModels } from './try-models.ts'
 import { tryRead } from './try-read.ts'
@@ -48,7 +49,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, rules, studio, test, boxes, office, draft-map, check-map, try-read, try-models, version'
+const COMMANDS = 'run, check, migrate, record, stops, keys, settings, recovery, rules, studio, test, simulate, boxes, office, draft-map, check-map, try-read, try-models, version'
 
 /** In development nobody waits for the end of long work: an open run goes on at the next start. */
 const DEVELOPMENT_STOP_MS = 5_000
@@ -118,6 +119,10 @@ const OWN_ARGUMENTS: Record<string, ReturnType<typeof withArguments>> = {
   test: withArguments(TEST_USAGE, readTestCommand, (command, settings, output, env) => {
     const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)
     return testCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
+  }),
+  simulate: withArguments(SIMULATE_USAGE, readSimulateCommand, (command, settings, output, env) => {
+    const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)
+    return simulateCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
   }),
 }
 

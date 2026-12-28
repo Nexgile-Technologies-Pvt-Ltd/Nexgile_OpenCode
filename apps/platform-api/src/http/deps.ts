@@ -50,6 +50,7 @@ import type { ServiceFileRules } from '../studio/ontology/service-file.ts'
 import { createPackagePlaces, type PackagePlaces } from '../studio/reading/places.ts'
 import { RELEASES } from '../studio/releases/list.ts'
 import { measurementKeeper } from '../studio/judges/measure.ts'
+import { roundKeeper } from '../studio/rounds/told.ts'
 import { tablesKeeper } from '../studio/tables/service.ts'
 import { orgRulesHold, studioEnv } from '../studio/env.ts'
 import { reportKeeper } from '../studio/releases/test-runs.ts'
@@ -59,6 +60,7 @@ import { contentRulesForRuntimes } from '../studio/content-rules/for-runtimes.ts
 import { rulesForRuntimes } from '../studio/units/for-runtimes.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
 import { connectorsFor } from '../knowledge/connectors/registry.ts'
+import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks/alone'
 import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { fileLimit, longFilesOf } from '../knowledge/long-files.ts'
 import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
@@ -173,6 +175,8 @@ export interface AppDeps {
   studioLink: StudioLinkService
   /** Instead of the configured converter, for what the routes read from a file themselves (DSI-6, DRD-8, DRD-13): tests. */
   knowledgeExtractor?: KnowledgeExtractor
+  /** Instead of the small models of the content checks in a process of their own (SAF-2): tests. */
+  meaningFinder?: MeaningFinder
   /** SRC-5: the connectors of document systems, which the sync jobs and JSY-5's lists of versions share. */
   knowledgeConnectors: ConnectorRegistry
   /** SRC-11: reads the files that stay at their source (knowledge/originals.ts). */
@@ -383,6 +387,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
           ...studioEnv({ auditSink, db: ownDb, flags, now }),
           encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
         }),
+        simulate: roundKeeper,
         tables: tablesKeeper({
           ...studioEnv({ auditSink, db: ownDb, flags, now }),
           encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
@@ -401,6 +406,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     now,
     enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
     systems: (orgId) => flags.isEnabled('specs.connected_systems', { orgId }),
+    meetings: (orgId) => flags.isEnabled('specs.arriving_meetings', { orgId }),
     signIn: { redirect: `${config.publicUrl}${SYSTEM_CALLBACK_PATH}`, development: config.knowledge.connectionsFakeUrl ?? undefined },
     ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
     ...(config.gitHosts.azureDevOpsFakeUrl ? { azureFetchRules: developmentRules([{ url: config.gitHosts.azureDevOpsFakeUrl, hosts: AZURE_HOSTS }]) } : {}),

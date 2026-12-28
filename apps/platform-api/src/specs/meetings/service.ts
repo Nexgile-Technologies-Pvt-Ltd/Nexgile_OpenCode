@@ -233,6 +233,21 @@ export async function haveRead(env: MeetingsEnv, asked: Asked, again: boolean): 
   return readMeeting(env, asked)
 }
 
+/** KNW-6: a meeting came by itself, and its person has the button. `later`: something that passes stands in the way. */
+export async function readArrived(env: MeetingsEnv, { userId, ...at }: Omit<Asked, 'actor'> & { userId: string }): Promise<'started' | 'refused' | 'later'> {
+  if (!env.flagEnabled({ orgId: at.orgId, userId })) return 'refused'
+  try {
+    await haveRead(env, { ...at, actor: { userId, source: 'person' } }, false)
+    return 'started'
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err
+    env.logger.info('A meeting that came by itself was not read', { event: 'specs.meetings.arrived_not_read', org_id: at.orgId, file_id: at.fileId, code: err.code })
+    return PASSES.has(err.code) ? 'later' : 'refused'
+  }
+}
+/** The day's limits, and too much at a time. */
+const PASSES: ReadonlySet<string> = new Set(['rate_limited', 'limit_reached', 'quota_exceeded'])
+
 // ── ticks and places ────────────────────────────────────────────────────────
 
 const foundOf = ({ kind, documentId, at, title, folder, was }: PointRow): FoundPlace => ({ kind, documentId, at, title, folder, was })

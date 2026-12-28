@@ -140,7 +140,7 @@ test('an Editor imports test cases of another tool, and again: what changed ther
     const title = page.locator('[data-case-field="title"]')
     await title.fill('Voucher of somebody new')
     await title.press('Enter')
-    await expect(page.locator('[data-case-heading]')).toContainText('Voucher of somebody new')
+    await expect(page.locator('h1')).toContainText('Voucher of somebody new')
     await openShown(page, team, tests(team), cases(page).first())
     await open.click()
     await choose(page, zephyr(ZEPHYR_ROWS))

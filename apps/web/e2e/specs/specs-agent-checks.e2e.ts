@@ -29,6 +29,7 @@ import { documentAction, expectDocumentAction, expectNoDocumentAction, runDocume
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
+import { aboveList } from './support/work-items.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -340,7 +341,7 @@ test.describe('agent checks with runner containers', () => {
 
     // the panel opens on the project's only spec; Check against code
     await editor.goto(itemsPath(team, 'CK'))
-    await editor.locator('[data-check-against-code]').click()
+    await (await aboveList(editor, '[data-check-against-code]')).click()
     await expect(checkPanel(editor).locator('[data-check-spec]')).toHaveValue(target.spec.id)
     await expect(checkStatus(editor)).toHaveText(en('specs.agent.check.none'))
     await checkPanel(editor).locator('[data-check-start]').click()
@@ -390,7 +391,7 @@ test.describe('agent checks with runner containers', () => {
     const before = await clientOf(team).call('specs.workItems.get', { params: { orgId: team.orgId, key: k2! }, query: {} })
     await clientOf(team).call('specs.workItems.update', { params: { orgId: team.orgId, key: k2! }, body: { version: before.version, priority: 'high' } })
     await editor.reload()
-    await editor.locator('[data-check-against-code]').click()
+    await (await aboveList(editor, '[data-check-against-code]')).click()
     await expect(proposalRow(editor, k2!)).toHaveAttribute('data-proposal-state', 'stale', { timeout: 15_000 })
     const staleAccept = proposalRow(editor, k2!).locator('[data-proposal-accept]')
     await expect(staleAccept).toBeDisabled()
@@ -417,7 +418,7 @@ test.describe('agent checks with runner containers', () => {
     const viewer = team.people[VIEWER]!.page
     team.people[VIEWER]!.consoleGuard.allow(/\/spec-projects\/[^/]+\/agent-jobs$/)
     await viewer.goto(itemsPath(team, 'CK'))
-    await viewer.locator('[data-check-against-code]').click()
+    await (await aboveList(viewer, '[data-check-against-code]')).click()
     await expect(checkPanel(viewer).locator('[data-proposal-id]')).toHaveCount(4)
     for (const sel of ['[data-check-start]', '[data-proposal-accept]', '[data-proposal-reject]', '[data-check-accept-all]']) await expect(checkPanel(viewer).locator(sel)).toHaveCount(0)
     await expectNoSeriousViolations(viewer)
@@ -478,7 +479,7 @@ test.describe('agent checks with runner containers', () => {
     ])
     const [typeKey, addKey, doneKey, poisonKey] = items.map(i => i.key)
     await editor.goto(itemsPath(team, 'DS'))
-    await editor.locator('[data-check-against-code]').click()
+    await (await aboveList(editor, '[data-check-against-code]')).click()
     await checkPanel(editor).locator('[data-check-start]').click()
     await expect.poll(async () => (await jobsOf(team, target.project.id, { specId: target.spec.id })).find(j => j.kind === 'check_against_code')?.id ?? null, { timeout: 15_000 }).not.toBeNull()
     const check = (await jobsOf(team, target.project.id, { specId: target.spec.id })).find(j => j.kind === 'check_against_code')!
@@ -525,7 +526,7 @@ test('Analyze and Check against code: a Viewer sees no button and the route refu
   expect(answer).toEqual({ status: 403, code: 'forbidden' })
   // the work item list: the panel without Check against code's own button
   await viewer.goto(itemsPath(team, 'AV'))
-  await viewer.locator('[data-check-against-code]').click()
+  await (await aboveList(viewer, '[data-check-against-code]')).click()
   await expect(checkStatus(viewer)).toHaveText(en('specs.agent.check.none'))
   await expect(checkPanel(viewer).locator('[data-check-start]')).toHaveCount(0)
   await expectNoSeriousViolations(viewer)

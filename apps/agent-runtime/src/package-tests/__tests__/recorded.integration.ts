@@ -4,7 +4,10 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { runTests, type TestResult } from '@nexgile/agent-runtime/evals'
+import { exampleFiles } from '@nexgile/agent-runtime/releases/testing'
+import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage, PackageTest, Recorded } from '@nexgile/agent-spec/schema'
+import { withFeatures } from '../../__tests__/test-program.ts'
 import type { ProgramBench } from '../bench.ts'
 import { type BenchWorld, exampleWith, startBenchWorld } from './bench-world.ts'
 import { returnsPackage } from './returns.ts'
@@ -16,7 +19,7 @@ let bench: ProgramBench
 
 beforeAll(async () => {
   world = await startBenchWorld()
-  bench = world.bench({ rooms: 40 }, world.settings((text) => text.replace(/ {4}connections:\n {6}ledgerly:\n(?: {8}.*\n)+/, '')))
+  bench = world.bench({ rooms: 40 }, world.settings((text) => withFeatures('connections', 'questions')(text).replace(/ {4}connections:\n {6}ledgerly:\n(?: {8}.*\n)+/, '')))
 }, 60_000)
 afterAll(async () => {
   await bench?.close()
@@ -95,6 +98,32 @@ describe('the case runs again without its systems', () => {
     const result = await run({ ...rest, recorded: [read, book] }, returnsPackage())
     expect(result.result).toBe('failed')
     expect(result.notes).toEqual([expect.stringMatching(/^The function "shareOf" was asked with \{"total":"100.00","percent":50\}, and no answer/)])
+  }, 60_000)
+})
+
+describe('a question in plain language, whose tables are not there either', () => {
+  const read = readPackage(exampleFiles('figures'))
+  if (!read.ok) throw new Error(read.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
+  const FIGURES = read.package.model
+  const query = (extra = '') => `select sum(net_amount${extra}) as turnover from order`
+  const gave = { columns: [{ title: 'Turnover', kind: 'number', unit: 'EUR', how: 'sum' }], rows: [['1200.00']], facts: ['Turnover is 1,200.00 EUR.'] }
+  const asked = (more: Partial<PackageTest> = {}): PackageTest => ({ id: 'real-question', title: 'How much we sold', at: '2027-06-01T09:00:00Z', agent: 'figures', person: { account: 'mia', roles: ['role:finance-lead'] }, input: {}, talk: ['How much did we sell?'], recorded: [{ read: 'ask-figures', with: { query: query() }, gave }], expect: { state: 'done', actions: [] }, ...more })
+  const heard: string[] = []
+  beforeEach(() => {
+    heard.length = 0
+    world.model.script = ({ answers }) => {
+      heard.push(...answers.slice(heard.length))
+      return answers.length < 2 ? { tool: 'ask-figures', input: { query: query(answers.length === 0 ? '_typo' : '') } } : { says: 'We sold 1,200.00 EUR.' }
+    }
+  })
+  test('is held against the map as always, and then answered from the test', async () => {
+    expect(says(await run(asked(), FIGURES))).toEqual(['passed', null, []])
+    expect(heard).toEqual([expect.stringMatching(/bad_query.*net_amount_typo/), expect.stringContaining('Turnover is 1,200.00 EUR.')])
+  }, 60_000)
+  test('is refused to a person for whose role the map says no rows', async () => {
+    expect(says(await run(asked({ person: { account: 'mia', roles: ['role:care'] } }), FIGURES))).toEqual(['passed', null, []])
+    expect(heard.join()).toContain('The person who asks may see no row of "order".')
+    expect(heard.join()).not.toContain('1,200.00')
   }, 60_000)
 })
 

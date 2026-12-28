@@ -219,6 +219,16 @@ title: ${title}
 question: Write here one question about the answer of the agent, which a model can answer from the answer itself.
 scale: yes_no
 `,
+  personas: ({ id, title }) => `id: ${id}
+title: ${title}
+who: Write here who this person is. For example, a customer who has a train in ten minutes.
+writes: Write here how they write. For example, three words at a time and no greeting.
+`,
+  wishes: ({ id, title, first }) => `id: ${id}
+title: ${title}
+with: { agent: ${first('agents', 'my-agent')} }
+wants: Write here what the person wants, and when they have it.
+`,
   notes: ({ id, first, day, owner }) => `id: ${id}
 text: Write here what the others should know, or what you want to ask.
 at: { workflow: ${first('workflows', 'my-workflow')}, x: 0, y: 0 }

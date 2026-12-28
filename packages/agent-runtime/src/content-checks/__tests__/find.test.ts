@@ -131,6 +131,12 @@ describe('email addresses and phone numbers', () => {
     expect(kinds('Telefon 030 1234567 / llámame al 612 345 678 / call 2125550142')).toEqual(['phone', 'phone', 'phone'])
     expect(kinds('Artikel 030 1234567, 612 345 678, 2125550142, +12 000 000, +2026-11-01, 27/123/45678')).toEqual([])
   })
+
+  test.each([
+    'Sie erreichen mich unter 0221 4710815.', 'Ich bin tagsüber unter 0221/471 08 15 erreichbar, sonst unter 0171 4710815.', 'Rufen Sie mich bitte unter 0221 4710815 zurück.', 'Ruft unter der Nummer 0221 4710815 an.',
+    'You can reach me on 020 7946 0991.', 'Please ring us at 020 7946 0991.',
+  ])('one behind words that say how to reach somebody: %s', (text) => expect(kinds(text)).toContain('phone'))
+  test.each(['Der Auftrag 0221 4710815 ist fertig.', 'Unter 0221 4710815 steht das Buch im Regal.', 'We reach 2125550142 people.', 'Der Beruf hat die Kennziffer 0221 4710815.'])('and none without such words: %s', (text) => expect(kinds(text)).toEqual([]))
 })
 
 describe('keys and tokens', () => {

@@ -139,15 +139,15 @@ describe('the name of a message', () => {
 
   test('with other words it is refused, and the same key of another person or in another conversation is another message', async () => {
     await t.activate()
-    const first = await t.begin('One', { key: 'k-3' })
-    expect(reasonOf(await start('Two', { key: 'k-3' }))).toBe('other_message')
-    expect(reasonOf(await tell(first.conversation, 'Two', { key: 'k-3' }))).toBe('other_message')
-    const other = await t.begin('Two', { key: 'k-3', person: TOM })
+    const first = await t.begin('One', { key: 'the-key-of-this-message' })
+    expect(reasonOf(await start('Two', { key: 'the-key-of-this-message' }))).toBe('other_message')
+    expect(reasonOf(await tell(first.conversation, 'Two', { key: 'the-key-of-this-message' }))).toBe('other_message')
+    const other = await t.begin('Two', { key: 'the-key-of-this-message', person: TOM })
     expect(other.conversation).not.toBe(first.conversation)
     const second = await t.begin('Something else')
-    expect(await t.send(second.conversation, 'Two', { key: 'k-3' })).toMatchObject({ isNew: true, turn: 2 })
+    expect(await t.send(second.conversation, 'Two', { key: 'the-key-of-this-message' })).toMatchObject({ isNew: true, turn: 2 })
     // the key does not stand in the database, and nobody can try short messages against what does
-    expect(await placesWith(t, 'k-3')).toEqual([])
+    expect(await placesWith(t, 'the-key-of-this-message')).toEqual([])
     const [row] = (await t.w.sql`select body from conversation_turns where run_id = ${first.runId}`) as [{ body: string }]
     expect(row.body).toStartWith('hidden:')
     expect(await placesWith(t, new Bun.CryptoHasher('sha256').update('One').digest('hex'))).toEqual([])

@@ -45,7 +45,7 @@ const KEY = '-----BEGIN PRIVATE KEY-----\nmade up\n-----END PRIVATE KEY-----'
 const KEY_FILE = JSON.stringify({ type: 'service_account', client_email: 'reader@fabrikam-docs.iam.gserviceaccount.test', private_key_id: 'made-up', private_key: KEY })
 const SIGNING_SECRET = 'f1'.repeat(16)
 
-const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'azureToken' | 'azureSecret' | 'azureCertificate' | 'githubIssues' | 'gitlabIssues' | 'figma' | 'google' | 'notion' | 'relay' | 'slack' | 'teams' | 'teamsCertificate' | 'mcp' | 'mcpOpen' | 'mcpPeople' | 'mcpClient', ConnectionForm> = {
+const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJira' | 'azureToken' | 'azureSecret' | 'azureCertificate' | 'githubIssues' | 'gitlabIssues' | 'figma' | 'google' | 'notion' | 'relay' | 'slack' | 'teams' | 'teamsCertificate' | 'mcp' | 'mcpOpen' | 'mcpPeople' | 'mcpClient' | 'teamsMeetings' | 'zoomMeetings' | 'googleMeet', ConnectionForm> = {
   secret: { ...emptyForm('sharepoint'), name: ' Handbook ', tenant: ' fabrikam.onmicrosoft.test ', clientId: ` ${APP}\n`, secret: ' made-up-secret ', places: 'https://fabrikam.sharepoint.com/sites/handbook\n\n  https://fabrikam.sharepoint.com/sites/people  \nhttps://fabrikam.sharepoint.com/sites/handbook', ends: '2027-06-30' },
   certificate: { ...emptyForm('sharepoint'), name: 'Handbook', tenant: '3f0c0b2e-0000-4000-a000-000000000001', clientId: APP, proof: 'certificate', certificate: `${CERTIFICATE}\n`, privateKey: KEY, places: 'https://fabrikam.sharepoint.com', ends: '2020-01-01' },
   cloud: { ...emptyForm('confluence_cloud'), name: 'Wiki', address: ' https://fabrikam.atlassian.net ', token: 'made-up-token', places: 'SHOP' },
@@ -67,6 +67,9 @@ const forms: Record<'secret' | 'certificate' | 'cloud' | 'own' | 'jira' | 'ownJi
   mcp: { ...emptyForm('mcp'), name: 'Policies', proof: 'token', address: ' https://mcp.fabrikam.test/library ', token: ' made-up-mcp-token ', header: ' X-Api-Key ', ends: '2027-06-30' },
   mcpOpen: { ...emptyForm('mcp'), name: 'Policies', address: 'https://mcp.fabrikam.test/library', proof: 'open', token: 'left-over', ends: '2020-01-01' },
   mcpPeople: { ...emptyForm('mcp'), name: 'Policies', address: 'https://mcp.fabrikam.test/library', token: 'left-over', header: 'X Api', ends: '2020-01-01' },
+  teamsMeetings: { ...emptyForm('teams_meetings'), name: ' Teams ', tenant: ' fabrikam.onmicrosoft.test ', clientId: ` ${APP} `, secret: ' made-up-secret ', ends: '2027-06-30' },
+  zoomMeetings: { ...emptyForm('zoom_meetings'), name: 'Zoom', clientId: ' madeUpZoomClient ', secret: ' made-up-zoom-secret ' },
+  googleMeet: { ...emptyForm('google_meet'), name: 'Meet', clientId: ' 1234-made-up.apps.googleusercontent.com ', secret: ' made-up-google-secret ' },
   mcpClient: { ...emptyForm('mcp'), name: 'Policies', address: 'https://mcp.fabrikam.test/library', clientId: ' nexgile-7 ', secret: ' made-up-client-secret ' },
 }
 const wrong = (form: ConnectionForm, over: Partial<ConnectionForm>, taken: string[] = []) => connectProblems({ ...form, ...over }, taken, NOW)
@@ -122,6 +125,14 @@ describe('what is sent', () => {
     expect(credentialBody(forms.mcpClient, false)).toEqual({ credential: { people: { clientId: 'nexgile-7', clientSecret: 'made-up-client-secret' } }, credentialExpiresAt: null })
     expect(words(wrong(forms.mcpClient, { clientId: '' }))).toEqual([['clientId', 'Enter the client ID that belongs to the secret.']])
     expect(words(wrong(forms.mcpClient, { clientId: 'nex gile', secret: 'short' }))).toEqual([['clientId', 'This cannot be right: a client ID has no spaces.'], ['secret', 'This cannot be right: a real one has 8 characters or more and no spaces.']])
+    // KNW-6: where people have their meetings each of them signs in, always with a client that IT made; in Teams it belongs to a tenant
+    expect(createBody({ ...forms.teamsMeetings, address: 'https://left.over.test', places: 'left over', token: 'left-over' }, false)).toEqual({ kind: 'teams_meetings', name: 'Teams', tenant: 'fabrikam.onmicrosoft.test', credential: { people: { clientId: APP, clientSecret: 'made-up-secret' } }, credentialExpiresAt: new Date(2027, 5, 30).toISOString() })
+    expect(createBody({ ...forms.zoomMeetings, tenant: 'left.over.test' }, false)).toEqual({ kind: 'zoom_meetings', name: 'Zoom', credential: { people: { clientId: 'madeUpZoomClient', clientSecret: 'made-up-zoom-secret' } }, credentialExpiresAt: null })
+    expect(createBody(forms.googleMeet, true)).toEqual({ kind: 'google_meet', name: 'Meet', credential: { people: { clientId: '1234-made-up.apps.googleusercontent.com', clientSecret: 'made-up-google-secret' } }, credentialExpiresAt: null })
+    // a new client of theirs: the tenant is not asked again, and what is missing is named
+    expect(credentialBody(forms.teamsMeetings, false)).toEqual({ credential: { people: { clientId: APP, clientSecret: 'made-up-secret' } }, credentialExpiresAt: new Date(2027, 5, 30).toISOString() })
+    expect(Object.keys(credentialFormProblems({ ...forms.teamsMeetings, tenant: '', clientId: '', secret: '' }, NOW)).sort()).toEqual(['clientId', 'secret'])
+    expect(credentialFormProblems({ ...forms.zoomMeetings, tenant: '' }, NOW)).toEqual({})
     // SRC-10: a relay signs in with what its own file says, so nothing is sent but its name
     expect(createBody({ ...forms.relay, address: 'https://left.over.test', places: 'left over', token: 'left-over', secret: 'left-over' }, true)).toEqual({ kind: 'relay', name: 'Head office' })
   })
@@ -184,6 +195,10 @@ describe('what is wrong before anything is sent', () => {
     expect(fields('relay')).toEqual(['name'])
     expect(fields('slack')).toEqual(['name', 'signingSecret', 'token'])
     expect(fields('teams')).toEqual(['clientId', 'name', 'secret', 'tenant'])
+    expect(fields('teams_meetings')).toEqual(['clientId', 'name', 'secret', 'tenant'])
+    for (const kind of ['zoom_meetings', 'google_meet'] as const) expect(fields(kind)).toEqual(['clientId', 'name', 'secret'])
+    expect(words(wrong(forms.zoomMeetings, { clientId: 'two words', secret: 'short' }))).toEqual([['clientId', 'This cannot be right: a client ID has no spaces.'], ['secret', 'This cannot be right: a real one has 8 characters or more and no spaces.']])
+    expect(words(wrong(forms.googleMeet, { clientId: '' }))).toEqual([['clientId', 'Enter the client ID.']])
     expect(fields('azure_devops')).toEqual(['address', 'certificate', 'clientId', 'name', 'privateKey', 'tenant'])
     expect(fields('azure_devops', { proof: 'secret' })).toEqual(['address', 'clientId', 'name', 'secret', 'tenant'])
     expect(fields('azure_devops', { proof: 'token' })).toEqual(['address', 'name', 'token'])

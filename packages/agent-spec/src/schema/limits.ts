@@ -41,6 +41,8 @@ export const PACKAGE_LIMITS = {
   skillFileText: 1_400_000,
   /** Templates of files that steps and agents write. */
   templates: 100,
+  /** Those that one agent fills: each is a tool of its own. */
+  templatesOfAgent: 20,
   /** Characters of a document that a step has itself, as Markdown. */
   writtenContent: 100_000,
   /** Characters of its licence and of what it needs, and entries of what its author keeps beside it. */
@@ -64,6 +66,8 @@ export const PACKAGE_LIMITS = {
   /** What one read of the facts gives, and how many links it goes from one thing to another. */
   factsOfRead: 200,
   factSteps: 4,
+  /** Tables about which one read lets an agent ask. */
+  askedTables: 60,
   tests: 1_000,
 
   /** Characters of an id. */
@@ -106,6 +110,20 @@ export const PACKAGE_LIMITS = {
   scriptLeastMemoryMb: 64,
   /** Rounds of one `repeat` step. */
   rounds: 50,
+  /**
+   * Classes of one step `classify`: each has a letter of its own, because a model says its probability for one letter. Examples of one class, how
+   * often a model is asked at most, and the points of a curve that sets the scores right.
+   */
+  classes: 26,
+  classExamples: 20,
+  votes: 9,
+  scorePoints: 20,
+  /** Entries that one step `rank` puts in order, and the characters of what counts. */
+  ranked: 5_000,
+  rankBy: 4_000,
+  /** Answers that one step `improve` makes, and the judges that score each of them. */
+  candidates: 50,
+  judgesOfStep: 5,
   /** Named results of one `data` step, and the fields that one of them writes into each item. */
   results: 50,
   resultFields: 100,
@@ -157,6 +175,21 @@ export const PACKAGE_LIMITS = {
   judgeExamples: 20,
   judgeWords: 100,
   judgePattern: 500,
+  /** Rules for texts in the head of a package: those of one list, its subjects, and the characters of a name, a word that is looked for and a pattern. */
+  contentRules: 50,
+  contentTopics: 20,
+  contentRuleName: 80,
+  contentRuleWords: 500,
+  contentRuleWord: 200,
+  contentRulePattern: 500,
+  /** Messages of a person in a test of a conversation. */
+  talk: 50,
+  /** Simulated users of one package, its wishes, and what one of them has: the characters of a text and of a line, and how many lines. */
+  personas: 100,
+  wishes: 200,
+  personaText: 2_000,
+  personaLine: 500,
+  personaLines: 20,
   /** Notes that people write to each other on the pictures of a package, the characters of one, its answers, and how far it can lie from the corner. */
   notes: 500,
   noteText: 4_000,
@@ -176,6 +209,11 @@ export const PACKAGE_LIMITS = {
   /** Questions with which people can begin, and the characters of one. */
   chatExamples: 3,
   chatExample: 200,
+  /** The characters of a message to an agent, and the files that come with it. */
+  chatMessage: 100_000,
+  chatFiles: 10,
+  memoryKinds: 10,
+  memoryKind: 200,
   /** Characters of the question that an agent is asked from time to time. It goes to the model each time, so it is short. */
   signOfLife: 500,
   /** The longest duration, in days. */

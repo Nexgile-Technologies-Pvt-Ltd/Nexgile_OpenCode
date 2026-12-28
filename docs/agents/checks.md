@@ -382,7 +382,7 @@ A read and an action have the same name. A policy calls both `Action::"name"`, s
 
 ### START_WITHOUT_PERSON
 
-**A warning.** A workflow needs a person for whom it works, and a program, an event or the clock starts it. Such a run works for nobody. The first call with the access of a person, or with a limit for each person, is refused.
+**A warning.** A workflow needs a person for whom it works, and a program, an event or the clock starts it. Such a run works for nobody. The first call with the access of a person, with a limit for each person, or with a question about tables, is refused.
 
 `connections.yaml`, where `-` is wrong and `+` is right:
 
@@ -662,7 +662,7 @@ A link, an action or the currency of an amount names a field that the object doe
 
 ### WRONG_CONNECTION
 
-A call has the form of another kind of system than its connection. A database has no methods and paths, and a web service has no tables.
+A call has the form of another kind of system than its connection, or a read asks about a table that lies in another database. A database has no methods and paths, and a web service has no tables. One question goes to one database.
 
 `ontology/reads/get-letter.yaml`, where `-` is wrong and `+` is right:
 
@@ -674,7 +674,7 @@ A call has the form of another kind of system than its connection. A database ha
 ```
 
 - **The check says:** The connection "archive" is of the kind "sql", and this call is written for "http".
-- **Repair:** Write "table" with "columns", or "query" into "call", or name another connection.
+- **Repair:** Write "table" with "columns", "query" or "question" into "call", or name another connection.
 
 ### CASE_WITHOUT_FIELD
 
@@ -1392,7 +1392,7 @@ out: they need the database.
 
 ### TABLE_NOT_ASKED
 
-A number is worked out over an object that agents are not asked about. Nobody has said in which database its table lies and which rows a person sees. The number could never be worked out.
+A number is worked out over an object that agents are not asked about, or a read asks questions about one. Nobody has said in which database its table lies and which rows a person sees. The number could never be worked out, and no question would ever get a row.
 
 `ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
 
@@ -1515,7 +1515,7 @@ judge is stands in [Judges](judges.md).
 +for: every_test
 ```
 
-- **The check says:** No test names the judge "polite", so it judges nothing.
+- **The check says:** No test and no step names the judge "polite", so it judges nothing.
 - **Repair:** Write "for: every_test" into judges/polite.yaml, or name it in "expect.judges" of a test.
 
 ### JUDGE_WITHOUT_KNOWN
@@ -1565,6 +1565,82 @@ The pattern of a judge cannot be read. The test could never have a result.
 
 - **The check says:** This pattern cannot be read. A "[" is not closed. Write "\\[" for the sign itself.
 - **Repair:** Write a pattern as in "matches" of an expression in line 3 of judges/number.yaml, such as "^INV-[0-9]{4}$".
+
+<!-- end -->
+
+## Simulated users and conversations
+
+[Simulated users](simulated-users.md) and a test with `talk` begin a conversation as people do. What people cannot do, they cannot do either.
+
+<!-- codes: talks -->
+
+### CANNOT_TALK
+
+A wish of simulated users or a test is about a conversation with an agent that has no "chat". Nobody can talk with this agent, so the conversation would end before its first answer.
+
+`wishes/an-answer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: An answer to a complaint
+-with: { agent: clerk }
+-wants: The customer wants to know what happens with the broken lamp.
++with: { workflow: complaint, letter: complaint }
++wants: The customer wants to know what happens with the broken lamp.
++input: { complaintId: K-1, customerId: C-1 }
+```
+
+- **The check says:** The wish is about a conversation with the agent "clerk", and nobody can talk with it: it has no "chat".
+- **Repair:** Add "chat" to agents/clerk.yaml, or name a workflow in line 3 of wishes/an-answer.yaml.
+
+### TALK_NOT_POSSIBLE
+
+In a test somebody talks with an agent who may not, or an answer has to rest on a read that the agent cannot use. The test could never pass, whatever the agent says. A release would wait for something that has nothing to do with the work of the agent.
+
+`tests/asks-about-an-order.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   - says: What did the customer cus-1 order last?
+-    answer: { sources: [read:find-payments] }
++    answer: { sources: [read:find-orders] }
+ expect: { state: done }
+```
+
+- **The check says:** The agent "orders" cannot use "read:find-payments", so no answer of it can rest on it.
+- **Repair:** Take a read that stands in "tools" of agents/orders.yaml, or add this one there.
+
+### WISH_WITHOUT_LETTER
+
+A wish names the field into which the letter of the person goes, and the input of the workflow has no such text. The case would begin without the letter, or not at all.
+
+`wishes/an-answer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: An answer to a complaint
+-with: { workflow: complaint, letter: letter }
+-wants: The customer wants to know what happens with the broken lamp.
+-input: { complaintId: K-1, customerId: C-1, complaint: The lamp is broken. }
++with: { workflow: complaint, letter: complaint }
++wants: The customer wants to know what happens with the broken lamp.
++input: { complaintId: K-1, customerId: C-1 }
+```
+
+- **The check says:** The person writes the field "letter", and the input of the workflow "complaint" has no such field. These are texts: "complaintId", "customerId" and "complaint".
+- **Repair:** Write the name of a text of the input in line 3 of wishes/an-answer.yaml.
+
+### WISH_WITHOUT_INPUT
+
+A workflow needs a field to begin, and the wish does not give it. No case would begin, so the round would say nothing.
+
+`wishes/an-answer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ wants: The customer wants to know what happens with the broken lamp.
+-input: { complaintId: K-1 }
++input: { complaintId: K-1, customerId: C-1 }
+```
+
+- **The check says:** The workflow "complaint" does not begin without ""customerId"", and the wish does not give it.
+- **Repair:** Write it into "input" in line 5 of wishes/an-answer.yaml.
 
 <!-- end -->
 
@@ -1761,6 +1837,121 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 
 <!-- end -->
 
+## Steps that work with scores
+
+A step can [decide with a score, put a list in order, or let an agent answer until an answer is good enough](scores.md). The check says
+where a score can never be reached, where nobody can give one, and where nobody has measured what one is worth.
+
+<!-- codes: scores -->
+
+### IMPROVES_AN_ACTION
+
+A step lets an agent answer several times, and this agent can change something in a business system. Every answer would change it once more, also those that nobody takes.
+
+`agents/clerk.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   Write the answer to the complaint. Promise nothing that the file does not show.
+-  When an invoice was marked by mistake, take the mark away with the tool action:unmark-invoice.
+-model: main
+-mode: act
+-tools: [read:get-invoice, action:unmark-invoice]
++model: main
++mode: read
++tools: [read:get-invoice]
+ input:
+```
+
+- **The check says:** The step "write" lets the agent "clerk" answer up to 6 times, and it can use "action:unmark-invoice". Each answer could do that once more.
+- **Repair:** Take "action:unmark-invoice" out of agents/clerk.yaml, and let a step after this one do it with the best answer. Or use another agent in line 44 of workflows/complaint.yaml that only reads.
+
+### IMPROVES_WITH_FILES
+
+A step lets an agent answer several times, and this agent writes files. The files of the answers that nobody takes would stay in the case, beside those of the best one. And no judge reads a file, so nobody would know which file is the good one.
+
+`agents/clerk.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ mode: read
+-write_files: { kinds: [docx] }
+ tools: [read:get-invoice]
+```
+
+- **The check says:** The step "write" lets the agent "clerk" answer up to 6 times, and it writes files. Those of every answer would stay in the case, and no judge reads them.
+- **Repair:** Take "write_files" out of agents/clerk.yaml, and write the file from the best answer with a step "write-file" after this one.
+
+### SCORE_IMPOSSIBLE
+
+The score from which an answer is good enough does not lie on the scale of who scores it. Either every answer would be good enough, or none ever is, and the whole budget is spent each time.
+
+`workflows/complaint.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ score: { judges: [polite] }
+-good_from: "9"
++good_from: "4.5"
+ at_once: 2
+```
+
+- **The check says:** With "good_from: 9", no answer is ever good enough: the scores of the step "write" go from 0 to 5.
+- **Repair:** Write a number that is more than 0 and at most 5 in line 47 of workflows/complaint.yaml.
+
+### SCORE_WITHOUT_NUMBER
+
+A rule that scores answers gives no number in the field that is named, or a person decides it. Nobody could say which answer is the best one.
+
+`workflows/complaint.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ with: { complaint: "${input.complaint}", wish: "${steps.read-it.output.wish}" }
+-score: { rule: how-to-answer, with: { wish: "${steps.read-it.output.wish}", invoices: 1 }, field: way }
++score: { judges: [polite] }
+ good_from: "4.5"
+```
+
+- **The check says:** The rule "how-to-answer" cannot score an answer of the step "write". Its field "way" is no number.
+- **Repair:** Let the rule give a number, such as "points: { type: integer, minimum: 0, maximum: 100 }", and name this field in line 46 of workflows/complaint.yaml.
+
+### JUDGE_NOT_FOR_ANSWERS
+
+A judge that scores the answers of a step needs something that is only there in a test. It could not judge a single answer, so the step would fail each time.
+
+`judges/same-meaning.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ id: same-meaning
+-title: Same meaning as the known answer
+-version: 1
+-ready: same-meaning
++title: The letter is polite
++question: Does the letter speak to the customer with respect?
++scale: { points: [It greets, It thanks, It explains, It offers help, It says goodbye] }
++model: judge
+```
+
+- **The check says:** The judge "same-meaning" cannot score an answer of the step "write". It compares with an answer that is known to be right, and only a test has one.
+- **Repair:** Name another judge in line 46 of workflows/complaint.yaml.
+
+### SCORES_OF_OTHER_CLASSES
+
+**A warning.** The scores of a step were set right with other classes, another question or another model than it has now. Nobody has measured how often these scores are right. A later step that goes by them could let through too much.
+
+`workflows/complaint.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ model: main
+-set_right:
+-  cases: 200
+-  of: sha256:5555555555555555555555555555555555555555555555555555555555555555
+-  points: [{ said: 60, right: 52 }, { said: 95, right: 88 }]
+ budget: { money: { amount: "0.05", currency: EUR } }
+```
+
+- **The check says:** The scores of the step "how-angry" were set right with 200 marked cases, and its classes, its question or its model are others since then.
+- **Repair:** Measure the marked cases once more in Studio, on the page "Are the scores right?" of this step. Or take "set_right" out in line 32 of workflows/complaint.yaml: then the scores are what the model says.
+
+<!-- end -->
+
 ## Agents that calculate with code
 
 An agent with [`calculate`](calculate.md) writes programs while it works, so no check can read them. What it can see is where a number of
@@ -1794,7 +1985,7 @@ template and compares its places with the shape of the data, so a wrong name sho
 
 ### TEMPLATE_BROKEN
 
-A template, or a text with places in it, has a mistake. Nobody could fill it. Every run would fail at the step that uses it.
+A template, or a text with places in it, has a mistake. Nobody could fill it. No run would get a file of it.
 
 `workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
 
@@ -1810,7 +2001,7 @@ A template, or a text with places in it, has a mistake. Nobody could fill it. Ev
 
 ### PLACE_NOT_FILLED
 
-A place has a name that the step does not give, or a value that does not fit there, such as a list. The file would not be written. A letter with "{{amount}}" in it never leaves the company.
+A place has a name that the step or the agent does not give, or a value that does not fit there, such as a list. The file would not be written. A letter with "{{amount}}" in it never leaves the company.
 
 `workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
 
@@ -1820,12 +2011,12 @@ A place has a name that the step does not give, or a value that does not fit the
  wish: ${steps.sentence.output.value}
 ```
 
-- **The check says:** In templates/claim.docx, in “…send the missing parts until {{answer_by}}, or write us a credit note of {{to…”: {{answer_by}}: the step gives no "answer_by". There are "order", "day", "delivered", "supplier", "lines", "total", "wish".
+- **The check says:** In templates/claim.docx, in “…send the missing parts until {{answer_by}}, or write us a credit note of {{to…”: {{answer_by}}: the data have no "answer_by". There are "order", "day", "delivered", "supplier", "lines", "total", "wish".
 - **Repair:** Add the value to "with" of the step "letter" in line 79 of workflows/claim-delivery.yaml, or take the place out of templates/claim.docx.
 
 ### PLACE_MAY_BE_EMPTY
 
-**A warning.** The value for a place can be missing. Then the file is not written and the step fails, because a sentence with a hole in it says something else.
+**A warning.** The value for a place can be missing. Then the file is not written, because a sentence with a hole in it says something else.
 
 `workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
 
@@ -1841,7 +2032,7 @@ A place has a name that the step does not give, or a value that does not fit the
 
 ### VALUE_NOT_PLACED
 
-**A warning.** A step gives a value that no place of the file uses. Somebody has forgotten the place, or thinks that the file says something that it does not say.
+**A warning.** A step or an agent gives a value that no place of the file uses. Somebody has forgotten the place, or thinks that the file says something that it does not say.
 
 `workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
 
@@ -1894,12 +2085,12 @@ A list cannot become a table: its entries have no fields, a column names a field
  language: en
 ```
 
-- **The check says:** No step uses the template "week.pptx".
-- **Repair:** Take the file templates/week.pptx away, or name it in a step of the kind "write-file".
+- **The check says:** No step and no agent uses the template "week.pptx".
+- **Repair:** Take the file templates/week.pptx away, or name it in a step of the kind "write-file" or in "write_files" of an agent.
 
 ### FILE_NAME_CHANGED
 
-**A warning.** A file would get another name than the step says. Whoever looks for the file does not find it under that name.
+**A warning.** A file would get another name than the package says. Whoever looks for the file does not find it under that name.
 
 `workflows/claim-delivery.yaml`, where `-` is wrong and `+` is right:
 

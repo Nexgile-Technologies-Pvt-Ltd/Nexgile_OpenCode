@@ -6,7 +6,7 @@ import { checkExpressions } from '@nexgile/agent-spec/places'
 import { type AgentPackage, type Step, type Workflow, walkSteps, WorkflowSchema } from '@nexgile/agent-spec/schema'
 import { MadeUpBoxes } from '../../box/testing/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
-import { MemoryGateway, MemoryWorkflows, SystemSays } from '../../testing/index.ts'
+import { MemoryGateway, MemoryWorkflows, scoreReply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { Functions } from '../services.ts'
 import { packageWith, workflowFile } from './made-up.ts'
 import { type Random, randomFrom } from '../../testing/random.ts'
@@ -17,7 +17,7 @@ const INPUT_SCHEMA = {
   properties: { yes: { type: 'boolean' }, no: { type: 'boolean' }, absent: { type: 'string' }, ...Object.fromEntries(['none', 'some', 'many'].map(name => [name, { type: 'array', maxItems: 9, items: { type: 'string' } }])) },
   required: ['yes', 'no', 'none', 'some', 'many'],
 }
-const base = packageWith(workflowFile('inner', '- { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: R-1 } }'), ['scripts/count.py', 'def run(input):\n    return 1\n'])
+const base = packageWith(workflowFile('inner', '- { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: R-1 } }'), ['scripts/count.py', 'def run(input):\n    return 1\n'], ['judges/right.yaml', 'id: right\ntitle: Is it right?\nquestion: Is it right?\nscale: yes_no\nown_model: allowed\n'])
 
 /** What the world outside does. It follows from the name of the step alone, so a step that is done again meets the same. */
 export type Fate = 'done' | 'refused' | 'not_sent'
@@ -97,7 +97,7 @@ class Maker {
       case 'read': return { kind, read: 'get-invoice', with: { invoiceId: 'R-1' }, ...(random.below(3) === 0 && { retry: { attempts: 2, wait: '1s' } }) }
       // The same action happens once in a case, so each step has its own
       case 'action': return { kind, action: 'book-refund', with: { invoiceId: id, amount: '40.00' } }
-      case 'rule': return { kind, rule: 'refund-allowed', with: { amount: '40.00', status: 'paid' } }
+      case 'rule': return this.count % 2 === 0 ? this.scored(id) : { kind, rule: 'refund-allowed', with: { amount: '40.00', status: 'paid' } }
       // every second one is a script, so the seeds give what they gave before there were scripts
       case 'code':
         if (this.count % 2 === 0) return { kind, connection: 'own', function: 'f', version: '1', output: { type: 'integer' } }
@@ -111,7 +111,10 @@ class Maker {
       case 'remember': return { kind, ...(random.below(8) === 0 ? { name: FEW, set: 5000 } : { name: ROUNDS, add: 1 }) }
       case 'workflow': return { kind, workflow: 'inner' }
       case 'ask': return { kind, to: 'role:finance-lead', question: 'Why?', form: [{ id: 'why', label: 'Why', kind: 'text' }], deadline: '1h' }
-      case 'wait': return { kind, for: random.pick(['1m', '30m', '3h']) }
+      case 'wait': {
+        const wait = { kind, for: random.pick(['1m', '30m', '3h']) }
+        return this.count % 5 === 0 ? wait : this.scored(id)
+      }
       case 'event': return { kind: 'wait', event: 'paid', key: "'R-1'", deadline: '2h' }
       case 'end': return { kind, result: random.pick(['closed', 'refused']), state: random.pick(['done', 'done', 'failed']) }
       case 'choose': {
@@ -126,6 +129,16 @@ class Maker {
         const others = random.below(2) === 0 ? inside().map(step => (Array.isArray(step.after) ? { ...step, after: [look.id, ...step.after] } : step)) : []
         return { kind: 'repeat', max: 1 + random.below(3), until: `\${steps.${look.id}.output.status} == 'paid'`, steps: [look, ...others] }
       }
+    }
+  }
+
+  /** A step that asks a model for a score. The question names the step, so what the model says follows from it. It stands in the place of others, and the seeds give what they gave before. */
+  private scored(id: string): JsonObject {
+    const asks = { model: 'small', budget: { money: { amount: '9.00', currency: 'EUR' } } }
+    switch (this.count % 3) {
+      case 0: return { kind: 'classify', question: id, of: '${input.some}', classes: ['a', 'b', 'c'].map(one => ({ id: one, title: one, description: one })), ...asks }
+      case 2: return { kind: 'rank', items: `\${input.${this.count % 2 === 0 ? 'none' : 'many'}}`, by: id, max: 9, ...asks }
+      default: return { kind: 'improve', agent: 'letter-reader', with: { invoiceId: id, letter: 'Please.' }, score: { judges: ['right'] }, good_from: '1', at_once: 1 + (this.count % 2), max: 2, budget: asks.budget }
     }
   }
 
@@ -161,12 +174,17 @@ function tried(seed: number, { most = 25, deadline = '30d', doesMore }: MakeOpti
 }
 
 /** The systems outside for this workflow. `nameOf` gives a run the name by which its fate is known: `run-flow`, and `run-flow>s5` for one that its step s5 started. */
-export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = nameOfRun, of: FateOf = name => fateOf(seed, name), onBooked: (invoice: string) => void = () => {}): { gateway: MemoryGateway; functions: Functions['call']; boxes: MadeUpBoxes } {
+export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = nameOfRun, of: FateOf = name => fateOf(seed, name), onBooked: (invoice: string) => void = () => {}): { models: ScriptedModel; gateway: MemoryGateway; functions: Functions['call']; boxes: MadeUpBoxes } {
   const act = (runId: string, key: string) => {
     const fate = of(nameOf(runId) + key)
     if (fate !== 'done') throw new SystemSays(fate, fate)
   }
   return {
+    models: new ScriptedModel(request => {
+      const id = /^(?:The question|What counts): (s\d+)\n|"invoiceId": "(s\d+)"/.exec(request.messages[0]!.text)
+      if (id && of(nameOf(request.runId!) + (id[1] ?? id[2])) !== 'done') return { fails: 'filtered' }
+      return scoreReply(request, { classOf: (_given, titles) => ({ [titles[0]!]: 50, b: 50 }), pointsOf: entry => entry.length }) ?? '{"amount":"40.00","reason":"late"}'
+    }),
     gateway: new MemoryGateway({
       reads: { 'get-invoice': { run: (_input, { scope, requestKey }) => (act(scope.runId, placeOf(requestKey)), { invoiceId: 'R-1', amount: '40.00', status: isPaid(seed, placeOf(requestKey)) ? 'paid' : 'open' }) } },
       actions: { 'book-refund': { key: ['invoiceId'], run: ({ invoiceId }, { scope }) => (act(scope.runId, String(invoiceId)), onBooked(String(invoiceId)), { refundId: 'G-1' }) } },
@@ -260,7 +278,9 @@ export function expected({ seed, workflow }: MadeUp, of: FateOf = name => fateOf
     const outside = (name = RUN + key): End => (of(name, key) === 'done' ? 'finished' : 'failed')
     switch (step.kind) {
       case 'read': case 'code': case 'ask': return outside()
-      case 'action': case 'script': return outside(RUN + step.id)
+      case 'action': case 'script': case 'classify': case 'improve': return outside(RUN + step.id)
+      // nobody is asked about an empty list
+      case 'rank': return step.items.includes('none') ? 'finished' : outside(RUN + step.id)
       case 'data': return NO_NUMBER in step.results ? 'failed' : 'finished'
       case 'write-file': return step.with?.who === NOT_THERE ? 'failed' : 'finished'
       case 'remember': return step.name === FEW ? 'failed' : 'finished'

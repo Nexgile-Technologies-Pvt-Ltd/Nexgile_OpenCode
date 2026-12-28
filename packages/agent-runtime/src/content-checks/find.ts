@@ -237,9 +237,9 @@ function findEmails(text: string, out: Found): Rest {
 /** Behind a comma one or two digits alone are the end of an amount (`+1234567,50`); other numbers are the next cell of a row. */
 const PHONE_WITH_COUNTRY = /(?<![\p{LC}\p{N}_+./=-])(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{LC}\p{N}_]|[.-]\p{N}|,\p{N}{1,2}(?!\p{N}|[.,]\S))/gu
 const PHONE_AMERICAN = /(?<![\p{LC}\p{N}_+./=-])(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{LC}\p{N}_]|[.-]\p{N})/gu
-/** Only behind a word that says so: a German number with its zero, an American one with ten digits, a Spanish one with nine. */
+/** Only behind a word that says so ("Telefon", "Sie erreichen mich unter"): a German number with its zero, an American one with ten digits, a Spanish one with nine. */
 const PHONE_NATIONAL = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)(?:\(?0\d{1,5}\)?(?:[ \/.-]{0,3}\d){4,11}|[2-9]\d{2}[ .-]?\d{3}[ .-]?\d{4}|[6-9]\d{1,2}(?:[ .-]?\d{2,3}){2,3})(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
-const PHONE_WORDS = /(?<!\p{L})(?:tel|tlf|tfno|telefon|telefonnummer|tel[ée]fono|telephone|phone|phone number|mobile?|m[óo]vil|celular|mobilnummer|handy|handynummer|fax|cell|call|ll[áa]m[ae]n?(?:me|nos)?|rufnummer|durchwahl|whatsapp|t[ée]l[ée]phone|portable)(?!\p{L})[^\p{N}\n]{0,30}$/iu
+const PHONE_WORDS = /(?<!\p{L})(?:tel|tlf|tfno|telefon|telefonnummer|tel[ée]fono|telephone|phone|phone number|mobile?|m[óo]vil|celular|mobilnummer|handy|handynummer|fax|cell|call|ll[áa]m[ae]n?(?:me|nos)?|rufnummer|durchwahl|whatsapp|t[ée]l[ée]phone|portable|erreich(?:e|t|en|bar)|ruf(?:e|t|en)?|anruf(?:e|en)?|(?:reach|ring) (?:me|us|him|her|them)|unter der nummer)(?!\p{L})[^\p{N}\n]{0,30}$/iu
 const PHONE_CHINESE = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)1[3-9]\d(?:[ -]?\d{4}){2}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
 const PHONE_WORDS_CHINESE = /(?:手机|手機|电话|電話|座机|座機|传真|傳真|联系方式|聯絡方式|聯繫方式|致电|致電|拨打|撥打)[^\p{N}\n]{0,12}$/u
 /** `+12 000 000`: an amount, not a number to call. */

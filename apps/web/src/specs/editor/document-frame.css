@@ -298,7 +298,7 @@
   & > h2 > button {
     display: flex;
     width: 100%;
-    min-height: 1.75rem;
+    min-height: var(--control, 1.75rem);
     align-items: center;
     gap: .375rem;
     margin-inline-start: -.25rem;
@@ -335,6 +335,9 @@
 .frame-agent-seat { min-height: 0; flex: 1; }
 .frame-agent > [data-frame-slot] { max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
 .frame-agent > [data-frame-slot]:empty { display: none; }
+/* Whoever fills in what the agent has to do sees the whole form with its button */
+.frame-agent > [data-frame-slot]:has(> .frame-agent-job form) { max-height: none; flex: 1; }
+.frame-agent > [data-frame-slot]:has(> .frame-agent-job form) ~ .frame-agent-seat { display: none; }
 /* What a meeting decided is what the person came for (KNW-4); a chat about it keeps its box */
 .frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: 68%; }
 
@@ -400,7 +403,7 @@
   & > li > .spec-step-more { display: flex; padding: 0 0 0 1.875rem; }
 }
 
-/* A name that leads somewhere, such as Build, looks as the names do that do not */
+/* A name that leads somewhere, such as Build, looks as the names do that do not, and is as high as a thumb */
 .spec-step-name,
 .frame-page .spec-steps > li > a {
   display: flex;
@@ -435,6 +438,7 @@
   &[aria-current] > span:first-child { border-color: var(--border-control); background: none; color: inherit; }
   [data-done] > & > span:first-child { border-color: transparent; background: var(--success-tint); color: var(--success-text); }
 }
+.frame-page .spec-steps > li > a { min-height: var(--control, 1.75rem); }
 
 /* What waits for the person, over every tab (DocumentAlerts.tsx) */
 .frame-alerts {
@@ -456,7 +460,7 @@
   align-items: center;
   gap: .25rem;
   align-self: start;
-  min-height: 1.75rem;
+  min-height: var(--control, 1.75rem);
   padding-inline: .5rem;
   border-radius: .4375rem;
   color: var(--accent-text);
@@ -519,8 +523,8 @@
   & > svg { width: 1rem; height: 1rem; flex: none; }
   & > button {
     display: grid;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: var(--control, 1.75rem);
+    height: var(--control, 1.75rem);
     flex: none;
     margin-inline-end: -.375rem;
     place-items: center;
@@ -918,7 +922,7 @@
       @media (width < 40rem) { flex-basis: 100%; }
     }
     & dd { min-width: min(100%, 14rem); flex: 1 1 14rem; margin: 0; overflow-wrap: anywhere; }
-    & dd a { display: inline-block; max-width: 100%; padding-block: .25rem; }
+    & dd a { display: inline-block; max-width: 100%; min-height: 1.5rem; }
   }
 }
 /* Nobody reads that something is read while it takes no time */

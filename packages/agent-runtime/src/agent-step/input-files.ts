@@ -6,6 +6,7 @@ import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
 import type { Json, RunEvent, RunScope } from '../contracts/index.ts'
 import { type AboutFile, type Part, type RowsOrder, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
+import { shorten } from './data-text.ts'
 import type { SourceText } from './prompt.ts'
 
 /** What a package can count on: a letter, a contract, a long email with all that was quoted in it. */
@@ -99,18 +100,11 @@ export function filesOf(takes: ObjectData | undefined, input: Json): InputFile[]
 export function textOfFile(of: InputFile, file: FileOfCase | null, most: number): SourceText {
   if (file === null) return { source: `the file ${placeOf(of)}`, text: typeof of.field === 'string' ? '[This case has no such file, so nobody can read it here. The field holds something else than a file that a person gave with an answer.]' : '[This file is not here any more.]' }
   const source = `the file "${file.name}" ${placeOf(of)}`
-  if (file.kind === 'no_text') return { source, text: `[No text of this file is here. ${file.why === 'lost' ? 'It is lost.' : WHY_UNREADABLE[file.why]} When you need it, say so. Do not guess what stands in it.]` }
+  if (file.kind === 'no_text') return { source, text: noText(file) }
   const texts: string[] = file.notes.map((note) => `[${note}]`)
+  const parts = withPlaces(file.parts)
   let from = 0
-  let place = ''
-  const files = (file.files ?? [{ name: '', parts: file.parts.length }]).map(({ name, parts }) => ({
-    name,
-    texts: file.parts.slice(from, (from += parts)).map((part) => {
-      const text = part.place !== '' && part.place !== place ? `[${part.place}]\n${part.text}` : part.text
-      place = part.place
-      return text
-    }),
-  }))
+  const files = (file.files ?? [{ name: '', parts: parts.length }]).map(({ name, parts: count }) => ({ name, texts: parts.slice(from, (from += count)) }))
   const shares = sharesOf(files.map(({ texts }) => lengthOf(texts)), most, file.files ? MOST_OF_A_FILE : most)
   for (const [index, { name, texts: own }] of files.entries()) {
     let left = shares[index]!
@@ -119,6 +113,40 @@ export function textOfFile(of: InputFile, file: FileOfCase | null, most: number)
     if (end >= 0) texts.push(`[The file ${name === '' ? '' : `"${name}" `}goes on here. The last ${own.length - end} of its ${own.length} parts are left out, because it is too long. Say so when you need them.]`)
   }
   return { source, text: texts.join('\n\n') }
+}
+
+const noText = ({ why }: Extract<FileOfCase, { kind: 'no_text' }>): string => `[No text of this file is here. ${why === 'lost' ? 'It is lost.' : WHY_UNREADABLE[why]} When you need it, say so. Do not guess what stands in it.]`
+
+/** Where a page or a chapter begins, its name stands above it. */
+function withPlaces(parts: readonly Part[]): string[] {
+  let last = ''
+  return parts.map(({ place, text }) => {
+    const said = place !== '' && place !== last ? `[${place}]\n${text}` : text
+    last = place
+    return said
+  })
+}
+
+/** What an agent reads that opens a file while it works, from this part on, in about `most` characters. Null: the file ends before it. */
+export function textFrom(file: FileOfCase, from: number, most: number): SourceText | null {
+  const source = `the file "${file.name}"`
+  if (file.kind === 'no_text') return from === 1 ? { source, text: noText(file) } : null
+  const all = file.parts.length
+  if (from > Math.max(all, 1)) return null
+  const texts = withPlaces(file.parts.slice(from - 1))
+  let left = most
+  // one part is always there, or nobody would come to the next one
+  const end = texts.findIndex((text, index) => (left -= text.length) < 0 && index > 0)
+  const shown = end < 0 ? texts : texts.slice(0, end)
+  if (shown[0] !== undefined) shown[0] = shorten(shown[0], '', most).text
+  const next = from + shown.length
+  return {
+    source,
+    text: [
+      ...(from === 1 ? file.notes.map((note) => `[${note}]`) : []), ...shown,
+      ...(next > all ? [] : [`[The file goes on here: these were the parts ${from} to ${next - 1} of ${all}. Open it again with "from": ${next} to read on.]`]),
+    ].join('\n\n'),
+  }
 }
 
 const lengthOf = (texts: readonly string[]): number => texts.reduce((sum, { length }) => sum + length, 0)

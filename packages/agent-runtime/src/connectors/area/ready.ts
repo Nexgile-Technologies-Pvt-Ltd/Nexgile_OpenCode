@@ -21,7 +21,7 @@ const LOOK_AFTER_FAILURE_MS = 60_000
 /** The code of the entry for operators, one for each connection. */
 export const ACCOUNT_TROUBLE = 'connection.account'
 
-export type SignInWay = 'key' | 'program' | 'area' | 'person' | 'service_account'
+export type SignInWay = 'key' | 'program' | 'certificate' | 'area' | 'person' | 'service_account'
 
 /** One ready connection of an area. */
 export interface Standing {
@@ -104,12 +104,12 @@ export class ReadyConnections {
   }
 
   /** Whose account a connection has, as the system calls it. The system is asked only when nobody has looked yet. Null: nobody can say it now. */
-  async accountId(areaId: string, connection: string, signal?: AbortSignal): Promise<string | null> {
+  async accountOf(areaId: string, connection: string, signal?: AbortSignal): Promise<{ id: string; name: string } | null> {
     const found = (await this.deps.store.inArea(areaId, (tx) => this.known(tx), 'ready_connections.account')).find(({ row }) => row.name === connection)
     const { look = null } = found?.standing ?? {}
     // after a look that failed, one for each event would ask a system that is away again and again
-    if (look && (look.account || this.deps.clock.now().getTime() - look.at.getTime() < LOOK_AFTER_FAILURE_MS)) return look.account?.id ?? null
-    return (await this.look(areaId, connection, signal))?.look?.account?.id ?? null
+    if (look && (look.account || this.deps.clock.now().getTime() - look.at.getTime() < LOOK_AFTER_FAILURE_MS)) return look.account
+    return (await this.look(areaId, connection, signal))?.look?.account ?? null
   }
 
   /** What a package does with the ready connections of the area, and what of it their accounts cannot do yet. */
@@ -167,7 +167,7 @@ export class ReadyConnections {
 }
 
 const allowedIn = ({ allowed: { actions, starts }, only }: OpenApp): Allowed => ({ actions: actions && [...actions], starts: starts && [...starts], only })
-const wayOf = (signIn: unknown): SignInWay => (typeof signIn === 'object' && signIn !== null ? (['program', 'area', 'person', 'service_account'] as const).find((way) => way in signIn)! : 'key')
+const wayOf = (signIn: unknown): SignInWay => (typeof signIn === 'object' && signIn !== null ? (['program', 'certificate', 'area', 'person', 'service_account'] as const).find((way) => way in signIn)! : 'key')
 const isSame = (a: Standing['account'], b: Standing['account']): boolean => a?.state === b?.state && a?.connectedAt?.getTime() === b?.connectedAt?.getTime()
 
 /** What of a system the packages use, by the ids of the catalogue. */

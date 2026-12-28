@@ -3,6 +3,8 @@
  * and "14:00", "1.5 万元" and "15,000 元" are the same number to whatever compares two texts. A Chinese or Japanese
  * numeral counts only where a unit follows it: 统一 and 一般 hold no number. Pure and browser-safe.
  */
+import { spelledInDigits } from './spelled-numbers.ts';
+
 const DIGITS: ReadonlyMap<string, number> = new Map([...'零一二三四五六七八九'].map((c, i): [string, number] => [c, i]).concat([['〇', 0], ['两', 2], ['兩', 2]]));
 const TENS: ReadonlyMap<string, number> = new Map([['十', 10], ['百', 100], ['千', 1000]]);
 const LARGE: ReadonlyMap<string, number> = new Map([['万', 1e4], ['萬', 1e4], ['亿', 1e8], ['億', 1e8]]);
@@ -45,10 +47,10 @@ function hourOf(hour: number, late: string | undefined): number | null {
   return late && hour >= 1 && hour < 12 ? hour + 12 : hour;
 }
 
-/** The text with its numbers in digits. Everything else stays as it is. */
+/** The text with its numbers in digits, also those from 13 on in English, German and French words. Everything else stays as it is. */
 export function numbersInDigits(text: string): string {
   return (
-    text
+    spelledInDigits(text)
       // the wide characters of a Chinese or Japanese keyboard: １５％
       .replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
       .replace(/\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s?m\b\.?/giu, (all, h: string, m: string | undefined, half: string) => {

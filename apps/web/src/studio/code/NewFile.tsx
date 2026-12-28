@@ -2,7 +2,6 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { filePath, PACKAGE_PARTS, partOfPath, skillOfFile, TEMPLATE_KINDS, type PartName } from '@nexgile/agent-spec/schema'
-import { idFrom } from '@nexgile/agent-spec/edit'
 import { type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
 import { newFile, whyNoNewFile } from '@nexgile/agent-spec/starters'
 import { STUDIO_PROJECT_LIMITS as L } from '@nexgile/platform-client'
@@ -10,20 +9,14 @@ import { formatBytes, formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FOCUS } from '../changes/parts'
-import { idsOf, partsListed } from '../edit/new-things'
+import { idsOf, partsListed, templateName } from '../edit/new-things'
 
 const hasName = (part: PartName) => PACKAGE_PARTS[part].after !== undefined
 /** The kinds that a person can choose from: a file that exists once, only while it is missing. */
 const kindsFor = (files: PackageFiles, hasScripts: boolean, hasFiles: boolean): PartName[] => {
-  const kinds = partsListed(files, hasScripts).filter((part) => hasName(part) || !files.has(filePath(part))).flatMap((part) => (part === 'skills' && skillsIn(files).length > 0 ? [part, 'skillFiles' as const] : [part]))
-  return hasFiles || idsOf(files, 'templates').length > 0 ? [...kinds, 'templates'] : kinds
+  return partsListed(files, { hasScripts, hasFiles }).filter((part) => hasName(part) || !files.has(filePath(part))).flatMap((part) => (part === 'skills' && skillsIn(files).length > 0 ? [part, 'skillFiles' as const] : [part]))
 }
 const skillsIn = (files: PackageFiles): string[] => idsOf(files, 'skills')
-/** The name of a template from the name of its file: "Claim letter.DOCX" becomes "claim-letter.docx". */
-function templateName(file: string): string {
-  const [, stem = file, ending = ''] = /^(.*?)(\.[^.]*)?$/s.exec(file)!
-  return `${idFrom(stem, 'template', new Set())}${ending.toLowerCase()}`
-}
 /** Where a new file of a skill most likely goes: into the skill of the open file, or into the first one. */
 function folderFor(files: PackageFiles, like: string | null): string {
   const place = like === null ? null : partOfPath(like)

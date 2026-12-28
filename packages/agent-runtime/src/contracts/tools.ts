@@ -2,6 +2,7 @@ import type { ConnectionTest, TestAsked } from './connection-test.ts'
 import type { ContentShape } from './content.ts'
 import type { ApprovedVersion, FoundDocument } from './documents.ts'
 import type { Json, JsonObject, Time } from './json.ts'
+import type { AskedDatabase } from './questions.ts'
 
 /** What a system asks before it does the work: each question under a name of the system, and a text that only the system can read. */
 export interface AskedBack {
@@ -40,9 +41,10 @@ export interface ToolCall {
   expectVersion: string | null
   /**
    * The run that asks, and its request, for a system that takes calls over a restart of this program, such as an action worker. Every call of
-   * the gateway has it. `agentId`: for a system that writes beside each question who asked it.
+   * the gateway has it. `agentId`: for a system that writes beside each question who asked it. `release`: the digest of the release of the run,
+   * for a system of our own that asks a model: what the package keeps from its models is kept from that one, too.
    */
-  from?: { runId: string; requestKey: string; agentId?: string; /** How often an operator has let this step go again. */ retries?: number }
+  from?: { runId: string; requestKey: string; release?: string; agentId?: string; /** How often an operator has let this step go again. */ retries?: number }
   /** What the system asked about this same work in calls before, with the answers, the first one first. */
   answers?: readonly AnsweredBack[]
   /** The answers belong to another call that is over, such as the same read a while ago. The system asks once more, and hears the same. */
@@ -236,6 +238,8 @@ export type ToolOutcome = (
 ) & {
   /** Only from an agent of another platform. */
   exchange?: Exchange
+  /** Only for a question in plain language: the query that has gone to the database, also when no answer came. */
+  asked?: AskedDatabase
 }
 
 /**

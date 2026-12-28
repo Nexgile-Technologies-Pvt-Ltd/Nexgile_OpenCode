@@ -535,6 +535,15 @@
   "knowledge_threads": {
     "optional": true
   },
+  "knowledge_meetings": {
+    "optional": true
+  },
+  "meeting_choices": {
+    "optional": true
+  },
+  "meeting_arrivals": {
+    "optional": true
+  },
   "knowledge_version_texts": {
     "optional": true
   },
@@ -1404,6 +1413,12 @@
   "studio_runtime_numbers": {
     "optional": true
   },
+  "studio_round_talks": {
+    "optional": true
+  },
+  "studio_rounds": {
+    "optional": true
+  },
   "studio_runtime_orders": {
     "optional": true
   },
@@ -1429,6 +1444,12 @@
     "optional": true
   },
   "studio_test_sets": {
+    "optional": true
+  },
+  "studio_text_files": {
+    "optional": true
+  },
+  "studio_text_shares": {
     "optional": true
   },
   "studio_text_uses": {
@@ -1751,6 +1772,9 @@
     "optional": true
   },
   "studio_content_rules": {
+    "optional": true
+  },
+  "studio_rule_examples": {
     "optional": true
   }
 }

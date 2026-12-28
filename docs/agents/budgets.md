@@ -93,6 +93,6 @@ The page **Cost** of the Console has the budgets below what the models cost, at 
 
 ## What it counts
 
-The sums come from the record of the runs, like the page **Cost**, so both say the same for the same days. They are added up in the transaction that writes the call of a model down, once, also when a program is killed and another one goes on. When the part is switched on, the days since the first of the month before are counted from the record.
+The sums come from the record of the runs, like the page **Cost**, so both say the same for the same days. What was used in the months before, and by whom, is in the [reports](usage.md). They are added up in the transaction that writes the call of a model down, once, also when a program is killed and another one goes on. When the part is switched on, the days since the first of the month before are counted from the record.
 
 [The tables](database.md) keep days and what was given for 62 days. A limit is for money, and no safety: what an agent may do is decided by its [approvals and limits](approvals.md).

@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnectionKind, type TrackerConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnectionKind, type MeetingConnectionKind, type TrackerConnectionKind } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { madeUpCertificate } from '../../../test/fakes/certificate.ts'
 import { createFakeConfluence, type FakeConfluence } from '../../../test/fakes/fake-confluence.ts'
@@ -120,7 +120,8 @@ test('no right that is asked for lets us write', () => {
   expect(asked.length).toBeGreaterThan(5)
   // `vso.project` and `vso.work` are Azure DevOps' names for "read": its rights to write end in _write or _manage. Slack's `commands` puts
   // our action into the menu of a message; its rights to write end in :write. GitHub says the access after the permission, and `read_api` is GitLab's
-  for (const right of asked) expect(right).toMatch(/^read:|^[a-z_]+:read$|^Sites\.Selected$|\/auth\/drive\.readonly$|^Read content$|^vso\.(project|work)$|^(channels|groups):history$|^users:read\.email$|^commands$|^(Metadata|Issues): Read-only$|^read_api$|^Channel(Message|Member|Settings)\.Read\.Group$/)
+  // The meetings of a person: Microsoft names what a right reads, `offline_access` keeps them signed in, and Zoom puts the kind of thing in front
+  for (const right of asked) expect(right).toMatch(/^read:|^[a-z_]+:read$|^Sites\.Selected$|\/auth\/drive\.readonly$|^Read content$|^vso\.(project|work)$|^(channels|groups):history$|^users:read\.email$|^commands$|^(Metadata|Issues): Read-only$|^read_api$|^Channel(Message|Member|Settings)\.Read\.Group$|^Calendars\.ReadBasic$|^OnlineMeetings\.Read$|^OnlineMeetingTranscript\.Read\.All$|^offline_access$|^(cloud_recording|meeting):read:list_(user_recordings|past_participants)$|\/auth\/(meetings\.space|calendar\.events\.owned)\.readonly$/)
 })
 
 test('the name we call with has our version and nothing that a header cannot hold', () => {
@@ -168,8 +169,8 @@ beforeEach(() => {
   net.calls.length = 0
 })
 
-/** Jira's are in connections-jira.test.ts, Google Drive's in connections-google.test.ts, Notion's in connections-notion.test.ts, Slack's in connections-slack.test.ts, Teams' in connections-teams.test.ts, those of a system with an MCP server in ../__tests__/connected-systems.integration.ts, and nothing is called for a relay. */
-const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind | 'google_drive' | 'notion' | 'relay' | 'slack' | 'teams' | 'mcp'>, (places?: string[]) => ConnectionConfig> = {
+/** Jira's are in connections-jira.test.ts, Google Drive's in connections-google.test.ts, Notion's in connections-notion.test.ts, Slack's in connections-slack.test.ts, Teams' in connections-teams.test.ts, those of the places of meetings in ../meetings/__tests__/arriving-meetings-connect.integration.ts, those of a system with an MCP server in ../__tests__/connected-systems.integration.ts, and nothing is called for a relay. */
+const configs: Record<Exclude<KnowledgeConnectionKind, TrackerConnectionKind | MeetingConnectionKind | 'google_drive' | 'notion' | 'relay' | 'slack' | 'teams' | 'mcp'>, (places?: string[]) => ConnectionConfig> = {
   sharepoint: (places = ['https://fabrikam.sharepoint.com/sites/handbook']) => ({ tenant: 'fabrikam.onmicrosoft.test', clientId: CLIENT, credential: 'secret', places: placesOf('sharepoint', places) }),
   confluence_cloud: (places = ['SHOP']) => ({ address: 'https://fabrikam.atlassian.net/wiki', credential: 'token', places: placesOf('confluence_cloud', places) }),
   confluence_datacenter: (places = ['SHOP']) => ({ address: 'https://confluence.fabrikam.test', credential: 'token', places: placesOf('confluence_datacenter', places) }),

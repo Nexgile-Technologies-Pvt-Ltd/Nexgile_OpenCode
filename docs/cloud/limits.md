@@ -369,6 +369,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.areas.readers` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/area-readers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
 | `specs.areas.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/area-members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
 | `specs.areas.sees` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/people/:userId/sees) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
+| `specs.arrivals.answer` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/meetings/:meetingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.change` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/choices/:choiceId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.choose` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/choices) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.disconnect` (DELETE /api/v1/orgs/:orgId/meeting-accounts/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.series` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/series/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.signIn` (POST /api/v1/orgs/:orgId/meeting-accounts/:connectionId/sign-in) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
+| `specs.arrivals.stop` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/arriving-meetings/choices/:choiceId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-6 |
 | `specs.attachments.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/attachments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.attachments.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/attachments) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.attachments.delete` (DELETE /api/v1/orgs/:orgId/attachments/:attachmentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1683,16 +1691,25 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.caseTests.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.caseTests.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.caseTests.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
+| `studio.contentRules.addExample` (POST /api/v1/orgs/:orgId/studio/content-rules/examples) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.approve` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/approve) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.ask` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.begin` (POST /api/v1/orgs/:orgId/studio/content-rules/beginnings/:beginning) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.changeExample` (PUT /api/v1/orgs/:orgId/studio/content-rules/examples/:exampleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.deleteExample` (DELETE /api/v1/orgs/:orgId/studio/content-rules/examples/:exampleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.discard` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/discard) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.examples` (GET /api/v1/orgs/:orgId/studio/content-rules/examples) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.file` (GET /api/v1/orgs/:orgId/studio/content-rules/versions/:number/file) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.goBack` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.page` (GET /api/v1/orgs/:orgId/studio/content-rules) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.refuse` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/refuse) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.runExamples` (POST /api/v1/orgs/:orgId/studio/content-rules/examples/run) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.save` (PUT /api/v1/orgs/:orgId/studio/content-rules/draft) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.sign` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/sign) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.statement` (GET /api/v1/orgs/:orgId/studio/content-rules/draft/statement) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.try` (POST /api/v1/orgs/:orgId/studio/content-rules/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.tryFile` (POST /api/v1/orgs/:orgId/studio/content-rules/try/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.contentRules.tryInRuntime` (POST /api/v1/orgs/:orgId/studio/content-rules/try/runtime) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.version` (GET /api/v1/orgs/:orgId/studio/content-rules/versions/:number) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.versions` (GET /api/v1/orgs/:orgId/studio/content-rules/versions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.withdraw` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
@@ -1786,6 +1803,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.releases.stopTests` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/test-runs/:testRunId/stop) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.takeBack` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/take-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.withdraw` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/withdraw) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.rounds.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/rounds/:roundId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
+| `studio.rounds.judge` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/rounds/:roundId/talks/:place/verdict) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
+| `studio.rounds.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/rounds) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
+| `studio.rounds.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/rounds) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
+| `studio.rounds.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/rounds/:roundId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
+| `studio.rounds.talk` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/rounds/:roundId/talks/:place) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
 | `studio.runtimes.create` (POST /api/v1/orgs/:orgId/studio/runtimes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.delete` (DELETE /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.get` (GET /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -1797,6 +1820,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.signing.get` (GET /api/v1/orgs/:orgId/studio/signing) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.signing.setKey` (POST /api/v1/orgs/:orgId/studio/signing/key) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.signing.update` (PATCH /api/v1/orgs/:orgId/studio/signing) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.skills.change` (PATCH /api/v1/orgs/:orgId/studio/skills/:textId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.create` (POST /api/v1/orgs/:orgId/studio/skills) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.decide` (POST /api/v1/orgs/:orgId/studio/skills/:textId/versions/:version/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.file` (GET /api/v1/orgs/:orgId/studio/skills/:textId/versions/:version/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.get` (GET /api/v1/orgs/:orgId/studio/skills/:textId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.list` (GET /api/v1/orgs/:orgId/studio/skills) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.look` (POST /api/v1/orgs/:orgId/studio/skills/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
+| `studio.skills.write` (POST /api/v1/orgs/:orgId/studio/skills/:textId/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIB-2 |
 | `studio.store.bringBack` (POST /api/v1/orgs/:orgId/studio/store/:entryId/bring-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
 | `studio.store.compare` (GET /api/v1/orgs/:orgId/studio/store/:entryId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
 | `studio.store.decide` (POST /api/v1/orgs/:orgId/studio/store/:entryId/versions/:number/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
@@ -1812,7 +1843,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.tables.ask` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases/work) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
 | `studio.tables.asked` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/questions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
 | `studio.tables.places` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
-| `studio.tables.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases/work/:workId/stop) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
+| `studio.tables.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases/work/:workId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
 | `studio.tables.work` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases/work/:workId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
 | `studio.testReports.file` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports-table) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-6 |
 | `studio.testReports.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/test-reports/:reportId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-6 |
@@ -1836,6 +1867,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.texts.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/texts/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
 | `studio.texts.version` (GET /api/v1/orgs/:orgId/studio/texts/:textId/versions/:version) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
 | `studio.texts.write` (POST /api/v1/orgs/:orgId/studio/texts/:textId/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
+| `studio.tries.chat` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/chats/:chatId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
+| `studio.tries.chats` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/chats) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
 | `studio.tries.input` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId/input) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
 | `studio.tries.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
 | `studio.tries.look` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tries/:tryId) | person | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | STU-10 |
@@ -2141,6 +2174,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.assistant.send` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.start` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.contentRules.save` | request | 6 MiB | — | 413 `payload_too_large` | SAF-1 |
+| A request body of `studio.contentRules.try` | request | 4 MiB | — | 413 `payload_too_large` | SAF-1 |
+| A request body of `studio.contentRules.tryFile` | request | 20 MiB | — | 413 `payload_too_large` | SAF-1 |
+| A request body of `studio.contentRules.tryInRuntime` | request | 4 MiB | — | 413 `payload_too_large` | SAF-1 |
 | A request body of `studio.documents.read` | request | 20 MiB | — | 413 `payload_too_large` | #1765 |
 | A request body of `studio.judges.addAnswers` | request | 8 MiB | — | 413 `payload_too_large` | QUA-1 |
 | A request body of `studio.map.checks` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
@@ -2153,6 +2189,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.registry.note` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.registry.readCard` | request | 512 KiB | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.releases.addReport` | request | 15 MiB | — | 413 `payload_too_large` | STU-8 |
+| A request body of `studio.skills.create` | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
+| A request body of `studio.skills.write` | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
 | A request body of `studio.tests.keepPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
 | A request body of `studio.tests.lookPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
 | A request body of `studio.tries.say` | request | 1 MiB | — | 413 `payload_too_large` | STU-10 |
@@ -3117,6 +3155,12 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Shared texts | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `studio_texts`) | #1771 |
 | Characters of a shared text, and of the words that say when to read it | text | 50,000 and 2,000 | — | 400 `validation_failed` | #1771 |
 | Versions of a shared text that are kept | text | 30 | — | the oldest one goes, but none that a project has | #1771 |
+| Skills in the library, the shared texts among them, with the switch `studio.gaps.lib` | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_texts`) | LIB-2 |
+| Files of a skill with its text, what they have together, and one of them | version | 201, 10 MiB and 1 MiB | — | 400 `validation_failed`, with the file and the reason | LIB-2 |
+| Files of all skills in all versions that are kept | organisation | 1 GiB | — | 422 `limit_reached` (`details.limit`: `studio_skill_bytes`) | LIB-2 |
+| Projects that a skill names, when it is not for everybody | skill | 500 | — | 400 `validation_failed` | LIB-2 |
+| Skills that a look into a repository shows, and the files and bytes that it reads | request | 100; 600 and 40 MiB | — | the page says that there are more | LIB-2 |
+| What a person sends as a skill, its files as Base64 | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
 | People and groups that a project names | project | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_access_entries`) | ORG-1 |
 | Groups that an organisation makes, and people in one of them | organisation; group | 500; 5,000 | — | 422 `limit_reached` (`details.limit`: `org_groups` or `org_group_people`) | ORG-1 |
 | Characters of the name of a group, of the words about it, and of the reason to let oneself into a project | request | 100, 500 and 200 | — | 400 `validation_failed` | ORG-1 |
@@ -3133,6 +3177,10 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Answers that people mark for a judge, and what they have together | judge | 200 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`) | QUA-1 |
 | Characters of such an answer, and of each text that belongs to it | text | 100,000 | — | 400 `validation_failed` | QUA-1 |
 | Measurements of a judge that are kept, and how often it looks at each answer in one of them | judge; measurement | 20; 10 | — | the oldest measurement goes; 400 `validation_failed` | QUA-1 |
+| Simulated users, wishes and conversations of a round, and the conversations at once | round | 20, 20 and 200; 10 | — | 400 `validation_failed` | QUA-4 |
+| Messages of a simulated user in one conversation, and what a round may cost at most | conversation; round | 30; US$500 | — | 400 `validation_failed` | QUA-4 |
+| What the conversations of a round take in the database, and how long they are kept | round | 64 MiB; 30 days | — | the page says which conversations are there without their messages | QUA-4 |
+| Characters with which a person says why a conversation is good or not | request | 500 | — | 400 `validation_failed` | QUA-4 |
 | Tables that Studio asks a Runtime to draft at once, entries that one check in a database is about, and how long the last draft is offered again | request; request; person and project | 200; 2,000; 24 h | — | 400 `validation_failed`; 422 `limit_reached` (`studio_tables_checked`); the draft is made again | DAT-4 |
 | Locks that hold at the same time in a project of Studio, and those that ended and are kept | project | 50 and 200 | — | 422 `limit_reached` (`details.limit`: `studio_locks`); of those that ended the oldest go | ORG-4 |
 | Characters of the reason of a lock, and of the words of whoever asks to unlock | request | 200 each | — | 400 `validation_failed` | ORG-4 |

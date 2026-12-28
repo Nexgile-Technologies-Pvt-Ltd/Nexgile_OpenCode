@@ -23,9 +23,12 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
 - People who may only suggest (Commenters, and everyone on an approved document) see their change as a draft first,
   marked "Sending…", until the server has added it to the document; a draft the server refused stays visible with
   the reason and **Retry**. A draft that could not be sent, because there is no connection, says "Not sent yet" and is sent by
-  itself when the connection is back; until then it is in this page only, and the browser asks before the page closes. A draft is sent when you stop typing for a moment (0.8 seconds), type elsewhere or leave
+  itself when the connection is back; until then it is in this page only, and the browser asks before the page closes. It
+  stays in its sentence when you choose Viewing meanwhile or others change the text, and is still sent after you open
+  another page of the app. A draft is sent when you stop typing for a moment (0.8 seconds), type elsewhere or leave
   the document: until then Backspace takes its text back. Typing on after it starts the next suggestion, right after
-  the first; the caret stays after your text when the server adds it. Deleting text of a suggestion already sent
+  the first; the caret stays after your text when the server adds it, and what you typed on meanwhile goes on there. When
+  the line of a draft was deleted meanwhile, the draft says so and is not sent. Deleting text of a suggestion already sent
   suggests deleting it too, which an editor decides with the rest. **Take back** on your own suggestion in the
   Suggestions panel withdraws it while nobody has decided it.
 - A pending suggestion is not part of the document's text yet: the Markdown that export, agents and search read holds

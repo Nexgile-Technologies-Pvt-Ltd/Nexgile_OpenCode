@@ -1,9 +1,11 @@
 /** `agents/<id>.yaml`: one agent, what it is told, what it may use and how much it may cost. */
 import { z } from 'zod'
+import { LANGUAGE_NAMES } from '../expr/languages.ts'
 import { ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
-import { DurationSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
+import { DurationSchema, type Json, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
+import { kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
 
 /** The kinds of tools an agent can be given: a read, an action or a rule of the business map. */
 export const TOOL_KINDS = ['read', 'action', 'rule'] as const
@@ -80,11 +82,25 @@ export const TeamSchema = z.strictObject({
 })
 export type Team = z.infer<typeof TeamSchema>
 
+/** After the answer of the agent, a model looks through the case for what is worth keeping, and a program finds the sentence that says it. */
+export const MemoryProposalsSchema = z.strictObject({
+  kinds: z
+    .array(text({ max: PACKAGE_LIMITS.memoryKind, lines: 'one' }))
+    .min(1)
+    .max(PACKAGE_LIMITS.memoryKinds)
+    .superRefine(noneTwice)
+    .describe('What is worth keeping, each kind in a few words: ["How the customer wants to be reached", "Where their goods go"]. Anything else is not proposed.'),
+  ask: z.boolean().describe('Whether a person has to say yes before something is kept. Only "false" keeps it at once, and what contradicts the memory asks a person all the same.').optional(),
+  model: IdSchema.describe('The role of the model that looks through the case, such as "small". Without it, the model of the agent does.').optional(),
+})
+export type MemoryProposals = z.infer<typeof MemoryProposalsSchema>
+
 /** What an agent keeps from one case for the next one. The Runtime keeps it, and the model never says about whom it asks. */
 export const MemorySchema = z.strictObject({
   about: FieldNameSchema.describe('The field of the input that says whom or what the memory is about, such as "customer_id". Each customer then has a memory of their own, and the model cannot ask for that of another one. Without it, all cases of the area share one memory.').optional(),
   what: text({ max: PACKAGE_LIMITS.description }).describe('What the agent keeps, and what it does not: "How the customer wants to get invoices. No amounts and no complaints."'),
   keep: DurationSchema.describe('For how long, such as "180d". The time begins again when it is written anew. After it, the entry is deleted with its history.'),
+  propose: MemoryProposalsSchema.describe('After the answer, a model proposes at most three things out of the case that are worth keeping, each with the sentence that says it, and a person says yes or no. It is one more call of a model. Without it, only the agent itself keeps something.').optional(),
 })
 export type Memory = z.infer<typeof MemorySchema>
 
@@ -94,6 +110,53 @@ export const CalculateSchema = z.strictObject({
   memory_mb: z.int().min(PACKAGE_LIMITS.scriptLeastMemoryMb).max(PACKAGE_LIMITS.scriptMemoryMb).describe('The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule.').optional(),
 })
 export type Calculate = z.infer<typeof CalculateSchema>
+
+/** A template that an agent fills. It writes the texts at the places that begin with "free", and a program everything else, from its input. */
+const TemplateOfAgentSchema = z
+  .strictObject({
+    template: TemplateNameSchema.describe('A file in templates/: "claim.docx". The agent gets a tool for it, "fill-claim".'),
+    name: TemplateSchema.describe('What the file is called, without its ending: "Letter to ${input.supplier}". When the agent writes it once more in the same case, that is the next version of it.'),
+    with: z.record(FieldNameSchema, JsonSchema).describe('What a program fills the places with, out of the input of the agent and the run: { invoice: "${input.invoice}", day: "${run.startedAt}" }. The agent cannot change it. A place such as {{free letter}} that is not named here is what the agent writes.').optional(),
+    as: z.enum(WRITTEN_KINDS).describe('"pdf" for a PDF of it. Without it, the file stays what the template is.').optional(),
+  })
+  .superRefine((value, ctx) => {
+    const kind = kindOfTemplate(value.template)
+    const kinds: readonly WrittenKind[] = kind === null ? [] : KINDS_OF_WAY.template[kind]
+    if (value.as !== undefined && kinds.length > 0 && !kinds.includes(value.as)) ctx.addIssue({ code: 'custom', message: `From the template "${value.template}" comes a file of the kind ${kinds.map((one) => `"${one}"`).join(' or ')}, and not "${value.as}".`, path: ['as'] })
+  })
+export interface TemplateOfAgent {
+  template: string
+  name: string
+  with?: Record<string, Json>
+  as?: WrittenKind
+}
+
+/** The agent writes files into the case (docs/agents/written-files.md#files-that-an-agent-writes). A program makes them, and they change nothing outside. */
+export const WriteFilesSchema = z
+  .strictObject({
+    kinds: z
+      .array(z.enum(WRITTEN_KINDS))
+      .min(1)
+      .superRefine(noneTwice)
+      .describe('The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", and a table as "xlsx" or "csv".')
+      .optional(),
+    templates: z
+      .array(TemplateOfAgentSchema)
+      .min(1)
+      .max(PACKAGE_LIMITS.templatesOfAgent)
+      .superRefine((templates, ctx) => {
+        templates.forEach(({ template }, index) => {
+          if (templates.findIndex((one) => one.template === template) < index) ctx.addIssue({ code: 'custom', message: `"${template}" stands here twice.`, path: [index, 'template'] })
+        })
+      })
+      .describe('The templates that it fills, each with a tool of its own.')
+      .optional(),
+    language: z.enum(LANGUAGE_NAMES as [string, ...string[]]).describe('How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28.').optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.kinds === undefined && value.templates === undefined) ctx.addIssue({ code: 'custom', message: 'Say what the agent writes: "kinds" for files in its own words, "templates" for files of the package that it fills, or both.' })
+  })
+export type WriteFiles = z.infer<typeof WriteFilesSchema>
 
 /**
  * People talk with this agent. Each message of a person is one step of the agent, with the tools, the policies, the limits and the approvals
@@ -170,6 +233,7 @@ export const AgentSchema = z
     prompts: PromptsSchema.describe('Prompts of MCP servers that belong to the instructions. Each is the one that its read pins, so a server cannot change what the agent has to do.').optional(),
     memory: MemorySchema.describe('What the agent remembers from one case for the next one. It gets the tools "recall" and "remember" for it.').optional(),
     calculate: CalculateSchema.describe('The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool "calculate" for it. The files of its input are inside, and charts and tables that a program writes become files of the case.').optional(),
+    write_files: WriteFilesSchema.describe('The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. In one case, a file with the name of an earlier one is the next version of it. The area has to work with files.').optional(),
     input: ObjectDataSchema.describe('What a step gives to the agent. Without it, the agent gets only its instructions.').optional(),
     output: ObjectDataSchema.describe('The shape of the answer. An answer of another shape is refused.'),
     chat: ChatSchema.describe('Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval.').optional(),

@@ -18,7 +18,7 @@ export function yearFrom(now: number, timeZone: string): string {
   return new Date(Date.UTC(year + 1, month - 1, month === 2 && day === 29 ? 28 : day)).toISOString().slice(0, 10)
 }
 
-export function Decision({ area, base, known }: OfBase) {
+export function Decision({ area, base, known }: Pick<OfBase, 'area' | 'base' | 'known'>) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()

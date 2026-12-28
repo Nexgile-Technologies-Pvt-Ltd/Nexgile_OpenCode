@@ -81,7 +81,7 @@ export function RunAgain({ area, known, times, onDone }: RunAgainProps) {
     >
       <div className="space-y-1 text-label">
         <p>{t('runs.again.effect')}</p>
-        {nameIn(run.names.steps, placeOf(step).id)?.kind === 'agent' && <p>{t('runs.again.agent')}</p>}
+        {['agent', 'improve'].includes(nameIn(run.names.steps, placeOf(step).id)?.kind ?? '') && <p>{t('runs.again.agent')}</p>}
         {effect && <p>{t(effect)}</p>}
         {effect === 'runs.again.action_unknown' && (
           <p>

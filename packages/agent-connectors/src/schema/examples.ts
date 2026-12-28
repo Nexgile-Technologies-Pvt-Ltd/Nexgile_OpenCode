@@ -76,7 +76,12 @@ export type ActionExample = z.infer<typeof ActionExampleSchema>
 const StartExampleSchema = z.strictObject({
   input: values,
   event: z.strictObject({ headers: z.record(z.string(), z.string()).optional(), body: wire }).optional(),
-  ask: z.strictObject({ request: SentSchema, answer: wire }),
+  /** `then` and `nothing` are for a function: what it sends after the first request, and what that one gives while nothing is new. */
+  ask: z.strictObject({ request: SentSchema, answer: wire, then: z.array(ExchangeSchema).min(1).optional(), nothing: wire.optional() }),
+  /** What is sent so that the system tells what is new (`event.renew`). */
+  renew: z.strictObject({ request: SentSchema, answer: wire.optional() }).optional(),
+  /** What the function in `prepare` has made, when a place in `fields` names it. */
+  made: z.record(z.string(), line).optional(),
   output: values,
 })
 export type StartExample = z.infer<typeof StartExampleSchema>
@@ -90,6 +95,8 @@ export const ExamplesSchema = z.strictObject({
       kind: line,
       asks: z.array(AskedSchema).min(1),
       gives: z.array(z.record(z.string(), wire)).min(1),
+      /** What the reader says of the kind itself: which field is its number, which its name, and what its page is called. */
+      names: z.strictObject({ number: line, called: line, page: line }).partial().optional(),
       /** The same questions for other kinds, for the actions that write or read their fields. */
       others: z.array(AskedSchema).optional(),
     })

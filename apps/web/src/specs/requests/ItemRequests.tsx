@@ -3,7 +3,7 @@
  * **Ask another project**. Of the other project it shows the name and the key of its work item, as the request does.
  */
 import { Forward } from 'lucide-react'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail, WorkItemDetail, WorkItemRequest } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
@@ -51,7 +51,10 @@ interface ItemRequestsProps {
   item: Pick<WorkItemDetail, 'id' | 'key' | 'status' | 'requests'>
   client: SpecsClient
   onSent(): void
-  /** On the new screens (WRK-2): a folded section with its number, not there without a request. Asking stands in the menu of the item. */
+  /**
+   * On the new screens (WRK-2): a folded section with its number, not there without a request. It stands open while something has to be
+   * looked at, such as a date that is too late, and when a request was added. Asking stands in the menu of the item.
+   */
   fold?: boolean
 }
 
@@ -65,13 +68,18 @@ export function ItemRequestsSection({ org, project, item, client, onSent, on, fo
   const id = useId()
   const { asked = [], answers = [] } = item.requests ?? {}
   const open = item.status !== 'done' && item.status !== 'canceled'
+  const [askedAtFirst] = useState(asked.length)
+  // It does not fold under the eyes of whoever reads it, once there is nothing to look at any more
+  const [seen, setSeen] = useState('')
+  const toSee = [...new Set([...asked, ...answers].flatMap(r => r.warnings)), ...(asked.length > askedAtFirst ? [`asked ${asked.length}`] : [])].join(' ')
+  if (toSee !== '' && toSee !== seen) setSeen(toSee)
   // with the switch off, what was agreed still shows, without its page
   if (!on && asked.length + answers.length === 0) return null
   const rows = { orgSlug: org.slug, projectKey: project.key, linked: on }
   if (fold) {
     if (asked.length + answers.length === 0) return null
     return (
-      <ItemFold name="requests" title={t('specs.projectRequests.title')} count={asked.length + answers.length}>
+      <ItemFold name="requests" isOpen={seen !== '' && seen} title={t('specs.projectRequests.title')} count={asked.length + answers.length}>
         <div className="flex min-w-0 flex-col gap-3" data-item-requests-section="">
           {asked.length > 0 && <div className="flex flex-col gap-1.5"><p className="text-label-sm text-secondary">{t('specs.projectRequests.side.asked')}</p><RequestRows {...rows} side="asked" requests={asked} /></div>}
           {answers.length > 0 && <div className="flex flex-col gap-1.5"><p className="text-label-sm text-secondary">{t('specs.projectRequests.item.answers')}</p><RequestRows {...rows} side="answers" requests={answers} /></div>}

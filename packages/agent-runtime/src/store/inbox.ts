@@ -506,6 +506,14 @@ export async function listNamingFile(tx: AreaTx, file: { id: string; caseId: str
   return { approvals: of('approval'), questions: of('question') }
 }
 
+/** The approvals of a case that somebody still has to give and that name one of these files, the oldest first. One whose values lie in the object store names none. */
+export async function listAsksForFiles(tx: AreaTx, { caseId, files }: { caseId: string; files: readonly string[] }): Promise<Array<{ id: string; role: string; file: string }>> {
+  return all(await sqlOf(tx)<{ id: string; role: string; file: string }>`
+    select a.id, a.role, f.id as file from runs r join approvals a on a.area_id = ${tx.area} and a.run_id = r.id and a.state = 'open'
+      cross join lateral jsonb_array_elements_text(${JSON.stringify(files)}::text::jsonb) as f(id)
+    where r.area_id = ${tx.area} and r.case_id = ${caseId} and strpos(a.request::text, f.id) > 0 order by a.created_at, a.id, f.id limit 100`)
+}
+
 /**
  * Who is asked for an approval that shows this file (`listFilesBehind`). `runId`: the run that began with it. `isStandInAsked`: the stand-in too,
  * also when the clockwork is late.

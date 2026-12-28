@@ -1,6 +1,7 @@
 /** The tools "recall" and "remember" of an agent (#1773): what the model reads and may write, and whose memory it is. */
 import { describe, expect, test } from 'bun:test'
 import type { Agent } from '@nexgile/agent-spec/schema'
+import type { Recalled } from '../../agent-memory/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
 import { MadeUpAgentMemory } from '../../testing/made-up-agent-memory.ts'
@@ -121,4 +122,17 @@ test('what is remembered is a text to read: it stands as data, and an action nee
   expect(model.requests[1]!.instructions).toBe(model.requests[0]!.instructions)
   // nothing that a gateway could take for a read of a business system
   expect(result.observationIds).toEqual(['obs-1'])
+})
+
+test('the record says how entries were found, and why only words were compared', async () => {
+  const entries = [{ number: 1, version: 1, text: 'She wants letters on paper.', at: '2027-01-02T12:00:00.000Z' }]
+  const memory = (how?: Recalled['how']) => Object.assign(new MadeUpAgentMemory(), { recall: async (): Promise<Recalled> => ({ memory: 'memory-1', entries, all: 1, ...(how && { how }) }) })
+  const recalled = async (how?: Recalled['how']) => (await oneCall('recall', { words: 'email or post' }, request(), { memory: memory(how) })).events[0]
+  const base = { type: 'memory.used', v: 1, step: 'read-letter', does: 'recall', memory: 'memory-1', entries: ['1.1'], refused: null, input: { words: 'email or post' }, output: { texts: ['She wants letters on paper.'] } }
+  const found = { words: 0, meaning: 1, both: 0 }
+  expect(await recalled({ found, without: null, model: 'here:1' })).toEqual({ ...base, found, model: 'here:1' } as never)
+  expect(await recalled({ found: { words: 1, meaning: 0, both: 0 }, without: 'away', model: 'here:1' })).toEqual({ ...base, found: { words: 1, meaning: 0, both: 0 }, only_words: 'away', model: 'here:1' } as never)
+  expect(await recalled({ found, without: 'no_model', model: null })).toEqual({ ...base, found, only_words: 'no_model' } as never)
+  // an area without this part has the record that it had
+  expect(await recalled()).toEqual(base as never)
 })

@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { listWhoIsWho } from '../../store/index.ts'
 import { OFFER_MS } from '../links.ts'
+import type { Turn } from '../talks.ts'
 import { saying } from '../testing/index.ts'
 import { channelWorld, type ChannelWorld } from './world.ts'
 
@@ -44,6 +45,7 @@ const later = async (ms = SECOND): Promise<void> => {
 }
 const last = () => w.chat.sent.at(-1)!
 const here = (place = MIA) => w.chat.in(place).slice(2)
+type Asked = { conversation: string; turn: Turn }
 const HALF = 'The invoice inv-1001 was paid on 3 December'
 
 describe('an answer grows', () => {
@@ -187,13 +189,37 @@ describe('an answer grows', () => {
     await w.link('ada')
     await w.write({ text: 'Book it' })
     w.chat.works_.length = 0
-    w.talks.now('', { kind: 'works', waits: 'for_person' })
+    const link = 'https://agents.acme.test/work/finance/chat/1'
+    ;[...w.talks.turns.values()][0]!.turn = { kind: 'works', waits: 'for_person', answer: saying('', { link }) }
     for (let i = 0; i < 5; i++) await later()
     expect(here()).toEqual(['A person has to decide something before I can go on. The answer comes here as soon as they have.'])
+    // it can be the person themselves, who may do that in the Console
+    expect(last().message.buttons).toEqual([{ label: 'Open in the Console', link }])
     expect(w.chat.works_).toEqual([])
     w.talks.now('It is booked.', { kind: 'done' })
     await later()
     expect(here().at(-1)).toBe('It is booked.')
+  })
+
+  test('while a person has to decide about one question, the next ones have their answers, in their order', async () => {
+    await w.link('ada')
+    await w.write({ text: 'Book it' })
+    w.talks.now('', { kind: 'works', waits: 'for_person' })
+    await later()
+    const waits = 'A person has to decide something before I can go on. The answer comes here as soon as they have.'
+    await w.write({ text: 'And the other one?' })
+    await w.write({ text: 'And the third one?' })
+    const [first, second, third] = [...w.talks.turns.values()] as unknown as [Asked, Asked, Asked]
+    expect(new Set([first, second, third].map(({ conversation }) => conversation)).size).toBe(1)
+    third.turn = { kind: 'done', answer: saying('The third was paid.') }
+    await later()
+    expect(here()).toEqual([waits])
+    second.turn = { kind: 'done', answer: saying('The second was paid.') }
+    await later()
+    expect(here()).toEqual([waits, 'The second was paid.', 'The third was paid.'])
+    first.turn = { kind: 'done', answer: saying('It is booked.') }
+    await later(30 * SECOND)
+    expect(here()).toEqual([waits, 'The second was paid.', 'The third was paid.', 'It is booked.'])
   })
 
   test('the role goes while it grows: nothing more is said', async () => {

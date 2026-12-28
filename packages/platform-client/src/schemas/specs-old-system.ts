@@ -147,8 +147,9 @@ export const OldSystemWrite = step('write', {
   /** The newest recovery run of its repositories, and how far that is. */
   runId: Id.nullable(),
   areas: z.strictObject({ all: Count, done: Count, failed: Count }),
-  /** Documents of that run that nobody created yet. */
+  /** Documents of that run that nobody created yet, and the one person who can: the run worked for them. */
   toReview: Count,
+  toReviewBy: Person.nullable(),
   /** Documents that somebody created and whose text, as the agent wrote it, still waits to be accepted: its rules do not count yet. And the first one. */
   toAccept: Count,
   firstToAccept: z.strictObject({ kind: z.enum(['feature', 'system_design']), name: z.string().max(200) }).nullable(),
@@ -167,6 +168,8 @@ export const OldSystemCheck = step('check', {
       /** Agents may not read their code. */
       hidden: Count,
       left: Count,
+      /** Rules without lines of code, which nobody can check; in no other number here. */
+      noCode: Count,
       /** The runs in which rules wait for a person, the one with the last check first. */
       personIn: z.array(z.strictObject({ runId: Id, rules: Count })).max(L.runsNamed),
     })

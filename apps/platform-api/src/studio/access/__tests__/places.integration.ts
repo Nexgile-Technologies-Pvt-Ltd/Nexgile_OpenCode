@@ -190,15 +190,19 @@ test('what a new member sees first: whoever invites chooses among the agents tha
   expect(JSON.stringify(await starts(bea))).toContain('Zebra start')
 })
 
-test('a shared text says in how many projects it is, and names those that the person sees', async () => {
+test('a shared text and a skill say in how many projects they are, and name those that the person sees', async () => {
   const id = await r.m.project(files())
   await titled(id, 'Zebra text')
   const text = await ok(A.editor, 'POST', '/studio/texts', { title: 'How we write', description: 'When you write to a customer.', body: 'Be brief.' })
   const textId = (text.id ?? text.text.id) as string
+  await ok(A.admin, 'POST', `/studio/skills/${textId}/versions/1/decide`, { decision: 'approve' })
   await ok(A.editor, 'POST', `/studio/projects/${id}/texts/take`, { textId, version: 1, base: 1 })
+  await ok(A.editor, 'PATCH', `/studio/skills/${textId}`, { audience: 'projects', projects: [id] })
   await shut(id)
-  for (const who of [carl, A.viewer]) expect((await call(who, 'GET', `/studio/texts/${textId}`)).text).not.toContain('Zebra')
-  expect((await call(bea, 'GET', `/studio/texts/${textId}`)).text).toContain('Zebra')
+  for (const rest of ['texts', 'skills']) {
+    for (const who of [carl, A.viewer]) expect((await call(who, 'GET', `/studio/${rest}/${textId}`)).text).not.toContain('Zebra')
+    expect((await call(bea, 'GET', `/studio/${rest}/${textId}`)).text).toContain('Zebra')
+  }
 })
 
 describe('exports', () => {

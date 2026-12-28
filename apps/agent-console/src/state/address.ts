@@ -59,6 +59,7 @@ export function pathAtWork(path: string, area: string): string | null {
   if (page === 'runs') return rest.length > 1 ? null : to('cases', ...rest)
   if (page === 'starts') return to('forms', ...rest)
   if (page === 'conversations') return to('chat', ...rest)
+  if (page === 'memory') return rest.length === 0 || rest[0] === 'me' ? to('about-me') : null
   return null
 }
 

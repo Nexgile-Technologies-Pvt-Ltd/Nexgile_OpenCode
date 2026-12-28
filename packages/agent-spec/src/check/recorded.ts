@@ -1,10 +1,7 @@
 /** Tests that hold what the business systems answered in a real case (docs/agents/tests.md#from-a-real-case): whether these answers still fit the package. */
-import { checkData, type DataSchema, filePath, fitData, mayFindNothing, type ObjectData, type PackageTest, type Recorded } from '../schema/index.ts'
+import { checkData, type DataSchema, DOCUMENT_KINDS, filePath, fitData, mayFindNothing, type ObjectData, type PackageTest, type Recorded } from '../schema/index.ts'
 import { type Add, HERE } from './finding.ts'
 import type { Known } from './known.ts'
-
-/** What a test holds itself, in `start` or in the package: such a system is asked as always, also in a test with recorded answers. */
-const DOCUMENTS: ReadonlySet<string> = new Set(['documents', 'knowledge', 'sharepoint'])
 
 export function checkRecorded(known: Known, add: Add): void {
   for (const test of Object.values(known.pkg.tests)) if (test.recorded) checkTest(known, test, test.recorded, add)
@@ -14,7 +11,7 @@ function checkTest(known: Known, { id, start = {} }: PackageTest, recorded: read
   const file = filePath('tests', id)
   for (const connection of Object.keys(start)) {
     const kind = known.connection(connection)?.kind
-    if (kind === undefined || DOCUMENTS.has(kind)) continue
+    if (kind === undefined || DOCUMENT_KINDS.has(kind)) continue
     add({
       code: 'WRONG_CONNECTION', file, path: ['start', connection],
       message: `This test holds recorded answers, so it reaches no system, and "start" says what the system behind "${connection}" would hold.`,
@@ -29,7 +26,7 @@ function checkTest(known: Known, { id, start = {} }: PackageTest, recorded: read
     // a function has no file in the package, and a name that is not there is said already
     if (name === undefined || !tool) continue
     const leadsTo = known.connection(tool.connection)?.kind
-    if (leadsTo !== undefined && DOCUMENTS.has(leadsTo)) {
+    if (leadsTo !== undefined && DOCUMENT_KINDS.has(leadsTo)) {
       add({
         code: 'WRONG_CONNECTION', file, path: ['recorded', index, kind],
         message: `The ${kind} "${name}" looks into documents, and a test searches in them as a run does. So nobody asks for this answer.`,

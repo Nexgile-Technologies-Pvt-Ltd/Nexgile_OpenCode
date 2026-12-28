@@ -30,6 +30,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | `try-read` | [Tests a connection](connections.md#the-test), such as one to a database ([databases.md](databases.md#try-a-connection-and-a-read)) or to a system of the catalogue ([ready-connections.md](ready-connections.md#try-it)), names the tools, texts and prompts of an MCP server ([mcp.md](mcp.md#find-a-tool-and-its-digest)), and tries a read of a package with it, also from an HTTP service ([http.md](http.md#try-a-connection-and-a-read)), from ServiceNow ([servicenow.md](servicenow.md#try-it)) or from SharePoint ([sharepoint.md](sharepoint.md#try-it)). It needs no settings and no running Runtime |
 | `check-map` | Holds the business map of a package in a folder against its databases, its systems and past cases ([map-checks.md](map-checks.md#reads-and-actions)): `nexgile-agents map check`, and with it the reads and the actions. It needs no settings and no running Runtime |
 | `try-models` | Asks every model of the settings one short question: does it answer, can it call a tool, what did it cost ([models.md](models.md#try-the-models)). It needs no running Runtime and no database |
+| `simulate` | Lets simulated users talk with the agents of a package, within a limit of money, and says how each conversation went ([simulated-users.md](simulated-users.md#run-a-round-by-a-command)) |
 | `version` | Prints the version |
 
 Without `--settings` it takes the file that `NEXGILE_AGENTS_SETTINGS` names, else `/etc/nexgile-agents/runtime.yaml`. It ends with 2 when a setting is wrong, and with 1 when something else is. All wrong settings are named at once, each with its field and its line. No message holds a value.
@@ -134,6 +135,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `signIn.trustAddresses` | no | `true`: an email address counts although the service does not say that it is verified. Only for a service in which nobody can choose their own address |
 | `signIn.sessionHours` | no | How long a session lasts, up to a week (12) |
 | `signIn.parameters` | no | More parameters for the address of the sign-in page, such as `access_type: offline` for Google |
+| `signIn.programs.audience` | no | Programs of your company, and programs in the name of a person, can [ask agents with a token](asked-by-others.md#switch-one-on) of the sign-in service that was made for this audience (`aud`). Without `signIn.programs` no route takes a token. With Microsoft Entra ID, the app registration of the audience needs `requestedAccessTokenVersion: 2` |
+| `signIn.programs.scopes` | no | What the card of an agent tells such a program to ask the service for (`[]`) |
 | `development` | no | For one person on their own machine, in place of `signIn` ([below](#development)). Never for an installation in which people work |
 | `mail.smtp.url` | no, secret | The mail server with its login: `smtps://name:password@mail.example.com`. In the password, `#`, `/` and `@` are written `%23`, `%2F` and `%40`. Without `mail` nobody gets an email, and the inbox shows everything all the same |
 | `mail.smtp.from` | with a server | The sender: `agents@example.com` or `Agents <agents@example.com>` |
@@ -181,6 +184,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and [drafts from Studio](try-a-draft.md) when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
 | `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
 | `areas.<id>.features` | no | The [new parts](#new-parts-of-an-area) that are on in this area, such as `[files, sealed_box]`. What is not named is off |
+| `areas.<id>.memory.people` | no | Which fields of an input name somebody who signs in here, such as `employeeEmail: email`, so that they find [what agents remember about them](memory.md#what-is-kept-about-me). It counts when `memory` is among the features |
 | `areas.<id>.files` | no | Which program looks for viruses in [files that come in](files.md#look-for-viruses), and how long one stays that no run begins with (24 hours). It counts when `files` is among the features |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
@@ -217,7 +221,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 
 | Name | What it is |
 | --- | --- |
-| `a2a` | Agents ask [agents of other platforms](other-agents.md): suppliers, customers, other departments |
+| `a2a` | Agents ask [agents of other platforms](other-agents.md): suppliers, customers, other departments. And [theirs can ask yours](asked-by-others.md), as soon as an administrator switches one on |
 | `budgets` | [Budgets for a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
 | `chat` | [Conversations with agents](conversations.md), and the [pages for employees](work.md) at `/work` |
@@ -227,16 +231,18 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `hosted` | A Runtime of ours for trials |
 | `knowledge` | [Search by meaning](search.md) in the documents of a package. [Knowledge bases](knowledge-bases.md) of the area that many agents share, which departments change without a release |
 | `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document, and a server can ask a person back. With `settings`, administrators add one without the file |
-| `memory` | [What a workflow keeps from one run for the next one](kept-values.md): releases with `kept` can be used |
+| `memory` | [What a workflow keeps from one run for the next one](kept-values.md): releases with `kept` can be used. [How the memory of agents grows](memory.md#how-it-grows-and-what-nobody-uses), what nobody uses, [what is kept about whoever signs in](memory.md#what-is-kept-about-me), and what has to stay for a legal case |
 | `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
 | `organization_rules` | The page of [the rules of the whole organization](content-rules.md): which version holds, and how one comes in. The rules themselves hold in every area, also without it |
 | `outside_index` | An index for the search outside of this Runtime |
 | `programs` | [Other programs follow runs, and are called](programs.md) when one waits for a person or is over |
 | `quality` | [Scores for real work](quality.md): a sample of the runs that are over is judged each day, people say what they think of a run, and somebody is warned when the work becomes worse |
+| `questions` | [Agents answer questions](questions.md) out of tables of a database, in plain language: releases whose reads ask with `question` can be used |
 | `runs` | Finding runs by everything in them, a run [on the picture of its workflow](console.md#a-run-on-its-picture), and two runs beside each other. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
 | `settings` | [Settings of the area that administrators change in the Console](area-settings.md), with every change in a list and a way back |
 | `signs` | [Agents are asked whether they answer](connect-studio.md#whether-an-agent-answers), with the question that their package has for it |
+| `usage` | [Reports of what agents cost](usage.md) by the month, for a person, a program or a cost centre, as a page, a file and a route for finance. They stay when the runs are deleted |
 
 A name turns a part on when it is there. The names of parts that are still being built change nothing. The page **Overview** of the area shows in the Console what is on. How a new part is built behind its switch: [new parts](new-parts.md#the-switches-of-an-area).
 
@@ -392,6 +398,8 @@ Many proxies have limits that are too low until somebody raises them:
 A program calls the API with `Authorization: Bearer nxr_…`. An administrator makes the key [in the Console](console.md#people-and-keys) or with `POST /api/v1/areas/<area>/access-keys`, and it is shown once: the database keeps its hash. A key has one role in one area and ends after a year at the latest. It cannot have the role `approver`, because a person decides, and it cannot make keys or give roles. Whoever made a key counts as the one who started what the key starts.
 
 The key of an agent of another kit (`"role": "agent"`) names the agent with `"agent": { "package", "agent", "workflow" }` and begins with `nxd_`. It opens `POST /api/v1/door/mcp` and no other route, and no other key opens that route. The [open door](open-door.md) says what the agent gets there.
+
+A key of the role `costs` begins with `nxc_`. It reads [what agents cost](usage.md#for-finance-programs), by person too, and nothing else.
 
 `GET /api/v1/areas/<area>/access-keys/choices` says what a new key can be for: the connections for action workers with the functions that the active packages call and the settings name, and the agents of the active packages with their workflows. `DELETE …/access-keys/<key>` ends a key at once.
 

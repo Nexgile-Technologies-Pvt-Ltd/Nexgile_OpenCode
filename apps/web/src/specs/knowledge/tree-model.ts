@@ -3,6 +3,7 @@
  *
  * - **Ours** has the folders, pages and files that people keep here, **Connected** a row for each connected source, with what it brought
  *   below it. A folder that has both stands in both places, each time with what belongs there. The order is the server's.
+ *   Meetings that arrive by themselves (KNW-6) stand in folders of **Ours**, which people may name and move; the files are still a source's.
  * - **Only you** has what the person keeps for themselves in the project (KNW-3). It has folders of its own, and nothing is moved into it
  *   or out of it: a page of it is published, and one of the project is copied.
  * - The clickable designs and slides (KNW-5) stand after the files under **Ours**, in a row of their own that nothing is moved into.
@@ -12,6 +13,7 @@
  * - Only what people keep here can be moved, and only among itself: the source keeps the order of what it brought.
  */
 import { KNOWLEDGE_TREE_LEVELS, KnowledgeTree, type TreeFolder } from '@nexgile/spec-model/knowledge-tree'
+import { isMeetingKind } from '@nexgile/platform-client'
 import type { Drawing, KnowledgeFile, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSharedSource, KnowledgeSource, KnowledgeTreeItem, KnowledgeTreeMoveBody, KnowledgeTreeRef } from '@nexgile/platform-client'
 import type { TreeArrow, TreeLine, TreePlace } from '../contents/spec-tree'
 import { drawingPath, drawingsPath, knowledgeFilePath, knowledgeFolderPath, knowledgeSourcePath, privateFolderPath } from '../paths'
@@ -221,6 +223,9 @@ export function itemOf(file: KnowledgeFile): KnowledgeTreeItem {
 /** Whether a connected source brought it. What a script sends belongs to us, as on the server. */
 export const isConnected = (file: Pick<KnowledgeFile, 'source'>): boolean => file.source !== null && file.source.kind !== 'api'
 
+/** A connected source brought it, and it stands below the name of that source. Meetings (KNW-6) stand among what people keep. */
+const standsApart = (file: Pick<KnowledgeFile, 'source'>): boolean => isConnected(file) && !isMeetingKind(file.source!.kind)
+
 /** Why a file needs somebody, as the server says it in the tree (`knowledge/needs.ts`). */
 export function needOf(file: Pick<KnowledgeFile, 'status' | 'refused' | 'personalData' | 'withdrawn' | 'documentState' | 'validity' | 'replacedBy'>): KnowledgeFileNeed | null {
   const rule = file.refused?.rule
@@ -293,7 +298,7 @@ export function openAt({ levels, folders, area }: Placed, opened: { is: string; 
   if (ownFolder) return openRow(ONLY_YOU, { folderId: ownFolder.id }, ownFolder.parentId, own)
   if (file?.private?.projectId === projectId) return openRow(ONLY_YOU, { fileId: file.id }, file.folderId, own)
   if (!file || file.projectId !== projectId) return null
-  return openRow(file.source && isConnected(file) ? file.source.id : OURS, { fileId: file.id }, file.folderId, folders)
+  return openRow(standsApart(file) ? file.source!.id : OURS, { fileId: file.id }, file.folderId, folders)
 }
 
 /** Where something new goes from the page that is open: into the open folder, or that of the open file, and beside what only the person sees nobody else sees it. */

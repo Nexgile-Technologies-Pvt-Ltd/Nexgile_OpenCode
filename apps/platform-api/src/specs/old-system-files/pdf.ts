@@ -74,6 +74,7 @@ export function volumesOf(data: OldSystemData, t: Translate): Volume[] {
     paragraph([[...plain(`${ruleName(r)} `, true), ...(r.ref === null && r.text.length <= 60 ? [] : said(r.text))]]),
     paragraph([
       ...fact(t('specs.oldSystemFiles.file.column.state'), [w.state(r.state), ...(r.confirmed ? [by(r.confirmed.by, r.confirmed.at)] : [])].join(', ')),
+      ...fact(t('specs.oldSystemFiles.file.column.otherwise'), r.otherwise.map((o) => `${by(o.by, o.at)}: ${w.otherwise(o)}`).join(' ')),
       ...fact(t('specs.oldSystemFiles.file.column.reason'), r.reason ?? ''),
       ...fact(t('specs.oldSystemFiles.file.column.code'), places(r.code)),
       ...fact(t('specs.oldSystemFiles.file.column.checked'), w.checked(r.checked)),

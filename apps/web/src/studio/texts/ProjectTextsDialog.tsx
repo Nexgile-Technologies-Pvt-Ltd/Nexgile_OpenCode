@@ -19,8 +19,8 @@ import { LINK, Problem, SaidHere } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
-import { studioTextPath, studioTextsPath } from '../paths'
 import { useStep } from '../release/parts'
+import { useLibraryWords } from './library-words'
 import { Refused, VersionMark } from './parts'
 import { readersOf, startOf, whatNext, type Reader } from './taking'
 import { textProblem } from './text-words'
@@ -38,11 +38,12 @@ const SIDES: BothSides = [['theirs', 'studio.store.place.ours'], ['mine', 'studi
 
 function Row({ of: { text, has, isNameTaken }, orgSlug, onChoose }: { of: StudioProjectText; orgSlug: string; onChoose(): void }) {
   const { t } = useTranslation()
+  const library = useLibraryWords(useCurrentOrg().orgId)
   const isOld = has !== null && has.version < text.version
   return (
     <li className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3" data-project-text={text.name} data-text-has={has?.version}>
       <div className="flex min-w-0 flex-1 basis-72 flex-col items-start gap-1">
-        <ShellLink href={studioTextPath(orgSlug, text.id)} dir="auto" className={`${LINK} inline-flex min-h-6 items-center wrap-anywhere`}>{written(text.title)}</ShellLink>
+        <ShellLink href={library.pathOf(orgSlug, text.id)} dir="auto" className={`${LINK} inline-flex min-h-6 items-center wrap-anywhere`}>{written(text.title)}</ShellLink>
         <p dir="auto" className="line-clamp-2 text-label-sm text-secondary wrap-anywhere">{written(text.description)}</p>
         {has ? <VersionMark has={has} newest={text.version} /> : isNameTaken && <p className="text-label-sm">{t('studio.texts.choose.nameTaken', { name: text.name })}</p>}
       </div>
@@ -55,7 +56,8 @@ function Row({ of: { text, has, isNameTaken }, orgSlug, onChoose }: { of: Studio
 
 function Readers({ readers, reading, onChange, busy }: { readers: readonly Reader[]; reading: ReadonlySet<string>; onChange(next: Set<string>): void; busy: boolean }) {
   const { t } = useTranslation()
-  if (readers.length === 0) return <p className="text-label-sm">{t('studio.texts.choose.noAgents')}</p>
+  const library = useLibraryWords(useCurrentOrg().orgId)
+  if (readers.length === 0) return <p className="text-label-sm">{t(library.noAgents)}</p>
   return (
     <fieldset className="flex min-w-0 flex-col gap-1" disabled={busy}>
       <legend className="mb-1 text-label-sm font-medium">{t('studio.texts.choose.who')}</legend>
@@ -69,7 +71,7 @@ function Readers({ readers, reading, onChange, busy }: { readers: readonly Reade
           {reads && <span className="shrink-0 text-secondary">{t('studio.texts.choose.reads')}</span>}
         </label>
       ))}
-      {readers.length > 0 && !readers.some(({ id, reads }) => reads || reading.has(id)) && <p className="text-label-sm text-secondary" data-text-unread="">{t('studio.texts.choose.nobody')}</p>}
+      {readers.length > 0 && !readers.some(({ id, reads }) => reads || reading.has(id)) && <p className="text-label-sm text-secondary" data-text-unread="">{t(library.nobody)}</p>}
     </fieldset>
   )
 }
@@ -77,6 +79,7 @@ function Readers({ readers, reading, onChange, busy }: { readers: readonly Reade
 function Taking({ client, project, files, version, of, onTaken, onStale, onBack }: Omit<ProjectTextsProps, 'onClose' | 'onTaken'> & { version: number; of: StudioProjectText; onTaken(said: string): Promise<void>; onStale(): Promise<void>; onBack(): void }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
+  const library = useLibraryWords(orgId)
   const { text, has, isNameTaken } = of
   const readers = useMemo(() => readersOf(files, text.name), [files, text.name])
   const [reading, setReading] = useState<Set<string>>(() => startOf(readers, has !== null))
@@ -85,7 +88,7 @@ function Taking({ client, project, files, version, of, onTaken, onStale, onBack 
   const agents = [...reading].filter((id) => readers.some((one) => one.id === id && !one.reads))
   const next = whatNext(of, agents.length, reasonOf(error))
   const take = (conflicts: 'ask' | 'keep' | 'replace') => () => void run('take', async () => {
-    const message = t(has && has.version === text.version && conflicts !== 'replace' ? 'studio.texts.choose.messageAgents' : 'studio.texts.choose.message', { name: text.title, version: text.version }).slice(0, STUDIO_PROJECT_LIMITS.message)
+    const message = t(has && has.version === text.version && conflicts !== 'replace' ? library.messageAgents : library.message, { name: text.title, version: text.version }).slice(0, STUDIO_PROJECT_LIMITS.message)
     const body: StudioTextTake = { textId: text.id, version: text.version, base: version, agents, conflicts, message }
     try {
       await once(body, (idempotencyKey) => client.call('studio.texts.take', { params: { orgId, projectId: project.id }, body }, { idempotencyKey }))
@@ -112,11 +115,11 @@ function Taking({ client, project, files, version, of, onTaken, onStale, onBack 
       {/* A question, and no mistake */}
       {next.question && (
         <Notice tone="info">
-          <p data-text-question={next.question}>{t(`studio.texts.question.${next.question}`, { name: text.name })}</p>
+          <p data-text-question={next.question}>{t(next.question === 'both' ? 'studio.texts.question.both' : library[next.question], { name: text.name })}</p>
           {next.question === 'both' && <ul role="list" className="mt-2 flex min-w-0 flex-col gap-3" data-text-both="">{placesOf(error)?.conflicts.map((one, index) => <BothChanged key={index} conflict={one} sides={SIDES} />)}</ul>}
           <div className="mt-3 flex flex-wrap gap-2">
             {next.question === 'both' && <SecondaryButton onClick={take('keep')} disabled={busy !== null} data-text-take="keep">{t('studio.texts.choose.keep')}</SecondaryButton>}
-            <SecondaryButton onClick={take('replace')} disabled={busy !== null} data-text-take="replace">{t(isNameTaken ? 'studio.texts.choose.replaceSkill' : 'studio.texts.choose.replace')}</SecondaryButton>
+            <SecondaryButton onClick={take('replace')} disabled={busy !== null} data-text-take="replace">{t(isNameTaken ? library.replaceSkill : library.replace)}</SecondaryButton>
           </div>
         </Notice>
       )}
@@ -131,6 +134,7 @@ function Taking({ client, project, files, version, of, onTaken, onStale, onBack 
 export function ProjectTextsDialog({ client, project, files, onTaken, onClose }: ProjectTextsProps) {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
+  const library = useLibraryWords(orgId)
   const read = useCallback((signal: AbortSignal) => client.call('studio.texts.ofProject', { params: { orgId, projectId: project.id } }, { signal }), [client, orgId, project.id])
   const { value, error, again } = useRead(read)
   const [chosen, setChosen] = useState<string | null>(null)
@@ -147,15 +151,15 @@ export function ProjectTextsDialog({ client, project, files, onTaken, onClose }:
   }
   return (
     <SettingsDialog
-      name="studio-project-texts" title={t('studio.texts.title')} wide="lg" scrollBody onClose={onClose}
+      name="studio-project-texts" title={t(library.title)} wide="lg" scrollBody onClose={onClose}
       actions={<SecondaryButton onClick={onClose}>{t('common.close')}</SecondaryButton>}
     >
       <div ref={list} tabIndex={-1} className="flex min-w-0 flex-col gap-3 outline-none">
-        {!one && <p className="text-label-sm text-secondary">{t('studio.texts.choose.about')}</p>}
+        {!one && <p className="text-label-sm text-secondary">{t(library.about)}</p>}
         <SaidHere>{said && <p className="text-label-sm font-medium" data-text-said="">{said}</p>}</SaidHere>
         {error !== null && <Problem error={error} onRetry={again} />}
-        {!value && error === null && <LoadingRows label={t('studio.texts.loading')} />}
-        {value?.texts.length === 0 && <p className="text-label-sm" data-texts-none="">{t('studio.texts.noneTitle')} <ShellLink href={studioTextsPath(slug)} className={LINK}>{t('studio.texts.choose.write')}</ShellLink></p>}
+        {!value && error === null && <LoadingRows label={t(library.loading)} />}
+        {value?.texts.length === 0 && <p className="text-label-sm" data-texts-none="">{t(library.none)} <ShellLink href={library.listOf(slug)} className={LINK}>{t('studio.texts.choose.write')}</ShellLink></p>}
         {value && one && (
           <Taking
             key={one.text.id} client={client} project={project} files={files} version={value.version} of={one} onStale={renew} onBack={back}

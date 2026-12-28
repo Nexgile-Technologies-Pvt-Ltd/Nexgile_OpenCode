@@ -136,10 +136,17 @@ export async function holdConversation(tx: AreaTx, id: string): Promise<Conversa
   return getConversation(tx, id)
 }
 
-/** The one to which this run belongs, also one that another run of it has started. */
-export async function findConversationOfRun(tx: AreaTx, runId: string): Promise<Pick<ConversationRow, 'id' | 'personId' | 'state'> | null> {
-  return one(await sqlOf(tx)<Pick<ConversationRow, 'id' | 'personId' | 'state'>>`
-    select c.id, c.person_id as "personId", c.state from runs r join conversations c on c.area_id = r.area_id and c.case_id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId}`)
+export interface ConversationOfRun extends Pick<ConversationRow, 'id' | 'personId' | 'state'> {
+  /** The chat program over which its message came. Null: the Console, or a program. */
+  channel: string | null
+}
+
+/** The one to which this run belongs, also one that another run of it has started: then the newest message says where it came from. */
+export async function findConversationOfRun(tx: AreaTx, runId: string): Promise<ConversationOfRun | null> {
+  return one(await sqlOf(tx)<ConversationOfRun>`
+    select c.id, c.person_id as "personId", c.state,
+      (select t.channel from conversation_turns t where t.area_id = c.area_id and t.conversation_id = c.id order by t.run_id = r.id desc, t.number desc limit 1) as channel
+    from runs r join conversations c on c.area_id = r.area_id and c.case_id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId}`)
 }
 
 /** The conversation that this person's program began with one of these names. */
@@ -149,8 +156,11 @@ export async function findBegun(tx: AreaTx, personId: string, keys: readonly str
   return row?.id ?? null
 }
 
+/** So the ids of made-up people begin, who try drafts (`../people/testers.ts`). */
+const MADE_UP = 'try:'
+
 export interface ConversationFilter {
-  /** Left out: of everybody. */
+  /** Left out: of everybody, but not of those who try a draft: those chats stand in Studio. */
   personId?: string
   package?: string
   agent?: string
@@ -171,7 +181,7 @@ export async function listConversations(tx: AreaTx, { personId, package: name, a
       work.at_work and (exists (select 1 from approvals a where a.area_id = c.area_id and a.state = 'open' and a.run_id = any (work.open)) or exists (select 1 from questions q where q.area_id = c.area_id and q.state = 'open' and q.run_id = any (work.open))) as "waitsForPerson"
     from (
       select id from conversations where area_id = ${tx.area} and state <> 'deleting'
-        ${personId === undefined ? part`` : part`and person_id = ${personId}`}
+        ${personId === undefined ? part`and person_id not like ${`${MADE_UP}%`}` : part`and person_id = ${personId}`}
         ${id === undefined ? part`` : part`and id = ${id}`}
         ${ids === undefined ? part`` : part`and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`}
         ${name === undefined ? part`` : part`and package = ${name}`}
@@ -347,14 +357,17 @@ export interface NewTurn {
   said: Uint8Array
   at: Date
   isNewer: boolean
+  /** The chat program over which it came, such as `slack`. */
+  channel?: string
 }
 
 /** Counts it in its conversation too, which keeps its data from now on for its time once more. `release`: the one that answers from now on. */
 export async function addTurn(tx: AreaTx, turn: NewTurn, release?: { id: string; keepMs: number }): Promise<void> {
   const sql = sqlOf(tx)
-  const { conversationId, number, runId, key, body, said, at, isNewer } = turn
+  const { conversationId, number, runId, key, body, said, at, isNewer, channel = null } = turn
   await sql`
-    insert into conversation_turns (area_id, conversation_id, number, run_id, key, body, said, said_at, is_newer) values (${tx.area}, ${conversationId}, ${number}, ${runId}, ${key}, ${body}, ${said}, ${at}, ${isNewer})`
+    insert into conversation_turns (area_id, conversation_id, number, run_id, key, body, said, said_at, is_newer, channel)
+    values (${tx.area}, ${conversationId}, ${number}, ${runId}, ${key}, ${body}, ${said}, ${at}, ${isNewer}, ${channel})`
   if (release) await sql`update conversations set release_id = ${release.id}, release_since = ${at}, keep_ms = ${release.keepMs} where area_id = ${tx.area} and id = ${conversationId}`
   await sql`
     update conversations set turns = ${number}, last_at = greatest(last_at, ${at}), until = greatest(last_at, ${at}) + keep_ms * interval '1 millisecond' where area_id = ${tx.area} and id = ${conversationId}`
@@ -584,6 +597,16 @@ export async function statesOfActs(tx: AreaTx, ids: readonly string[]): Promise<
   return all(await sqlOf(tx)<{ id: string; state: AttemptState | ApprovalRowState }>`
     select id, state from action_attempts where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${named}::text::jsonb)))
     union all select id, state from approvals where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${named}::text::jsonb))) order by id`)
+}
+
+/**
+ * This run works in nobody's name, was refused something for that alone, and has begun nothing that changes anything. So the same question can be asked
+ * once more in the name of a person, and nothing is done twice.
+ */
+export async function lacksPerson(tx: AreaTx, runId: string): Promise<boolean> {
+  return (await sqlOf(tx)`
+    select 1 from run_events e where e.area_id = ${tx.area} and e.run_id = ${runId} and e.type = 'action.refused' and e.details->'problem'->>'code' = 'no_person'
+      and not exists (select 1 from action_attempts a where a.area_id = e.area_id and a.run_id = e.run_id) and not exists (select 1 from approvals p where p.area_id = e.area_id and p.run_id = e.run_id) limit 1`).length > 0
 }
 
 /** What people were asked to approve in these runs, the oldest first. */

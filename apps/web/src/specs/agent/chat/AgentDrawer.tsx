@@ -22,6 +22,7 @@
  * - GRN-1.3: under its title, the progress strip of the project's Get started run while it is under way (`GetStarted.tsx`).
  */
 import { SpecsIcon } from '../../components/SpecsIcon'
+import { useNewScreens } from '../../hooks/useNewScreens'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Focus, X } from 'lucide-react'
@@ -39,8 +40,9 @@ import { DrawerGetStartedStrip } from './GetStarted'
 import { chatTabsKey, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
 import {
   agentDrawerSnapshot,
-  agentLinkFollowed,
+  agentPageLeft,
   agentShortcutLabel,
+  agentWentBack,
   chipOf,
   closeAgentDrawer,
   DRAWER_BESIDE_MIN_PX,
@@ -93,10 +95,19 @@ export function useAgentShortcut(): void {
   }, [])
 }
 
+/** SHL-6: Back and Forward of the browser lead to another page, which the drawer of a phone would cover. */
+function useLeavesWithPage(): void {
+  useEffect(() => {
+    window.addEventListener('popstate', agentWentBack)
+    return () => window.removeEventListener('popstate', agentWentBack)
+  }, [])
+}
+
 /** The area's drawer: shown while a project's page is open and the person opened it. */
 export function AgentDrawerHost({ client = platform }: { client?: ChatClient }) {
   const s = useAgentDrawer()
   useAgentShortcut()
+  useLeavesWithPage()
   if (!s.project || !s.open) return null
   return (
     <>
@@ -289,6 +300,7 @@ function StandingHeader({ titleId, width }: { titleId: string; width: number }) 
 
 function AgentDrawer({ project, client }: { project: AgentProject; client: ChatClient }) {
   const { t } = useTranslation()
+  const isNew = useNewScreens()
   const s = useAgentDrawer()
   const store = useMemo(() => chatStoreFor(client, { orgId: project.orgId, projectId: project.projectId }), [client, project.orgId, project.projectId])
   // each time it opens, the list is read again (a chat started in another tab, or deleted there); a store made just
@@ -401,10 +413,10 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
       onKeyDown={onKeyDown}
       // a link that the app followed itself has its default prevented; one in a new tab or a download does not
       onClick={e => {
-        if (e.defaultPrevented && e.target instanceof Element && e.target.closest('a[href]')) agentLinkFollowed()
+        if (e.defaultPrevented && e.target instanceof Element && e.target.closest('a[href]')) agentPageLeft()
       }}
       style={s.seat === null ? ({ '--agent-drawer-w': `${s.width}px` } as CSSProperties) : s.seat === 'hidden' ? undefined : s.seat}
-      className={s.seat === null ? STANDING : 'agent-drawer-seated'}
+      className={`${s.seat === null ? STANDING : 'agent-drawer-seated'} ${isNew ? 'specs-thumb' : ''}`}
       data-agent-drawer=""
     >
       {s.seat === null

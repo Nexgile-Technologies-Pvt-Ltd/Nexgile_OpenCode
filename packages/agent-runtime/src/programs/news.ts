@@ -4,7 +4,7 @@
  */
 import { pause } from '../clock/pause.ts'
 import type { Clock } from '../contracts/index.ts'
-import { addWebhookCalls, deleteOldRunNews, deleteOldWebhookCalls, getNewsState, listAreasWithNews, listRunsOfNews, listRunsWithNews, listRunWebhooks, listWebhooksThatHear, type NewWebhookCall, type NumberedNews, numberNews, type RunOfNews, type RunWebhook, sha256, type Store, type WebhookRow } from '../store/index.ts'
+import { addWebhookCalls, type CallBackOfNews, deleteOldRunNews, deleteOldWebhookCalls, getNewsState, listAreasWithNews, listCallBacksOfNews, listRunsOfNews, listRunsWithNews, listRunWebhooks, listWebhooksThatHear, type NewWebhookCall, type NumberedNews, numberNews, type RunOfNews, type RunWebhook, sha256, type Store, type WebhookRow } from '../store/index.ts'
 import { CALLING_TYPES, type CalledFor } from './said.ts'
 
 /** While somebody follows here, they hear of an event after this time at most, twice. */
@@ -78,7 +78,7 @@ export class RunNews {
           const calling = callingAreas.includes(areaId) ? (news ?? []).filter(({ type }) => (CALLING_TYPES as readonly string[]).includes(type)) : []
           if (calling.length === 0) return { count: news?.length ?? 0, calls: 0 }
           const runs = [...new Set(calling.map(({ runId }) => runId))]
-          const calls = callsFor(areaId, calling, { runs: await listRunsOfNews(tx, runs), hear: await listWebhooksThatHear(tx), ofRuns: await listRunWebhooks(tx, runs) })
+          const calls = callsFor(areaId, calling, { runs: await listRunsOfNews(tx, runs), hear: await listWebhooksThatHear(tx), ofRuns: await listRunWebhooks(tx, runs), ofTasks: await listCallBacksOfNews(tx, runs) })
           return { count: news!.length, calls: await addWebhookCalls(tx, calls) }
         }, 'programs.number')
         if (count === AT_ONCE) isMore = true
@@ -121,7 +121,7 @@ export class RunNews {
 const nameOf = ({ type, result }: NumberedNews): CalledFor => (type === 'run.finished' ? (result === 'done' ? 'run.done' : 'run.failed') : type === 'approval.decided' ? 'approval.decided' : 'run.waits')
 
 /** The tries of drafts call nobody. */
-function callsFor(areaId: string, news: readonly NumberedNews[], { runs, hear, ofRuns }: { runs: readonly RunOfNews[]; hear: readonly WebhookRow[]; ofRuns: readonly RunWebhook[] }): NewWebhookCall[] {
+function callsFor(areaId: string, news: readonly NumberedNews[], { runs, hear, ofRuns, ofTasks }: { runs: readonly RunOfNews[]; hear: readonly WebhookRow[]; ofRuns: readonly RunWebhook[]; ofTasks: readonly CallBackOfNews[] }): NewWebhookCall[] {
   const byId = new Map(runs.map((run) => [run.id, run]))
   return news.flatMap((one) => {
     const run = byId.get(one.runId)
@@ -132,6 +132,13 @@ function callsFor(areaId: string, news: readonly NumberedNews[], { runs, hear, o
       ...ofRuns.filter(({ runId, events }) => runId === one.runId && events.includes(event)).map(({ webhookId }) => webhookId),
     ]
     // Made of the event itself: when the database comes back from a backup, the same event goes out under the same number once more, and another one never does
-    return who.map((webhookId) => ({ id: `call_${sha256(JSON.stringify([areaId, webhookId, one.digest])).slice(0, 40)}`, webhookId, runId: one.runId, number: one.number, event, at: one.at }))
+    const call = { runId: one.runId, number: one.number, event, at: one.at }
+    const idOf = (...of: string[]): string => `call_${sha256(JSON.stringify([areaId, ...of, one.digest])).slice(0, 40)}`
+    // whoever has asked for a task hears of what waits in a run that it has started, and of the end of no other one than its own
+    const tasks = ofTasks.filter(({ of, taskRunId }) => of === one.runId && (taskRunId === one.runId || one.type !== 'run.finished'))
+    return [
+      ...who.map((webhookId) => ({ ...call, id: idOf(webhookId), webhookId })),
+      ...tasks.map(({ taskRunId, id, webhookId }) => ({ ...call, id: idOf(webhookId, taskRunId, id), webhookId, task: { runId: taskRunId, callBack: id } })),
+    ]
   })
 }

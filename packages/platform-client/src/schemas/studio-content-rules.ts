@@ -56,6 +56,9 @@ const Words = z.string().trim().min(1).max(L.words).refine(noBidiControls, BIDI_
 const Signature = z.string().min(1).max(88).regex(/^[A-Za-z0-9+/]+={0,2}$/, 'must be base64')
 const By = z.strictObject({ by: StudioPerson.nullable(), at: Timestamp })
 const ByWithWords = By.extend({ words: z.string() })
+/** Of so many examples so many are broken, and of so many nobody could say. */
+const ExamplesThen = z.strictObject({ of: Count, broken: Count, notRun: Count })
+export type StudioRuleExamplesThen = z.infer<typeof ExamplesThen>
 
 /**
  * The rules as `OrganizationRules` of `@nexgile/agent-spec/content-rules` says them. The service checks them, and says of each that is wrong
@@ -82,7 +85,8 @@ export const StudioContentRulesVersion = z.strictObject({
   asked: ByWithWords.nullable(),
   /** Somebody said no to it since it was changed last. */
   refused: ByWithWords.nullable(),
-  approved: ByWithWords.nullable(),
+  /** `examples`: how the examples that must stay right were, when it was approved (SAF-2), and why it was approved with one that is broken. Null: from before them, or there were none. */
+  approved: ByWithWords.extend({ examples: ExamplesThen.extend({ words: z.string().nullable() }).nullable() }).nullable(),
   signed: By.extend({ key: z.string(), digest: Digest, bytes: Count }).nullable(),
 })
 export type StudioContentRulesVersion = z.infer<typeof StudioContentRulesVersion>
@@ -168,13 +172,15 @@ export type StudioContentRulesList = z.infer<typeof StudioContentRulesList>
 const seen = { id: Id, revision: Revision } as const
 const SeenDraft = z.strictObject(seen)
 
-export const StudioContentRulesSave = z.strictObject({
+/** What somebody saw before they changed the rules. */
+export const StudioContentRulesSeen = z.strictObject({
   /** The draft that the person changed, as they saw it. Null: they began one from the newest version. */
   draft: SeenDraft.nullable(),
   /** The newest version that the person saw. Null: there was none. */
   newest: RulesNumber.nullable(),
-  rules: StudioContentRulesText,
 })
+export type StudioContentRulesSeen = z.infer<typeof StudioContentRulesSeen>
+export const StudioContentRulesSave = StudioContentRulesSeen.extend({ rules: StudioContentRulesText })
 export type StudioContentRulesSave = z.infer<typeof StudioContentRulesSave>
 
 /** 409 of a step, `details.reason`. */
@@ -192,9 +198,11 @@ export const STUDIO_CONTENT_RULES_REFUSALS = [
   /** Nobody else could approve it. */
   'nobody_else',
   'no_key', 'key_changed', 'signature',
+  /** An example does not stay right, or nobody could say so of one (SAF-2). `details.examples`: how many. It needs a reason (`despite`). */
+  'examples_broken',
 ] as const
 export type StudioContentRulesRefusal = (typeof STUDIO_CONTENT_RULES_REFUSALS)[number]
-export const StudioContentRulesConflict = z.strictObject({ reason: z.enum(STUDIO_CONTENT_RULES_REFUSALS), draft: StudioContentRulesVersion.nullable().optional() })
+export const StudioContentRulesConflict = z.strictObject({ reason: z.enum(STUDIO_CONTENT_RULES_REFUSALS), draft: StudioContentRulesVersion.nullable().optional(), examples: ExamplesThen.optional() })
 export type StudioContentRulesConflict = z.infer<typeof StudioContentRulesConflict>
 
 /** What has to be signed with Ed25519, as bytes and not a hash of them, when the key stays with the customer. */
@@ -224,7 +232,10 @@ export const STUDIO_CONTENT_RULES_ROUTES = {
   'studio.contentRules.discard': defineRoute({ id: 'studio.contentRules.discard', method: 'POST', path: `${DRAFT}/discard`, body: SeenDraft, ...step, ...studioPeople('settings') }),
   'studio.contentRules.ask': defineRoute({ id: 'studio.contentRules.ask', method: 'POST', path: `${DRAFT}/ask`, body: z.strictObject({ ...seen, words: Words }), ...step, ...studioPeople('settings') }),
   'studio.contentRules.withdraw': defineRoute({ id: 'studio.contentRules.withdraw', method: 'POST', path: `${DRAFT}/withdraw`, body: SeenDraft, ...step, ...studioPeople('settings') }),
-  'studio.contentRules.approve': defineRoute({ id: 'studio.contentRules.approve', method: 'POST', path: `${DRAFT}/approve`, body: z.strictObject({ ...seen, words: Words }), ...step, ...studioPeople('approve_release') }),
+  'studio.contentRules.approve': defineRoute({ id: 'studio.contentRules.approve', method: 'POST', path: `${DRAFT}/approve`,
+    /** `despite`: why it holds though an example is broken. */
+    body: z.strictObject({ ...seen, words: Words, despite: Words.optional() }), ...step, answerSeconds: 100, ...studioPeople('approve_release'),
+  }),
   'studio.contentRules.refuse': defineRoute({ id: 'studio.contentRules.refuse', method: 'POST', path: `${DRAFT}/refuse`, body: z.strictObject({ ...seen, words: Words }), ...step, ...studioPeople('approve_release') }),
   'studio.contentRules.statement': defineRoute({ id: 'studio.contentRules.statement', method: 'GET', path: `${DRAFT}/statement`, params: ofOrg, response: StudioContentRulesStatement, ...studioPeople('approve_release') }),
   'studio.contentRules.sign': defineRoute({

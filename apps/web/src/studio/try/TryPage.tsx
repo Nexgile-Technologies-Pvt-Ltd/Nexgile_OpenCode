@@ -6,6 +6,7 @@ import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import { STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { Notice } from '../../pages/page-parts'
+import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, Reading, SaidHere } from '../changes/parts'
 import { useRead } from '../changes/use-read'
@@ -70,6 +71,9 @@ export function TryPage({ client, params, tryId, read, version, mayEdit, heading
     const stops = ids.filter((id) => id !== tryId).map((id) => storeOf(id).start())
     return () => stops.forEach((stop) => stop())
   }, [ids, storeOf, tryId])
+  // the answer to a message stands in its conversation
+  const chat = seen?.try.chat?.id
+  useEffect(() => { if (chat !== undefined) navigateShell(hrefOf({ chat }), { replace: true }) }, [chat, hrefOf])
   const isThere = seen !== null
   useEffect(() => {
     if (isThere) onArrived()

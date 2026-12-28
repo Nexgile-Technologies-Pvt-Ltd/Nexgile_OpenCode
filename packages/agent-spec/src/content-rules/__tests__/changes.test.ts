@@ -64,7 +64,7 @@ describe('what is different between two versions', () => {
 
   test('what is only written in another way is no change', () => {
     const one: OrganizationRules = { content: { own: [{ name: 'Codes', pattern: 'K-[0-9]{6}' }], topics: [TOPIC], harm: { says: { refused: { de: 'Bitte schreiben Sie uns noch einmal.', en: 'Please write to us again, thank you.' } } } }, checks: { 'own-rules': {} } }
-    const other: OrganizationRules = { checks: { 'own-rules': { places: ['to_system'], away: 'stop' } }, content: { topics: [{ then: 'refuse', ...TOPIC }], harm: { says: { refused: { en: 'Please write to us again, thank you.', de: 'Bitte schreiben Sie uns noch einmal.' } } }, own: [{ then: 'hide', pattern: 'K-[0-9]{6}', name: 'Codes' }] } }
+    const other: OrganizationRules = { checks: { 'own-rules': { places: ['to_system'], away: 'stop' } }, content: { topics: [{ then: 'refuse', places: ['to_system'], ...TOPIC }], harm: { says: { refused: { en: 'Please write to us again, thank you.', de: 'Bitte schreiben Sie uns noch einmal.' } } }, own: [{ then: 'hide', pattern: 'K-[0-9]{6}', name: 'Codes' }] } }
     expect([OrganizationRulesSchema.safeParse(one).success, OrganizationRulesSchema.safeParse(other).success]).toEqual([true, true])
     expect(changesOfRules(one, other)).toEqual([])
     expect(changesOfRules({}, { content: {}, checks: {} })).toEqual([])

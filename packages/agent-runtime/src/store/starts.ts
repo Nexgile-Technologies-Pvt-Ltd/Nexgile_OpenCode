@@ -29,9 +29,11 @@ export async function addStart(tx: AreaTx, start: NewStart): Promise<void> {
     values (${tx.area}, ${start.runId}, ${start.triggerId}, ${start.forPerson}, ${start.accessKey}, ${start.content === null ? null : JSON.stringify(start.content)}::text::jsonb, ${start.at}, ${start.waits ? null : start.at})`
 }
 
-/** How a run was started that no step has started. Null: nobody has started it so, such as the try of a draft. */
-export async function startOfRun(tx: AreaTx, runId: string): Promise<{ triggerId: string | null; forPerson: string | null } | null> {
-  return one(await sqlOf(tx)<{ triggerId: string | null; forPerson: string | null }>`select trigger_id as "triggerId", for_person as "forPerson" from starts where area_id = ${tx.area} and run_id = ${runId}`)
+/** How a run was started that no step has started. Null: nobody has started it so, such as the try of a draft, but for one of a chat. */
+export async function startOfRun(tx: AreaTx, runId: string): Promise<{ triggerId: string | null; forPerson: string | null; /** What the content checks found in the input. */ content: Json | null } | null> {
+  const row = one(await sqlOf(tx)<{ triggerId: string | null; forPerson: string | null; content: string | null }>`
+    select trigger_id as "triggerId", for_person as "forPerson", content::text as content from starts where area_id = ${tx.area} and run_id = ${runId}`)
+  return row && { ...row, content: row.content === null ? null : (JSON.parse(row.content) as Json) }
 }
 
 /** The run that holds the key of a case, or the case that was there before and is free by now. Null: the key is new. */

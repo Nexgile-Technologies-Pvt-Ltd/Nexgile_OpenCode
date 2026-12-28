@@ -18,6 +18,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
+import { expectSetInTicket } from './support/item-screen.ts'
 import { copiedBoards, orderBoards, ownBoards, pageThere, seenThere, workItem, type Boards } from './support/own-azure-boards.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -150,11 +151,11 @@ test('service hooks bring a change to the open page, a state goes the other way,
     await openShown(page, team, item(team, 'SHP-1'), page.locator('[data-item-ticket]'))
     await expect(page.locator('[data-item-title]')).toHaveText('Print a return label')
     await expect(page.locator('[data-item-ticket] [data-ticket-link]')).toHaveAttribute('href', pageThere(boards, label))
-    await expect(field(page, 'priority')).toHaveValue('urgent')
+    const whereItIsSet = en('specs.workItems.ticket.setInJira', { tracker, key: `#${label}` })
+    await expectSetInTicket(page, 'priority', { value: 'urgent', shown: en('specs.workItems.priority.urgent') }, whereItIsSet)
     await workItem(boards, { id: label, title: 'Rücksendeschein drucken 🏷️', priority: 4 })
     await expect(page.locator('[data-item-title]')).toHaveText('Rücksendeschein drucken 🏷️', { timeout: 30_000 })
-    await expect(field(page, 'priority')).toHaveValue('low')
-    await expect(field(page, 'priority')).toHaveAccessibleDescription(en('specs.workItems.ticket.setInJira', { tracker, key: `#${label}` }))
+    await expectSetInTicket(page, 'priority', { value: 'low', shown: en('specs.workItems.priority.low') }, whereItIsSet)
     await expectNoSeriousViolations(page)
     await expectNoOverflow(page)
   })

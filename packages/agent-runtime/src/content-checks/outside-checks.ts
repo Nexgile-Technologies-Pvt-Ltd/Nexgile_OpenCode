@@ -6,11 +6,14 @@
  */
 
 import type { CheckFinding, ContentAbout, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, HarmRule, Json } from '../contracts/index.ts'
+import type { ContentPolicy } from './policy.ts'
 
 export interface OutsideCheckRequest {
   areaId: string
   caseId: string
   place: ContentPlace
+  /** The rules that hold for this text. */
+  policy: ContentPolicy
   about: ContentAbout
   /** All texts of one value, in their order: the name of a field before what stands in it. */
   texts: readonly string[]
@@ -41,14 +44,14 @@ export interface OutsideCheck {
   /** As the area and the record name it. */
   readonly name: string
   readonly places: ReadonlySet<ContentPlace>
-  /** Whether it has anything to do for this area in this place. Without it: always. */
-  isFor?(areaId: string, place: ContentPlace): boolean
+  /** Whether it has anything to do for this area in this place, by the rules that hold for the text. Without it: always. */
+  isFor?(areaId: string, place: ContentPlace, policy: ContentPolicy): boolean
   /** It looks for what the area has written itself, so it is asked about the answer of an agent too. */
   readonly isOwn?: boolean
   /** It is a server that the settings file names. It is not asked where a value may not leave the Runtime (`onlyHere`). */
   readonly isServer?: boolean
   /** Its answer refuses and hides nothing here, whatever the text is, also when it cannot be reached: it only marks. Without it: it may. */
-  onlyMarks?(areaId: string, place: ContentPlace): boolean
+  onlyMarks?(areaId: string, place: ContentPlace, policy: ContentPolicy): boolean
   /**
    * It looks at the value as a whole: it is asked also when no text stands in it, and every number is a text for it. Without it: only a number
    * that could be a card, or that the area looks for.

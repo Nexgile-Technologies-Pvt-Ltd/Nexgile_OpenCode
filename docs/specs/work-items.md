@@ -248,7 +248,7 @@ has. The list keeps its filters, order, groups and place.
   leaves the column. **What it rests on** has the requirements, the Context and the web addresses in one list. **Code** has the pull requests
   and the threads.
 - Below stand, each folded and with its number, only the sections with something in them: what is kept on purpose in the code (open from the start, because
-  whoever builds it has to see it), assumptions, attachments, requests between projects, shared chats, mentions and the history.
+  whoever builds it has to see it), assumptions (open when one of them turned out wrong), attachments, requests between projects, shared chats, mentions and the history.
 - A change shows at once and is stored behind it. One that is refused is taken back, and a notice above the item names the field and the value
   that was chosen, with **Try again** and **Discard**.
 - What a ticket sets has a link to the ticket in the place of the control. A Viewer reads everything as text.

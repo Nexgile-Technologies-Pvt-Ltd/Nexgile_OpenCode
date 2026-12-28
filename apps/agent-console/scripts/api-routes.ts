@@ -6,6 +6,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { shortPath } from '../src/api/route-table.ts'
 
 const OPENAPI_FILE = resolve(import.meta.dir, '../../../docs/agents/runtime-openapi.json')
 export const ROUTES_FILE = resolve(import.meta.dir, '../src/api/routes.ts')
@@ -108,23 +109,25 @@ export function routesText(api: OpenApi): string {
         ].join('\n'),
       )
       const roles = operation['x-roles']
-      table.push(`  '${id}': { method: '${method.toUpperCase()}', path: '${path}', roles: ${roles ? `[${roles.map((role) => `'${role}'`).join(', ')}]` : 'null'}${file ? `, file: '${file}'` : ''} },`)
+      table.push([id, method.toUpperCase(), shortPath(path), roles ? roles.join() : '-', ...(file ? [file] : [])].join(' '))
     }
   }
   return `/**
  * The routes of the Runtime, written by scripts/api-routes.ts from docs/agents/runtime-openapi.json. Do not change it by hand:
  * run \`bun run api\` in apps/agent-console.
  */
+import { type ApiRoute, readRoutes } from './route-table.ts'
+
 export interface ApiRoutes {
 ${types.join('\n')}
 }
 
 export type RouteId = keyof ApiRoutes
 
-/** \`roles\`: who may call the route in an area, '*' for every role; null for a route of no area. The Runtime decides, and this is only what the Console shows. \`file\`: the body is a file of this type. */
-export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; roles: readonly string[] | null; file?: string } } = {
+/** One line for each route: its method, its path, who may call it, and the type of a file. The Runtime decides who may, and this is only what the Console shows. */
+export const API_ROUTES: { readonly [Id in RouteId]: ApiRoute } = readRoutes(\`
 ${table.join('\n')}
-}
+\`)
 `
 }
 

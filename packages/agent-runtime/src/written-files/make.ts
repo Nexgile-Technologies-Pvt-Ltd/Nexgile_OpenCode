@@ -1,7 +1,7 @@
 /** Makes one file out of data (FIL-4). It runs in a process of its own (`child.ts`), and it is no model: the same order gives the same bytes. */
 import type { ExprType } from '@nexgile/agent-spec/expr'
 import { bytesOfWords } from '@nexgile/agent-spec/files'
-import { readContent, readTemplate, type TemplateKind, writeRows, writeText, type Written } from '@nexgile/agent-spec/file-templates'
+import { type Counted, countsIn, readContent, readTemplate, type TemplateKind, writeRows, writeText, type Written } from '@nexgile/agent-spec/file-templates'
 import type { WrittenKind } from '@nexgile/agent-spec/schema'
 import type { Json } from '../contracts/index.ts'
 
@@ -26,23 +26,27 @@ export interface FileOrder {
   timeZone: string
 }
 
-/** `bytes`: in Base64. `message`: why there is no file, for a person. */
-export type FileMade = { ok: true; bytes: string } | { ok: false; message: string }
+/** `bytes`: in Base64. `holds`: how much is in it. `message`: why there is no file, for a person. */
+export type FileMade = { ok: true; bytes: string; holds: Counted[] } | { ok: false; message: string }
 
 export function makeFile({ source, data, type, language, timeZone }: FileOrder): FileMade {
   const writing = { timeZone, ...(language !== undefined && { language }) }
-  if (source.way === 'template') return answerOf(readTemplate(source.kind, bytesOfWords(source.words)).fill(data, type, writing))
+  if (source.way === 'template') return answerOf(source.kind, data, readTemplate(source.kind, bytesOfWords(source.words)).fill(data, type, writing))
   if (source.way === 'rows') {
     const fields = fieldsOfRows(data, type)
     const wanted = source.columns ?? Object.keys(fields).map((field) => ({ field }))
-    return answerOf(writeRows(source.as, { name: source.name, rows: data, fields: wanted.map(({ field, heading = field }: { field: string; heading?: string }) => ({ field, heading, type: fields[field] ?? UNKNOWN })) }, writing))
+    return answerOf(source.as, data, writeRows(source.as, { name: source.name, rows: data, fields: wanted.map(({ field, heading = field }: { field: string; heading?: string }) => ({ field, heading, type: fields[field] ?? UNKNOWN })) }, writing))
   }
   const written = readContent(source.text).fill(data, type, writing)
-  return written.ok ? answerOf(writeText(source.as, written.markdown, writing, source.look === undefined ? undefined : bytesOfWords(source.look))) : written
+  return written.ok ? answerOf(source.as, data, writeText(source.as, written.markdown, writing, source.look === undefined ? undefined : bytesOfWords(source.look))) : written
 }
 
 const UNKNOWN: ExprType = { kind: 'unknown' }
-const answerOf = (written: Written): FileMade => (written.ok ? { ok: true, bytes: Buffer.from(written.bytes).toString('base64') } : written)
+const answerOf = (as: OwnKind, data: Json, written: Written): FileMade =>
+  (written.ok ? { ok: true, bytes: Buffer.from(written.bytes).toString('base64'), holds: holdsOf(as, written.bytes, data) } : written)
+/** As a reader counts it: with the row of the headings. */
+const holdsOf = (as: OwnKind, bytes: Uint8Array, data: Json): Counted[] =>
+  as === 'csv' ? [{ what: 'rows', count: Array.isArray(data) ? data.length + 1 : 1 }] : as === 'docx' || as === 'xlsx' || as === 'pptx' ? countsIn(as, bytes) : []
 
 /** Of an entry of the list. Where no schema says what is in one, what stands in the entries. */
 function fieldsOfRows(rows: Json, type: ExprType): Record<string, ExprType> {

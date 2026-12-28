@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -83,7 +83,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   mdl: { about: 'More models: more makers of models, and what an agent does when one fails.', routes: [] },
   saf: {
     about: 'Safe content: rules for texts that hold for everybody. While it is off, nobody writes content rules for the organisation, no Runtime hears of a new version, and each one keeps the version that it has.',
-    routes: Object.keys(STUDIO_CONTENT_RULES_ROUTES),
+    routes: [...Object.keys(STUDIO_CONTENT_RULES_ROUTES), ...Object.keys(STUDIO_RULE_TRY_ROUTES)],
     enforcedIn: 'studio/content-rules/for-runtimes.ts (what a connected Runtime hears)',
   },
   qua: {
@@ -94,6 +94,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
       'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.measure', 'studio.judges.stop',
       'studio.caseTests.list', 'studio.caseTests.get', 'studio.caseTests.take', 'studio.caseTests.decline',
       'studio.testReports.list', 'studio.testReports.get', 'studio.testReports.file',
+      ...Object.keys(STUDIO_ROUND_ROUTES),
     ],
   },
   obs: { about: 'Operations: what agents do and cost, and who hears when something is wrong.', routes: [] },
@@ -110,9 +111,13 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   },
   flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, and notes on the picture.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES), ...Object.keys(STUDIO_TRY_PIN_ROUTES)], enforcedIn: 'studio/tries/routes.ts (the pinned answers of a try)' },
   sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
-  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms.', routes: Object.keys(STUDIO_REGISTRY_ROUTES) },
+  lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip or from Git, whose versions a second person approves.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES)], enforcedIn: 'studio/texts (a new version of a shared text waits for its approval only while it is on)' },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },
-  hst: { about: 'Hosted Runtime: a first try on a Runtime that nobody has to install.', routes: [] },
+  hst: {
+    about: 'Hosted Runtime: a first try on a Runtime that nobody has to install. It also needs a place where the trials run, which the settings of the installation name (STUDIO_TRIALS_PROVIDER). While it is off, nobody asks for a trial or opens one, and one that is there sleeps until its last day, when it is deleted.',
+    routes: Object.keys(STUDIO_TRIAL_ROUTES),
+    enforcedIn: 'studio/hosted (the address of a trial, and the jobs)',
+  },
 }
 
 const C = RPC_CHANNELS
@@ -758,6 +763,17 @@ export const FLAGS = [
     created: '2026-12-23',
     expires: '2027-06-20',
     enforcedIn: 'knowledge/threads/routes.ts (threadsOn: the messages from both chats, and connecting one in knowledge/connections/routes.ts), per organisation',
+  },
+  {
+    key: 'specs.arriving_meetings',
+    description:
+      'Meetings that arrive by themselves from Microsoft Teams, Zoom and Google Meet (KNW-6): while on for an organisation, an Owner or Admin can connect such a place, and an Editor or above signs in there with their own account and chooses which of their meetings come to a project. Off by default until it was tried with a real account of each. While off nothing is looked for and nothing arrives; what came stays, and everybody can still stop what they chose and sign out.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-28',
+    expires: '2027-06-25',
+    enforcedIn: 'http/deps.ts (`meetings` of the connections: connecting, signing in, choosing and the look every 5 minutes ask it), per organisation',
   },
   {
     key: 'specs.restricted_sources',

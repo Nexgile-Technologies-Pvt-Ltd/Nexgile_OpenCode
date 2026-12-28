@@ -9,7 +9,7 @@ import { startInInterFont } from '../support/font.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { editorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, openSpec, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, openShown, openSpec, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 
 const firstLine = (page: Page) => page.locator('.ProseMirror > *').first()
 /** Whether the first 24 px of the text, one line, are in the window with nothing over them. */
@@ -80,6 +80,8 @@ test('a spec and a design open at their first line: under the title on a desktop
 test('on a phone every link below the steps can be reached, and the steps keep their names in the window', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
   const spec = await editorSpec(team, {})
+  // the steps and the line below them are of the screens of before; what a phone has instead is in specs-document-bar
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
   const page = team.owner.page
   await page.setViewportSize({ width: 320, height: 720 })
   await openSpec(page, team, spec.project.key, spec.spec.slug, 'requirements')

@@ -81,7 +81,7 @@ describe('1,000 made-up workflows', () => {
   }, 30_000)
 
   test('they were no toys: every kind of step was begun at least 100 times, and many runs failed and many did not', () => {
-    expect(kinds.size).toBe(16) // all but "agent", which the tests of the kinds and of the flow have
+    expect(kinds.size).toBe(19) // all but "agent", which the tests of the kinds and of the flow have
     for (const [kind, times] of kinds) expect({ kind, isEnough: times >= 100 }).toEqual({ kind, isEnough: true })
     expect(results.get('done')).toBeGreaterThan(200)
     expect(results.get('failed')).toBeGreaterThan(200)
@@ -205,7 +205,7 @@ test('a try that begins at a step of an earlier one comes to the same end, and d
     // as the table of the steps gives it: of what was done in a loop, only the ends
     const tries: InterpreterServices['tries'] = {
       isForTests: async () => true,
-      takeKept: async () => {},
+      takeKept: async () => {}, keepTold: async () => {},
       stepsOf: async (_scope, _runId, ids) => rows.filter(({ id, key, kind, state }) => ids.includes(id) && (key === id || (kind === 'end' && state === 'done'))).map(({ id, state, output }) => (
         state === 'skipped' ? { id, end: 'skipped', result: { skipped: true } } : { id, end: 'finished', result: state === 'failed' ? { failed: true } : { output } }
       )),
@@ -225,7 +225,7 @@ test('a try that begins at a step of an earlier one comes to the same end, and d
 test('a try begins at once behind many steps that stand side by side', async () => {
   const layers = Array.from({ length: 60 }, (_, at) => ['a', 'b'].map(side => ({ id: `${side}${at}`, after: at === 0 ? [] : [`a${at - 1}`, `b${at - 1}`] })))
   const steps = [...layers.flat(), { id: 'last', after: ['a59', 'b59'] }].map(one => `- ${JSON.stringify({ ...one, title: one.id, kind: 'wait', for: '1s' })}`)
-  const tries: InterpreterServices['tries'] = { isForTests: async () => true, takeKept: async () => {}, stepsOf: async (_scope, _runId, ids) => ids.map(id => ({ id, end: 'finished', result: { output: null } })) }
+  const tries: InterpreterServices['tries'] = { isForTests: async () => true, takeKept: async () => {}, keepTold: async () => {}, stepsOf: async (_scope, _runId, ids) => ids.map(id => ({ id, end: 'finished', result: { output: null } })) }
   const workflows = new MemoryWorkflows(flow(steps.join('\n')), { tries })
   const { result } = await workflows.play(await workflows.start('flow', INPUT, { trial: { from: { runId: RUN, step: 'last' } } }))
   expect(result).toBe('done')

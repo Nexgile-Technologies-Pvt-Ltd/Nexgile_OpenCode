@@ -2,8 +2,11 @@
 import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
 import type { OrgTx } from '@nexgile/db'
 import type { StudioContentRulesConflict, StudioContentRulesRefusal } from '@nexgile/platform-client'
+import { memberAllows } from '../../authz/policy.ts'
+import type { RequestContext } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
+import { actorOf } from '../projects/routes.ts'
 import type { StudioActor } from '../projects/service.ts'
 import type { ReleaseEnv } from '../releases/env.ts'
 import { sealedRules } from './store.ts'
@@ -16,6 +19,14 @@ export interface RulesActor extends StudioActor {
   /** A person at a page, and no program with a token of theirs: whoever may write or approve sees the words of a secret list there. */
   isAtPage: boolean
 }
+
+/** Also on a route without a transaction of its own. */
+export function rulesActor(ctx: RequestContext): RulesActor {
+  const member = ctx.org!
+  return { ...actorOf(ctx), mayWrite: memberAllows(member, 'studio.runtime.manage'), mayApprove: memberAllows(member, 'studio.release.approve'), isAtPage: ctx.principal.kind === 'user' }
+}
+
+export const seesSecrets = (actor: Pick<RulesActor, 'isAtPage' | 'mayWrite' | 'mayApprove'>): boolean => actor.isAtPage && (actor.mayWrite || actor.mayApprove)
 
 export const RULES_LABEL = 'studio-content-rules'
 export const RULES_FILE_LABEL = 'studio-content-rules-file'

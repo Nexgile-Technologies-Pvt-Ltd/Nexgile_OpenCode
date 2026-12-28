@@ -1,6 +1,6 @@
 /** When something was changed, in a list. The days are those of the area, also on the two nights in which its clocks change. */
 import { expect, test } from 'bun:test'
-import { sinceIn } from '../time.ts'
+import { dayOf, endOfDay, sinceIn } from '../time.ts'
 
 const BERLIN = 'Europe/Berlin'
 const since = (at: string, now: string, zone = BERLIN) => sinceIn('en', Date.parse(at), Date.parse(now), zone)
@@ -24,4 +24,18 @@ test('a day of 23 or 25 hours is one day', () => {
   // the clocks go forward in the night of 28 March 2027, and back in that of 31 October
   expect([since('2027-03-27T23:30:00Z', '2027-03-28T21:30:00Z'), since('2027-03-27T22:30:00Z', '2027-03-28T21:30:00Z'), since('2027-03-28T21:30:00Z', '2027-03-28T22:10:00Z')]).toEqual(['Today, 00:30', 'Yesterday', 'Yesterday'])
   expect([since('2027-10-30T22:30:00Z', '2027-10-31T22:30:00Z'), since('2027-10-30T21:30:00Z', '2027-10-31T22:30:00Z'), since('2027-10-31T01:30:00Z', '2027-10-31T22:30:00Z')]).toEqual(['Today, 00:30', 'Yesterday', 'Today, 02:30'])
+})
+
+test('the end that somebody chooses is the last minute of that day in the area, also when its clocks change', () => {
+  const end = (day: string, zone = BERLIN) => new Date(endOfDay(day, zone)!).toISOString().slice(0, 16)
+  expect([end('2027-06-15'), end('2027-01-15'), end('2027-06-15', 'UTC'), end('2027-06-15', 'Pacific/Kiritimati'), end('2027-06-15', 'Asia/Kolkata')]).toEqual(['2027-06-15T21:59', '2027-01-15T22:59', '2027-06-15T23:59', '2027-06-15T09:59', '2027-06-15T18:29'])
+  // the nights before and after the clocks change, forward in March and back in October
+  expect(['2027-03-27', '2027-03-28', '2027-10-30', '2027-10-31'].map((day) => end(day))).toEqual(['2027-03-27T22:59', '2027-03-28T21:59', '2027-10-30T21:59', '2027-10-31T22:59'])
+  // where they change at midnight itself
+  for (const day of ['2027-03-27', '2027-03-28', '2027-10-30', '2027-10-31']) expect([day, dayOf(endOfDay(day, 'Asia/Beirut')!, 'Asia/Beirut')]).toEqual([day, day])
+  expect(['', 'x', '2027-02-30', '2027-13-01', '15.06.2027'].map((day) => endOfDay(day, BERLIN))).toEqual([null, null, null, null, null])
+})
+
+test('the day of a moment is the one that the area has', () => {
+  expect([dayOf(Date.parse('2027-06-15T22:30:00Z'), BERLIN), dayOf(Date.parse('2027-06-15T22:30:00Z'), 'UTC'), dayOf(Date.parse('2026-12-31T23:30:00Z'), BERLIN)]).toEqual(['2027-06-16', '2027-06-15', '2027-01-01'])
 })

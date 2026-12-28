@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
-import { actionsText, approvalCondition, canEnd, coveredBy, dollarsIn, doorLine, doorWords, effectOf, limitText, NOT_GIVEN, stopCommand, toolSentences, usedText, type Limit, type OpenStop, type StopTarget, type Tool } from '../words.ts'
+import { approvalCondition, doorLine, doorWords, limitText, NOT_GIVEN, toolSentences, usedText } from '../one-agent.ts'
+import { actionsText, canEnd, coveredBy, dollarsIn, effectOf, stopCommand, type Limit, type OpenStop, type StopTarget, type Tool } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')

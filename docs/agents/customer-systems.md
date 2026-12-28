@@ -150,3 +150,86 @@ desk:
 - **Two people at once.** Intercom has no way to change a record only when nobody else has changed it. So a change writes its fields, whatever a colleague wrote into the same ones a moment before.
 - A deleted customer, company or ticket cannot be brought back.
 - **Starts** ask every five minutes. Intercom can call an address too, but signs its calls with SHA-1 only. An answer or a note of an agent changes a conversation as well: a workflow that starts with "A conversation was changed" and writes into the same conversation would start itself again. Let it start only for a state, a team or a colleague that its own work changes.
+
+## Salesforce
+
+```yaml
+crm:
+  kind: app
+  settings:
+    app: salesforce
+    sign_in: { program: { client_id: the-consumer-key } }  # or area, person
+    fields: { site: acme }                                 # acme in acme.my.salesforce.com, acme--test.sandbox for a sandbox
+  secret: { env: CRM_SECRET }
+```
+
+**Signing in.** An administrator of Salesforce makes an [external client app](https://trailhead.salesforce.com/content/learn/projects/build-integrations-with-external-client-apps/create-and-configure-an-external-client-app): in "Setup", "App Manager", "New External Client App". New "connected apps", which older guides describe, are turned off by Salesforce. The consumer key is the `client_id`, the consumer secret is the secret.
+
+| `sign_in` | Turn on in the app | Whose work it is |
+| --- | --- | --- |
+| `{ program: { client_id } }` | "Enable Client Credentials Flow". Then choose the account in its policies, under "Run As" | The account under "Run As". Give the agents one of their own, with the licence for integrations |
+| `{ certificate: { client_id, user } }`, with the private key as the secret | "JWT Bearer Flow", with the certificate. In its policies, "Admin approved users are pre-authorized", and a permission set for the account | The account whose user name stands in `user` |
+| `{ area: { client_id } }`, `{ person: { client_id } }` | The address that the Console shows as the callback, "Require Secret for the Web Server Flow", and PKCE, which the Runtime always sends | Whoever agrees on the page of Salesforce: one administrator for the area, or each person |
+
+With the policies that Salesforce asks for since Winter '27, an agreement ends when nobody has used it for 30 days. Then the person agrees again.
+
+**Its rights.** The app needs the scope `api`, and for the second way also `refresh_token`. This scope opens everything that the account may do. So the account itself says what the agents see and change: its profile and its permission sets name the kinds of records, the records and each field. Give it what the chosen actions need, "API Enabled", and nothing for administrators.
+
+**What to know**
+
+- **A field that the account may not see** is missing in the answer, and the record of the run says so. A field that it may see and not change is refused before anything leaves. Somebody who takes a field away from the account needs to do nothing here: the Runtime asks for the list of fields again when Salesforce refuses a call.
+- **Your own rules hold.** Salesforce checks its validation rules, its required fields and its rules for doubles, also for the agents. The step says in the words of your rule what is wrong. With `allowDouble: true` a new record is made although another one looks the same. With `byRules: true` your rules for assignment say who gets a new case or lead.
+- **Forms (record types)** have choices and required fields of their own. `form` takes the name of one, and "List the forms of a kind of record" gives them. A name that is not there is refused, with those that are.
+- **Any kind of record**, also one that your company has made, has the five actions "… of any kind", with its API name, such as `Machine__c`. The field `only` in the settings of the connection holds a package to those that you name.
+- **An answer goes to the customer of the case**, or to the address from which the case came. The package cannot name another one. Salesforce keeps the mail at the case, and what the customer writes back comes there too when your company uses "Email-to-Case".
+- **A comment is no mail.** "Write a note" is for colleagues. "Write a comment for the customer" shows on your pages for customers, and sends something only when your company has set this up.
+- **An answer that was lost.** New records, files and tasks carry a key, and Salesforce makes only one record for it. A mail and a comment are found by their text. When the account has written another one to the same case since then, a person is asked and nothing is sent once more.
+- **Two people at once.** A change that follows a read is refused when somebody else was faster. Salesforce compares times to the second, so two changes in the same second are not noticed.
+- **The search** looks for words in the title or the name of a record, and for conditions on every field that can be searched. Long texts cannot. It knows a new record at once.
+- Files have at most 20 MB.
+- **A deleted record** lies in the recycle bin for 15 days. What belongs to it goes with it.
+- **Starts** ask every five minutes, and see only what the account may see.
+- **All programs of your company share the calls of a day.** How many there are goes by your edition and your licences, and stands in "Setup", "Company Information". When they are used up, the runs wait, and the operators hear it once. A start asks 288 times a day, and each action needs one to four calls.
+
+## Dynamics 365
+
+```yaml
+crm:
+  kind: app
+  settings:
+    app: dynamics
+    sign_in: { program: { client_id: the-application-id } }  # or certificate, area, person
+    fields:
+      environment: acme.crm4                                 # acme.crm4 in acme.crm4.dynamics.com
+      tenant: acme.onmicrosoft.com                           # your tenant in Microsoft Entra ID
+  secret: { env: CRM_SECRET }
+```
+
+**Signing in.** An administrator registers a program in [Microsoft Entra ID](https://entra.microsoft.com): "App registrations", "New registration", for accounts of your organisation only. Its "Application (client) ID" is the `client_id`.
+
+| `sign_in` | What else to set up | Whose work it is |
+| --- | --- | --- |
+| `{ program: { client_id } }` | A client secret under "Certificates & secrets", and an [application user](https://learn.microsoft.com/en-us/power-platform/admin/manage-application-users): in the Power Platform admin center, "Environments", your environment, "Settings", "Users + permissions", "Application users", "New app user" | The application user. It needs no licence |
+| `{ certificate: { client_id } }`, with the private key and its certificate as the secret | The certificate under "Certificates & secrets", and the same application user | The application user |
+| `{ area: { client_id } }`, `{ person: { client_id } }` | The address that the Console shows as a redirect address of the kind "Web", a client secret, and under "API permissions" the delegated permission `user_impersonation` of "Dynamics CRM" (look for "Dataverse") | Whoever agrees on the page of Microsoft: one administrator for the area, or each person |
+
+**Its rights.** Microsoft knows one right for all data here. So the security roles of the account say what the agents see and change. Make a role of its own with the tables that the chosen actions need, and give it to the application user. The role "System Administrator" is too much.
+
+**What to know**
+
+- **The names of fields and tables** are the ones that programs use: `new_serialnumber`, and for a table the one in its address, such as `new_machines`. "List the kinds of records" gives the tables. The names of the columns stand in [Power Apps](https://make.powerapps.com) under "Tables", as "Logical name".
+- **A secured column that the account may not see** is missing in the answer, and the record of the run says so. Dynamics 365 itself only shows it as empty. One that it may not change is refused before anything leaves.
+- **A choice** comes as its number, and its words come in a field beside it: `new_level: "100000000"` and `new_levelname: Gold`. An input takes either. When two choices have the same words, the number is needed.
+- **A field that can lead to several kinds of records** needs the kind in front of the number: `accounts/3f2504e0-…`.
+- **The customer of a case** is a person (`customer`) or a company (`company`), never both. The person to ask at the company is its `contact`.
+- **Your own rules hold.** Business rules, flows, required fields and the search for doubles work for the agents too. With `allowDouble: true` a new record is made although another one looks the same.
+- **A case is resolved, and an opportunity is won or lost, with an action of its own.** A plain change to such a status is refused, because Dynamics 365 would not write down how it ended.
+- **An answer goes to the customer of the case.** The package cannot name another address. For a case of a company it goes to the contact of the case, or to the company when it has none. It leaves from the queue to which the customer wrote last, or from the queue in `from`. The account needs the right to send mails as this queue, and the mailbox of the queue has to be set up. A customer with "Do not allow emails" gets nothing.
+- **A note is for colleagues.** Dynamics 365 shows a note to customers when its text has `*WEB*` or `*PUBLIC*` in it and your company has a portal. So the action refuses such a text.
+- **An answer that was lost.** Each new record gets a number that the Runtime has made, so the same call makes one record, however often it is sent. A mail is made as a draft with such a number, and then sent. When nobody knows whether it has left, the mail itself says so.
+- **Two people at once.** A change that follows a read is refused when somebody else was faster, to the single change.
+- **The search** looks for words in the title or the name of a record, and for conditions on every field that can be searched. It knows a new record at once.
+- **Files** stand in notes. Without a setting of your company, Dynamics 365 takes about 3.7 MB. More than 20 MB do not go from here. "List the files" also gives those that came with a mail.
+- **A deleted record** is gone, and what belongs to it goes with it. An administrator can have deleted records [kept for up to 90 days](https://learn.microsoft.com/en-us/power-platform/admin/restore-deleted-table-records).
+- **Starts** ask every five minutes, and see only what the account may see. Dynamics 365 could also call an address, but it does not sign such a call, so nobody could know from whom it is.
+- **The limits** count for each account: 6,000 calls in five minutes. When they are used up, the Runtime waits for as long as Dynamics 365 says. An action needs one to five calls.

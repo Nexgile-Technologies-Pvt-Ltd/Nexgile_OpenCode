@@ -366,6 +366,49 @@
             ],
             "description": "What came of reading the rule beside its code again. agrees: the code says so. decided: a person decided. waits: for a person. hidden: agents may not read the code. Null: it has no code."
           },
+          "otherwise": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "by": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "description": "The name of a person, or \"Expert 1\" where the project does not name people in files. The same one is the same person in the whole file."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "right": {
+                  "description": "What is right in their words.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "codeWrong": {
+                  "type": "boolean",
+                  "description": "The rule is what the code does, and the code does it wrong."
+                }
+              },
+              "required": [
+                "by",
+                "at",
+                "right",
+                "codeWrong"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Who said that the rule is not right as it stands. Empty: nobody, or it was decided since. What is said in a sample stands here once nobody grades it any more."
+          },
           "code": {
             "type": "array",
             "items": {
@@ -512,6 +555,7 @@
           "reason",
           "confirmed",
           "checked",
+          "otherwise",
           "code",
           "handbook",
           "handbookLeftOut",

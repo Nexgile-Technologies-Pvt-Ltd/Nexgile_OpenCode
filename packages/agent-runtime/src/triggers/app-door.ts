@@ -34,6 +34,8 @@ const WORDS: Record<NotProvenEvent, (connection: string) => string> = {
   no_secret: (connection) => `Nobody has given the secret with which they are signed. An administrator gives it on the page of the connection "${connection}", or the settings file names its place under "events.secret" of the connection.`,
   short_secret: () => 'Its secret for events has fewer than 24 bytes, and could be guessed. Take a longer one, here and at the system.',
   wrong_signature: () => 'The signature is wrong. Perhaps the system has another secret, something on the way changed the body, or somebody tries.',
+  no_sender: (connection) => `The settings of the connection do not say which account sends them. Write it into "areas.<area>.connections.${connection}.settings.fields".`,
+  wrong_token: () => 'Its token does not show that the account from the settings sent it, and to this address. Perhaps the subscription over there signs in as another account or for another address, or somebody tries.',
   old_time: () => 'The signature is right, and its time is more than five minutes away from the time of this machine. Perhaps a clock is wrong, the event waited on its way, or somebody sent a copy.',
 }
 

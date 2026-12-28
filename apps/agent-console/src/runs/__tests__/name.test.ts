@@ -1,7 +1,8 @@
 /** What a run is called in the lists: a try of one step alone has a name that people can read. */
 import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
-import { caseInWords, nameOfRun, workflowOfRun } from '../name.ts'
+import { caseInWords, nameOfRun, namesBeside, workflowOfRun } from '../name.ts'
+import { timesIn } from '../times.ts'
 
 test('a run has the name of what it is about, or the key of its case', () => {
   expect(nameOfRun({ subject: 'Invoice 4711', caseKey: 'inv-1' })).toBe('Invoice 4711')
@@ -22,4 +23,14 @@ test('its workflow has its title, and what was tried alone says so', () => {
   expect(say('de', 'step:look-at-rent:days-late')).toBe('Nur der Schritt „days-late“ von „look-at-rent“')
   expect(say('en', 'agent:checker')).toBe('The agent “checker” alone')
   expect(say('de', 'agent:checker')).toBe('Nur der Agent „checker“')
+})
+
+test('two runs beside each other never have the same name', () => {
+  const run = (createdAt: string, caseKey = 'INV-1', subject: string | null = null) => ({ createdAt, caseKey, subject })
+  const beside = (one: ReturnType<typeof run>, other: ReturnType<typeof run>) => namesBeside([one, other], timesIn('en', 'Europe/Berlin', one.createdAt, other.createdAt))
+  expect(beside(run('2026-12-28T17:57:38Z'), run('2026-12-28T18:07:27Z', 'INV-2'))).toEqual(['INV-1', 'INV-2'])
+  // a run and its repeat: on the same day, on another one, and in the same minute
+  expect(beside(run('2026-12-28T17:57:38Z'), run('2026-12-28T18:07:27Z'))).toEqual(['18:57 · INV-1', '19:07 · INV-1'])
+  expect(beside(run('2026-12-27T17:57:38Z'), run('2026-12-28T17:57:38Z'))).toEqual(['27 Dec 2026, 18:57 · INV-1', '28 Dec 2026, 18:57 · INV-1'])
+  expect(beside(run('2026-12-28T17:57:38Z'), run('2026-12-28T17:57:40Z', 'INV-3', 'INV-1'))).toEqual(['1 · INV-1', '2 · INV-1'])
 })

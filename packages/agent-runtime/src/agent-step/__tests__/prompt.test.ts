@@ -44,6 +44,21 @@ describe('what the model reads', () => {
     expect(buildInstructions({ ...parts, knowledge: [] })).not.toContain('# Business')
   })
 
+  test('an agent that may write files reads how, with the names of its tools, and one that may not reads nothing of files', () => {
+    expect(buildInstructions(parts)).not.toContain('# Writing files')
+    const fills = [{ name: 'fill-claim', template: 'claim.docx' }]
+    const both = buildInstructions({ ...parts, writing: { writes: 'write-file', fills } })
+    expect(both).toContain('You can write files: "write-file" writes one in your own words, "fill-claim" fills the template "claim.docx".')
+    expect(both).toContain('one in your own words with the same name')
+    const own = buildInstructions({ ...parts, writing: { writes: 'write-file', fills: [] } })
+    expect(own).not.toContain('template')
+    const filled = buildInstructions({ ...parts, writing: { writes: null, fills } })
+    expect(filled).not.toContain('in your own words')
+    // It cannot set the name of a file that a program fills
+    expect(filled).not.toContain('with the same name')
+    for (const text of [both, own, filled]) expect(text.indexOf('# Writing files')).toBeLessThan(text.indexOf('# Your answer'))
+  })
+
   test('the same parts give the same text, so a restart repeats nothing', () => {
     expect(buildInstructions(structuredClone(parts))).toBe(buildInstructions(parts))
     expect(buildFirstMessage(structuredClone(parts))).toBe(buildFirstMessage(parts))

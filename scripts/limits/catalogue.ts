@@ -210,7 +210,9 @@ import {
   STUDIO_CASE_TEST_LIMITS,
   STUDIO_TREND_LIMITS,
   STUDIO_JUDGE_LIMITS,
+  STUDIO_ROUND_LIMITS,
   STUDIO_TABLES_LIMITS,
+  STUDIO_SKILL_LIMITS,
   STUDIO_TEXT_LIMITS,
   STUDIO_TEST_RUNTIME_LIMITS,
   FIGMA_LIMITS,
@@ -292,6 +294,7 @@ import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognis
 import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordings/job.ts'
 import { RELAY_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/relay/routes.ts'
 import { LISTED_TAKEN_BACK } from '../../apps/platform-api/src/studio/releases/store.ts'
+import { LOOK_LIMITS } from '../../apps/platform-api/src/studio/skills/repository.ts'
 import { LINK_REQUESTS_PER_ADDRESS_MINUTE, LINK_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/studio/runtimes/link-routes.ts'
 import { OPEN_ORDERS, ORDER_DAYS } from '../../apps/platform-api/src/studio/runtimes/orders.ts'
 import { STUDIO_LINK_LIMITS, TRY_LIMITS } from '../../packages/agent-spec/src/studio-link/index.ts'
@@ -571,12 +574,14 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.caseTests.*', 'QUA-3'],
   ['studio.testReports.*', 'QUA-6'],
   ['studio.judges.*', 'QUA-1'],
+  ['studio.rounds.*', 'QUA-4'],
   ['studio.tables.*', 'DAT-4'],
   ['studio.map.*', 'ONT-6'],
   ['studio.pipeline.*', 'OPN-1'],
   ['studio.progress.*', 'STU-1'],
   ['studio.store.*', '#1775'],
   ['studio.texts.*', '#1771'],
+  ['studio.skills.*', 'LIB-2'],
   ['studio.agents.*', '#1770'],
   ['studio.registry.*', 'LIB-1'],
   ['studio.tests.*', 'EVL-4'],
@@ -711,6 +716,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.impact.hold', 'IMP-2'],
   ['specs.ruleChecks.*', 'RUL-3'],
   ['specs.meetings.*', 'KNW-4'],
+  ['specs.arrivals.*', 'KNW-6'],
   ['specs.expertInterviews.*', 'RUL-5'],
   ['specs.expertQuestions.*', 'RUL-5'],
   ['specs.ruleWhy.*', 'DBR-3'],
@@ -2039,6 +2045,12 @@ function studioArea(): LimitArea {
       { what: 'Shared texts', key: 'organisation', limit: num(STUDIO_TEXT_LIMITS.texts), window: '—', over: reached('studio_texts'), owner: '#1771' },
       { what: 'Characters of a shared text, and of the words that say when to read it', key: 'text', limit: `${num(STUDIO_TEXT_LIMITS.text)} and ${num(STUDIO_TEXT_LIMITS.description)}`, window: '—', over: '400 `validation_failed`', owner: '#1771' },
       { what: 'Versions of a shared text that are kept', key: 'text', limit: num(STUDIO_TEXT_LIMITS.versions), window: '—', over: 'the oldest one goes, but none that a project has', owner: '#1771' },
+      { what: 'Skills in the library, the shared texts among them, with the switch `studio.gaps.lib`', key: 'organisation', limit: num(STUDIO_SKILL_LIMITS.skills), window: '—', over: reached('studio_texts'), owner: 'LIB-2' },
+      { what: 'Files of a skill with its text, what they have together, and one of them', key: 'version', limit: `${num(STUDIO_SKILL_LIMITS.files)}, ${bytes(STUDIO_SKILL_LIMITS.bytes)} and ${bytes(s.fileBytes)}`, window: '—', over: '400 `validation_failed`, with the file and the reason', owner: 'LIB-2' },
+      { what: 'Files of all skills in all versions that are kept', key: 'organisation', limit: bytes(STUDIO_SKILL_LIMITS.storedBytes), window: '—', over: reached('studio_skill_bytes'), owner: 'LIB-2' },
+      { what: 'Projects that a skill names, when it is not for everybody', key: 'skill', limit: num(STUDIO_SKILL_LIMITS.projects), window: '—', over: '400 `validation_failed`', owner: 'LIB-2' },
+      { what: 'Skills that a look into a repository shows, and the files and bytes that it reads', key: 'request', limit: `${num(STUDIO_SKILL_LIMITS.found)}; ${num(LOOK_LIMITS.files)} and ${bytes(LOOK_LIMITS.bytes)}`, window: '—', over: 'the page says that there are more', owner: 'LIB-2' },
+      { what: 'What a person sends as a skill, its files as Base64', key: 'request', limit: bytes(STUDIO_SKILL_LIMITS.requestBytes), window: '—', over: '413 `payload_too_large`', owner: 'LIB-2' },
       { what: 'People and groups that a project names', key: 'project', limit: num(STUDIO_ACCESS_LIMITS.entries), window: '—', over: reached('studio_access_entries'), owner: 'ORG-1' },
       { what: 'Groups that an organisation makes, and people in one of them', key: 'organisation; group', limit: `${num(STUDIO_ACCESS_LIMITS.groups)}; ${num(STUDIO_ACCESS_LIMITS.groupPeople)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `org_groups` or `org_group_people`)', owner: 'ORG-1' },
       { what: 'Characters of the name of a group, of the words about it, and of the reason to let oneself into a project', key: 'request', limit: `${num(STUDIO_ACCESS_LIMITS.groupName)}, ${num(STUDIO_ACCESS_LIMITS.groupDescription)} and ${num(STUDIO_ACCESS_LIMITS.reason)}`, window: '—', over: '400 `validation_failed`', owner: 'ORG-1' },
@@ -2055,6 +2067,10 @@ function studioArea(): LimitArea {
       { what: 'Answers that people mark for a judge, and what they have together', key: 'judge', limit: `${num(STUDIO_JUDGE_LIMITS.answers)} and ${bytes(STUDIO_JUDGE_LIMITS.answerBytes)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`)', owner: 'QUA-1' },
       { what: 'Characters of such an answer, and of each text that belongs to it', key: 'text', limit: num(STUDIO_JUDGE_LIMITS.answerChars), window: '—', over: '400 `validation_failed`', owner: 'QUA-1' },
       { what: 'Measurements of a judge that are kept, and how often it looks at each answer in one of them', key: 'judge; measurement', limit: `${num(STUDIO_JUDGE_LIMITS.measurements)}; ${num(STUDIO_JUDGE_LIMITS.times)}`, window: '—', over: 'the oldest measurement goes; 400 `validation_failed`', owner: 'QUA-1' },
+      { what: 'Simulated users, wishes and conversations of a round, and the conversations at once', key: 'round', limit: `${num(STUDIO_ROUND_LIMITS.users)}, ${num(STUDIO_ROUND_LIMITS.wishes)} and ${num(STUDIO_ROUND_LIMITS.conversations)}; ${num(STUDIO_ROUND_LIMITS.atOnce)}`, window: '—', over: '400 `validation_failed`', owner: 'QUA-4' },
+      { what: 'Messages of a simulated user in one conversation, and what a round may cost at most', key: 'conversation; round', limit: `${num(STUDIO_ROUND_LIMITS.turns)}; US$${num(STUDIO_ROUND_LIMITS.usd)}`, window: '—', over: '400 `validation_failed`', owner: 'QUA-4' },
+      { what: 'What the conversations of a round take in the database, and how long they are kept', key: 'round', limit: `${bytes(STUDIO_ROUND_LIMITS.storedBytes)}; ${num(STUDIO_ROUND_LIMITS.days)} days`, window: '—', over: 'the page says which conversations are there without their messages', owner: 'QUA-4' },
+      { what: 'Characters with which a person says why a conversation is good or not', key: 'request', limit: num(STUDIO_ROUND_LIMITS.note), window: '—', over: '400 `validation_failed`', owner: 'QUA-4' },
       { what: 'Tables that Studio asks a Runtime to draft at once, entries that one check in a database is about, and how long the last draft is offered again', key: 'request; request; person and project', limit: `${num(STUDIO_TABLES_LIMITS.drafted)}; ${num(STUDIO_TABLES_LIMITS.checked)}; ${num(STUDIO_TABLES_LIMITS.lastHours)} h`, window: '—', over: '400 `validation_failed`; 422 `limit_reached` (`studio_tables_checked`); the draft is made again', owner: 'DAT-4' },
       { what: 'Locks that hold at the same time in a project of Studio, and those that ended and are kept', key: 'project', limit: `${num(STUDIO_LOCK_LIMITS.open)} and ${num(STUDIO_LOCK_LIMITS.ended)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_locks`); of those that ended the oldest go', owner: 'ORG-4' },
       { what: 'Characters of the reason of a lock, and of the words of whoever asks to unlock', key: 'request', limit: `${num(STUDIO_LOCK_LIMITS.reason)} each`, window: '—', over: '400 `validation_failed`', owner: 'ORG-4' },

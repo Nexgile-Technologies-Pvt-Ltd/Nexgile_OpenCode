@@ -5,6 +5,7 @@ import type { JsonObject } from '../../../contracts/index.ts'
 import { randomFrom } from '../../../testing/random.ts'
 import { comparedBy } from '../mysql.ts'
 import { openDatabase } from '../catalogue.ts'
+import { askedReadTests, askedShopOf } from './asked-read-tests.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { addressOf, codeOf, expectSameTables, idsOf, query, startSystem, systemTests } from './system-tests.ts'
 import type { SystemShop } from './systems-world.ts'
@@ -16,6 +17,7 @@ const day = '2027-01-01'
 const moment = '2027-01-01T10:00:00'
 
 export function mysqlTests(system: 'mysql' | 'mariadb'): void {
+  askedReadTests(system, async () => { const started = await startSystem(system)(); return askedShopOf(await started.openShop(), () => started.stop()) })
   const isMariaDb = system === 'mariadb'
   const accountOf = (shop: SystemShop) => shop.run(`select id from information_schema.processlist where user = '${shop.reader}'`)
   systemTests(

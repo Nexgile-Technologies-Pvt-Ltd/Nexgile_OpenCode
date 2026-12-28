@@ -1,0 +1,7 @@
+# A trading company whose tables can be asked in plain language: orders, their lines, customers, products, invoices and complaints.
+format: nexgile.agents/v1
+name: figures
+version: "1.0.0"
+title: Figures of the company
+description: Answers questions about sales, deliveries, invoices and complaints out of the data warehouse.
+owner: role:finance-head

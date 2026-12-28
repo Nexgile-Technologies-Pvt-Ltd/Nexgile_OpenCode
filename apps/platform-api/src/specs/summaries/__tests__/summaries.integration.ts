@@ -80,6 +80,9 @@ describe('This is right', () => {
     expect(await fails(say(id, { right: true, seen: now.seen }))).toEqual([409, 'stale'])
     expect((await look(id)).right).toBeNull()
     expect(await fails(say(id, { right: true, seen: 'nonsense' }))).toEqual([409, 'stale'])
+    // what somebody typed a moment ago is in the document, and not yet in the text that is read
+    await w.t.admin`update spec_documents set markdown_sha256 = ${'0'.repeat(64)} where id = ${id}`
+    expect(await fails(say(id, { right: true, seen: (await look(id)).seen }))).toEqual([409, 'stale'])
     for (const body of [{}, { right: true }, { right: 'yes', seen: now.seen }, { right: true, seen: '' }, { right: true, seen: 'x'.repeat(65) }, { right: true, seen: now.seen, more: 1 }])
       expect(await fails(say(id, body as never))).toEqual([400, 'validation_failed'])
   })
@@ -126,6 +129,10 @@ describe('its sources', () => {
     expect([changed.state, changed.versionId]).toEqual(['changed', then])
     const [version] = (await w.t.admin`select markdown from spec_document_versions where id = ${then}`) as Array<{ markdown: string }>
     expect(version!.markdown).toContain('30 days')
+    // the version with the words that the page was made from, also when a later one with other words is as old as the page
+    await w.t.admin`insert into spec_document_versions (id, org_id, project_id, document_id, kind, markdown, markdown_sha256, created_at)
+      select ${Bun.randomUUIDv7()}, org_id, project_id, document_id, 'auto', 'Tried out.', ${'1'.repeat(64)}, (select compared_at from document_summaries where document_id = ${id}) from spec_document_versions where id = ${then}`
+    expect((await of()).get(s.basket.requirements)!.versionId).toBe(then)
     // back as it was: nothing changed
     await write(s.basket.requirements, BASKET)
     expect((await of()).get(s.basket.requirements)!.state).toBe('same')
@@ -221,6 +228,11 @@ describe('who sees it, and who may what', () => {
     const all = await w.call(P.guest, 'GET', listPath(s.id))
     expect([all.status, all.body.items.length, all.body.overviewId, all.body.mayMake]).toEqual([200, 1, s.overview, false])
     expect([403, 404]).toContain((await say(id, { right: true, seen: seen.body.seen }, P.guest)).status)
+    // what is not there for a guest may well be there: it is a number, and nobody tells them that it is gone
+    await w.t.admin`delete from spec_project_phases where id = ${s.phase}`
+    const [theirView, ourView] = [await look(id, P.guest), await look(id)]
+    expect([theirView.sources.some((x) => x.state === 'gone'), ourView.sources.filter((x) => x.state === 'gone').map((x) => x.id)]).toEqual([false, [s.phase]])
+    expect(theirView.hidden).toBeGreaterThan(0)
   })
 
   test('a page that is no summary, one that is deleted, and one that is not there: not found', async () => {

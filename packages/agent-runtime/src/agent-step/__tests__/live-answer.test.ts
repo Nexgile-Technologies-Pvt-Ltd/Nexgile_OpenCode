@@ -21,7 +21,7 @@ function setUp(content: ContentChecks = contentOf(HIDES), { before = '' } = {}) 
       return Promise.resolve()
     },
   }
-  const answer = new LiveAnswer({ reader, content, scope: { areaId: 'finance', caseId: 'chat-1' }, sources: new Sources([]), before, onProblem: (error) => void problems.push(error) })
+  const answer = new LiveAnswer({ reader, content, scope: { areaId: 'finance', caseId: 'chat-1', runId: 'run-1' }, sources: new Sources([]), before, onProblem: (error) => void problems.push(error) })
   return { answer, shown, heard, problems, stop }
 }
 const write = async (answer: LiveAnswer, pieces: string[], everyMs = 0) => {
@@ -61,7 +61,7 @@ describe('an answer that is read while it is written', () => {
   test('is shown whole where another one judges it, such as a rule about topics', async () => {
     const policy = parseContentPolicy({ topics: [{ name: 'Advice', about: 'Which shares to buy', then: 'refuse' }] })
     const models = { call: () => Promise.reject<ModelAnswer>(new Error('Nobody asks before the answer is whole')) }
-    const { answer, shown, problems } = setUp(contentOf(policy, { outside: [topicCheck({ models, policyOf: () => policy })] }))
+    const { answer, shown, problems } = setUp(contentOf(policy, { outside: [topicCheck({ models })] }))
     await write(answer, ['Buy ', 'these ', 'shares. '], 50)
     await answer.ends()
     expect([shown, problems, answer.hasShown()]).toEqual([[], [], false])

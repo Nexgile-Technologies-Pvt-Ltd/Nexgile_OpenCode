@@ -381,6 +381,9 @@ describe('the bar as drawn', () => {
     const html = bar({ place: { position: 1, documents: 1 }, next: null })
     expect(html).not.toContain('data-dock-place')
     expect(button(html, 'next-document')).toBeNull()
+    // the line in front of the way on is not drawn with nothing behind it
+    expect(html).not.toContain('review-dock-documents')
+    expect(bar({ place: { position: 1, documents: 1 } })).toContain('review-dock-documents')
   })
 
   test('who may not decide steps through the changes, without a button that decides, and reads who can', () => {

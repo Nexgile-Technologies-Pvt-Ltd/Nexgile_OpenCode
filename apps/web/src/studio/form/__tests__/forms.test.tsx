@@ -129,6 +129,15 @@ test('the rows of a file are offered as a result only where files are switched o
   expect(offers(false, example('bulk-order'), 'workflows/take-order.yaml', ['steps', 0, 'results', 'lines'])).toBe(true)
 })
 
+test('questions about tables are offered as a way to read only where they are switched on, and what a file has already stays', () => {
+  const chosen = (hasQuestions: boolean, file: string) => {
+    const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(example('everything'), file, ['call'])!} title="Call" files={example('everything')} file={file} part="reads" hasQuestions={hasQuestions} asksWay disabled={false} onSet={() => {}} /></I18nextProvider>)
+    return /<option value="question"( selected)?/.exec(html)?.[0] ?? null
+  }
+  expect([true, false].map((isOn) => chosen(isOn, 'ontology/reads/by-table.yaml'))).toEqual(['<option value="question"', null])
+  expect(chosen(false, 'ontology/reads/by-question.yaml')).toStartWith('<option value="question"')
+})
+
 test('what comes with the ready connections is offered only where they are switched on, and what a file has already stays', () => {
   const offers = (html: string) => [html.includes('By what happens in another system'), html.includes('An action of a ready connection'), html.includes('As the ready connection knows it'), /<option value="app"/.test(html)]
   const places = [[FLOW, []], ['ontology/actions/book-refund.yaml', []], ['connections.yaml', ['connections', 'ledgerly']]] as const

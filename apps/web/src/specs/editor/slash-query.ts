@@ -31,3 +31,22 @@ export function queryAt(state: EditorState, at: number): string | null {
   const typed = textBefore($from).slice(at - $from.start())
   return /^\/(?!\s)[^/\ufffc\n]*$/.test(typed) ? typed.slice(1) : null
 }
+
+/** A "/" that opened the list, and what is searched for. */
+export interface SlashAsked {
+  /** Where the "/" stands. */
+  at: number
+  query: string
+}
+
+/**
+ * The same "/" after `transaction`, or null when the list closes. What somebody else changed, and what the server stored, comes as the whole
+ * document in the place of itself: every position in it is gone then, only the caret keeps its place. The "/" is looked for before it.
+ */
+export function slashAfter(transaction: Transaction, state: EditorState, asked: SlashAsked): SlashAsked | null {
+  const at = transaction.docChanged ? transaction.mapping.map(asked.at) : asked.at
+  const query = queryAt(state, at)
+  if (query !== null) return { at, query }
+  const beforeCaret = state.selection.from - asked.query.length - 1
+  return transaction.docChanged && transaction.getMeta(ySyncPluginKey) && queryAt(state, beforeCaret) === asked.query ? { at: beforeCaret, query: asked.query } : null
+}

@@ -10,7 +10,7 @@ import { builtinSkillOf } from '@nexgile/spec-model/skills/builtin'
 import { en } from '../../__tests__/fixtures'
 import { stateOf } from '../../sources/__tests__/fixtures'
 import { areSourcesAsShown, changedSources, dayWords, makeRequest, SUMMARY_SOURCE, SUMMARY_STARTERS, summaryProblem } from '../model'
-import { summaryDecorations, textOfPage } from '../summary-text'
+import { pathOfSource, summaryDecorations, textOfPage } from '../summary-text'
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const source = (n: number, state: OnePageSource['state'] = 'same'): OnePageSource => ({ kind: 'document', id: ID(n), title: `Page ${n}`, path: `/o/a/specs/K/product/p${n}`, state, versionId: null })
@@ -101,8 +101,8 @@ describe('the look of the page', () => {
     expect(marked(PAGE, 'one-page-source')).toEqual(['Product', 'Saved basket', 'Saved basket'])
   })
   test('"Not decided yet" stands out, without what follows', () => {
-    expect(marked(PAGE, 'one-page-undecided')).toEqual(['Not decided yet'])
-    expect(marked('# A\n\nNoch nicht entschieden.\n\nIt is not decided yet, they say.\n', 'one-page-undecided')).toEqual(['Noch nicht entschieden'])
+    expect(marked(PAGE, 'one-page-undecided')).toEqual(['Not decided yet.'])
+    expect(marked('# A\n\nNoch nicht entschieden.\n\nIt is not decided yet, they say.\n', 'one-page-undecided')).toEqual(['Noch nicht entschieden.'])
   })
   test('a page that somebody wrote in another way is shown as it is', () => {
     expect(marked('# A\n\n## B\n\n```\nNot decided yet.\n```\n\nWords.\n', 'one-page-undecided')).toEqual([])
@@ -110,6 +110,18 @@ describe('the look of the page', () => {
     // a sentence that a person wrote behind the sources leaves them what they are
     expect(marked('It is paid for. [Costs](c.md) [Plan](p.md) They need no account.', 'one-page-source')).toEqual(['Costs', 'Plan'])
     expect(marked('It is paid for. [The plan](p.md) says how.', 'one-page-source')).toEqual([])
+  })
+})
+
+describe('a press on a source', () => {
+  const [origin, page] = ['https://app.example.test', '/o/acme/specs/SHOP/product/product#what-it-is']
+  test('leads to the page that the editor found for it, or to the place in the app that the link names', () => {
+    expect(pathOfSource('product.md#what-it-is', page, origin)).toBe(page)
+    expect(pathOfSource(`${origin}/o/acme/specs/SHOP/items/roadmap#phase-1`, null, origin)).toBe('/o/acme/specs/SHOP/items/roadmap#phase-1')
+    expect(pathOfSource(`${origin}/o/acme/specs/SHOP/knowledge?file=1`, null, origin)).toBe('/o/acme/specs/SHOP/knowledge?file=1')
+  })
+  test('leads nowhere from a page that is not found, and out of the app', () => {
+    for (const href of ['product.md', '', `https://app.example.test.evil.test/o/acme`, 'https://example.test/', 'mailto:olivia@acme.test']) expect([href, pathOfSource(href, null, origin)]).toEqual([href, null])
   })
 })
 

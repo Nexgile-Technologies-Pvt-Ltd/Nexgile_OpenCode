@@ -1,6 +1,6 @@
 /** What a message of somebody else means here: the fields of an input or of a form, and the files that come with it (OPN-4). */
-import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
-import { fieldForText, fieldsOf } from './card.ts'
+import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { fieldForText, fieldsOf, fileFieldsOf } from './card.ts'
 import { AskedError, invalid, isObject, type Message, type Part, type Violation } from './protocol.ts'
 
 export interface SentFile {
@@ -18,7 +18,6 @@ export interface Meant {
   placeOf(field: string): string
 }
 
-const isFileField = (schema: DataSchema): boolean => (schema.type === 'string' && schema.format === 'file') || (schema.type === 'array' && isFileField(schema.items))
 const mediaTypeOf = ({ mediaType }: Part): string | null => mediaType?.split(';')[0]!.trim().toLowerCase() || null
 const placeIn = (index: number, inside = ''): string => `message.parts[${index}]${inside}`
 
@@ -48,7 +47,7 @@ export function meantBy({ parts }: Pick<Message, 'parts'>, form: ObjectData, { t
       places.set(name, `${at}.${name}`)
     }
   }
-  const fileFields = Object.entries(form.properties).filter(([, schema]) => isFileField(schema)).map(([name]) => name)
+  const fileFields = fileFieldsOf(form).map(({ field }) => field)
 
   parts.forEach((part, index) => {
     const type = mediaTypeOf(part)
@@ -67,7 +66,7 @@ export function meantBy({ parts }: Pick<Message, 'parts'>, form: ObjectData, { t
       const named = part.metadata?.field
       const field = typeof named === 'string' ? named : fileFields.length === 1 ? fileFields[0]! : null
       if (field === null || !fileFields.includes(field)) wrong.push({ field: placeIn(index, '.metadata.field'), description: `names the field for this file: ${fileFields.join(', ')}` })
-      else files.push({ field, name: part.filename || 'file', type: type ?? 'application/octet-stream', bytes: Buffer.from(part.raw, part.raw.includes('-') || part.raw.includes('_') ? 'base64url' : 'base64'), at: placeIn(index) })
+      else files.push(fileOf(part.raw, part, field, index))
     } else throw notTaken('This agent reads no address. Send the bytes of a file in "raw".')
   })
 
@@ -86,14 +85,30 @@ export function meantBy({ parts }: Pick<Message, 'parts'>, form: ObjectData, { t
   return {
     input, files,
     placeOf: (field) => {
+      const file = files.find((one) => one.field === field || field.startsWith(`${one.field}.`))
+      if (file) return `${file.at}${field.slice(file.field.length)}`
       const [name = '', ...inside] = field.split('.')
-      const file = files.find((one) => one.field === name)
-      const at = places.get(name) ?? file?.at
+      const at = places.get(name)
       if (at !== undefined) return [at, ...inside].join('.')
       return field === '' || field === 'input' ? start : `${start}.${field}`
     },
   }
 }
+
+/** What somebody says to an agent with which people talk: words, and files beside them. */
+export function saidIn({ parts }: Pick<Message, 'parts'>, { takesFiles }: { takesFiles: boolean }): { text: string; files: SentFile[] } {
+  const files: SentFile[] = []
+  const texts: string[] = []
+  parts.forEach((part, index) => {
+    if (part.text !== undefined) texts.push(part.text)
+    else if (part.raw !== undefined && takesFiles) files.push(fileOf(part.raw, part, 'files', index))
+    else throw new AskedError('CONTENT_TYPE_NOT_SUPPORTED', `${placeIn(index)}: This agent reads texts${takesFiles ? ', and files whose bytes stand in "raw"' : ' and nothing else'}.`, { about: { part: String(index) } })
+  })
+  return { text: texts.join('\n'), files }
+}
+
+const fileOf = (raw: string, part: Part, field: string, index: number): SentFile =>
+  ({ field, name: part.filename || 'file', type: mediaTypeOf(part) ?? 'application/octet-stream', bytes: Buffer.from(raw, raw.includes('-') || raw.includes('_') ? 'base64url' : 'base64'), at: placeIn(index) })
 
 /** A text that is a JSON object. Many callers have no other way than texts. */
 function objectIn(text: string): Record<string, unknown> | null {

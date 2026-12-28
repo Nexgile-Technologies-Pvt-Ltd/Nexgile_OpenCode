@@ -34,11 +34,8 @@ export const nameOfFile = (name: string): string => {
 /** Whether there is a word in it: the converter names a picture that it could not read. */
 const hasWords = (text: string): boolean => /[\p{L}\p{N}]/u.test(text.replace(/\[Picture \d+: not read\]/g, ''))
 
-/**
- * What cannot be used is refused before anything is stored or shown to a model: a file without words, one with more text than `most` allows,
- * and a text with what looks like a password.
- */
-export async function readGivenFile(extractor: () => KnowledgeExtractor, { bytes, contentType }: GivenFile, { mayHave, signal }: { mayHave(chars: number): void; signal?: AbortSignal | undefined }): Promise<FileText> {
+/** What the converter makes of it, or why it cannot be read. */
+async function convert(extractor: () => KnowledgeExtractor, { bytes, contentType }: GivenFile, signal: AbortSignal | undefined): Promise<{ text: string; result: ExtractResult }> {
   if (bytes.length === 0) throw unreadable('no_text')
   let result: ExtractResult
   try {
@@ -50,6 +47,27 @@ export async function readGivenFile(extractor: () => KnowledgeExtractor, { bytes
   }
   const text = result.markdown.toWellFormed()
   if (!hasWords(text)) throw unreadable('no_text')
+  return { text, result }
+}
+
+/** Its text is not made for a person: a table or a data file is given sign by sign, and nothing of it becomes Markdown. */
+export const isPlain = (type: string): boolean => (type.startsWith('text/') && type !== 'text/html') || type === 'application/json' || type === 'application/xml'
+export const plainText = (bytes: Uint8Array): string => new TextDecoder().decode(bytes).replaceAll('\r\n', '\n').toWellFormed()
+
+/** The text of a file for the eyes of the person who gave it, and for nobody else: also with a password in it. */
+export async function readFileText(extractor: () => KnowledgeExtractor, file: GivenFile, signal?: AbortSignal): Promise<string> {
+  if (!isPlain(file.contentType)) return (await convert(extractor, file, signal)).text
+  const text = plainText(file.bytes)
+  if (!hasWords(text)) throw unreadable('no_text')
+  return text
+}
+
+/**
+ * What cannot be used is refused before anything is stored or shown to a model: a file without words, one with more text than `most` allows,
+ * and a text with what looks like a password.
+ */
+export async function readGivenFile(extractor: () => KnowledgeExtractor, file: GivenFile, { mayHave, signal }: { mayHave(chars: number): void; signal?: AbortSignal | undefined }): Promise<FileText> {
+  const { text, result } = await convert(extractor, file, signal)
   mayHave(text.length)
   const [secret] = findSecretsInContent(text)
   if (secret) throw new ApiError('secret_in_attachment', undefined, { details: { rule: secret.rule } })

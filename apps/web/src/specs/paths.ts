@@ -1044,13 +1044,16 @@ export const knowledgeConnectPath = (orgSlug: string, key: string): string => `$
 /** KNW-2: what was deleted and can still be brought back. */
 export const knowledgeDeletedPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?show=deleted`
 
+/** KNW-6: which of the person's meetings come here by themselves, and those that wait for a word of them. */
+export const arrivingMeetingsPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?meetings=arriving`
+
 /** KNW-1: what the texts of the files say about `text`. */
 export function knowledgeSearchPath(orgSlug: string, key: string, text: string): string {
   return text === '' ? knowledgePath(orgSlug, key) : `${knowledgePath(orgSlug, key)}?q=${enc(text)}`
 }
 
 /** KNW-1: what an address of the Knowledge page names. `file`: DOC-4's address of a file from before it had a page; `private`: a folder that only the person sees (KNW-3). */
-export type KnowledgeAddress = { is: 'folder' | 'private' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'deleted' } | { is: 'start' }
+export type KnowledgeAddress = { is: 'folder' | 'private' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'deleted' } | { is: 'meetings' } | { is: 'start' }
 
 export function knowledgeAddressOf(search: string): KnowledgeAddress {
   const query = new URLSearchParams(search)
@@ -1060,6 +1063,7 @@ export function knowledgeAddressOf(search: string): KnowledgeAddress {
   }
   if (query.get('source') === 'new') return { is: 'connect' }
   if (query.get('show') === 'deleted') return { is: 'deleted' }
+  if (query.get('meetings') === 'arriving') return { is: 'meetings' }
   const text = (query.get('q') ?? '').trim()
   return text === '' ? { is: 'start' } : { is: 'search', text }
 }
@@ -1286,6 +1290,9 @@ export function recoveryPath(orgSlug: string, key: string, runId?: string): stri
 export function oldSystemPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/old-system`
 }
+/** The repositories of a project, for somebody who needs one there: that page leads back. */
+export const codeForOldSystemPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}?for=old-system`
+export const isForOldSystem = (search: string): boolean => new URLSearchParams(search).get('for') === 'old-system'
 /** One word instead of another in all rules (OLD-6). */
 export function wordChangesPath(orgSlug: string, key: string): string {
   return `${oldSystemPath(orgSlug, key)}/words`

@@ -7,7 +7,7 @@ import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { CARD_PATH, signedTexts } from '@nexgile/agent-spec/a2a'
 import { languageOf } from '@nexgile/agent-spec/judges'
-import { type AgentPackage, type DataSchema, jsonSchemaOf, type ObjectData } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, type DataSchema, jsonSchemaOf, listsInside, type ObjectData, type Step, type Workflow } from '@nexgile/agent-spec/schema'
 import { VERSION } from './protocol.ts'
 
 /** Names what the longer card says beside the protocol: the fields of the input and of the result as JSON Schema, and the languages of the package. */
@@ -17,6 +17,12 @@ export const FORM_EXTENSION = 'urn:nexgile:a2a:form:1'
 export type Offered =
   | { kind: 'workflow'; pkg: AgentPackage; id: string }
   | { kind: 'agent'; pkg: AgentPackage; id: string }
+
+/** Who can ask for it: a program for itself, and one in the name of a person. */
+export function openToOf({ kind, pkg, id }: Offered): { programs: boolean; people: boolean } {
+  const has = (start: 'api' | 'manual'): boolean => kind === 'workflow' && pkg.workflows[id]!.triggers.some((trigger) => trigger.kind === start)
+  return { programs: has('api'), people: kind === 'agent' || has('manual') }
+}
 
 /** How callers sign in, beside an access key. */
 export interface CardSignIns {
@@ -75,7 +81,9 @@ const isFile = (schema: DataSchema): boolean => (schema.type === 'string' && sch
 export const sampleInput = (input: ObjectData): JsonObject =>
   Object.fromEntries(Object.entries(input.properties).filter(([name, schema]) => (input.required?.includes(name) ?? false) && !isFile(schema)).map(([name, schema]) => [name, sampleOf(schema, name)]))
 
-const takesFiles = (schema: DataSchema): boolean => isFile(schema) || (schema.type === 'object' && Object.values(schema.properties).some(takesFiles))
+/** The fields for the files that come beside the data, as over REST: `photo`, and `sender.letter` in a group. None for one inside of a list of groups: nobody could say of which. */
+export const fileFieldsOf = ({ properties }: ObjectData): Array<{ field: string; types: readonly string[] }> =>
+  Object.entries(properties).flatMap(([name, schema]) => (isFile(schema) ? [{ field: name, types: fileTypes(schema) }] : schema.type === 'object' ? fileFieldsOf(schema).map(({ field, types }) => ({ field: `${name}.${field}`, types })) : []))
 
 /** The only field that a text alone can be meant for: the one that has to be there, or the only one there is. Files go beside it. */
 export function fieldForText(input: ObjectData): string | null {
@@ -92,18 +100,22 @@ export function cardOf({ url, area, signIns, canCallBack }: CardPlace, offered: 
   const isAgent = offered.kind === 'agent'
   const { title, description } = isAgent ? pkg.agents[id]! : pkg.workflows[id]!
   const words = description ?? pkg.manifest.description
-  const [modes, output] = isAgent ? [['text/plain'], null] : modesOf(pkg.workflows[id]!.input, outputOf(pkg, id))
+  const modes = isAgent ? ['text/plain'] : inputModes(pkg.workflows[id]!.input)
   const examples = isAgent ? (pkg.agents[id]!.chat?.examples ?? []) : [JSON.stringify(sampleInput(pkg.workflows[id]!.input))]
-  const schemes: JsonObject = { key: { httpAuthSecurityScheme: { scheme: 'Bearer', description: 'An access key that an administrator of this Runtime has made for you.' } } }
+  const schemes: JsonObject = {}
   // each way names something: a list that is empty is signed in one way by the document and in another one by the kits
-  const requirements: JsonObject[] = isAgent ? [] : [{ schemes: { key: { list: ['ask'] } } }]
-  if (isAgent) delete schemes.key
-  if (signIns.program && !isAgent) {
+  const requirements: JsonObject[] = []
+  const openTo = openToOf(offered)
+  if (openTo.programs) {
+    schemes.key = { httpAuthSecurityScheme: { scheme: 'Bearer', description: 'An access key that an administrator of this Runtime has made for you.' } }
+    requirements.push({ schemes: { key: { list: ['ask'] } } })
+  }
+  if (signIns.program && openTo.programs) {
     const { tokenUrl, scopes } = signIns.program
     schemes.program = { oauth2SecurityScheme: { description: 'A program that the sign-in service of the company knows.', flows: { clientCredentials: { tokenUrl, scopes: Object.fromEntries(scopes.map((scope) => [scope, 'Ask the agents of this Runtime'])) } } } }
     requirements.push({ schemes: { program: { list: [...scopes] } } })
   }
-  if (signIns.person !== null) {
+  if (signIns.person !== null && openTo.people) {
     schemes.person = { openIdConnectSecurityScheme: { openIdConnectUrl: signIns.person, description: 'In the name of a person: a token of the sign-in service that was made for this person.' } }
     requirements.push({ schemes: { person: { list: signIns.program ? [...signIns.program.scopes] : ['openid'] } } })
   }
@@ -119,22 +131,20 @@ export function cardOf({ url, area, signIns, canCallBack }: CardPlace, offered: 
     securitySchemes: schemes,
     securityRequirements: requirements,
     defaultInputModes: modes,
-    defaultOutputModes: output ?? ['text/plain'],
+    defaultOutputModes: isAgent ? ['text/plain'] : outputModes(pkg.workflows[id]!),
     skills: [{ id, name: title, description: words, tags: [...new Set([area, pkg.manifest.name])], ...(examples.length > 0 && { examples }) }],
   }
 }
 
-/** What a run brings out has no shape of its own in the file: only the names. */
-const outputOf = (pkg: AgentPackage, id: string): boolean => Object.keys(pkg.workflows[id]!.output ?? {}).length > 0
+const inputModes = (input: ObjectData): string[] => ['application/json', ...(fieldForText(input) === null ? [] : ['text/plain']), ...new Set(fileFieldsOf(input).flatMap(({ types }) => types))]
 
-function modesOf(input: ObjectData, hasOutput: boolean): [string[], string[]] {
-  return [['application/json', ...(fieldForText(input) === null ? [] : ['text/plain']), ...(takesFiles(input) ? fileTypes(input) : [])], hasOutput ? ['application/json'] : ['text/plain']]
+const saysHow = (step: Step): boolean => (step.kind === 'end' && step.message !== undefined) || listsInside(step).some(({ steps }) => steps.some(saysHow))
+/** Data where the workflow gives some, and a text where it ends with a sentence, gives one thing alone, or nothing. */
+function outputModes({ output = {}, steps }: Workflow): string[] {
+  const gives = Object.keys(output).length
+  return [...(gives > 0 ? ['application/json'] : []), ...(gives <= 1 || steps.some(saysHow) ? ['text/plain'] : [])]
 }
-function fileTypes(schema: DataSchema): string[] {
-  if (schema.type === 'object') return [...new Set(Object.values(schema.properties).flatMap(fileTypes))]
-  if (schema.type === 'array') return fileTypes(schema.items)
-  return schema.type === 'string' && schema.format === 'file' ? (schema.types ?? ['application/octet-stream']) : []
-}
+const fileTypes = (schema: DataSchema): readonly string[] => (schema.type === 'array' ? fileTypes(schema.items) : (schema.type === 'string' && schema.types) || ['application/octet-stream'])
 
 function inputWords(input: ObjectData, isLong: boolean): string {
   const fields = fieldsOf(input)
@@ -202,13 +212,16 @@ export class CardSigner {
 
   sign(card: JsonObject, keysAt: string): SignedCard {
     const { id, privateKey } = this.keyOf(this.runtime.current)
-    const [text] = signedTexts(card)
-    const etag = `W/"${createHash('sha256').update(`${id} ${text}`).digest('hex').slice(0, 32)}"`
+    // the kits of the protocol differ in what a signature covers. Whoever checks the card looks for one that fits, so there is one for each of them
+    const texts = signedTexts(card)
+    const etag = `W/"${createHash('sha256').update(`${id} ${texts[0]}`).digest('hex').slice(0, 32)}"`
     const known = this.signed.get(etag)
     if (known) return known
     const head = Buffer.from(JSON.stringify({ alg: 'ES256', typ: 'JOSE', kid: id, jku: keysAt })).toString('base64url')
-    const signature = sign('sha256', Buffer.from(`${head}.${Buffer.from(text!).toString('base64url')}`), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url')
-    const made: SignedCard = { card: { ...card, signatures: [{ protected: head, signature }] }, etag }
+    const signatures = texts.map((text) => ({
+      protected: head, signature: sign('sha256', Buffer.from(`${head}.${Buffer.from(text).toString('base64url')}`), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url'),
+    }))
+    const made: SignedCard = { card: { ...card, signatures }, etag }
     // a card changes with a release: those of before are not asked for again
     if (this.signed.size >= 1_000) this.signed.clear()
     this.signed.set(etag, made)

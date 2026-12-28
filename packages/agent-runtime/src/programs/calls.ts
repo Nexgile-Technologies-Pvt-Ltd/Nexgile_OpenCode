@@ -5,12 +5,13 @@
 import { pause } from '../clock/pause.ts'
 import type { Clock, Json, JsonObject } from '../contracts/index.ts'
 import { addAreaEvent, type PageEvent, type StoredRunRecord } from '../record/index.ts'
+import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
-  addTrouble, dropWebhookCall, endRunWebhook, endWebhookCall, failWebhookCall, getRun, getWebhook, REST_AFTER_FAILS, restWebhook, type Store, switchWebhook, takeWebhookCalls, type TakenCall, type WebhookOff,
+  addTrouble, dropWebhookCall, endCallBack, endRunWebhook, endWebhookCall, failWebhookCall, getRun, getWebhook, REST_AFTER_FAILS, restWebhook, type Store, switchWebhook, takeWebhookCalls, type TakenCall, type WebhookOff,
 } from '../store/index.ts'
 import type { WebhookDesk } from './desk.ts'
 import { saidBy } from './said.ts'
-import { type Answered, sendSigned, type SendDeps } from './send.ts'
+import { type Answered, sendSigned, type SendDeps, type SignedCall } from './send.ts'
 
 const SECOND = 1000
 const HOUR = 3_600 * SECOND
@@ -30,6 +31,11 @@ export const pauseAfter = (tries: number, chance = Math.random()): number => Mat
 /** For all calls to an address that takes nothing. */
 const restAfter = (fails: number): number => Math.min(5 * SECOND * 2 ** (fails - REST_AFTER_FAILS), LONGEST_REST_MS)
 
+/** `question`: what follows the address, with its "?". */
+export interface TaskCall extends Pick<SignedCall, 'body' | 'headers'> {
+  question: string
+}
+
 export interface WebhookCallsDeps {
   store: Store
   clock: Pick<Clock, 'now' | 'waitUntil'>
@@ -42,8 +48,15 @@ export interface WebhookCallsDeps {
   address: string
   /** What of an event may leave: null when its values belong to one person, or were deleted. */
   outputOf(place: { areaId: string; runId: string }, event: PageEvent): Promise<{ output: Json } | null>
+  /**
+   * What whoever asked for a run as a task hears of it (OPN-4). Null: the task or its receiver is gone, or they may not hear of it any more. It
+   * throws `SecretUnreadable` when what the receiver knows a call by cannot be read now.
+   */
+  taskCallOf(areaId: string, of: { taskRunId: string; callBack: string }): Promise<TaskCall | null>
   leaseMs?: number
 }
+
+const UNREAD: Answered = { status: null, code: 'secret', tookMs: 0, isTaken: false, isGone: false, waitMs: null }
 
 export class WebhookCalls {
   private woken = new AbortController()
@@ -101,12 +114,12 @@ export class WebhookCalls {
 
   private async sendOne(areaId: string, call: TakenCall): Promise<void> {
     const { store, clock, desk, sending } = this.deps
-    const body = await this.bodyOf(areaId, call)
-    if (body === null) return await store.inArea(areaId, (tx) => dropWebhookCall(tx, call.id, clock.now()), 'webhooks.drop')
+    const said = await this.saidIn(areaId, call)
+    if (said === 'unread') return await this.failed(areaId, call, UNREAD)
+    if (said === null) return await store.inArea(areaId, (tx) => dropWebhookCall(tx, call.id, clock.now()), 'webhooks.drop')
+    const { question = '', ...sent } = said
     const keys = await desk.keysOf(areaId, call.webhookId)
-    const answered: Answered = keys === null
-      ? { status: null, code: 'secret', tookMs: 0, isTaken: false, isGone: false, waitMs: null }
-      : await sendSigned({ ...sending, now: () => clock.now() }, { id: call.id, url: new URL(call.address), body, keys })
+    const answered = keys === null ? UNREAD : await sendSigned({ ...sending, now: () => clock.now() }, { id: call.id, url: new URL(call.address + question), keys, ...sent })
     if (answered.isTaken) return await store.inArea(areaId, (tx) => endWebhookCall(tx, call, answered, clock.now()), 'webhooks.sent')
     await this.failed(areaId, call, answered)
   }
@@ -122,6 +135,7 @@ export class WebhookCalls {
       const failing = await failWebhookCall(tx, call, answered, { at, nextAt: isOver ? null : new Date(at.getTime() + wait) })
       if (!row || !failing || row.offAt !== null) return
       // the receiver of one run is gone, and the others at this host are not
+      if (answered.isGone && call.taskRunId !== null) return await endCallBack(tx, { runId: call.taskRunId, id: call.callBack! }, at)
       if (answered.isGone && call.kind === 'host') return await endRunWebhook(tx, { runId: call.runId!, webhookId: call.webhookId }, at)
       const why: WebhookOff | null = answered.isGone ? 'gone' : at.getTime() - failing.since.getTime() >= TRIED_FOR_MS ? 'failed' : null
       if (why === null) {
@@ -133,6 +147,18 @@ export class WebhookCalls {
       await addAreaEvent(tx, clock, { type: 'webhook.switched_off', v: 1, actor: { kind: 'system' }, details: { webhook: row.id, address: row.address, why, status: answered.status, code: answered.code } })
       await addTrouble(tx, { code: 'webhook.off', about: { webhook: row.id, address: row.address, why }, message: `${row.kind === 'host' ? 'The host' : 'The address'} ${row.address} is not called any more. ${why === 'gone' ? 'It has answered 410: nobody is there any more.' : 'It has taken no call for a day.'} What waited for it is kept for 30 days, and goes out when an administrator switches it on again on the page "For programs".`, at })
     }, 'webhooks.failed')
+  }
+
+  /** Null: there is nothing to say any more. */
+  private async saidIn(areaId: string, call: TakenCall): Promise<(Omit<TaskCall, 'question'> & Partial<TaskCall>) | 'unread' | null> {
+    if (call.taskRunId === null) {
+      const body = await this.bodyOf(areaId, call)
+      return body === null ? null : { body }
+    }
+    return await this.deps.taskCallOf(areaId, { taskRunId: call.taskRunId, callBack: call.callBack! }).catch((error: unknown) => {
+      if (error instanceof SecretUnreadable) return 'unread' as const
+      throw error
+    })
   }
 
   /** Null: the record of the run is gone. */

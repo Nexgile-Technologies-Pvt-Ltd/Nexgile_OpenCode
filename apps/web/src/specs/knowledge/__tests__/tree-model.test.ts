@@ -159,6 +159,8 @@ describe('where the open file stands', () => {
     expect(openAt(early, { is: 'file', id: 'far' }, theFile({ folderId: 'handbook', source: { id: 'sp', kind: 'sharepoint' } }), 'p')!.above).toEqual([groupKey('connected'), sourceKey('sp'), folderKey('sp', 'handbook')])
     // what a script sends stands among ours
     expect(openAt(early, { is: 'file', id: 'far' }, theFile({ source: { id: 'ci', kind: 'api' } }), 'p')!.above).toEqual([groupKey('ours')])
+    // KNW-6: a meeting stands in a folder of the people, and is still the source's
+    expect(openAt(early, { is: 'file', id: 'far' }, theFile({ folderId: 'interviews', source: { id: 'zoom', kind: 'zoom_meetings' } }), 'p')!.above).toEqual([groupKey('ours'), folderKey(OURS, 'research'), folderKey(OURS, 'interviews')])
     expect(openAt(early, { is: 'folder', id: 'interviews' }, null, 'p')!.key).toBe(folderKey(OURS, 'interviews'))
   })
   test('no row: nothing is open, it is not read yet, or it belongs to the organisation', () => {

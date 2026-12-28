@@ -243,7 +243,7 @@ async function runEnds(s: Scene, id: string, o: { spentUsd: number; failed?: num
     for (const [i, a] of areas.entries()) await writeArea(tx, { ...a, state: i < (o.failed ?? 0) ? 'failed' : 'done', reason: null, lastError: i < (o.failed ?? 0) ? 'turn_failed' : null, startedAt: at, finishedAt: at }, at)
     for (const [i, name] of (o.documents ?? []).entries()) await claimDocument(tx, { runId: id, areaId: areas[i % areas.length]!.id, kind: 'feature', name, title: `Feature ${name}`, parent: null, messageId: id, proposalId: name.slice(0, 20) }, at)
     const run = (await readRun(tx, id))!
-    const spent = { ...run, spentUsd: o.spentUsd }
+    const spent = { ...run, startedBy: P.editor.userId, spentUsd: o.spentUsd }
     await writeRun(tx, spent, at)
     await endRun(w.t.db, tx, sctx, null, spent, 'done', at)
   })
@@ -442,13 +442,14 @@ describe('one page with the seven steps', () => {
     const run = RecoveryRun.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-runs/${runId}`)).body)
     const counts = await inOrg((tx) => projectRuleCounts(tx, s.projectId))
     const lists = await Promise.all(docs.map(async (id) => FeatureRuleList.parse((await app.call(P.viewer, 'GET', `${org()}/documents/${id}/rules`)).body).items.filter((r) => !r.retired).length))
-    expect(numbers(now, 'write')).toEqual({ rules: lists.reduce((a, b) => a + b, 0), features: counts.features, runId, areas: { all: 40, done: run.areas.done, failed: run.areas.failed }, toReview: run.toReview.documents, toAccept: 0, firstToAccept: null })
+    expect(numbers(now, 'write')).toEqual({ rules: lists.reduce((a, b) => a + b, 0), features: counts.features, runId, areas: { all: 40, done: run.areas.done, failed: run.areas.failed }, toReview: run.toReview.documents, toReviewBy: run.startedBy, toAccept: 0, firstToAccept: null })
+    expect(run.startedBy).toMatchObject({ id: P.editor.userId })
     expect(numbers(now, 'write')).toMatchObject({ rules: 5, features: 2, areas: { done: 37, failed: 3 }, toReview: 2 })
 
     const looks = await Promise.all(docs.map(async (id) => SecondLook.parse((await app.call(P.editor, 'GET', `${org()}/documents/${id}/second-look`)).body).result?.pairs ?? null))
     const sum = (is: (p: SecondLookPair) => boolean) => looks.reduce((n, l) => n + (l?.filter(is).length ?? 0), 0)
     // no line of code is named for these rules (rule-verdicts.integration.ts has the step with some)
-    expect(numbers(now, 'check')).toEqual({ rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0 }, runId: null, features: 2, looked: looks.filter((l) => l !== null).length, same: sum((p) => p.first !== null && p.second !== null && p.difference === null), different: sum((p) => p.difference !== null), onlyDocument: sum((p) => p.second === null), onlyCode: sum((p) => p.first === null) })
+    expect(numbers(now, 'check')).toEqual({ rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 5 }, runId: null, features: 2, looked: looks.filter((l) => l !== null).length, same: sum((p) => p.first !== null && p.second !== null && p.difference === null), different: sum((p) => p.difference !== null), onlyDocument: sum((p) => p.second === null), onlyCode: sum((p) => p.first === null) })
     expect(numbers(now, 'check')).toMatchObject({ looked: 2, same: 3, different: 1, onlyDocument: 1, onlyCode: 2 })
 
     const plan = OldSpecPlan.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}`)).body)

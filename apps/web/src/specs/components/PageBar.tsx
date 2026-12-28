@@ -248,6 +248,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
   const words = label ?? t('specs.pageBar.more')
   const own = useRef<HTMLButtonElement>(null)
   const button = dots ?? own
+  const box = useRef<HTMLDivElement>(null)
   const [isOpen, setIsOpen] = useState(() => kept?.current ?? false)
   const setOpen = useCallback((next: boolean) => {
     if (kept) kept.current = next
@@ -288,12 +289,20 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content
+          ref={box}
           align="end"
           sideOffset={6}
           collisionPadding={12}
           loop
           className="page-bar-menu"
           data-page-bar-entries=""
+          // While the page loads its name takes the focus as it arrives (`usePageHeadingFocus`). The person is in this menu by then.
+          onFocusOutside={event => {
+            const to = event.detail.originalEvent.target
+            if (!kept?.current || !(to instanceof Element) || !to.hasAttribute('data-names-page')) return
+            event.preventDefault()
+            box.current?.focus({ preventScroll: true })
+          }}
           // A menu holds nothing but its entries: with a field over them it is a box with a menu in it
           {...(hasSearch ? { role: 'dialog', 'aria-orientation': undefined, onKeyDownCapture: searchKeys } : {})}
           onCloseAutoFocus={event => {

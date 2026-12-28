@@ -43,7 +43,7 @@ async function world(browser: Parameters<Parameters<typeof test>[2]>[0]['browser
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: SECOND, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const project = await createProject(team, { name: 'Theme cases', key })
   for (const [email, role] of [[EDITOR, 'editor'], [SECOND, 'editor'], [VIEWER, 'viewer']] as const) await addProjectMember(team, project.id, email, role)
-  if (isNew) await setNewScreens(team, true)
+  await setNewScreens(team, isNew)
   const client = clientOf(team)
   const at = { orgId: team.orgId, projectId: project.id }
   const make = async (title: string, n: number) => (await client.call('specs.themes.create', { params: at, body: { title } }, { idempotencyKey: `e2e-case-${project.id}-${n}` })).theme

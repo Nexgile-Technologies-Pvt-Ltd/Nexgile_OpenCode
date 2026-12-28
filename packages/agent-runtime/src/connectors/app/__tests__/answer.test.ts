@@ -1,0 +1,50 @@
+/** What the Runtime takes out of an answer beside its values: the version of the record, and what a refusal means. */
+import { describe, expect, test } from 'bun:test'
+import type { Json } from '../../../contracts/index.ts'
+import { meantBy, type Run, versionIn } from '../answer.ts'
+
+const run = { input: {}, settings: {} } as unknown as Run
+const version = (answer: Json, how: Parameters<typeof versionIn>[1], headers = {}) => versionIn(answer, how, new Headers(headers), run)
+
+describe('the version of a record', () => {
+  test('is the header, or the place that the description names', () => {
+    expect(version({ '@odata.etag': 'W/"1"' }, {}, { etag: '"7"' })).toBe('"7"')
+    expect(version({ '@odata.etag': 'W/"1"' }, { version: ['@odata.etag'] }, { etag: '"7"' })).toBe('W/"1"')
+    expect(version({}, { version: ['@odata.etag'] }, { etag: '"7"' })).toBeNull()
+  })
+  test('is the time of the last change, as a header writes a time', () => {
+    const changed = (at: Json) => version({ changed: at }, { version: { http_date: 'changed' } }, { etag: '"7"' })
+    expect(changed('2027-03-01T08:09:10.000+0000')).toBe('Mon, 01 Mar 2027 08:09:10 GMT')
+    expect(changed('2027-03-01T10:09:10+02:00')).toBe('Mon, 01 Mar 2027 08:09:10 GMT')
+    // the header knows seconds only: a part of a second is cut off, so a change within the same one is not noticed
+    expect(changed('2027-03-01T08:09:10.999Z')).toBe('Mon, 01 Mar 2027 08:09:10 GMT')
+    expect([null, 'soon', {}, ''].map(changed)).toEqual([null, null, null, null])
+  })
+})
+
+describe('what a refusal means', () => {
+  const refusals = {
+    code: [0, 'code'],
+    codes: { LIMIT: 'day_used_up', RIGHT: 'not_allowed' },
+    unless: [{ code: 'LIMIT', says: 'at once', means: 'too_many_calls' }],
+    statuses: { '409': 'still_running' },
+    details: [{ at: [0, 'fields', '*'], says: '{name}: {message}' }, { at: [0, 'others', '*', '*'], says: '{message}' }],
+  } as const satisfies Parameters<typeof meantBy>[2]
+  const meant = (answer: Json, status = 400) => meantBy(answer, status, refusals)
+
+  test('is a status that every system has: by the code, by the words beside it, and by the status when the code says nothing', () => {
+    expect(meant([{ code: 'RIGHT' }]).as).toBe(403)
+    expect(meant([{ code: 'LIMIT', message: 'All requests of the day' }]).as).toBe('day_used_up')
+    expect(meant([{ code: 'LIMIT', message: 'Too many AT ONCE' }]).as).toBe(429)
+    expect(meant([{ code: 'NEW' }], 409).as).toBe(425)
+    expect(meant([{ code: 'RIGHT' }], 409).as).toBe(403)
+    for (const odd of [[], null, 'no', [{ code: 7 }], { code: 'RIGHT' }]) expect(meant(odd as Json).as).toBeNull()
+  })
+  test('has the words of each field, from a list or an object', () => {
+    const { words } = meant([{ code: 'NEW', fields: [{ name: 'Subject', message: 'is too long' }, { name: 'Origin' }], others: { a: [{ message: 'A rule says no.' }] } }])
+    expect(words).toContain('Subject: is too long')
+    expect(words).toContain('A rule says no.')
+    expect(words).not.toContain('Origin')
+    expect(meant([{ code: 'NEW', message: 'No.' }]).words).toBeNull()
+  })
+})

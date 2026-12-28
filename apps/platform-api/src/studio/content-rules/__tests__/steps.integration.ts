@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { generateKeyPairSync, sign as signWithNode, type KeyObject } from 'node:crypto'
-import { type OrganizationRules, readRulesFile, verifyRules } from '@nexgile/agent-spec/content-rules'
+import { changesOfRules, type OrganizationRules, readRulesFile, verifyRules } from '@nexgile/agent-spec/content-rules'
 import { ORG_ROLES, STUDIO_CONTENT_RULES_LIMITS as L, STUDIO_CONTENT_RULES_ROUTES, StudioContentRulesAt, StudioContentRulesList, StudioContentRulesStatement, StudioSigning } from '@nexgile/platform-client'
 import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
@@ -214,9 +214,42 @@ describe('from the first word to the signature', () => {
     await leaves(kim)
   })
 
+  test('whoever changes it more than once is named once, and whoever changed it last stands first', async () => {
+    for (const [then, who] of [['hide', A.admin], ['ask', A.bea], ['refuse', A.admin]] as const) await s.save({ content: { places: { to_model: { iban: then } } } }, who)
+    expect((await s.page()).draft!.version.writers.map(({ id }) => id)).toEqual([A.admin.userId, A.bea.userId])
+  })
+  test('the page says how many others could approve what this person would write, and that a draft is not asked for yet', async () => {
+    // Olivia, Adam and Bea may approve; whoever writes the next version is none of them
+    expect([(await s.page(A.admin)).approvers, (await s.page(A.viewer)).approvers]).toEqual([2, 3])
+    await s.save(NAMES, A.admin)
+    expect(await s.page(A.owner)).toMatchObject({ mayNotReview: 'not_open', draft: { version: { state: 'draft' } } })
+    await s.step(A.admin, 'ask')
+    expect(await s.page(A.owner)).toMatchObject({ mayNotReview: null })
+    await s.step(await s.r.fresh(A.owner), 'refuse')
+    expect(await s.page(A.owner)).toMatchObject({ mayNotReview: 'not_open' })
+  })
+
+  test('of more differences than a page shows it says how many more there are', async () => {
+    const many = (what: string, length: number) => Array.from({ length }, (_, at) => `${what}-${at}`)
+    const about = (what: string) => ({
+      models: { names: many(`model-${what}`, 200) },
+      content: {
+        own: many(`List ${what}`, 50).map((name) => ({ name, words: [name], then: 'hide' })),
+        topics: many(`Subject ${what}`, 20).map((name) => ({ name, about: 'Something that nobody wants to hear about', then: 'note' })),
+      },
+    }) as OrganizationRules
+    await s.signed(about('one'))
+    const { draft } = await s.save(about('two'))
+    const all = changesOfRules(about('one'), about('two')).length
+    expect(all).toBeGreaterThan(L.changes)
+    expect([draft!.changes.length, draft!.moreChanges]).toEqual([L.changes, all - L.changes])
+  })
+
   test('nobody asks when nobody else could say yes', async () => {
     await s.save(NAMES, A.admin)
     await s.save(STRICTER, A.owner)
+    // Bea wrote nothing yet, but whoever asks does not say yes either
+    expect(await s.conflict(s.call(A.bea, 'POST', '/draft/ask', { ...await s.draft(), words: 'x' }))).toMatchObject({ reason: 'nobody_else' })
     await s.save({ ...STRICTER, models: { names: ['gpt-*'] } }, A.bea)
     expect(await s.conflict(s.call(A.bea, 'POST', '/draft/ask', { ...await s.draft(), words: 'x' }))).toMatchObject({ reason: 'nobody_else' })
   })
@@ -386,6 +419,16 @@ describe('two people at once', () => {
     expect(await states()).toEqual([{ number: 1, state: 'signed' }])
   })
 
+  test('two who ask for one version: the first one asks, the second one hears that it waits already, and so with two who say no', async () => {
+    await s.save(NAMES)
+    await s.step(A.admin, 'ask')
+    const asked = await s.draft()
+    expect(await s.conflict(s.call(A.owner, 'POST', '/draft/ask', { ...asked, words: 'x' }))).toMatchObject({ reason: 'not_open', draft: { state: 'asked', asked: { by: { id: A.admin.userId } } } })
+    const [olivia, bea] = [await s.r.fresh(A.owner), await s.r.fresh(A.bea)]
+    expect((await s.call(olivia, 'POST', '/draft/refuse', { ...asked, words: 'Not like this' })).status).toBe(200)
+    expect(await s.conflict(s.call(bea, 'POST', '/draft/refuse', { ...asked, words: 'x' }))).toMatchObject({ draft: { state: 'draft', refused: { by: { id: A.owner.userId }, words: 'Not like this' } } })
+  })
+
   test('while it waits for somebody, nobody changes it', async () => {
     await s.save(NAMES)
     await s.step(A.admin, 'ask')
@@ -412,6 +455,17 @@ describe('back to an older version', () => {
     // the old one stays as it was
     expect((await readRulesFile(await s.file(1)))!.number).toBe(1)
   })
+  test('pressed again by somebody else, or after the new version was changed, says that there is one already', async () => {
+    await s.signed(NAMES)
+    await s.signed(STRICTER)
+    const back = (who: Person) => s.call(who, 'POST', '/draft/back', { to: 1 })
+    expect((await back(A.admin)).body.draft.version).toMatchObject({ number: 3, backTo: 1, revision: 1 })
+    expect((await back(A.admin)).body.draft.version).toMatchObject({ number: 3, revision: 1 })
+    expect(await s.conflict(back(A.bea))).toMatchObject({ reason: 'has_draft', draft: { number: 3 } })
+    await s.save({ ...NAMES, models: { names: ['claude-*'] } }, A.admin)
+    expect(await s.conflict(back(A.admin))).toMatchObject({ reason: 'has_draft', draft: { number: 3, revision: 2 } })
+  })
+
   test('not while somebody writes, not to the one that holds, and not to one that never was', async () => {
     await s.signed(NAMES)
     await s.signed(STRICTER)
@@ -429,8 +483,14 @@ describe('no', () => {
   test('whoever approves says why not, whoever writes reads it, and the next change answers it', async () => {
     await s.save(NAMES)
     await s.step(A.admin, 'ask')
+    const waits = await s.draft()
     const { draft } = await s.step(A.owner, 'refuse', { words: 'Email addresses are needed in finance.' })
+    // whoever wanted to take it back at the same moment hears of the no
+    expect(await s.conflict(s.call(A.admin, 'POST', '/draft/withdraw', { ...waits }))).toMatchObject({ reason: 'not_open', draft: { state: 'draft', refused: { words: 'Email addresses are needed in finance.' } } })
     expect(draft!.version).toMatchObject({ state: 'draft', revision: 1, asked: null, refused: { by: { id: A.owner.userId }, words: 'Email addresses are needed in finance.' } })
+    // whoever asks again without a change does not carry the old no along
+    expect((await s.step(A.admin, 'ask')).draft!.version).toMatchObject({ state: 'asked', refused: null })
+    await s.step(A.owner, 'refuse', { words: 'Still not.' })
     expect((await s.save(STRICTER)).draft!.version).toMatchObject({ revision: 2, refused: null })
     // the number of a version that was thrown away comes again
     await s.step(A.admin, 'discard')
@@ -468,6 +528,16 @@ describe('who hears of it', () => {
     await s.step(await s.r.fresh(A.owner), 'approve')
     expect(await heard()).toEqual(['admin: signed 1', 'bea: signed 1'])
   })
+  test('whoever asked without having written a word hears it too, and of each no anew', async () => {
+    await s.save(NAMES, A.admin)
+    for (const words of ['Not yet.', 'Still not.']) {
+      await s.step(A.bea, 'ask')
+      expect(await heard()).toEqual(['owner: waits 1'])
+      s.r.m.w.clock.now += 1_000
+      await s.step(A.owner, 'refuse', { words })
+      expect(await heard()).toEqual(['admin: refused 1', 'bea: refused 1'])
+    }
+  })
 })
 
 describe('with the key at the customer', () => {
@@ -485,6 +555,9 @@ describe('with the key at the customer', () => {
     await s.save(NAMES)
     await s.step(A.admin, 'ask')
     expect((await s.call(A.admin, 'GET', '/draft/statement')).status).toBe(404)
+    // nobody signs what nobody has approved
+    const waits = { ...await idOfDraft(), keyId, signature: Buffer.alloc(64, 1).toString('base64') }
+    expect(await s.conflict(s.call(await s.r.fresh(A.admin), 'POST', '/draft/sign', waits))).toMatchObject({ reason: 'not_open', draft: { state: 'asked' } })
     const { draft, newest } = await s.step(A.owner, 'approve')
     expect([newest, draft!.version.state]).toEqual([null, 'approved'])
     expect((await s.call(A.admin, 'GET', '/versions/1/file')).status).toBe(404)
@@ -501,8 +574,13 @@ describe('with the key at the customer', () => {
     expect((await s.page()).newest).toBeNull()
 
     expect((await sign(right)).body.newest.version).toMatchObject({ number: 1, state: 'signed', signed: { by: { id: A.admin.userId }, key: 'In the safe' } })
-    // the second press of the same person
+    // the second press of the same person, and one of somebody else who still sees the old page
     expect((await sign(right)).status).toBe(200)
+    const again = { id: statement.id, keyId, signature: right.toString('base64') }
+    expect(await s.conflict(s.call(await s.r.fresh(A.bea), 'POST', '/draft/sign', again))).toMatchObject({ reason: 'changed', draft: null })
+    // whoever approved it hears that it holds now
+    const told = (await db()`select user_id, payload ->> 'what' as what from notifications where type = 'studio.rules.decided' order by created_at, id`) as Array<{ user_id: string; what: string }>
+    expect(told.at(-1)).toEqual({ user_id: A.owner.userId, what: 'signed' })
     const read = await verifyRules(await s.file(1), { keys: [{ name: 'Safe', public_key: keys.publicKey.export({ type: 'spki', format: 'pem' }) as string, state: 'active' }], now: new Date(s.r.m.w.clock.now), has: null })
     expect(read).toMatchObject({ ok: true, version: { rules: NAMES } })
   })

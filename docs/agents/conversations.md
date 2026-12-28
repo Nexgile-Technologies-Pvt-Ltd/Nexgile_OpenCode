@@ -35,6 +35,8 @@ chat:
 
 `packages/agent-spec/fixtures/v1/helpdesk` is a whole package with such an agent and no workflow.
 
+**Before a release:** [talk with the draft](try-a-draft.md#talk-with-an-agent) in Studio, with two models side by side, and keep a good conversation as a [test](tests.md#talk-with-an-agent).
+
 ## Switch it on
 
 Conversations are off until the settings name `chat` in [`features`](runtime.md#new-parts-of-an-area) of an area. Where they are off, each of their routes answers 404 to the people of the area, and what was said before is still deleted after its time. Switch them on when every program of this Runtime has this version: an older one that takes over an answer cannot give it, and the person reads that there is none.
@@ -114,7 +116,7 @@ An action goes through [the same twelve checks](gateway.md#the-twelve-checks) as
 - **A yes counts once**, also from two windows, or from the conversation and the inbox at the same moment. The second one hears `late`.
 - **What was approved is what happens**, to the cent. When the data behind it has changed since, the action does not happen, and somebody is asked anew with what has changed.
 - **When a system does not say what became of an action**, its line stays `sent` while the Runtime looks whether it happened, and then `unknown`. The answer ends with the problem `result_unknown` and cannot be tried again, so that nothing happens twice. An [operator says](gateway.md#what-comes-back) what happened.
-- **Emails.** Whoever talks with the agent has the card before their eyes. So they get the email that something waits only when they have not answered for ten minutes. When their answer alone is enough, everybody else who may answer gets it only then too. When somebody else has to answer, that person gets it at once.
+- **Emails.** Whoever talks with the agent in the Console has the card before their eyes. So they get the email that something waits only when they have not answered for ten minutes. When their answer alone is enough, everybody else who may answer gets it only then too. When somebody else has to answer, that person gets it at once. So does everybody when the message came over [a chat program](channels.md): there, nobody sees the card before it is sent to them.
 
 `GET /conversations/<id>/tools/<tool>` gives what stands behind a line: what the agent asked, and the documents that it was given. What the system answered is there only for whoever may see it in [the run](database.md#who-reads-what-was-read) too: for data that was read with the own access of the person, and for operators and auditors in their own conversations.
 

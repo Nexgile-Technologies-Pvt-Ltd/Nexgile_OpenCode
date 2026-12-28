@@ -21,8 +21,10 @@ export interface DeskSystem {
   /** Its name among the made-up services. */
   service: ServiceName
   fields?: Record<string, string>
-  /** The key of a person with every right, and one that may only read. */
-  secret: string
+  /** For a system that takes no key: `secret` is what a sign-in has given. */
+  signIn?: { area: { client_id: string } }
+  /** The key of a person with every right, or how to get one, and one that may only read. */
+  secret: string | ((apps: FakeApps) => Promise<string>)
   readsOnly?: (apps: FakeApps) => Promise<string>
   /** Whose account the first one is. */
   account: string
@@ -33,8 +35,9 @@ export interface DeskSystem {
   /** Looks for records with this text in them, and what they are called. */
   find: (words: string) => Asked
   named: (record: JsonObject) => string
-  /** Makes a record with this title. */
+  /** Makes a record with this title. `madeWith`: how it is sent, when that is no POST. */
   make: (title: string) => Asked
+  madeWith?: 'PATCH'
   /** The field of its output with the number of what was made. */
   number: string
   /** How many records have this title over there. */
@@ -69,6 +72,8 @@ export function deskTests(system: DeskSystem): void {
   let secret: string
   let connector: AppConnector
   const state = () => apps.state(service)
+  /** Everything that is there. A question counts too in some systems, and changes nothing. */
+  const written = () => JSON.stringify(state(), (name, value) => (name === 'calls_today' ? undefined : value))
   /** Two that begin in the same second are not told apart by a system that keeps no mark of ours. */
   const attempt = (index: number) => attemptOf(index, new Date(time.getTime() - (1 - index) * 1_000))
   const later = (ms = 0) => { time = new Date(time.getTime() + ms) }
@@ -87,11 +92,11 @@ export function deskTests(system: DeskSystem): void {
     apps = await startFakeApps({ port: 0, now: () => time })
   })
   afterAll(() => apps.stop())
-  beforeEach(() => {
+  beforeEach(async () => {
     time = START
-    secret = system.secret
     apps.reset()
-    connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: 'key', made_up: apps.url, ...(system.fields && { fields: system.fields }) }, secret }) })
+    secret = typeof system.secret === 'string' ? system.secret : await system.secret(apps)
+    connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: system.signIn ?? 'key', made_up: apps.url, ...(system.fields && { fields: system.fields }) }, secret }) })
   })
 
   test('the connection says whose account it is', async () => {
@@ -101,7 +106,7 @@ export function deskTests(system: DeskSystem): void {
   describe('one case, however often it goes wrong', () => {
     test('an answer that is lost: the record is found by our mark, and is there once', async () => {
       const wants = callOf(system.make('One case'))
-      apps.fault({ fault: 'lost_answer', service, method: 'POST' })
+      apps.fault({ fault: 'lost_answer', service, method: system.madeWith ?? 'POST' })
       const first = await connector.write(wants)
       if (app.actions[system.make('x')[0]]!.repeat === 'look') {
         expect(first.kind).toBe('not_known')
@@ -153,6 +158,12 @@ export function deskTests(system: DeskSystem): void {
         // a function that asks first changes something with a POST
         const { method } = app.actions[asked[0]]!.request ?? { method: 'POST' }
         apps.fault({ fault: 'lost_answer', service, method })
+        if (app.actions[asked[0]]!.repeat === 'key') {
+          // the same call once more brings what the first one has done, or does what it has not
+          await connector.write(wants)
+          expect(await connector.write(wants)).toMatchObject({ kind: 'done' })
+          continue
+        }
         expect((await connector.write(wants)).kind).toBe('not_known')
         expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'found', times: 1 })
       }
@@ -184,13 +195,15 @@ export function deskTests(system: DeskSystem): void {
       if (!system.holdsVersion) return
       const { version } = await good(system.read(state()))
       expect(version).toBeString()
+      // some know the time of a change only to the second
+      later(1_000)
       await system.meddle(apps)
-      const before = JSON.stringify(state())
+      const before = written()
       expect(await ask(system.change(state()), { expectVersion: version! })).toMatchObject({ kind: 'refused', code: 'version_changed' })
-      expect(JSON.stringify(state())).toBe(before)
+      expect(written()).toBe(before)
       const now = await good(system.read(state()))
       await good(system.change(state()), { expectVersion: now.version! })
-      expect(JSON.stringify(state())).not.toBe(before)
+      expect(written()).not.toBe(before)
     })
   })
 
@@ -226,11 +239,11 @@ export function deskTests(system: DeskSystem): void {
   test('a record that is not there, and a number that is none, are refused and change nothing', async () => {
     const [action, input] = system.read(state())
     const [name] = Object.keys(input)
-    const before = JSON.stringify(state())
+    const before = written()
     for (const wrong of ['999999999999', '../users/me', 'x?y=1', '0']) {
       const outcome = await ask([action, { ...input, [name!]: wrong }])
       expect({ wrong, kind: outcome.kind === 'done' ? 'done' : 'not done' }).toEqual({ wrong, kind: 'not done' })
     }
-    expect(JSON.stringify(state())).toBe(before)
+    expect(written()).toBe(before)
   })
 }

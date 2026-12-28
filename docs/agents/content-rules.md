@@ -1,8 +1,8 @@
 # Content rules of the whole organization
 
 One set of rules says what no agent of the company may take in or give out: kinds of personal data, words of the company, topics, harmful
-content, the servers that are asked first, and the models that may be used. It holds in every area of every Runtime. An area can be stricter,
-and never looser (SAF-1, [#2033](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2033)).
+content, the servers that are asked first, and the models that may be used. It holds in every area of every Runtime. An area can be stricter, and
+so can [a package](#what-a-package-adds) for its own runs, and neither can be looser (SAF-1, [#2033](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2033)).
 
 A version of the rules is written by one person and approved by another. Then it is signed like a [release](release.md) and comes into
 a Runtime in one of two ways:
@@ -35,6 +35,45 @@ what of the version it cannot hold. The signed file of each version can be taken
   organization.
 - **When the switch goes off again**, nobody writes rules and no Runtime hears of a new version. Each one keeps the version that it has.
 
+## Try the rules
+
+The page **Try the rules** (`/o/<organization>/studio/content-rules/try`, SAF-2, [#2034](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2034))
+shows what becomes of a text before anybody else sees it: what the model would read of it, what was found and where, and what follows. Whoever sees Studio may
+try a text or the text of a file, with the version that holds, with the draft, or with an older one, and with the rules of a project on top.
+
+- **The code is that of a run.** Studio's server looks at the text with the content checks of the Runtime itself
+  (`@nexgile/agent-runtime/content-checks/alone`), with the same small models for names and harmful content.
+- **The text is kept nowhere:** not in a table, a log or an error. Only what somebody keeps as an [example](#examples-that-must-stay-right) is stored.
+- **What only the network of the company can look for** is named as such: subjects, for which a model of an area is asked, and the
+  [servers of the company](company-checks.md). Whoever may change a project can ask a connected Runtime for these. The text goes there and back
+  [locked for the two of them](connect-studio.md#a-text-that-somebody-tries), and the order is deleted as soon as the answer is here.
+- **A text of up to 500,000 characters.** One of 5,000 takes less than a tenth of a second and one of 500,000 about three seconds, on a server with four cores. An
+  organization has one text of more than 50,000 characters at a time, and four more wait.
+- **What an area adds is not seen here:** its own settings are in its Runtime, and only a text that is tried there counts them.
+
+## Examples that must stay right
+
+An example is a text of up to 5,000 characters with what has to become of it: which parts must be hidden, whether it goes on, waits for a person or stops, and
+whether the next change waits for a person. Everything that is not named must stay as it is, so an example finds a rule that hides too much as well as one that
+hides too little: "My order 4711 of 4 May" holds no date of birth.
+
+- **They run with each change of the draft,** and the page says which one is broken and why. 1,000 examples take less than a second.
+- **A version with a broken example is approved only with a reason.** Whoever approves it says why it holds all the same. The reason stays with the
+  version, and the record says how many were broken. The examples run once more in the moment of the approval, with what they are then, so nobody can
+  leave them out by calling the API. An example that could not be tried, because the small models cannot work on the server, counts like a broken one.
+- **Who may what.** Owners and Admins write them. An example can hold a word of a secret list or a sentence of a real letter, so its text is for those who may
+  write or approve the rules. Everybody else sees that it is there and whether it is right. In the database it is encrypted with the key of the organization.
+- **Limits:** 1,000 examples and a million characters in an organization.
+
+What only a Runtime can look for is not part of an example: it could be answered differently in each area.
+
+## Ready beginnings
+
+For a bank, an insurance company, health care, a shop and a public office there is a set of rules to begin with, each with 20 examples of its own in English and
+German. One press puts its rules into the draft on top of what is there. Nothing gets looser by it, and nothing holds before somebody approves the draft. A beginning is
+a proposal of Nexgile and no legal advice: read what it changes, and take out what does not fit. Pressed twice, it changes nothing the second time, and an
+example that you changed stays as you changed it.
+
 ## What stands in the rules
 
 The words are those of [`content`](content-checks.md#what-an-area-chooses) and [`checks`](company-checks.md) of an area, so there is one
@@ -58,18 +97,19 @@ place that says what each of them does.
 
 ## How the rules join
 
-The Runtime takes the stricter of the two for each kind and each place, every time it looks at a text:
+Three can say something about a text: the organization, the area, and the [package](#what-a-package-adds) whose run it belongs to. The Runtime
+takes the strictest of them for each kind and each place, every time it looks at a text:
 
 | What | What holds |
 | --- | --- |
 | A kind in a place, a mark, a level of harmful content | the stricter word: `let_through`, `note`, `hide`, `ask`, `refuse` |
-| Own words and topics | those of both. The same one in a stricter form counts once |
+| Own words and topics | those of all. The same one in a stricter form counts once |
 | `readable`, `shownToPeople` | what both let through. Where the organization hides nothing of the kind, only the area says it |
 | Servers that are asked | those of both, at the places of both, with the stricter word for when one is away |
 | Models | the lists of the area, without what the organization does not allow. A model on the same machine goes to nobody and is always allowed |
 
 There is no way around it: the settings file, the page of an area and a package are all below. The page "Overview" of the Console says beside
-each line whether it comes from the organization, and what the area lets stay readable in vain. Another list of models with one that is not
+each line whether it comes from the organization, what the area lets stay readable in vain, and below that what each package adds. Another list of models with one that is not
 allowed is kept, and the model is passed over with the problem `not_for_agent`.
 
 **Beside the rules of units.** [Units](units.md#in-a-runtime) say in Studio what their own packages have to follow, among it what the content checks
@@ -77,8 +117,48 @@ do at least. The two do not depend on each other, and neither can loosen the oth
 the version of the organization, the strictest holds. The rules of units come without a signature while a connection is there, for a Runtime
 whose `studio.orders` names `rules`. A version of this page is approved, signed and kept, also after the connection ended.
 
-Joining the rules for a text takes well under a millisecond: the two are joined once for each version and each change of an area, and the result
-stays in memory.
+Joining the rules for a text takes well under a millisecond: they are joined once for each version, each change of an area and each release, and
+the result stays in memory.
+
+## What a package adds
+
+An agent that writes to customers may need more care than the area around it. Its package says so in its head, and Studio has a form for it at the
+head of a project (behind the switch `studio.gaps.saf`):
+
+```yaml
+# agent-package.yaml
+content_rules:
+  data:
+    - { kinds: [name, birth_date], places: [from_outside, to_model], then: hide }
+    - { kinds: [iban], then: refuse }        # without places: in all four
+  own:
+    - { name: Price list, words: [price list 2027], pattern: 'K-[0-9]{6}', places: [to_system], then: ask }
+  topics:
+    - { name: Legal advice, about: Whether somebody has a right or how a lawsuit would end., then: approval }
+  harm:
+    - { kinds: [hate, threats], level: medium, places: [input], then: refuse }
+  orders_wait: true
+```
+
+| Field | What it adds |
+| --- | --- |
+| `data` | What follows for [kinds of personal data](personal-data.md) and for `secret`: `note`, `hide`, `ask` or `refuse` |
+| `own` | Words, a pattern, or both, with a name that the record shows |
+| `topics` | Subjects that a model looks for, in what goes out unless `places` says more. The area needs a [`judge` model](models.md): a release that names a subject says so when it is installed |
+| `harm` | [Harmful content](harmful-content.md), from `level` on: `note`, `ask` or `refuse` |
+| `orders_wait` | After a sign of a [hidden order](content-checks.md) the next change of the run waits for a person, also where the area only notes it |
+
+- **A package can only add.** Nothing that it says lets a text through that the area or the organization holds back. There is no word for
+  `let_through`, and what stays readable, what people see behind a sign, who is told and what happens while a check is away stays with the area
+  and the organization.
+- **It holds for the texts of its own runs**: what starts them, what a system or a document gives them, what their models read, what they send, their
+  conversations, their notes, and what judges and people read of them. The runs of the package beside it are not touched.
+- **A run keeps the rules of its release**, as it keeps everything else of it. A case that waits goes on with them, and a
+  [repeat](repeat.md) with a newer release has the newer ones. A test and a [try](try-a-draft.md) of a draft have the rules of the draft.
+- **Where several packages work on one case**, a text that belongs to the case and to no single run is held to the rules of all of them.
+- A program that is older than this field refuses the package, as it does with every field that it does not know.
+
+Where this documentation says "the rules of the area", it means all that hold for the text: with those of the organization and of the package.
 
 ## Who decides whether versions of Studio come in
 
@@ -135,5 +215,8 @@ The program may run meanwhile and works with the change within seconds. Each cha
 | The words, the check of a version, and the signed file | `packages/agent-spec/src/content-rules` |
 | What holds, and how a version comes in | `packages/agent-runtime/src/organization-rules` |
 | The join for texts and for servers | `packages/agent-runtime/src/content-checks/join.ts`, `company-checks` |
+| The rules of a package | `packages/agent-spec/src/schema/content-rules.ts`, `packages/agent-runtime/src/content-checks/of-package.ts`, and `stored-policies.ts`, which finds the release of a text |
 | The versions, their approval and what a Runtime hears of them in Studio | `apps/platform-api/src/studio/content-rules` |
+| A text that somebody tries, and the examples | `packages/agent-runtime/src/content-checks/alone`, `packages/agent-spec/src/content-rules/examples.ts`, and in Studio `try-routes.ts`, `text-checks.ts`, `in-a-runtime.ts` and `examples.ts` of the folder above |
+| The ready beginnings | `packages/agent-spec/src/content-rules/beginnings` |
 | The page, its routes and the command | `apps/agent-runtime/src/routes/organization-rules.ts`, `apps/agent-runtime/src/rules-command.ts`, `apps/agent-console/src/pages/OrganizationRules.tsx` |

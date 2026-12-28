@@ -5,9 +5,13 @@
  *
  * `PlaceFollower` says where they go (`setPlaceNumbers`) when the page opens and a moment after each change of the text. Between two
  * times each stays with its item; an item that was typed just now has the list's own number until then.
+ *
+ * A document can have thousands of them, and this runs at every key: what stands outside of the words that were written is moved along
+ * and never drawn anew (`follow`).
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
+import type { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { editMapping } from '../editor/edit-mapping'
@@ -96,21 +100,64 @@ export function numberElement(place: Pick<PlaceNumber, 'anchor' | 'number' | 'is
   return button
 }
 
-function draw(doc: ProseMirrorNode, meta: NumbersMeta): DecorationSet {
+/** A place has its number once, also where the text names it twice: at the first of them that is a line. */
+function drawnOf(doc: ProseMirrorNode, meta: NumbersMeta, places: readonly PlaceNumber[]): Decoration[] {
   const seen = new Set<string>()
-  const decorations = meta.numbers.flatMap((place) => {
+  return places.flatMap((place) => {
+    if (seen.has(place.anchor)) return []
     const node = place.pos < doc.content.size ? doc.nodeAt(place.pos) : null
     const inItem = isItem(node)
     if (!node || !(inItem || node.isTextblock)) return []
+    seen.add(place.anchor)
     const key = `place-number:${place.anchor}:${place.isWritten}:${meta.label(place.number)}`
-    if (seen.has(key)) return []
-    seen.add(key)
     return [
-      Decoration.node(place.pos, place.pos + node.nodeSize, { class: inItem ? 'spec-numbered' : 'spec-numbered-line' }),
-      Decoration.widget(place.pos + 1, () => numberElement(place, meta), { side: -1, key, ignoreSelection: true, stopEvent: () => true, placeNumber: place.number }),
+      Decoration.node(place.pos, place.pos + node.nodeSize, { class: inItem ? 'spec-numbered' : 'spec-numbered-line' }, { placeAnchor: place.anchor }),
+      Decoration.widget(place.pos + 1, () => numberElement(place, meta), { side: -1, key, ignoreSelection: true, stopEvent: () => true, placeAnchor: place.anchor, placeNumber: place.number }),
     ]
   })
+}
+
+function draw(doc: ProseMirrorNode, meta: NumbersMeta): DecorationSet {
+  const decorations = drawnOf(doc, meta, meta.numbers)
   return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty
+}
+
+/** An edit of more steps than this, such as a long list that gets other numbers, draws all of them again. */
+const STEPS_MAX = 50
+
+/**
+ * `draw` after an edit, with everything that the edit did not write kept as it is. A place is in what was written when its line holds an
+ * end of it, or begins in it.
+ */
+function follow(doc: ProseMirrorNode, value: NumbersState, numbers: readonly PlaceNumber[], mapping: Mapping): DecorationSet {
+  if (mapping.maps.length > STEPS_MAX) return draw(doc, { ...value, numbers })
+  /** The places that are drawn again. */
+  const anchors = new Set<string>()
+  const written: { from: number; to: number }[] = []
+  for (const [i, map] of mapping.maps.entries()) {
+    const after = mapping.slice(i + 1)
+    map.forEach((_from, _to, from, to) => written.push({ from: after.map(from, -1), to: after.map(to, 1) }))
+  }
+  for (const { from, to } of written) {
+    const at = doc.resolve(from)
+    const around = new Set(Array.from({ length: at.depth }, (_, i) => at.before(i + 1)))
+    for (const { anchor, pos } of numbers) if (around.has(pos) || (pos >= from - 1 && pos <= to)) anchors.add(anchor)
+  }
+  // of a place that is named twice the second one has the number now
+  const there = new Set(numbers.map((place) => place.anchor))
+  if (numbers.length < value.numbers.length) {
+    const gone = new Map<string, number>()
+    for (const { anchor } of value.numbers) gone.set(anchor, (gone.get(anchor) ?? 0) + 1)
+    for (const { anchor } of numbers) gone.set(anchor, gone.get(anchor)! - 1)
+    for (const [anchor, count] of gone) if (count > 0 && there.has(anchor)) anchors.add(anchor)
+  }
+  const kept = value.decorations.map(mapping, doc)
+  const again = numbers.filter((place) => anchors.has(place.anchor))
+  const old = [
+    ...again.flatMap(({ pos }) => kept.find(pos, pos + 1, (spec) => anchors.has(spec.placeAnchor as string))),
+    ...written.flatMap(({ from, to }) => kept.find(from, to, (spec) => !there.has(spec.placeAnchor as string))),
+  ]
+  return kept.remove(old).add(doc, drawnOf(doc, value, again))
 }
 
 const NOTHING: NumbersState = { numbers: [], label: (number) => number, open: () => undefined, decorations: DecorationSet.empty }
@@ -124,7 +171,7 @@ function apply(tr: Transaction, value: NumbersState, state: EditorState): Number
     const at = mapping.mapResult(place.pos, 1)
     return at.deletedAfter ? [] : [at.pos === place.pos ? place : { ...place, pos: at.pos }]
   })
-  return { ...value, numbers, decorations: draw(state.doc, { ...value, numbers }) }
+  return { ...value, numbers, decorations: follow(state.doc, value, numbers, mapping) }
 }
 
 export const placeNumbersPlugin = (): Plugin<NumbersState> =>

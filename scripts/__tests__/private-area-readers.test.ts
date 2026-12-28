@@ -29,6 +29,7 @@ const SEES_EVERY_AREA: Record<string, string> = {
   'knowledge/files.ts': 'the space in use, for the limits',
   'knowledge/object-class.ts': 'the class of an object whose upload ends; nothing of it is answered',
   'knowledge/labels/store.ts': 'takes a deleted label from every file that has it; how many of them are private is not said',
+  'knowledge/meetings/store.ts': 'the meetings of people (KNW-6): whether a file came by somebody else too, whose sign-in can still read a meeting of the project, and the names of a deleted one, which are taken away; nobody is told whose meetings they are',
   'knowledge/readers/objects.ts': 'finds the stored files of private areas, to leave them out of what is exported for others',
   'specs/suggestions.ts': 'a finding in a private page whose change for a page of the project was decided there: it is settled, rejected or open again, and its person alone reads that',
   // what becomes of an area without its person

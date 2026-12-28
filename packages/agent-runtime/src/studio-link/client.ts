@@ -4,8 +4,8 @@
  */
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import {
-  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkPaired, StudioLinkTold,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkPair, type TryProgress,
+  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkPaired, StudioLinkTold, textKeysOf,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkPair, type TextKeys, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { RULES_FILE_MOST_BYTES } from '@nexgile/agent-spec/content-rules'
 import type { Clock } from '../contracts/index.ts'
@@ -147,6 +147,11 @@ export class StudioClient {
     this.behind = options.clockBehindMs ?? 0
   }
 
+  /** For the texts that Studio locks for this Runtime. */
+  textKeys(): Promise<TextKeys> {
+    return textKeysOf(this.options.key.privateKey)
+  }
+
   /** How far the clock of this server is behind Studio's, as Studio's answers say; 0 when it is right. */
   get clockBehindMs(): number {
     return this.behind
@@ -205,8 +210,8 @@ export class StudioClient {
     return this.signed('GET', `/orders/${orderId}/files/${fileId}`, { most: MOST.file, timeoutMs: FILE_TIMEOUT_MS, ...(signal && { signal }) })
   }
 
-  /** How far a try is. What Studio has already is only written again. */
-  async progress(orderId: string, progress: TryProgress, signal?: AbortSignal): Promise<void> {
+  /** How far a try or a round is. What Studio has already is only written again. */
+  async progress(orderId: string, progress: OrderProgress, signal?: AbortSignal): Promise<void> {
     await this.signed('POST', `/orders/${orderId}/progress`, { body: JSON.stringify(progress), ...(signal && { signal }) })
   }
 

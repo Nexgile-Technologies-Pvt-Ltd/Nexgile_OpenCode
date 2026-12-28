@@ -2,7 +2,8 @@
 import type { ActionRequest, RunScope } from '../contracts/index.ts'
 import { baseOfAccount } from '../connectors/knowledge/account.ts'
 import { Eyes } from '../observations/index.ts'
-import { type AreaTx, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getPersonInArea, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, listStarters, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { personIn } from '../people/testers.ts'
+import { type AreaTx, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, listStarters, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
 import type { Accounts, DocumentReads, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
 export class StoredFacts implements GatewayFacts {
@@ -34,8 +35,8 @@ export class StoredFacts implements GatewayFacts {
   }
 
   async person(areaId: string, personId: string): Promise<PersonFacts | null> {
-    const person = await this.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'gateway.person')
-    return person && { isHere: person.active && person.roles.length > 0, roles: person.roles }
+    const person = await this.store.inArea(areaId, (tx) => personIn(tx, personId), 'gateway.person')
+    return person && { isHere: person.active && person.roles.length > 0, roles: person.roles, email: person.email }
   }
 
   async accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }> {

@@ -3,7 +3,8 @@
  * word with the decision, so that an auditor sees in two years what the person saw.
  */
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
-import type { ApprovalRequest, Json } from '../contracts/index.ts'
+import type { ApprovalRequest, Json, JsonObject } from '../contracts/index.ts'
+import { fileIdsIn } from '../files/in-input.ts'
 import type { LimitLeft } from '../ledger/index.ts'
 
 /** A question that an approver asked back, with its answer. */
@@ -14,10 +15,23 @@ export interface AskedBack {
   answeredBy: string | null
 }
 
-/** A file with which the run began. The approver could open it, and its digest says later which one that was. */
+/** A file with which the run began, or one that was written in it. The approver could open it, and its digest says later which one that was. */
 export interface BegunWith {
   name: string
   digest: string | null
+  /** Of a file that the Runtime has written. */
+  version?: number | null
+  /** The version that has come after it. */
+  newer?: string | null
+}
+
+/**
+ * Of the files behind a request, those that its approvers see: the last version of each, and every one that the action gets, also when a newer one is
+ * there. The yes is for the version that the input names, and for no other one.
+ */
+export function filesShown<File extends { id: string; newer: string | null }>(files: readonly File[], input: JsonObject): File[] {
+  const named = new Set(fileIdsIn(input))
+  return files.filter(({ id, newer }) => newer === null || named.has(id))
 }
 
 export const EFFECT_WORDS: Record<ApprovalRequest['effect'], string> = {
@@ -58,7 +72,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
     if (alike.length > 0) lines.push(`    Letters of another alphabet that look like Latin ones: ${alike.map(nameOfSign).join(', ')}`)
   }
   if (request.observationIds.length > 0) lines.push(`Rests on: ${request.observationIds.join(', ')}`)
-  lines.push(...files.map(({ name, digest }) => `Began with the file: ${valueLine(name)}, SHA-256 ${digest}`))
+  lines.push(...files.map(({ name, digest, version = null, newer = null }) => `${version === null ? `Began with the file: ${valueLine(name)}` : `Written file: ${valueLine(name)}, version ${version}${newer === null ? '' : ', and there is a newer one'}`}, SHA-256 ${digest}`))
   if (request.ownAllowed) lines.push(`Own requests may be approved: ${line(request.ownAllowed)}`)
   for (const q of askedBack) {
     lines.push(`Asked back by ${line(q.askedBy)}: ${line(q.asked)}`)

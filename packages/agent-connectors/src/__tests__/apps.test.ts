@@ -6,11 +6,11 @@ import { withOwn } from '@nexgile/agent-spec/apps'
 import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
 import { appIds, APPS, readApp, readExamples } from '../../scripts/read.ts'
 import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../scripts/catalogue.ts'
-import { accountIn, ask, dayFrom, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withSettings } from '../index.ts'
+import { accountIn, ask, dayFrom, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withMade, withSettings } from '../index.ts'
 import ALL from '../catalogue/files/all.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { type ActionDescription, type ActionExample, entryOf, type Examples, GROUPS, isList } from '../schema/index.ts'
-import { attemptOf, difference, withRun } from '../testing/index.ts'
+import { asSent, attemptOf, difference, withRun } from '../testing/index.ts'
 
 const RUN = { key: 'key-1', uuid4: '5f0c5a4e-6c0b-4d3c-8a55-3f3f0a3f1c11', uuid: '0b7e51a4-0f3c-4b7e-9a55-3f3f0a3f1c11', attempt: attemptOf(1, '2027-03-30T10:00:00.123Z'), version: null, since: '2027-03-30T10:00:00Z', until: '2027-03-30T11:00:00Z' }
 
@@ -25,6 +25,10 @@ export function outputOf(action: ActionDescription, answer: Json, { settings = {
   if (isList(action)) return (listIn(answer, how, RUN) ?? []).map(entry)
   return entry(how.value === undefined ? answer : (valueAt(answer, how.value, RUN) ?? null))
 }
+
+/** The Runtime writes a number that a package wants to be exact as a text. */
+const withDecimals = ({ properties }: ObjectData, entry: JsonObject): JsonObject =>
+  Object.fromEntries(Object.entries(entry).map(([name, value]) => [name, typeof value === 'number' && (properties[name] as { sent_as?: string } | undefined)?.sent_as === 'number' ? String(value) : value]))
 
 describe.each(appIds())('%s', (id) => {
   const app = readApp(id)
@@ -69,23 +73,25 @@ describe.each(appIds())('%s', (id) => {
       const names = Object.keys(start.output.properties)
       for (const raw of examples.starts![name]!) {
         const example = withRun(raw, RUN)
-        const size = start.ask.answer.size
+        const { request, prepare, answer = {} } = start.ask
         const settings = examples.settings ?? {}
         // what a function sends is seen by the common list too
-        if (start.ask.prepare === undefined) expect(difference(requestOf(app, start.ask.request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN, settings }, size ? ask(size.as, size.most, size.in) : {}), example.ask.request)).toBeNull()
-        const [entry] = listIn(example.ask.answer, start.ask.answer)!
-        expect(entryFrom(entry!, start, names)).toEqual(example.output as never)
+        if (request && prepare === undefined) expect(difference(requestOf(app, request, { input: withCodes(start.codes, example.input as JsonObject), run: RUN, settings }, answer.size ? ask(answer.size.as, answer.size.most, answer.size.in) : {}), example.ask.request)).toBeNull()
+        if (request) expect(withDecimals(start.output, entryFrom(listIn(example.ask.answer, answer)![0]!, { ...start, fields: withMade(start.fields, example.made ?? {}) }, names) as JsonObject)).toEqual(example.output as never)
+        else expect(example.ask.nothing).toBeDefined()
         const output = example.output as JsonObject
         expect(isChosen(start, example.input as JsonObject, output)).toBeTrue()
         expect([nameOfEntry(start, output), timeOfEntry(start, output)]).toEqual([expect.any(String), expect.any(Date)])
         if (example.event && start.event) {
-          const [event] = eventsIn(start.event, example.event.body as Json) as [Json]
+          const [event] = eventsIn(start.event, asSent(example.event.body as Json)) as [Json]
           expect(isMeant(start.event, event)).toBeTrue()
           // of an entry that comes in both ways, the workflow gets the same, and once
           if (!start.event.tells_only) expect(entryInEvent(start, event)).toEqual(output)
           // the account of the examples has got it
-          if (start.event.account !== undefined) expect(accountIn(start.event, event)).toBe(examples.account.id)
+          if (start.event.account !== undefined) expect(accountIn(start.event, event)).toBe(start.event.account_by === 'name' ? examples.account.name : examples.account.id)
         }
+        expect(example.renew !== undefined).toBe(start.event?.renew !== undefined)
+        if (example.renew) expect(difference(requestOf(app, start.event!.renew!.request, { input: withCodes(start.codes, example.input as JsonObject), run: {}, settings }), example.renew.request)).toBeNull()
         expect(checkData(start.output, example.output)).toEqual([])
       }
     }

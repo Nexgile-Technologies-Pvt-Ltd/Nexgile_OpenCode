@@ -82,10 +82,10 @@ export class PostgresQuestions implements Questions {
     return await toQuestion(this.deps, areaId, questionId)
   }
 
-  /** `here`: they answer on a card in a chat program (CHN-5), and `saw` is what stands on it. */
-  async answer({ person, here, ...input }: { areaId: string; questionId: string; person: string; answer: Json; here?: AnsweredHere }): Promise<Answered> {
+  /** `here`: they answer on a card in a chat program (CHN-5), and `saw` is what stands on it. `alsoWrite`: goes with the answer that counts, in its transaction. */
+  async answer({ person, here, alsoWrite, ...input }: { areaId: string; questionId: string; person: string; answer: Json; here?: AnsweredHere; alsoWrite?(tx: AreaTx): Promise<void> }): Promise<Answered> {
     const { areaId, questionId } = input
-    const answered = await this.answerOne({ ...input, who: { person, here } })
+    const answered = await this.answerOne({ ...input, who: { person, here }, alsoWrite })
     if (answered.kind !== 'taken' || answered.question.request.same === undefined) return answered
     // When the program ends in the middle, the rest stays open, and the next answer to one of them counts for all that are left
     for (const other of await this.deps.store.inArea(areaId, (tx) => listSameQuestions(tx, questionId), 'questions.same')) await this.answerOne({ ...input, questionId: other, who: { person, here } })
@@ -97,7 +97,7 @@ export class PostgresQuestions implements Questions {
     return await this.answerOne({ ...input, who: { outsideId, saw } })
   }
 
-  private async answerOne(input: { areaId: string; questionId: string; who: Who; answer: Json }): Promise<Answered> {
+  private async answerOne(input: { areaId: string; questionId: string; who: Who; answer: Json; alsoWrite?(tx: AreaTx): Promise<void> }): Promise<Answered> {
     const { store, record, clock, content } = this.deps
     const { areaId, questionId, who } = input
     const person = nameOf(who)
@@ -144,6 +144,7 @@ export class PostgresQuestions implements Questions {
       if (saysSomething(note)) await record.appendIn(tx, { scope: scopeOf(tx, row), actor: { kind: 'system' }, ...noteEvent(row.requestKey, 'input', ofAnswer(note)) })
       // Who asked back hears that they can go on, after each answer: so it is about the question, and the email leads to the approval
       if (row.about) await addNotices(tx, { about: 'question', id: row.id }, 'answered', [row.about.askedBy], now)
+      await input.alsoWrite?.(tx)
       return { row: after, no: null }
     }, 'questions.answer')
     return told(result.row, result.no ?? 'taken')

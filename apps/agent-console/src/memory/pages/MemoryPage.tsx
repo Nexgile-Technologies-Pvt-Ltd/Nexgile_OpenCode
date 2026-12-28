@@ -1,43 +1,32 @@
-/** What an agent remembers about one subject: each entry with what stood there before, and for operators the ways to put it right and to delete it. */
-import { useEffect, useId, useState } from 'react'
-import { ApiError, type Answer } from '../../api/client.ts'
+/**
+ * What an agent remembers about one subject: each entry with what stood there before, and for operators the ways to put it right, to delete it here or
+ * with every other agent of the area, and to keep it for a legal case.
+ */
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import type { Answer } from '../../api/client.ts'
 import { API_ROUTES } from '../../api/routes.ts'
-import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
-import { ErrorWords } from '../../ui/ErrorNotice.tsx'
-import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
-import { aboutText } from '../words.ts'
+import { aboutText, begunText } from '../words.ts'
+import { EntryCard, isGone, NotDone } from './entry.tsx'
 
-type Entry = Answer<'memory.get'>['entries'][number]
-type Version = Entry['versions'][number]
-const MOST_TEXT = 2000
+type OneMemory = Answer<'memory.get'>
 
-/** What was to be deleted is gone, whoever did it. `onLost`: no answer came, and it is gone then, or still there. */
-async function isGone(work: Promise<unknown>, onLost: () => void): Promise<void> {
-  try {
-    await work
-  } catch (error) {
-    if (error instanceof ApiError && error.code === 'not_found') return
-    if (!(error instanceof ApiError)) onLost()
-    throw error
-  }
-}
-
-export function MemoryPage({ area: { id: area, roles }, id }: { area: AreaOfMe; id: string }) {
+export function MemoryPage({ area: { id: area, roles, features }, id }: { area: AreaOfMe; id: string }) {
   const texts = useTexts()
   const { t } = texts
   const { client, address } = useConsole()
   const known = useAnswer('memory.get', { params: { area, memory: id } })
   const { data } = known
   const mayChange = (API_ROUTES['memory.correct'].roles as readonly string[]).some((role) => roles.includes(role))
+  const hasMore = mayChange && isHere({ feature: 'memory' }, { features })
   const refresh = (): void => void known.refresh()
   const toList = (): void => address.go(areaPath(area, 'memory'))
   const [isUnsure, setUnsure] = useState(false)
@@ -47,40 +36,81 @@ export function MemoryPage({ area: { id: area, roles }, id }: { area: AreaOfMe; 
   useEffect(() => {
     if (wasDeleted) toList()
   }, [wasDeleted])
+  const allHeld = data !== undefined && data.entries.every(({ isHeld }) => isHeld)
   return (
     <Page
       title={data ? aboutText(texts, data.about) : t('memory.title')}
       known={known}
       actions={
         data && mayChange ? (
-          <ReasonDialog
-            label={t('memory.deleteAll')}
-            confirmLook="danger"
-            title={t('memory.deleteAll.title')}
-            confirm={t('memory.deleteAll.now')}
-            reasonLabel={t('memory.reason')}
-            send={(reason) => isGone(client('memory.delete', { params: { area, memory: id }, body: { reason } }), onLost)}
-            failed={(failure) => <NotDone failure={failure} />}
-            refresh={refresh}
-            at={known.at}
-            said={() => t('memory.deleteAll.done')}
-            onDone={toList}
-            goesAway
-          >
-            <p className="text-label">{t('memory.deleteAll.more', { agent: data.agent })}</p>
-          </ReasonDialog>
+          <div className="flex flex-wrap gap-3">
+            {hasMore && data.hold === null && <Hold area={area} id={id} at={known.at} refresh={refresh} />}
+            {hasMore && data.others.length > 0 && <DeleteSubject area={area} id={id} memory={data} at={known.at} refresh={refresh} onLost={onLost} onDone={allHeld ? refresh : toList} />}
+            {!allHeld && (
+              <ReasonDialog
+                label={t('memory.deleteAll')}
+                confirmLook="danger"
+                title={t('memory.deleteAll.title')}
+                confirm={t('memory.deleteAll.now')}
+                reasonLabel={t('memory.reason')}
+                send={(reason) => isGone(client('memory.delete', { params: { area, memory: id }, body: { reason } }), onLost)}
+                failed={(failure) => <NotDone failure={failure} />}
+                refresh={refresh}
+                at={known.at}
+                said={() => t('memory.deleteAll.done')}
+                onDone={toList}
+                goesAway
+              >
+                <p className="text-label">{t('memory.deleteAll.more', { agent: data.agent })}</p>
+                {data.entries.some(({ isHeld }) => isHeld) && <p className="text-label">{t('memories.held.stays')}</p>}
+              </ReasonDialog>
+            )}
+          </div>
         ) : undefined
       }
     >
       {data && (
-        <>
+        <div className="max-w-3xl">
           <p className="mb-4 max-w-prose break-words text-secondary">{t('memory.of', { agent: data.agent, package: data.package })}</p>
-          <ul className="max-w-3xl space-y-4">
-            {data.entries.map((entry) => (
-              <OneEntry key={entry.number} area={area} memory={id} entry={entry} at={known.at} mayChange={mayChange} refresh={refresh} onLost={onLost} onDeleted={data.entries.length === 1 ? toList : refresh} />
-            ))}
+          {data.hold && <Held area={area} id={id} hold={data.hold} timeZone={data.timeZone} mayEnd={hasMore} at={known.at} refresh={refresh} />}
+          <ul className="space-y-4">
+            {data.entries.map(({ number, versions, isHeld }) => {
+              const params = { area, memory: id, number: String(number) }
+              return (
+                <EntryCard
+                  key={number} area={area} timeZone={data.timeZone} number={number} versions={versions} until={versions[0]!.until} isHeld={isHeld} at={known.at} refresh={refresh} onLost={onLost}
+                  onDeleted={data.entries.length === 1 ? toList : refresh}
+                  change={
+                    mayChange
+                      ? {
+                          reasonLabel: t('memory.reason'),
+                          correct: (body, reason) => client('memory.correct', { params, body: { ...body, reason } }),
+                          delete: (body, reason) => client('memory.delete_entry', { params, body: { ...body, reason } }),
+                        }
+                      : null
+                  }
+                />
+              )
+            })}
           </ul>
-        </>
+          {data.others.length > 0 && (
+            <section aria-labelledby="memory-others" className="mt-6">
+              <h2 id="memory-others" className="mb-2 text-label-lg font-semibold">
+                {t('memories.others')}
+              </h2>
+              <ul className="divide-y divide-subtle rounded-lg border bg-paper">
+                {data.others.map((other) => (
+                  <li key={other.id} className="px-4 py-3 text-label">
+                    <Link to={areaPath(area, 'memory', other.id)} className="font-medium break-words underline underline-offset-2">
+                      {t('memory.of', { agent: other.agent, package: other.package })}
+                    </Link>{' '}
+                    · {t('memory.count', { count: other.entries })}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
       )}
       <p className="mt-6">
         <Link to={areaPath(area, 'memory')} className="underline underline-offset-2">
@@ -91,144 +121,100 @@ export function MemoryPage({ area: { id: area, roles }, id }: { area: AreaOfMe; 
   )
 }
 
-interface OneEntryProps {
+interface DeedProps {
   area: string
-  memory: string
-  entry: Entry
+  id: string
   /** When the page heard last. */
   at: number | null
-  mayChange: boolean
   refresh(): void
-  /** No answer came to a deletion. */
-  onLost(): void
-  onDeleted(): void
 }
+const notDone = (failure: Failure): ReactNode => <NotDone failure={failure} />
 
-/**
- * The version that a person has before them, from when they opened a dialog about it. A newer one does not take its place while they write: the Runtime
- * refuses what they send then, and they read the entry again.
- */
-function useSeen(now: Version): [seen: Version, look: () => void] {
-  const [seen, setSeen] = useState(now)
-  return [seen, () => setSeen(now)]
-}
-
-function OneEntry({ area, memory, entry: { number, versions }, at, mayChange, refresh, onLost, onDeleted }: OneEntryProps) {
-  const { t, language } = useTexts()
+/** With every agent, also those that this person has not looked at. */
+function DeleteSubject({ area, id, memory, at, refresh, onLost, onDone }: DeedProps & { memory: OneMemory; onLost(): void; onDone(): void }) {
+  const texts = useTexts()
+  const { t } = texts
   const { client } = useConsole()
-  const id = useId()
-  const [now, ...before] = versions as [Version, ...Version[]]
-  const params = { area, memory, number: String(number) }
-  const [seen, look] = useSeen(now)
-  return (
-    <li aria-labelledby={id} className="rounded-lg border bg-paper px-4 py-3">
-      <h2 id={id} className="mb-1 text-label font-semibold">
-        {t('memory.entry', { entry: `${number}.${now.version}` })}
-      </h2>
-      <OneVersion area={area} version={now} isNow />
-      <p className="mt-1 text-label text-secondary">{t('memory.until', { at: momentIn(language, Date.parse(now.until)) })}</p>
-      {before.length > 0 && (
-        <details className="mt-2">
-          <summary className="cursor-pointer text-label underline-offset-2 hover:underline">{t('memory.before', { count: before.length })}</summary>
-          <ul className="mt-2 space-y-3">
-            {before.map((version) => (
-              <li key={version.version}>
-                <OneVersion area={area} version={version} />
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {mayChange && (
-        <div className="mt-3 flex flex-wrap gap-3">
-          <Correct params={params} now={now} at={at} refresh={refresh} />
-          <ReasonDialog
-            label={t('memory.delete')}
-            confirmLook="danger"
-            title={t('memory.delete.title', { entry: `${number}.${seen.version}` })}
-            confirm={t('memory.delete.now')}
-            reasonLabel={t('memory.reason')}
-            onOpen={look}
-            send={(reason) => isGone(client('memory.delete_entry', { params, body: { version: seen.version, reason } }), onLost)}
-            failed={(failure) => <NotDone failure={failure} />}
-            refresh={refresh}
-            at={at}
-            said={() => t('memory.delete.done')}
-            onDone={onDeleted}
-            goesAway
-          >
-            <p className="text-label">{t('memory.delete.more')}</p>
-          </ReasonDialog>
-        </div>
-      )}
-    </li>
-  )
-}
-
-function Correct({ params, now, at, refresh }: { params: { area: string; memory: string; number: string }; now: Version; at: number | null; refresh(): void }) {
-  const { t } = useTexts()
-  const { client } = useConsole()
-  const [text, setText] = useState(now.text)
-  const [seen, look] = useSeen(now)
-  const open = (): void => {
-    if (seen.version !== now.version) setText(now.text)
-    look()
-  }
-  /** What was sent last. When only the answer got lost, the next version has this text. */
-  const [sent, setSent] = useState<{ version: number; text: string } | null>(null)
+  const begun = useRef<Answer<'memory.delete_subject'> | null>(null)
+  const about = aboutText(texts, memory.about)
   return (
     <ReasonDialog
-      label={t('memory.correct')}
-      title={t('memory.correct.title', { entry: `${params.number}.${seen.version}` })}
-      confirm={t('memory.correct.now')}
-      confirmLook="main"
+      label={t('memories.subject.delete')}
+      confirmLook="danger"
+      title={t('memories.subject.title', { about })}
+      confirm={t('memories.subject.now')}
       reasonLabel={t('memory.reason')}
-      onOpen={open}
-      send={(reason) => {
-        setSent({ version: seen.version, text: text.trim() })
-        return client('memory.correct', { params, body: { version: seen.version, text, reason } })
-      }}
-      failed={(failure) => <NotDone failure={failure} />}
+      send={(reason) => isGone(client('memory.delete_subject', { params: { area, memory: id }, body: { reason } }).then((answer) => (begun.current = answer)), onLost)}
+      failed={notDone}
       refresh={refresh}
       at={at}
-      hasArrived={() => sent !== null && now.version > sent.version && now.text === sent.text}
-      said={() => t('memory.correct.done')}
-      onDone={refresh}
+      said={() => (begun.current ? begunText(texts, begun.current) : t('memories.subject.gone'))}
+      onDone={onDone}
+      goesAway
     >
-      <p className="text-label">{t('memory.correct.more')}</p>
-      <label className="block text-label">
-        <span className="mb-1 block font-medium">{t('memory.text')}</span>
-        <textarea rows={4} required maxLength={MOST_TEXT} value={text} onChange={(event) => setText(event.target.value)} className={FIELD} />
-      </label>
+      <p className="text-label">{t('memories.subject.more')}</p>
+      <ul className="list-disc space-y-1 ps-5 text-label">
+        {[{ ...memory, entries: memory.entries.length }, ...memory.others].map(({ agent, package: name, entries }) => (
+          <li key={`${name}/${agent}`} className="break-words">
+            {t('memory.of', { agent, package: name })}: {t('memory.count', { count: entries })}
+          </li>
+        ))}
+      </ul>
+      <p className="text-label">{t('memories.held.stays')}</p>
     </ReasonDialog>
   )
 }
 
-/** A model or a person wrote the text: it is only text, in a box that says so. */
-function OneVersion({ area, version: { version, text, at, run, by, reason }, isNow = false }: { area: string; version: Version; isNow?: boolean }) {
-  const { t, language } = useTexts()
-  const moment = momentIn(language, Date.parse(at))
-  const who = by === null ? t('memory.byAgent', { at: moment }) : t('memory.byPerson', { who: by.name === null ? t('undo.somebody') : visible(by.name), at: moment })
+function Hold({ area, id, at, refresh }: DeedProps) {
+  const { t } = useTexts()
+  const { client } = useConsole()
   return (
-    <>
-      <OutsideBox source={isNow ? who : `${version}: ${who}`}>
-        <LongText text={text} label={t('memory.text')} />
-      </OutsideBox>
-      {reason !== null && <p className="mt-1 text-label break-words">{t('memory.why', { reason: visible(reason) })}</p>}
-      {run !== null && (
-        <p className="mt-1 text-label">
-          <Link to={areaPath(area, 'runs', run)} className="underline underline-offset-2">
-            {t('memory.run')}
-          </Link>
-        </p>
-      )}
-    </>
+    <ReasonDialog
+      label={t('memories.hold')}
+      confirmLook="main"
+      title={t('memories.hold.title')}
+      confirm={t('memories.hold.now')}
+      reasonLabel={t('memory.reason')}
+      send={(reason) => client('memory.hold', { params: { area, memory: id }, body: { reason } })}
+      failed={notDone}
+      refresh={refresh}
+      at={at}
+      said={() => t('memories.hold.done')}
+      onDone={refresh}
+      goesAway
+    >
+      <p className="text-label">{t('memories.hold.more')}</p>
+    </ReasonDialog>
   )
 }
 
-function NotDone({ failure: { error, isHeard } }: { failure: Pick<Failure, 'error' | 'isHeard'> }) {
-  const { t } = useTexts()
-  if (error === null) return <Notice kind="bad" title={t(isHeard ? 'shell.notDone' : 'documents.unsure')} />
-  if (error.reason === 'changed' || error.reason === 'hidden') return <Notice kind="bad" title={t(`memory.refused.${error.reason}`)} />
-  return <ErrorWords error={error} />
+function Held({ area, id, hold, timeZone, mayEnd, at, refresh }: DeedProps & { hold: NonNullable<OneMemory['hold']>; timeZone: string; mayEnd: boolean }) {
+  const { t, language } = useTexts()
+  const { client } = useConsole()
+  return (
+    <div className="mb-4">
+      <Notice title={t('memories.held.title')}>
+        <p className="break-words">{t('memories.held.by', { who: hold.by.name === null ? t('shell.somebody') : visible(hold.by.name), at: momentIn(language, Date.parse(hold.at), timeZone) })}</p>
+        <p className="mb-3 break-words">{t('memory.why', { reason: visible(hold.reason) })}</p>
+        {mayEnd && (
+          <ReasonDialog
+            label={t('memories.hold.end')}
+            confirmLook="danger"
+            title={t('memories.hold.end.title')}
+            confirm={t('memories.hold.end.now')}
+            reasonLabel={t('memory.reason')}
+            send={(reason) => isGone(client('memory.end_hold', { params: { area, memory: id }, body: { reason } }), () => undefined)}
+            failed={notDone}
+            refresh={refresh}
+            at={at}
+            said={() => t('memories.hold.end.done')}
+            onDone={refresh}
+            goesAway
+          >
+            <p className="text-label">{t('memories.hold.end.more')}</p>
+          </ReasonDialog>
+        )}
+      </Notice>
+    </div>
+  )
 }

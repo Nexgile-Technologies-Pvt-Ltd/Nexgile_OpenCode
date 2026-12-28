@@ -54,7 +54,7 @@ export const needsInside = ({ effect, peopleNeeded }: { effect: ApprovalRow['eff
 export const insideNeeded = (row: { effect: ApprovalRow['effect'] | null; peopleNeeded: number; saidYes: readonly string[]; isOutsideOpen: boolean }): number =>
   Math.max(row.peopleNeeded - row.saidYes.length - (row.isOutsideOpen ? 1 : 0), needsInside(row) && row.saidYes.every((person) => outsideIdOf(person) !== null) ? 1 : 0)
 
-/** For so long somebody who talks with an agent is taken to be there. */
+/** For so long somebody who talks with an agent in the Console is taken to be there. */
 const LEFT_THE_TALK_MS = 10 * 60_000
 
 /** The people hear that it waits. With fewer than are needed, waiting for the deadline changes nothing: the operators hear it at once. */
@@ -64,9 +64,10 @@ export async function askFirst(tx: AreaTx, kind: InboxKind, row: ApprovalRow | Q
   const on = { about: kind, id: row.id }
   const people = 'peopleNeeded' in row ? await canDecide(tx, row, [row.role]) : await answerers(tx, row, row.role === null ? [] : [row.role])
   const needed = await stillNeeded(tx, row)
-  // it stands before the eyes of whoever talks with the agent. The email comes when they have gone away, and so it does to the others whom nobody
-  // needs while they are there
-  const talker = (await findConversationOfRun(tx, row.runId))?.personId
+  // it stands before the eyes of whoever talks with the agent in the Console. The email comes when they have gone away, and so it does to the others
+  // whom nobody needs while they are there. In a chat program nobody sees it before this tells them
+  const talk = await findConversationOfRun(tx, row.runId)
+  const talker = talk?.channel === null ? talk.personId : undefined
   const [there, others] = [people.filter(({ id }) => id === talker), people.filter(({ id }) => id !== talker)]
   const later = new Date(now.getTime() + LEFT_THE_TALK_MS)
   await addNotices(tx, on, 'asked', others.map(p => p.id), there.length >= Math.max(1, needed) ? later : now)

@@ -1,0 +1,25 @@
+id: customer
+title: Customers
+description: The companies that buy from us.
+table: trade.customers
+key: [customer_no]
+fields:
+  customer_no: { type: string, title: Customer number, column: cust_id, agents_may: [show, join] }
+  name: { type: string, title: Company, description: The name of the company., column: name1, agents_may: [show, group] }
+  segment: { type: string, enum: [key, trade, web], title: Segment, column: seg, also: [kind of customer], agents_may: [show, group], value_words: [{ word: key accounts, values: [key] }] }
+  city: { type: string, nullable: true, title: City, column: ort01, agents_may: [show, group] }
+  since: { type: string, format: date, title: Customer since, column: crea_dt, agents_may: [show, group] }
+  blocked: { type: boolean, title: Blocked, description: We send nothing to this customer., column: blkd, also: [on the black list], agents_may: [show, group] }
+  contact: { type: string, format: email, title: Contact, description: The address of a person at the customer., column: mail, personal: true, agents_may: never }
+questions:
+  connection: warehouse
+  also: [clients]
+  rows:
+    - { who: role:sales-de, all: true }
+    - { who: role:sales-at, all: true }
+    - { who: role:sales-person, all: true }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: warehouse, place: trade.customers }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

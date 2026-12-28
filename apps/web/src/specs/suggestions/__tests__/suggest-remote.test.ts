@@ -4,12 +4,14 @@
  * until its marks arrive, and a refused one keeps its reason with Retry.
  */
 import { describe, expect, test } from 'bun:test'
-import { AllSelection, EditorState, TextSelection } from '@tiptap/pm/state'
+import { Slice } from '@tiptap/pm/model'
+import { AllSelection, EditorState, Plugin, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
-import { ySyncPlugin, ySyncPluginKey } from '@tiptap/y-tiptap'
+import { initProseMirrorDoc, ySyncPlugin, ySyncPluginKey } from '@tiptap/y-tiptap'
+import type { XmlElement, XmlText } from 'yjs'
 import { PlatformApiError, type CreateSuggestionBody } from '@nexgile/platform-client'
 import { N, parseSpecMarkdown, proposeSuggestion, SPEC_COLLAB_FIELD, specSchema, suggestionsIn, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
-import { collabAnchor, DRAFT_SEND_MS, draftBody, draftsOf, editDrafts, installSuggestRemote, mapDrafts, nextCharPos, previousCharPos, SENT_DRAFT_MS, type Draft } from '../suggest-remote'
+import { collabAnchor, DRAFT_SEND_MS, draftBody, draftsOf, editDrafts, installSuggestRemote, mapDrafts, nextCharPos, NOT_SENT_YET, placeOf, previousCharPos, rangeOfPlace, SENT_DRAFT_MS, suggestsRemotely, type Draft } from '../suggest-remote'
 import { fakeEditor, fakeTimers, settle } from './fake-editor'
 
 const KIND: SpecDocumentKind = 'design'
@@ -168,9 +170,154 @@ describe('collabAnchor', () => {
   })
 })
 
+describe('the place of a draft in the shared document', () => {
+  /** A state on a shared document as the page has it, and what the binding does with each change of someone else: all blocks anew. */
+  function shared(create: (body: CreateSuggestionBody) => Promise<{ id: string }> = () => Promise.reject(new PlatformApiError({ status: 0, code: 'network', message: 'x' }))) {
+    const ydoc = yjsAdapter.fromMarkdown(MD, KIND)
+    const fragment = ydoc.getXmlFragment(SPEC_COLLAB_FIELD)
+    const mapping = new Map<unknown, unknown>()
+    const read = () => {
+      const fresh = initProseMirrorDoc(fragment, schema)
+      mapping.clear()
+      for (const [k, v] of fresh.mapping) mapping.set(k, v)
+      return fresh.doc
+    }
+    const { editor, view } = fakeEditor(EditorState.create({ schema, doc: read(), plugins: [new Plugin({ key: ySyncPluginKey, state: { init: () => ({ doc: ydoc, type: fragment, binding: { doc: ydoc, type: fragment, mapping } }), apply: (_tr, value: object) => value } })] }))
+    const drawAnew = () => view.dispatch(view.state.tr.replace(0, view.state.doc.content.size, new Slice(read().content, 0, 0)).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
+    const textOf = (block: number) => (fragment.get(block) as XmlElement).get(0) as XmlText
+    const timers = fakeTimers()
+    installSuggestRemote(editor as never, { api: { create }, anchor: (_s, from, to) => ({ quote: { exact: `${from}-${to}` } }), t: (k) => k, onRefused: () => undefined, setTimer: timers.setTimer, clearTimer: timers.clearTimer })
+    const type = (from: number, to: number, text: string) => (view.state.plugins[0]!.props as { handleTextInput: (...a: unknown[]) => boolean }).handleTextInput(view, from, to, text)
+    const place = () => draftsOf(view.state).map((d) => ({ before: view.state.doc.textBetween(Math.max(0, d.from - 6), d.from), over: view.state.doc.textBetween(d.from, d.to), status: d.status }))
+    /** What the server or somebody else does, as the binding brings it: the text anew, the caret at its place in the shared document. */
+    const arrives = (change: (tr: Transaction) => void) => {
+      const caret = view.state.selection.from
+      const kept = placeOf(view.state, caret, caret)!
+      yjsAdapter.edit(ydoc, KIND, change, 'server')
+      const tr = view.state.tr.replace(0, view.state.doc.content.size, new Slice(read().content, 0, 0))
+      const now = rangeOfPlace(view.state, kept)
+      if (now) tr.setSelection(TextSelection.create(tr.doc, now.from))
+      view.dispatch(tr.setMeta(ySyncPluginKey, { isChangeOrigin: true }))
+    }
+    const caretAt = (pos: number) => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)))
+    return { ydoc, view, drawAnew, textOf, type, place, arrives, caretAt, timers }
+  }
+
+  test('the whole text drawn anew, as when a panel opens: words stay where they were typed', () => {
+    const { view, drawAnew, type, place } = shared()
+    const p = at(view.state.doc, 'inactivity', true)
+    type(p, p, ' or')
+    type(p, p, '!')
+    drawAnew()
+    expect(place()).toEqual([{ before: 'tivity', over: '', status: 'editing' }])
+    expect(draftsOf(view.state)[0]).toMatchObject({ from: p, to: p })
+  })
+
+  test('others change the same sentence, before and behind, in one go: the words stay between the same words', () => {
+    const { ydoc, view, drawAnew, textOf, type, place } = shared()
+    const p = at(view.state.doc, ' of inactivity')
+    type(p, p, ' (Berlin)')
+    ydoc.transact(() => {
+      textOf(1).insert(0, 'Note: ')
+      textOf(1).insert(textOf(1).length, ' More.')
+      textOf(0).insert(0, 'The ')
+    })
+    drawAnew()
+    expect(place()).toEqual([{ before: 'inutes', over: '', status: 'editing' }])
+  })
+
+  test('a replaced range: text at its edges stays outside, text in it is taken along, and it is refused once its text is gone', () => {
+    const { ydoc, view, drawAnew, textOf, type, place } = shared()
+    type(at(view.state.doc, '15 minutes'), at(view.state.doc, '15 minutes', true), '30 minutes')
+    const start = 'The session expires after '.length
+    ydoc.transact(() => {
+      textOf(1).insert(start + '15 minutes'.length, ' sharp')
+      textOf(1).insert(start + 2, ' long')
+      textOf(1).insert(start, 'about ')
+    })
+    drawAnew()
+    expect(place()).toEqual([{ before: 'about ', over: '15 long minutes', status: 'editing' }])
+    textOf(1).delete(start + 'about '.length, '15 long minutes'.length)
+    drawAnew()
+    expect(place()).toEqual([{ before: 'about ', over: '', status: 'refused' }])
+    expect(draftsOf(view.state)[0]!.reason).toBe('specs.suggestions.errors.anchorNotFound')
+  })
+
+  test('typed on while the first words are on their way: the rest goes on after them, and so does the next letter', () => {
+    const sent: CreateSuggestionBody[] = []
+    const { view, type, arrives, caretAt, timers } = shared((body) => (sent.push(body), new Promise(() => undefined)))
+    const from = at(view.state.doc, '15 minutes')
+    const to = from + '15 minutes'.length
+    const typed = (text: string) => type(view.state.selection.from, view.state.selection.to, text)
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)))
+    for (const ch of '30 minut') typed(ch)
+    timers.run()
+    typed('e')
+    expect(draftsOf(view.state).map((d) => [d.text, d.status])).toEqual([['30 minut', 'sending'], ['e', 'editing']])
+    expect(view.state.selection.from).toBe(to)
+    arrives((tr) => proposeSuggestion(tr, { id: 'mine', kind: 'replace', from, to, text: '30 minut' }))
+    const end = to + '30 minut'.length
+    expect(draftsOf(view.state).find((d) => d.status === 'editing')).toMatchObject({ from: end, to: end, text: 'e' })
+    expect(view.state.selection.from).toBe(end)
+    typed('s')
+    expect(draftsOf(view.state).filter((d) => d.status === 'editing')).toMatchObject([{ from: end, to: end, text: 'es' }])
+    timers.run()
+    expect(sent.map((body) => [body.kind, (body as { text?: string }).text, (body.anchor as { quote: { exact: string } }).quote.exact])).toEqual([['replace', '30 minut', `${from}-${to}`], ['insert', 'es', `${end}-${end}`]])
+    // a caret that the person has put elsewhere meanwhile stays there
+    caretAt(2)
+    arrives((tr) => proposeSuggestion(tr, { id: 'mine2', kind: 'insert', from: end, to: end, text: 'es' }))
+    expect(view.state.selection.from).toBe(2)
+  })
+
+  test('words chosen right after a text that is on its way stay chosen when it arrives, also where both begin alike', () => {
+    const { view, type, arrives, timers } = shared(() => new Promise(() => undefined))
+    const p = at(view.state.doc, ' of inactivity')
+    for (const ch of ' or') type(p, p, ch)
+    timers.run()
+    // " of", which begins like " or", is replaced meanwhile
+    type(p, p + 3, ' without')
+    arrives((tr) => proposeSuggestion(tr, { id: 'mine', kind: 'insert', from: p, to: p, text: ' or' }))
+    const draft = draftsOf(view.state).find((d) => d.status === 'editing')!
+    expect([draft.from, draft.to, view.state.doc.textBetween(draft.from, draft.to)]).toEqual([p + 3, p + 6, ' of'])
+  })
+
+  test('somebody else writes in the same line, and at the caret: the draft and the caret stay together', () => {
+    const { view, type, arrives, caretAt } = shared()
+    const p = at(view.state.doc, ' of inactivity')
+    caretAt(p)
+    type(p, p, 'a')
+    arrives((tr) => tr.insertText('XY', p).insertText('Now: ', at(tr.doc, 'The session')))
+    const [draft] = draftsOf(view.state)
+    expect(draft).toMatchObject({ text: 'a', status: 'editing' })
+    expect(view.state.selection.from).toBe(draft!.from)
+    type(draft!.from, draft!.from, 'b')
+    expect(draftsOf(view.state)).toMatchObject([{ text: 'ab', status: 'editing' }])
+  })
+
+  test('the line goes in which somebody types, or was waiting to be sent: the words say so, and stand where it was', () => {
+    const { view, type, arrives, caretAt } = shared()
+    const line = at(view.state.doc, 'The session') - 1
+    caretAt(line + 5)
+    type(line + 5, line + 5, 'long ')
+    arrives((tr) => tr.delete(line, line + tr.doc.nodeAt(line)!.nodeSize))
+    expect(draftsOf(view.state)).toMatchObject([{ text: 'long ', status: 'refused', reason: 'specs.suggestions.errors.anchorNotFound', waits: false }])
+    const [draft] = draftsOf(view.state)
+    expect([draft!.from, draft!.to].every((pos) => pos >= 0 && pos <= view.state.doc.content.size)).toBe(true)
+  })
+
+  test('no shared document, or a place that it does not have: no answer, and the mapping says it', () => {
+    expect(placeOf(stateOf(), 1, 1)).toBeUndefined()
+    const { view } = shared()
+    const place = placeOf(view.state, 1, 3)!
+    expect(rangeOfPlace(view.state, place)).toEqual({ from: 1, to: 3 })
+    expect(rangeOfPlace(stateOf(), place)).toBeNull()
+    expect(rangeOfPlace(shared().view.state, place)).toBeNull()
+  })
+})
+
 describe('installSuggestRemote', () => {
   function setup(create: (body: CreateSuggestionBody, key: string) => Promise<{ id: string }>, target: EventTarget | null = null, md = MD) {
-    const { editor, view } = fakeEditor(stateOf(md))
+    const { editor, view, plugins } = fakeEditor(stateOf(md))
     const timers = fakeTimers()
     const calls: Array<{ body: CreateSuggestionBody; key: string }> = []
     const refused: string[] = []
@@ -199,7 +346,7 @@ describe('installSuggestRemote', () => {
         handleDOMEvents: { blur: (v: unknown) => boolean }
       }
     }
-    return { editor, view, timers, calls, refused, off, plugin }
+    return { editor, view, timers, calls, refused, off, plugin, plugins }
   }
 
   test('the shared document never changes; the draft is sent 800 ms after typing stops and goes once its marks arrive', async () => {
@@ -351,6 +498,112 @@ describe('installSuggestRemote', () => {
     page.dispatchEvent(new Event('online'))
     await settle()
     expect(calls).toHaveLength(5)
+  })
+
+  describe('turned off with words that the server does not have yet', () => {
+    const away = () => new PlatformApiError({ status: 0, code: 'network', message: 'x' })
+    const asks = (page: EventTarget) => {
+      const event = new Event('beforeunload', { cancelable: true })
+      page.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+
+    test('they stay, go on being sent, and are gone once the server has them; the text is no longer guarded', async () => {
+      const page = new EventTarget()
+      let online = false
+      const { view, timers, calls, refused, plugin, off, plugins } = setup(() => (online ? Promise.resolve({ id: 'made' }) : Promise.reject(away())), page)
+      const p = at(view.state.doc, ' of inactivity')
+      plugin.props.handleTextInput(view, p, p, ' (Berlin)')
+      off()
+      expect(suggestsRemotely(view.state)).toBe(false)
+      expect(draftsOf(view.state)).toMatchObject([{ status: 'sending', text: ' (Berlin)' }])
+      await settle()
+      expect(draftsOf(view.state)).toMatchObject([{ status: 'refused', reason: NOT_SENT_YET, text: ' (Berlin)' }])
+      expect(asks(page)).toBe(true)
+      // keys, a paste and a drop are the editor's own again, and a change of the text is no longer refused
+      expect(plugin.props.handleTextInput(view, p, p, 'x')).toBe(false)
+      expect(plugin.props.handleKeyDown(view, { key: 'Backspace' })).toBe(false)
+      expect(plugin.props.handlePaste(view, { clipboardData: { getData: () => 'x' } }, null)).toBe(false)
+      expect(plugin.props.handleDrop()).toBe(false)
+      const before = view.state.doc
+      view.dispatch(view.state.tr.insertText('!', 1))
+      expect(view.state.doc.eq(before)).toBe(false)
+      expect(refused).toEqual([])
+      timers.run()
+      await settle()
+      expect(calls).toHaveLength(2)
+      online = true
+      page.dispatchEvent(new Event('online'))
+      await settle()
+      expect(draftsOf(view.state)).toMatchObject([{ status: 'sent', id: 'made' }])
+      expect(asks(page)).toBe(false)
+      timers.run()
+      expect([draftsOf(view.state).length, plugins().length, timers.pending().length]).toEqual([0, 0, 0])
+      page.dispatchEvent(new Event('online'))
+      await settle()
+      expect(calls).toHaveLength(3)
+    })
+
+    test('turned on again it goes on with them: same words, same request, and typing makes drafts again', async () => {
+      const { view, calls, plugin, off, plugins } = setup(() => Promise.reject(away()))
+      const p = at(view.state.doc, ' of inactivity')
+      plugin.props.handleTextInput(view, p, p, ' (Berlin)')
+      off()
+      const again: string[] = []
+      const options = { api: { create: (body: CreateSuggestionBody, key: string) => (again.push(`${body.text} ${key}`), Promise.resolve({ id: 'made' })) }, anchor: () => ({ quote: { exact: 'x' } }), t: (k: string) => k, onRefused: () => undefined }
+      expect(off.resume(options)).toBe(true)
+      await settle()
+      expect([suggestsRemotely(view.state), plugins().length]).toEqual([true, 1])
+      const [waiting] = draftsOf(view.state)
+      expect(waiting).toMatchObject({ status: 'refused', reason: NOT_SENT_YET })
+      off.retry(waiting!.key)
+      await settle()
+      expect([calls.length, again.length]).toEqual([1, 1])
+      expect(again[0]).toStartWith(' (Berlin) ')
+      const q = at(view.state.doc, 'session')
+      expect(plugin.props.handleTextInput(view, q, q, 'y')).toBe(true)
+      expect(draftsOf(view.state).map((d) => d.text)).toContain('y')
+    })
+
+    test('nothing left to send: it is gone at once, and has to be installed anew', () => {
+      const { off, plugins } = setup(() => Promise.reject(away()))
+      off()
+      expect(plugins()).toEqual([])
+      expect(off.resume({ api: { create: () => Promise.reject(away()) }, anchor: () => ({ quote: { exact: 'x' } }), t: (k) => k, onRefused: () => undefined })).toBe(false)
+    })
+
+    test('Discard takes them away, and the plugin with them', async () => {
+      const { view, plugin, off, plugins, timers } = setup(() => Promise.reject(away()))
+      const p = at(view.state.doc, ' of inactivity')
+      plugin.props.handleTextInput(view, p, p, ' (Berlin)')
+      off()
+      await settle()
+      off.discard(draftsOf(view.state)[0]!.key)
+      expect([plugins().length, timers.pending().length]).toEqual([0, 0])
+    })
+
+    test('on another page of the app what waits is sent with the same request; a refusal ends it', async () => {
+      for (const last of [async () => ({ id: 'made' }), async () => Promise.reject(new PlatformApiError({ status: 403, code: 'forbidden', message: 'x' }))]) {
+        const page = new EventTarget()
+        let online = false
+        const { editor, view, calls, plugin, off, timers } = setup(() => (online ? last() : Promise.reject(away())), page)
+        const p = at(view.state.doc, ' of inactivity')
+        plugin.props.handleTextInput(view, p, p, ' (Berlin)')
+        off()
+        editor.isDestroyed = true
+        await settle()
+        expect(asks(page)).toBe(true)
+        timers.run()
+        await settle()
+        expect(calls).toHaveLength(2)
+        online = true
+        page.dispatchEvent(new Event('online'))
+        await settle()
+        expect(calls).toHaveLength(3)
+        expect(new Set(calls.map((c) => `${c.key} ${JSON.stringify(c.body)}`)).size).toBe(1)
+        expect([asks(page), timers.pending().length]).toEqual([false, 0])
+      }
+    })
   })
 
   test('Enter is a line break in a paragraph; paste is text; a drop and formatting are refused; Escape drops the draft', () => {

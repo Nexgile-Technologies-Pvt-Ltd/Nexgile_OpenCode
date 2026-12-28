@@ -175,9 +175,7 @@ export async function behindSources(tx: OrgTx, reader: SourcesReader, documentId
       const state = stateOf(s, now)
       return state === 'changed' && isNow(source) ? [{ key: keyOf(s), mark: source.mark, title: source.title, at: source.changedAt }] : state === 'gone' ? [{ key: keyOf(s), mark: 'gone', title: null, at: row.comparedAt }] : []
     })
-    // one can have changed once more since: not before the summary was compared with it
-    const since = new Date(Math.max(row.comparedAt.getTime(), Math.min(...sources.map((s) => s.at.getTime()))))
-    if (sources.length > 0) out.push({ documentId: row.documentId, since, sources: sources.map(({ at: _at, ...s }) => s) })
+    if (sources.length > 0) out.push({ documentId: row.documentId, since: new Date(Math.min(...sources.map((s) => s.at.getTime()))), sources: sources.map(({ at: _at, ...s }) => s) })
   }
   return out
 }

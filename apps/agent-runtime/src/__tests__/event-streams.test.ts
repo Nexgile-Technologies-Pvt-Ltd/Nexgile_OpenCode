@@ -8,7 +8,7 @@ import { HttpError } from '../http/errors.ts'
 import { EventStreams, type EventStreamTimes, type StreamOut, wantsStream } from '../http/event-streams.ts'
 import { until } from './test-runs.ts'
 
-const personOf = (id: string, signInId = id): PersonCaller => ({ kind: 'person', id, name: id, email: null, signInId, signedInAt: new Date(), areas: new Map() })
+const personOf = (id: string, signInId = id): PersonCaller => ({ kind: 'person', id, name: id, email: null, groups: [], signInId, signedInAt: new Date(), areas: new Map() })
 const keyOf = (id: string): KeyCaller => ({ kind: 'access_key', id, name: id, area: 'finance', role: 'operator', worker: null, agent: null, madeBy: 'ada' })
 const servers: Array<ReturnType<typeof Bun.serve>> = []
 afterEach(async () => {

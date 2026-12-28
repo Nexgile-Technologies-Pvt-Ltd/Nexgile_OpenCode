@@ -11,9 +11,9 @@ export function checkPeople({ pkg }: Known, add: Add): void {
     const alone = workflow.triggers.flatMap(({ id, kind }, index) => (kind === 'manual' ? [] : [{ id, kind, index }]))
     const need = alone.length > 0 ? personNeedOf(pkg, workflow.id) : null
     if (!need) continue
-    const [systems, actions] = [need.connections.map(({ id }) => id), need.limits.map(({ id }) => id)]
-    const why = [...(systems.length > 0 ? [`uses ${listed(systems, 5)} with the access of a person`] : []), ...(actions.length > 0 ? [`has a limit for each person in ${listed(actions, 5)}`] : [])].join(' and ')
-    const instead = [...(systems.length > 0 ? [`write "access: itself" for ${listed(systems, 5)} in ${filePath('connections')}, where an account of the agents may do the work`] : []), ...(actions.length > 0 ? [`give ${listed(actions, 5)} a limit for the agent, the workflow or the area`] : [])].join(', and ')
+    const [systems, actions, questions] = [need.connections, need.limits, need.questions ?? []].map((all) => all.map(({ id }) => id)) as [string[], string[], string[]]
+    const why = [...(systems.length > 0 ? [`uses ${listed(systems, 5)} with the access of a person`] : []), ...(actions.length > 0 ? [`has a limit for each person in ${listed(actions, 5)}`] : []), ...(questions.length > 0 ? [`asks ${listed(questions, 5)}, which answers with the rows that a person may see`] : [])].join(' and ')
+    const instead = [...(systems.length > 0 ? [`write "access: itself" for ${listed(systems, 5)} in ${filePath('connections')}, where an account of the agents may do the work`] : []), ...(actions.length > 0 ? [`give ${listed(actions, 5)} a limit for the agent, the workflow or the area`] : []), ...(questions.length > 0 ? [`read what the workflow needs with a "query" in place of ${listed(questions, 5)}`] : [])].join(', and ')
     for (const { id, kind, index } of alone) {
       add({
         code: 'START_WITHOUT_PERSON', file: filePath('workflows', workflow.id), path: ['triggers', index],

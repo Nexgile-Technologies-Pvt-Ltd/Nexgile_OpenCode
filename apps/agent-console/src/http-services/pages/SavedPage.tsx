@@ -1,20 +1,25 @@
 /**
- * The page of one connection that is saved, whatever its kind: what waits for a second administrator, the button that removes it, who works with it,
- * and who has changed what. What stands between, each kind draws itself. The pages for a service over HTTP and for an agent of another platform
- * (`../../other-agents`) both use it.
+ * One connection that is saved, whatever its kind: what waits for a second administrator, the button that removes it, its test, who has changed what,
+ * and who works with it. What stands between, each kind draws itself. The page of an agent of another platform (`../../other-agents`) uses it too.
  */
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useId, useState } from 'react'
+import { ChangesStrip } from '../../connections/pages/ChangesStrip.tsx'
+import { CopyTo } from '../../connections/pages/CopyTo.tsx'
+import { useFrame } from '../../connections/pages/Frame.tsx'
+import { SecretTimes } from '../../connections/pages/SecretTimes.tsx'
+import { TakeOver } from '../../connections/pages/TakeOver.tsx'
+import { TestCard } from '../../connections/pages/TestCard.tsx'
+import type { TextKey } from '../../i18n/index.ts'
 import { type AreaOfMe, type ConsolePageProps, maySee } from '../../pages/index.ts'
 import { GoBack, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
 import { areaPath } from '../../state/address.ts'
 import { type Shown as Asked, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
-import { History } from '../../systems/pages/History.tsx'
 import { UsedBy } from '../../systems/pages/UsedBy.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { KnownPart, Page } from '../../ui/Page.tsx'
+import { KnownPart } from '../../ui/Page.tsx'
 import { CertificateLine, Kept } from './Secret.tsx'
 import type { EditProps, Held } from './use-edit.tsx'
 
@@ -23,8 +28,12 @@ interface ReadPageProps extends Pick<ConsolePageProps, 'area'> {
   known: Asked<Held>
   /** The way back to the list, above the heading. */
   above: ReactNode
+  /** What it is, such as "Oracle". */
+  about: string
+  /** The kind has its own card for the test, with what somebody has typed. */
+  hasOwnTest?(data: Held): boolean
 }
-interface SavedPageProps extends ReadPageProps, Pick<ConsolePageProps, 'me'> {
+export interface SavedPageProps extends ReadPageProps, Pick<ConsolePageProps, 'me'> {
   /** The list in which it stood, for whoever has removed it. */
   list: string
   /** `now`: what the form needs to know about the settings of the area. */
@@ -32,7 +41,7 @@ interface SavedPageProps extends ReadPageProps, Pick<ConsolePageProps, 'me'> {
 }
 
 /** For whoever may change it. */
-export function SavedPage({ area, me, name, known, above, list, children }: SavedPageProps) {
+export function SavedPage({ area, me, name, known, above, about, hasOwnTest, list, children }: SavedPageProps) {
   const { t } = useTexts()
   const { address } = useConsole()
   const { known: all, settings, proposals, shared, mayChange } = useSettings(area, me, () => void known.refresh())
@@ -41,6 +50,7 @@ export function SavedPage({ area, me, name, known, above, list, children }: Save
   // somebody has made it anew under a name that led elsewhere before, so there is none until a second person agrees
   const isAwaited = known.error?.status === 404 && waits !== undefined
   const { data } = known
+  const Frame = useFrame()
   // no answer came, or another one than expected: the dialog stays until it knows what holds, also when the connection is gone by then
   const [hasPressed, setPressed] = useState(false)
   // what the page knows about the setting comes a moment before or after the connection itself
@@ -49,11 +59,12 @@ export function SavedPage({ area, me, name, known, above, list, children }: Save
     if (data && data.from === 'page' && change !== null && change !== data.change) void known.refresh()
   }, [change])
   return (
-    <Page
+    <Frame
       title={visible(name)}
-      of={t('connections.title')}
       above={above}
-      known={isAwaited ? undefined : known}
+      about={about}
+      hasCard={!isAwaited}
+      {...(!isAwaited && { known })}
       actions={
         setting && mayChange && ((data?.from === 'page' && setting.value !== null) || hasPressed) && (
           <GoBack
@@ -64,10 +75,17 @@ export function SavedPage({ area, me, name, known, above, list, children }: Save
             }}
             setting={setting}
             to={0}
-            words={{ label: t('connect.remove'), title: t('connect.remove.title', { name: visible(name) }), confirm: t('connect.remove.now'), more: <Losing area={area.id} name={name} />, said: t('connect.removed', { name: visible(name) }) }}
+            words={
+              // what the settings file says of it holds again, so nobody loses it
+              data?.isInFile
+                ? { label: t('connect.giveBack'), title: t('connect.giveBack.title', { name: visible(name) }), confirm: t('connect.giveBack.now'), more: <p className="text-label">{t('connect.giveBack.more')}</p>, said: t('connect.gaveBack', { name: visible(name) }) }
+                : { label: t('connect.remove'), title: t('connect.remove.title', { name: visible(name) }), confirm: t('connect.remove.now'), more: <Losing area={area.id} name={name} />, said: t('connect.removed', { name: visible(name) }) }
+            }
             onDone={() => {
               void all.refresh()
-              address.go(list)
+              // the list beside it hears it too
+              void known.refresh()
+              if (!data?.isInFile) address.go(list)
             }}
           />
         )
@@ -86,71 +104,87 @@ export function SavedPage({ area, me, name, known, above, list, children }: Save
       {data && (
         <div className="space-y-4">
           {children(data, { area, me, name, settings, proposals, at: all.at, refresh: shared.refresh, onSaved: () => shared.refresh() })}
-          <More area={area} name={name} timeZone={data.timeZone} />
+          <More {...{ area, name, about, data }} hasTest={hasOwnTest?.(data) ?? false} refresh={known.refresh} />
         </div>
       )}
-    </Page>
+    </Frame>
   )
 }
 
 /** For everybody else who may read it. */
-export function ReadPage({ area, name, known, above, children }: ReadPageProps & { children(data: Held): ReactNode }) {
-  const { t } = useTexts()
+export function ReadPage({ area, name, known, above, about, children }: ReadPageProps & { children(data: Held): ReactNode }) {
+  const Frame = useFrame()
   return (
-    <Page title={visible(name)} of={t('connections.title')} above={above} known={known}>
+    <Frame title={visible(name)} above={above} about={about} known={known} hasCard>
       {known.data && (
         <div className="space-y-4">
           {children(known.data)}
-          <More area={area} name={name} timeZone={known.data.timeZone} />
+          <More {...{ area, name, about }} data={known.data} hasTest={false} refresh={known.refresh} />
         </div>
       )}
-    </Page>
+    </Frame>
   )
 }
 
-/** What the settings say, without a field. `children`: the settings themselves. */
-export function Shown({ area, data, children }: { area: AreaOfMe; data: Held; children: ReactNode }) {
+interface ShownProps {
+  area: AreaOfMe
+  name: string
+  data: Held
+  /** Whoever may change something here: when the page heard last what holds, and how it asks again. */
+  now: { at: number | null; refresh(): void } | null
+  /** The page on which somebody changes the whole of it, where that is another one. */
+  elsewhere?: { to: string; words: TextKey } | null
+  /** The settings themselves, in cards. */
+  children: ReactNode
+}
+
+/** What the settings say, without a field, and why nobody changes them here. */
+export function Shown({ area, name, data, now, elsewhere = null, children }: ShownProps) {
   const { t } = useTexts()
-  const isOfFile = data.from === 'file'
+  const id = useId()
   const isAdministrator = maySee({ needs: 'connections.save' }, area.roles)
   return (
     <div className="max-w-4xl space-y-4">
-      <Notice>{t(isOfFile ? 'connect.closed.file' : isAdministrator ? 'connect.closed.off' : 'connect.closed')}</Notice>
       {children}
       {data.secret !== 'none' && (
-        <section className="space-y-3 rounded-lg border bg-paper p-4" aria-labelledby="secret">
-          <h2 id="secret" className="text-title">
+        <section className="space-y-3 rounded-lg border bg-paper p-4" aria-labelledby={`${id}-secret`}>
+          <h2 id={`${id}-secret`} className="text-title">
             {t('connect.secret')}
           </h2>
           {data.secret === 'kept' ? <Kept parts={data.parts} replace={null} /> : <p>{t(data.secret === 'missing' ? 'connect.secret.missing' : 'connect.secret.elsewhere')}</p>}
           <CertificateLine {...data} />
+          {data.certificate === null && <SecretTimes area={area} name={name} times={data} part={null} timeZone={data.timeZone} mayChange={false} at={null} refresh={() => Promise.resolve()} />}
         </section>
       )}
+      <Notice>
+        <p>{t(data.from === 'file' ? 'connect.closed.file' : elsewhere && now ? elsewhere.words : isAdministrator ? 'connect.closed.off' : 'connect.closed')}</p>
+        {elsewhere && (
+          <Link to={elsewhere.to} className="inline-flex min-h-8 items-center underline underline-offset-2 pointer-coarse:min-h-11">
+            {t('connect.whole')}
+          </Link>
+        )}
+        {data.from === 'file' && now && (
+          <div className="mt-2">
+            <TakeOver area={area} name={name} held={data} {...now} />
+          </div>
+        )}
+      </Notice>
     </div>
   )
 }
 
-/** Who works with it, and who has changed what. */
-function More({ area, name, timeZone }: { area: AreaOfMe; name: string; timeZone: string }) {
+/** Its test, who has changed what, and who works with it. */
+function More({ area, name, about, data, hasTest, refresh }: { area: AreaOfMe; name: string; about: string; data: Held; hasTest: boolean; refresh(): Promise<void> }) {
   const { t } = useTexts()
-  const maySeeChanges = maySee({ needs: 'settings.changes' }, area.roles) && (area.features?.includes('settings') ?? false)
   return (
-    <div className="max-w-4xl space-y-6 pt-2">
-      <section>
-        <h2 className="mb-2 text-title">{t('connections.tab.uses')}</h2>
-        <UsedBy area={area} connection={{ name }} />
+    <div className="max-w-4xl space-y-4">
+      {!hasTest && <TestCard area={area} name={name} system={about} held={data} refresh={refresh} />}
+      <ChangesStrip area={area} name={name} timeZone={data.timeZone} />
+      <section className="space-y-2 pt-2">
+        <h2 className="text-title">{t('connections.tab.uses')}</h2>
+        <UsedBy area={area} connection={{ name }} timeZone={data.timeZone} />
       </section>
-      <section>
-        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4">
-          <h2 className="text-title">{t('connect.changes')}</h2>
-          {maySeeChanges && (
-            <Link to={`${areaPath(area.id, 'changes')}?${new URLSearchParams({ name: `connections.${name}` })}`} className="inline-flex min-h-8 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
-              {t('connect.changes.all')}
-            </Link>
-          )}
-        </div>
-        <History area={area.id} connection={name} timeZone={timeZone} />
-      </section>
+      <CopyTo area={area} name={name} kind={data.kind} />
     </div>
   )
 }

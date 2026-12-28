@@ -4,18 +4,21 @@
  */
 import type { AgentPackage, ObjectData, ScriptLanguage, Step } from '@nexgile/agent-spec/schema'
 import { walkSteps } from '@nexgile/agent-spec/schema'
-import { placeOfKey, TRY_LIMITS as L, type TryAsk, type TryCode, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { CHAT_STEP } from '@nexgile/agent-spec/chats'
+import { placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAnswer, type TryAsk, type TryCode, type TryProposed, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
 import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
-import type { Approval, ApprovalState, Decimal, Json, KeptEvent, Question } from '../contracts/index.ts'
+import type { Approval, ApprovalState, Decimal, Json, JsonObject, KeptEvent, Question } from '../contracts/index.ts'
 import { whoOf } from '../people/index.ts'
 import { sum } from '../models/decimal.ts'
-import type { StoredRunRecord } from '../record/index.ts'
+import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/index.ts'
 import { type AreaTx, getFile, getQuestionFile, getRun, type Kept, listSteps, type RunRow, type StepRow, type Store } from '../store/index.ts'
+import { type AnswerLook, AnswerOfTry } from './answer.ts'
 
 export interface StepsOptions {
   store: Store
+  keys: RuntimeKeys
   record: Pick<StoredRunRecord, 'each'>
   approvals: { get(areaId: string, id: string): Promise<Approval | null> }
   questions: { get(areaId: string, id: string): Promise<Question | null> }
@@ -35,6 +38,8 @@ export interface StepPlace {
 interface Told {
   rules: TryStep['rules']
   memory: NonNullable<TryStep['memory']>
+  answers: TryAnswer[]
+  proposed: TryProposed | null
   models: TryStep['models']
   tools: Map<string, TryTool>
   asks: Map<string, TryAsk>
@@ -43,7 +48,7 @@ interface Told {
   /** Whether it has begun here, or only stands in the record as done. */
   hasBegun: boolean
 }
-const nothingTold = (): Told => ({ rules: [], memory: [], models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
+const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], proposed: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
 
 /** An agent that another one asked. */
 type Helper = Pick<TryStep, 'id' | 'input' | 'startedAt' | 'costUsd'> & { end: Pick<TryStep, 'state' | 'endedAt' | 'output' | 'problem'> | null }
@@ -67,13 +72,19 @@ export class TrySteps {
   /** The names of files, by their number. Null: it is none. */
   private readonly files = new Map<string, string | null>()
   private readonly defined: ReadonlyMap<string, Step>
+  /** Of a chat: its one step answers a message. */
+  private readonly answer: AnswerOfTry | null
+  /** What had been seen of the answer when somebody looked last at what its model was given. */
+  private toldAt = ''
 
   constructor(
     private readonly options: StepsOptions,
     private readonly pkg: AgentPackage,
-    /** `pins`: the places of the steps whose answer is pinned, as in `TryStep.key`, and the reads. */
-    private readonly of: { areaId: string; runId: string; workflow: string; prefix?: string; pins?: { steps: ReadonlySet<string>; reads: ReadonlySet<string> } },
+    /** `pins`: the places of the steps whose answer is pinned, as in `TryStep.key`, and the reads. `talksIn`: the case of a chat. */
+    private readonly of: { areaId: string; runId: string; workflow: string; prefix?: string; pins?: { steps: ReadonlySet<string>; reads: ReadonlySet<string> }; talksIn?: string },
   ) {
+    const { areaId, runId, talksIn: caseId } = of
+    this.answer = caseId === undefined ? null : new AnswerOfTry(options, { areaId, runId, caseId })
     const found = new Map<string, Step>()
     walkSteps(pkg.workflows[of.workflow] ?? { steps: [] }, (step) => void found.set(step.id, step))
     this.defined = found
@@ -96,11 +107,13 @@ export class TrySteps {
     for (const row of rows) if ((last.get(row.key)?.attempt ?? 0) < row.attempt) last.set(row.key, row)
     const steps: TryStep[] = []
     const costs = [run.costUsd]
+    const look = last.has(CHAT_STEP) ? await this.answer?.look() : null
+    if (look) steps.push(...(await this.newlyTold(look, run.endedAt !== null)))
     for (const row of last.values()) {
-      const sign = JSON.stringify([row.attempt, row.state, row.output, row.error, row.costUsd, row.endedAt])
+      const sign = JSON.stringify([row.attempt, row.state, row.output, row.error, row.costUsd, row.endedAt, ...(look ? [look.talk, [...look.ms]] : [])])
       if (touched.has(row.key) || this.given.get(row.key) !== sign) {
         this.given.set(row.key, sign)
-        steps.push(await this.view(row, `${prefix}${row.key}`))
+        steps.push(await this.view(row, `${prefix}${row.key}`, look))
       }
       for (const [key, helper] of this.helpers.get(row.key) ?? []) {
         // nobody writes the end of a helper when its step ends without it, as in a try that a person ended
@@ -122,6 +135,21 @@ export class TrySteps {
       costs.push(inside.costUsd)
     }
     return { run, costUsd: sum(costs), steps }
+  }
+
+  /** What the model of a chat was given, when there is something newer: it is there when the model is asked, and stands beside the answer from then on. */
+  private async newlyTold({ talk }: AnswerLook, isOver: boolean): Promise<TryStep[]> {
+    const { models, leftOut } = this.told.get(CHAT_STEP) ?? nothingTold()
+    const seen = JSON.stringify([models.length + leftOut, talk.firstWordMs === null, isOver])
+    if (this.toldAt === seen) return []
+    const told = await this.answer!.told()
+    if (!told) return []
+    this.toldAt = seen
+    const input = shown(told as unknown as Json, L.toldBytes)
+    const sign = JSON.stringify(input)
+    if (this.given.get(TRY_TOLD) === sign) return []
+    this.given.set(TRY_TOLD, sign)
+    return [{ key: TRY_TOLD, id: CHAT_STEP, kind: 'told', state: 'done', startedAt: null, endedAt: null, input, output: null, problem: null, costUsd: '0', waits: null, ...toldOf(undefined) }]
   }
 
   /** The run and the step behind a key as `news` gives it. Null: it is none of this try. */
@@ -178,8 +206,16 @@ export class TrySteps {
       }
       case 'rule.decided':
         return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, output: shown(event.output, L.toolValueBytes) })
+      case 'answer.scored':
+        return add(about(event.step), 'answers', { number: event.number, round: event.round, score: event.score, most: event.most, reason: event.reason.slice(0, L.text), output: shown(event.answer, L.toolValueBytes) })
       case 'memory.used':
         return add(about(event.step), 'memory', { does: event.does, entries: event.entries.slice(0, L.perStep), refused: event.refused, input: shown(event.input, L.toolValueBytes), output: shown(event.output, L.toolValueBytes) })
+      case 'memory.proposed': {
+        const facts = Array.isArray(event.output.facts) ? (event.output.facts as JsonObject[]) : []
+        const text = (at: number, name: string, most: number) => (typeof facts[at]?.[name] === 'string' ? (facts[at][name] as string).slice(0, most) : '')
+        about(event.step).proposed = { without: event.without, facts: event.facts.map(({ as, why = null }, at) => ({ kind: text(at, 'kind', 300), text: text(at, 'text', L.text), sentence: text(at, 'sentence', L.text), as, why })) }
+        return
+      }
       case 'model.called': {
         const helper = helperAt(event.step)
         if (helper && event.costUsd !== null) helper.costUsd = sum([helper.costUsd, event.costUsd])
@@ -268,18 +304,21 @@ export class TrySteps {
 
   // --- One step ---------------------------------------------------------------------------------------------------------------------------
 
-  private async view(row: StepRow, key: string): Promise<TryStep> {
+  private async view(row: StepRow, key: string, answer: AnswerLook | null | undefined): Promise<TryStep> {
     const told = this.told.get(row.key)
     const step = this.defined.get(row.step)
     // what is done and has never begun is pinned, or was taken over: only a step that is skipped has no begin in a run of its own
     const state = row.state !== 'done' || told?.hasBegun ? row.state : this.of.pins?.steps.has(placeOfKey(key)) ? 'pinned' : 'taken_over'
-    const input = await this.value(row.input)
-    const output = row.state === 'done' || row.state === 'failed' ? await this.value(row.output) : null
+    // in a chat the words stand in the conversation, and what the step hands on says only where
+    const input = answer ? null : await this.value(row.input)
+    const output = !answer && (row.state === 'done' || row.state === 'failed') ? await this.value(row.output) : null
+    const heard = toldOf(told)
     const files = await this.namesIn([input, output, ...(told ? [...told.tools.values()].flatMap((tool) => [tool.input, tool.output]) : [])])
     return {
       key, id: row.step, kind: row.kind, state, startedAt: state === 'taken_over' || state === 'pinned' || state === 'skipped' ? null : row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString() ?? null,
       input, output, ...(files && { files }),
-      problem: row.error && said(row.error), costUsd: row.costUsd, ...toldOf(told),
+      problem: row.error && said(row.error), costUsd: row.costUsd, ...heard,
+      ...(answer && { talk: answer.talk, tools: heard.tools.map((tool) => ({ ...tool, ...(answer.ms.has(tool.key) && { ms: answer.ms.get(tool.key)! }) })) }),
       waits: row.state !== 'waiting' || step?.kind !== 'wait' ? null : step.event === undefined ? { for: 'time' } : { for: 'event', event: step.event, brings: (step.output ?? NOTHING) as unknown as Record<string, unknown> },
     }
   }
@@ -304,8 +343,8 @@ export class TrySteps {
 
 const NOTHING: ObjectData = { type: 'object', properties: {} }
 
-const toldOf = ({ rules, memory, models, tools, asks, code, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'models' | 'tools' | 'asks' | 'code' | 'leftOut'> =>
-  ({ rules: [...rules], memory: [...memory], models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), leftOut })
+const toldOf = ({ rules, memory, answers, proposed, models, tools, asks, code, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'answers' | 'proposed' | 'models' | 'tools' | 'asks' | 'code' | 'leftOut'> =>
+  ({ rules: [...rules], memory: [...memory], ...(answers.length > 0 && { answers: [...answers] }), ...(proposed && { proposed }), models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], code: [...code.values()].map((one) => ({ ...one })), leftOut })
 
 /** A value to look at: whole, or its beginning. */
 export function shown(value: Json, most: number): TryValue {
@@ -326,7 +365,7 @@ export function printed(text: string, which: 'beginning' | 'end'): TryCode['outp
 
 const said = ({ code, message }: { code: string; message: string }) => ({ code: code.slice(0, 100), message: message.slice(0, L.text) })
 
-function add<K extends 'rules' | 'memory' | 'models'>(told: Told, what: K, entry: Told[K][number]): void {
+function add<K extends 'rules' | 'memory' | 'answers' | 'models'>(told: Told, what: K, entry: Told[K][number]): void {
   const all = told[what] as Array<Told[K][number]>
   all.push(entry)
   if (all.length > L.perStep) {

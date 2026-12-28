@@ -183,6 +183,44 @@ describe('a step', () => {
     expect(shown({ by: 'expressions', row: null })).toContain('The rule “When a refund is allowed” decided. ')
     expect(shown({ by: 'person', row: null })).toContain('A person decided for the rule')
   })
+  test('that decided between classes says how sure each one is, in the words of the package, and in one line when it is closed', () => {
+    const output = { value: { class: 'near', score: '0.93', scores: [{ class: 'near', score: '0.93' }, { class: 'far', score: '0.07' }], said: '0.99', reason: 'It is <b>close</b>.' } }
+    expect(words(card({ key: 'sort', kind: 'classify', output }, { model: EVERYTHING }))).toContain('Near 0.93 · Far 0.07')
+    const open = card({ key: 'sort', kind: 'classify', state: 'failed', problem: null, output }, { model: EVERYTHING })
+    expect(open).toMatch(/data-class="near" data-chosen="true"/)
+    expect(open).not.toContain('data-class="far" data-chosen')
+    for (const part of ['How sure each class is', 'Near', '0.93', 'The model itself said 0.99, before that was set right.', 'It is <b>close</b>.']) expect(words(open), part).toContain(part)
+    expect(open).not.toContain('<b>')
+    // a class that the package does not have any more has only its name
+    expect(words(card({ key: 'sort', kind: 'classify', output: { value: { class: 'gone', score: '1', scores: [{ class: 'gone', score: '1' }], reason: '' } } }, { model: EVERYTHING }))).toContain('gone 1')
+  })
+  test('that put a list in order shows each entry with its place, its score and its reason, and an empty list says so', () => {
+    const entries = [{ place: 1, entry: { order: 'A-2' }, score: '91', reason: 'It is late.', before: 2 }, { place: 2, entry: { order: 'A-1' }, score: '40.5', reason: 'It has time.', before: 1 }]
+    const ranked = { key: 'best', kind: 'rank', output: { value: { best: entries[0]!.entry, entries } } } as const
+    expect(words(card(ranked, { model: EVERYTHING }))).toMatch(/First: .*A-2/)
+    const open = words(card({ ...ranked, state: 'failed' }, { model: EVERYTHING }))
+    expect(open).toMatch(/1\. .*A-2.*It is late\..*91.*2\. .*A-1.*It has time\..*40\.5/)
+    expect(words(card({ ...ranked, output: { value: { entries: [] } } }, { model: EVERYTHING }))).toContain('The list was empty')
+  })
+  test('that tried until an answer was good enough shows all answers with their scores, the best one first below them, and why it stopped', () => {
+    const answers = ['3.8', '4.1', '4.6', '4.6'].map((score, index) => ({ number: index + 1, round: Math.floor(index / 2) + 1, score, most: '5', reason: `Reason ${index + 1}.`, output: { value: { text: `Letter ${index + 1}` } } }))
+    const running = card({ key: 'better', kind: 'improve', state: 'running', endedAt: null, answers: answers.slice(0, 2) }, { model: EVERYTHING })
+    expect(running).toContain('data-answers="2"')
+    expect(words(running)).toContain('4.1 of 5')
+    const output = { value: { best: { text: 'Letter 3' }, score: '4.6', most: '5', stopped: 'good', answers: answers.map(({ number, round, score }) => ({ number, round, score })) } }
+    expect(words(card({ key: 'better', kind: 'improve', answers, output }, { model: EVERYTHING }))).toContain('4.6 of 5, the best of 4 answers')
+    const open = card({ key: 'better', kind: 'improve', state: 'failed', answers, output }, { model: EVERYTHING })
+    // of two with the same score the earlier one goes on
+    expect(open.match(/data-best="true"/g)).toHaveLength(1)
+    expect(open).toMatch(/aria-pressed="true"[^>]*data-answer="3"/)
+    for (const part of ['Reason 3.', 'Letter 3', 'It stopped because this answer is good enough.', 'The best answer']) expect(words(open), part).toContain(part)
+    expect(words(open)).not.toContain('Reason 1.')
+    // a rule that names no highest score, and a step that ended without a good one
+    const [one] = answers
+    const spent = words(card({ key: 'better', kind: 'improve', state: 'failed', answers: [{ ...one!, score: '-12', most: null }], output: { value: { best: { text: 'x' }, score: '-12', stopped: 'budget', answers: [] } } }, { model: EVERYTHING }))
+    expect(spent).toMatch(/Answer 1 .?12 /)
+    expect(spent).toContain('its budget would not have been enough for one more round')
+  })
   test('that only waits goes on with one press, and with what an event brings', () => {
     const time = card({ key: 'rest', kind: 'wait', state: 'waiting', endedAt: null, waits: { for: 'time' } }, { model: EVERYTHING })
     expect(time).toContain('data-try-wait="time"')
@@ -198,6 +236,16 @@ describe('a step', () => {
     expect(refused).not.toMatch(/<button[^>]*aria-disabled="true"[^>]*data-go-on/)
     expect(words(refused)).toContain('paid is missing.')
     expect(card(event, { model: EVERYTHING, onSay: null })).not.toContain('data-go-on')
+  })
+  test('shows what a model found worth keeping, with the sentence of the case, and why something was left out', () => {
+    const fact = (more: object) => ({ kind: 'How they want to be reached', text: 'Wants letters on <b>paper</b>.', sentence: 'Please on paper.', as: 'try', why: null, ...more })
+    const open = (proposed: TryStep['proposed']) => card({ key: 'read-letter', kind: 'agent', state: 'running', proposed })
+    const page = open({ without: null, facts: [fact({}), fact({ as: 'left_out', why: 'no_sentence', sentence: 'I am rich.' }), fact({ as: 'left_out', why: 'something_newer' })] })
+    for (const part of ['Worth keeping: Wants letters on <b>paper</b>.', 'The case says: “Please on paper.”', 'No sentence of the case says it.', 'The model says that the case says: “I am rich.”', 'The Runtime says why: something_newer.', 'In a try nobody is asked, and nothing of it is kept.']) expect(words(page), part).toContain(part)
+    expect(page).not.toContain('<b>paper')
+    expect(words(open({ without: null, facts: [] }))).toContain('found nothing that is worth keeping')
+    expect(words(open({ without: 'answer_cut', facts: [] }))).toContain('No fact was looked for that is worth keeping for the next case. The answer of the model was too long.')
+    expect(open(undefined)).not.toContain('data-try-proposed')
   })
   test('inside of others stands further in, but never out of the page', () => {
     expect(card({ key: 'more>more>more>more>more>more>look', id: 'look' }, { model: EVERYTHING })).toContain('margin-inline-start:3rem')

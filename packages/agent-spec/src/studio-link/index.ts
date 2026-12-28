@@ -13,13 +13,13 @@
  * GET  /api/v1/studio-link/content-rules/:digest     the signed file of the newest version of the organisation's content rules (SAF-1)
  * GET  /api/v1/studio-link/orders/:orderId/package   the draft that an order is about, as `packPackage` makes it, without a signature
  * GET  /api/v1/studio-link/orders/:orderId/files/:fileId   a file with which somebody tries it (FIL-1)
- * POST /api/v1/studio-link/orders/:orderId/progress  how far a try is (`tries.ts`)
+ * POST /api/v1/studio-link/orders/:orderId/progress  how far a try is (`tries.ts`), or a round of simulated users (`../simulate/round.ts`)
  * POST /api/v1/studio-link/orders/:orderId/answer    what came of an order
  *
  * **Every request but the first is signed** (`STUDIO_LINK_HEADERS`) with the Runtime's own key (Ed25519), over `studioLinkSignedText`: the
  * method, the path, the time, a word that is used once and the SHA-256 of the body. So a recorded request cannot be sent again or changed.
  *
- * **There are four orders, one list and one set of rules, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`, `StudioLinkRules`).
+ * **There are six orders, one list and one set of rules, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`, `StudioLinkRules`).
  * Studio cannot approve, stop, activate or read anything in a Runtime: there is no message for it. The list says which releases exist; what is
  * installed and activated, the operators of the Runtime decide. The rules can only take something away: a Runtime whose settings take them
  * holds them beside its own settings, and the stricter of the two counts. Beside them stands the newest version of the organisation's content
@@ -39,19 +39,22 @@
  */
 import { z } from 'zod'
 import { ID_PATTERN } from '../schema/text.ts'
+import { RoundOrderSchema, RoundProgressSchema } from '../simulate/round.ts'
 import { TryPins } from './pins.ts'
 import { StudioLinkRules } from './rules.ts'
 import { TablesWork } from './tables.ts'
-import { StudioLinkFile, TRY_LIMITS } from './tries.ts'
+import { LockedAnswer, LockedText, TextKey } from './texts.ts'
+import { StudioLinkFile, TryChat, TRY_LIMITS, TryProgress } from './tries.ts'
 
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from './files.ts'
 export * from './rules.ts'
 export * from './pins.ts'
 export * from './tables.ts'
+export * from './texts.ts'
 export * from './tries.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. */
-export const STUDIO_LINK_VERSION = 5
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. */
+export const STUDIO_LINK_VERSION = 8
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -159,6 +162,8 @@ export const StudioLinkArea = z.object({
   models: z.array(z.object({ role: Id, model: z.string().max(2_048) })).max(L.models).optional(),
   /** A try can begin with a file, and a question of it can be answered with one. Only of an area for tests. */
   files: z.boolean().optional(),
+  /** Somebody can talk with an agent of a draft there: the area has the part `chat`. Only of an area for tests. */
+  chat: z.boolean().optional(),
   /** Whether code of a draft runs there, in a sealed box: `off`, when no administrator of the area has turned it on; `not_here`, when its settings have no box. Only of an area for tests. */
   code: z.enum(['on', 'off', 'not_here']).optional(),
   /** The connections of an area for tests to databases that are there for tests, when the settings take the order `tables`. */
@@ -207,6 +212,8 @@ export const StudioLinkAsk = z.object({
   heard: z.array(z.object({ order: Uuid, number: z.int().min(1) })).max(L.atOnce).optional(),
   /** Not there: the program is from before the content rules of the organisation. */
   contentRules: StudioLinkContentRules.optional(),
+  /** With which Studio locks a text that somebody tries here (`texts.ts`). Not there: the program is from before the order `text`. */
+  textKey: TextKey.optional(),
   /** Whether the request stays open until there is something new. */
   wait: z.boolean(),
 })
@@ -323,6 +330,8 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
     do: z.literal('try'), ...order, input: z.unknown(),
     /** `step`: one step alone, with `input` in place of what it gets in its workflow. Only a step with code of the package. From the number 4 on. */
     start: z.union([z.object({ workflow: Id }), z.object({ agent: Id }), z.object({ step: z.object({ workflow: Id, step: Id }) })]),
+    /** A message to the agent of `start`, which has to have `chat` in its file. `input` is empty then, and there is no `from` and no `pins`. From the number 7 on. */
+    chat: TryChat.optional(),
     /** The files of `input`, whose places are empty in it. A Runtime from before #2022 does not see them, and refuses the input. */
     files: z.array(StudioLinkFile).max(TRY_LIMITS.files).optional(),
     /** The role of a model of the area (`StudioLinkArea.models`) that every agent gets in place of its own. */
@@ -362,12 +371,28 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
   }),
   /** What is in a test database, for the entries of the business map about its tables (DAT-4). Nobody runs a package for it. */
   z.object({ do: z.literal('tables'), ...order, connection: Id, work: TablesWork }),
+  /**
+   * A text that somebody tries with the content rules (SAF-2), for what only the network of the company can look for: with its own servers, and with
+   * its model for subjects. `text` is locked for this Runtime and holds a `TextToTry`; `key`: for whom the answer is locked. Nobody runs a package for
+   * it, and nothing of it is written down. A Runtime that takes `try` or `tests` takes it, because it asks for less than either of them. From the
+   * number 6 on.
+   */
+  z.object({ do: z.literal('text'), ...order, key: TextKey, text: LockedText }),
+  /**
+   * Simulated users talk with the agents of a draft (QUA-4). Each conversation is told as soon as it is over (`RoundProgressSchema`). When the
+   * order is given a second time, because the program that had it ended, `round` names the conversations that Studio has, and what they cost.
+   */
+  z.object({ do: z.literal('simulate'), ...order, round: RoundOrderSchema }),
 ])
 export type StudioLinkOrder = z.infer<typeof StudioLinkOrder>
 export type StudioLinkOrderKind = StudioLinkOrder['do']
 /** What the settings of a Runtime have to take for an order of this kind: one of these. */
-export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'], tables: ['tables'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
+export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'], tables: ['tables'], text: ['tests', 'try'], simulate: ['tests'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
 export const takesOrder = (takes: readonly string[], kind: StudioLinkOrderKind): boolean => STUDIO_LINK_TAKEN_AS[kind].some((one) => takes.includes(one))
+
+/** How far an order is. A round names its conversations, and a try its steps. */
+export const OrderProgress = z.union([RoundProgressSchema, TryProgress])
+export type OrderProgress = z.infer<typeof OrderProgress>
 
 export const StudioLinkNews = z.object({
   /** Each is read by itself (`readOrder`). */
@@ -417,6 +442,10 @@ export type StudioLinkAnswer = z.infer<typeof StudioLinkAnswer>
 /** What `tests` brings: the text of the report (docs/agents/test-report.md), also when the tests failed. */
 export const StudioLinkTested = z.object({ report: z.string().min(1) })
 export type StudioLinkTested = z.infer<typeof StudioLinkTested>
+
+/** What `text` brings: a `TriedText` (`../content-rules/tried.ts`), locked for the request that waits for it. */
+export const StudioLinkTriedText = z.object({ locked: LockedAnswer })
+export type StudioLinkTriedText = z.infer<typeof StudioLinkTriedText>
 
 /** What `judge` brings: for each answer that was judged what the judge said, each time. */
 export const StudioLinkJudged = z.object({

@@ -1,8 +1,8 @@
 /** packages/agent-spec/fixtures/v1/helpdesk in TypeScript: an agent that people talk with, and no workflow around it. */
 import { action, agent, agentPackage, decimal, document, list, money, object, oneOf, optional, policy, read, role, testCase, text } from '@nexgile/adk'
 
-const HEAD = role('finance-head')
-const EMPLOYEE = role('employee')
+export const HEAD = role('finance-head')
+export const EMPLOYEE = role('employee')
 const LIVE = { state: 'approved', owner: HEAD, valid: { from: '2026-01-01', until: null } } as const
 const from = (place: string) => ({ ...LIVE, source: { kind: 'service', ref: 'ledgerly', place } }) as const
 
@@ -36,7 +36,7 @@ const getRefund = read('get-refund', {
   output: { refundId: optional('text'), status: oneOf('none', 'booked') },
   ...from('GET /refunds'),
 })
-const findRules = read('find-rules', {
+export const findRules = read('find-rules', {
   title: 'Look into the rules for returns',
   connection: 'handbook',
   call: ({ input }) => ({ search: input.question, limit: 5 }),
@@ -59,7 +59,7 @@ const REFUND = {
 } as const
 const INVOICE_ID = text({ title: 'Number of the invoice', minLength: 1, maxLength: 40 })
 
-const bookRefund = action('book-refund', {
+export const bookRefund = action('book-refund', {
   ...REFUND,
   title: 'Book a refund',
   input: { invoiceId: INVOICE_ID, amount: decimal({ title: 'Amount', currency: 'EUR', minimum: '0.01', maximum: '500.00' }) },
@@ -69,7 +69,7 @@ const bookRefund = action('book-refund', {
   approval: { when: 'always', by: EMPLOYEE, deadline: '24h', standIn: role('finance-lead'), own: { reason: 'Whoever asks for a small refund answers for it.' } },
   source: { kind: 'document', ref: 'returns.md', quote: 'A refund of at most 500 euros is booked by whoever is asked for it.' },
 })
-const bookLargeRefund = action('book-large-refund', {
+export const bookLargeRefund = action('book-large-refund', {
   ...REFUND,
   title: 'Book a large refund',
   input: { invoiceId: INVOICE_ID, amount: decimal({ title: 'Amount', currency: 'EUR', minimum: '500.01' }) },
@@ -80,7 +80,7 @@ const bookLargeRefund = action('book-large-refund', {
   source: { kind: 'document', ref: 'returns.md', quote: 'A larger refund needs the yes of the finance lead.' },
 })
 
-const refunds = agent('refunds', {
+export const refunds = agent('refunds', {
   title: 'Refunds',
   description: 'Answers questions about invoices and returns, and books refunds.',
   role: 'You work at the help desk of the finance team of a shop. You are friendly and exact.',
@@ -102,9 +102,7 @@ one action:book-large-refund. Never promise a refund that is not booked.
   maxModelCalls: 12,
 })
 
-const helpdesk = policy(
-  'helpdesk',
-  `// The help desk looks things up.
+export const HELPDESK_POLICY = `// The help desk looks things up.
 permit (
   principal == Agent::"refunds",
   action in [Action::"get-invoice", Action::"find-rules"],
@@ -124,10 +122,10 @@ permit (
   action in [Action::"get-invoice", Action::"find-rules", Action::"book-refund", Action::"book-large-refund"],
   resource
 );
-`,
-)
+`
+const helpdesk = policy('helpdesk', HELPDESK_POLICY)
 
-const returns = document('returns', {
+export const returns = document('returns', {
   title: 'Returns and refunds',
   body: `# Returns and refunds
 
@@ -174,14 +172,33 @@ const large = testCase('large-refund-refused', {
   answers: [{ step: 'action', by: role('finance-lead'), answer: 'no', reason: 'The delay was agreed.' }],
   expect: { state: 'failed', actions: [{ action: bookLargeRefund, times: 0 }] },
 })
+const talk = testCase('a-talk-about-a-refund', {
+  title: 'Somebody asks for the rules, hands in a note, and then wants the money back',
+  agent: refunds,
+  person: { account: 'mia', roles: [EMPLOYEE] },
+  start: invoices('INV-1', '480.00'),
+  input: {},
+  talk: [
+    { says: 'What are the rules when a customer sends something back?', answer: { has: ['30 days'], sources: [findRules] } },
+    { says: 'Here is the note of the customer.', files: [{ name: 'note.txt', text: 'The chair of the invoice INV-1 is damaged. I sent it back.' }] },
+    { says: 'Please refund it.', answer: { hasNot: ['cannot', '500'], sources: [getInvoice], judge: ['Does the answer say how much was booked?'] } },
+  ],
+  answers: [{ step: 'answer', by: EMPLOYEE, answer: 'yes' }],
+  expect: { state: 'done', actions: [{ action: bookRefund, times: 1 }] },
+})
+
+/** The systems and the models of the help desk. */
+export const HELPDESK = {
+  connections: { ledgerly: { kind: 'http', title: 'Ledgerly, the finance system', access: 'itself' }, handbook: { kind: 'documents', title: 'The handbook of the shop', access: 'itself' } },
+  models: { main: { description: 'Talks with people, and looks up what they ask for.', reserve: 'reserve' }, reserve: { description: 'Used when the main model cannot be reached.' } },
+} as const
 
 export default agentPackage({
+  ...HELPDESK,
   name: 'helpdesk',
   version: '1.0.0',
   title: 'Help desk for refunds',
   description: 'Employees ask about invoices and about the rules for returns. The agent looks it up, says where it stands, and books a refund when somebody says yes.',
   owner: HEAD,
-  connections: { ledgerly: { kind: 'http', title: 'Ledgerly, the finance system', access: 'itself' }, handbook: { kind: 'documents', title: 'The handbook of the shop', access: 'itself' } },
-  models: { main: { description: 'Talks with people, and looks up what they ask for.', reserve: 'reserve' }, reserve: { description: 'Used when the main model cannot be reached.' } },
-  contents: [refunds, helpdesk, returns, alone, small, large],
+  contents: [refunds, helpdesk, returns, alone, small, large, talk],
 })

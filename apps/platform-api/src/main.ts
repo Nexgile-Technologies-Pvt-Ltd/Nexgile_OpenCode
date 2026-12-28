@@ -176,7 +176,8 @@ import { startCodeOwners } from './specs/code-owners/service.ts'
 import { startCommentChecks } from './specs/comment-checks/env.ts'
 import { startFeatureDesigns } from './specs/feature-designs/env.ts'
 import { registerDesignUpdateJobs } from './specs/feature-designs/updates.ts'
-import { startMeetings } from './specs/meetings/env.ts'
+import { meetingsEnv, startMeetings } from './specs/meetings/env.ts'
+import { readArrived } from './specs/meetings/service.ts'
 import { startReviewWalks } from './specs/review-walk/env.ts'
 import { startSecondLooks } from './specs/second-look/env.ts'
 import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
@@ -204,6 +205,7 @@ import { startAutomationAccessPauses } from './automations/access.ts'
 import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
+import { registerArrivingMeetingsExportPart } from './knowledge/meetings/export.ts'
 import { registerSkillProposalsExportPart } from './specs/skill-learning/privacy.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
@@ -243,6 +245,7 @@ import { registerTranscribeJobs } from './knowledge/recordings/job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
+import { registerMeetingJobs } from './knowledge/meetings/look.ts'
 import { registerRelayJobs } from './relay/jobs.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
 import { registerLabelContentsJob } from './knowledge/labels/contents.ts'
@@ -269,6 +272,7 @@ import { registerStudioGitJobs } from './studio/git/jobs.ts'
 import { registerStudioGitPushes } from './studio/git/pushes.ts'
 import { studioGitEnv } from './studio/git/routes.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
+import { closeTextChecks } from './studio/content-rules/text-checks.ts'
 import { closePackageReading } from './studio/reading/index.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioRegistryLeavers } from './studio/registry/leavers.ts'
@@ -805,6 +809,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
   deps.lifecycle.onShutdown('specs.contracts', () => closeSpecsContracts())
   deps.lifecycle.onShutdown('studio.reading', () => closePackageReading())
+  deps.lifecycle.onShutdown('studio.text_checks', () => closeTextChecks())
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
   let worker: WorkerHandle | null = null
@@ -996,6 +1001,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerReadersJobs(registry, { db, connectors: deps.knowledgeConnectors, enabled: asksReaders, now: deps.now, logger })
     // SRC-9: each connection is checked once a day, and its people are told before its access ends
     registerConnectionCareJobs(registry, { connections: deps.knowledgeConnections, notifier: deps.notifier })
+    // KNW-6: the meetings that people chose are looked for every 5 minutes, with the account of each
+    const readsMeetings = meetingsEnv(deps)
+    registerMeetingJobs(registry, {
+      connections: deps.knowledgeConnections,
+      objects: deps.objects,
+      knowledge: { audit: deps.auditSink, config: config.knowledge, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) },
+      notifier: deps.notifier,
+      haveRead: (asked) => readArrived(readsMeetings, asked),
+    })
     // SRC-10: a relay that is not heard of any more
     registerRelayJobs(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.relays.enabled(orgId) })
     // DRD-11: the files attached to a saved email become files beside it
@@ -1165,6 +1179,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerReadPastVersionsKind()
     registerAutomationExportParts()
     registerSkillProposalsExportPart()
+    registerArrivingMeetingsExportPart()
     registerRunChangesExportPart()
     registerAutomationDeletionStep()
     // OPS-16: flag changes are kept a year

@@ -202,7 +202,8 @@ def claim_delivery(w: Steps) -> Mapping[str, Value]:
             "look",
             title="Is the letter right?",
             to=PURCHASING,
-            question=f"Letter {letter.output.version} for the order {w.input.order} claims {total}. Is it right?",
+            question=f"Letter {letter.output.version} for the order {w.input.order} claims {total}. Is it right? "
+            f"The letter is {letter.output.file} and its table is {table.output.file}.",
             form=[
                 form.choice(
                     "answer", {"send": "Yes, it can go to the finance lead", "again": "No, it has to say something as well"},

@@ -94,7 +94,8 @@ async function whileFalling<T>(programs: number, signals: ReadonlyArray<'SIGKILL
     await Bun.sleep(n * 700)
     for (let program = await start(); ; program = await start()) {
       await Bun.sleep(200 + Math.random() * 1_500)
-      if (Date.now() > calm) return program
+      // on a slow machine a program needs so long to start that the time alone would leave too few falls
+      if (Date.now() > calm && falls > 3) return program
       await end(program, signals[falls++ % signals.length]!)
     }
   })

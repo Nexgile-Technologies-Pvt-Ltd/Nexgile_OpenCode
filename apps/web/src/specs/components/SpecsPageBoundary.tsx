@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import type { SpecsRoute } from '../paths'
 import { useAddHelpEntry } from '../../shell/help-entry'
@@ -100,6 +100,12 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
   const isInProject = org !== null && key !== null && frame !== null && (!frame || (frame.org.orgId === org.orgId && frame.key === key))
   const isWithMenu = newScreens && isInProject && !isViewer(route.page, newScreens)
   const address = Object.values(route).join('/')
+  // SHL-6: the windows and menus that open over the page are made for a thumb too (thumb.css)
+  useEffect(() => {
+    if (!newScreens) return
+    document.body.classList.add('specs-over')
+    return () => document.body.classList.remove('specs-over')
+  }, [newScreens])
   const project = isWithMenu && frame ? frame.project : null
   // HLP-1: the steps to the first change that is built
   const firstSteps = useFirstSteps(project && org, project, address)

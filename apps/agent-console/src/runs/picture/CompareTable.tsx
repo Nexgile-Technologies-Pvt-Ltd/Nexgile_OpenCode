@@ -7,7 +7,7 @@ import { Button } from '../../ui/Button.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
-import { nameOfRun } from '../name.ts'
+import { namesBeside } from '../name.ts'
 import { StateMark } from '../pages/StateMark.tsx'
 import type { Times } from '../times.ts'
 import { shortened } from '../words.ts'
@@ -59,6 +59,7 @@ export function CompareTable({ area, runs, times, found = null }: { area: string
     </tr>
   )
   const each = (words: (run: Run, side: 0 | 1) => ReactNode): ReactNode[] => [words(runs[0], 0), words(runs[1], 1)]
+  const names = namesBeside(runs, times)
   const { comparison, compared, sides, onStep } = found ?? {}
   const time = comparison?.time ?? null
   const models = sides?.map(({ soFar }) => [...new Set(soFar.times.flatMap((one) => one.models))]) ?? []
@@ -77,7 +78,7 @@ export function CompareTable({ area, runs, times, found = null }: { area: string
               {runs.map((run, index) => (
                 <th key={index} scope="col" className="px-3 py-2 text-start font-semibold break-words">
                   <Link to={areaPath(area, 'runs', run.id, ...(run.door ? [] : ['picture']))} className="underline underline-offset-2">
-                    <bdi>{visible(nameOfRun(run))}</bdi>
+                    <bdi>{names[index]}</bdi>
                   </Link>
                   <span className="font-normal text-secondary"> · {visible(`${run.package} ${run.release.version}`)}</span>
                 </th>
@@ -95,7 +96,7 @@ export function CompareTable({ area, runs, times, found = null }: { area: string
               time && Math.abs(time.ms) >= 100 && <Chip look={time.ms >= 1000 ? 'bad' : 'usual'}>{t(time.ms > 0 ? 'picture.compare.longer' : 'picture.compare.shorter', { step: visible(time.step.title), time: lengthIn(language, Math.abs(time.ms)) })}</Chip>,
             )}
             {row(t('runs.find.column.cost'), each(({ costUsd }) => amountIn(language, costUsd)), calls !== 0 && <Chip>{t(calls > 0 ? 'picture.compare.calls.more' : 'picture.compare.calls.fewer', { count: Math.abs(calls) })}</Chip>)}
-            {models.some((all) => all.length > 0) && row(t('picture.compare.model'), models.map((all) => (all.length === 0 ? '–' : visible(all.join(', ')))), models[0]!.join() !== models[1]!.join() && <Chip>{t('picture.why.model')}</Chip>)}
+            {models.some((all) => all.length > 0) && row(t('picture.compare.model'), models.map((all) => (all.length === 0 ? '–' : visible(all.join(', ')))), models.every((all) => all.length > 0) && models[0]!.join() !== models[1]!.join() && <Chip>{t('picture.why.model')}</Chip>)}
             {start.slice(0, MOST_FIELDS).map(({ name, said }) => row(t('picture.compare.start', { field: visible(name) }), said.map((one) => (one === null ? '–' : visible(shortened(one, 120))))))}
             {sides && parts && row(t('picture.compare.way'), sides.map((side, index) => <WayOf key={index} side={side} step={parts} index={index as 0 | 1} />), <Chip>{differencesInWords(compared!, parts, 1)}</Chip>)}
             {hasMore && row(t('runs.head.workflow'), each((run) => visible(run.names.workflows[run.workflow] ?? run.workflow)))}

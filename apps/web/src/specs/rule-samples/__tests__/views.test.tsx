@@ -49,7 +49,7 @@ describe('How sure can we be?', () => {
   })
   test('every rule graded: one number is all there is to say', () => {
     const text = textOf(panel({ state: 'all', stand: 'missed', population: 30, graded: 30, size: 30, more: 0, figure: { share: 0.9, from: 0.9, to: 0.9 } }))
-    expect(text).toStartWith('How sure can we be? 90% of the rules are right 30 of 30 rules were graded. Enough: every rule was graded, so there is no doubt left. Your goal of 97% is missed: at most 90% are right.')
+    expect(text).toStartWith('How sure can we be? 90% of the rules are right 30 of 30 rules were graded. Enough: every rule was graded, so there is no doubt left. Your goal of 97% is missed: 27 of 30 are right.')
   })
   test('a reader sees no names and draws nothing', () => {
     const html = panel({ people: [] }, { mayDraw: false })

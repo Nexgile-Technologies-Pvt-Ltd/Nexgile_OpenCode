@@ -15,7 +15,8 @@ import { en, render, textOf } from '../../../__tests__/fixtures'
 import { AgentDrawerHost, AgentDrawerTab, AGENT_DRAWER_ID } from '../AgentDrawer'
 import {
   agentDrawerSnapshot,
-  agentLinkFollowed,
+  agentPageLeft,
+  agentWentBack,
   agentShortcutLabel,
   chipOf,
   clampWidth,
@@ -35,6 +36,7 @@ import {
   restoreAgentChip,
   setAgentDrawerWidth,
   setAgentProject,
+  setAgentSeat,
   toggleAgentDrawer,
   unfoldAgentDrawer,
   type AgentProject,
@@ -283,7 +285,7 @@ describe('a link in the drawer', () => {
   const follow = (innerWidth: number) => {
     g.window = { innerWidth }
     try {
-      agentLinkFollowed()
+      agentPageLeft()
     } finally {
       delete g.window
     }
@@ -302,6 +304,62 @@ describe('a link in the drawer', () => {
     openAgentDrawer()
     follow(768)
     expect(agentDrawerSnapshot().open).toBe(true)
+  })
+})
+
+describe('SHL-6: no page of a phone begins behind the drawer', () => {
+  const at = (innerWidth: number, pathname = '/list') => (g.window = { innerWidth, location: { pathname } })
+  afterEach(() => {
+    delete g.window
+  })
+  const seat = { top: 0, left: 0, width: 390, height: 600 }
+
+  test.each([
+    [390, false],
+    [767, false],
+    [768, true],
+    [1440, true],
+  ])('it was open last time, and the app starts at %i px', (width, isOpen) => {
+    stored['nexgile.specs.agentDrawer'] = JSON.stringify({ open: true, width: 512 })
+    at(width)
+    resetAgentDrawer()
+    expect(agentDrawerSnapshot()).toMatchObject({ open: isOpen, width: 512 })
+  })
+
+  test.each([
+    [390, false],
+    [768, true],
+  ])('Back leads to another page at %i px', (width, isOpen) => {
+    at(width, '/document')
+    openAgentDrawer()
+    at(width, '/list')
+    agentWentBack()
+    expect(agentDrawerSnapshot().open).toBe(isOpen)
+  })
+
+  test('Back to another place on the same page, or while it is closed, changes nothing', () => {
+    at(390, '/document')
+    openAgentDrawer()
+    agentWentBack()
+    expect(agentDrawerSnapshot().open).toBe(true)
+    closeAgentDrawer({ restoreFocus: false })
+    delete stored['nexgile.specs.agentDrawer']
+    at(390, '/list')
+    agentWentBack()
+    expect(stored['nexgile.specs.agentDrawer']).toBeUndefined()
+  })
+
+  test.each([
+    [390, false],
+    [1440, true],
+  ])('the page of a document goes, with the drawer in its panel or behind it, at %i px', (width, isOpen) => {
+    for (const place of [seat, 'hidden'] as const) {
+      at(width, '/document')
+      openAgentDrawer()
+      setAgentSeat(place)
+      setAgentSeat(null)
+      expect(agentDrawerSnapshot().open).toBe(isOpen)
+    }
   })
 })
 

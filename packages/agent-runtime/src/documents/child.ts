@@ -9,6 +9,7 @@
  * - `inside`, the type and an order: the texts of files in it, one line of JSON for each
  * - `rows`, the type and an order: the rows of a table as data
  * - `begin`, the type and an order: the first rows of a table, as they are shown
+ * - `lines`, the type and an order: the lines of the file as a person reads them (FIL-4)
  * - `print` and the type of a file of Word, Excel or PowerPoint: the file as a PDF (FIL-4)
  *
  * The first two take two numbers more: how long the parts are, and how much of one stands in the next one again (KBS-4). An order has them in it.
@@ -18,6 +19,7 @@ import type { ReadableContentType } from '@nexgile/file-readers/file-types'
 import { convert, type Form } from './convert.ts'
 import type { PrintedType } from './office/order.ts'
 import type { InsideOrder } from './whole/look-inside.ts'
+import type { LinesOrder } from './whole/lines.ts'
 import type { RowsOrder } from './whole/table.ts'
 import type { TableBeginOrder } from './whole/table-begin.ts'
 
@@ -33,7 +35,8 @@ else if (form === 'rows') {
 } else if (form === 'begin') {
   const { readTableBegin } = await import('./whole/table-begin.ts')
   await say(await readTableBegin(bytes, others[0]!, JSON.parse(others[1]!) as TableBeginOrder))
-} else if (form === 'print') await say(await (await import('./office/printed.ts')).printFile(bytes, others[0] as PrintedType))
+} else if (form === 'lines') await say(await (await import('./whole/lines.ts')).readLines(bytes, others[0] as ReadableContentType, JSON.parse(others[1]!) as LinesOrder))
+else if (form === 'print') await say(await (await import('./office/printed.ts')).printFile(bytes, others[0] as PrintedType))
 else {
   const type = form === 'whole' ? others.shift()! : ''
   const [length, shared] = others.map(Number)

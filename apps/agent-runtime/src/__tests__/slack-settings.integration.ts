@@ -9,7 +9,8 @@ import { METHODS, RIGHTS } from '@nexgile/agent-runtime/channels/slack'
 import { DEV_SLACK_APP, type FakeApps, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import type { PartsBase, Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
-import { helpdeskIn, HelpdeskWorld, type Says, Talker } from './helpdesk.ts'
+import { pressIn, type Shown as ThereShown, shownIn } from './cards-there.ts'
+import { asksFor, helpdeskIn, HelpdeskWorld, type Says, Talker } from './helpdesk.ts'
 import { SLACK, SLACK_SECRETS } from './made-up-channels.ts'
 import { createInstallation, settingsError, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -18,6 +19,7 @@ setDefaultTimeout(60_000)
 
 const PAGE = '/api/v1/areas/finance/channels'
 const { appToken: APP_TOKEN } = DEV_SLACK_APP
+const YES = 'Yes, once, with these values'
 const VALUES = [DEV_SLACK_APP.botToken, DEV_SLACK_APP.signingSecret, APP_TOKEN]
 const desk = new HelpdeskWorld()
 let apps: FakeApps
@@ -289,6 +291,30 @@ describe('an agent in Slack', () => {
     goOn()
     await Bun.sleep(500)
     expect(ofBot('dm/mia').map(wordsOf).join('\n')).not.toContain('And this is its end.')
+  })
+
+  test('what somebody asks for there waits for nobody: the card and the emails of the others come at once, and what they press goes on. Asked for in the Console, it stands before them', async () => {
+    desk.refunds.length = 0
+    await save({ ...SLACK, approvals: 'all', alsoForGood: true })
+    const tom = await addPerson(program, 'Tom', { finance: ['employee'] })
+    /** How many minutes after the newest approval this person hears of it. */
+    const waits = async (who: TestCaller) => Number(((await t.owner`select extract(epoch from n.created_at - a.created_at) / 60 as minutes from approvals a join notices n on n.about_id = a.id and n.person_id = ${who.id} order by a.created_at desc limit 1`) as Array<{ minutes: string }>)[0]!.minutes)
+    const asksToBook = (invoiceId: string): void => {
+      desk.invoices.set(invoiceId, { invoiceId, customerId: 'C-1', amount: '120.00', status: 'paid' })
+      desk.script = ({ answers }) => (answers.length === 0 ? { tool: 'book-refund', input: { invoiceId, amount: '30.00' } } : `${invoiceId} is booked.`)
+    }
+    asksToBook('INV-7')
+    await say('Please pay 30 back for INV-7.')
+    let card: ThereShown | undefined
+    await until('Mia has a card in Slack', () => (card = shownIn(slack, 'slack', 'mia').find(({ words, buttons }) => words.includes('INV-7') && buttons.includes(YES))) !== undefined, 10_000)
+    expect(await waits(tom)).toBe(0)
+    expect(await pressIn(slack, 'slack', 'mia', card!, YES)).toMatchObject({ sent: true })
+    await hears('INV-7 is booked.')
+    expect(desk.refunds.map(({ invoiceId, amount }) => [invoiceId, amount])).toEqual([['INV-7', '30.00']])
+
+    asksToBook('INV-8')
+    await asksFor(mia, await mia.begin('Please pay 30 back for INV-8.'))
+    expect([await waits(mia.who), await waits(tom)]).toEqual([10, 10])
   })
 
   test('shows within 1.5 seconds that it works, and Slack hears of each event within three', async () => {

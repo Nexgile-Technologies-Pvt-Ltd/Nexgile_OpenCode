@@ -11,6 +11,7 @@
  *
  * Nothing here logs or stores a text: a place is an id with two numbers.
  */
+import { NOT_A_TEXT } from '@nexgile/agent-spec/files'
 import type { Db, OrgTx } from '@nexgile/db'
 import type { KnowledgeRemovalPlaceKind } from '@nexgile/platform-client'
 import { unbreakTags } from '../chunker.ts'
@@ -35,6 +36,9 @@ interface Scan {
   rows: number
   read(tx: OrgTx, after: string, limit: number): Promise<ScanRow[]>
 }
+
+/** Leaves out the files `f` of Studio that are no text: a picture says nothing that can be compared. */
+const areWords = (tx: OrgTx) => tx.fragment`not starts_with(f.content, ${NOT_A_TEXT})`
 
 export const SCANS: readonly Scan[] = [
   {
@@ -484,12 +488,12 @@ export const SCANS: readonly Scan[] = [
     // an entry of a business map is JSON that can hold what `jsonb` does not take, so it comes as text
     read: async (tx, after, limit) => (await tx.named('knowledge.places.studio')<ScanRow & { map: string[] | null; out: string[] | null }>`
       select p.id::text as id, p.id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.description,
-        (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is null),
+        (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is null and ${areWords(tx)}),
         (select l.problem from studio_git_links l where l.org_id = p.org_id and l.project_id = p.id),
         (select jsonb_agg(k.reason) from studio_project_locks k where k.org_id = p.org_id and k.project_id = p.id and k.ended_at is null),
         (select jsonb_agg(a.words) from studio_unlock_asks a where a.org_id = p.org_id and a.project_id = p.id)) as text,
         jsonb_build_array((select jsonb_agg(v.message) from studio_versions v where v.org_id = p.org_id and v.project_id = p.id),
-          (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is not null),
+          (select jsonb_agg(f.content) from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is not null and ${areWords(tx)}),
           (select jsonb_agg(d.note) from studio_map_decisions d where d.org_id = p.org_id and d.project_id = p.id),
           (select jsonb_agg(k.reason) from studio_project_locks k where k.org_id = p.org_id and k.project_id = p.id and k.ended_at is not null)) as old,
         (select jsonb_agg(json_build_array(e.content, e.about)::text) from studio_map_entries e where e.org_id = p.org_id and e.project_id = p.id and e.state <> 'removed') as map,
@@ -516,10 +520,20 @@ export const SCANS: readonly Scan[] = [
       select t.id::text as id, t.id::text as object, null::uuid as "projectId", null::uuid as "documentId", v.text, v.old
       from studio_texts t cross join lateral (
         select jsonb_agg(v.words) filter (where not v.has_newer) as text, jsonb_agg(v.words) filter (where v.has_newer) as old
-        from (select jsonb_build_array(v.title, v.description, v.note, v.file) as words,
+        from (select jsonb_build_array(v.title, v.description, v.note, v.file, v.reason) as words,
             exists (select 1 from studio_text_versions n where n.org_id = v.org_id and n.text_id = v.text_id and n.version > v.version) as has_newer
           from studio_text_versions v where v.org_id = t.org_id and v.text_id = t.id) v) v
       where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
+  },
+  {
+    // LIB-2: the other files of a skill, one by one: all versions of them together can be more than one value of the database holds
+    kind: 'studio_text',
+    tables: ['studio_text_files'],
+    rows: 20,
+    read: (tx, after, limit) => tx.named('knowledge.places.studio_text_files')<ScanRow>`
+      select f.id::text as id, f.text_id::text as object, null::uuid as "projectId", null::uuid as "documentId",
+        case when f.to_version is null then f.content end as text, case when f.to_version is not null then f.content end as old
+      from studio_text_files f where f.org_id = ${tx.orgId} and f.id > ${after}::uuid and ${areWords(tx)} order by f.id limit ${limit}`,
   },
   {
     // LIB-1: what people wrote about an agent of another platform, and what its card says

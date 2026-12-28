@@ -39,8 +39,8 @@ export interface CaseTestDeskOptions {
   releases: { load(areaId: string, digest: string): Promise<AgentPackage | null> }
   files: CaseFiles
   content: Pick<ContentChecks, 'check' | 'reveal'>
-  /** The own words of the area, and what it wants to read as it is. */
-  policyOf(areaId: string): Promise<ContentPolicy> | ContentPolicy
+  /** The own words of the area and of the package, and what the area wants to read as it is. */
+  policyOf(areaId: string, of: { release: string }): Promise<ContentPolicy> | ContentPolicy
   meanings: MeaningFinder
   stops: Pick<Stops, 'covering'>
   /** Whether an administrator lets this area give out tests of its cases. */
@@ -114,7 +114,7 @@ export class CaseTestDesk {
     const { people, rolesOfStarter } = await store.inArea(areaId, (tx) => peopleOf(tx, seen), 'case_tests.people')
     const built = buildCase(pkg, seen, { rolesOfStarter })
     if ('problem' in built) return built
-    const find = await this.finderOf(areaId)
+    const find = await this.finderOf(areaId, release.digest)
     const made = await whenLookedAt(() => makeUp(pkg, seen, built, { find, people }, signal))
     if ('problem' in made) return made
     const judges = new Map(judged.flatMap(({ scores }) => scores).flatMap(({ judge, title, result, goodFrom }) => {
@@ -130,8 +130,8 @@ export class CaseTestDesk {
     return kept === id ? { id, revision: 1 } : this.make(areaId, { runId, by }, signal)
   }
 
-  private async finderOf(areaId: string): Promise<Finder> {
-    return strictFinder(await this.options.policyOf(areaId), this.options.meanings)
+  private async finderOf(areaId: string, release: string): Promise<Finder> {
+    return strictFinder(await this.options.policyOf(areaId, { release }), this.options.meanings)
   }
 
   async open(areaId: string, id: string): Promise<OpenCaseTest | null> {
@@ -148,7 +148,7 @@ export class CaseTestDesk {
     const found = await this.draft(areaId, seen)
     if ('problem' in found) return found
     const { row, body, pkg } = found
-    const replacer = replacerOf(pkg, body.made.state, await this.finderOf(areaId))
+    const replacer = replacerOf(pkg, body.made.state, await this.finderOf(areaId, row.releaseDigest))
     const { value, isThere } = replacer.byHand({ data: body.made.data, right: body.right && { text: body.right.text, with: body.right.actions.map(({ with: given = {} }) => given) } }, text)
     if (!isThere) return { problem: 'nothing_there' }
     const { data, right } = value as unknown as { data: MadeUpCase['data']; right: { text: string; with: JsonObject[] } | null }
@@ -170,7 +170,7 @@ export class CaseTestDesk {
     const { row, body, pkg } = found
     const wrong = wrongIn(pkg, body, right)
     if (wrong) return wrong
-    const find = await this.finderOf(areaId)
+    const find = await this.finderOf(areaId, row.releaseDigest)
     const typed = await whenLookedAt(async () => {
       const [made, said] = await withRight(pkg, body.made, right, find, signal)
       return { made, said, left: await leftIn(pkg, made, said, find, signal) }

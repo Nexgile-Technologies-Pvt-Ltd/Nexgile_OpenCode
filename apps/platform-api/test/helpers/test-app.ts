@@ -45,7 +45,10 @@ export interface TestApp {
   deps: AppDeps
   publicApp: PlatformApp
   internalApp: PlatformApp
-  /** Captured log lines, parsed. */
+  /**
+   * Captured log lines, parsed, without the table of routes that every start writes (`route_bound`): it is made of the
+   * product's own words, which a test that looks for a customer's words in the logs would meet (`old-systems/`, `agent_limits`).
+   */
   logs(): Record<string, unknown>[]
   /** Raw captured log lines. */
   lines: string[]
@@ -83,7 +86,7 @@ export function buildTestApp(options: TestAppOptions = {}): TestApp {
     deps,
     publicApp,
     internalApp,
-    logs: entries,
+    logs: () => entries().filter((line) => line.event !== 'route_bound'),
     lines,
     request(path, init = {}) {
       const { socketIp = '127.0.0.1', listener = 'public', ...rest } = init

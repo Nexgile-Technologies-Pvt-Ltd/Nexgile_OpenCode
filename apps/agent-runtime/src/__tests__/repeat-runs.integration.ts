@@ -268,7 +268,9 @@ describe('who may', () => {
   test('without the part "flows" there is no such route, and the old run says nothing new', async () => {
     const olga = await addPerson(program, 'Olga', { sales: ['operator'] })
     for (const [method, path, body] of [['GET', 'runs/x/repeat?step=book'], ['POST', 'runs/x/repeat', { step: 'book', reason: 'Once more' }], ['POST', 'actions/x/look']] as const) {
-      expect(await call(program, olga, method, at(path, 'sales'), body)).toMatchObject({ status: 404, body: { error: { code: 'not_found' } } })
+      const { status, body: said } = await call(program, olga, method, at(path, 'sales'), body)
+      // not "there is no such run": there is nothing at this address at all
+      expect([path, status, said.error.code, said.error.reason]).toEqual([path, 404, 'not_found', undefined])
     }
   })
 })

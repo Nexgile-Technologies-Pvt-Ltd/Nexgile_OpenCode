@@ -14,7 +14,7 @@ These rules do not depend on a model. No agent can add, change or read the setti
 | Kind | For | Its page | What a change of these needs: a second administrator |
 | --- | --- | --- | --- |
 | `a2a` (with the switch `a2a`) | An agent of another platform | [other-agents.md](other-agents.md) | The address, the host where the agent works, the way to sign in, a card without a right signature, telling it more than before, and a skill that only reads where it counted as a change |
-| `app` | A system of the catalogue | [ready-connections.md](ready-connections.md) | The system, the way to sign in, its fields |
+| `app` | A system of the catalogue | [ready-connections.md](ready-connections.md) | The system, the way to sign in, its fields, and another name on the list of a service account |
 | `http` | A service over HTTP | [http.md](http.md), [sign-ins.md](sign-ins.md) | The address, the way to sign in, the certificates |
 | `mcp` (with the switch `mcp`) | An MCP server | [mcp.md](mcp.md) | The address, the way to sign in |
 | `servicenow` | ServiceNow | [servicenow.md](servicenow.md) | The address, the way to sign in |
@@ -23,6 +23,28 @@ These rules do not depend on a model. No agent can add, change or read the setti
 | `worker` | Your own functions | [workers.md](workers.md) | Nothing. A worker comes to the Runtime with a key of its own |
 
 For every kind a second administrator also agrees before an existing connection gets `test: true`, because then [tests of packages and drafts](tests.md#business-systems-for-tests) reach the system, and before a name gets a connection of another kind. A new name needs one administrator, and so does another limit or description.
+
+## The page
+
+**Connections** (`areas/<area>/connections`) has all of them in one list, whatever their kind and whether the settings file or a page made them. It is there with `connections` in the `features` of the area, and administrators can change something when `settings` is there too.
+
+| Part of the page | What it says or does |
+| --- | --- |
+| The list | Name, kind, state, and which agents and workflows use it. The search finds the words that stand in a line, also those of its kind and its state: "refused" finds what does not take the sign-in. On a wide screen the connection that you choose stands beside the list, on a narrow one it has the page to itself (`connections/all/<name>`) |
+| **State** | What the [last test](#the-test) or the last call found: "Answers", "Sign-in refused", "Does not answer", "Its secret is missing", "Secret ends in 9 days". It is as old as the time that stands with it |
+| **Test now** | The five questions, each with its answer. Operators have it too |
+| **Secret** | **Replace** gives another one, and asks when it ends and whether the one before goes on for some days. **Say when it ends** is for a day that you learn later |
+| **Where it leads and how it signs in** | The fields of its kind. The dialog says before you save whether it holds at once or waits for a second administrator |
+| **Used by**, **Who changed what** | Who works with it, what begins with it, which runs wait for it now, and every change with its reason |
+| **Copy to another area** | The settings come along into the form of the other area. The secret stays, and somebody gives one there. It is offered for areas in which you are an administrator |
+| **Take it over**, **Remove** | See [below](#take-one-over-from-the-settings-file) |
+
+**Add a connection** asks first what agents should work with: a [ready system](ready-connections.md), a [service over HTTP](sign-ins.md#connect-a-service-on-a-page), a [database](databases.md#connect-a-database-on-a-page), ServiceNow, SharePoint, functions of [your own program](workers.md), an [MCP server](mcp.md#add-a-server-on-the-page) or an [agent of another platform](other-agents.md#add-an-agent-on-the-page). Each kind has its form, made from the same schema that reads the settings file, so what one takes, the other takes too. Only the kinds whose switch is on in the area are offered.
+
+- **What you have typed stays** while you look at another page of the Console, until you close the browser. The secret does not: you type it again.
+- **When somebody else has changed it meanwhile,** the form says who, when and why, and saves nothing until you have seen what holds.
+- **Another client of OAuth** (`client_id`) needs nobody else, because the request goes to the same place. The secret of the client before is deleted, and the form asks for the new one in the same step.
+- What an agent of another platform and an MCP server may do is chosen on a page of its own: **Open the whole page**.
 
 ## What a page may not do
 

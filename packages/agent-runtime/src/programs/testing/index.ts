@@ -3,6 +3,8 @@ import { checkSignature, keyOfSecret } from '../../triggers/signature.ts'
 
 export interface Got {
   path: string
+  /** With its "?", or empty. */
+  query: string
   id: string
   at: number
   body: { type: string; timestamp: string; data: Record<string, unknown> }
@@ -26,7 +28,8 @@ export class Receiver {
       fetch: async (request) => {
         const text = await request.text()
         const { headers } = request
-        const got: Got = { path: new URL(request.url).pathname, id: headers.get('webhook-id') ?? '', at: Number(headers.get('webhook-timestamp')), body: JSON.parse(text) as Got['body'], text, headers }
+        const { pathname: path, search: query } = new URL(request.url)
+        const got: Got = { path, query, id: headers.get('webhook-id') ?? '', at: Number(headers.get('webhook-timestamp')), body: JSON.parse(text) as Got['body'], text, headers }
         this.got.push(got)
         const answer = typeof this.says === 'function' ? await this.says(got) : this.says
         return typeof answer === 'number' ? new Response('the words of a stranger', { status: answer }) : new Response(null, answer)

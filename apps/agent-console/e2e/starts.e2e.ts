@@ -111,9 +111,9 @@ test('a start that waits for a ready connection says what for, how the Runtime h
   await expect(works).toContainText(/The Runtime asks Todoist every 5 minutes what is new\. Last answer on \d+ \w+ \d{4} at \d+:\d+\./)
   await expect(works.getByRole('code')).toHaveText(`${bench.address}/api/v1/connection-events/bakery.with-key`)
   // the key of a person proves no event, and that is no fault: the Runtime asks
-  await expect(works).toContainText('The settings of the Runtime name no secret for the events of this connection')
+  await expect(works).toContainText('The settings of the connection do not say yet how its events show who sent them')
   await expect(waits).toContainText('No answer came yet.Nobody can ask Todoist now, because the connection has no account and no key yet. What happens until then is not lost.')
-  await expect(waits).not.toContainText('name no secret')
+  await expect(waits).not.toContainText('do not say yet how its events show')
   await expect(waits.getByRole('link', { name: 'Write the address down in Todoist' })).toHaveAttribute('href', 'https://app.todoist.com/app/settings/integrations/app-management')
   await expect(starts.getByRole('button')).toHaveCount(0)
   await expectAccessible(page)

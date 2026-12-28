@@ -1,6 +1,6 @@
 /**
  * The guides for a customer's administrators (SRC-2, #896): `docs/specs/connect-sharepoint.md`,
- * `connect-google-drive.md` and `connect-notion.md` (SRC-12), `connect-confluence.md`, `connect-jira.md` (JSY-1.1), `connect-azure-boards.md` (JSY-4), `connect-figma.md` (DSI-5), `connect-relay.md` (SRC-10), `connect-slack.md` and `connect-teams.md` (SRC-13) and
+ * `connect-google-drive.md` and `connect-notion.md` (SRC-12), `connect-confluence.md`, `connect-jira.md` (JSY-1.1), `connect-azure-boards.md` (JSY-4), `connect-figma.md` (DSI-5), `connect-relay.md` (SRC-10), `connect-slack.md` and `connect-teams.md` (SRC-13), `connect-teams-meetings.md`, `connect-zoom.md` and `connect-google-meet.md` (KNW-6) and
  * `docs/cloud/azure-devops.md` (RPO-3.1), `bitbucket.md` and `bitbucket-server.md` (RPO-4), `gitlab.md` and `git-server.md` (PLT-06), `git-relay.md` (RPO-9), for the people who run an API gateway `export-api-logs.md` (IMP-4), for the people who know the test system `test-accounts-file.md` (#1740), and for those who build the application that gets a feedback button `feedback-button.md` (BTN-3), which the app shows at `/guides/<name>` without signing in, so that a person can send the address to their IT.
  * One text for the documentation and the app: the build reads the files (build/guides.ts).
  *
@@ -24,6 +24,10 @@ export const GUIDE_FILES = {
   'connect-slack': 'docs/specs/connect-slack.md',
   'connect-teams': 'docs/specs/connect-teams.md',
   'connect-mcp': 'docs/specs/connect-mcp.md',
+  'connect-teams-meetings': 'docs/specs/connect-teams-meetings.md',
+  'connect-zoom': 'docs/specs/connect-zoom.md',
+  'connect-google-meet': 'docs/specs/connect-google-meet.md',
+  'meetings-arrive': 'docs/specs/meetings-arrive.md',
   'connect-azure-devops': 'docs/cloud/azure-devops.md',
   'connect-bitbucket': 'docs/cloud/bitbucket.md',
   'connect-bitbucket-server': 'docs/cloud/bitbucket-server.md',
@@ -55,6 +59,9 @@ export const CONNECTION_GUIDES: Readonly<Record<KnowledgeConnectionKind, GuideId
   slack: 'connect-slack',
   teams: 'connect-teams',
   mcp: 'connect-mcp',
+  teams_meetings: 'connect-teams-meetings',
+  zoom_meetings: 'connect-zoom',
+  google_meet: 'connect-google-meet',
 }
 
 export interface Guide {

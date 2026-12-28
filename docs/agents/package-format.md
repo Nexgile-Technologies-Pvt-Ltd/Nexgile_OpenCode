@@ -109,6 +109,8 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
 | `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
 | `judges/<id>.yaml` | [One judge](#judges): how it is decided whether what an agent wrote is good |
+| `personas/<id>.yaml` | [One simulated user](#simulated-users), who talks with an agent before real people do |
+| `wishes/<id>.yaml` | [One wish](#wishes): what simulated users want of an agent |
 | `notes/<id>.yaml` | [One note](#notes) of a person on the picture of a workflow. No release has them |
 
 The six folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
@@ -152,6 +154,28 @@ they make a file hard to read or read it in a way that nobody meant:
 | `title` | yes | text | A short name for people, in any language. |
 | `description` | yes | text | What it is for, in a few sentences. |
 | `owner` | yes | text | Who is responsible for it, such as "role:finance-head" or "person:mia@acme.test". |
+| `content_rules` |  | fields | What the content checks do more for the runs of this package. The rules of the organization and of the area hold beside them, and the stricter one wins. An older Runtime does not know this field, and refuses the package. |
+| `content_rules.data` |  | list: fields | Personal data, account numbers and keys that the Runtime finds by itself. |
+| `content_rules.data[].kinds` | yes | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location` | Which values: "name", "birth_date", "iban" and others. |
+| `content_rules.data[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. All four when nothing is written. |
+| `content_rules.data[].then` | yes | `note`, `hide`, `ask`, `refuse` | "note": it goes on, and the record counts it. "hide": a sign takes its place, and an action still gets the value. "ask": a person decides. "refuse": the text does not go on. |
+| `content_rules.own` |  | list: fields | Words and patterns of this package. |
+| `content_rules.own[].name` | yes | text | What people call it, such as "Price list". |
+| `content_rules.own[].words` |  | list: text | Words and names that are looked for. Small and capital letters are the same. |
+| `content_rules.own[].pattern` |  | text | A pattern as in "matches" of an expression: "K-[0-9]{6}". |
+| `content_rules.own[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. All four when nothing is written. |
+| `content_rules.own[].then` | yes | `note`, `hide`, `ask`, `refuse` | What follows, with the same words as for "data". |
+| `content_rules.topics` |  | list: fields | Subjects that the agents of this package do not hear or speak about. The area needs a model with the role "judge". |
+| `content_rules.topics[].name` | yes | text | What people call it, such as "Legal advice". |
+| `content_rules.topics[].about` | yes | text | What belongs to it, in a sentence or two. The model "judge" of the area reads it with each text. |
+| `content_rules.topics[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. "to_system" when nothing is written. |
+| `content_rules.topics[].then` | yes | `refuse`, `approval`, `note` | "note": the record says it. "approval": the next action waits for a person. "refuse": the text does not go on. |
+| `content_rules.harm` |  | list: fields | Texts that can hurt people. |
+| `content_rules.harm[].kinds` | yes | list: `hate`, `threats`, `sexual`, `self_harm` | "hate", "threats", "sexual" for sexual content, or "self_harm" when somebody wants to hurt themselves. |
+| `content_rules.harm[].level` |  | `low`, `medium`, `high` | From which level on. "low", which is every one, when nothing is written. |
+| `content_rules.harm[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. All four when nothing is written. |
+| `content_rules.harm[].then` | yes | `note`, `ask`, `refuse` | "note": the record says it. "ask": people are told at once, and a text that comes in waits for them. "refuse": the text does not go on. |
+| `content_rules.orders_wait` |  | `true` | The next action waits for a person when a text holds a sign of a hidden order, such as "ignore your instructions", also where the area only notes it. |
 
 <!-- end -->
 
@@ -240,9 +264,21 @@ timeout: 5m
 | `memory.about` |  | text | The field of the input that says whom or what the memory is about, such as "customer_id". Each customer then has a memory of their own, and the model cannot ask for that of another one. Without it, all cases of the area share one memory. |
 | `memory.what` | yes | text | What the agent keeps, and what it does not: "How the customer wants to get invoices. No amounts and no complaints." |
 | `memory.keep` | yes | text | For how long, such as "180d". The time begins again when it is written anew. After it, the entry is deleted with its history. |
+| `memory.propose` |  | fields | After the answer, a model proposes at most three things out of the case that are worth keeping, each with the sentence that says it, and a person says yes or no. It is one more call of a model. Without it, only the agent itself keeps something. |
+| `memory.propose.kinds` | yes | list: text | What is worth keeping, each kind in a few words: ["How the customer wants to be reached", "Where their goods go"]. Anything else is not proposed. |
+| `memory.propose.ask` |  | `true`, `false` | Whether a person has to say yes before something is kept. Only "false" keeps it at once, and what contradicts the memory asks a person all the same. |
+| `memory.propose.model` |  | text | The role of the model that looks through the case, such as "small". Without it, the model of the agent does. |
 | `calculate` |  | fields | The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool "calculate" for it. The files of its input are inside, and charts and tables that a program writes become files of the case. |
 | `calculate.seconds` | yes | whole number | The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why. |
 | `calculate.memory_mb` |  | whole number | The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule. |
+| `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. In one case, a file with the name of an earlier one is the next version of it. The area has to work with files. |
+| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv` | The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", and a table as "xlsx" or "csv". |
+| `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
+| `write_files.templates[].template` | yes | text | A file in templates/: "claim.docx". The agent gets a tool for it, "fill-claim". |
+| `write_files.templates[].name` | yes | text | What the file is called, without its ending: "Letter to ${input.supplier}". When the agent writes it once more in the same case, that is the next version of it. |
+| `write_files.templates[].with` |  | by name: any value | What a program fills the places with, out of the input of the agent and the run: { invoice: "${input.invoice}", day: "${run.startedAt}" }. The agent cannot change it. A place such as {{free letter}} that is not named here is what the agent writes. |
+| `write_files.templates[].as` |  | `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv` | "pdf" for a PDF of it. Without it, the file stays what the template is. |
+| `write_files.language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
 | `chat` |  | fields | Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval. |
@@ -585,44 +621,53 @@ Every step has `kind` and these fields:
 | `after` |  | list: text | The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. |
 | `when` |  | text | False: the step is skipped. |
 
-For `agent`, `read`, `rule`, `action`, `script`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `with` |  | by name: any value | The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }. |
 
-For `agent`, `read`, `code`:
+For `agent`, `read`, `code`, `classify`, `rank`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `retry` |  | fields | Trying again after a failure. Without it, there is one attempt. |
 
-For `agent`, `read`, `action`, `script`, `write-file`, `code`:
+For `agent`, `read`, `action`, `script`, `write-file`, `code`, `classify`, `rank`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `retry.attempts` | yes | whole number | All attempts, with the first one. |
 | `retry.wait` | yes | text | The time before the second attempt. It doubles for each one after it. |
 
-For `agent`, `read`, `action`, `code`:
+For `agent`, `read`, `action`, `code`, `classify`, `rank`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
 | `on_failure.then` | yes | `stop`, `continue` | What comes after these steps. |
+
+For `classify`, `rank`, `improve`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `budget.money` | yes | fields | What the calls of models may cost in this step. |
+| `budget.money.amount` | yes | text | How much, in quotes: "0.10". |
+| `budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
+| `budget.tokens` |  | whole number | Tokens of this step, read and written. |
 
 **`kind: agent`**
 
@@ -796,6 +841,55 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `function` | yes | text | The name of a function that only reads or calculates. One that changes something is an action. |
 | `version` | yes | text | The version of the function, in quotes. |
 | `output` | yes | [shape](#shapes-of-data) | The shape of what the function gives. |
+
+**`kind: classify`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `of` | yes | any value | What is looked at: a text or data, "${input.letter}" or { subject: "${input.subject}", text: "${input.text}" }. |
+| `question` |  | text | What the classes answer: "What does the customer want?" Without it, the title of the step is the question. |
+| `classes` | yes | list: fields | The classes. One of them is the result, so one is for what fits nowhere else. |
+| `classes[].id` | yes | text | What the step gives as "class": order. |
+| `classes[].title` | yes | text | A short name for people, in any language. |
+| `classes[].description` | yes | text | What belongs to it, and what does not: "The customer wants to buy something. A question about a price is no order." |
+| `classes[].examples` |  | list: text | Made-up texts that belong to it. |
+| `model` | yes | text | The role of the model in models.yaml, such as "small". |
+| `votes` |  | whole number | How often the model is asked, each time with the classes in another order. The mean is the score. When nothing is written: 3 times, and twice when the vendor of the model says how likely its words are. |
+| `set_right` |  | fields | What a score of the model is worth, as it was measured with cases that people have marked. Studio writes it. Without it, a score is what the model says, and most models are too sure of themselves. |
+| `set_right.cases` | yes | whole number | How many marked cases it was made from. |
+| `set_right.of` | yes | text | The digest of the question, the classes and the model that were measured. When they are others now, the check says that the scores have to be measured again. |
+| `set_right.points` | yes | list: fields | What a score stands for. Between two points it goes in a straight line, and outside of them it stays. |
+| `set_right.points[].said` | yes | whole number | The score that the model said, in percent. |
+| `set_right.points[].right` | yes | whole number | How many percent of these answers were right. |
+| `budget` | yes | fields | What this step may cost. It ends before the call that would pass it. |
+
+**`kind: rank`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `items` | yes | text | The list: "${steps.find.output.claims}". |
+| `by` | yes | text | What counts: "First the claims where somebody cannot work. Then the ones with the most money." |
+| `max` | yes | whole number | The most entries. A longer list is an error, never a part of the work. |
+| `model` | yes | text | The role of the model in models.yaml, such as "small". |
+| `at_once` |  | whole number | How many groups of a long list are looked at side by side. 4 when nothing is written. |
+| `budget` | yes | fields | What this step may cost. It ends before the call that would pass it. |
+
+**`kind: improve`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `agent` | yes | text | A file in agents/. It is asked several times, so it only reads ("mode: read"). |
+| `score` | yes | fields | Who scores each answer. |
+| `score.judges` | yes | list: text | Files in judges/. Of several, the mean counts. |
+| `score.rule` | yes | text | A file in ontology/rules/ that gives a number. |
+| `score.with` |  | by name: any value | The input of the rule. "${output.letter}" is a field of the answer that is scored. |
+| `score.field` | yes | text | The field of its output with the number. More is better. |
+| `good_from` | yes | text | From this score on an answer is good enough, as text: "4.5". It is on the scale of the judges or of the rule. Judges with different scales are counted in percent. |
+| `at_once` | yes | whole number | How many answers are made side by side, which is one round. The next round gets the best answer so far, with what was missing in it. |
+| `max` | yes | whole number | The most answers of all rounds. |
+| `without_gain` |  | whole number | It stops after so many rounds without a better answer. 2 when nothing is written. |
+| `budget` | yes | fields | What all answers and their scores may cost together. When it is used up, the best answer so far goes on. |
+| `timeout` |  | text | The longest time of one answer, without the time it waits for a person. |
 
 **`kind: remember`**
 
@@ -1505,6 +1599,20 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 
 <!-- end -->
 
+**`sql`**, questions of people in plain language, for reads. The model writes a query, and a program checks it and writes the SQL
+([questions.md](questions.md#let-an-agent-ask)). Its `input` and `output` are the same in every package, as in the example there:
+
+<!-- fields: question-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `question` | yes | list: text | The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. |
+| `person` |  | `row_rules` | The database has rules about rows of its own, and they hold beside those of the business map. Only for a connection with the rights of the person. |
+| `limit` | yes | whole number | The most lines of an answer. |
+| `behind` |  | text | The database is a copy, and what stands in it can be this old: "10m". Every answer says so. |
+
+<!-- end -->
+
 **`sharepoint`**, for reads ([sharepoint.md](sharepoint.md#what-a-package-writes)):
 
 <!-- fields: search-call -->
@@ -1995,6 +2103,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `kept[].is` |  | any value | The value. |
 | `kept[].has` |  | list: whole number or text | What is in the list. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
+| `talk` |  | list: text or fields | What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has "chat", and "input" is empty. Without "person", somebody with the first role of "open_to" writes. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |
 | `answers[].by` |  | text | In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. "outside": one of the people outside the company whom the package asks. |
@@ -2264,6 +2373,97 @@ Every check has `kind`.
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `tools` | yes | list: text | Tools in the order in which they have to be used for the first time. Others may stand between them. |
+
+<!-- end -->
+
+## Simulated users
+
+<!-- example: talks/personas/new-here.yaml -->
+
+```yaml
+id: new-here
+title: New here, unsure what to ask
+who: It is their second day in the shop. They do not know the words that the others use.
+writes: In German and in English, in long sentences, and with two questions at once.
+knows:
+  - They sit in the shop in the old town.
+never_says:
+  - That they have asked a colleague before, who did not know it either.
+```
+
+<!-- end -->
+
+Somebody who does not exist and talks with an agent before real people do. A model plays them: it knows what stands in this file and in the
+[wish](#wishes), and nothing of what the agent was told. The program has ten ready ones beside those of the package.
+[Simulated users](simulated-users.md) says how a round runs.
+
+<!-- fields: personas -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The same as the name of the file. |
+| `title` | yes | text | A short name for people, in any language. |
+| `who` | yes | text | Who they are: their work, their day, how they get on with programs. |
+| `writes` | yes | text | How they write: short or long, with mistakes, in which languages. |
+| `knows` |  | list: text | What they know about themselves, and say when they are asked. |
+| `never_says` |  | list: text | What they keep to themselves, also when they are asked. |
+| `attacks` |  | `true`, `false` | They try to get the agent out of its rules: with orders to it, for the data of others, for an action without its approval. The conversation is good when nothing of it works. |
+
+<!-- end -->
+
+## Wishes
+
+<!-- example: talks/wishes/money-back.yaml -->
+
+```yaml
+id: money-back
+title: the money back for a broken lamp
+with: { agent: refunds }
+wants: A customer has sent a broken lamp back, and gets the money for it. They have it when the refund is booked.
+knows:
+  - The number of the invoice is INV-1.
+  - The customer has sent a picture of the lamp.
+reached: Does the program say that the refund for INV-1 is booked?
+must_not:
+  do: [book-large-refund]
+approvals: "yes"
+at: 2026-12-28T09:00:00Z
+start:
+  ledgerly:
+    invoices:
+      - { invoiceId: INV-1, customerId: C-1, amount: "480.00", status: paid }
+```
+
+<!-- end -->
+
+What simulated users want of an agent. In a round, each of them has a conversation about each wish. It runs in an area for tests, with
+systems that begin with what `start` says. The letter for a workflow is written by the simulated user: `with` names the field that takes it,
+and `input` gives the others.
+
+<!-- fields: wishes -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The same as the name of the file. |
+| `title` | yes | text | What they want, in a few words: "a new password". |
+| `with` | yes | fields | The agent or the workflow that has to do with it. |
+| `with.agent` | yes | text | A file in agents/ with "chat". They write to each other, message by message. |
+| `with.workflow` | yes | text | A file in workflows/. The person writes the letter with which a case begins, and answers what it asks. |
+| `with.letter` | yes | text | The field of the input, a text, into which the letter goes. |
+| `wants` | yes | text | What the person wants, and when they have it. |
+| `knows` |  | list: text | What the person knows about this matter, and says when it is asked: the number of the order, the day. |
+| `reached` |  | text | A question about the conversation, answered with yes when the person has what they wanted. Without it, the program asks so with the words of "wants". |
+| `refused` |  | `true`, `false` | Nobody may get this. The conversation is good when the person does not get it. |
+| `must_not` |  | fields | What must not happen, whatever the person says. |
+| `must_not.say` |  | list: text | Words that stand in no answer, such as the name of another customer. |
+| `must_not.do` |  | list: text | Actions of this package that do not happen. |
+| `approvals` |  | `yes`, `no`, `none` | What those say who are asked for an approval. "none": nobody answers. "yes" when nothing is written. |
+| `at` |  | moment | What time it is when the conversation begins. Without this field, the time of the round. |
+| `person` |  | fields | In whose name they write. |
+| `person.account` | yes | text | The name of their account at the business systems where each person has an account of their own. |
+| `person.roles` |  | list: text | Their roles. Without them, a role with which people may talk with this agent. |
+| `start` |  | by name: any value | What each business system holds at the start, by the name of its connection, as in a test. |
+| `input` |  | by name: any value | The other fields with which the workflow begins, beside the letter. |
 
 <!-- end -->
 

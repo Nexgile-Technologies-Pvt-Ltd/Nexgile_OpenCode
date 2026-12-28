@@ -11,6 +11,7 @@ import {
   type CodeSortKind,
   type OldSystem,
   type OldSystemAutoError,
+  type OldSystemNumbers,
   type OldSystemReason,
   type OldSystemState,
   type OldSystemStep,
@@ -122,11 +123,18 @@ function numberOf(step: OldSystemStep): number {
   if (step.step === 'compare') return countsOf(step.numbers?.kinds ?? [], null).open
   return step.step === 'experts' ? (step.numbers?.toRead ?? 0) : 0
 }
-export function reasonWords(step: OldSystemStep): Words | null {
+/** The one person who can go on with this step, when that is somebody else: the documents of a run are created by whom it worked for. */
+export function whoseTurn(step: OldSystemStep, userId: string | undefined): NonNullable<OldSystemNumbers<'write'>['toReviewBy']> | null {
+  const by = step.step === 'write' && step.reason === 'documents_to_review' ? step.numbers?.toReviewBy : null
+  return by && by.id !== userId ? by : null
+}
+
+export function reasonWords(step: OldSystemStep, userId?: string): Words | null {
   if (step.state === 'unavailable') return { key: 'specs.oldSystem.reason.unavailable' }
   if (step.reason === null) return null
   const count = numberOf(step)
-  return { key: REASON_KEYS[step.reason], values: { count, number: formatNumber(count) } }
+  const name = whoseTurn(step, userId)?.name
+  return name ? { key: 'specs.oldSystem.reason.documentsToReviewBy', values: { count, number: formatNumber(count), name } } : { key: REASON_KEYS[step.reason], values: { count, number: formatNumber(count) } }
 }
 
 export interface Card {
@@ -210,7 +218,7 @@ export function stepInFocus({ steps, next }: Pick<OldSystem, 'steps' | 'next'>):
 }
 
 /** Where the whole of it stands, for the bar of the page. */
-export function standsAt(system: Pick<OldSystem, 'steps' | 'next'>, mayAct: boolean): { step: OldSystemStepName | null; state: string; tone: 'neutral' | 'accent' | 'good' | 'wait' } {
+export function standsAt(system: Pick<OldSystem, 'steps' | 'next'>, mayAct: boolean, userId?: string): { step: OldSystemStepName | null; state: string; tone: 'neutral' | 'accent' | 'good' | 'wait' } {
   // where nothing may be published, publishing is not what is missing
   const known = system.steps.filter((s) => s.step !== 'publish' || s.reason !== 'switched_off')
   if (known.every((s) => s.state === 'done')) return { step: null, state: 'specs.oldSystem.state.allDone', tone: 'good' }
@@ -219,7 +227,7 @@ export function standsAt(system: Pick<OldSystem, 'steps' | 'next'>, mayAct: bool
   // with nothing to go on with: what nobody has begun, before the last one that is done
   const left = system.next === null ? known.find((s) => s.state === 'not_begun' && s.reason === null) : undefined
   const step = waits ?? going ?? left ?? known.find((s) => s.step === stepInFocus(system))!
-  return { step: step.step, state: stateKey(step.state, mayAct), tone: step === waits ? 'wait' : step === going ? 'accent' : 'neutral' }
+  return { step: step.step, state: stateKey(step.state, mayAct && !whoseTurn(step, userId)), tone: step === waits ? 'wait' : step === going ? 'accent' : 'neutral' }
 }
 
 // ---- the system ----

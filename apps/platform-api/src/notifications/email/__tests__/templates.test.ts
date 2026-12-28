@@ -64,6 +64,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('member.joined', { ...SAMPLE_PAYLOADS['member.joined'], memberName: null }, ctx)
   one('specs.knowledge_source.asked', { ...SAMPLE_PAYLOADS['specs.knowledge_source.asked'], actorName: null }, ctx)
   one('specs.meeting.asked', { ...SAMPLE_PAYLOADS['specs.meeting.asked'], count: 1, actorName: null }, ctx)
+  for (const kind of ['asked', 'outside'] as const) one('specs.meeting.waits', { ...SAMPLE_PAYLOADS['specs.meeting.waits'], kind }, ctx)
   one('specs.phase.approval_outdated', { ...SAMPLE_PAYLOADS['specs.phase.approval_outdated'], stepName: '' }, ctx)
   one('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason: 'something_new' }, ctx)
   one('workspace.transferred', { ...SAMPLE_PAYLOADS['workspace.transferred'], byName: '' }, ctx)
@@ -208,6 +209,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     for (const what of ['approved', 'refused', 'signed'] as const) one('studio.rules.decided', { ...SAMPLE_PAYLOADS['studio.rules.decided'], what }, { ...ctx, detail })
     one('studio.note.named', { ...SAMPLE_PAYLOADS['studio.note.named'], actorName: null }, { ...ctx, detail })
     one('studio.agents.nobody', SAMPLE_PAYLOADS['studio.agents.nobody'], { ...ctx, detail })
+    one('studio.trial.ends', SAMPLE_PAYLOADS['studio.trial.ends'], { ...ctx, detail })
     for (const personName of ['Kim Example', null]) one('studio.unit.no_administrator', { ...SAMPLE_PAYLOADS['studio.unit.no_administrator'], personName }, { ...ctx, detail })
     for (const part of ['project', 'folder', 'file'] as const) {
       for (const type of ['studio.lock.asked', 'studio.lock.ended'] as const) one(type, { ...SAMPLE_PAYLOADS[type], part, actorName: part === 'folder' ? null : 'Ada Admin' }, { ...ctx, detail })

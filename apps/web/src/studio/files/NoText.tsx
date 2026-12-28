@@ -19,12 +19,36 @@ export const pictureType = (bytes: Uint8Array): string | null => PICTURES.find((
 
 const BUTTON = `inline-flex min-h-8 items-center gap-1.5 self-start rounded-lg border border-border bg-raised px-2.5 text-label-sm font-medium hover:border-accent hover:bg-accent-tint ${FOCUS}`
 
+/** Gets the file out, and puts another one in its place. `accept`: the endings that a person sees first. `words`: what `wordsOf` makes of the bytes. */
+export function InAndOut({ path, words, accept, onReplace }: { path: string; words: string; accept?: string; onReplace?(words: string): void }) {
+  const { t } = useTranslation()
+  const picker = useRef<HTMLInputElement>(null)
+  const [tooLarge, setTooLarge] = useState<string | null>(null)
+  const put = async (file: File | undefined) => {
+    if (!file) return
+    setTooLarge(file.size > L.fileBytes ? file.name : null)
+    if (file.size <= L.fileBytes) onReplace?.(wordsOf(new Uint8Array(await file.arrayBuffer())))
+  }
+  return (
+    <>
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
+        <button type="button" onClick={() => saveAs(new Blob([bytesOfWords(words) as BlobPart]), path.split('/').at(-1)!)} className={BUTTON} data-download-file=""><Download aria-hidden="true" className="size-4" />{t('studio.file.download')}</button>
+        {onReplace && (
+          <>
+            <input ref={picker} type="file" accept={accept} onChange={({ target }) => { const [file] = target.files ?? []; target.value = ''; void put(file) }} hidden tabIndex={-1} />
+            <button type="button" onClick={() => picker.current?.click()} className={`${LINK} rounded-sm ${FOCUS}`} data-replace-file="">{t('studio.file.replace')}</button>
+          </>
+        )}
+      </div>
+      <p role="alert" className="text-label-sm text-destructive empty:hidden">{tooLarge !== null && t('studio.file.tooLarge', { file: tooLarge, size: formatBytes(L.fileBytes) })}</p>
+    </>
+  )
+}
+
 /** `words`: what `wordsOf` makes of the bytes. */
 export function NoText({ path, words, id, onReplace }: { path: string; words: string; id?: string; onReplace?(words: string): void }) {
   const { t } = useTranslation()
-  const picker = useRef<HTMLInputElement>(null)
   const bytes = useMemo(() => bytesOfWords(words), [words])
-  const [tooLarge, setTooLarge] = useState<string | null>(null)
   const type = pictureType(bytes)
   // Made after the page is drawn and given back with it, so that no picture stays in the memory of the browser.
   const [address, setAddress] = useState<string | null>(null)
@@ -34,25 +58,11 @@ export function NoText({ path, words, id, onReplace }: { path: string; words: st
     setAddress(made)
     return () => URL.revokeObjectURL(made)
   }, [bytes, type])
-  const put = async (file: File | undefined) => {
-    if (!file) return
-    setTooLarge(file.size > L.fileBytes ? file.name : null)
-    if (file.size <= L.fileBytes) onReplace?.(wordsOf(new Uint8Array(await file.arrayBuffer())))
-  }
   return (
     <div id={id} className="flex min-w-0 flex-col gap-3 p-4" data-no-text={bytes.byteLength}>
       <p className="text-label text-secondary">{t('studio.file.noText', { size: formatBytes(bytes.byteLength) })}</p>
       {address !== null && <img src={address} alt={t('studio.file.picture', { file: path })} className="max-h-80 max-w-full self-start rounded-md border border-border bg-raised object-contain" data-picture={type} />}
-      <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <button type="button" onClick={() => saveAs(new Blob([bytes as BlobPart]), path.split('/').at(-1)!)} className={BUTTON} data-download-file=""><Download aria-hidden="true" className="size-4" />{t('studio.file.download')}</button>
-        {onReplace && (
-          <>
-            <input ref={picker} type="file" onChange={({ target }) => { const [file] = target.files ?? []; target.value = ''; void put(file) }} hidden tabIndex={-1} />
-            <button type="button" onClick={() => picker.current?.click()} className={`${LINK} rounded-sm ${FOCUS}`} data-replace-file="">{t('studio.file.replace')}</button>
-          </>
-        )}
-      </div>
-      <p role="alert" className="text-label-sm text-destructive empty:hidden">{tooLarge !== null && t('studio.file.tooLarge', { file: tooLarge, size: formatBytes(L.fileBytes) })}</p>
+      <InAndOut path={path} words={words} onReplace={onReplace} />
     </div>
   )
 }

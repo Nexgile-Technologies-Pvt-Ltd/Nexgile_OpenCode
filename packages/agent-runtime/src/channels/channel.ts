@@ -250,6 +250,6 @@ export interface Channel {
   leave?(): Promise<void>
   /** Bytes of a file that somebody has sent. */
   file?(ref: string): Promise<Uint8Array>
-  /** The name of the bot and of its tenant or workspace. Whoever asks learns whether the login still holds. */
-  about(): Promise<{ bot: string; place: string }>
+  /** The name of the bot and of its tenant or workspace, or null where only a number of it is known. Whoever asks learns whether the login still holds. */
+  about(): Promise<{ bot: string; place: string | null }>
 }

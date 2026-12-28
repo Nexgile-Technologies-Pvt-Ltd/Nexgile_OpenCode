@@ -14,7 +14,7 @@
  */
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionUpdateBody, type PublishTarget } from '@nexgile/platform-client'
+import { createIdempotencyKey, isMeetingKind, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionUpdateBody, type PublishTarget } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -49,7 +49,7 @@ import {
 } from './connection-model'
 import { jiraChoices } from './relayed-systems'
 import { ReachChoice, RelayJiraField } from './RelayedSystemFields'
-import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts } from './ConnectionParts'
+import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, MEETINGS_LABELS, MeetingsRedirect, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts } from './ConnectionParts'
 
 const report = (error: unknown, problem: ConnectionProblem) => {
   if (problem.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'connections')
@@ -78,7 +78,7 @@ function useConnectionForm(initial: ConnectionForm, check: (form: ConnectionForm
     initial,
     check,
     send,
-    labels: form => ({ ...FIELD_LABELS, ...(form.kind === 'mcp' ? { clientId: 'web.settings.connections.mcp.clientId', secret: 'web.settings.connections.mcp.clientSecret' } : {}), places: FAMILY_KEYS[familyOf(form.kind)].places }),
+    labels: form => ({ ...FIELD_LABELS, ...(form.kind === 'mcp' ? { clientId: 'web.settings.connections.mcp.clientId', secret: 'web.settings.connections.mcp.clientSecret' } : isMeetingKind(form.kind) ? MEETINGS_LABELS[form.kind] : {}), places: FAMILY_KEYS[familyOf(form.kind)].places }),
     describe(error, form) {
       const found = connectionProblem(error, form)
       report(error, found)
@@ -135,6 +135,8 @@ export function ConnectDialog({ connections, relays, kind, onRefresh, onConnecte
   // unlike the hook, only an answer that says it is on: a newer app may ask an older service
   const chats = flagsStore.isSetOn(org.orgId, 'specs.knowledge_threads')
   const systems = useFlag('specs.connected_systems', org.orgId)
+  useFlag('specs.arriving_meetings', org.orgId)
+  const meetings = flagsStore.isSetOn(org.orgId, 'specs.arriving_meetings')
   const state = useConnectionForm(emptyForm(kind), form => connectProblems(form, taken, new Date()), async (form, accepted) => {
     const { connection } = await platform.call('specs.knowledgeConnections.create', { params: { orgId: org.orgId }, body: createBody(form, accepted) }, { idempotencyKey: createIdempotencyKey() })
     onConnected(connection)
@@ -163,11 +165,12 @@ export function ConnectDialog({ connections, relays, kind, onRefresh, onConnecte
       ) : (
         <>
           {state.summary}
-          <KindChoice kind={state.form.kind} chats={chats} systems={systems} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '', ...([kind, state.form.kind].includes('mcp') ? { clientId: '' } : {}) })} />
+          <KindChoice kind={state.form.kind} chats={chats} systems={systems} meetings={meetings} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '', ...([kind, state.form.kind].includes('mcp') ? { clientId: '' } : {}) })} />
           {state.form.kind === 'jira_datacenter' && relays && <ReachChoice reach={state.form.reach} busy={state.busy} onPick={reach => state.change({ ...withoutCredential(state.form), reach, server: '', address: '', places: '' })} />}
           <RightsExplained key={`${state.form.kind} ${state.form.reach}`} kind={state.form.kind} origin={window.location.origin} {...(throughRelay ? { throughRelay: 'jira' } : {})} />
           {state.form.kind === 'slack' && <SlackAppText origin={window.location.origin} />}
           {state.form.kind === 'teams' && <TeamsAppParts origin={window.location.origin} clientId={state.form.clientId} />}
+          {isMeetingKind(state.form.kind) && <MeetingsRedirect origin={window.location.origin} />}
           <NameField {...state.fields} />
           {throughRelay && <RelayJiraField {...state.fields} connections={connections} onRefresh={onRefresh} />}
           <AddressFields {...state.fields} />
@@ -239,7 +242,7 @@ export function CredentialDialog({ connection, onSaved, onClose }: { connection:
       wide
       scrollBody
       title={state.excess ? t('web.settings.connections.excess.title') : t('web.settings.connections.credentialTitle', { name: connection.name })}
-      description={state.excess ? undefined : <p>{t(connection.signIn ? 'web.settings.connections.mcp.credentialHelp' : 'web.settings.connections.credentialHelp')}</p>}
+      description={state.excess ? undefined : <p>{t(isMeetingKind(connection.kind) ? 'web.settings.connections.meetings.credentialHelp' : connection.signIn ? 'web.settings.connections.mcp.credentialHelp' : 'web.settings.connections.credentialHelp')}</p>}
       busy={state.busy}
       onClose={close}
       onSubmit={() => void state.submit(state.excess !== null)}
@@ -299,7 +302,7 @@ export function RemoveConnectionDialog({ connection, relayed, places, onRemoved,
       title={t('web.settings.connections.removeTitle', { name: connection.name })}
       description={
         <>
-          <p>{t(connection.kind === 'relay' ? 'web.settings.connections.relay.removeHelp' : connection.kind === 'mcp' ? 'web.settings.connections.mcp.removeHelp' : 'web.settings.connections.removeHelp')}</p>
+          <p>{t(connection.kind === 'relay' ? 'web.settings.connections.relay.removeHelp' : connection.kind === 'mcp' ? 'web.settings.connections.mcp.removeHelp' : isMeetingKind(connection.kind) ? 'web.settings.connections.meetings.removeHelp' : 'web.settings.connections.removeHelp')}</p>
           {gitServers.length > 0 && <p data-connection-git="">{t('web.settings.connections.relay.removeGit', { servers: gitServers.join(', ') })}</p>}
           {relayed.length > 0 && <p data-connection-relayed="">{t('web.settings.connections.jira.relay.removeWith', { names: relayed.map(c => c.name).join(', ') })}</p>}
           {places.length > 0 && <p data-connection-places="">{t('web.settings.publishing.relay.removeWith', { names: places.map(place => place.name).join(', ') })}</p>}

@@ -217,6 +217,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_content_rules set file_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and file_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_rule_examples.example_encrypted',
+    label: 'studio-rule-example',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_rule_examples_read')<SealedRow>`
+      select id::text as id, example_encrypted as value from studio_rule_examples
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(example_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_rule_examples_write')`
+      update studio_rule_examples set example_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and example_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_runtime_orders.order_encrypted',
     label: 'studio-order',
     read: (tx, before, after, limit) => tx.named('keys.sealed_order_read')<SealedRow>`
@@ -287,6 +296,33 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       where org_id = ${tx.orgId} and try_id || ':' || encode(key_hash, 'hex') > ${after} and substring(step_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
     write: (tx, r, next) => tx.named('keys.sealed_step_write')`
       update studio_try_steps set step_encrypted = ${next} where org_id = ${tx.orgId} and try_id || ':' || encode(key_hash, 'hex') = ${r.id} and step_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_tries.chat_title_encrypted',
+    label: 'studio-try-chat-title',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_chat_title_read')<SealedRow>`
+      select id::text as id, chat_title_encrypted as value from studio_tries
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(chat_title_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_chat_title_write')`
+      update studio_tries set chat_title_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and chat_title_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_round_talks.talk_encrypted',
+    label: 'studio-round-talk',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_round_talk_read')<SealedRow>`
+      select round_id || ':' || place as id, talk_encrypted as value from studio_round_talks
+      where org_id = ${tx.orgId} and round_id || ':' || place > ${after} and substring(talk_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_round_talk_write')`
+      update studio_round_talks set talk_encrypted = ${next} where org_id = ${tx.orgId} and round_id || ':' || place = ${r.id} and talk_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_round_talks.note_encrypted',
+    label: 'studio-round-note',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_round_note_read')<SealedRow>`
+      select round_id || ':' || place as id, note_encrypted as value from studio_round_talks
+      where org_id = ${tx.orgId} and round_id || ':' || place > ${after} and substring(note_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_round_note_write')`
+      update studio_round_talks set note_encrypted = ${next} where org_id = ${tx.orgId} and round_id || ':' || place = ${r.id} and note_encrypted = ${r.value}`,
   },
 ]
 

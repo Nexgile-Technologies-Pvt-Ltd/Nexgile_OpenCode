@@ -33,12 +33,15 @@
  *   connection is not asked; removed, the files stay with what was read, or go with it.
  * - **Any system with an MCP server** (../systems): nothing is copied. A check says what the server can do, an Admin which of that is
  *   on, and the projects that it is on for are counted as its sources.
+ * - **Meetings** of Teams, Zoom and Google Meet (KNW-6, ../meetings): the credential is that of an app, with which nothing is read. Each
+ *   person signs in with it and chooses which of their meetings come to a project; those projects are its sources.
  *
  * The kill switch `specs.knowledge_connections` stops everything here that calls a document system; the routes that call
  * nothing (the list, pausing, removing) go on, so that an Admin can still take a credential away.
  */
 import { sqlState, type Db, type OrgTx } from '@nexgile/db'
 import {
+  isMeetingKind,
   KNOWLEDGE_CONNECTION_LIMITS,
   type KnowledgeConnection,
   type KnowledgeConnectionCreateBody,
@@ -53,6 +56,7 @@ import {
   type KnowledgeConnectionValidityBody,
   type KnowledgeValidityColumns,
   type KnowledgeConnectionUpdateBody,
+  type MeetingConnectionKind,
   type ThroughRelay,
   writesNeedlessly,
 } from '@nexgile/platform-client'
@@ -76,9 +80,11 @@ import { connectionStates, mapConnectionWords } from '../states/store.ts'
 import { dropWithdrawals } from '../sync-withdrawal.ts'
 import { SOURCE_PREVIEW } from '../sync-preview.ts'
 import { stopOpenRuns } from '../sync.ts'
+import { endFollowing, lookSoon } from '../meetings/store.ts'
 import { forgetThreadsOf } from '../threads/store.ts'
 import { putEntries } from '../../handover/store.ts'
-import { findSignIn, type OAuthRules, registerThere } from '../systems/oauth.ts'
+import { meetingSignIn } from '../meetings/systems.ts'
+import { findSignIn, type OAuthRules, registerThere, requireKnown } from '../systems/oauth.ts'
 import { countProjectsOf, forgetPeople, setTools, storeTools } from '../systems/store.ts'
 import { endedAfter, isAddressOfMember, isOwnAccount } from './access.ts'
 import { checkConnection, closedDrivesOf, type CheckResult } from './check.ts'
@@ -125,6 +131,8 @@ export interface ConnectionDeps {
   enabled(orgId: string): boolean
   /** The kill switch `specs.connected_systems`, without which no MCP server is called; absent: on. */
   systems?(orgId: string): boolean
+  /** The flag `specs.arriving_meetings` (KNW-6), without which nobody signs in where their meetings are; absent: off. */
+  meetings?(orgId: string): boolean
   /**
    * Where each person signs in at an MCP server (../systems/people.ts): the address that the browser comes back to, and in development
    * the one of the made-up systems, which is no HTTPS. Absent in a process where nobody can sign in.
@@ -181,6 +189,7 @@ function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem, thro
   // its form has a name and a key
   if (kind === 'google_drive') return 'credential.serviceAccountKey'
   if (kind === 'notion' || kind === 'slack') return 'credential'
+  if (isMeetingKind(kind)) return problem.code === 'tenant_unknown' ? 'tenant' : problem.code === 'app_unknown' ? 'credential.people.clientId' : 'credential.people.clientSecret'
   switch (problem.code) {
     case 'tenant_unknown':
       return 'tenant'
@@ -267,6 +276,7 @@ type Checked = Omit<CheckResult, 'accountAddress'> & { ownAccount?: boolean }
 
 /** Signs in and reads the places; `config` then has what the check learned (`learnedBy`). */
 async function check(deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential): Promise<Checked> {
+  if (isMeetingKind(kind)) return checkMeetings(deps, orgId, kind, config, credential)
   // nobody's account is at hand: what it can do, each person's sign-in tells
   if ('people' in credential) {
     config.signIn = await findSignIn(config.address!, oauthOf(deps), AbortSignal.timeout(CHECK_TIMEOUT_MS)).catch((err: unknown) => {
@@ -281,6 +291,22 @@ async function check(deps: ConnectionDeps, orgId: string, kind: KnowledgeConnect
   // an address that nobody here has says nothing: it may be an account for programs, or a person's elsewhere
   const isMembers = own === null && accountAddress !== undefined && (await deps.db.withOrg(orgId, (tx) => isAddressOfMember(tx, accountAddress), { name: 'knowledge.connections.account' }))
   return { ...found, ...(isMembers ? { ownAccount: true } : own === null ? {} : { ownAccount: own }) }
+}
+
+/** KNW-6: nobody's meetings are at hand. What can be looked at is that the place knows the app; one of Microsoft that may read without a person may do more than it has to. */
+async function checkMeetings(deps: ConnectionDeps, orgId: string, kind: MeetingConnectionKind, config: ConnectionConfig, credential: ConnectionCredential): Promise<Checked> {
+  if (!('people' in credential) || !credential.people.clientId || !credential.people.clientSecret) throw new ConnectionProblem('credential_refused', 'This is not an app that people sign in with.')
+  const { clientId, clientSecret } = credential.people
+  const signal = AbortSignal.timeout(CHECK_TIMEOUT_MS)
+  const found = { places: [], missingRights: [], excessRights: [], problem: null, ownAccount: false }
+  if (kind === 'teams_meetings') {
+    const app = sessionOf(deps, orgId, 'teams', { ...config, clientId }, { secret: clientSecret }, signal)
+    await app.signIn()
+    return { ...found, excessRights: app.granted() ?? [] }
+  }
+  if (!deps.signIn) throw new ConnectionProblem('client_needed', 'Nobody can sign in from here.')
+  await requireKnown(meetingSignIn(kind, config), { clientId, clientSecret }, deps.signIn.redirect, deps.now(), oauthOf(deps), signal)
+  return found
 }
 
 const oauthOf = (deps: ConnectionDeps): OAuthRules => ({ ...rulesFor(deps, 'mcp'), development: deps.signIn?.development })
@@ -311,12 +337,14 @@ function requireCredentialOf({ kind, config }: Pick<ConnectionRow, 'kind' | 'con
   const token = kind === 'slack' ? given.signingSecret !== undefined : given.token !== undefined && given.signingSecret === undefined && given.header === undefined && (isCloud(kind) || given.email === undefined) && (kind === 'confluence_cloud' || given.organisationKey === undefined)
   // SRC-10: what a relay signs in with is on it, and never here; the same for a Jira that it reaches
   if (kind === 'relay' || config.relay) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is kept on the relay, in its own file' }] })
-  const wanted = kind === 'mcp' && ('open' in credential || 'people' in credential || 'header' in credential) ? true : kind === 'sharepoint' || kind === 'teams' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
+  const wanted = isMeetingKind(kind) ? 'people' in credential && credential.people.clientSecret !== undefined : kind === 'mcp' && ('open' in credential || 'people' in credential || 'header' in credential) ? true : kind === 'sharepoint' || kind === 'teams' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of connection' }] })
 }
 
 /** The credential as it is stored: of a key file only what signs in. Throws the problem of one that is none. */
 const credentialFrom = (given: GivenCredential): ConnectionCredential => ('serviceAccountKey' in given ? serviceAccountOf(given.serviceAccountKey) : given)
+
+const clientOf = (credential: ConnectionCredential): string | null => ('people' in credential ? (credential.people.clientId ?? null) : null)
 
 /** What of a connection's settings the credential says itself. */
 const saidBy = (credential: ConnectionCredential): Pick<ConnectionConfig, 'credential' | 'account'> => ({ credential: credentialKindOf(credential), ...('account' in credential ? { account: credential.account } : {}) })
@@ -333,6 +361,8 @@ function targetOf(body: CalledCreateBody): Partial<ConnectionConfig> {
   if (body.kind === 'github_issues') return { address: githubOwnerAddressOf(body.address) }
   if (body.kind === 'gitlab_issues') return { address: gitlabAddressOf(body.address) }
   if (body.kind === 'mcp') return { address: mcpAddressOf(body.address) }
+  if (body.kind === 'teams_meetings') return { tenant: body.tenant.toLowerCase() }
+  if (body.kind === 'zoom_meetings' || body.kind === 'google_meet') return {}
   return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' || body.kind === 'slack' ? {} : { address: baseAddressOf(body.kind, body.address!) }
 }
 
@@ -480,8 +510,9 @@ async function look(deps: ConnectionDeps, orgId: string, row: ConnectionRow, cre
   }
 }
 
-/** An MCP server is called only while the systems are switched on; whatever calls none goes on. */
+/** An MCP server is called only while the systems are switched on, and a place of meetings while they arrive; whatever calls none goes on. */
 function requireSystems(deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectionKind): void {
+  if (isMeetingKind(kind) && deps.meetings?.(orgId) !== true) throw new ApiError('feature_disabled', 'Meetings do not arrive by themselves for now.', { details: { flag: 'specs.arriving_meetings' satisfies FlagKey } })
   if (kind !== 'mcp' || deps.systems?.(orgId) !== false) return
   throw new ApiError('feature_disabled', 'Other systems over MCP are turned off for now.', { details: { flag: 'specs.connected_systems' satisfies FlagKey } })
 }
@@ -624,7 +655,7 @@ async function lostBy(deps: ConnectionDeps, orgId: string, row: ConnectionRow, s
 }
 
 export async function changeCredential(deps: ConnectionDeps, caller: ConnectionCaller, id: string, body: KnowledgeConnectionCredentialBody): Promise<KnowledgeConnection> {
-  const { row } = await loaded(deps, caller.orgId, id)
+  const { row, credential: before } = await loaded(deps, caller.orgId, id)
   const app = row.kind === 'azure_devops' && row.config.clientId !== undefined
   requireCredentialOf(row, body.credential, app)
   requireSystems(deps, caller.orgId, row.kind)
@@ -638,7 +669,7 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
     const credential = await madeKnown(deps, config, entered)
     const lost = await lostBy(deps, caller.orgId, row, sessionOf(deps, caller.orgId, row.kind, config, credential, AbortSignal.timeout(CHECK_TIMEOUT_MS)), found.places)
     if (lost.length > 0) throw new ConnectionProblem('places_closed', `With this credential we could not read what is read now: ${lost.map((p) => p.name ?? p.ref).join(', ').slice(0, 500)}. Nothing was changed.`)
-    return { credential, config, expiresAt, ...found }
+    return { credential, config, expiresAt, sameApp: clientOf(credential) === clientOf(before), ...found }
   })
   requireAccepted(made, body.acceptExcessRights)
   const after = await deps.db.withOrg(
@@ -654,7 +685,8 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
       })
       await record(deps, caller, 'specs.knowledge.connection_credential_changed', id, { kind: now.kind, sign_in: config.credential, expires_at: made.expiresAt?.toISOString() ?? null, ...excessCounts(made) }, tx)
       if (made.tools) await storeTools(tx, id, made.tools, false)
-      if (now.kind === 'mcp') await forgetPeople(tx, id)
+      // KNW-6: a new secret of the same app is no other app, and nobody has to sign in again
+      if (now.kind === 'mcp' || (isMeetingKind(now.kind) && !made.sameApp)) await forgetPeople(tx, id)
       await readSoon(tx, { connectionId: id })
       return requireConnection(tx, id)
     },
@@ -712,6 +744,7 @@ export async function resumeConnection(deps: ConnectionDeps, caller: ConnectionC
         where org_id = ${tx.orgId} and connection_id = ${id} and state = ${SOURCE_PAUSED_BY_CONNECTION}`
       const trackers = await resumeTrackersOf(tx, id, new Date(deps.now()))
       const files = await filesDueOf(tx, id, new Date(deps.now()))
+      if (isMeetingKind(now.kind)) await lookSoon(tx, id, null, new Date(deps.now()))
       await record(deps, caller, 'specs.knowledge.connection_resumed', id, { kind: now.kind, sources: sources.length + trackers + files + (await countProjectsOf(tx, id)) }, tx)
       return keepCheck(deps, caller, tx, id, mark, found)
     },
@@ -733,6 +766,7 @@ export async function letSourcesGo(tx: OrgTx, ctx: KnowledgeContext, actor: Know
   await tx.named('knowledge.connections.forget_nodes')`delete from knowledge_source_nodes where org_id = ${tx.orgId} and source_id = any(${list}::uuid[])`
   await tx.named('knowledge.connections.forget_folders')`delete from knowledge_source_folders where org_id = ${tx.orgId} and source_id = any(${list}::uuid[])`
   await forgetThreadsOf(tx, ids)
+  await endFollowing(tx, ids)
   await stopOpenRuns(tx, ids, now)
   await dropWithdrawals(tx, ids)
   // SRC-6: nobody can say any more who may open the originals

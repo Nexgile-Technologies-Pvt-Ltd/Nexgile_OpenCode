@@ -158,6 +158,7 @@ class Needs {
         })
         this.table(connection, { table: call.table, isRead: true, columns: [...taken, ...others.map((name) => ({ name }))] })
       } else if ('query' in call && !('method' in call)) this.database(connection).query = { output }
+      else if ('question' in call) for (const id of call.question) this.ofAsked(connection, this.pkg.objects[id])
       return
     }
     if ('method' in call && this.isKind(connection, 'http')) {
@@ -167,6 +168,14 @@ class Needs {
       const { kind } = answerOf(call)
       this.operation(connection, { method: call.method, path: placeOf(call), sends: { query, body: bodyOf(call, input) ?? 'nothing', headers: Object.keys(call.headers ?? {}), answer: kind === 'json' || kind === 'xml' ? output : null }, fields: [] })
     }
+  }
+
+  /** A question asks for exactly these columns, whatever the object says of the others. */
+  private ofAsked(connection: string, object: AgentPackage['objects'][string] | undefined): void {
+    if (object?.table === undefined) return
+    const rules = JSON.stringify(object.questions?.rows ?? [])
+    const asked = Object.entries(object.fields).filter(([name, { agents_may: may = [] }]) => may.length > 0 || new RegExp(`\\b${name}\\b`).test(rules))
+    this.table(connection, { table: object.table, isRead: true, columns: asked.map(([name, { column, ...shape }]) => ({ name: column ?? name, shape })) })
   }
 
   ofAction({ connection, call, input, output, key_sent_as: sentAs }: AgentPackage['actions'][string]): void {

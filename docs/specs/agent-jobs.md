@@ -17,6 +17,10 @@ or status proposals that a person accepts or rejects. The editor side is
 
 - The bar stands on the document that waits for approval. A Quick Spec has none, so there it stands on the first document
   that nobody wrote, once no suggestion waits in the ones before it.
+- On the new screens it is a card over the panel, **Nothing is written here yet**. Its **Draft with agent** puts the request
+  into the agent's box, with the same words as [Get started](getting-started.md): read it, add what the agent should
+  know, and press **Ask**. The box with the sources is in the page's menu under the same name; while it is open it has the
+  whole **Agent** tab, and **Cancel** brings the chat back. The card opens it too while the agent may not write in the chat.
 - The buttons show to the project's Editors, Admins and Owners while they are editing or suggesting. Commenters,
   Viewers and anyone in **Viewing** mode do not see them, and the server refuses their requests (403).
 - The box of Draft and Refine has **Use these sources** (GRN-6): pick up to 20 knowledge files, documents or work
@@ -97,7 +101,9 @@ stay for people to decide.
 
 The agent works on the organisation's shared AI connection (see "What the agent sees and keeps"). When it has none it
 can use, the **Agent** tab and **Ask the agent** show a card in place of the agent's controls, and **Draft with
-agent**, **Refine with agent** and **Ask agent** open that card instead of sending anything (ACC-2):
+agent**, **Refine with agent** and **Ask agent** open that card instead of sending anything (ACC-2). On the new screens
+the tab **Agent** holds the agent's work on the document and the chats, so the card is there once, with the chats, and
+those three lead the keyboard to its first button:
 
 - An organisation owner or admin with no default connection reads **Set up the AI the agent uses**. **Set up** opens
   the AI settings page's own dialog on the document, shared with every workspace; on **Save** the connection becomes

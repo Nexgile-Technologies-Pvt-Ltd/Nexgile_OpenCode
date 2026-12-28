@@ -29,8 +29,9 @@ import { fieldsOf } from './values'
 const JudgesPage = lazy(() => import('../judges/JudgesPage').then((module) => ({ default: module.JudgesPage })))
 const ProposedPage = lazy(() => import('../proposed/ProposedPage').then((module) => ({ default: module.ProposedPage })))
 const ReportPage = lazy(() => import('../trend/ReportPage').then((module) => ({ default: module.ReportPage })))
+const SimulatePage = lazy(() => import('../simulate/SimulatePage').then((module) => ({ default: module.SimulatePage })))
 /** They stand behind the switch `studio.gaps.qua`, read something else than the page with all tests, and say themselves when they are there. */
-const OF_QUALITY: ReadonlySet<string | null> = new Set(['judges', 'proposed', 'report'])
+const OF_QUALITY: ReadonlySet<string | null> = new Set(['judges', 'proposed', 'report', 'simulate'])
 
 export default function TestsView({ project, version, read, mayEdit, onReload, client = platform }: ProjectViewProps & { client?: StudioClient }) {
   const { t } = useTranslation()
@@ -53,7 +54,7 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
   const heading = useRef<HTMLHeadingElement>(null)
   const moving = useRef<TakeFocus | null>(null)
   // The person may have gone on by the time of the answer, and its words are not about what they see now
-  const isStillThere = useStillAt(`${place.set} ${place.page} ${place.list} ${place.proposal} ${place.report}`)
+  const isStillThere = useStillAt(`${place.set} ${place.page} ${place.list} ${place.proposal} ${place.report} ${place.round} ${place.talk}`)
   const go = (to: Partial<TestsPlace>, words: string, focus: TakeFocus) => {
     if (!isStillThere()) return
     moving.current = focus
@@ -105,6 +106,11 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
         {place.page === 'proposed' && (
           <Suspense fallback={<LoadingRows label={t('studio.proposed.reading')} />}>
             <ProposedPage {...shared} onShown={settle} onSay={onSay} place={place} version={version} mayEdit={mayEdit} onReload={onReload} />
+          </Suspense>
+        )}
+        {place.page === 'simulate' && (
+          <Suspense fallback={<LoadingRows label={t('studio.rounds.reading')} />}>
+            <SimulatePage {...shared} onShown={settle} onSay={onSay} onGo={go} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />
           </Suspense>
         )}
         {tests && place.page === 'new' && (mayEdit

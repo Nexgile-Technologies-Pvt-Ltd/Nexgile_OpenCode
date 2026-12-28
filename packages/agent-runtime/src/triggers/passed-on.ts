@@ -2,7 +2,7 @@
  * Headers of the request that starts a run, for the systems that the run calls, such as the tenant of the caller. The settings of a connection
  * name them (`pass_on`). Nothing else of the request is looked at, and what is no header never becomes one.
  */
-import { type ContentChecks, isHeaderValue } from '../contracts/index.ts'
+import { type ContentChecks, type ContentOf, isHeaderValue } from '../contracts/index.ts'
 
 /** What a request has as headers: `Headers`, or a `Map` with names in small letters. */
 export interface HeadersOfStart {
@@ -38,7 +38,7 @@ export const isEmpty = (passOn: PassedOn): boolean => Object.keys(passOn).length
  * What the area hides goes to no system in a header: there a sign would stand in its place, and the system would take it for the value. Null:
  * nothing is hidden.
  */
-export async function hiddenHeader(content: Pick<ContentChecks, 'check'>, at: { areaId: string; caseId: string }, passOn: PassedOn): Promise<WrongHeader | null> {
+export async function hiddenHeader(content: Pick<ContentChecks, 'check'>, at: ContentOf, passOn: PassedOn): Promise<WrongHeader | null> {
   for (const [name, value] of Object.entries(passOn)) {
     const answer = await content.check({ ...at, place: 'input', value, onlyHere: true })
     if (answer.verdict === 'refuse' || answer.value !== value) return { name, message: `The header "${name}" holds something that the rules of this area hide or refuse, so it goes to no system.` }

@@ -1,0 +1,83 @@
+/**
+ * Examples that must stay right (SAF-2, docs/agents/content-rules.md#examples-that-must-stay-right): a text, and what has to become of it. They run
+ * with each change of the rules, so that nobody finds out in the newspaper that a rule hides too little, or in the work that it hides too much.
+ */
+import { z } from 'zod'
+import type { TriedText } from './tried.ts'
+import { CONTENT_PLACES } from './words.ts'
+
+export const EXAMPLE_LIMITS = {
+  /** Characters of the text of one. */
+  chars: 5_000,
+  /** Parts of the text that must be hidden, and characters of one of them. */
+  hidden: 100,
+  words: 300,
+  /** Characters of why it is an example. */
+  note: 500,
+} as const
+const L = EXAMPLE_LIMITS
+
+/** `pass`: it goes on. `ask`: a person decides first. `refuse`: it does not go on. */
+export const EXAMPLE_ENDS = ['pass', 'ask', 'refuse'] as const
+export type ExampleEnd = (typeof EXAMPLE_ENDS)[number]
+
+const inOneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
+
+export const RuleExampleSchema = z
+  .strictObject({
+    place: z.enum(CONTENT_PLACES),
+    text: z.string().min(1, 'is missing').max(L.chars, `has more than ${L.chars} characters`),
+    then: z.enum(EXAMPLE_ENDS),
+    /** Whether the next action of the case waits for a person, as after a hidden order. */
+    waits: z.boolean(),
+    /** What must be hidden, as it stands in the text. Everything else must stay as it is. */
+    hidden: z.array(z.string().trim().min(2, 'has fewer than 2 characters').max(L.words, `has more than ${L.words} characters`)).max(L.hidden, `names more than ${L.hidden} parts`),
+    /** Why it is an example, for people: "that date is no date of birth". */
+    note: z.string().trim().max(L.note, `has more than ${L.note} characters`),
+  })
+  .superRefine(({ text, hidden }, ctx) => {
+    if (text.trim() === '') ctx.addIssue({ code: 'custom', path: ['text'], message: 'is missing' })
+    const line = inOneLine(text)
+    hidden.forEach((words, i) => {
+      if (!line.includes(inOneLine(words))) ctx.addIssue({ code: 'custom', path: ['hidden', i], message: 'does not stand in the text' })
+    })
+  })
+export type RuleExample = z.infer<typeof RuleExampleSchema>
+
+/** What is wrong with an example under the rules of now. `is`: what happens now. */
+export type ExampleFault =
+  /** It is hidden, and should not be. */
+  | { what: 'hidden'; words: string }
+  /** It can be read, and should not be. */
+  | { what: 'readable'; words: string }
+  | { what: 'then'; is: ExampleEnd }
+  | { what: 'waits'; is: boolean }
+
+export type ExampleResult = { state: 'right' } | { state: 'broken'; faults: ExampleFault[] } | /** The small models are away, so nobody can say. */ { state: 'not_run' }
+
+const HIDES: ReadonlySet<string> = new Set(['hide', 'ask'])
+const withoutEnd = (words: string): string => words.replace(/…$/, '')
+const hiddenIn = ({ found }: TriedText): string[] => [...new Set(found.flatMap((find) => (find.what === 'value' && HIDES.has(find.then) ? [inOneLine(withoutEnd(find.words))] : [])))]
+const isEnd = (verdict: TriedText['verdict']): verdict is ExampleEnd => verdict !== 'wait'
+
+/** Whether this text still ends as it should. `tried`: what became of it, without what only a Runtime can look for. */
+export function judgeExample(example: RuleExample, tried: TriedText): ExampleResult {
+  if (!isEnd(tried.verdict) || tried.gaps.some(({ gap }) => gap === 'names' || gap === 'harm' || gap === 'pattern')) return { state: 'not_run' }
+  const faults: ExampleFault[] = tried.verdict === example.then ? [] : [{ what: 'then', is: tried.verdict }]
+  // nobody reads what does not go on
+  if (tried.verdict !== 'refuse' && example.then !== 'refuse') {
+    const reads = inOneLine(tried.reads.map((part) => (typeof part === 'string' ? part : '\u0000')).join(''))
+    const wanted = example.hidden.map(inOneLine)
+    for (const words of wanted) if (reads.includes(words)) faults.push({ what: 'readable', words })
+    // where a value ends is a matter of taste: "Jonas Weber" is right where "Weber" was asked for
+    for (const words of hiddenIn(tried)) if (!wanted.some((one) => one.includes(words) || words.includes(one))) faults.push({ what: 'hidden', words })
+  }
+  if (tried.verdict !== 'refuse' && tried.raises !== example.waits) faults.push({ what: 'waits', is: tried.raises })
+  return faults.length === 0 ? { state: 'right' } : { state: 'broken', faults }
+}
+
+/** An example that says: as it is now, so it shall stay. Whoever keeps it changes what is not right. Null: a server is away, and nothing is decided. */
+export function exampleOf({ text, place }: Pick<RuleExample, 'text' | 'place'>, tried: TriedText): RuleExample | null {
+  if (!isEnd(tried.verdict)) return null
+  return { text, place, then: tried.verdict, waits: tried.raises, hidden: hiddenIn(tried).filter((words) => words.length >= 2).slice(0, L.hidden), note: '' }
+}

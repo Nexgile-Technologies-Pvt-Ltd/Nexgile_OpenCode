@@ -42,7 +42,7 @@ test('a dialog opens in one way, which keeps Chromium from reading out again wha
 test('a part of a page that takes the focus from a part that goes away waits until a screen reader knows it', () => {
   // The first is the question itself, which stands in `Lingers`. The second opens with its page. The others open below the choice or the button that had the focus, which stays
   const takes = placesOf(/\bautoFocus\b/, ['ui/Question.tsx', 'shell/Restored.tsx', 'runs/pages/RunFilter.tsx', 'chat/pages/AnswerButtons.tsx']).toSorted()
-  expect(takes).toEqual(['channels/pages/UndoLink.tsx', 'chat/pages/SummaryWindow.tsx', 'documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'inbox/pages/AskedOutside.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx', 'systems/pages/Accounts.tsx'])
+  expect(takes).toEqual(['channels/pages/UndoLink.tsx', 'chat/pages/SummaryWindow.tsx', 'documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'inbox/pages/AskedOutside.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx', 'systems/pages/AccountState.tsx'])
   expect(takes.filter((file) => !placesOf(/<Lingers isShown/).includes(file))).toEqual([])
   expect(placesOf(/<Question\b/).filter((file) => !takes.includes(file))).toEqual([])
 })
@@ -93,7 +93,7 @@ test('the size of a start: the document, its code with what that needs, the styl
   expect(all.bytes - alone).toBeGreaterThan(4500)
   expect(all.bytes - alone).toBeLessThan(5600)
   // the longer one of two languages counts beside the page, however long it is
-  const texts = { 'en.js': chunk(random(3500), { isDynamicEntry: true, facadeModuleId: '/src/i18n/locales/en.json' }), 'de.js': chunk(random(4000), { isDynamicEntry: true, facadeModuleId: 'C:\\src\\i18n\\locales\\de.json' }) }
+  const texts = { 'en.js': chunk(random(3500), { isDynamicEntry: true, facadeModuleId: '/src/i18n/locales/en.json?start&late' }), 'de.js': chunk(random(4000), { isDynamicEntry: true, facadeModuleId: 'C:\\src\\i18n\\locales\\de.json?start&late' }) }
   const withTexts = startSize({ 'index.html': { type: 'asset', source: '' }, 'a.js': chunk(entry, { isEntry: true }), 'large.js': chunk(large, { isDynamicEntry: true }), ...texts })
   expect(withTexts.page).toBe('large.js')
   expect(withTexts.bytes - alone).toBeGreaterThan(7000)
@@ -104,6 +104,9 @@ test('the size of a start: the document, its code with what that needs, the styl
   expect(withPage('t("budgets.title")')).toEqual(withTexts)
   expect(withPage('t("budgets.new")').page).toBe('late.js')
   expect(withPage('t("budgets.new")').bytes - withTexts.bytes).toBeGreaterThan(900)
+  expect(withPage('t(`budgets.${more}`)').page).toBe('late.js')
+  // an event of the record that is called like a text
+  expect(withPage('case "models.called":')).toEqual(withTexts)
 })
 
 test('the pages for employees: a start, their frame, its texts, and the largest page that opens in it', () => {
@@ -119,7 +122,7 @@ test('the pages for employees: a start, their frame, its texts, and the largest 
   }
   const alone = startSize({ 'index.html': files['index.html'], 'a.js': files['a.js'] }).bytes
   expect(startSize(files)).toMatchObject({ page: 'console.js', work: null })
-  const frame = chunk(`${random(1500)} t("work.title.x")`, { isDynamicEntry: true, facadeModuleId: '/src/work/WorkApp.tsx', dynamicImports: ['chat.js', 'cases.js'], imports: ['shared.js'] })
+  const frame = chunk(`${random(1500)} t("work.about.alone")`, { isDynamicEntry: true, facadeModuleId: '/src/work/WorkApp.tsx', dynamicImports: ['chat.js', 'cases.js'], imports: ['shared.js'] })
   const texts = { 'de-work.js': chunk(random(800), { isDynamicEntry: true, facadeModuleId: '/src/i18n/locales/de.json?work&late' }) }
   const { page, work } = startSize({ ...files, ...texts, 'work.js': frame })
   // a page of the Console is none of theirs, however large it is

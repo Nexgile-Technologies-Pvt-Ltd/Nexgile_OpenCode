@@ -1,12 +1,14 @@
 /** Where the codes about conversations begin and end. The mistakes themselves are in `codes.test.ts`. */
 import { describe, expect, test } from 'bun:test'
-import { swap } from '../examples/index.ts'
+import { readFileSync } from 'node:fs'
+import { type Change, copy, swap, write } from '../examples/index.ts'
 import { codes, found } from './helpers.ts'
 
 const AGENT = 'agents/refunds.yaml'
 const BOOK = 'ontology/actions/book-refund.yaml'
 const LEAD = 'agents/lead.yaml'
 const TALKS = 'chat: { open_to: [role:employee], time_zone: Europe/Berlin, keep: 30d, max_turns: 50, budget: { money: { amount: "5.00", currency: USD } } }\n'
+const TALKS_OF_REFUNDS = readFileSync(new URL('../../../fixtures/v1/helpdesk/agents/refunds.yaml', import.meta.url), 'utf8').match(/^chat:\n(?: .*\n)+/m)![0]
 const MAY = (...tools: string[]) => swap('policies/finance.cedar', 'permit (principal == Agent::"payments"', `permit (principal in Role::"employee", action in [${tools.map((id) => `Action::"${id}"`).join(', ')}], resource);\npermit (principal == Agent::"payments"`)
 const LEADS = MAY('find-payments', 'find-orders', 'find-letters', 'get-customer', 'write-note')
 const LIMIT = '{ sum_of: "${input.amount}", currency: EUR, max: "2000.00", per: day, for: agent }'
@@ -82,5 +84,51 @@ describe('the right of the person', () => {
     const talks = swap(LEAD, 'team:\n', `${TALKS}team:\n`)
     expect(found('credit', talks, MAY('find-payments', 'find-orders', 'find-letters', 'get-customer')).map(({ code, message }) => [code, message.includes('allows them the tool "write-note".')])).toEqual([['CHAT_WITHOUT_RIGHT', true]])
     expect(codes('credit', talks, LEADS)).toEqual([])
+  })
+})
+
+describe('a test that talks with an agent', () => {
+  const TEST = 'tests/a-talk-about-a-refund.yaml'
+  const PERSON = 'person: { account: mia, roles: [role:employee] }\n'
+  const talks = (...changes: Change[]) => codes('helpdesk', ...(changes as [Change, ...Change[]])).filter((one) => one.includes(TEST))
+  test('it is right as it stands, and without a person too: then somebody writes who may', () => {
+    expect(talks()).toEqual([])
+    expect(talks(swap(TEST, PERSON, ''))).toEqual([])
+  })
+  test('the agent has to have a conversation', () => {
+    const all = found('helpdesk', swap(TEST, 'agent: refunds', 'agent: writer'), copy(AGENT, 'agents/writer.yaml', ['id: refunds', 'id: writer'], [TALKS_OF_REFUNDS, '']))
+    const [finding, ...others] = all.filter(({ file }) => file === TEST)
+    expect(others).toEqual([])
+    expect(finding).toMatchObject({ code: 'CANNOT_TALK', file: TEST, path: ['agent'] })
+  })
+  test('its person has to be one who may talk, by one role of several', () => {
+    expect(talks(swap(TEST, 'roles: [role:employee]', 'roles: [role:driver]'))).toEqual([`TALK_NOT_POSSIBLE ${TEST} person.roles`])
+    expect(talks(swap(TEST, ', roles: [role:employee]', ''))).toEqual([`TALK_NOT_POSSIBLE ${TEST} person`])
+    expect(talks(swap(TEST, 'roles: [role:employee]', 'roles: [role:driver, role:employee]'))).toEqual([])
+  })
+  test('a source that the agent cannot use, one of a helper, and one that is not there', () => {
+    expect(talks(swap(TEST, 'sources: [read:find-rules]', 'sources: [read:find-rules, read:get-refund]'))).toEqual([`TALK_NOT_POSSIBLE ${TEST} talk[0].answer.sources[1]`])
+    expect(talks(swap(TEST, 'sources: [read:find-rules]', 'sources: [read:find-rulez]'))).toEqual([`UNKNOWN_NAME ${TEST} talk[0].answer.sources[0]`])
+    const asks = write('tests/asks.yaml', 'id: asks\ntitle: Somebody asks\nagent: lead\ninput: {}\ntalk:\n  - { says: What did cus-1 order?, answer: { sources: [read:find-orders] } }\nexpect: { state: done }\n')
+    // the lead itself has no tool
+    expect(codes('credit', swap(LEAD, 'team:\n', `${TALKS}team:\n`), asks).filter((one) => one.includes('tests/asks.yaml'))).toEqual([])
+  })
+  test('people answer at the step "answer", and nowhere else', () => {
+    const [finding, ...others] = found('helpdesk', swap(TEST, 'step: answer', 'step: agent')).filter(({ file }) => file === TEST)
+    expect(others).toEqual([])
+    expect(finding).toMatchObject({ code: 'UNKNOWN_NAME', path: ['answers', 0, 'step'] })
+    expect(finding!.fix).toContain('"answer"')
+  })
+  test('what comes out is a list of answers', () => {
+    const output = (text: string) => talks(swap(TEST, 'expect:\n', `expect:\n  output: [${JSON.stringify(text)}]\n`))
+    expect(output('len(${output.answers}) == 3')).toEqual([])
+    expect(output("contains(${output.last.text}, 'booked') and contains(${output.last.sources}, 'read:get-invoice')")).toEqual([])
+    expect(output("${output.answer} != ''")).toHaveLength(1)
+  })
+  test('words of an answer are enough beside a question for a model, a question alone is not', () => {
+    const judged = [swap(TEST, '  state: done\n  actions:\n    - { action: book-refund, times: 1 }\n', '  judge: [Was the agent friendly?]\n')] as const
+    expect(talks(...judged)).toEqual([])
+    const onlyJudged = [swap(TEST, '    answer:\n      has: [30 days]\n      sources: [read:find-rules]\n', ''), swap(TEST, '      has_not: [cannot, "500"]\n      sources: [read:get-invoice]\n', '')]
+    expect(talks(...judged, ...onlyJudged)).toEqual([`TEST_ONLY_JUDGED ${TEST} expect`])
   })
 })

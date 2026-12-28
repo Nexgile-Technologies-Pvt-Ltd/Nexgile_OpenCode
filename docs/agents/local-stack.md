@@ -20,7 +20,7 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Sign-in | http://127.0.0.1:4153 | The development sign-in of the cloud stack (`apps/platform-api/scripts/dev-oidc.ts`): a page that lists the test people, without a password |
 | Made-up outside services | http://127.0.0.1:4154 | `infra/dev/fake-apps.ts`: chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company, all made up ([made-up-apps.md](made-up-apps.md)). `/_dev` is a page |
 | Made-up MCP servers | http://127.0.0.1:4156/servers | `infra/dev/fake-oauth-mcp.ts`: servers with tools, texts and prompts, one for each way to sign in. The address lists them, with what to enter. With `--features=mcp,settings` an administrator of `finance` adds them on the page **Connections** ([mcp.md](mcp.md#add-a-server-on-the-page)) |
-| Made-up warehouses, with `--features=connections` | http://127.0.0.1:4160/_dev | `infra/dev/fake-warehouses.ts`: a Snowflake, a Databricks, a BigQuery and a Redshift on the five ports after it, each with the same small shop. The page says what to type into **Add a database** ([databases.md](databases.md)). With `--features=connections,settings` an administrator of `finance` connects them |
+| Made-up warehouses, with `--features=connections` | http://127.0.0.1:4160/_dev | `infra/dev/fake-warehouses.ts`: a Snowflake, a Databricks, a BigQuery and a Redshift on the five ports after it, each with the same small shop. The page says what to type into the form of a database ([databases.md](databases.md)). With `--features=connections,settings` an administrator of `finance` connects them |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | Sealed boxes | http://127.0.0.1:4155 | With `--boxes` only: `apps/agent-runtime/src/main.ts boxes serve`, which has Docker make a box for each program. An administrator of the area allows code on the page **Sealed box** |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` and the made-up database `stockly` ([below](#stockly-a-made-up-database)) |
@@ -78,6 +78,22 @@ bun packages/adk/src/cli/main.ts sign packages/agent-runtime/examples/helpdesk -
 ```
 
 Ten seconds later it is installed. Sign in to the Console as Adam Admin and activate it under **Agents** of the area Finance. Then ask as Mia Member: "Is inv-1001 paid, and how long can the lamp go back?", "And the other one, inv-1002?", "Please pay inv-1001 back, it came broken".
+
+## The same help desk in Teams, Slack and Telegram
+
+With `--features=chat,channels` the area Finance has a bot in each of the three [chat programs](channels.md) of the [made-up outside services](made-up-apps.md), with the help desk above. It answers cards with approvals and questions in Teams and Slack. No account of any of them is needed. What a person does there is one call:
+
+```sh
+bun run agents:dev --detach --features=chat,channels
+curl -X POST http://127.0.0.1:4154/_dev/slack/say -H 'Content-Type: application/json' -d '{ "person": "mia", "text": "Is inv-1001 paid?" }'
+curl http://127.0.0.1:4154/_dev/state?service=slack   # everything that stands there now
+```
+
+1. The bot does not know Mia yet. The button **Sign in once** of its answer has a link: open it where Mia Member is signed in to the Console, press **Yes, this is me**, and say the number that the page shows to the bot in the same way. Then the first question is answered.
+2. Teams is the same with `/_dev/teams/say`.
+3. Telegram gets nothing before an administrator has said yes to that: sign in as Olivia Owner, open **Channels** and then **Telegram**, and allow it. A person begins there with `/_dev/telegram/start`.
+
+A new start of the command empties the made-up chat programs. Who is linked with whom stays in the Runtime's database.
 
 ## An agent that asks the agent of another company
 

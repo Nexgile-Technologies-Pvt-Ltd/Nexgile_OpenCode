@@ -1,0 +1,9 @@
+id: order-line-product
+title: is a line for
+from: { object: order-line, fields: [product] }
+to: { object: product, fields: [product_no] }
+many: from
+state: approved
+source: { kind: database, ref: warehouse }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

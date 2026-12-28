@@ -181,7 +181,7 @@ test('a connection that a page makes has the secret of its events too: with it f
   expect((await save({ token }, null)).body).toMatchObject({ state: 'changed', secret: 'kept' })
   expect(await own()).toMatchObject({ secret: 'kept', eventSecret: { state: 'missing' } })
   expect(await post(EVENTS)).toBe(401)
-  expect((await ask(ada, 'PUT', 'connections/own-tasks/secret', { parts: { events: EVENTS } })).status).toBe(200)
+  expect((await ask(ada, 'PUT', 'connections/own-tasks/secret', { parts: { events: EVENTS }, endsAt: new Date(Date.now() + 9 * 86_400_000).toISOString() })).status).toBe(200)
   expect([await post(EVENTS), await post(token), (await own()).eventSecret.state]).toEqual([200, 401, 'kept'])
   // the one that signs in is another one, and the one of the events stays with it
   expect((await ask(ada, 'PUT', 'connections/own-tasks/secret', { parts: { token: DEV_TODOIST.personalToken('nora') } })).status).toBe(200)

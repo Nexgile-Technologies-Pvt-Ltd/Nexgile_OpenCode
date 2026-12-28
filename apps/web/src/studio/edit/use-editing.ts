@@ -43,10 +43,14 @@ export interface Editing {
   hasBases: boolean
   /** The rows of a file are offered as a result of a step (FIL-3). */
   hasFiles: boolean
+  /** A read can say about which tables agents may ask (DAT-5). */
+  hasQuestions: boolean
   /** What the forms know about the ready connections. */
   systems: KnownSystems | undefined
   /** Whether steps with code, and scripts for them, are offered here (SBX-2). */
   hasScripts: boolean
+  /** The rules of a package for the texts of its runs are offered (SAF-1). */
+  hasContentRules: boolean
   /** Why the last thing was not done. */
   refusal: EditProblem | null
   setRefusal(problem: EditProblem | null): void
@@ -80,7 +84,9 @@ export function useEditing({ client, project, version, files: saved, findings: f
   const hasConnections = useGap('cnx', orgId)
   const hasBases = useGap('kbs', orgId)
   const hasFiles = useGap('fil', orgId)
+  const hasQuestions = useGap('dat', orgId)
   const hasScripts = useGap('sbx', orgId)
+  const hasContentRules = useGap('saf', orgId)
   const userId = useKnownSession().session?.user.id ?? ''
   const start = useRef({ version, files: saved })
   /** What the store asks the page for, as it is at that moment. */
@@ -159,5 +165,5 @@ export function useEditing({ client, project, version, files: saved, findings: f
   }, [store, t])
   const undo = useCallback(() => takeBack('undo'), [takeBack])
   const redo = useCallback(() => takeBack('redo'), [takeBack])
-  return { client, project, store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, hasFiles, systems, hasScripts, refusal, setRefusal, said, run, write, attempt, undo, redo }
+  return { client, project, store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, hasMails, hasConnections, hasBases, hasFiles, hasQuestions, systems, hasScripts, hasContentRules, refusal, setRefusal, said, run, write, attempt, undo, redo }
 }

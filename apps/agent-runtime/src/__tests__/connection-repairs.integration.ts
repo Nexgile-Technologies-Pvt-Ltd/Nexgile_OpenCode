@@ -99,7 +99,7 @@ describe('the key of the shop has run out', () => {
     expect((await run(looks[0]!)).state).toBe('waiting')
     expect(shop.booked).toEqual([])
     // whoever looks after the connection reads it, and the shop is left alone meanwhile
-    expect(await shown()).toMatchObject({ waiting: 5, lastTest: { ok: false, code: 'sign_in_needed', by: null, refusedSince: expect.any(String), goodAt: null } })
+    expect(await shown()).toMatchObject({ waiting: 5, lastTest: { ok: false, code: 'sign_in_needed', question: 'sign_in', by: null, refusedSince: expect.any(String), goodAt: null } })
     expect(await troubles()).toMatchObject([{ about: { connection: 'shop' }, message: expect.stringContaining('Runs that need it wait, and go on by themselves when it is repaired.') }])
     const { refused } = shop
     await Bun.sleep(1_000)

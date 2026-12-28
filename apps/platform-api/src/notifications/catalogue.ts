@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, STUDIO_LOCK_PARTS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, STUDIO_LOCK_PARTS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -136,6 +136,10 @@ export const KnowledgeSourceAskedPayload = z.strictObject({ projectId: Id, proje
 export const SourceChangedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1), withdrawn: z.literal(true).optional(), period: z.enum(SOURCE_VALIDITY_STEPS).optional() })
 /** KNW-4: a file of a project whose decisions wait, and how many of them. Never the file's name or its words. */
 export const MeetingAskedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), fileId: Id, count: z.number().int().min(1), actorName: z.string().max(200).nullable() })
+/** KNW-6: a meeting of the recipient that waits for their word, by when it was; never its name, or who was in it. */
+export const MeetingWaitsPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), kind: z.enum(['asked', 'outside']), on: z.iso.datetime({ offset: true }) })
+/** KNW-6: the recipient's own sign-in at the place of their meetings ended. `projectId`: one that they chose meetings for. */
+export const MeetingSignInPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), system: z.enum(MEETING_CONNECTION_KINDS), on: z.iso.datetime({ offset: true }) })
 /** RPL-1: a parity plan of a project, and which of its lists has what waits, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&show=waiting`. */
 export const ParityAskedPayload = z.strictObject({
   projectId: Id,
@@ -924,6 +928,23 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // KNW-6: a meeting that the recipient wanted to be asked about ended, or one with somebody from outside: once for each, to them
+  // alone. In the inbox: whoever wants to be asked after each meeting gets several a day.
+  'specs.meeting.waits': {
+    category: 'specs',
+    owner: 'KNW-6',
+    payload: MeetingWaitsPayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // KNW-6: no meeting comes any more until the recipient signs in again: once, by email too, as what is older than 14 days is lost.
+  'specs.meeting.sign_in': {
+    category: 'specs',
+    owner: 'KNW-6',
+    payload: MeetingSignInPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // PGE-6: somebody who may do nothing about an alert beside a page told the person who looks after it: its kind and how many things it
   // is about, never what they say. Once for each alert and person, until something new comes to it.
   'specs.alert.told': {
@@ -1643,6 +1664,13 @@ export const NOTIFICATION_TYPES = {
     category: 'agents',
     owner: 'ORG-3',
     payload: z.strictObject({ unitId: Id, name: Display, personName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // HST-1 (#2085): the trial of the organisation ends in three days, and everything in it is deleted: to whoever asked for it, and to the Owners and Admins, once.
+  'studio.trial.ends': {
+    category: 'agents',
+    owner: 'HST-1',
+    payload: z.strictObject({ trialId: Id, endsAt: z.iso.datetime({ offset: true }) }),
     defaults: { inApp: true, email: true },
   },
 } as const satisfies Record<string, NotificationTypeSpec>

@@ -1,6 +1,7 @@
 /** What is in a knowledge base: how documents come into it, those that nobody could read, and the list of all others, with the way to take some or all of them out. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { isNotInText, kindName, noticedTexts } from '../../files/words.ts'
+import { isNotInText, noticedTexts } from '../../files/holds.ts'
+import { kindName } from '../../files/words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'
@@ -18,7 +19,7 @@ import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { basePath, documentPath } from '../address.ts'
-import { readerName, whyUnreadable } from '../words.ts'
+import { listOf, readerName, whyUnreadable } from '../words.ts'
 import { AddingCard, ArrivedCard, DropPlace, useBaseDesk } from './AddFiles.tsx'
 import type { OfBase } from './BasePage.tsx'
 import { Refused } from './Refused.tsx'
@@ -73,8 +74,6 @@ export function Documents(of: OfBase) {
     </>
   )
 }
-
-const listOf = (language: string, names: readonly string[]): string => new Intl.ListFormat(language, { type: 'disjunction' }).format(new Set(names))
 
 function DocumentList(of: OfBase) {
   const { area, base, known: ofBase } = of

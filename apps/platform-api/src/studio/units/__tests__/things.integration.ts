@@ -4,9 +4,7 @@
  * TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import {
-  StudioProject, StudioProjectOrigin, StudioProjectTexts, StudioRuntime, StudioRuntimeList, StudioStoreEntry, StudioStoreList, StudioText, StudioTextList, StudioTryList, StudioUnitCloseLook, StudioUnitList,
-} from '@nexgile/platform-client'
+import { StudioProject, StudioProjectOrigin, StudioProjectTexts, StudioRuntime, StudioRuntimeList, StudioSkill, StudioSkillList, StudioStoreEntry, StudioStoreList, StudioText, StudioTextList, StudioTryList, StudioUnitCloseLook, StudioUnitList } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { FILE } from '../../access/__tests__/access-world.ts'
 import { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
@@ -143,6 +141,7 @@ describe('shared texts', () => {
 
   test('a project takes the texts of the whole organisation, of its unit and of those above, and of no other', async () => {
     const [ofAll, ofEurope, ofFinance, ofAsia] = [await write(olivia, null, 'All'), await write(erik, europe, 'Europe'), await write(fiona, finance, 'Finance'), await write(amir, asia, 'Asia')]
+    for (const { id } of [ofAll, ofEurope, ofFinance, ofAsia]) await s.ok(adam, 'POST', `/skills/${id}/versions/1/decide`, { decision: 'approve' })
     const project = await s.project('Bills', olivia, { unitId: europe })
     const offered = async () => StudioProjectTexts.parse(await s.ok(olivia, 'GET', `/projects/${project}/texts`)).texts.map(({ text }) => text.title).sort()
     expect(await offered()).toEqual(['All', 'Europe'])
@@ -158,6 +157,45 @@ describe('shared texts', () => {
     expect(await offered()).toEqual(['All', 'Asia', 'Europe'])
     // whoever is in Asia alone does not see that text, and the project has the skill
     expect(StudioProjectTexts.parse(await s.ok(amir, 'GET', `/projects/${project}/texts`)).texts.map(({ text }) => text.title).sort()).toEqual(['All', 'Asia'])
+  })
+})
+
+describe('skills', () => {
+  const HOUSE = '---\nname: house-rules\ndescription: When somebody asks about the house.\n---\n\nClose the door.\n'
+  const zip = (content = HOUSE) => ({ kind: 'zip' as const, name: 'house-rules.zip', files: [{ path: 'SKILL.md', content }] })
+  const make = (who: Person, body: Record<string, unknown> = {}) => s.call(who, 'POST', '/skills', { title: 'House rules', given: zip(), ...body })
+  const decide = (who: Person, id: string) => s.call(who, 'POST', `/skills/${id}/versions/1/decide`, { decision: 'approve' })
+  const seenBy = async (who: Person) => StudioSkillList.parse(await s.ok(who, 'GET', '/skills')).skills.map(({ title }) => title)
+
+  test('a skill of a unit is written by those who may change things there, and approved by those who may release there', async () => {
+    const { skill } = StudioSkill.parse((await make(erik)).body)
+    expect(skill.unit).toEqual({ id: europe, name: 'Europe', may: 'manage' })
+    expect([await seenBy(fiona), await seenBy(amir), await seenBy(victor)]).toEqual([['House rules'], [], []])
+    await approver(fiona)
+    await approver(amir)
+    try {
+      const shown = StudioSkill.parse(await s.ok(fiona, 'GET', `/skills/${skill.id}`))
+      expect([shown.mayChange, shown.shown.mayDecide]).toEqual([false, 'no_right'])
+      expect(reasonOf(await decide(fiona, skill.id))).toEqual([403, 'unit_right'])
+      expect(reasonOf(await s.call(fiona, 'POST', `/skills/${skill.id}/versions`, { base: 1, given: zip() }))).toEqual([403, 'unit_right'])
+      expect(reasonOf(await s.call(fiona, 'PATCH', `/skills/${skill.id}`, { owner: null }))).toEqual([403, 'unit_right'])
+      for (const answer of [
+        await decide(amir, skill.id), await s.call(amir, 'GET', `/skills/${skill.id}`), await s.call(amir, 'GET', `/skills/${skill.id}/versions/1/file?path=SKILL.md`),
+        await s.call(amir, 'POST', `/skills/${skill.id}/versions`, { base: 1, given: zip() }), await s.call(amir, 'PATCH', `/skills/${skill.id}`, { owner: null }),
+      ]) expect(answer.status).toBe(404)
+    } finally {
+      await approver(fiona, false)
+      await approver(amir, false)
+    }
+    expect((await decide(adam, skill.id)).status).toBe(200)
+  })
+
+  test('the name of a skill that the person does not see is taken, and nothing else is said of it', async () => {
+    expect((await make(erik)).status).toBe(201)
+    const answer = await make(amir)
+    expect([answer.status, (answer.body as any).error.details]).toEqual([409, { reason: 'name_taken', name: 'house-rules' }])
+    expect((await make(amir, { name: 'house-rules-asia' })).status).toBe(201)
+    expect([await seenBy(erik), await seenBy(amir)]).toEqual([['House rules'], ['House rules']])
   })
 })
 
@@ -289,7 +327,7 @@ test('with 500 units every page asks the database as often as with none, or once
     }
     return by
   }
-  const pages = ['', '/projects', `/projects/${id}`, '/texts', '/runtimes', '/store', '/agents', '/registry']
+  const pages = ['', '/projects', `/projects/${id}`, '/texts', '/skills', '/runtimes', '/store', '/agents', '/registry']
   deps.db = counting
   try {
     const few = await askedBy(['/units', `/units/${europe}`, `/units/${europe}/people?which=administrators`, `/units/${europe}/people`])

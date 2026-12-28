@@ -1,5 +1,5 @@
 /** What the routes and the parts of the program share. */
-import type { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
+import type { MemoryDesk, OwnMemory, ProposalDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
@@ -23,7 +23,7 @@ import type { PageDesk } from '@nexgile/agent-runtime/knowledge'
 import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
-import type { BaseSearching, KnowledgeBases } from '@nexgile/agent-runtime/knowledge-bases'
+import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
@@ -36,6 +36,7 @@ import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AppAsker, AppEventDoor, EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -88,6 +89,10 @@ export interface Runtime {
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
   readonly memory: MemoryDesk
+  /** What was found worth keeping in cases, and waits for a person. */
+  readonly memoryProposals: ProposalDesk
+  /** The part of it that is about whoever is signed in, for themselves. */
+  readonly ownMemory: OwnMemory
   /** What workflows keep between their runs, for the same people. */
   readonly kept: KeptDesk
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
@@ -156,6 +161,8 @@ export interface Runtime {
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
   readonly budgets: BudgetDesk
+  /** What agents cost, by the month and kept for years. */
+  readonly usage: UsageDesk
   readonly quality: QualityDesk
   /** Real cases that become tests in Studio, once two people agree (QUA-3). */
   readonly caseTests: CaseTestDesk
@@ -179,6 +186,9 @@ export interface Runtime {
   readonly bases: KnowledgeBases
   /** How each of them is searched, and the search in them for people and programs. */
   readonly searching: BaseSearching
+  /** Their questions whose answer is known, and how many of them find it. */
+  readonly questionsOfBases: KnownQuestions
+  readonly measurements: Measurements
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
   /** What the units there say about the agents here. Undefined: this Runtime takes no rules (`studio.orders`). */

@@ -20,8 +20,8 @@ export interface Line {
   entries?: ReadonlyArray<Pick<FindingRow, 'title' | 'entry' | 'state' | 'changes' | 'kind' | 'until' | 'usedBy'>>
   /** What each of the approved documents needs its owner for. */
   pages?: readonly PageNeed[]
-  /** What a knowledge base needs its owner for. */
-  base?: BaseNeed
+  /** What a knowledge base needs its owner for. `worse`: since its last change, fewer of its known questions find the right part. */
+  base?: BaseNeed | 'worse'
   /** The source at which nobody can look. */
   look?: Pick<SourceLookRow, 'kind' | 'source' | 'unseenSince'>
 }
@@ -40,10 +40,11 @@ const PAGES: ReadonlyArray<readonly [PageNeed, string]> = [
   ['ends', 'The last day of approved documents is near. After it no agent decides with them. Approve them for longer if they still hold.'],
 ]
 const HARM = 'A text came in that can hurt somebody, or that says that somebody may hurt themselves. Look at it now, and help if somebody needs it.'
-const BASES: Record<BaseNeed, string> = {
+const BASES: Record<NonNullable<Line['base']>, string> = {
   waits: 'A knowledge base has a new version. Until you approve it, agents go on with the one before.',
   over: 'The last day of the approval of a knowledge base is over, so no agent decides by it any more. Approve its version again if it still holds.',
   ends: 'The last day of the approval of a knowledge base is near. After it no agent decides by it. Approve its version for longer if it still holds.',
+  worse: 'A knowledge base finds less than before. Since its last change, some of the questions whose answer is known do not find it any more. Look at which ones, and repair the documents or go back to the version before.',
 }
 const WORDS: Record<NoticeKind, (thing: string) => string> = {
   asked: thing => (thing === THING.harm ? HARM : thing === THING.stop ? 'Runs are stopped until you decide. Let them go on, or end them.' : `${upper(thing)} waits for you.`),

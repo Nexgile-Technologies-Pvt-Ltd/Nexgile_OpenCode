@@ -5,17 +5,18 @@
 import { useCallback, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import { STUDIO_CONTENT_RULES_LIMITS as L, type StudioContentRulesAt, type StudioContentRulesPage } from '@nexgile/platform-client'
+import { STUDIO_CONTENT_RULES_LIMITS as L, type StudioContentRulesAt, type StudioContentRulesChange, type StudioContentRulesPage, type StudioContentRulesVersion } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { settingsPath } from '../../settings/registry'
+import { reasonOf } from '../../shell/errors'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, Reading } from '../changes/parts'
 import { toFirstWrong } from '../first-wrong'
 import type { StudioClient } from '../home-store'
-import { studioContentRulesPath } from '../paths'
+import { studioContentRulesPath, studioRulesTryPath } from '../paths'
 import { FIELD, LABEL, SUMMARY, useStep, WordsField } from '../release/parts'
 import { COMMAND } from '../release/Sign'
 import { saveAs } from '../save-as'
@@ -23,6 +24,7 @@ import { useKept } from '../tests/use-kept'
 import { useUnsentText } from '../unsent'
 import { Card, Refused, SMALL_BUTTON } from './parts'
 import { DONE, sure } from './sure'
+import { type ExampleRuns, useExampleRuns } from './use-examples'
 import { differenceLines, nameOr, rulesProblem, summaryOf, titleOf } from './words'
 
 export interface StepProps {
@@ -38,8 +40,12 @@ export interface StepProps {
 /** What is different, line by line. */
 export function Differences({ at, isShort = false }: { at: StudioContentRulesAt; isShort?: boolean }) {
   const { t } = useTranslation()
-  const { changes, moreChanges } = at
-  if (changes.length === 0) return <p className="text-label-sm" data-rules-same="">{t('studio.contentRules.difference.same', { number: at.since ?? 0 })}</p>
+  if (at.changes.length === 0) return <p className="text-label-sm" data-rules-same="">{t('studio.contentRules.difference.same', { number: at.since ?? 0 })}</p>
+  return <DifferenceTable changes={at.changes} moreChanges={at.moreChanges} isShort={isShort} />
+}
+
+export function DifferenceTable({ changes, moreChanges = 0, isShort = false }: { changes: readonly StudioContentRulesChange[]; moreChanges?: number; isShort?: boolean }) {
+  const { t } = useTranslation()
   const lines = differenceLines(t, changes)
   return (
     <div className={`min-w-0 overflow-y-auto rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent ${isShort ? 'max-h-72' : 'max-h-[55vh]'}`} role="region" aria-label={t('studio.contentRules.difference.title')} tabIndex={0}>
@@ -78,10 +84,31 @@ export function DifferenceDialog({ at, onClose }: { at: StudioContentRulesAt; on
 const Quote = ({ children }: { children: string }) => <blockquote dir="auto" className="border-s-2 border-border ps-3 text-label-sm whitespace-pre-line wrap-anywhere">{written(children)}</blockquote>
 const Said = ({ children, name }: { children: ReactNode; name: string }) => <p dir="auto" className="text-label-sm wrap-anywhere" data-rules-said={name}>{children}</p>
 
+/** How the examples are with this version. Whoever has to decide about it sees at once that one is not right any more. */
+function ExamplesLine({ runs: { counts }, orgSlug }: { runs: ExampleRuns; orgSlug: string }) {
+  const { t } = useTranslation()
+  if (!counts || counts.of === 0) return null
+  const values = { right: formatNumber(counts.right), of: formatNumber(counts.of) }
+  return (
+    <p className="text-label-sm" data-rules-examples-right={counts.right} data-of={counts.of}>
+      {t(counts.right === counts.of ? 'studio.contentRules.draft.examplesRight' : 'studio.contentRules.draft.examplesNotRight', values)} <ShellLink href={studioRulesTryPath(orgSlug)} className={LINK}>{t('studio.contentRules.draft.examplesSee')}</ShellLink>
+    </p>
+  )
+}
+
+/** Somebody approved it although an example was not right: why, for everybody who asks later. */
+export function DespiteLine({ version: { approved } }: { version: StudioContentRulesVersion }) {
+  const { t } = useTranslation()
+  const examples = approved?.examples
+  if (!examples?.words) return null
+  return <p dir="auto" className="text-label-sm wrap-anywhere" data-rules-despite="">{t('studio.contentRules.review.despiteThen', { right: formatNumber(examples.of - examples.broken - examples.notRun), of: formatNumber(examples.of), words: written(examples.words) })}</p>
+}
+
 export function DraftCard({ isSaving, ...props }: StepProps & { isSaving: boolean }) {
   const { t } = useTranslation()
   const { client, orgId, page, onDone, onRefused } = props
   const at = page.draft!
+  const examples = useExampleRuns(client, orgId, isSaving ? null : 'draft', `${at.version.id} ${at.version.revision}`)
   const { id, revision, number, state, backTo, changed, asked, refused, approved } = at.version
   const [open, setOpen] = useState<'difference' | 'discard' | null>(null)
   const { busy, error, run } = useStep(onRefused, rulesProblem)
@@ -98,7 +125,9 @@ export function DraftCard({ isSaving, ...props }: StepProps & { isSaving: boolea
         {backTo !== null && <Said name="back">{t('studio.contentRules.draft.back', { number: backTo })}</Said>}
         {refused && isDraft && <Notice tone="info"><div className="flex flex-col gap-1.5" data-rules-was-refused=""><p dir="auto" className="wrap-anywhere">{t('studio.contentRules.draft.refused', { name: nameOr(t, refused.by), time: formatDateTime(refused.at) })}</p><Quote>{refused.words}</Quote></div></Notice>}
         {asked && !isDraft && <><Said name="asked">{t('studio.contentRules.draft.asked', { name: nameOr(t, asked.by), time: formatDateTime(asked.at) })}</Said><Quote>{asked.words}</Quote></>}
+        <ExamplesLine runs={examples} orgSlug={props.orgSlug} />
         {approved && state === 'approved' && <Said name="approved">{t('studio.contentRules.draft.approved', { name: nameOr(t, approved.by), time: formatDateTime(approved.at) })}</Said>}
+        {state === 'approved' && <DespiteLine version={at.version} />}
         {state === 'asked' && <Differences at={at} isShort />}
         <div className="flex min-w-0 flex-wrap gap-2">
           {summary !== '' && <SecondaryButton onClick={() => setOpen('difference')} className={SMALL_BUTTON} data-rules-difference="">{t('studio.contentRules.draft.difference')}</SecondaryButton>}
@@ -107,7 +136,7 @@ export function DraftCard({ isSaving, ...props }: StepProps & { isSaving: boolea
         </div>
         <Refused error={error} />
         {isDraft && <Before {...props} />}
-        {state === 'asked' && <Review key={`${id} ${revision}`} {...props} />}
+        {state === 'asked' && <Review key={`${id} ${revision}`} {...props} examples={examples} />}
         {state === 'approved' && (page.mayWrite ? <SignIt {...props} /> : <p className="text-label-sm text-secondary">{t('studio.contentRules.sign.others')}</p>)}
       </div>
       {open === 'difference' && <DifferenceDialog at={at} onClose={() => setOpen(null)} />}
@@ -192,29 +221,47 @@ const REVIEW_FORM = 'rules-review-form'
 export const toReview = (): void => document.querySelector<HTMLElement>(`#${REVIEW_FORM} textarea`)?.focus()
 
 /** The second person: a sentence, and yes or no. */
-function Review({ client, orgId, page, onDone, onRefused }: StepProps) {
+function Review({ client, orgId, page, onDone, onRefused, examples }: StepProps & { examples: ExampleRuns }) {
   const { t } = useTranslation()
   const { id, revision, number } = page.draft!.version
   // an approval can ask for a new sign-in, which leaves the page
   const [words, setWords] = useUnsentText(`rules.review.${id}.${revision}`)
-  const [isTouched, setTouched] = useState(false)
+  const [despite, setDespite] = useUnsentText(`rules.despite.${id}.${revision}`)
+  /** For which of the two answers something was missing. */
+  const [pressed, setPressed] = useState<'approve' | 'refuse' | null>(null)
+  const isTouched = pressed !== null
+  /** Studio said so at the approval: somebody changed an example meanwhile. */
+  const [isNews, setNews] = useState(false)
   const { busy, error, run } = useStep(onRefused, rulesProblem)
   const form = useRef<HTMLFormElement>(null)
   const { mayNotReview } = page
+  const { counts, again } = examples
+  const needsReason = isNews || (counts !== null && counts.right < counts.of)
   if (mayNotReview !== null) return mayNotReview === 'not_open' ? null : <p className="text-label-sm text-secondary" data-rules-may-not={mayNotReview}>{t(`studio.contentRules.review.not.${mayNotReview}`)}</p>
   const decide = (step: 'approve' | 'refuse') => {
-    setTouched(true)
-    if (words.trim() === '') return toFirstWrong(form.current)
+    setPressed(step)
+    if (words.trim() === '' || (step === 'approve' && needsReason && despite.trim() === '')) return toFirstWrong(form.current)
     void run(step, async () => {
       const body = { id, revision, words }
-      const next = await sure(client, orgId, () => client.call(step === 'approve' ? 'studio.contentRules.approve' : 'studio.contentRules.refuse', { params: { orgId }, body }), DONE[step](id, words))
+      const send = step === 'refuse'
+        ? () => client.call('studio.contentRules.refuse', { params: { orgId }, body })
+        : () => client.call('studio.contentRules.approve', { params: { orgId }, body: { ...body, ...(needsReason && { despite }) } })
+      const next = await sure(client, orgId, send, DONE[step](id, words)).catch((caught: unknown) => {
+        if (reasonOf(caught) === 'examples_broken') {
+          setNews(true)
+          again()
+        }
+        throw caught
+      })
       setWords('')
+      setDespite('')
       onDone(next, t(step === 'refuse' ? 'studio.contentRules.done.refused' : next.draft ? 'studio.contentRules.done.approved' : 'studio.contentRules.done.signed', { number }))
     })
   }
   return (
     <form ref={form} noValidate onSubmit={(event) => event.preventDefault()} className="flex min-w-0 flex-col gap-3 border-t border-border pt-3" id={REVIEW_FORM} data-rules-review="">
       <WordsField name="rules-review" label={t('studio.contentRules.review.words')} hint={t('studio.contentRules.review.wordsHint')} value={words} onChange={setWords} maxLength={L.words} isMissing={isTouched && words.trim() === ''} disabled={busy !== null} />
+      {needsReason && <WordsField name="rules-despite" label={t('studio.contentRules.review.despite')} hint={t('studio.contentRules.review.despiteHint')} value={despite} onChange={setDespite} maxLength={L.words} isMissing={pressed === 'approve' && despite.trim() === ''} disabled={busy !== null} />}
       <Refused error={error} />
       <div className="flex min-w-0 flex-wrap gap-3">
         <PrimaryButton onClick={() => decide('approve')} disabled={busy !== null} data-rules-approve="">{t(busy === 'approve' ? 'studio.releases.review.approving' : 'studio.contentRules.review.approve', { number })}</PrimaryButton>

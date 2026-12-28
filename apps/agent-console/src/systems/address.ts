@@ -1,4 +1,4 @@
-/** Where the pages of the ready connections are: `areas/finance/connections/ready/todoist/accounts?connection=to-dos`. */
+/** Where the pages of the ready connections are: `areas/finance/connections?list=ready` for the catalogue, and `areas/finance/connections/ready/todoist/accounts?connection=to-dos`. */
 import { areaPath } from '../state/address.ts'
 
 export const TABS = ['', 'accounts', 'test', 'used-by', 'changes'] as const
@@ -10,7 +10,8 @@ const withQuery = (path: string, query: Record<string, string | null | undefined
   return params.size === 0 ? path : `${path}?${params}`
 }
 
-export const cataloguePath = (area: string, query: { find?: string; group?: string | null; system?: string | null } = {}): string => withQuery(areaPath(area, 'connections'), query)
+/** The list. The same page also shows all connections of the area. */
+export const cataloguePath = (area: string, query: { find?: string; group?: string | null; system?: string | null } = {}): string => withQuery(areaPath(area, 'connections'), { list: 'ready', ...query })
 export interface OfSystem {
   tab?: Tab
   connection?: string | null

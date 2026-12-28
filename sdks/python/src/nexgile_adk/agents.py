@@ -9,9 +9,11 @@ from typing import ClassVar, Literal
 from nexgile_adk._yaml import Json
 from nexgile_adk.data import Fields, maybe_shape, shape_of
 from nexgile_adk.entries import Action, BusinessObject, Read, Rule
+from nexgile_adk.expr import Expr
 from nexgile_adk.part import (
     Amount,
     Duration,
+    Given,
     Money,
     Part,
     Requested,
@@ -19,6 +21,7 @@ from nexgile_adk.part import (
     Used,
     Value,
     checked_id,
+    expression_text,
     maybe_amount,
     maybe_duration,
     money_fields,
@@ -27,25 +30,29 @@ from nexgile_adk.part import (
     value_with,
     written,
 )
-from nexgile_adk.resources import Model, Skill
+from nexgile_adk.resources import Model, Skill, Template
 
 __all__ = [
     "Agent",
     "Calculate",
     "Chat",
+    "FilledTemplate",
     "Helper",
     "History",
     "Memory",
     "Prompt",
     "Team",
+    "WriteFiles",
     "agent",
     "calculate",
     "chat",
+    "fill_template",
     "helper",
     "history",
     "memory",
     "prompt",
     "team",
+    "write_files",
 ]
 
 
@@ -93,17 +100,38 @@ def team(*helpers: Helper | Agent | str, tools: Sequence[Read | Action | Rule | 
 
 
 @dataclass(frozen=True, slots=True)
+class Proposals:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def proposals(kinds: Sequence[str], *, ask: bool | None = None, model: Model | str | None = None) -> Proposals:
+    """What of a case is worth keeping: ``proposals(["How the customer wants to be reached", "Where their goods go"])``.
+
+    After the answer of the agent, a model proposes at most three things of these ``kinds``, each with the sentence that says it, and a person says
+    yes or no. With ``ask=False`` they are kept at once, and only what contradicts the memory asks a person. ``model`` looks through the case;
+    without it, the model of the agent does.
+    """
+    used = Used()
+    return Proposals(written(kinds=list(kinds), ask=ask, model=used.id(model)), tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
 class Memory:
     value: Mapping[str, Json]
+    uses: tuple[Part, ...] = ()
 
 
-def memory(what: str, *, keep: Duration, about: str | None = None) -> Memory:
+def memory(what: str, *, keep: Duration, about: str | None = None, propose: Proposals | None = None) -> Memory:
     """What an agent keeps from one case for the next one: ``memory("How the customer wants letters.", about="customerId", keep="180d")``.
 
     ``about`` is the needed field of ``input`` that says whom or what the memory is about: each customer has a memory of their own, and the model
-    cannot ask for that of another one. Without it, all cases of the area share one memory.
+    cannot ask for that of another one. Without it, all cases of the area share one memory. With ``propose``, a model looks through each case for
+    what is worth keeping: ``proposals(["How the customer wants to be reached"])``.
     """
-    return Memory(written(about=about, what=what, keep=maybe_duration(keep)))
+    return Memory(
+        written(about=about, what=what, keep=maybe_duration(keep), propose=propose and propose.value), propose.uses if propose else ()
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +146,62 @@ def calculate(*, seconds: int, memory_mb: int | None = None) -> Calculate:
     of one program. Without ``memory_mb`` it may have what the server of the boxes allows, 512 as a rule.
     """
     return Calculate(written(seconds=seconds, memory_mb=memory_mb))
+
+
+@dataclass(frozen=True, slots=True)
+class FilledTemplate:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def fill_template(
+    template: Template | str,
+    name: Callable[[Given], Expr | str] | Expr | str,
+    values: Callable[[Given], Mapping[str, Value]] | Mapping[str, Value] | None = None,
+    *,
+    as_: Literal["docx", "xlsx", "pptx", "pdf"] | None = None,
+) -> FilledTemplate:
+    """A template that an agent fills: ``fill_template(claim_letter, "Letter", lambda c: {"order": c.input.order}, as_="pdf")``.
+
+    ``name`` is what the file is called, without its ending. When the agent writes it once more in the same case, that is the next version of it.
+    A program fills the places with the ``values``, out of the input of the agent and the run, and the agent cannot change them. A place such as
+    ``{{free letter}}`` that has no value is what the agent writes.
+    """
+    used = Used()
+    given = Given()
+    value = written(template=used.id(template), name=expression_text(name(given) if callable(name) else name, given))
+    if values is not None:
+        value["with"] = value_with(values, given)
+    if as_ is not None:
+        value["as"] = as_
+    return FilledTemplate(value, tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
+class WriteFiles:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def write_files(
+    *,
+    kinds: Sequence[Literal["docx", "xlsx", "pptx", "pdf", "md", "txt", "csv"]] | None = None,
+    templates: Sequence[FilledTemplate] | None = None,
+    language: str | None = None,
+) -> WriteFiles:
+    """An agent writes files into the case: ``write_files(kinds=["docx", "xlsx"], templates=[fill_template(claim_letter, "Letter")])``.
+
+    A program makes them. ``kinds`` are those that the agent writes in its own words: a text as ``docx``, ``pdf``, ``pptx``, ``md`` or ``txt``, and a
+    table as ``xlsx`` or ``csv``. ``language`` says how numbers and days are written: ``"de"`` for 1.234,50.
+    """
+    return WriteFiles(
+        written(
+            kinds=None if kinds is None else list(kinds),
+            templates=None if templates is None else [one.value for one in templates],
+            language=language,
+        ),
+        tuple(part for one in templates or () for part in one.uses),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,6 +290,7 @@ def agent(
     skills: Sequence[Skill | str] | None = None,
     memory: Memory | None = None,
     calculate: Calculate | None = None,
+    write_files: WriteFiles | None = None,
     input: Fields | None = None,
     output: Fields,
     chat: Chat | None = None,
@@ -232,7 +317,8 @@ def agent(
     With the ``mode`` ``read`` it can only look, with ``act`` it may also use the actions in its ``tools``. It is told about the objects and
     rules that it ``knows``. An answer of another shape than ``output`` is refused. ``budget``, ``max_model_calls`` and ``timeout`` are for one
     step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask,
-    ``memory`` what it remembers from one case for the next one, ``calculate`` that it may calculate with code, and ``chat`` who may talk with it. ``sign_of_life`` is a question that changes
+    ``memory`` what it remembers from one case for the next one, ``calculate`` that it may calculate with code,
+    ``write_files`` which files it writes into the case, and ``chat`` who may talk with it. ``sign_of_life`` is a question that changes
     nothing, such as "Which refunds do you take care of?": the agent is asked it from time to time, without a tool, to see that it answers.
     Each model of the agent and of its helpers has the ``model_labels``, such as "eu": one without them never answers for it. ``temperature`` ("0" to
     "2") and ``top_p`` ("0" to "1") say how different the answers may be, as far as the area lets an agent go; choose one of the two.
@@ -247,7 +333,7 @@ def agent(
         mode=mode, tools=[used.ref(tool) for tool in tools], prompts=None if asked is None else [one.value for one in asked],
         knows=None if knows is None else [used.ref(entry) for entry in knows],
         skills=None if skills is None else [used.id(one) for one in skills], memory=None if memory is None else memory.value,
-        calculate=None if calculate is None else calculate.value,
+        calculate=None if calculate is None else calculate.value, write_files=None if write_files is None else write_files.value,
         input=maybe_shape(input), output=shape_of(output), chat=None if chat is None else chat.value,
         team=None if team is None else team.value, budget=written(money=money_fields(budget), tokens=budget_tokens),
         sign_of_life=None if sign_of_life is None else written(question=sign_of_life), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
@@ -261,6 +347,8 @@ def agent(
             *used.parts,
             *(part for one in asked or () for part in one.uses),
             *(() if team is None else team.uses),
+            *(() if write_files is None else write_files.uses),
             *(() if chat is None else chat.uses),
+            *(() if memory is None else memory.uses),
         ),
     )

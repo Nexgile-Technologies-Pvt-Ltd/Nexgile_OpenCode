@@ -515,7 +515,8 @@ test('beside a criterion the mark of a comment and the bar of a suggestion stand
         if (isSuggested) await expect(editorContent(page).locator('li .spec-suggest-block')).toHaveCount(1)
         // LNK-3: a button takes the place of the number that the list counts, a moment after the page is there
         await expect(editorContent(page).locator('.spec-place-number').first()).toBeVisible({ visible: newScreens })
-        await editorContent(page).locator('li .spec-comment-marker').scrollIntoViewIfNeeded()
+        // the marks are drawn anew when the numbers come: the one that is scrolled to can be gone at that moment
+        await expect(() => editorContent(page).locator('li .spec-comment-marker').scrollIntoViewIfNeeded({ timeout: 2_000 })).toPass()
         const at = await measure()
         const where = `new screens ${newScreens}, ${width} pixels, ${JSON.stringify(at)}`
         expect(at.mark.left, where).toBeGreaterThanOrEqual(0)

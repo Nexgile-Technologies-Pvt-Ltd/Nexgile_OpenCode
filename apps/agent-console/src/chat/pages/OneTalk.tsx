@@ -4,9 +4,9 @@ import { addressOf, type Answer, ApiError } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { workPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
-import { ButtonLink } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
+import { FileMenu } from '../../ui/FileMenu.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
@@ -118,7 +118,7 @@ function Actions({ area, about, shown, onChange, isUnsure, onGone }: ActionsProp
         <input id={`${id}-title`} required maxLength={200} autoComplete="off" value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} className={FIELD} />
         {(about.title ?? '') !== draft.instead && <Notice>{t('chat.rename.other', { title: visible(about.title ?? '') })}</Notice>}
       </ReasonDialog>
-      <Export markdown={download('markdown')} json={download('json')} />
+      <FileMenu label={t('chat.export')} files={[{ href: download('markdown'), name: t('chat.export.text') }, { href: download('json'), name: t('chat.export.json') }]} />
       <Delete area={area} about={about} shown={shown} failed={failed} isUnsure={isUnsure} onGone={onGone} />
     </div>
   )
@@ -129,46 +129,6 @@ const Failed = ({ error, isHeard }: Pick<Failure, 'error' | 'isHeard'>) => {
   if (error === null) return <Notice kind="bad">{texts.t(isHeard ? 'shell.notDone' : 'chat.unsure')}</Notice>
   const words = refusalWords(texts, error)
   return words === null ? <ErrorWords error={error} /> : <Notice kind="bad">{words}</Notice>
-}
-
-/** Two files are offered: one to read, and one for another program. */
-function Export({ markdown, json }: { markdown: string; json: string }) {
-  const { t } = useTexts()
-  const box = useRef<HTMLDetailsElement>(null)
-  const close = (): void => box.current?.removeAttribute('open')
-  useEffect(() => {
-    const away = ({ target }: Event): void => {
-      if (!box.current?.contains(target as Node)) close()
-    }
-    document.addEventListener('pointerdown', away)
-    document.addEventListener('focusin', away)
-    return () => {
-      document.removeEventListener('pointerdown', away)
-      document.removeEventListener('focusin', away)
-    }
-  }, [])
-  return (
-    <details
-      ref={box}
-      className="relative"
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !box.current?.open) return
-        event.stopPropagation()
-        close()
-        box.current.querySelector('summary')?.focus()
-      }}
-    >
-      <summary className="inline-flex min-h-9 cursor-pointer list-none items-center rounded-lg border border-subtle bg-paper px-3 py-1.5 text-label-sm font-semibold hover:bg-fill-hover pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">{t('chat.export')}</summary>
-      <div className="absolute start-0 z-20 mt-1 flex w-60 max-w-[calc(100vw-2rem)] flex-col gap-1 rounded-lg border border-subtle bg-floating p-2 shadow-elev-3 sm:start-auto sm:end-0">
-        <ButtonLink href={markdown} download onClick={close} className="justify-start border-transparent">
-          {t('chat.export.text')}
-        </ButtonLink>
-        <ButtonLink href={json} download onClick={close} className="justify-start border-transparent">
-          {t('chat.export.json')}
-        </ButtonLink>
-      </div>
-    </details>
-  )
 }
 
 function Delete({ area, about, shown, failed, isUnsure, onGone }: Omit<ActionsProps, 'onChange'> & { failed(failure: Failure): ReactNode }) {

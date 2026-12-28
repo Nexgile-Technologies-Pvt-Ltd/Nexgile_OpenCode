@@ -49,6 +49,8 @@ export interface OpenAsk {
   step: string
   /** The same with the steps that have started the runs around it: `one-letter/3>book`. */
   place: string
+  /** What is asked, in the words that people read. */
+  title?: string
   role: string
   standInRole: string | null
   /** How many different people have to answer. Always 1 for a question. */
@@ -94,6 +96,34 @@ export interface Evidence {
   tools: ReadonlyArray<{ agent: string; tool: string; input: Json; output: Json }>
   /** The models that worked for the agents, by their exact names, and by the versions that the vendors named. */
   models: ReadonlySet<string>
+  /** The files that the agents have opened and whose numbers stand in what their tools have said. Left out: none. */
+  files?: GivenFiles
+}
+
+/** A message of a conversation, as the person reads it. */
+export interface SaidInTalk {
+  by: 'person' | 'agent'
+  text: string
+  /** Of the agent: what it read and did for this answer, and what the text rests on. `tool`: the read that gave it, such as `read:get-invoice`. */
+  tools: Array<{ title: string; kind: 'read' | 'action' | 'other'; state: string }>
+  sources: Array<{ title: string; place: string | null; tool: string }>
+  /** Why there is no answer. */
+  problem: Problem | null
+}
+/** The Runtime takes the message, or says why it does not. `ended`: the conversation takes no more. */
+export type SentInTalk = { kind: 'taken'; runId: string } | { kind: 'refused'; code: string; ended: boolean; message: string }
+
+/** What a question asks, in the words of whoever has to answer it. All of it has the signs of what the area hides. */
+export interface AskedForm {
+  title: string
+  text: string
+  /** The answer has to fit it. */
+  form: JsonObject
+  /** What the person reads for each choice, by the field. */
+  options: Record<string, Record<string, string>>
+  /** Whoever began the case is asked: by name, by a role of theirs, or as somebody outside the company. */
+  isForStarter: boolean
+  isOutside: boolean
 }
 
 /** One area of a Runtime with its own systems and its own time, for one case alone. */
@@ -102,8 +132,14 @@ export interface Room {
   readonly clock: Clock
   /** By the names of the connections. */
   readonly systems: ReadonlyMap<string, TestSystem>
-  /** Starts what the case tests. The answer is the id of the run. */
+  /** Starts what the case tests. The answer is the id of the run. A test with `talk` begins with its first message instead. */
   start(test: PackageTest): Promise<string>
+  /** Somebody writes the next message to the agent of the test. The first one begins the conversation. Only when the answer to the one before is there. */
+  say(text: string, files?: readonly TestFile[]): Promise<SentInTalk>
+  /** The conversation so far. `signs`: a sign stands for each value that the area hides, as for every model that judges. */
+  said(how?: { signs?: boolean }): Promise<SaidInTalk[]>
+  /** What this question asks. Only for an ask of the last look, of the kind `question`. */
+  question(ask: OpenAsk): Promise<AskedForm>
   look(runId: string): Promise<Look>
   /** Somebody with this role answers, or with `outside` one of the people outside the company whom the step asks. A file in `value` has its name and its text, as in the test. `refused`: the Runtime does not take the answer. */
   answer(ask: OpenAsk, by: { role: string; answer: 'yes' | 'no' | null; value: JsonObject | null; reason: string | null }): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }>
@@ -120,6 +156,8 @@ export interface Room {
   notes?(): readonly string[]
   /** The same value with what the area hides in it, for a judge that is a program. */
   reveal(runId: string, value: Json): Promise<Json>
+  /** The other way round: the value as a model may read it, by the rules of the area for what goes to a model. */
+  signed(runId: string, value: Json): Promise<Json>
   /** Ends what is still open, and takes the room away. */
   close(): Promise<void>
 }

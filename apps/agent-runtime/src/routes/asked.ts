@@ -1,4 +1,4 @@
-/** For the Console: which of our agents others may ask over A2A, who of them, and how often that happens (OPN-4). docs/agents/other-agents.md */
+/** For the Console: which of our agents others may ask over A2A, who of them, and how often that happens (OPN-4). docs/agents/asked-by-others.md */
 import { z } from 'zod'
 import { cardFor, changeOffered, COUNTED_DAYS, offersOf, possibleCallers, switchArea } from '../asked/desk.ts'
 import { Id, reason, Time } from '../http/fields.ts'
@@ -30,6 +30,8 @@ const Offer = z.object({
   forPrograms: z.boolean(),
   /** Whether they can in the name of people, with a token of the sign-in service. */
   forPeople: z.boolean(),
+  /** `sign_in`: only people start it, and this Runtime takes no tokens of a sign-in service (`signIn.programs` in its settings). So nobody can ask it. */
+  needs: z.enum(['sign_in']).nullable(),
   callers: z.array(z.object({ key: Id, name: z.string(), /** What the sign-in service of the company calls it, for a program that comes with its token. */ clientId: z.string().nullable(), hasEnded: z.boolean() })),
   asked: z.object({ tasks: z.int(), failed: z.int(), lastAt: Time.nullable(), /** Who asked last, at most five. */ by: z.array(z.object({ key: Id, name: z.string(), tasks: z.int(), lastAt: Time })) }),
   /** The newest reasons for which somebody was refused, at most five. `key` null: nobody that is known here. */
@@ -51,6 +53,7 @@ export const askedRoutes = [
       changed: Changed.nullable(),
       /** For so many days it is counted. */
       days: z.int(),
+      timeZone: z.string(),
       offers: z.array(Offer),
     }),
     async handle({ runtime, area }) {
@@ -59,6 +62,7 @@ export const askedRoutes = [
       const changed = (at: Date, by: string) => ({ at, by: { id: by, name: names.get(by) ?? null } })
       return {
         on: served.isOn, version: served.version, changed: served.changedAt && served.changedBy !== null ? changed(served.changedAt, served.changedBy) : null, days: COUNTED_DAYS,
+        timeZone: runtime.settings.areas.find(({ id }) => id === area)!.timeZone,
         offers: offers.map(({ isOn, changed: last, ...offer }) => ({ ...offer, on: isOn, changed: last && changed(last.at, last.by) })),
       }
     },

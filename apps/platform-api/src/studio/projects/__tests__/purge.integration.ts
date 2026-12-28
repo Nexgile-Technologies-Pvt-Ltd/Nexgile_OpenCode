@@ -31,7 +31,7 @@ const many = Object.fromEntries(PARTS.map(({ table, rows }) => [table, rows * 2 
 const most = (table: string): number => Math.max(100, ...PARTS.filter((part) => part.table === table).map((part) => part.rows))
 /** What hangs on a project and has no part, because a project has few of them. */
 const FEW: Record<string, string> = {
-  studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project',
+  studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project', studio_text_shares: 'one for each skill that is for some projects only',
   studio_project_people: 'at most 500 for each project',
   studio_project_locks: 'at most 50 that hold and 200 that ended, for each project', studio_unlock_asks: 'one of each person for a lock that holds, and they go with its end',
   // what is in the app store stays there, and forgets the project
@@ -75,6 +75,8 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_texts (id, org_id, name, version) values (${text}, ${org}, ${`text-${id.slice(-12)}`}, 1)`
   await s`insert into studio_text_versions (org_id, text_id, version, title, description, file, sha256, characters, written_at) values (${org}, ${text}, 1, 'x', 'x', 'x', ${sum}, 1, ${at})`
   await s`insert into studio_text_uses (org_id, project_id, text_id, version) values (${org}, ${id}, ${text}, 1)`
+  await s`insert into studio_text_files (id, org_id, text_id, path, from_version, content, sha256, size_bytes) values (${Bun.randomUUIDv7()}, ${org}, ${text}, 'x', 1, 'x', ${sum}, 1)`
+  await s`insert into studio_text_shares (org_id, text_id, project_id) values (${org}, ${text}, ${id})`
   const judge = Bun.randomUUIDv7()
   await s`insert into studio_judges (id, org_id, name, version, created_at) values (${judge}, ${org}, ${`judge-${id.slice(-12)}`}, 1, ${at})`
   await s`insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_at) values (${org}, ${judge}, 1, 'x', '', 'x', 'yes_no', 0, 1, 1, '', ${at})`
@@ -109,6 +111,10 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   const tried = s`from (select id, row_number() over (order by id) as i from studio_tries where project_id = ${id}) t`
   await s`insert into studio_try_steps (org_id, try_id, key_hash, place, change, step_encrypted) select ${org}, id, sha256(id::text::bytea), 1, 1, 'x' ${tried} where i <= ${n('studio_try_steps')}`
   await s`insert into studio_try_said (org_id, try_id, number, said_encrypted, said_at) select ${org}, id, 1, 'x', ${at} ${tried} where i <= ${n('studio_try_said')}`
+  await s`insert into studio_rounds (org_id, id, project_id, users, wishes, turns, at_once, seed, usd)
+    select org_id, id, project_id, '[{}]', '[{}]', 1, 1, 1, 1 from studio_runtime_orders where project_id = ${id} limit ${n('studio_rounds')}`
+  const round = s`from (select id, row_number() over (order by id) as i from studio_rounds where project_id = ${id}) w`
+  await s`insert into studio_round_talks (org_id, round_id, place, result, ended, turns, cost_usd, talk_encrypted) select ${org}, id, 0, 'good', 'has_it', 1, 0, 'x' ${round} where i <= ${n('studio_round_talks')}`
   await s`insert into studio_try_pins (org_id, id, project_id, place_hash, pin_encrypted, bytes, answered_at, pinned_at, used_at)
     select ${org}, gen_random_uuid(), ${id}, sha256(i::text::bytea), 'x', 1, ${at}, ${at}, ${at} from generate_series(1, ${n('studio_try_pins')}::int) i`
 
@@ -139,6 +145,7 @@ async function rowsOf(id: string): Promise<Record<string, number>> {
     studio_drafts: sql()`chat_id in (select id from studio_chats where project_id = ${id})`,
     studio_try_steps: sql()`try_id in (select id from studio_tries where project_id = ${id})`,
     studio_try_said: sql()`try_id in (select id from studio_tries where project_id = ${id})`,
+    studio_round_talks: sql()`round_id in (select id from studio_rounds where project_id = ${id})`,
     studio_store_versions: sql()`entry_id in (select id from studio_store_entries where project_id = ${id})`,
     studio_release_files: sql()`release_id in (select id from studio_releases where project_id = ${id})`,
   }

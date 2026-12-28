@@ -58,7 +58,7 @@
 .auth-page:has(.auth-products) .auth-heading { text-align: center; }
 
 @container auth (width > 58rem) and (height > 40rem) {
-  [data-shell-frame]:has(.auth-products) > :is(.shell-header, main) {
+  [data-shell-frame]:has(.auth-products) > :is(.shell-header, #main) {
     --auth-width: clamp(27rem, 33cqw, 32rem);
     --auth-gutter: max(1rem, calc((100% - var(--auth-width)) / 2));
   }
@@ -66,7 +66,7 @@
     min-height: 3.75rem;
     padding-block: 0;
   }
-  [data-shell-frame]:has(.auth-products) .shell-tools [data-help-menu] span { display: inline; }
+  [data-shell-frame]:has(.auth-products) .shell-tools .help-words { display: inline; }
   [data-shell-frame]:has(.auth-products) .shell-name { font-size: 1rem; }
   .auth-page:has(.auth-products) .auth-side {
     padding-inline: clamp(.875rem, 1.6cqw, 2rem);
@@ -121,7 +121,7 @@
   color: var(--text-tertiary);
   pointer-events: none;
 }
-.auth-card span:has(> .auth-mail) + input { padding-inline-start: 2.75rem; }
+.auth-card span:has(> .auth-mail) + .prefixed-field { padding-inline-start: 2.75rem; }
 .auth-card input[type='email']:focus:not([aria-invalid='true']) {
   border-color: var(--accent-solid);
   box-shadow: 0 0 0 2px var(--accent-tint);
@@ -484,7 +484,7 @@
   .auth-accounts { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
   .auth-card [data-sign-in-email] > div { grid-column: 1 / -1; }
   .auth-card [data-sign-in-email] > [role='separator'] { display: none; }
-  .auth-panel:has(.auth-work-email) > [role='separator'] { display: none; }
+  .auth-panel:has(.auth-work-email) > .or-divider { display: none; }
   .auth-panel:has(.auth-work-email) .auth-alternate { padding-block-start: 0; border: 0; }
   .auth-card [data-sign-in-work-email] {
     display: grid;

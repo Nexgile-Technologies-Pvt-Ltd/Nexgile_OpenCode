@@ -4,7 +4,8 @@ import type { JudgeCheck } from '../schema/judges.ts'
 import type { PartName } from '../schema/package.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
-import { walkSteps } from '../schema/workflows.ts'
+import { saidInTest } from '../schema/tests.ts'
+import { agentOfStep, walkSteps } from '../schema/workflows.ts'
 import type { ValuePath } from './types.ts'
 
 export interface FileReference {
@@ -31,10 +32,12 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   agents(agent: Model['agents'][string], add) {
     add('models', agent.model, ['model'])
     add('models', agent.chat?.history?.model, ['chat', 'history', 'model'])
+    add('models', agent.memory?.propose?.model, ['memory', 'propose', 'model'])
     agent.tools.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['tools', index]))
     agent.knows?.forEach((ref, index) => add(PART_OF[ref.slice(0, ref.indexOf(':')) as 'object' | 'rule'], ref.slice(ref.indexOf(':') + 1), ['knows', index]))
     agent.skills?.forEach((skill, index) => add('skills', skill, ['skills', index]))
     agent.prompts?.forEach(({ read }, index) => add('reads', read, ['prompts', index, 'read']))
+    agent.write_files?.templates?.forEach(({ template }, index) => add('templates', template, ['write_files', 'templates', index, 'template']))
     agent.team?.helpers.forEach((helper, index) => {
       add('agents', helper.agent, ['team', 'helpers', index, 'agent'])
       helper.hands_over?.forEach((object, at) => add('objects', object, ['team', 'helpers', index, 'hands_over', at]))
@@ -45,7 +48,8 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     workflow.triggers?.forEach((trigger, index) => trigger.kind === 'app' && add('connections', trigger.connection, ['triggers', index, 'connection']))
     walkSteps(workflow, (step, path) => {
       const here = { id: step.id, title: step.title }
-      if (step.kind === 'agent') add('agents', step.agent, [...path, 'agent'], here)
+      const agent = agentOfStep(step)
+      if (agent !== null) add('agents', agent, [...path, 'agent'], here)
       if (step.kind === 'read') add('reads', step.read, [...path, 'read'], here)
       if (step.kind === 'rule') add('rules', step.rule, [...path, 'rule'], here)
       if (step.kind === 'action') add('actions', step.action, [...path, 'action'], here)
@@ -53,6 +57,10 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       if (step.kind === 'script') add(step.language, step.script, [...path, 'script'], here)
       if (step.kind === 'write-file' && step.template !== undefined) add('templates', step.template, [...path, 'template'], here)
       if (step.kind === 'code') add('connections', step.connection, [...path, 'connection'], here)
+      if (step.kind === 'classify' || step.kind === 'rank') add('models', step.model, [...path, 'model'], here)
+      if (step.kind !== 'improve') return
+      if ('rule' in step.score) add('rules', step.score.rule, [...path, 'score', 'rule'], here)
+      else step.score.judges.forEach((judge, index) => add('judges', judge, [...path, 'score', 'judges', index], here))
     })
   },
   objects(object: Model['objects'][string], add) {
@@ -68,6 +76,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   },
   reads(read: Model['reads'][string], add) {
     add('objects', read.object, ['object'])
+    if ('question' in read.call) read.call.question.forEach((object, index) => add('objects', object, ['call', 'question', index]))
     add('connections', read.connection, ['connection'])
   },
   actions(action: Model['actions'][string], add) {
@@ -105,6 +114,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       add('reads', one.read, ['recorded', index, 'read'])
       add('actions', one.action, ['recorded', index, 'action'])
     })
+    saidInTest(test).forEach(({ answer }, index) => answer?.sources?.forEach((source, at) => add('reads', source.slice('read:'.length), ['talk', index, 'answer', 'sources', at])))
     test.expect.systems?.forEach((system, index) => add('reads', system.read, ['expect', 'systems', index, 'read']))
     test.expect.actions?.forEach((action, index) => add('actions', action.action, ['expect', 'actions', index, 'action']))
     test.expect.kept?.forEach(({ workflow }, index) => add('workflows', workflow, ['expect', 'kept', index, 'workflow']))
@@ -117,6 +127,15 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
   judges(judge: Model['judges'][string], add) {
     add('models', judge.model, ['model'])
     if (judge.check) toolsOfCheck(judge.check, (id, path) => TOOL_PARTS.forEach((part) => add(part, id, ['check', ...path])))
+  },
+  personas() {
+    // it names nothing
+  },
+  wishes(wish: Model['wishes'][string], add) {
+    if ('agent' in wish.with) add('agents', wish.with.agent, ['with', 'agent'])
+    else add('workflows', wish.with.workflow, ['with', 'workflow'])
+    wish.must_not?.do?.forEach((action, index) => add('actions', action, ['must_not', 'do', index]))
+    for (const name of Object.keys(wish.start ?? {})) add('connections', name, ['start', name])
   },
   notes({ at }: Model['notes'][string], add) {
     add('workflows', at.workflow, ['at', 'workflow'])
@@ -166,7 +185,7 @@ export function withNewNames(part: PartName, value: Json, newId: (part: PartName
     for (const key of path.slice(0, -1)) place = place[key] as Record<string | number, Json>
     const last = path.at(-1)!
     // "rule:limit" and "customer.country" hold more than the id
-    if (part !== 'tests' || path[0] !== 'start') place[last] = (place[last] as string).replace(new RegExp(`(^|:)${id}(?=$|\\.)`), `$1${next}`)
+    if ((part !== 'tests' && part !== 'wishes') || path[0] !== 'start') place[last] = (place[last] as string).replace(new RegExp(`(^|:)${id}(?=$|\\.)`), `$1${next}`)
     else {
       // What a system holds at the start of a test stands under the name of its connection. It keeps its place among the others
       const fields = Object.entries(place)

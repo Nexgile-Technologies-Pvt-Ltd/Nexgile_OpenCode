@@ -235,9 +235,10 @@ export class TeamsChannel implements Channel {
     await this.service.call('POST', `${service}/v3/conversations/${encodeURIComponent(conversation)}/activities`, { type: 'typing' })
   }
 
-  async about(): Promise<{ bot: string; place: string }> {
+  async about(): Promise<{ bot: string; place: string | null }> {
     await this.service.signIn()
-    return { bot: this.bot.name, place: this.bot.tenant }
+    // the settings name the tenant by its address or by its number, and a number says nothing to anybody
+    return { bot: this.bot.name, place: this.bot.tenant.includes('.') ? this.bot.tenant : null }
   }
 }
 

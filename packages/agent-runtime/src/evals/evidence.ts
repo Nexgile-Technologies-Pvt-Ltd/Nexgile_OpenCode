@@ -1,6 +1,7 @@
 /** Puts together what the judges look at, from the steps of a run and from its record. Each kind of room reads both in its own way. */
+import { type CaseFiles, type InputFile, MOST_FILES, MOST_OF_ALL_FILES, mostOf, textOfFile } from '../agent-step/input-files.ts'
 import type { Json, RunEvent } from '../contracts/index.ts'
-import type { Evidence } from './types.ts'
+import type { Evidence, GivenFiles } from './types.ts'
 
 /** A step as it stands in the store, with its values. */
 export interface SeenStep {
@@ -102,4 +103,26 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
     tools,
     models,
   }
+}
+
+/** Of the files that an agent has opened, a judge reads so many. */
+const MOST_OPENED = 2 * MOST_FILES
+
+/** The files that agents have opened while they worked, as they stand in what their tools have said. `runs`: of the case that is judged. */
+export async function filesOpened({ tools }: Pick<Evidence, 'tools'>, runs: ReadonlyArray<{ caseId: string; events: readonly RunEvent[] }>, areaId: string, reader: Pick<CaseFiles, 'read'>, signal: AbortSignal): Promise<GivenFiles> {
+  const said = JSON.stringify(tools.map(({ output }) => output))
+  const opened = new Map(runs.flatMap(({ caseId, events }) => events.flatMap((event) => (event.type === 'file.read' && said.includes(JSON.stringify(event.file)) ? [[event.file, caseId] as const] : []))))
+  let found: GivenFiles = new Map()
+  for (const [id, caseId] of [...opened].slice(0, MOST_OPENED)) found = new Map([...found, ...(await textsOf([{ field: 'files', id }], { areaId, caseId }, reader, signal))])
+  return found
+}
+
+/** The files by their numbers, each with its text as an agent reads it. */
+export async function textsOf(files: readonly InputFile[], scope: { areaId: string; caseId: string }, reader: Pick<CaseFiles, 'read'>, signal: AbortSignal): Promise<GivenFiles> {
+  const found = new Map<string, { name: string; text?: string }>()
+  for (const file of files.slice(0, MOST_FILES)) {
+    const kept = await reader.read(scope, file.id, signal)
+    if (kept) found.set(file.id, { name: kept.name, ...(kept.kind === 'text' && { text: textOfFile(file, kept, mostOf(kept, MOST_OF_ALL_FILES)).text }) })
+  }
+  return found as GivenFiles
 }

@@ -10,6 +10,7 @@ import { startSqlServer, type TestSqlServer } from '../../../testing/sqlserver.t
 import { randomFrom } from '../../../testing/random.ts'
 import { createSqlConnector, type DatabaseLook } from '../index.ts'
 import { comparedBy } from '../sqlserver.ts'
+import { askedReadTests } from './asked-read-tests.ts'
 import { ATTACKS } from './attacks.ts'
 import { expectFortyReads } from './forty-reads.ts'
 import { expectFoundAgain, type TableOfAType } from './found-again.ts'
@@ -32,6 +33,16 @@ beforeAll(async () => {
   server = await startSqlServer()
 }, 150_000)
 afterAll(() => server?.stop(), 30_000)
+
+askedReadTests('sqlserver', async () => {
+  const shop = await openSqlServerShop(server)
+  const q = (name: string) => `[${name}]`
+  const t = (table: string) => table.split('.').map(q).join('.')
+  return {
+    system: 'sqlserver', connector: shop.connector, connections: shop.connections, q, t, run: (statement) => shop.run(statement), grant: (table) => shop.run(`grant select on ${t(table)} to ${shop.reader}`),
+    rename: (table, name) => `exec sp_rename '${table}', '${name}'`, close: () => shop.close(),
+  }
+})
 
 describe('the tests of every connector, with a proxy before the server', () => {
   connectorTests(async () => {

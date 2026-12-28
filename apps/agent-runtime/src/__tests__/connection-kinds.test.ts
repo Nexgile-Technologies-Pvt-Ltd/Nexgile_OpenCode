@@ -1,7 +1,7 @@
-/** What a connection to an agent of another platform means for whoever may save one on a page (OPN-3, #2059): where it leads, and what a second administrator has to agree to. */
+/** What a connection means for whoever may save one on a page: where it leads, and what a second administrator has to agree to. */
 import { describe, expect, test } from 'bun:test'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { allowsMore, kindOfPages, otherWay } from '../area-settings/connection-kinds.ts'
+import { allowsMore, identityOf, kindOfPages, otherWay } from '../area-settings/connection-kinds.ts'
 import type { ConnectionSettings } from '../connectors-part.ts'
 
 const CARD = 'https://freight.partner.test/.well-known/agent-card.json'
@@ -33,5 +33,32 @@ describe('an agent of another platform', () => {
     expect(allowsMore(agent({}, 'http'), agent({}, 'http'))).toEqual([])
     expect(allowsMore(agent({ signed: true }), agent({}, 'http'))).toEqual([])
     expect(placesOf(otherWay(agent(), agent({}, 'http')))).toEqual(['kind'])
+  })
+})
+
+describe('a service account that works in the name of people', () => {
+  const mail = (acts_for: string[], more: JsonObject = {}): ConnectionSettings => ({ ...agent({}, 'app'), settings: { app: 'mail', sign_in: { service_account: { acts_for } }, ...more } })
+  const [desk, mia, ben] = ['service-desk@acme.test', 'mia@acme.test', 'ben@acme.test'] as const
+
+  test('somebody else on its list needs a second administrator, and the key stays', () => {
+    const more = allowsMore(mail([desk]), mail([desk, mia, ben]))
+    expect(placesOf(more)).toEqual(['settings.sign_in.service_account.acts_for'])
+    expect(more[0]!.message).toBe('has more in it: it would work in the name of mia@acme.test, ben@acme.test, too')
+    expect(allowsMore(mail([desk]), mail([desk, 'a@acme.test', 'b@acme.test', 'c@acme.test', 'd@acme.test', 'e@acme.test']))[0]!.message).toEndWith('a@acme.test, b@acme.test, c@acme.test and 2 more, too')
+    expect(otherWay(mail([desk]), mail([desk, mia]))).toEqual([])
+    expect(identityOf(mail([desk]).settings)).toBe(identityOf(mail([mia]).settings))
+  })
+
+  test('whoever goes from the list, another order and other letters need nobody', () => {
+    expect(allowsMore(mail([desk, mia]), mail([mia]))).toEqual([])
+    expect(allowsMore(mail([desk, mia]), mail([mia, 'Service-Desk@Acme.test']))).toEqual([])
+  })
+
+  test('another way to sign in leads elsewhere, and another program is somebody else', () => {
+    const program = (client_id: string): ConnectionSettings => ({ ...mail([]), settings: { app: 'mail', sign_in: { program: { client_id } } } })
+    expect(placesOf(otherWay(program('one'), mail([desk])))).toEqual(['settings.sign_in'])
+    expect(otherWay(program('one'), program('two'))).toEqual([])
+    expect(identityOf(program('one').settings)).not.toBe(identityOf(program('two').settings))
+    expect(allowsMore(program('one'), mail([desk]))).toEqual([])
   })
 })

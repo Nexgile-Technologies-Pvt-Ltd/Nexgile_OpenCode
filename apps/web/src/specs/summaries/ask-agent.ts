@@ -11,7 +11,7 @@ import { flagsStore, useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
 import { sessionStore } from '../../shell/session'
 import { wordingOfSpace } from '../../shell/space-wording'
-import { criteriaDocumentOf, criteriaReference, openChatWithSkill, type DraftOutcome, type DraftSpec } from '../tests/draft-with-agent'
+import { openChatWithSkill, type DraftOutcome } from '../tests/draft-with-agent'
 import { SaidProblem } from '../editor/document-menu'
 import { projectDocPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
@@ -38,10 +38,8 @@ export interface SummaryPlace {
 /** Outside the page's `SpaceWording`: the words for the space of the document. */
 const wordsOf = (orgId: string): T => (key, values) => i18n.t(key, { ...values, ...wordingOfSpace(sessionStore.snapshot().session?.memberships, orgId) })
 
-type DocumentOf = Parameters<typeof criteriaDocumentOf>[0]
-
-/** `spec`: the spec that it is about, whose requirements go with the question. Throws a `SaidProblem`. */
-export async function openOrMakeSummary(at: SummaryPlace, of: SummaryOf, from: Element | null, spec?: DraftSpec & { documents: DocumentOf }): Promise<DraftOutcome | 'opened'> {
+/** Opens the summary that is there, or writes the request for one into the chat. Throws a `SaidProblem`. */
+export async function openOrMakeSummary(at: SummaryPlace, of: SummaryOf, from: Element | null): Promise<DraftOutcome | 'opened'> {
   const { orgId, projectId } = at
   const id = of.kind === 'product' ? null : of.id
   const { items, mayMake } = await at.client.call('specs.summaries.list', { params: { orgId, projectId } }).catch((error: unknown) => {
@@ -53,8 +51,7 @@ export async function openOrMakeSummary(at: SummaryPlace, of: SummaryOf, from: E
     return 'opened'
   }
   if (!mayMake) throw new SaidProblem({ key: summaryAgentOn(orgId) ? 'specs.summary.errors.forbidden' : 'specs.summary.errors.off' })
-  const document = spec ? criteriaDocumentOf(spec.documents) : null
-  return openChatWithSkill({ orgId, projectId, request: makeRequest(of, wordsOf(orgId)), source: SUMMARY_SOURCE, from, reference: spec && document ? criteriaReference(spec, document) : null })
+  return openChatWithSkill({ orgId, projectId, request: makeRequest(of, wordsOf(orgId)), source: SUMMARY_SOURCE, from })
 }
 
 /** **Bring it up to date**, on the summary's own page: the drawer has the page as its subject. */

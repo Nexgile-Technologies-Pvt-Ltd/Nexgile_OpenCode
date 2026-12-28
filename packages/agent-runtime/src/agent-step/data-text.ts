@@ -25,16 +25,16 @@ export interface ShortText {
 
 /**
  * Keeps the beginning and the end of a long text and says in the middle what is missing. `where` is a sentence about
- * the place of the full text, for the person who reads the run later.
+ * the place of the full text, for the person who reads the run later. `canAsk`: the model can ask for the rest.
  */
-export function shorten(text: string, where = '', max = MAX_TOOL_TEXT): ShortText {
+export function shorten(text: string, where = '', max = MAX_TOOL_TEXT, canAsk = true): ShortText {
   if (text.length <= max) return { text, leftOut: 0 }
   const head = wholeCharacters(text.slice(0, Math.ceil(max * 0.75)), 'end')
   const tail = wholeCharacters(text.slice(text.length - Math.floor(max * 0.25)), 'start')
   const leftOut = text.length - head.length - tail.length
   const note =
     `[Shortened: ${leftOut} of ${text.length} characters are left out here. ` +
-    `${where === '' ? '' : `${where} `}Ask for less at once if you need the missing part.]`
+    `${where === '' ? '' : `${where} `}${canAsk ? 'Ask for less at once if you need the missing part.' : 'Nobody can give you the missing part.'}]`
   return { text: `${head}\n${note}\n${tail}`, leftOut }
 }
 

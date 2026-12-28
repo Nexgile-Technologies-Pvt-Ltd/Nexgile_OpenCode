@@ -20,10 +20,10 @@ export interface MadeTest {
 }
 
 const INSIDE = '>'
-/** `Lamp arrived broken` as `lamp-arrived-broken`. A title in other letters has no such name. */
-export function idFrom(title: string, taken: (id: string) => boolean): string {
+/** `Lamp arrived broken` as `lamp-arrived-broken`. A title in other letters has no such name, and gets `other`. */
+export function idFrom(title: string, taken: (id: string) => boolean, other = 'try'): string {
   const plain = title.normalize('NFKD').replaceAll(/\p{M}/gu, '').toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '')
-  const base = plain === '' ? 'try' : plain
+  const base = plain === '' ? other : plain
   for (let count = 1; ; count++) {
     const id = count === 1 ? base : `${base}-${count}`
     if (!taken(id)) return id
@@ -42,7 +42,7 @@ type Answer = NonNullable<PackageTest['answers']>[number]
 interface Given { step: TryStep; answer: Answer }
 
 /** The answers of the try, by the step that asked, in the order in which a test gives them. */
-function answersOf(steps: readonly TryStep[], { said }: Pick<SeenTry, 'said'>, compare: (a: string, b: string) => number, kept: KeptAsMadeUp): { answers: Answer[]; isInner: boolean } {
+export function answersOf(steps: readonly TryStep[], { said }: Pick<SeenTry, 'said'>, compare: (a: string, b: string) => number, kept: KeptAsMadeUp): { answers: Answer[]; isInner: boolean } {
   const given: Given[] = []
   let isInner = false
   for (const { what, problem } of said) {

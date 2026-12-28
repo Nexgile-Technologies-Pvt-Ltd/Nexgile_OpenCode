@@ -88,7 +88,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
       id={id}
       aria-invalid={error ? true : undefined}
       aria-describedby={described}
-      className={`h-9 rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-border'} ${inputPrefix ? 'min-w-0 flex-1 rounded-l-none' : ''} ${className}`}
+      className={`h-9 rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-border'} ${inputPrefix ? 'prefixed-field min-w-0 flex-1 rounded-l-none' : ''} ${className}`}
       {...props}
     />
   )
@@ -112,7 +112,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
 /** "or" between two ways in. */
 export function OrDivider({ children }: { children: string }) {
   return (
-    <div className="flex items-center gap-3 text-label-sm text-foreground/65" role="separator">
+    <div className="or-divider flex items-center gap-3 text-label-sm text-foreground/65" role="separator">
       <span className="h-px flex-1 bg-border" aria-hidden="true" />
       {children}
       <span className="h-px flex-1 bg-border" aria-hidden="true" />
@@ -136,7 +136,7 @@ export function Notice({ tone = 'error', children, id }: { tone?: 'error' | 'inf
 /** The bottom of the sign-in and sign-up pages: the links to the legal pages (OPS-14). */
 export function AuthFooter() {
   return (
-    <footer className="mt-auto min-h-8 w-full pt-6" data-auth-footer="">
+    <footer className="auth-footer mt-auto min-h-8 w-full pt-6" data-auth-footer="">
       <LegalLinks />
     </footer>
   )

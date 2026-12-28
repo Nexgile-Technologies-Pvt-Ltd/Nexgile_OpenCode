@@ -1,0 +1,167 @@
+/** The names of a query: which table, column or number each of them is. A name that is two things is a question back, and never a guess. */
+import { closest } from '../expr/problem.ts'
+import type { Expr, Spot } from '../expr/tree.ts'
+import { isNever, rightsOf } from '../meanings/index.ts'
+import type { ObjectField } from '../schema/objects.ts'
+import type { ColumnRight } from '../schema/questions.ts'
+import { sameWord } from '../schema/questions.ts'
+import { openColumns, queryName, type Askable, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
+import type { AskedJoin, AskedTableName } from './parse.ts'
+import { QueryError } from './problem.ts'
+
+export interface UsedTable {
+  /** Its name in the query that the program writes. Nothing that the model wrote stands there. */
+  as: string
+  /** What the model calls it. */
+  called: string
+  table: AskableTable
+  isOptional: boolean
+}
+export interface UsedColumn {
+  used: UsedTable
+  name: string
+  field: ObjectField
+  /** `t0.region`, as it stands in the trees. */
+  path: string
+}
+export interface JoinedBy {
+  link: AskableLink
+  /** Of the new table and of the one before, in this order. */
+  pairs: Array<readonly [own: string, other: string]>
+  /** The one before. */
+  other: UsedTable
+  isManyOwn: boolean
+  isManyOther: boolean
+}
+
+const wordOf = (text: string): string => sameWord(text).replace(/[\s-]+/g, '_')
+const listOf = (names: readonly string[], most = 40): string => (names.length > most ? `${names.slice(0, most).join(', ')} and ${names.length - most} more` : names.join(', '))
+const fail = (code: ConstructorParameters<typeof QueryError>[0], message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
+
+/** What a name can be, the exact one first, and the other words that people use after it. */
+function found<T>(name: string, all: readonly T[], ways: ReadonlyArray<(one: T) => readonly string[]>): T[] {
+  const wanted = wordOf(name)
+  for (const way of ways) {
+    const hits = all.filter((one) => way(one).some((word) => wordOf(word) === wanted))
+    if (hits.length > 0) return hits
+  }
+  return []
+}
+
+export class Scope {
+  readonly used: UsedTable[] = []
+  readonly joins = new Map<UsedTable, JoinedBy>()
+  readonly askable: Askable
+
+  constructor(askable: Askable) {
+    this.askable = askable
+  }
+
+  tableNamed({ name, from, to }: Pick<AskedTableName, 'name'> & Spot): AskableTable {
+    const { tables } = this.askable
+    const hits = found(name, tables, [(one) => [one.name, one.id], (one) => [one.title, ...one.also]])
+    if (hits.length === 1) return hits[0]!
+    if (hits.length > 1) fail('two_meanings', `"${name}" can be ${hits.map((one) => one.name).join(' or ')}. Say which one.`, { from, to })
+    const near = closest(name, tables.map((one) => one.name))
+    return fail('unknown_table', `There is no table "${name}". ${near === null ? '' : `Did you mean ${near}? `}The tables are ${listOf(tables.map((one) => one.name))}.`, { from, to })
+  }
+
+  add(asked: AskedTableName, isOptional = false): UsedTable {
+    const table = this.tableNamed(asked)
+    const called = asked.as ?? asked.name
+    if (this.used.some((one) => wordOf(one.called) === wordOf(called))) fail('two_meanings', `Two tables are called "${called}" here. Give each of them a name of its own: FROM ${table.name} AS a.`, asked)
+    if (table.seen === null) fail('no_rows', `The person who asks may see no row of "${table.name}". Say so, and do not look for another way.`, asked)
+    const used = { as: `t${this.used.length}`, called, table, isOptional }
+    this.used.push(used)
+    return used
+  }
+
+  /** The link along which the new table belongs to one before it. `pairs`: what stands in ON, as columns that are equal. */
+  link(own: UsedTable, pairs: Array<readonly [UsedColumn, UsedColumn]> | null, spot: AskedJoin): JoinedBy {
+    const others = this.used.filter((one) => one !== own)
+    const ways = others.flatMap((other) => this.askable.links.flatMap((link): JoinedBy[] => {
+      const sides = [[link.from, link.to, true], [link.to, link.from, false]] as const
+      return sides.flatMap(([mine, theirs, isFrom]): JoinedBy[] => {
+        if (mine.table !== own.table.id || theirs.table !== other.table.id) return []
+        const [isManyFrom, isManyTo] = [link.many === 'from' || link.many === 'both', link.many === 'to' || link.many === 'both']
+        return [{ link, other, pairs: mine.fields.map((field, at) => [field, theirs.fields[at]!] as const), isManyOwn: isFrom ? isManyFrom : isManyTo, isManyOther: isFrom ? isManyTo : isManyFrom }]
+      })
+    }))
+    const written = (way: JoinedBy) => way.pairs.map(([mine, theirs]) => `${own.called}.${mine} = ${way.other.called}.${theirs}`).join(' AND ')
+    const fitting = pairs === null ? ways : ways.filter((way) => way.pairs.length === pairs.length && way.pairs.every(([mine, theirs]) => pairs.some((pair) => {
+      const [a, b] = pair[0].used === own ? pair : [pair[1], pair[0]]
+      return a.used === own && a.name === mine && b.used === way.other && b.name === theirs
+    })))
+    if (fitting.length === 1 || (fitting.length > 1 && pairs !== null)) {
+      const way = fitting[0]!
+      for (const [used, name] of way.pairs.flatMap(([mine, theirs]) => [[own, mine], [way.other, theirs]] as const)) {
+        if (!rightsOf(used.table.fields[name]).includes('join')) fail('not_allowed', `Tables may not be brought together by ${used.called}.${name}: its table does not say "join" for it.`, spot)
+      }
+      return way
+    }
+    if (fitting.length > 1) return fail('two_meanings', `There are several links between these tables. Say which one is meant with ON: ${fitting.map(written).join(', or ')}.`, spot)
+    const known = ways.length > 0 ? `Known is ${[...new Set(ways.map(written))].join(', or ')}.` : `${own.table.name} has a link to ${listOf(this.partnersOf(own.table)) || 'no other table'}.`
+    return fail('unknown_link', `No link of the map brings ${own.called} together with ${others.map((one) => one.called).join(' or ')} in this way. ${known}`, spot)
+  }
+  private partnersOf(table: AskableTable): string[] {
+    return [...new Set(this.askable.links.flatMap(({ from, to }) => (from.table === table.id ? [to.table] : to.table === table.id ? [from.table] : [])))].map(queryName)
+  }
+
+  usedNamed(name: string, spot: Spot): UsedTable {
+    const wanted = wordOf(name)
+    const hit = this.used.find((one) => wordOf(one.called) === wanted) ?? this.only(this.used.filter((one) => [one.table.name, one.table.title, ...one.table.also].some((word) => wordOf(word) === wanted)))
+    return hit ?? fail('unknown_table', `"${name}" is no table of this query. It has ${this.used.map((one) => one.called).join(', ')}.`, spot)
+  }
+  private only<T>(all: readonly T[]): T | undefined {
+    return all.length === 1 ? all[0] : undefined
+  }
+
+  /** The columns that a name can be. More than one: they stand in several tables. */
+  private columnsNamed(name: string, tables: readonly UsedTable[]): UsedColumn[] {
+    const all = tables.flatMap((used) => Object.entries(used.table.fields).map(([id, field]): UsedColumn => ({ used, name: id, field, path: `${used.as}.${id}` })))
+    const exact = all.filter((one) => one.name === name)
+    return exact.length > 0 ? exact : found(name, all, [(one) => [one.name], (one) => (isNever(one.field) ? [] : [one.field.title ?? one.name, ...(one.field.also ?? [])])])
+  }
+
+  /** Null: no column has this name. */
+  columnIfAny(table: string | null, name: string, spot: Spot): UsedColumn | null {
+    const hits = this.columnsNamed(name, table === null ? this.used : [this.usedNamed(table, spot)])
+    if (hits.length > 1) fail('two_meanings', `"${name}" can be ${hits.map((one) => `${one.used.called}.${one.name}`).join(' or ')}. Write the table in front of it.`, spot)
+    const [hit] = hits
+    // the sentence says nothing that the list of the columns does not say
+    if (hit && isNever(hit.field)) fail('not_allowed', `No question may touch "${hit.name}", in no form. Ask without it, or say that this cannot be answered.`, spot)
+    return hit ?? null
+  }
+
+  column(table: string | null, name: string, spot: Spot & { isQuoted?: boolean }): UsedColumn {
+    const hit = this.columnIfAny(table, name, spot)
+    if (hit) return hit
+    const tables = table === null ? this.used : [this.usedNamed(table, spot)]
+    const near = closest(name, tables.flatMap((one) => openColumns(one.table)))
+    const elsewhere = this.askable.tables.filter((one) => !tables.some((used) => used.table === one) && openColumns(one).some((column) => wordOf(column) === wordOf(name)))
+    return fail('unknown_field', [
+      `There is no column "${name}" in ${tables.map((one) => one.called).join(' or ')}.${spot.isQuoted ? ' A text stands in single quotes, and a name in double ones.' : ''}`,
+      ...(near === null ? [] : [`Did you mean ${near}?`]),
+      ...(elsewhere.length > 0 ? [`${elsewhere.map((one) => one.name).join(' and ')} has one.`] : []),
+      ...tables.map((one) => `${one.called} has ${listOf(openColumns(one.table))}.`),
+    ].join(' '), spot)
+  }
+
+  numberNamed(name: string): AskableNumber | null {
+    const hits = found(name, this.askable.numbers, [(one) => [one.name, one.id], (one) => [one.title, ...one.also]])
+    return hits.length === 1 ? hits[0]! : null
+  }
+
+  may(column: UsedColumn, right: ColumnRight, spot: Spot): UsedColumn {
+    const rights = rightsOf(column.field)
+    if (rights.includes(right)) return column
+    const { name } = column
+    const can = rights.map((one) => CAN[one]).join(' and ')
+    const what = { show: `The single values of "${name}" may not be shown`, group: `Nothing may be grouped by "${name}"`, add_up: `"${name}" may not be added up: a sum of it means nothing`, join: `Tables may not be brought together by "${name}"` }[right]
+    return fail('not_allowed', `${what}. It may only ${can}.`, spot)
+  }
+}
+
+const CAN: Readonly<Record<ColumnRight, string>> = { show: 'be shown', group: 'group the rows', add_up: 'be added up', join: 'join two tables' }
+export const refTo = (column: UsedColumn, { from, to }: Spot): Expr => ({ kind: 'reference', reference: { root: 'row', path: [column.path] }, from, to })
+export { listOf, wordOf }

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { shapeOf } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { openDatabase } from '../catalogue.ts'
+import { askedReadTests, askedShopOf } from './asked-read-tests.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { addressOf, codeOf, expectSameTables, idsOf, query, startSystem, systemTests } from './system-tests.ts'
 import { TEXTS } from './told-before.ts'
@@ -14,6 +15,7 @@ const text = { type: 'string' }
 const amount = { type: 'string', format: 'decimal' }
 const FORM = `'YYYY-MM-DD"T"HH24:MI:SS`
 
+askedReadTests('oracle', async () => { const started = await startSystem('oracle')(); return askedShopOf(await started.openShop(), () => started.stop()) })
 systemTests(
   {
     system: 'oracle',

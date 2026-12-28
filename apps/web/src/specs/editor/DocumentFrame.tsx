@@ -338,7 +338,8 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   useEffect(() => {
     if (!isTreeOver) return
     const leave = (event: Event) => {
-      if (event.target instanceof Element && !event.target.closest('[data-frame-part="tree"], [data-frame-open-tree]')) setOver(null)
+      // A menu is drawn at the end of the page. While the tree lies over the text only the tree has buttons for one, and it stands at its button
+      if (event.target instanceof Element && !event.target.closest('[data-frame-part="tree"], [data-frame-open-tree], [role="menu"]')) setOver(null)
     }
     document.addEventListener('pointerdown', leave)
     document.addEventListener('focusin', leave)
@@ -371,7 +372,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     if (!element || !area) return
     const place = () => {
       const [own, all] = [element.getBoundingClientRect(), area.getBoundingClientRect()]
-      setAgentSeat({ top: own.top - all.top, left: own.left - all.left, width: own.width, height: own.height })
+      setAgentSeat(own.height > 0 ? { top: own.top - all.top, left: own.left - all.left, width: own.width, height: own.height } : 'hidden')
     }
     place()
     if (typeof ResizeObserver === 'undefined') return
@@ -544,7 +545,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
             </div>
             <FrameButton icon={isPhone ? X : PanelRightClose} words={t('specs.frame.closePanel')} onClick={foldPanel} data={{ 'data-frame-close-panel': '' }} />
           </div>
-          <DocumentAlerts list={alerts} />
+          <DocumentAlerts list={alerts} hasLittleRoom={isPhone && tab === 'agent'} />
           {SIDE_TABS.map((which) => (
             <div
               key={which}

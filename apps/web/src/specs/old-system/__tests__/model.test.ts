@@ -7,7 +7,7 @@ import {
   autoFault, cardOf, nameFault, numberOfPieces, oldSystemProblem, oldSystemSearch, PIECE_FILTERS, pieceFilterSearch, pieceQuery, readOldSystemQuery, readPieceFilter, reasonWords, repositoryErrorKey,
   sizeOf, sortWords, standsAt, stateKey, STEP_KEYS, stepInFocus, whatKey, type Translate,
 } from '../model'
-import { AT, checked, kinds, sort, step, steps, STEPS, system, SYSTEM, uid } from './fixtures'
+import { AT, checked, kinds, OLIVIA, sort, step, steps, STEPS, system, SYSTEM, uid } from './fixtures'
 
 const t: Translate = (key, values) => en(key, values)
 const card = (s: OldSystemStep) => {
@@ -130,6 +130,9 @@ describe('the words', () => {
     expect(said(step('write', 'needs_you', { toReview: 9, toAccept: 1 }, 'texts_to_accept'))).toBe('1 new document holds the text of the agent as suggestions. Its rules count once somebody accepts them.')
     expect(said(step('check', 'needs_you', { features: 610, looked: 600 }, 'features_left'))).toBe('10 features have no second look yet.')
     expect(said(step('check', 'needs_you', checked({ person: 12, left: 3 }), 'rules_to_decide'))).toBe('12 rules wait for somebody to say what is right.')
+    const review = step('write', 'needs_you', { toReview: 2, toReviewBy: OLIVIA }, 'documents_to_review')
+    expect(en(reasonWords(review, uid(99))!.key, reasonWords(review, uid(99))!.values)).toBe('2 documents wait for Olivia Owner to review and create them.')
+    expect(en(reasonWords(review, OLIVIA.id)!.key, reasonWords(review, OLIVIA.id)!.values)).toBe('2 documents wait for somebody to review and create them.')
     expect(said(step('check', 'needs_you', checked({ person: 1 }), 'rules_to_decide'))).toBe('1 rule waits for somebody to say what is right.')
     expect(said(step('check', 'needs_you', checked({ left: 1_200 }), 'rules_left'))).toBe('1,200 rules were not checked yet, as they are now and with their code of now.')
     expect(said(step('experts', 'needs_you', { toRead: 4 }, 'answers_to_read'))).toBe('4 rules have an answer that somebody has to read.')
@@ -176,6 +179,7 @@ describe('where the page begins', () => {
     expect(said({})).toBe('Experts: going on accent')
     expect(said({ steps: steps(step('sort', 'needs_you', {}, 'pieces_to_decide')) })).toBe('Sort: needs you wait')
     expect(said({ steps: steps(step('sort', 'needs_you', {}, 'pieces_to_decide')) }, false)).toBe('Sort: waits for somebody wait')
+    expect(standsAt({ steps: steps(step('write', 'needs_you', { toReview: 1, toReviewBy: OLIVIA }, 'documents_to_review')), next: null }, true, uid(99)).state).toBe('specs.oldSystem.state.needsSomebody')
     const publish = (...as: Parameters<typeof step<'publish'>> extends [unknown, ...infer R] ? R : never) => steps(step('experts'), step('publish', ...as))
     expect(said({ steps: publish('not_begun') })).toBe('Publish: not begun neutral')
     // a step that cannot begin is not what is next

@@ -1,0 +1,9 @@
+id: invoice-customer
+title: is paid by
+from: { object: invoice, fields: [customer] }
+to: { object: customer, fields: [customer_no] }
+many: from
+state: approved
+source: { kind: database, ref: warehouse }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

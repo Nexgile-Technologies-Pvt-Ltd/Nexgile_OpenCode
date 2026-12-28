@@ -13,7 +13,7 @@ import {
   listPeopleFor, listRuntimeStops, listUntoldRuns, lockStops, markToldRun, remindRuntimeStop, remindStop, type RunState, type StoppedPlace, type StopRow, type Store,
 } from '../store/index.ts'
 import { stoppedEvent, toStop } from './stored-stops.ts'
-import { readName } from './switches.ts'
+import { readName, type StoppedBy } from './switches.ts'
 
 const PAUSE_MS = 2_000
 const REMIND_AFTER_MS = 24 * 3_600_000
@@ -23,6 +23,7 @@ const AT_ONCE = 10
 /** With so many failures in a row, the other side does not answer, and the next round tries again. */
 const MOST_FAILURES = 3
 const OPERATOR = 'operator'
+const STOPPED: Record<StoppedBy['kind'], string> = { person: 'A person stopped it', access_key: 'A program stopped it', server: 'It was stopped on the server' }
 
 export interface StopKeeperOptions {
   store: Store
@@ -131,7 +132,7 @@ export class StopKeeper {
         },
         'stops.run-ends',
       )
-      return (await cancel({ areaId, runId, parentRunId, reason: `A person stopped it: ${stop.reason}` })) ? 'ended' : 'over'
+      return (await cancel({ areaId, runId, parentRunId, reason: `${STOPPED[readName(stop.by).kind]}: ${stop.reason}` })) ? 'ended' : 'over'
     } catch (error) {
       log.warn('stops.run_not_ended', { run: runId, stop: stop.stopId, error: nameOfError(error) })
       return 'failed'

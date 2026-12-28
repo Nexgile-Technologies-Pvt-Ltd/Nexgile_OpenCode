@@ -28,7 +28,12 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'steps.taken', v: 1, run: 'run-1', steps: [{ step: 'list-orders', kind: 'read', result: 'done', observationIds: ['observation-1'] }, { step: 'ask-again', kind: 'ask', result: 'skipped', observationIds: [] }] },
   { type: 'helper.asked', v: 1, step: 'check-order/clerk/1', helper: 'clerk', input: { customer: 'Ada Example', note: 'Has asked twice.' }, handsOver: ['customer'] },
   { type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true, letter: 'Dear Ada Example' } },
+  {
+    type: 'answer.scored', v: 1, step: 'better', number: 2, round: 1, answer: { letter: 'Dear Ada Example, …' }, score: '3.8', most: '5', reason: 'The letter to Ada Example names no date.',
+    judges: [{ judge: 'good-letter', result: 4, least: 0, most: 5, reason: 'The letter to Ada Example names no date.' }],
+  },
   { type: 'memory.used', v: 1, step: 'decide', does: 'recall', memory: 'memory-1', entries: ['3.1'], refused: null, input: { words: 'the parcels of Ada Example' }, output: { texts: ['Ada Example wants no parcels on Mondays.'] } },
+  { type: 'memory.proposed', v: 1, step: 'decide', memory: 'memory-1', without: null, facts: [{ as: 'waits', proposal: 'proposal-1', against: '3.1' }, { as: 'left_out', why: 'no_sentence' }], output: { facts: [{ kind: 'How they want to be reached', text: 'Ada Example wants parcels on Mondays.', sentence: 'Please send my parcels on Mondays. Ada Example' }, { kind: 'How they want to be reached', text: 'Ada Example is deaf.', sentence: '' }] } },
   { type: 'kept.found', v: 1, names: ['last-letter', 'customers'], found: ['customers'], values: { customers: ['Ada Example'] } },
   { type: 'code.asked', v: 1, step: 'add-up', requestKey: 'add-up', language: 'python', writtenBy: 'agent', program: "print('Ada Example')", files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] },
   { type: 'code.ended', v: 1, step: 'add-up', requestKey: 'add-up', result: 'broke_off', limit: 'time', refusal: null, way: 'gvisor', limits: { seconds: 60, memory: 536_870_912, processes: 64, disk: 104_857_600, output: 1_048_576, files: 100 }, times: { waitedMs: 0, startMs: 240, tookMs: 60_000 }, exit: null, output: 'Ada Example', errors: 'Ada Example is missing', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] },
@@ -133,6 +138,10 @@ export const EXAMPLES: readonly RunEvent[] = [
     marks: [{ kind: 'speaks_to_model', count: 1, paths: ['/note'] }],
     gaps: [{ kind: 'picture', count: 2, paths: ['/files/0'], by: 'reader' }],
     raisesApproval: true,
+  },
+  {
+    type: 'database.asked', v: 1, requestKey: 'ask-sales', connection: 'warehouse', system: 'postgresql', sql: 'select sum(t0."net_amount") from "sales"."orders" as t0 where t0."customer" = $1', values: ['Ada Example'],
+    tables: ['order', 'customer'], links: ['order-of'], numbers: ['turnover'], person: 'person-1', today: '2027-01-01', limits: { rows: 1000, bytes: 500_000_000 },
   },
   { type: 'other_agent.told', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', host: 'freight.partner.test', skill: 'find-shipment', talk: 'talk-1', turn: 1, text: 'Where is the parcel of Ada Example?', data: { number: '88213' } },
   { type: 'other_agent.answered', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', talk: 'talk-1', turn: 1, state: 'completed', text: 'Ada Example has it.', data: [{ status: 'delivered' }], files: ['Ada Example.pdf'], marks: ['speaks_of_approval'] },

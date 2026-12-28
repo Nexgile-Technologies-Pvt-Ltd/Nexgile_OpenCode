@@ -1,6 +1,8 @@
-# Files that a workflow writes
+# Files that a workflow or an agent writes
 
 A letter to a supplier, a table with the differences, a protocol: many tasks end with a file. A program writes it from the data of the run, so an amount in the letter is the amount of the run, and no model types it.
+
+A [step](#the-step) writes a file that is always due. An [agent](#files-that-an-agent-writes) writes one when its task needs it.
 
 The code that fills a template is `packages/agent-spec/src/file-templates`. It is pure, so the check of a package, Studio, the Console and the Runtime use the same one.
 
@@ -45,7 +47,7 @@ With `as: pdf` the step writes the file of Word, Excel or PowerPoint as always, 
   with: { order: "${input.order}", lines: "${steps.compare.output.short}" }
 ```
 
-LibreOffice prints it, in the [service that also opens files of old Office programs](files.md#files-of-old-office-programs). An operator sets that service up once. A letter takes about a second. Its fonts are in the PDF, so it looks the same everywhere, and headings, tables and links are marked in it, so a screen reader can read it. The comments of a template are not printed. A workbook is printed with the results of its formulas.
+LibreOffice prints it, in the [service that also opens files of old Office programs](files.md#files-of-old-office-programs). An operator sets that service up once. A letter takes about a second, one with a table of 1,000 rows about three, and one with 5,000 rows about 40: send so many rows as a workbook. Its fonts are in the PDF, so it looks the same everywhere, and headings, tables and links are marked in it, so a screen reader can read it. The comments of a template are not printed. A workbook is printed with the results of its formulas.
 
 - **A PDF that takes too long fails, and the other file stays.** The step ends with `pdf_not_made` and says so, and `retry` tries again. The file of Word is in the record and in the case, and the next attempt takes it as it is.
 - **While the service is away,** the step waits, and goes on by itself when the service is back.
@@ -106,6 +108,97 @@ w.action("send", send_claim, {"letter": letter.output.file})
 
 A whole package with such steps is [`supplier-claims`](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/tree/main/packages/agent-spec/fixtures/v1/supplier-claims).
 
+## Files that an agent writes
+
+An agent with `write_files` has a tool that writes a file, and one for each template that it may fill. It says what stands in the file, and a program makes it.
+
+```yaml
+# agents/claims-clerk.yaml
+write_files:
+  kinds: [docx, xlsx]           # in its own words
+  templates:
+    - template: claim.docx      # a tool of its own: fill-claim
+      name: Letter to ${input.supplier}
+      with: { order: "${input.order}", day: "${run.startedAt}" }
+      as: pdf
+  language: en
+```
+
+| Field | What the agent may do |
+| --- | --- |
+| `kinds` | The tool `write-file`: a text in Markdown as a document of Word, slides, a PDF, Markdown or plain text, and one table as a sheet of Excel or a CSV file |
+| `templates` | A tool for each template, at most 20. A program fills the places from `with`, out of the input of the agent and the run. The agent writes only the places that begin with `free` and that `with` does not name |
+| `language` | Nothing. It says how numbers and days are written |
+
+So whoever makes the template decides what a model writes freely, and nothing else in the file comes from it. The check of the package says which place has no value: a place without `free` needs one in `with`. A [helper](teams.md) gets its input from the agent that asks it, so there the values of `with` come from a model too. Values that have to be right belong into a step of the workflow.
+
+What an agent writes gets into the same case, with the same versions, and into the record as `file.written`, with the agent and whoever called it. People open it with the run, with an approval and with a question. In a chat, it stands below the answer. For the agent:
+
+- **It hears the number of the file,** and hands it to an action or a read that takes a file. When that needs a yes, the yes is for this version. Another one, written afterwards, needs its own.
+- **It writes a next version by writing the file once more with the same name.** The same words make none.
+- **Its programs find the file in their folder,** when it also [calculates with code](calculate.md).
+- **It hears why a file was not written,** and can write it in another way: a kind that is not allowed, a row with too many cells, an amount that is none, a PDF that could not be made. It never says that a file is there when none is.
+
+A file is held to the same rules as an answer to a person. A [stop](stops.md) of the agent, or of the one that asked it, holds it before it is written. The [rules for the content](content-checks.md) look at every word of the model first, and what they do not let out is in no file. A sign that stands for a hidden value becomes the value in the file, and stays a sign in its name. An amount in a file that an agent wrote is said by nobody: money that a [program has worked out](calculate.md) waits for a person all the same.
+
+Each call counts for `max_tool_calls`. A text has at most 500,000 characters, a table 5,000 rows and 100 columns. While the program for viruses or the service for PDFs is away, the agent waits for up to five minutes, and then hears that there is no file.
+
+```ts
+const clerk = agent('claims-clerk', {
+  // role, instructions, input, output and limits as always
+  writeFiles: {
+    kinds: ['docx', 'xlsx'],
+    templates: ({ input, run }) => [{ template: claimLetter, name: `Letter to ${input.supplier}`, with: { order: input.order, day: run.startedAt }, as: 'pdf' }],
+    language: 'en',
+  },
+})
+```
+
+```python
+clerk = agent(
+    "claims-clerk",
+    # role, instructions, input, output and limits as always
+    write_files=write_files(
+        kinds=["docx", "xlsx"],
+        templates=[
+            fill_template(
+                claim_letter,
+                lambda c: f"Letter to {c.input.supplier}",
+                lambda c: {"order": c.input.order, "day": c.run.started_at},
+                as_="pdf",
+            )
+        ],
+        language="en",
+    ),
+)
+```
+
+A Runtime from before this field refuses a package that has it, and names it.
+
+## Looking at a file before it leaves
+
+In the Console, the tab **Files** of a run has what came in on the left, and below it what the agents and the steps wrote. Each file has a line that says what is in it, such as `2 pages, from the template “claim” · version 2` or `1 sheet, 14 rows`, and a button that saves it. A press on its name shows it, without a download:
+
+- **A document of Word, slides and a PDF are there page by page,** as pictures. The [service that makes PDFs](#pdf) prints them when somebody looks for the first time. They stay in the memory of the Runtime for a while, and are stored nowhere. Where no such service is set up, the text of the file stands there.
+- **A table is there as rows,** at most 1,000, and a text as text.
+- **The text of the file** can be opened below its pages, for whoever reads with a screen reader or searches for a word.
+- **An older version is there too.** Choose it above the page. A line says that there is a newer one.
+- **Compare with 1** shows what is different: which lines went, which came, and which words in them. It compares what a reader sees, so a new letter head or another picture is no difference. Two versions with nothing in common are said to be different as a whole.
+- **Who still has to say yes** stands below: `Nothing leaves the company before the finance lead has said yes.`
+
+The same view is on the page of an approval, for each file that the action would send away, and it is open there. When there is a newer version than the one that the approval is about, the page says so, because the yes counts for the one that the approval names. In a chat, a written file stands below the answer with the button **Look at the pages**.
+
+A question shows a file when its text names it, for example `question: Is the letter right? The letter is ${steps.letter.output.file}.` Below the text stand the name of the file and **Look at the pages**. Whoever is asked sees the files that the question names, and no other file of the case: name the one before as well when they should compare the two.
+
+| Route | What it gives |
+| --- | --- |
+| `GET …/files/{file}/versions` | The versions, the newest first, at most 100, and the approvals that name this one and are still open |
+| `GET …/files/{file}/lines` | The beginning of its text, line by line: at most 2,000 lines. `isWhole` says whether that is all |
+| `GET …/files/{file}/compare?with={other}` | What is different between two versions, from the first 20,000 lines of each. It does not matter which of the two is asked for first |
+| `GET …/files/{file}/pages` and `…/pages/{page}/picture` | [The pages](files.md#a-person-says-what-a-word-is), as those of a scan. `isAway` says that the service that prints gives no answer at the moment. The picture answers 503 `no_printer` then |
+
+Each of them is for [whoever can open the file](#who-can-open-it). Everybody else gets 404, as for a file that is not there. A version that somebody may not open is not in the list.
+
 ## A template
 
 A template is a file of Word (`.docx`), Excel (`.xlsx`) or PowerPoint (`.pptx`) that somebody makes in the program they know. Where a value belongs, its name stands between two braces.
@@ -144,11 +237,28 @@ Places can stand in the text, in tables and text boxes, in the head and the foot
 
 A cell that holds nothing but a place keeps the kind of its value: a number can be summed, and a day can be sorted. The format of the cell says how it looks. A day in a cell without a format for days gets the short one of the reader's language. Without a value the cell is empty. A number with more than 15 digits stays a text, because Excel keeps no more.
 
-What names a row goes with it. `=SUM(D5)` below a list becomes `=SUM(D5:D18)`, and `=B5*C5` in the row of the list means the same row in each copy. The same holds for formulas of other sheets, names, merged cells, tables, filters, rules for formats and for input, the area to print, charts, pictures and notes. An empty list leaves one empty row, so that a sum is zero and a table keeps its place. No result of a formula stands in the file: Excel calculates when it opens.
+What names a row goes with it. `=SUM(D5)` below a list becomes `=SUM(D5:D18)`, and `=B5*C5` in the row of the list means the same row in each copy. The same holds for formulas of other sheets, names, merged cells, tables, filters, rules for formats and for input, the area to print, charts, pictures and notes. An empty list leaves one empty row, so that a sum is zero and a table keeps its place. Excel calculates when it opens. The results stand in the file too, for whoever looks without Excel: a phone, the preview of a mail program, the protected view of a file that came by mail, a program that takes the numbers, or a person who approves it in the Console. These are results of the four operations, comparisons, texts put together, and the functions `SUM`, `PRODUCT`, `SUMPRODUCT`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`, `IF`, `AND`, `OR` and `NOT`. A cell with anything else, such as `TODAY()` or the name of a column in a table, is empty until Excel or LibreOffice opens the file. So is one that needs it.
 
 ### PowerPoint
 
 Places can stand in the texts and tables of the slides and in the notes for the speaker. A text box has no headings and tables, so in what somebody writes freely a heading is bold there, and a row of a table is a line.
+
+### In Studio
+
+Studio offers all of this where the [new parts for files](new-parts.md) are switched on for the organisation (`studio.gaps.fil`): the step **Write a file** on the canvas, and the switch **Write a file** among the tools of an agent, with the kinds and the templates that it may write.
+
+**A new template** begins at the field **Template**, with **New…**:
+
+- **With a first one that has a place for each value.** Studio makes a plain letter in Word, a workbook or slides. Each value of the step has a line in it, a list has a table with a row for each entry, and what can be missing is left out together with its words. A step without values gets those that the workflow begins with. In a template for an agent, there is also a place for a text that the agent writes.
+- **With a file from this computer.** A template has at most 1 MB, like every file of a package.
+
+Then **Download** gets the template out. Open it in Word, Excel or PowerPoint, give it the look that you want, move the places and take out those that you do not need. **Put another file in its place** brings it back under the same name.
+
+Below the field stands what the template needs: each value, what the template uses of it, and whether something fills it. For a value that is not filled in yet, choose one of the run. When the run has values with the same names, **Fill in 2 values with the same names** takes them, and says before where they come from. Each of these changes is one step for **Undo**. The same list stands below a text in Markdown that has places.
+
+The arrow beside the field opens the template by itself, with its name in the files. **All parts** lists the templates of the project.
+
+The [assistant](assistant.md) writes such steps too. It hears what the places of a template need and fills them. It cannot make or change a file of Word, Excel or PowerPoint: when no template fits, it writes the text in `content`, and a person makes the template.
 
 ## Without a template
 

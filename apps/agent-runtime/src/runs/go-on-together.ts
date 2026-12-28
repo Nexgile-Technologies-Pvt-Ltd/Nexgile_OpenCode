@@ -89,7 +89,7 @@ async function described(runtime: Runtime, area: string, group: readonly AtStep[
   return {
     package: latest.package,
     workflow: latest.workflow,
-    step: { id: step, title: known?.title ?? null, isAgent: known?.kind === 'agent' },
+    step: { id: step, title: known?.title ?? null, isAgent: known?.kind === 'agent' || known?.kind === 'improve' },
     workflowTitle: titleOf(latest.workflow),
     code,
     isOneByOne: isRefused,

@@ -4,6 +4,7 @@
  * the program says itself at which times the difference changes.
  */
 import { clockAt, momentOf, parseDay, writeDay } from '@nexgile/agent-spec/expr'
+import { EVERY, type DaysLeft } from './days-left.ts'
 
 const SECOND = 1_000_000_000n
 const [DAY, MINUTE] = [86_400n * SECOND, 60n * SECOND]
@@ -38,6 +39,16 @@ export interface Shift {
 /** Years before the first one have its difference: no system that somebody asks today has times of then that matter to the hour. */
 const FIRST_YEAR = 1995
 const known = new Map<string, Shift[]>()
+
+/** Only those that matter for these days, the first and the last one among them. */
+export function shiftsWithin(shifts: readonly Shift[], { first, last }: DaysLeft, clocks: Clocks): Shift[] {
+  if (first > last) return [{ since: null, minutes: 0 }]
+  const begin = first === EVERY.first ? '' : beginOf(first, clocks)
+  const isIn = (since: string): boolean => last === EVERY.last || since < beginOf(dayAfter(last), clocks)
+  // the newest one stands first, so the one before it in the list ends it
+  const kept = shifts.filter(({ since }, at) => (since === null || isIn(since)) && (at === 0 || shifts[at - 1]!.since! > begin))
+  return kept.map((shift, at) => (at === kept.length - 1 ? { ...shift, since: null } : shift))
+}
 
 /** How the two clocks differ, the newest time first, because most rows are new. One entry: always the same. */
 export function shiftsOf({ from, to }: Clocks, today: string): Shift[] {

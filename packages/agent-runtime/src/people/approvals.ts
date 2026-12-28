@@ -20,7 +20,7 @@ import { OPERATOR_ROLE, type PeopleDeps, scopeOf } from './deps.ts'
 import { harmRefused } from './harm.ts'
 import { addressesOf, answeredOutside, askOutside, closeOutside, lookedAt, noteLooked, tellNotAsked } from './outside/invite.ts'
 import { type AnsweredHere, contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, saveable, sentenceProblem, whyNotTaken, type Refused } from './refusals.ts'
-import { shownText, type AskedBack } from './shown.ts'
+import { filesShown, shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
 import { nextStep, planHandedOver, planOf } from './times.ts'
@@ -102,8 +102,8 @@ export class PostgresApprovals implements Approvals {
     return found && (await this.toApproval(areaId, found))
   }
 
-  /** `here`: they answer on a card in a chat program (CHN-5), and `saw` is what stands on it. */
-  async decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null; here?: AnsweredHere }): Promise<Answered> {
+  /** `here`: they answer on a card in a chat program (CHN-5), and `saw` is what stands on it. `alsoWrite`: goes with the decision that counts, in its transaction. */
+  async decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null; here?: AnsweredHere; alsoWrite?(tx: AreaTx): Promise<void> }): Promise<Answered> {
     const { areaId, approvalId, answer, here } = input
     let wanted = input.wanted ?? null
     let reason = input.reason?.trim() || null
@@ -130,7 +130,7 @@ export class PostgresApprovals implements Approvals {
         // Only the first yes of two can be here: every other decision ends the approval
         return answer === 'yes' ? { kind: 'taken', row } : refused('said_before', 'You said yes already. A decision cannot be taken back.')
       }
-      const saw = here ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), await listFilesBehind(tx, row.runId))
+      const saw = here ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input))
       await addDecision(tx, {
         id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer, reason, wanted, role: may.role, ownReason: may.ownReason, saw, seenDigest: sha256(saw),
         asStandIn: may.role !== row.role, channel: here?.channel, at: now,
@@ -144,6 +144,7 @@ export class PostgresApprovals implements Approvals {
         event: { type: 'approval.said', v: 2, approvalId: row.id, requestKey: row.requestKey, person: input.person, answer, role: may.role, moreNeeded, reason, saw, channel: here?.channel ?? null },
       })
       await this.noteWritten(tx, row, `said:${input.person}`, written?.note)
+      await input.alsoWrite?.(tx)
       if (answer === 'no') return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'refused', reason, now) }
       if (moreNeeded > 0) return { kind: 'taken', row }
       return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'given', null, now) }

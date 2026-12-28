@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
 import { Archive, History, Link2, Search, Sparkles } from 'lucide-react'
 import { setupI18n } from '@nexgile/shared/i18n'
+import { usePageHeadingFocus } from '../../../../shell/page-heading'
 import { useShellPath } from '../../../../shell/router'
 import { PageBar } from '../../PageBar'
 
@@ -26,6 +27,8 @@ interface Shown {
   many: number
   /** The page's own heading stands in its text, not in the bar. */
   namedInText: boolean
+  /** Another number is another name in the place of this one. */
+  name: number
   /** Another number is another bar in the place of this one. */
   bar: number
   /** With an entry that puts another bar in the place of this one. */
@@ -38,16 +41,21 @@ const run = (name: string) => () => void page.ran.push(name)
 
 setupI18n([initReactI18next])
 
+/** The name over the text, which takes the focus when it arrives, as the one of a document does. */
+function Name() {
+  return <h1 ref={usePageHeadingFocus()} tabIndex={-1} data-names-page="">Checkout</h1>
+}
+
 function Fixture() {
-  const [shown, setShown] = useState<Shown>({ width: 1200, title: 'Checkout with saved cards', state: 'Draft', fact: 'Version 3, changed two days ago', people: 2, buttons: 2, hasMenu: true, many: 0, namedInText: false, bar: 1, leadsOn: false })
+  const [shown, setShown] = useState<Shown>({ width: 1200, title: 'Checkout with saved cards', state: 'Draft', fact: 'Version 3, changed two days ago', people: 2, buttons: 2, hasMenu: true, many: 0, namedInText: false, name: 1, bar: 1, leadsOn: false })
   const menuOpen = useRef(false)
   const path = useShellPath()
   page.set = next => flushSync(() => setShown(before => ({ ...before, ...next })))
   return (
     <div id="box" style={{ width: shown.width }}>
-      {shown.namedInText && <h1 tabIndex={-1} data-names-page="">Checkout</h1>}
+      {shown.namedInText && <Name key={`name ${shown.name} ${path}`} />}
       <PageBar
-        key={`${shown.bar} ${path}`}
+        key={`bar ${shown.bar} ${path}`}
         menuOpen={menuOpen}
         title={shown.title}
         isHeading={!shown.namedInText}

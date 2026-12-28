@@ -18,6 +18,10 @@ test('each field that an agent has given, and what an action was asked for with,
   expect(given(...step('read-it', 'agent', { total: '704.31', lines: [{ part: 'Pump' }], paid: true }), asked('book-it', { amount: '704.31' }))).toEqual(['read-it › total: 704.31', 'read-it › lines › 1 › part: Pump', 'book-it › amount: 704.31'])
 })
 
+test('the best answer of an agent that tried several times is one too', () => {
+  expect(given(...step('write-it', 'improve', { best: { letter: 'Dear Ada' }, score: '4.6' }))).toEqual(['write-it › best › letter: Dear Ada', 'write-it › score: 4.6'])
+})
+
 test('a rule, a read of a system, and a step that failed are no agents that read a file', () => {
   expect(given(...step('decide', 'rule', { allowed: 'yes' }), ...step('invoice', 'read', { total: '1.00' }), ...step('read-it', 'agent', { total: '2.00' }, 'failed'))).toEqual([])
 })

@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease } from 'lucide-react'
-import { KNOWLEDGE_NAME_MAX_CHARS, type Drawing, type KnowledgeFileNeed, type KnowledgePlaceState } from '@nexgile/platform-client'
+import { isMeetingKind, KNOWLEDGE_NAME_MAX_CHARS, type Drawing, type KnowledgeFileNeed, type KnowledgePlaceState } from '@nexgile/platform-client'
 import { KNOWLEDGE_TREE_LEVELS } from '@nexgile/spec-model/knowledge-tree'
 import type { RowAction } from '../components/ListRow'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -104,7 +104,7 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
   const { isOpen, toggle } = useOpenRows(place.projectId, open, atStart)
   const sources = useMemo((): TreeSource[] => {
     if (!data.sources) return []
-    return [...connectedSources(data.sources.sources).map((source) => ({ source, isShared: false }) as const), ...data.sources.shared.map((source) => ({ source, isShared: true }) as const)]
+    return [...connectedSources(data.sources.sources).filter((source) => !isMeetingKind(source.kind)).map((source) => ({ source, isShared: false }) as const), ...data.sources.shared.map((source) => ({ source, isShared: true }) as const)]
   }, [data.sources])
   const { orgSlug, projectKey } = place
   const [ours, connected, onlyYou, drawingsTitle] = [t('specs.knowledge.tree.ours'), t('specs.knowledge.tree.connected'), t('specs.knowledge.private.name'), t('specs.drawings.title')]

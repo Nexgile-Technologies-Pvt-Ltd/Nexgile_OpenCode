@@ -4,6 +4,7 @@ import { CONTENT_PLACES, type ContentPlace, type ContentRequest, type ContentRul
 import { createContentChecks, hidesInNames, MemoryHiddenValues, parseContentPolicy, topicCheck, whyNoPattern } from '../index.ts'
 
 const CARD = '4006734692523202'
+const AT = { areaId: 'finance', caseId: 'refund-1' }
 const FALCON = { name: 'Code names', words: ['Project Falcon', 'Falkenhorst', 'Café Noir'] }
 const CUSTOMER = { name: 'Customer number', pattern: 'K-[0-9]{6}' }
 
@@ -13,8 +14,8 @@ function setUp(policy: object, model: (request: ModelRequest) => Promise<ModelAn
   const parsed = parseContentPolicy(policy)
   const requests: ModelRequest[] = []
   const call = async (request: ModelRequest) => (requests.push(request), model(request))
-  const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => parsed, outside: [topicCheck({ models: { call }, policyOf: () => parsed, ...(timeoutMs && { timeoutMs }), ...(labelsOf && { labelsOf }) })] })
-  const at = { areaId: 'finance', caseId: 'refund-1' }
+  const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => parsed, outside: [topicCheck({ models: { call }, ...(timeoutMs && { timeoutMs }), ...(labelsOf && { labelsOf }) })] })
+  const at = AT
   return { checks, at, requests, policy: parsed, check: <T extends Json>(value: T, place: ContentPlace = 'to_model', more: Partial<Omit<ContentRequest, 'value'>> = {}) => checks.check<T>({ ...at, place, value, ...more }) }
 }
 
@@ -148,7 +149,7 @@ describe('what the area does with it', () => {
   test('the name of a case or of a request may not hold what the area hides when it comes in', async () => {
     const { policy } = setUp({ own: [CUSTOMER, { ...FALCON, then: 'note' }] })
     const hides = hidesInNames(() => policy)
-    expect([await hides('finance', 'order-K-123456'), await hides('finance', 'order-1'), await hides('finance', 'Falkenhorst')]).toEqual([true, false, false])
+    expect([await hides('finance', 'order-K-123456', null), await hides('finance', 'order-1', null), await hides('finance', 'Falkenhorst', null)]).toEqual([true, false, false])
   })
 
   test('a text of 3 million characters is looked at in pieces', async () => {
@@ -175,7 +176,7 @@ describe('a topic', () => {
     expect(await check('You should sue them.', 'to_model')).toMatchObject({ verdict: 'pass' })
     expect(requests).toHaveLength(0)
     const answer = await check({ text: 'You should sue them.' }, 'to_system')
-    expect(answer).toMatchObject({ verdict: 'refuse', refusedBy: { name: 'topics', reason: 'it is about "Legal advice", and the area does not want that.' }, marks: [{ kind: 'topic', by: 'Legal advice', count: 1 }] })
+    expect(answer).toMatchObject({ verdict: 'refuse', refusedBy: { name: 'topics', reason: 'it is about "Legal advice", and the rules here do not want that.' }, marks: [{ kind: 'topic', by: 'Legal advice', count: 1 }] })
     expect(requests).toMatchObject([{ areaId: 'finance', role: 'judge', tools: [] }])
   })
 
@@ -235,9 +236,9 @@ describe('the answer of an agent', () => {
   })
 
   test('an area without words and topics for what leaves is not asked', async () => {
-    expect(await setUp({}).checks.looksAtAnswers!('finance')).toBe(false)
-    expect(await setUp({ own: [{ ...FALCON, places: { to_system: 'let_through' } }] }).checks.looksAtAnswers!('finance')).toBe(false)
-    expect(await setUp({ own: [FALCON] }).checks.looksAtAnswers!('finance')).toBe(true)
-    expect(await setUp({ topics: [{ name: 'Law', about: 'Advice about a lawsuit.' }] }).checks.looksAtAnswers!('finance')).toBe(true)
+    expect(await setUp({}).checks.looksAtAnswers!(AT)).toBe(false)
+    expect(await setUp({ own: [{ ...FALCON, places: { to_system: 'let_through' } }] }).checks.looksAtAnswers!(AT)).toBe(false)
+    expect(await setUp({ own: [FALCON] }).checks.looksAtAnswers!(AT)).toBe(true)
+    expect(await setUp({ topics: [{ name: 'Law', about: 'Advice about a lawsuit.' }] }).checks.looksAtAnswers!(AT)).toBe(true)
   })
 })

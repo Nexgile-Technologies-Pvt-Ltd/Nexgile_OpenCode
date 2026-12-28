@@ -50,9 +50,10 @@ export interface TalkAnswer {
 /**
  * `works`: it is not done, and `answer` is what the person may read of it by now. `waits`: a person has to decide something first, or somebody has
  * held the agent. `stopped`: somebody has ended it, and `answer` is as far as it came. `gone`: there is no such turn any more, such as after
- * its conversation was deleted.
+ * its conversation was deleted. `needsThem`: others would read the answer, so the agent works in nobody's name, and was refused something that needs
+ * the rights of whoever asked. Asked for them alone, it can have an answer, and nothing is done twice.
  */
-export type Turn = { kind: 'works'; answer: TalkAnswer; waits?: 'for_person' | 'held' } | { kind: 'done' | 'stopped'; answer: TalkAnswer } | { kind: 'gone' }
+export type Turn = { kind: 'works'; answer: TalkAnswer; waits?: 'for_person' | 'held'; needsThem?: true } | { kind: 'done'; answer: TalkAnswer; needsThem?: true } | { kind: 'stopped'; answer: TalkAnswer } | { kind: 'gone' }
 
 /** A question, and who asked it. */
 export interface Asked {

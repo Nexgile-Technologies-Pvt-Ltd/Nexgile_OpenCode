@@ -18,7 +18,8 @@ The web side is `apps/web/src/specs/agent/chat/`; the service and its API are th
 or its side panel's tab. The shortcut and the button put the focus in the question box.
 
 - **The chip** above the question box says what the agent reads first: the work item, feedback item or theme open, the
-  document open (in the editor: the spec and the document, and the passage you selected, shortened), or the list page.
+  document open (in the editor: the spec and the document, and the passage you selected, shortened), the knowledge file
+  open, such as the recording of a meeting, or the list page.
   Its **×** sends your next questions without it, until you look at something else; **Ask about … again** puts it
   back. A selected passage longer than 2,000 characters does not go: the chip says so and the question carries the
   document only.

@@ -11,7 +11,7 @@ import { readSummary, statementOf, summaryPlainText, summaryWords } from '@nexgi
 import { deleteSpec } from '../src/specs/store.ts'
 import { deleteProjectDoc } from '../src/specs/project-docs.ts'
 import {
-  A, aFolder, anOpenPoint, aPage, aPhase, aProject, aShop, aSpec, aSummary, BASKET, by, closeSummaryWorld, counts, ctx, flag, inA, later, list, look, openSummaryWorld, OVERVIEW, P, PAYMENT, press, statementsOf, suggestionsOn,
+  A, aFolder, anOpenPoint, aPage, aPhase, aProject, aShop, aSpec, aSummary, BASKET, by, closeSummaryWorld, counts, ctx, flag, inA, later, list, look, openSummaryWorld, OVERVIEW, P, PAYMENT, press, say, statementsOf, suggestionsOn,
   summariesIn, textOf, tool, turnOf, w, withClient, withPart, write, type Shop, type Statement, type ToolAnswer,
 } from '../src/specs/summaries/__tests__/world.ts'
 import { addKnowledgeFile, readByOnly } from './helpers/knowledge-file.ts'
@@ -188,9 +188,11 @@ describe('Create', () => {
     const [place] = (await w.t.admin`select folder_id as id from spec_folder_items where document_id = ${ofFolder}`) as Array<{ id: string }>
     expect(place?.id).toBe(folder)
     await inA((tx) => deleteProjectDoc(tx, ctx, by(P.editor), product))
+    expect((await tool(await turnOf(P.editor, s.id), { summary: product })).code).toBe('not_found')
     later()
     const next = await aSummary(s)
     expect((await look(next)).right).toBeNull()
+    expect((await list(s.id)).items[0]!.documentId, 'the newest first').toBe(next)
     expect((await list(s.id)).items.map((i) => i.name).sort()).toEqual(['paying-on-one-page', 'saved-basket-on-one-page', 'storefront-checkout-on-one-page-2'])
     // the spec that one is about goes: the page stays and says so
     await inA((tx) => deleteSpec(tx, ctx, by(), s.basket.id))
@@ -215,6 +217,8 @@ describe('what is not taken', () => {
     const s = await aShop()
     const other = await aShop('Another shop')
     const summary = await aSummary(s)
+    // how agents work is no page about the product
+    const skill = await aPage(s.id, 'writing-short', 'Writing short', '---\nname: writing-short\ndescription: How to write short.\n---\n\nShoppers leave.\n', 'skill')
     await anOpenPoint(s.id, 2, 'Do guests have a basket?', null)
     const about = { spec: s.basket.id }
     const turn = await turnOf(P.editor, s.id)
@@ -228,6 +232,7 @@ describe('what is not taken', () => {
       [withPart(all, 'risk', { text: 'Shoppers leave.', sources: ['the product page'] }), 'risk 1: "the product page" is no reference'],
       [withPart(all, 'risk', { text: 'Shoppers leave.', sources: [`doc:${other.overview}`] }), `doc:${other.overview} is not in this project`],
       [withPart(all, 'risk', { text: 'Shoppers leave.', sources: ['OP-77'] }), 'OP-77 is not in this project'],
+      [withPart(all, 'risk', { text: 'Shoppers leave.', sources: [`doc:${skill}`] }), `doc:${skill} is not in this project`],
       [withPart(all, 'risk', { text: 'Shoppers leave.', sources: [`doc:${summary}`] }), 'is a one-page summary itself'],
       [withPart(all, 'risk', { text: 'Shoppers leave [the shop](https://shop.test).', sources: [overview] }), 'without links and HTML'],
       [withPart(all, 'risk', { text: 'Shoppers <b>leave</b>.', sources: [overview] }), 'without links and HTML'],
@@ -405,6 +410,19 @@ describe('bringing one up to date', () => {
     expect([made.code, made.result.suggestions?.length]).toEqual([null, 1])
   })
 
+  test('a page that is gone is named also after somebody went on writing, when no link leads to it any more', async () => {
+    const s = await aShop()
+    const costs = await aPage(s.id, 'costs', 'Costs', '# Costs\n\nIt needs two people.\n')
+    const id = await aSummary(s, { statements: withPart(statementsOf(s), 'needs', { text: 'It needs two people.', sources: [`doc:${costs}`] }) })
+    await inA((tx) => deleteProjectDoc(tx, ctx, by(P.editor), costs))
+    await write(id, (await textOf(id)).replace('Shoppers on the phone pay', 'People on the phone pay'))
+    const gone = async () => (await look(id)).sources.filter((x) => x.state === 'gone').map((x) => x.id)
+    expect(await gone()).toEqual([costs])
+    // whoever says that the page is right took note of it
+    expect((await say(id, { right: true, seen: (await look(id)).seen })).status).toBe(200)
+    expect(await gone()).toEqual([])
+  })
+
   test('two phases and a release have an address each: the one that moved is named, and a sentence that a person took out rests on nothing any more', async () => {
     const s = await aShop()
     const second = await aPhase(s.id, 'Trial', '2027-02-01', '2027-02-20')
@@ -426,6 +444,73 @@ describe('bringing one up to date', () => {
     expect((await look(id)).sources.filter((x) => x.state === 'gone').map((x) => x.kind)).toEqual(['phase'])
     await write(id, (await textOf(id)).replace(/^.*The trial ends.*\n/m, ''))
     expect((await look(id)).sources.filter((x) => x.state === 'gone')).toEqual([])
+  })
+
+  test('a release: another name, another day or its end each make it another one', async () => {
+    const s = await aShop()
+    const id = await aSummary(s, { statements: withPart(statementsOf(s), 'when', { text: 'The release Spring is on 1 March 2027.', sources: [`release:${s.release}`] }) })
+    const release = async () => (await look(id)).sources.find((x) => x.kind === 'release')
+    await w.t.admin`update spec_releases set release_date = '2027-03-08' where id = ${s.release}`
+    expect(await release()).toMatchObject({ title: 'Spring', state: 'changed' })
+    await w.t.admin`update spec_releases set release_date = '2027-03-01' where id = ${s.release}`
+    expect(await release()).toMatchObject({ state: 'same' })
+    await w.t.admin`update spec_releases set name = 'Early spring' where id = ${s.release}`
+    expect(await release()).toMatchObject({ title: 'Early spring', state: 'changed' })
+    await w.t.admin`update spec_releases set deleted_at = ${new Date(w.clock.now)}, delete_reason = 'Not needed' where id = ${s.release}`
+    expect(await release()).toMatchObject({ title: '', path: null, state: 'gone' })
+  })
+
+  test('a work item and a theme: done, or renamed, is news, and that somebody began is none', async () => {
+    const s = await aShop()
+    const [item, theme] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await w.t.admin`insert into work_items (id, org_id, project_id, number, title, status) values (${item}, ${A}, ${s.id}, 1, 'Pay with a wallet', 'backlog')`
+    await w.t.admin`insert into feedback_themes (id, org_id, project_id, number, title) values (${theme}, ${A}, ${s.id}, 1, 'The basket is empty')`
+    const id = await aSummary(s, { statements: withPart(statementsOf(s), 'risk', { text: 'People leave when the basket is empty, and nobody works on the wallet.', sources: [`${s.key}-1`, 'THM-1'] }) })
+    const state = async (kind: string) => (await look(id)).sources.find((x) => x.kind === kind)?.state
+    for (const [status, now] of [['in_progress', 'same'], ['done', 'changed'], ['backlog', 'same'], ['canceled', 'changed']] as const) {
+      await w.t.admin`update work_items set status = ${status} where id = ${item}`
+      expect([status, await state('item')]).toEqual([status, now])
+    }
+    expect(await state('theme')).toBe('same')
+    await w.t.admin`update feedback_themes set title = 'The basket is lost' where id = ${theme}`
+    expect(await state('theme')).toBe('changed')
+  })
+
+  test('while the suggestions wait, the page is held against what it still says', async () => {
+    const s = await aShop()
+    const id = await aSummary(s)
+    // the agent leaves the basket out
+    const made = await tool(await turnOf(P.editor, s.id), { summary: id, statements: withPart(statementsOf(s), 'included', statementsOf(s)[3]!) })
+    expect([made.code, made.result.suggestions.length]).toEqual([null, 1])
+    await write(s.basket.requirements, BASKET.replace('30 days', '45 days'))
+    const basket = async () => (await look(id)).sources.find((x) => x.id === s.basket.requirements)?.state
+    expect(await basket()).toBe('changed')
+    expect((await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/suggestions/${made.result.suggestions[0]}/accept`)).status).toBe(200)
+    expect(await basket()).toBeUndefined()
+  })
+
+  test('when no more suggestions are taken, the agent is told for which part, and the page still counts as behind; the next one may try', async () => {
+    const { s, id } = await changed()
+    const turn = await turnOf(P.editor, s.id)
+    const behind = async () => (await look(id)).sources.filter((x) => x.state === 'changed').length
+    const before = await behind()
+    expect(before).toBeGreaterThan(0)
+    const { specs } = w.deps.config
+    const most = specs.maxPendingSuggestions
+    try {
+      specs.maxPendingSuggestions = 0
+      expect((await tool(turn, { summary: id, statements: now(s) })).code).toBe('limit_reached')
+      expect(await suggestionsOn(id)).toEqual([])
+      specs.maxPendingSuggestions = 1
+      const one = await tool(turn, { summary: id, statements: now(s) })
+      expect([one.code, one.result.suggestions.length, await behind()]).toEqual([null, 1, before])
+      expect(one.text).toContain('1 suggestion waits on the page, for "What is in".')
+      expect(one.text).toContain('Nothing could be suggested for "When": say in your answer what is different there.')
+      expect((await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/suggestions/${one.result.suggestions[0]}/reject`)).status).toBe(200)
+    } finally {
+      specs.maxPendingSuggestions = most
+    }
+    expect((await tool(turn, { summary: id, statements: now(s) })).result.suggestions).toHaveLength(2)
   })
 
   test('two agents at once: one set of suggestions', async () => {

@@ -19,6 +19,8 @@ const TONES: Record<Channel['state'], Tone> = { not_agreed: 'waiting', no_secret
 /** Beside each other where there is room for it, and below each other on a phone. */
 const COLUMNS = 'lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,4fr)_minmax(0,3fr)_minmax(0,4fr)_minmax(0,4fr)_minmax(0,3fr)] lg:gap-x-4'
 const DAY_MS = 86_400_000
+/** Where the first letter is the one of another chat program. */
+const LETTERS: Readonly<Record<string, string>> = { telegram: 'G' }
 
 export interface ChannelListProps {
   area: AreaOfMe
@@ -47,7 +49,7 @@ export function ChannelList({ area, pathTo }: ChannelListProps) {
             </div>
             <ul className="divide-y divide-subtle">
               {data?.channels.map((channel) => (
-                <OneChannel key={channel.channel} area={area} channel={channel} pathTo={pathTo} />
+                <OneChannel key={channel.channel} area={area} timeZone={data.timeZone} channel={channel} pathTo={pathTo} />
               ))}
             </ul>
           </div>
@@ -57,7 +59,7 @@ export function ChannelList({ area, pathTo }: ChannelListProps) {
   )
 }
 
-function OneChannel({ area, channel, pathTo }: ChannelListProps & { channel: Channel }) {
+function OneChannel({ area, timeZone, channel, pathTo }: ChannelListProps & { timeZone: string; channel: Channel }) {
   const { t, language } = useTexts()
   const now = useNow()
   const { title, state, bot, place, people, linked, agents, lastAt, refused, refusedAt } = channel
@@ -67,7 +69,7 @@ function OneChannel({ area, channel, pathTo }: ChannelListProps & { channel: Cha
     <li className={`px-4 py-3 ${COLUMNS}`}>
       <div className="flex min-w-0 gap-3">
         <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-fill-selected text-label font-semibold text-accent">
-          {title.split(' ').at(-1)!.slice(0, 1).toUpperCase()}
+          {LETTERS[channel.channel] ?? title.split(' ').at(-1)!.slice(0, 1).toUpperCase()}
         </span>
         <div className="min-w-0">
           <h3 className="font-semibold break-words">{title}</h3>
@@ -80,11 +82,11 @@ function OneChannel({ area, channel, pathTo }: ChannelListProps & { channel: Cha
             <Dot tone={TONES[state]} />
             {t(`channels.state.${state}`)}
           </span>
-          {refused > 0 && refusedAt !== null && <span className="block text-label text-secondary">{t('channels.refused', { count: refused, at: momentIn(language, Date.parse(refusedAt)) })}</span>}
+          {refused > 0 && refusedAt !== null && <span className="block text-label text-secondary">{t('channels.refused', { count: refused, at: momentIn(language, Date.parse(refusedAt), timeZone) })}</span>}
         </Cell>
         <Cell name={t('channels.column.linked')}>{t('channels.linked', { linked, people })}</Cell>
         <Cell name={t('channels.column.agents')}>{agents.length === 0 ? t('channels.agents.none') : agents.map(({ id, title: name }) => (name === null ? t('channels.agents.away', { agent: id }) : visible(name))).join(', ')}</Cell>
-        <Cell name={t('channels.column.last')}>{last === null ? t('channels.last.none') : now - last < DAY_MS ? agoIn(language, now - last) : momentIn(language, last)}</Cell>
+        <Cell name={t('channels.column.last')}>{last === null ? t('channels.last.none') : now - last < DAY_MS ? agoIn(language, now - last) : momentIn(language, last, timeZone)}</Cell>
       </dl>
       {maySee({ needs: 'channels.get' }, area.roles) ? (
         <div className="mt-3 lg:mt-0 lg:justify-self-end">

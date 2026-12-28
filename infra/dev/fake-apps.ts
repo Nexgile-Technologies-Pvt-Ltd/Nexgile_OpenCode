@@ -43,10 +43,12 @@ import { createMicrosoft } from './fake-apps/microsoft.ts'
 import { createSlack } from './fake-apps/slack.ts'
 import { createTeams } from './fake-apps/teams.ts'
 import { createTelegram } from './fake-apps/telegram.ts'
+import { createDynamics } from './fake-apps/dynamics.ts'
 import { createFreshdesk } from './fake-apps/freshdesk.ts'
 import { createTodoist } from './fake-apps/todoist.ts'
 import { createHubspot } from './fake-apps/hubspot.ts'
 import { createIntercom } from './fake-apps/intercom.ts'
+import { createSalesforce } from './fake-apps/salesforce.ts'
 import { createZendesk } from './fake-apps/zendesk.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
@@ -73,7 +75,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, dynamics: createDynamics }
 
 /** What a test does with the services in its own process. */
 export interface Apps {
@@ -117,6 +119,8 @@ export interface FakeAppsOptions {
   /** 4154 when it is not given; 0 for a free one. */
   port?: number
   hostname?: string
+  /** Where others reach it, when something stands in front of it, such as a certificate. The services give their addresses below it. */
+  origin?: string
   now?: () => Date
   log?: (line: string) => void
 }
@@ -685,11 +689,12 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
   }
   await listen(options.port ?? FAKE_APPS_PORT)
   const port = (server.address() as AddressInfo).port
-  origin = `http://${hostname.includes(':') ? `[${hostname}]` : hostname}:${port}`
+  const url = `http://${hostname.includes(':') ? `[${hostname}]` : hostname}:${port}`
+  origin = options.origin ?? url
 
   return {
     ...main.apps,
-    url: origin,
+    url,
     port,
     openWorld,
     pause: unlisten,

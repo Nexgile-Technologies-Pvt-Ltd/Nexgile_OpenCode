@@ -5,6 +5,7 @@
  */
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Answer, CallInput } from '../../api/client.ts'
+import { useTyped } from '../../connections/typed.ts'
 import type { TextKey, Texts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
@@ -16,13 +17,13 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { momentIn } from '../../ui/time.ts'
+import { endOfDay, momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { CERTIFICATE, type Draft, draftOf, emptyDraft, type Form, inOrder, isShown, leadsElsewhere, NAME, partsIn, placeOf, type Problem, problemsOf, type SecretPart, settingsOf, SHOWS_CERTIFICATE } from '../form.ts'
+import { CERTIFICATE, type Draft, draftOf, emptyDraft, type Form, inOrder, isOtherClient, isShown, leadsElsewhere, NAME, partsIn, placeOf, type Problem, problemsOf, type SecretPart, settingsOf, SHOWS_CERTIFICATE } from '../form.ts'
 import { type FormWords, OF_SERVICE } from '../words.ts'
 import type { FieldsProps } from './Fields.tsx'
-import { Kept, SecretFields } from './Secret.tsx'
+import { Kept, NewSecretTimes, SecretFields } from './Secret.tsx'
 
 export type Held = Answer<'connections.get'>
 type Saved = Answer<'connections.save'>
@@ -38,16 +39,21 @@ export interface EditProps {
   name: string | null
   /** The setting that it is, once it was saved. */
   settings: readonly Setting[]
+  /** Of a new one: the names that the area has already. */
+  taken?: readonly string[]
   proposals: readonly Proposal[]
   at: number | null
   refresh(): void
   onSaved(name: string, saved: Saved): void
+  /** Of a new one: what the page fills in at first, such as the settings of a connection of another area. */
+  start?: { name: string; draft: Draft }
+  timeZone?: string | undefined
 }
 /** What would be saved now, as the Runtime takes it. */
 export type ToTry = Pick<ToSave, 'settings' | 'secret' | 'test' | 'replaces'> & { name: string }
 interface EditOptions {
   /** For a kind with several forms, which of them it is, too. */
-  kind: 'http' | 'a2a' | `sql ${string}`
+  kind: string
   /** Another kind has another route, and other rules. */
   save(params: { area: string; connection: string }, body: ToSave): Promise<Saved>
   /** On the button for a new one. */
@@ -61,6 +67,8 @@ interface EditOptions {
   words?: FormWords
   /** Why it cannot be saved as it is now: the id of the text that says so. Null: it can. */
   heldBack?(now: ToTry): string | null
+  /** Each part is a secret of its own, such as those of the functions of a program: somebody can give some of them now, and the others later. */
+  isEachByItself?: boolean
 }
 
 interface Edit {
@@ -71,10 +79,11 @@ interface Edit {
   base: number | null
 }
 const kept = new Map<string, Edit>()
+const NO_NAMES: readonly string[] = []
 const NOTHING: ReadonlyMap<string, ReactNode> = new Map()
 const OF_CERTIFICATE = /^certificate/
 
-export function useEdit({ area, me, form, held, name: ofPage, settings, proposals, at, refresh, onSaved }: EditProps, { kind, save, create, proposed = '', lacks, looser, heldBack, words = OF_SERVICE }: EditOptions) {
+export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, words = OF_SERVICE }: EditOptions) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
@@ -82,11 +91,10 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
   const focusOn = useFocusAfterDrawing()
   const place = `${kind} ${area.id}/${ofPage ?? ''}`
   const [edit, setKept] = useState<Edit | null>(() => kept.get(place) ?? null)
-  const [given, setGiven] = useState<Readonly<Record<string, string>>>({})
-  const [isReplacing, setReplacing] = useState(false)
+  const { given, isReplacing, endsOn, goesOn, type, typePart, forget } = useTyped(place)
   const [wrong, setWrong] = useState(NOTHING)
 
-  const saved = useMemo(() => (held ? draftOf(form, held.settings, held.test) : emptyDraft(form)), [form, held])
+  const saved = useMemo(() => (held ? draftOf(form, held.settings, held.test) : (start?.draft ?? emptyDraft(form))), [form, held, start])
   const draft = edit?.draft ?? saved
   const name = ofPage ?? edit?.name ?? proposed
   const number = held?.change ?? null
@@ -94,12 +102,20 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
   const isOther = held === null || inOrder(settingsOf(form, saved)) !== inOrder(now) || saved.test !== draft.test
   const isOnlySecret = held !== null && !isOther
   const isElsewhere = held !== null && leadsElsewhere(settingsOf(form, saved), now)
+  const hasOtherClient = held !== null && isOtherClient(settingsOf(form, saved), now)
   const allowsMore = held === null ? null : (looser?.(saved, draft) ?? null)
-  const parts = partsIn(form, draft)
+  const all = partsIn(form, draft)
+  // of secrets that stand for themselves, only those are asked that nobody has given yet
+  const isThere = (name: string): boolean => held !== null && held.parts.some((part) => part.name === name) && !held.missing.includes(name)
+  const parts = isEachByItself ? all.filter(({ name }) => isReplacing || !isThere(name)).map((part) => ({ ...part, isRequired: false })) : all
   // where it leads elsewhere, a second person agrees first, and only then somebody gives the secret for the new place
-  const asksSecret = parts.length > 0 && !isElsewhere && (held === null || held.secret === 'missing' || isReplacing)
+  const asksSecret = parts.length > 0 && !isElsewhere && (held === null || isEachByItself || held.secret === 'missing' || isReplacing || hasOtherClient)
   const hasSecret = asksSecret && parts.some((part) => (given[part.name] ?? '').trim() !== '')
   const isChanged = held === null ? edit !== null || hasSecret : isOther || isReplacing || hasSecret
+  /** Only where the area has its connections on pages does the Runtime watch over the time of a secret. */
+  const knowsTimes = area.features?.includes('connections') ?? false
+  /** The one of before goes on for a while beside a new one, where the system takes two of them. */
+  const mayGoOn = knowsTimes && isReplacing && !isOther && held?.mayGoOn === true
 
   const setEdit = (next: Edit | null): void => {
     if (next) kept.set(place, next)
@@ -117,8 +133,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
   }
   const undo = (): void => {
     setEdit(null)
-    setGiven({})
-    setReplacing(false)
+    forget()
     setWrong(NOTHING)
   }
 
@@ -140,13 +155,14 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
     const problems = new Map<string, ReactNode>()
     for (const [at, problem] of problemsOf(form, draft)) problems.set(at, problemWords(t, problem))
     if (asksSecret) for (const part of parts) if (part.isRequired && (given[part.name] ?? '').trim() === '') problems.set(`secret.${part.name}`, t('connect.problem.missing'))
+    if (hasSecret && endsOn !== '' && (endOfDay(endsOn, timeZone) ?? 0) <= Date.now()) problems.set('endsAt', t('connect.problem.isOver'))
     return problems
   }
   const isReady = (): boolean => {
     const problems = new Map(lacks?.(draft))
     if (ofPage === null) {
       if (!NAME.test(name)) problems.set('name', t(name === '' ? 'connect.problem.missing' : 'connect.problem.name'))
-      else if (settings.some((one) => one.name === `connections.${name}` && (one.value !== null || one.file !== null))) problems.set('name', t('connect.problem.taken'))
+      else if (taken.includes(name)) problems.set('name', t('connect.problem.taken'))
     }
     for (const [at, problem] of missing()) problems.set(at, problem)
     show(problems)
@@ -157,8 +173,8 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
   const sayAt = (error: Failure['error']): void => {
     const found = new Map<string, ReactNode>()
     for (const { field, message } of error?.fields ?? []) {
-      const at = field.startsWith('parts.') ? `secret.${field.slice('parts.'.length)}` : field === 'value' ? 'secret' : field === 'address' ? 'url' : placeOf(form, draft.way, field)
-      if (at !== null) found.set(at, <span lang="en">{visible(asSentence(message))}</span>)
+      const at = field.startsWith('parts.') ? `secret.${field.slice('parts.'.length)}` : field === 'value' ? 'secret' : field === 'endsAt' || field === 'secretEndsAt' ? 'endsAt' : field === 'address' ? 'url' : placeOf(form, draft.way, field)
+      if (at !== null) found.set(at, ofRuntime(message))
     }
     show(found)
   }
@@ -176,15 +192,18 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
   const own = Object.fromEntries(parts.map((part) => [part.name, given[part.name] ?? '']).filter(([, value]) => value!.trim() !== '')) as Record<string, string>
   const toSave = { settings: now, secret: hasSecret ? own : null, test: draft.test, replaces: number }
   const toTry: ToTry = { ...toSave, name }
+  const end = endsOn === '' ? null : endOfDay(endsOn, timeZone)
+  const endsAt = end === null ? null : new Date(end).toISOString()
   const send = async (reason: string): Promise<void> => {
     done.current = null
     sent.current = number
     const params = { area: area.id, connection: name }
     try {
       if (isOnlySecret) {
-        await client('connections.put_secret', { params, body: { parts: own } })
+        const oldUntil = mayGoOn && goesOn !== '0' ? new Date(Date.now() + Number(goesOn) * 86_400_000).toISOString() : null
+        await client('connections.put_secret', { params, body: { parts: own, ...(knowsTimes && { endsAt, oldUntil }) } })
         done.current = { state: 'changed', number: null, proposal: null, secret: 'kept' }
-      } else done.current = await save(params, { ...toSave, reason })
+      } else done.current = await save(params, { ...toSave, ...(knowsTimes && hasSecret && { secretEndsAt: endsAt }), reason })
     } catch (error) {
       if (error instanceof Error && 'fields' in error) sayAt(error as NonNullable<Failure['error']>)
       throw error
@@ -204,6 +223,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
   const besides = draft.way !== CERTIFICATE && isShown(draft, SHOWS_CERTIFICATE)
   const secretFields = (some: readonly SecretPart[]) => (
     <SecretFields
+      isEachByItself={isEachByItself}
       parts={some}
       words={words}
       given={given}
@@ -211,7 +231,30 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
       change={(part, value) => {
         heal(`secret.${part}`)
         heal('secret')
-        setGiven((before) => ({ ...before, [part]: value }))
+        typePart(part, value)
+      }}
+    />
+  )
+  const times = knowsTimes && asksSecret && (
+    <NewSecretTimes
+      endsOn={endsOn}
+      setEndsOn={(day) => {
+        heal('endsAt')
+        type({ endsOn: day })
+      }}
+      error={wrong.get('endsAt') ?? null}
+      goesOn={mayGoOn ? goesOn : null}
+      setGoesOn={(days) => type({ goesOn: days })}
+      timeZone={timeZone}
+    />
+  )
+  const keptOnes = held !== null && all.length > 0 && !isElsewhere && !hasOtherClient && (
+    <Kept
+      parts={isEachByItself ? all.filter(({ name: part }) => isThere(part)) : all}
+      words={words}
+      replace={() => {
+        type({ isReplacing: true })
+        focusOn(() => box.current?.querySelector<HTMLElement>('[data-field^="secret."] :is(input, textarea)'))
       }}
     />
   )
@@ -246,36 +289,29 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
     ),
     /** Beside the fields of the way to sign in. */
     secret: asksSecret ? (
-      secretFields(besides ? parts.filter(({ name: part }) => !OF_CERTIFICATE.test(part)) : parts)
+      <>
+        {secretFields(besides ? parts.filter(({ name: part }) => !OF_CERTIFICATE.test(part)) : parts)}
+        {isEachByItself && !isReplacing && held !== null && all.some(({ name: part }) => isThere(part)) && keptOnes}
+        {times}
+      </>
     ) : (
-      held !== null && parts.length > 0 && !isElsewhere && (
-        <Kept
-          parts={parts}
-          words={words}
-          replace={() => {
-            setReplacing(true)
-            focusOn(() => box.current?.querySelector<HTMLElement>('[data-field^="secret."] :is(input, textarea)'))
-          }}
-        />
-      )
-    ),
+      keptOnes
+),
     certificate: asksSecret && besides && secretFields(parts.filter(({ name: part }) => OF_CERTIFICATE.test(part))),
     /** Below them. `children`: what else is to be said about a secret that stays. */
     aboutSecret: (children?: ReactNode) => (
       <>
         {isElsewhere && <Notice>{t(parts.length === 0 ? 'connect.elsewhere' : 'connect.elsewhere.secret')}</Notice>}
+        {asksSecret && hasOtherClient && held?.secret === 'kept' && <Notice>{t('connect.otherClient')}</Notice>}
         {asksSecret && held?.secret === 'missing' && <Notice kind="bad">{t('connect.secret.missing')}</Notice>}
-        {asksSecret && isReplacing && (
+        {asksSecret && isReplacing && !hasOtherClient && (
           <Button
-            onClick={() => {
-              setReplacing(false)
-              setGiven({})
-            }}
+            onClick={forget}
           >
             {t('connect.secret.keep')}
           </Button>
         )}
-        {!isElsewhere && !isReplacing && children}
+        {!isElsewhere && !isReplacing && !hasOtherClient && children}
       </>
     ),
     save: (held === null || isChanged) && (
@@ -326,6 +362,9 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, proposal
 
 /** The Runtime names what is wrong, "is missing", or says a whole sentence. */
 const asSentence = (message: string): string => (/^[a-z]/.test(message) ? `This ${message}${/[.!?]$/.test(message) ? '' : '.'}` : message)
+
+/** What the Runtime says is wrong with a field. It speaks English. */
+export const ofRuntime = (message: string): ReactNode => <span lang="en">{visible(asSentence(message))}</span>
 
 function problemWords(t: Texts['t'], problem: Problem): string {
   return problem.kind === 'outside' ? t('connect.problem.outside', { least: problem.least, most: problem.most }) : t(`connect.problem.${problem.kind}`)

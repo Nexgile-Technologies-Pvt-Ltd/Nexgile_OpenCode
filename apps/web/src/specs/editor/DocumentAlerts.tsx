@@ -4,6 +4,7 @@
  * section of the panel or in the history.
  *
  * A component of the page gives its cards with `useDocumentAlerts(…)`. The heaviest two are drawn, the others open with one press.
+ * Over the chat with the agent on a phone it is one: two of them would leave the chat a line or two (SHL-6).
  * While the agent works the person reads what it does: one line stands for all cards, but not for one that stops the person (PGE-6).
  */
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
@@ -36,12 +37,12 @@ export function useDocumentAlerts(owner: string, alerts: ReadonlyArray<Maybe<Doc
   return list !== null
 }
 
-export function DocumentAlerts({ list }: { list: PageList<DocumentAlert> }) {
+export function DocumentAlerts({ list, hasLittleRoom }: { list: PageList<DocumentAlert>; hasLittleRoom?: boolean }) {
   const isWorking = useAgentWorks(useAgentDrawer().project)
-  return <DocumentAlertsView list={list} isWorking={isWorking} />
+  return <DocumentAlertsView list={list} isWorking={isWorking} hasLittleRoom={hasLittleRoom} />
 }
 
-export function DocumentAlertsView({ list, isWorking }: { list: PageList<DocumentAlert>; isWorking: boolean }) {
+export function DocumentAlertsView({ list, isWorking, hasLittleRoom = false }: { list: PageList<DocumentAlert>; isWorking: boolean; hasLittleRoom?: boolean }) {
   const { t } = useTranslation()
   const [isOpen, setOpen] = useState(false)
   /** Opened while the agent works: the next answer folds them again. */
@@ -54,8 +55,9 @@ export function DocumentAlertsView({ list, isWorking }: { list: PageList<Documen
   const section = useKeptFocus(given.map(({ id }) => id).join(' '))
   const stays = isWorking ? all.filter(({ weight }) => weight >= STOPS_THE_PERSON) : []
   const isFolded = isWorking && !isUnfolded && all.length > stays.length
-  const shown = isFolded ? stays : all.slice(0, isOpen ? undefined : ALERTS_SHOWN)
-  const more = all.length - ALERTS_SHOWN
+  const most = hasLittleRoom ? 1 : ALERTS_SHOWN
+  const shown = isFolded ? stays : all.slice(0, isOpen ? undefined : most)
+  const more = all.length - most
   const said = useSaidOnce(given, shown)
   return (
     <>

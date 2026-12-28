@@ -30,8 +30,8 @@ export interface FormContext {
   onSet(path: StepPath, value: Json | undefined, label: string): boolean | void
   /** Opens the form of a thing that a field names. */
   onOpen?(part: PartName, id: string): void
-  /** Makes a new thing of this kind for a field: `use` puts its name in. */
-  onNew?(part: PartName, use: (id: string) => void): void
+  /** Makes a new thing of this kind for a field: `use` puts its name in. `at`: where the field stands. */
+  onNew?(part: PartName, use: (id: string) => void, at: StepPath): void
   /** The first sentence of the check about exactly this field. */
   problemAt?(path: StepPath): string | null
   /** The titles of the steps of this workflow, by their ids: a value to choose is called by the step that gives it. */
@@ -42,6 +42,8 @@ export interface FormContext {
   hasBases?: boolean
   /** The same for the rows of a file. */
   hasFiles?: boolean
+  /** The same for questions about tables. */
+  hasQuestions?: boolean
   /** What is known about the ready connections: their names, and what the systems of this package can do. */
   systems?: KnownSystems
   /** Fields that the page shows in its own way, or not at all. */
@@ -68,7 +70,11 @@ const isEmpty = (value: unknown) => value === undefined || value === null || val
 
 /** Expressions that say yes or no. The others give a value. */
 const DECIDES: ReadonlySet<string> = new Set(['when', 'until', 'expect', 'expr'])
+/** What a text looks like in a field where the usual example of its form would lead astray. */
+const EXAMPLE_IN: Partial<Record<string, string>> = { of: '${input.letter}', items: '${input.list}', good_from: '4.5' }
 const NO_TITLES: ReadonlyMap<string, string> = new Map()
+
+const exampleOf = (form: Parameters<typeof TextInput>[0]['form'], field: string): string | undefined => EXAMPLE_IN[field] ?? (form === 'expression' && !DECIDES.has(field) ? '${input.amount}' : undefined)
 
 const LABEL = 'text-label-sm font-medium text-secondary'
 const SMALL = `grid size-7 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground disabled:opacity-40 ${FOCUS}`
@@ -204,7 +210,7 @@ interface InputProps extends Omit<ControlProps, 'id'> {
 /** The control of a field. Where it can have several forms, the person says first which one. */
 function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, describedBy, isWrong }: InputProps) {
   const { t } = useTranslation()
-  const { files, file, disabled, onSet, hasConnections, hasFiles } = useForm()
+  const { files, file, disabled, onSet, hasConnections, hasFiles, hasQuestions } = useForm()
   const { ways, way, path, value } = field
   if (ways.length === 0 || (isRoot && !asksWay)) return <Value field={field} label={label} id={id} first={first} last={last} opened={opened} describedBy={describedBy} isWrong={isWrong} />
   const ids = ways.map((one) => one.id)
@@ -213,7 +219,7 @@ function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, de
       <div data-ways="">
         <ChoiceInput
           id={id} label={isRoot ? label : undefined} value={way ?? null} isRequired={field.isRequired || value !== undefined} describedBy={describedBy} isWrong={isWrong} disabled={disabled}
-          options={ids.filter((one) => one === way || isOfferedWay(ids, one, path, { hasConnections, hasFiles })).map((one) => ({ value: one, label: wayWord(t, ids, one, path) }))}
+          options={ids.filter((one) => one === way || isOfferedWay(ids, one, path, { hasConnections, hasFiles, hasQuestions })).map((one) => ({ value: one, label: wayWord(t, ids, one, path) }))}
           onCommit={(next) => onSet(path, next === null ? undefined : valueInWay(files, file, path, next), label)}
         />
       </div>
@@ -233,7 +239,7 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
   const given = useFilesIn(field)
   const isReference = takes !== undefined && typeof value === 'string' && value.includes('${')
   const choose = takes && !disabled && <ValueChoice files={files} systems={systems} file={file} field={field} label={label} titles={titles} onChoose={(text) => onSet(path, text, label)} />
-  const asText = (form: Parameters<typeof TextInput>[0]['form'], most?: number) => <TextInput {...control} form={form} example={form === 'expression' && !DECIDES.has(String(path.at(-1))) ? '${input.amount}' : undefined} most={most} isLong={path.length === 0} value={typeof value === 'string' ? value : isEmpty(value) ? '' : textOfValue(value)} onCommit={set} />
+  const asText = (form: Parameters<typeof TextInput>[0]['form'], most?: number) => <TextInput {...control} form={form} example={exampleOf(form, String(path.at(-1)))} most={most} isLong={path.length === 0} value={typeof value === 'string' ? value : isEmpty(value) ? '' : textOfValue(value)} onCommit={set} />
   const isOffered = (kind: unknown): boolean => {
     const needs = kindNeeds(part, path, kind)
     return needs === undefined || { hasConnections, hasBases }[needs] === true
@@ -289,7 +295,7 @@ const MOST_FILES = 50
 
 const NEW = '\u0000new:'
 
-function Name({ field: { value, isRequired }, input, onCommit, ...control }: ControlProps & { field: FormField; input: Extract<FormField['input'], { kind: 'name' }>; onCommit(value: string | undefined): boolean | void }) {
+function Name({ field: { value, isRequired, path }, input, onCommit, ...control }: ControlProps & { field: FormField; input: Extract<FormField['input'], { kind: 'name' }>; onCommit(value: string | undefined): boolean | void }) {
   const { t } = useTranslation()
   const { onOpen, onNew } = useForm()
   const name = typeof value === 'string' ? value : ''
@@ -305,7 +311,7 @@ function Name({ field: { value, isRequired }, input, onCommit, ...control }: Con
           if (!chosen.startsWith(NEW)) return void onCommit(chosen || undefined)
           // The new one gets its name later, when the list shows the old choice again
           const made = input.of[Number(chosen.slice(NEW.length))]!
-          onNew!(made.part, (id) => onCommit(made.before + id))
+          onNew!(made.part, (id) => onCommit(made.before + id), path)
         }}
       >
         {(name === '' || !isRequired) && <option value="" disabled={isRequired}>{t(isRequired ? 'studio.form.choose' : 'studio.form.notSaid')}</option>}

@@ -19,7 +19,7 @@ beforeAll(async () => {
   partner = await callerKey(w.program)
   other = await callerKey(w.program)
   lead = await addPerson(w.program, 'Lena', { finance: ['finance-lead', 'operator'] })
-  await serve(w.program, ['returns', 'tells', 'asks', 'waits'], [partner, other])
+  await serve(w.program, ['returns', 'tells', 'asks', 'waits', 'thanks', 'refuses'], [partner, other])
 })
 afterAll(() => w?.drop())
 
@@ -58,7 +58,26 @@ describe('a task', () => {
     const question = (await call(w.program, lead, 'GET', '/api/v1/areas/finance/inbox')).body.entries.find((one: any) => one.run === task.id).id
     expect((await call(w.program, lead, 'POST', `/api/v1/areas/finance/questions/${question}/answer`, { answer: { note: 'It is broken.' } })).status).toBe(200)
     await until('it is over', async () => (await rpc('asks', 'GetTask', { id: task.id })).result.status.state === 'TASK_STATE_COMPLETED')
-    expect((await rpc('asks', 'GetTask', { id: task.id })).result.artifacts).toEqual([{ artifactId: 'result', name: 'Result', parts: [{ text: 'It is broken.' }, { data: { why: 'It is broken.' }, mediaType: 'application/json' }] }])
+    expect((await rpc('asks', 'GetTask', { id: task.id })).result.artifacts).toEqual([{ artifactId: 'result', name: 'Result', parts: [{ text: 'It is broken.' }, { data: { why: 'It is broken.' }, mediaType: 'application/json' }], metadata: { result: 'taken' } }])
+  })
+
+  test('says how it ended: the sentence of the workflow, or its word where nothing else came out', async () => {
+    const thanks = (await send('thanks', message({ order: 'A-5' }))).result.task
+    expect(thanks).toMatchObject({ status: { state: 'TASK_STATE_COMPLETED' }, artifacts: [{ artifactId: 'result', parts: [{ text: 'We took back A-5.' }], metadata: { result: 'taken' } }] })
+    expect(thanks.artifacts[0].parts).toHaveLength(1)
+    const returns = (await send('returns', message({ order: 'A-5' }))).result.task
+    expect(returns.artifacts).toEqual([{ artifactId: 'result', name: 'Result', parts: [{ text: 'taken' }], metadata: { result: 'taken' } }])
+    // several fields and no sentence: data alone, and the word beside it
+    const tells = (await send('tells', message({ order: 'A-5', note: 'Broken' }))).result.task
+    expect(tells.artifacts).toEqual([{ artifactId: 'result', name: 'Result', parts: [{ data: { told: 'Broken', order: 'A-5' }, mediaType: 'application/json' }], metadata: { result: 'taken' } }])
+  })
+
+  test('that fails says the sentence of the workflow for it, in every answer', async () => {
+    const { result: { task } } = await send('refuses', message({ order: 'A-6' }))
+    expect(task).toMatchObject({ status: { state: 'TASK_STATE_FAILED', message: { role: 'ROLE_AGENT', taskId: task.id, parts: [{ text: 'We do not take back A-6.' }] } } })
+    expect(task.artifacts).toBeUndefined()
+    const [listed] = (await rpc('refuses', 'ListTasks', {})).result.tasks
+    expect(listed.status).toEqual(task.status)
   })
 
   test('is broken off between two steps', async () => {
@@ -66,6 +85,39 @@ describe('a task', () => {
     expect((await rpc('waits', 'CancelTask', { id: task.id })).result.status.state).toBe('TASK_STATE_CANCELED')
     expect((await call(w.program, lead, 'GET', `/api/v1/areas/finance/runs/${task.id}`)).body.state).toBe('canceled')
     expect((await rpc('waits', 'CancelTask', { id: task.id })).error).toMatchObject({ code: -32002 })
+  })
+})
+
+describe('what does not fit', () => {
+  const long = 'x'.repeat(201)
+  const violations = ({ details, data }: { details?: any[]; data?: any[] }): string[] => (data ?? details)!.flatMap(({ fieldViolations }) => fieldViolations ?? []).map(({ field }: any) => field)
+  test.each<[string, string, () => object, string]>([
+    ['a page of nothing', 'ListTasks', () => ({ pageSize: 0 }), 'pageSize'],
+    ['a page that is too long', 'ListTasks', () => ({ pageSize: 101 }), 'pageSize'],
+    ['a page after none of ours', 'ListTasks', () => ({ pageToken: Buffer.from('["yesterday","x"]').toString('base64url') }), 'pageToken'],
+    ['a history of less than nothing', 'ListTasks', () => ({ historyLength: -1 }), 'historyLength'],
+    ['a context with a name that is too long', 'ListTasks', () => ({ contextId: long }), 'contextId'],
+    ['a history of less than nothing for one task', 'GetTask', () => ({ id: task, historyLength: -1 }), 'historyLength'],
+    ['a message whose number is too long', 'SendMessage', () => ({ message: message({ order: 'F-1' }, { messageId: long }) }), 'message.messageId'],
+    ['a message whose number holds a line break', 'SendMessage', () => ({ message: message({ order: 'F-1' }, { messageId: 'one\ntwo' }) }), 'message.messageId'],
+    ['a context with half a sign', 'SendMessage', () => ({ message: message({ order: 'F-1' }, { contextId: 'one \ud83d' }) }), 'message.contextId'],
+    ['a task with the context of another one', 'SendMessage', () => ({ message: message({ note: 'x' }, { taskId: task, contextId: 'another' }) }), 'message.contextId'],
+  ])('%s is refused by the name of its field, and nothing begins', async (_, method, params, field) => {
+    const { result: { totalSize } } = await rpc('tells', 'ListTasks', {})
+    const { error } = await rpc('tells', method, params())
+    expect([error.code, violations(error)]).toEqual([-32602, [field]])
+    expect((await rpc('tells', 'ListTasks', {})).result.totalSize).toBe(totalSize)
+  })
+  let task = ''
+  beforeAll(async () => {
+    task = (await send('tells', message({ order: 'F-1', note: 'x' }))).result.task.id
+  })
+
+  test('is refused with 400 in the address too', async () => {
+    for (const [query, field] of [['pageSize=0', 'pageSize'], ['pageSize=ten', 'pageSize'], ['historyLength=-1', 'historyLength'], [`contextId=${long}`, 'contextId'], ['pageToken=none', 'pageToken']] as const) {
+      const { status, body } = await call(w.program, partner, 'GET', `/a2a/finance/tells/tasks?${query}`, undefined, VERSION)
+      expect([query, status, violations(body.error)]).toEqual([query, 400, [field]])
+    }
   })
 })
 

@@ -34,7 +34,10 @@ const tableOf = (object: EntryContent): string | undefined => (typeof object.tab
 /** Looks up every table of these objects at once, and says for each whether it is as the entry describes it. */
 export async function tablesOf(reader: DatabaseReader, objects: readonly EntryContent[]): Promise<Map<string, TableAt>> {
   const needs = objects.flatMap((object) => { const table = tableOf(object); return table === undefined ? [] : [{ kind: 'database' as const, ref: '', tables: [{ table, columns: [] }], query: null }] })
-  const now: DatabaseNow = { engine: reader.engine, tables: await reader.list(), found: await findNeeded(reader, needs), described: new Map() }
+  const found = await findNeeded(reader, needs)
+  // the whole list of a warehouse is long, and it helps only with a name that leads nowhere by itself
+  const isAllFound = [...found.values()].every((one) => one !== null && one !== 'elsewhere')
+  const now: DatabaseNow = { engine: reader.engine, tables: isAllFound ? [] : await reader.list(), found, described: new Map() }
   const wanted = tablesNeeded(needs, now)
   const { tables: described, notRead } = wanted.length === 0 ? { tables: [], notRead: [] } : await reader.describe(wanted)
   now.described = new Map(described.map((table) => [placeOf(table), table]))

@@ -7,7 +7,7 @@ import { createKnowledgeConnector } from '@nexgile/agent-runtime/connectors/know
 import type { Clock, ModelClient, Stops, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Files } from '@nexgile/agent-runtime/files'
-import { BaseKeeper, BaseSearching, Drafts, KnowledgeBases, usersIn } from '@nexgile/agent-runtime/knowledge-bases'
+import { BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Measurements, Measurer, usersIn } from '@nexgile/agent-runtime/knowledge-bases'
 import { DRAFT_ROLE } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -38,6 +38,9 @@ export interface KnowledgeInProgram {
   bases: KnowledgeBases
   /** How each base is searched, and the search in it for people. */
   searching: BaseSearching
+  /** The questions whose answer is known, and how many of them find it (KBS-5). */
+  questions: KnownQuestions
+  measurements: Measurements
   /** Null: the area has it switched off. */
   connectorOf(areaId: string): ToolConnector | null
   /** Null: no area has it switched on, and then nothing works in the background. */
@@ -59,19 +62,25 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   })
   const modelOf = (area: string): string | null => search.models.of(area)?.model.name ?? null
   const connector = createKnowledgeConnector({ store, clock, search: search.search, drafts, addressOf: (place) => `${origin}${path}${documentPath(place)}` })
-  const keeper = new BaseKeeper({ store, clock, files, log, reader: createDocumentReader({ office: files.office }), areas: () => areas, isStopped: async (areaId) => (await stops.covering({ areaId })) !== null, onRead: () => search.ring(), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files') })
+  const isStopped = async (areaId: string): Promise<boolean> => (await stops.covering({ areaId })) !== null
+  const wakeSorting = (area: string) => search.models.sorting(area)?.warm?.()
+  const keeper = new BaseKeeper({ store, clock, files, log, reader: createDocumentReader({ office: files.office }), areas: () => areas, isStopped, onRead: () => search.ring(), modelOf, readsEveryKind: (area) => hasFeature(settings, area, 'files') })
   const bases = new KnowledgeBases({ store, clock, files, usersOf: async (areaId) => usersIn(await releases.inUse(areaId)), ring: () => keeper.ring() })
-  const searching = new BaseSearching({ store, clock, search: search.search, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting: (area) => search.models.sorting(area)?.warm?.() })
+  const searching = new BaseSearching({ store, clock, search: search.search, drafts, modelsOf: (area) => ({ meaning: modelOf(area), sorts: search.models.sorting(area) !== null, drafts: roleOf(area) !== null }), ring: () => keeper.ring(), wakeSorting })
+  const measurer = new Measurer({ store, clock, log, search: search.search, drafts, areas: () => areas, isStopped, modelOf, wakeSorting })
+  const ring = () => measurer.ring()
   const over = new AbortController()
-  let working: Promise<void> = Promise.resolve()
+  let working: Promise<unknown> = Promise.resolve()
   return {
     bases,
     searching,
+    questions: new KnownQuestions({ store, clock, ring }),
+    measurements: new Measurements({ store, clock, ring }),
     connectorOf: (areaId) => (isOn(areaId) ? connector : null),
     part: areas.length === 0 ? null : {
       name: 'knowledge',
       async start() {
-        working = keeper.run(over.signal)
+        working = Promise.all([keeper.run(over.signal), measurer.run(over.signal)])
       },
       async stop() {
         over.abort()

@@ -1,6 +1,6 @@
 /** How a request is made and an answer is read, with the shapes of many systems and with what somebody would try. */
 import { describe, expect, test } from 'bun:test'
-import { addressesOf, asText, BadInput, dayFrom, entryFrom, filled, listIn, nextPage, recordOf, refusalIn, requestOf, valueAt, withCodes, withSettings, type SeenPage } from '../index.ts'
+import { addressesOf, asText, BadInput, dayFrom, entryFrom, filled, listIn, nextPage, recordOf, refusalIn, requestOf, valueAt, withCodes, withMade, withSettings, type SeenPage } from '../index.ts'
 import type { Json } from '../json.ts'
 import type { AppRequest } from '../schema/index.ts'
 
@@ -88,6 +88,17 @@ describe('a request', () => {
     expect(withSettings('a ${settings.site} b', { site: "$& ${settings.site} $1" })).toBe("a $& ${settings.site} $1 b")
     for (const name of ['constructor', '__proto__', 'toString']) expect(withSettings(`\${settings.${name}}`, {})).toBe(`\${settings.${name}}`)
   })
+  test('a header says something else when there is no value for it, and nothing without that', () => {
+    const change = { method: 'PATCH', path: '/a', headers: { 'If-Match': '${run.version}', 'X-Who': '${input.who}' }, headers_else: { 'If-Match': '*' } } as const
+    const headersOf = (version?: string) => { const { headers } = requestOf({}, change, { input: {}, run: { ...(version !== undefined && { version }) } } as never); return [headers['if-match'], Object.hasOwn(headers, 'x-who')] }
+    expect([headersOf('W/"7"'), headersOf()]).toEqual([['W/"7"', false], ['*', false]])
+  })
+  test('a place of a start takes the name that its function has made, and nothing else', () => {
+    const fields = { record: ['${made.number}'], own: { as_text: '${made.number}' }, link: { text: 'https://made-up.test/${made.page}/{id}' }, other: '${settings.site}' }
+    expect(withMade(fields, { number: 'new_id', page: 'new $1' })).toEqual({ record: ['new_id'], own: { as_text: 'new_id' }, link: { text: 'https://made-up.test/new $1/{id}' }, other: '${settings.site}' })
+    // what is no text is none, and what nobody has made stays as it is
+    for (const made of [{}, { number: 7 }, { number: null }, { number: ['a'] }] as Array<Record<string, Json>>) expect(withMade('${made.number} ${made.toString}', made)).toBe('${made.number} ${made.toString}')
+  })
   test('two calls are about the same record only when each names it whole', () => {
     expect(recordOf({ record: 'task/{task}' }, { task: 'a' })).toBe(recordOf({ record: 'task/{task}' }, { task: 'a', more: 1 }))
     expect(recordOf({ record: 'x/{a}/{b}' }, { a: 'p/q', b: 'r' })).not.toBe(recordOf({ record: 'x/{a}/{b}' }, { a: 'p', b: 'q/r' }))
@@ -119,6 +130,16 @@ describe('an answer', () => {
   test('HTML comes as the text that a person sees, and what is no text stays as it is', () => {
     const fields = { body: { plain: 'body' } }
     expect([{ body: '<p>1 &lt; 2 &amp;amp; 3<br>\nyes</p>' }, { body: null }, { body: 7 }, {}].map((one) => entryFrom(one as Json, { fields }, ['body']))).toEqual([{ body: '1 < 2 &amp; 3\nyes' }, { body: null }, { body: 7 }, {}])
+  })
+  test('a number that is a name comes as a text, and nothing stays nothing', () => {
+    const fields = { status: { as_text: 'status' } }
+    expect([{ status: 3 }, { status: 0 }, { status: '4' }, { status: null }, { status: true }, {}].map((one) => entryFrom(one as Json, { fields }, ['status']))).toEqual([{ status: '3' }, { status: '0' }, { status: '4' }, { status: null }, { status: true }, {}])
+  })
+  test('a value of a linked record: nobody linked is null, and one that nobody may see stays away', () => {
+    const fields = { name: { linked: 'Contact.Name' }, plain: 'Contact.Name' }
+    expect([{ Contact: { Name: 'Mia' } }, { Contact: null }, { Contact: {} }, { Contact: { Name: null } }, { Contact: 'Mia' }, {}].map((one) => entryFrom(one as Json, { fields }, ['name', 'plain']))).toEqual([
+      { name: 'Mia', plain: 'Mia' }, { name: null }, {}, { name: null, plain: null }, {}, {},
+    ])
   })
   test('a day that comes as seconds is the day in UTC, and one that is a text stays', () => {
     expect([1_806_278_400, 1_806_278_400_000, '2027-03-29', null].map(dayFrom)).toEqual(['2027-03-29', '2027-03-29', '2027-03-29', null])

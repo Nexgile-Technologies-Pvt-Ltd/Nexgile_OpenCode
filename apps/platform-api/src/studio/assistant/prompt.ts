@@ -37,6 +37,10 @@ export interface PromptProject {
   hasSystems?: boolean
   /** The assistant may write steps with code of their own (`studio.gaps.sbx`). It also may where the package has some already. */
   hasScripts?: boolean
+  /** The assistant may write the steps with a score (`studio.gaps.flw`): `classify`, `rank` and `improve`. */
+  hasScores?: boolean
+  /** The assistant may write steps and agents that write files (`studio.gaps.fil`). It also may where the package has templates already. */
+  hasFiles?: boolean
 }
 
 const SYSTEM_TOOLS = `- read_ready_connections: the systems that are ready to be used, what each of them can read and change, and what in them can start a workflow.
@@ -62,13 +66,24 @@ const WITH_CODE = `- A step with a few lines of code of its own (kind "script") 
 const WITHOUT_CODE = `- Do not write the field "calculate" into an agent that does not have it: this organisation cannot use it yet.
 `
 
-const rules = (hasSystems: boolean, hasScripts: boolean): string => `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
+const WITH_SCORES = `- When a model decides between fixed classes, such as what a letter is about, use a step of the kind "classify" and not an agent: it says how sure it is. Behind it a step "choose" asks a person when the score is low, such as \${steps.kind.output.score} < 0.8. An agent never says itself how sure it is. A list that a model puts in order is a step "rank". A text that has to be good, such as a letter to a customer, can be a step "improve": an agent answers several times, and a judge or a rule scores each answer.
+`
+const WITHOUT_SCORES = `- Do not write steps of the kinds "classify", "rank" and "improve" into a package that has none of them: this organisation cannot use them yet.
+`
+
+const WITH_FILES = `- A letter, a table or slides that somebody gets as a file is a step of the kind "write-file": a program fills it from the data of the case, so it says the same each time. Only the sentences that need a model come from an agent before it. An agent gets the field "write_files" when it decides in a talk which file somebody needs. You cannot make or change a file of Word, Excel or PowerPoint. When a file in templates/ fits, read it with read_package: you hear what its places need, and "with" fills each of them. When none fits, write the text in the field "content" and tell the person that they can make a template with the look of their company in the form of the step. Before a file leaves the company, a person says yes to it. A question about a file names it with \${steps.<id of the step>.output.file}, or whoever is asked cannot open it.
+`
+const WITHOUT_FILES = `- Do not write steps of the kind "write-file" and the field "write_files" into a package that has none of them: this organisation cannot use them yet.
+`
+
+type Offered = Pick<PromptProject, 'hasSystems' | 'hasScripts' | 'hasScores' | 'hasFiles'>
+const rules = ({ hasSystems = false, hasScripts = false, hasScores = false, hasFiles = false }: Offered): string => `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
 
 # What you can do
 
 - read_package: the files of the project, with your own draft over them and what the check says.
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
-${formatPartsAbout(hasScripts).map((line) => `  - ${line}`).join('\n')}
+${formatPartsAbout({ hasScripts, hasFiles }).map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules, actions and numbers with one meaning that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
 - read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.
@@ -126,7 +141,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 - Change only what made a test fail, and as little as puts it right. When something else looks wrong to you and no test shows it, leave it and name it in your answer. Amounts are compared as money and not as text, so the way they are written is no mistake.
 - A test says what the person wants. So put right what it tests, and leave the test as it is. Find the cause, so that every other case like it comes out right too. Never write the answer of a test into the package.
 - When a rule and a test contradict each other, look for what decides: the title and the description of the rule, the sentence that it comes from, the other tests. When most of them agree, follow them and say so. When nothing decides, ask the person which one is right, and write no files.
-- Change a test only when the test itself is wrong. Say why in tests_because, and name the test in your answer with what it asks for now. Never take a test out, and never let it ask for less, so that it passes. The same holds for a judge in judges/, which says what a good answer is: never let it be content with less.
+- Change a test only when the test itself is wrong. Say why in tests_because, and name the test in your answer with what it asks for now. Never take a test out, and never let it ask for less, so that it passes. The same holds for a judge in judges/, which says what a good answer is: never let it be content with less. It holds for simulated users in personas/ and what they want in wishes/ too.
 - A case that passed in some runs only is one that a model decides in two ways. Say more clearly in the instructions of the agent what holds, or let a rule decide it.
 - A case that could not run, because a system or a model was away, says nothing about the package. Say that the tests have to run again.
 - The report says how many locked cases did not pass, and no more. Say it to the person, and do not guess what is in them.
@@ -136,8 +151,8 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 # What to build
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
-- A team of agents only when the person asks for one.
-${hasScripts ? WITH_CODE : WITHOUT_CODE}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
+${hasScores ? WITH_SCORES : WITHOUT_SCORES}- A team of agents only when the person asks for one.
+${hasScripts ? WITH_CODE : WITHOUT_CODE}${hasFiles ? WITH_FILES : WITHOUT_FILES}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
 - Ids are short English words in small letters with hyphens, also when the person writes in another language. Titles, descriptions, instructions and questions for people are in the language of the person, or in the one that the package already uses.
@@ -218,7 +233,7 @@ function conversation(messages: readonly PromptMessage[]): string {
 export function assistantPrompt(project: PromptProject, messages: readonly PromptMessage[]): string {
   const before = messages.slice(0, -1)
   return [
-    rules(project.hasSystems === true, project.hasScripts === true || project.files.some((file) => file.startsWith('scripts/'))),
+    rules({ ...project, hasScripts: project.hasScripts === true || project.files.some((file) => file.startsWith('scripts/')), hasFiles: project.hasFiles === true || project.files.some((file) => file.startsWith('templates/')) }),
     projectLines(project),
     ...(before.length > 0 ? [`# What was said so far\n\n${conversation(before)}`] : []),
     `# The message that you answer now\n\n${messages.at(-1)!.text}`,

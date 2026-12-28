@@ -83,6 +83,7 @@ export class Consequences {
       before = found.size
       for (const step of steps) {
         if (step.kind === 'data' && names(JSON.stringify(step.results), found)) found.add(step.id)
+        if (step.kind === 'rank' && names(step.items, found)) found.add(step.id)
         if (step.kind !== 'each' && step.kind !== 'repeat') continue
         if (step.output && names(JSON.stringify(step.output), found)) found.add(step.id)
         if (step.kind === 'each' && names(step.items, found)) for (const inner of step.steps) found.add(inner.id)

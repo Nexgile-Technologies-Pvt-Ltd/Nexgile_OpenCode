@@ -1,8 +1,10 @@
 /**
  * A stand-in for TipTap's editor and ProseMirror's view, enough for the Suggesting plugins without a DOM: plugin
- * registration reconfigures the state, dispatch goes through the view's `dispatchTransaction` prop.
+ * registration reconfigures the state, dispatch goes through the view's `dispatchTransaction` prop. The views of the
+ * plugins that were registered are told about each change, also at once while they are registered (in the page another
+ * plugin changes the text at that moment).
  */
-import { EditorState, Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
+import { EditorState, Plugin, PluginKey, type PluginView, type Transaction } from '@tiptap/pm/state'
 
 export interface FakeView {
   state: EditorState
@@ -16,6 +18,7 @@ export interface FakeView {
 export function fakeEditor(initial: EditorState) {
   const dispatched: Transaction[] = []
   let props: Record<string, unknown> = {}
+  let views: PluginView[] = []
   const view: FakeView = {
     state: initial,
     composing: false,
@@ -35,7 +38,9 @@ export function fakeEditor(initial: EditorState) {
   view.setProps({
     dispatchTransaction(tr: Transaction) {
       dispatched.push(tr)
+      const before = view.state
       view.state = view.state.apply(tr)
+      for (const v of views) v.update?.(view as never, before)
     },
   })
   const editor = {
@@ -43,10 +48,14 @@ export function fakeEditor(initial: EditorState) {
     isDestroyed: false,
     registerPlugin(plugin: Plugin, handle?: (p: Plugin, list: Plugin[]) => Plugin[]) {
       const list = [...view.state.plugins]
+      const before = view.state
       view.state = view.state.reconfigure({ plugins: handle ? handle(plugin, list) : [...list, plugin] })
+      if (plugin.spec.view) views.push(plugin.spec.view(view as never))
+      for (const v of views) v.update?.(view as never, before)
       return view.state
     },
     unregisterPlugin(key: string | PluginKey) {
+      views = []
       const name = typeof key === 'string' ? `${key}$` : (key as unknown as { key: string }).key
       view.state = view.state.reconfigure({ plugins: view.state.plugins.filter((p) => !(p as unknown as { key: string }).key.startsWith(name)) })
       return view.state

@@ -12,6 +12,7 @@ import { isDbUnavailable, type Db, type OrgTx } from '@nexgile/db'
 import type { KnowledgeDeletion, KnowledgeTreeCounts, KnowledgeTreeRef } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { everyFile, keepNames, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
+import { forgetMeeting } from '../meetings/store.ts'
 import { forgetProposalsOf } from '../proofs.ts'
 import { enqueuePurge } from '../queue.ts'
 import { readersMayDiffer } from '../readers/moved.ts'
@@ -65,6 +66,7 @@ async function letGo(tx: OrgTx, deletionId: string): Promise<void> {
     update knowledge_files set deletion_id = null, deleted_from = null where org_id = ${tx.orgId} and deletion_id = ${deletionId} returning id`)
   for (const { id } of files) {
     await forgetProposalsOf(tx, id)
+    await forgetMeeting(tx, id)
     await enqueuePurge(tx, id)
   }
   await tx.named('knowledge.tree.forget_deletion')`delete from knowledge_deletions where org_id = ${tx.orgId} and id = ${deletionId}`

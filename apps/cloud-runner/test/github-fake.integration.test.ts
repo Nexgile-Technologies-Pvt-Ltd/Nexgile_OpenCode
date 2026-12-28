@@ -18,9 +18,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, dirname, join, relative, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { startFakeLlmServer, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer } from '../../electron/e2e/support/fake-llm-server.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { bareRepoPath } from '../../../infra/dev/fake-github/repos.ts'
@@ -31,6 +31,7 @@ import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts
 import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot, NOBODY, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, runnerMustExit, spawnRunner, type RunnerProcess, runnerEvents } from '../src/__tests__/helpers/runner-process.ts'
+import { filesHolding } from '../src/__tests__/helpers/files-holding.ts'
 import { storySteps } from '../src/__tests__/helpers/story.ts'
 
 const REPO = 'acme-dev/hello-world'
@@ -56,27 +57,6 @@ if (skipReason) console.log(`github-fake.integration.test: skipped, ${skipReason
 /** The values of every `event` line of the runner's JSON output (RUN-12). */
 function events(output: string, event: string): Array<Record<string, unknown>> {
   return runnerEvents(output, event)
-}
-
-function walk(dir: string, out: string[] = []): string[] {
-  if (!existsSync(dir)) return out
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name)
-    const st = statSync(path, { throwIfNoEntry: false })
-    if (!st) continue
-    if (st.isDirectory()) walk(path, out)
-    else if (st.isFile()) out.push(path)
-  }
-  return out
-}
-
-/** Files under `dir` whose bytes contain any of `needles` (`grep -rl`). */
-function filesHolding(dir: string, needles: string[]): string[] {
-  const buffers = needles.map(n => Buffer.from(n))
-  return walk(dir).filter(f => {
-    const bytes = readFileSync(f)
-    return buffers.some(b => bytes.includes(b))
-  }).map(f => relative(dir, f))
 }
 
 /** The text between `<tag>:` and the end of its line in the agent's tool results. */

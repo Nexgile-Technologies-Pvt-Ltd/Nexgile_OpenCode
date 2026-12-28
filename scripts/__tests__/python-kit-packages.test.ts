@@ -55,6 +55,8 @@ test.skipIf(!uv).each([
   ['helpdesk', 'tests/packages/helpdesk.py'],
   // judges of every kind, and every check by a program
   ['judges', 'tests/packages/judges.py'],
+  // simulated users, what they want, and a test with several messages
+  ['talks', 'tests/packages/talks.py'],
   // which models may answer for an agent, and how different the answers may be
   ['region', 'tests/packages/region.py'],
   // a tool, the texts and a prompt of an MCP server
@@ -65,6 +67,8 @@ test.skipIf(!uv).each([
   ['freight', 'tests/packages/freight.py'],
   // knowledge bases of the area
   ['knowledge', 'tests/packages/knowledge.py'],
+  // questions about tables, and the agent that answers them
+  ['figures', 'tests/packages/figures.py'],
   // a system of the catalogue of ready connections
   ['tasks', 'tests/packages/tasks.py'],
   // people outside the company who answer, and emails in the words of the package
@@ -78,6 +82,7 @@ test.skipIf(!uv).each([
   ['claims', 'tests/packages/claims.py'],
   // files that a program writes, from templates and without one
   ['supplier-claims', 'tests/packages/supplier_claims.py'],
+  ['incoming-letters', 'tests/packages/incoming_letters.py'],
   // what tables mean, whose rows a role sees, and numbers that have one meaning
   ['sales', 'tests/packages/sales.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {

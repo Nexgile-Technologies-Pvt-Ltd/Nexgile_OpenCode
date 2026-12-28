@@ -59,6 +59,11 @@ export interface ModelRequest {
   /** What the agent asks for in its package. What the settings of the area do not allow becomes the nearest value that they do. */
   temperature?: number
   topP?: number
+  /**
+   * The answer names one of a few words in this field of its JSON, and whoever asks wants to know how likely each of them was. A vendor that does not
+   * say it is asked all the same, and the answer comes without `chances`.
+   */
+  chances?: { field: string; of: readonly string[] }
   /** What has to hold for a connection before a text of this agent goes there, such as `eu`. A model without one of them is never asked. */
   labels?: readonly string[]
   /** There is no money left for a second model when the first one took the question and gave no answer. */
@@ -169,6 +174,8 @@ type AnswerOfOne =
       /** Every request that was sent, in their order. More than one: something was repeated, or another model of the list answered. */
       tries: ModelTry[]
       leftOut?: LeftOutValue[]
+      /** How likely the model found each word of `ModelRequest.chances`, all together 1. Missing: the vendor did not say it. */
+      chances?: Record<string, number>
     }
   | {
       kind: 'failed'

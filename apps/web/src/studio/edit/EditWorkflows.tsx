@@ -52,12 +52,14 @@ import { EditNotes, EditTools } from './EditNotes'
 import { MoveToDialog } from './MoveToDialog'
 import { idOf, newScript, newStep, newThing, today } from './new-things'
 import { NewStepPanel } from './NewStepPanel'
+import type { TemplateFor } from './NewTemplateDialog'
 import { NewThingDialog } from './NewThingDialog'
 import { PANEL_BUTTON } from './panel'
 import { PartsPanel } from './PartsPanel'
 import { neighbourOf, oneUpOrDown, placesAround, placesIn, placeWords, stepAt, type StepPlace } from './places'
 import { RemoveDialog } from './RemoveDialog'
 import { StepPanel } from './StepPanel'
+import type { OnNew } from './ThingForm'
 import { ThingPanel } from './ThingPanel'
 import { nameOfThing, partWord, sameThing, thingOfName, titleOfThing, type Thing } from './things'
 import { deskOf, FileDeskContext } from '../given/kept-files'
@@ -65,6 +67,7 @@ import { useEditing } from './use-editing'
 
 // The catalogue comes along only for whoever opens it
 const ReadyDialog = lazy(() => import('../ready/ReadyDialog').then(({ ReadyDialog: dialog }) => ({ default: dialog })))
+const NewTemplateDialog = lazy(() => import('./NewTemplateDialog').then(({ NewTemplateDialog: dialog }) => ({ default: dialog })))
 const NewConnection = lazy(() => import('../ready/NewConnection').then(({ NewConnection: dialog }) => ({ default: dialog })))
 
 const isWriting = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
@@ -253,7 +256,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
 
   // --- Things ----------------------------------------------------------------------------------------------------------------------------
 
-  const [making, setMaking] = useState<{ part: PartName; use?: (id: string) => void; problem: string | null } | null>(null)
+  const [making, setMaking] = useState<{ part: PartName; use?: (id: string) => void; forWhat?: TemplateFor; problem: string | null } | null>(null)
   /** What of a ready connection is taken into the project (`../ready`). */
   const [taking, setTaking] = useState<{ wanted: Wanted; first?: What; use?: (id: string) => void; problem: string | null } | null>(null)
   // The assistant proposed it, or the page for services led here
@@ -277,6 +280,17 @@ export default function EditWorkflows({ project, version, files: saved, findings
       wanted.current = { heading: true }
       go({ workflow: id, thing: { part, id } })
     } else showMade({ part, id: part === 'manifest' ? '' : id }, making?.use !== undefined)
+  }
+  /** The file, its name in the step or the agent, and the values for it are one change. */
+  const makeTemplate = (name: string, words: string, given: Record<string, Json> | null) => {
+    const forWhat = making?.forWhat
+    const done = attempt([
+      ...headFor(files, project.title, today()), { do: 'addThing', part: 'templates', id: name, value: words },
+      ...(forWhat ? [forWhat.set('template', name), ...(given ? [forWhat.set('with', given)] : [])] : []),
+    ], t('studio.edit.did.added', { title: name }))
+    if (!done.ok) return setMaking((last) => last && { ...last, problem: done.problem.message })
+    setMaking(null)
+    if (!forWhat) openThing({ part: 'templates', id: name })
   }
   const showMade = (made: Thing, isUsed: boolean) => {
     // The step asks the four questions about its new action, so the person stays there
@@ -383,9 +397,9 @@ export default function EditWorkflows({ project, version, files: saved, findings
     const kind = STUDIO_MAP_KINDS.find((one) => `${one}s` === part)
     return kind ? studioProjectPath(org.slug, project.id, 'map', { entry: `${kind}/${id}` }) : null
   }
-  const onNew = (part: PartName, use: (id: string) => void) => setMaking({ part, use, problem: null })
+  const onNew: OnNew = (part, use, forWhat) => setMaking({ part, use, forWhat, problem: null })
   const aside = panel?.kind === 'step'
-    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} kinds={kindsOffered({ data: offersData, script: offersScripts, remember: offersRemember, 'write-file': hasFiles })} onAdd={addStep} onClose={closePanel} />
+    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} kinds={kindsOffered({ data: offersData, classify: offersData, rank: offersData, improve: offersData, script: offersScripts, remember: offersRemember, 'write-file': hasFiles })} onAdd={addStep} onClose={closePanel} />
     : panel?.kind === 'parts'
       ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onReady={editing.hasConnections ? () => setTaking({ wanted: 'all', problem: null }) : undefined} onClose={closePanel} />
       : thing && (
@@ -490,6 +504,8 @@ export default function EditWorkflows({ project, version, files: saved, findings
       )}
       {making && (making.part === 'connections' && editing.hasConnections
         ? <Suspense><NewConnection files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title, value) => make('connections', id, title, value)} /></Suspense>
+        : making.part === 'templates'
+          ? <Suspense><NewTemplateDialog files={files} systems={editing.systems} forWhat={making.forWhat ?? null} problem={making.problem} onMake={makeTemplate} onClose={() => setMaking(null)} /></Suspense>
         : (
             <NewThingDialog
               part={making.part} files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title) => make(making.part, id, title)}

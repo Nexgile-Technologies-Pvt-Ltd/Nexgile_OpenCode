@@ -30,6 +30,9 @@ beforeAll(async () => {
   B = c.orgB.id
   other = await w.signIn(uniqueEmail('texts-second'))
   await addMember(w, A, other, 'editor')
+  // As it is without the library of skills (LIB-2, `studio.gaps.lib`), where a new version waits for its approval: ../../skills has the tests of that
+  await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('studio.gaps.lib', ${{ enabled: false }}::jsonb, now(), 'test')`
+  await w.deps.flags.refresh()
 }, 120_000)
 beforeEach(async () => {
   w.clock.now += 61_000
@@ -370,7 +373,7 @@ describe('when somebody asks for their data', () => {
     await taken(projectId, { textId: id, version: 2 })
     const parts: Record<string, unknown> = {}
     await studioPersonalPart({ db: w.t.db, userId: other.userId, archive: { addRedactedJson: (name: string, value: unknown) => { parts[name] = value } }, count: () => {} } as unknown as ExportPartContext)
-    expect(parts['studio-texts.json']).toEqual([{ orgId: A, textId: id, title: WORDS.title, version: 1, at: new Date(w.clock.now).toISOString(), words: 'The first one.' }])
+    expect(parts['studio-texts.json']).toEqual([{ orgId: A, textId: id, title: WORDS.title, version: 1, step: 'wrote', at: new Date(w.clock.now).toISOString(), words: 'The first one.' }])
     const counts: Record<string, number> = {}
     for (const table of ['studio_texts', 'studio_text_versions', 'studio_text_uses']) {
       const seen: Array<Record<string, unknown>> = []

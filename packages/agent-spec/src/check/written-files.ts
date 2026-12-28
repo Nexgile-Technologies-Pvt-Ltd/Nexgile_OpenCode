@@ -1,13 +1,13 @@
 /**
- * Files that steps write (docs/agents/written-files.md): whether each template can be filled, and whether the data that a step gives fits the places
+ * Files that steps and agents write (docs/agents/written-files.md): whether each template can be filled, and whether the data for it fits the places
  * in it. The check fills nothing: it compares the places with the types of the data, as they are known before a run.
  */
 import { bytesOfWords } from '../files/bytes.ts'
 import type { PackageMemory } from '../files/memory.ts'
 import { checkExpression, checkValue, type ExprType, sayType } from '../expr/index.ts'
-import { checkPlaces, type Content, type PlaceFinding, readContent, readTemplate, type Template, unusedNames } from '../file-templates/index.ts'
+import { checkPlaces, type Content, freeNames, type PlaceFinding, readContent, readTemplate, type Template, unusedNames, withTexts } from '../file-templates/index.ts'
 import type { Place } from '../places/index.ts'
-import { filePath, kindOfTemplate, kindToWrite, pathText, type ProblemPath, type Step, type WriteFileStep } from '../schema/index.ts'
+import { filePath, kindOfTemplate, kindToWrite, pathText, type ProblemPath, type WriteFileStep, type WrittenKind } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
 import { closest } from '../expr/problem.ts'
@@ -18,7 +18,7 @@ const REFERENCE = /\$\{\s*(?:input|output|item|steps|run|kept)\b[^{}]*\}/
 const NOT_IN_A_NAME = /[\\/:*?"<>|\u0000-\u001f]/
 
 export class WrittenFiles {
-  /** What the places of a step can use, by the file and the path of the step. */
+  /** What the places of a template or a text can use, by the file and the path of the step or of the entry of an agent. */
   private readonly data = new Map<string, ExprType>()
   private readonly rows = new Map<string, ExprType>()
   private readonly known: Known
@@ -33,7 +33,7 @@ export class WrittenFiles {
 
   /** Takes each place of the package, as `checkExpressions` finds them. */
   see({ file, ...place }: Place & { file: string }): void {
-    if (!file.startsWith('workflows/')) return
+    if (!file.startsWith('workflows/') && !file.startsWith('agents/')) return
     const key = `${file} ${pathText(place.path.slice(0, -1))}`
     const field = place.path.at(-1)
     if (place.form === 'value' && field === 'with') this.data.set(key, checkValue(place.value, place.types).type)
@@ -54,19 +54,31 @@ export class WrittenFiles {
       for (const { step, path } of this.known.stepsOf(workflow)) {
         if (step.kind !== 'write-file') continue
         if (step.template !== undefined) used.add(step.template)
-        this.name(step, file, path)
+        this.name(step.name, kindToWrite(step), `The step`, file, path)
         const key = `${file} ${pathText(path)}`
         const data = this.data.get(key) ?? NOTHING
         const template = step.template === undefined ? undefined : templates.get(step.template)
-        if (template && template.problems.length === 0) this.places(step, file, path, template, data, `${filePath('templates', step.template!)}`)
+        if (template && template.problems.length === 0) this.places(withOf('step', step.id), file, path, template, data, filePath('templates', step.template!))
         if (step.content !== undefined) this.content(step, step.content, file, path, data)
         if (step.rows !== undefined) this.table(step, file, path, this.rows.get(key))
+      }
+    }
+    for (const { id, write_files } of Object.values(this.known.pkg.agents)) {
+      const file = filePath('agents', id)
+      for (const [index, { template: name, name: called, as }] of (write_files?.templates ?? []).entries()) {
+        used.add(name)
+        const path = ['write_files', 'templates', index]
+        this.name(called, as ?? kindOfTemplate(name) ?? 'docx', 'The agent', file, path)
+        const template = templates.get(name)
+        if (!template || template.problems.length > 0) continue
+        const data = this.data.get(`${file} ${pathText(path)}`) ?? NOTHING
+        this.places(withOf('agent', id), file, path, template, withTexts(data, freeNames(template.places, data)), filePath('templates', name))
       }
     }
     if ([...this.known.broken].some((file) => file.startsWith('workflows/') || file.startsWith('agents/'))) return
     for (const id of templates.keys()) {
       if (used.has(id)) continue
-      this.add({ code: 'TEMPLATE_UNUSED', file: filePath('templates', id), path: [], message: `No step uses the template "${id}".`, fix: `Take the file ${filePath('templates', id)} away, or name it in a step of the kind "write-file".` })
+      this.add({ code: 'TEMPLATE_UNUSED', file: filePath('templates', id), path: [], message: `No step and no agent uses the template "${id}".`, fix: `Take the file ${filePath('templates', id)} away, or name it in a step of the kind "write-file" or in "write_files" of an agent.` })
     }
   }
 
@@ -90,11 +102,11 @@ export class WrittenFiles {
     }
     const content = readContent(text)
     for (const { where, message } of content.problems) this.add({ code: 'TEMPLATE_BROKEN', file, path: at, message: `${where === '' ? '' : `In “${where}”: `}${message}`, fix: `Correct the text ${HERE}.` })
-    if (content.problems.length === 0) this.places(step, file, path, content, data, null)
+    if (content.problems.length === 0) this.places(withOf('step', step.id), file, path, content, data, null)
   }
 
-  /** `from`: the file of the template, or null when the text stands in the step itself. */
-  private places(step: Step, file: string, path: ProblemPath, { places }: Pick<Template | Content, 'places'>, data: ExprType, from: string | null): void {
+  /** `given`: the words for where the data for the places stand. `from`: the file of the template, or null when the text stands in the step itself. */
+  private places(given: string, file: string, path: ProblemPath, { places }: Pick<Template | Content, 'places'>, data: ExprType, from: string | null): void {
     const at = [...path, from === null ? 'content' : 'template']
     // a list in ten places of a template is one mistake
     const said = new Set<string>()
@@ -104,7 +116,7 @@ export class WrittenFiles {
       this.add({
         code: finding.code === 'may_be_missing' ? 'PLACE_MAY_BE_EMPTY' : 'PLACE_NOT_FILLED', file, path: at,
         message: `In ${from === null ? '' : `${from}, in `}“${finding.where}”: ${finding.message}`,
-        fix: fixOf(finding, step.id, from),
+        fix: fixOf(finding, given, from),
       })
     }
     const unused = unusedNames(places, data)
@@ -137,26 +149,27 @@ export class WrittenFiles {
     }
   }
 
-  private name(step: WriteFileStep, file: string, path: ProblemPath): void {
-    const fixed = step.name.replace(/\$\{[^{}]*\}/g, '')
+  private name(name: string, kind: WrittenKind, who: string, file: string, path: ProblemPath): void {
+    const fixed = name.replace(/\$\{[^{}]*\}/g, '')
     const at = [...path, 'name']
     const sign = NOT_IN_A_NAME.exec(fixed)?.[0]
     if (sign !== undefined) this.add({ code: 'FILE_NAME_CHANGED', file, path: at, message: `The name of a file cannot have ${sign < ' ' ? 'a new line' : `the sign ${sign}`} on every system. The Runtime writes "-" in its place.`, fix: `Write the name without it ${HERE}.` })
-    const kind = kindToWrite(step)
-    const ending = /\.(docx?|xlsx?|pptx?|pdf|md|txt|csv)$/i.exec(step.name)?.[1]
-    if (ending !== undefined && ending.toLowerCase() !== kind) this.add({ code: 'FILE_NAME_CHANGED', file, path: at, message: `The step writes a file of the kind "${kind}", and its name ends with ".${ending}". It would be called "${step.name}.${kind}".`, fix: `Take the ending out of the name ${HERE}, or write "as: ${ending.toLowerCase()}" when you want such a file.` })
+    const ending = /\.(docx?|xlsx?|pptx?|pdf|md|txt|csv)$/i.exec(name)?.[1]
+    if (ending !== undefined && ending.toLowerCase() !== kind) this.add({ code: 'FILE_NAME_CHANGED', file, path: at, message: `${who} writes a file of the kind "${kind}", and its name ends with ".${ending}". It would be called "${name}.${kind}".`, fix: `Take the ending out of the name ${HERE}, or write "as: ${ending.toLowerCase()}" when you want such a file.` })
   }
 }
+
+const withOf = (who: 'step' | 'agent', id: string): string => `"with" of the ${who} "${id}"`
 
 const PROGRAMS = { docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint' } as const
 
 /** The last name of a reference: "amount" for `${steps.read.output.amount}`. */
 const nameFor = (reference: string): string => [...reference.matchAll(/[A-Za-z_]\w*/g)].at(-1)?.[0] ?? 'value'
 
-function fixOf({ code, message }: PlaceFinding, step: string, from: string | null): string {
+function fixOf({ code, message }: PlaceFinding, given: string, from: string | null): string {
   const where = from ?? 'the text'
-  if (code === 'may_be_missing') return `Put the marks around it in ${where}, or let "with" of the step "${step}" always have a value.`
+  if (code === 'may_be_missing') return `Put the marks around it in ${where}, or let ${given} always have a value.`
   const near = /Do you mean "([^"]+)"\?/.exec(message)?.[1]
-  if (code === 'unknown_name') return near === undefined ? `Add the value to "with" of the step "${step}" ${HERE}, or take the place out of ${where}.` : `Write "${near}" in ${where}, or change the name in "with" of the step "${step}".`
-  return `Correct the place in ${where}, or give it another value in "with" of the step "${step}" ${HERE}.`
+  if (code === 'unknown_name') return near === undefined ? `Add the value to ${given} ${HERE}, or take the place out of ${where}.` : `Write "${near}" in ${where}, or change the name in ${given}.`
+  return `Correct the place in ${where}, or give it another value in ${given} ${HERE}.`
 }

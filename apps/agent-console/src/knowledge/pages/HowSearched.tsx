@@ -1,5 +1,5 @@
 /** How a knowledge base is searched: each setting with what it helps and what it costs. A change is a new version of the base, and another length of the parts reads all documents again. */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { TextKey, Texts } from '../../i18n/index.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -92,22 +92,34 @@ function Rebuild({ area, base, rebuild: { settings, by, at, documents, read, wai
   )
 }
 
-function Form({ area, base, how, known, refresh }: { area: string; base: OneBase; how: How; known: Shown<How>; refresh(): Promise<void> }) {
-  const texts = useTexts()
-  const { t, language } = texts
-  const { client } = useConsole()
+/** What somebody writes into the settings, beside what holds. */
+export interface WrittenHow {
+  written: WrittenSettings
+  change(more: Partial<WrittenSettings>): void
+  wrong: WrongSettings
+  setWrong(wrong: WrongSettings): void
+  /** What the last change asked for, as the Runtime says it now. */
+  now: Settings
+  /** Null: something is wrong in it. */
+  changed: Partial<Settings> | null
+  isDirty: boolean
+  /** What somebody else has changed since this person began. */
+  others: SettingName[]
+  takeNew(): void
+  /** They were kept: from now on the page shows what holds. */
+  kept(): void
+}
+
+export function useWrittenHow(how: How): WrittenHow {
   /** What the person began with. */
   const [first, setFirst] = useState(how)
   const [written, setWritten] = useState<WrittenSettings>(() => writtenOf(wantedOf(how)))
   const [isKept, setIsKept] = useState(false)
   const [wrong, setWrong] = useState<WrongSettings>({})
-  const form = useRef<HTMLDivElement>(null)
-  const focusOn = useFocusAfterDrawing()
   const isWrong = Object.keys(wrongSettings(written)).length > 0
   const [before, now] = [wantedOf(first), wantedOf(how)]
   const changed = isWrong ? null : changedIn(before, written)
   const isDirty = changed === null || Object.keys(changed).length > 0
-  const others = differentIn(before, now)
   const takeNew = (): void => {
     setFirst(how)
     setWritten(writtenOf(now))
@@ -116,15 +128,35 @@ function Form({ area, base, how, known, refresh }: { area: string; base: OneBase
   }
   // this person has just changed them, or has not begun to: the page shows what holds
   if (first.seen !== how.seen && (isKept || !isDirty)) takeNew()
+  return { written, change: (more) => setWritten({ ...written, ...more }), wrong, setWrong, now, changed, isDirty, others: differentIn(before, now), takeNew, kept: () => setIsKept(true) }
+}
+
+function Form({ area, base, how, known, refresh }: { area: string; base: OneBase; how: How; known: Shown<How>; refresh(): Promise<void> }) {
+  const mine = useWrittenHow(how)
+  const form = useRef<HTMLDivElement>(null)
+  return (
+    <div>
+      <div ref={form}>
+        <SettingsPanel written={mine.written} wrong={mine.wrong} models={how.models} drafts={how.drafts} onChange={mine.change} />
+      </div>
+      <KeepSettings area={area} base={base} how={how} known={known} mine={mine} form={form} refresh={refresh} />
+    </div>
+  )
+}
+
+/** The buttons below the settings, as soon as one of them is another one. `form`: where the fields are. */
+export function KeepSettings({ area, base, how, known, mine, form, refresh }: { area: string; base: OneBase; how: How; known: Shown<How>; mine: WrittenHow; form: RefObject<HTMLElement | null>; refresh(): Promise<void> }) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const { client } = useConsole()
+  const focusOn = useFocusAfterDrawing()
+  const { written, setWrong, now, changed, isDirty, others, takeNew } = mine
   const waits = base.needsApproval && !base.may.approve
   const isReading = changed !== null && needsReading(changed)
   /** As it was sent: afterwards there is no difference any more. */
   const sentReading = useRef(false)
   return (
-    <div>
-      <div ref={form}>
-        <SettingsPanel written={written} wrong={wrong} models={how.models} drafts={how.drafts} onChange={(more) => setWritten({ ...written, ...more })} />
-      </div>
+    <>
       <div role="alert" className="mt-4 empty:hidden">
         {isDirty && others.length > 0 && (
           <Notice title={t('bases.how.faster')}>
@@ -157,7 +189,7 @@ function Form({ area, base, how, known, refresh }: { area: string; base: OneBase
               hasArrived={() => changed !== null && differentIn({ ...now, ...changed }, now).length === 0}
               said={() => t(sentReading.current ? 'bases.how.said.reads' : waits ? 'bases.how.said.waits' : 'bases.how.said')}
               onDone={() => {
-                setIsKept(true)
+                mine.kept()
                 void refresh()
               }}
               goesAway
@@ -166,7 +198,7 @@ function Form({ area, base, how, known, refresh }: { area: string; base: OneBase
                 <ul className="list-disc space-y-1 ps-5 text-label">
                   {(Object.keys(changed) as SettingName[]).map((name) => (
                     <li key={name} className="wrap-anywhere">
-                      {t('bases.how.fromTo', { setting: t(NAMES[name]), before: valueText(texts, name, now), after: valueText(texts, name, { ...now, ...changed }) })}
+                      {t('bases.how.fromTo', { setting: t(NAMES[name]), before: settingText(texts, name, now), after: settingText(texts, name, { ...now, ...changed }) })}
                     </li>
                   ))}
                 </ul>
@@ -177,11 +209,11 @@ function Form({ area, base, how, known, refresh }: { area: string; base: OneBase
           </>
         )}
       </div>
-    </div>
+    </>
   )
 }
 
-const NAMES: Record<SettingName, TextKey> = {
+export const NAMES: Record<SettingName, TextKey> = {
   by: 'bases.how.by', meaning: 'bases.how.meaning', limit: 'bases.how.limit', least: 'bases.how.least', alike: 'bases.how.alike', sort: 'bases.how.sort', draft: 'bases.how.draft', draftUsd: 'bases.how.usd', where: 'bases.how.where', length: 'bases.how.length', shared: 'bases.how.shared',
 }
 
@@ -191,7 +223,7 @@ export function conditionText({ t, language }: Pick<Texts, 't' | 'language'>, { 
   return [`${visible(field)} ${t(`bases.how.is.${is}`)}${isBare(is) ? '' : ` ${value}`}`, orEmpty && t('bases.how.orEmpty.short')].filter(Boolean).join(', ')
 }
 
-function valueText(texts: Texts, name: SettingName, settings: Settings): string {
+export function settingText(texts: Texts, name: SettingName, settings: Settings): string {
   const { t, language } = texts
   const number = (value: number): string => new Intl.NumberFormat(language).format(value)
   if (name === 'by') return t(`bases.how.by.${settings.by}`)
@@ -212,7 +244,7 @@ function AsWords({ how: { settings } }: { how: How }) {
         .map((name) => (
           <div key={name} className="contents">
             <dt className="text-secondary">{t(NAMES[name])}</dt>
-            <dd className="min-w-0 wrap-anywhere max-sm:mb-2">{valueText(texts, name, settings)}</dd>
+            <dd className="min-w-0 wrap-anywhere max-sm:mb-2">{settingText(texts, name, settings)}</dd>
           </div>
         ))}
     </dl>
@@ -224,18 +256,21 @@ interface PanelProps {
   wrong: WrongSettings
   models: How['models']
   drafts: How['drafts']
+  /** Beside something else: each setting without what it helps and costs, which stands on the page of its own. */
+  isShort?: boolean
   onChange(more: Partial<WrittenSettings>): void
 }
 
 /** All settings, in the order in which a search uses them. */
-export function SettingsPanel({ written, wrong, models, drafts, onChange }: PanelProps) {
+export function SettingsPanel({ written, wrong, models, drafts, isShort = false, onChange }: PanelProps) {
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
   const say = (text: TextKey | undefined): string | null => (text ? t(text) : null)
+  const more = (text: TextKey): string | undefined => (isShort ? undefined : t(text))
   return (
-    <div className="space-y-5">
-      <Field field="by" label={t('bases.how.by')} hint={t('bases.how.by.more')} error={null}>
+    <div className={isShort ? 'space-y-4' : 'space-y-5'}>
+      <Field field="by" label={t('bases.how.by')} hint={more('bases.how.by.more')} error={null}>
         {(shared) => (
           <select {...shared} value={written.by} onChange={(event) => onChange({ by: event.target.value as WrittenSettings['by'] })}>
             {WAYS.map((way) => (
@@ -247,12 +282,12 @@ export function SettingsPanel({ written, wrong, models, drafts, onChange }: Pane
         )}
       </Field>
       {written.by !== 'words' && !models.meaning && <Lacks text={t('bases.how.noMeaning')} />}
-      {written.by === 'both' && <Slider name={t('bases.how.meaning')} more={t('bases.how.meaning.more')} value={written.meaning} most={1} onChange={(meaning) => onChange({ meaning })} />}
-      <Field field="limit" label={t('bases.how.limit')} hint={t('bases.how.limit.more')} error={say(wrong.limit)}>
+      {written.by === 'both' && <Slider name={t('bases.how.meaning')} more={more('bases.how.meaning.more')} value={written.meaning} most={1} onChange={(meaning) => onChange({ meaning })} />}
+      <Field field="limit" label={t('bases.how.limit')} hint={more('bases.how.limit.more')} error={say(wrong.limit)}>
         {({ className, ...shared }) => <input {...shared} inputMode="numeric" maxLength={6} value={written.limit} onChange={(event) => onChange({ limit: event.target.value })} className={`${className} max-w-32`} />}
       </Field>
-      <Slider name={t('bases.how.least')} more={t('bases.how.least.more')} value={written.least} most={0.95} onChange={(least) => onChange({ least })} />
-      <Field field="alike" label={t('bases.how.alike')} hint={t('bases.how.alike.more')} error={null}>
+      <Slider name={t('bases.how.least')} more={more('bases.how.least.more')} value={written.least} most={0.95} onChange={(least) => onChange({ least })} />
+      <Field field="alike" label={t('bases.how.alike')} hint={more('bases.how.alike.more')} error={null}>
         {(shared) => (
           <select {...shared} value={written.alike} onChange={(event) => onChange({ alike: event.target.value as WrittenSettings['alike'] })}>
             {(['keep', 'once'] as const).map((way) => (
@@ -263,10 +298,10 @@ export function SettingsPanel({ written, wrong, models, drafts, onChange }: Pane
           </select>
         )}
       </Field>
-      <OnOff name={t('bases.how.sort')} more={t('bases.how.sort.more')} isOn={written.sort} onTurn={(sort) => onChange({ sort })}>
+      <OnOff name={t('bases.how.sort')} more={more('bases.how.sort.more')} isOn={written.sort} onTurn={(sort) => onChange({ sort })}>
         {written.sort && !models.sorts && <Lacks text={t('bases.how.noSorts')} />}
       </OnOff>
-      <OnOff name={t('bases.how.draft')} more={t('bases.how.draft.more')} isOn={written.draft} onTurn={(draft) => onChange({ draft })}>
+      <OnOff name={t('bases.how.draft')} more={more('bases.how.draft.more')} isOn={written.draft} onTurn={(draft) => onChange({ draft })}>
         {written.draft && !models.drafts && <Lacks text={t('bases.how.noDrafts')} />}
         {written.draft && (
           <Field field="draftUsd" label={t('bases.how.usd')} hint={t('bases.how.usd.today', { spent: new Intl.NumberFormat(language, { style: 'currency', currency: 'USD', maximumFractionDigits: 4 }).format(Number(drafts.usd)), count: drafts.drafts })} error={say(wrong.draftUsd)}>
@@ -274,13 +309,13 @@ export function SettingsPanel({ written, wrong, models, drafts, onChange }: Pane
           </Field>
         )}
       </OnOff>
-      <Conditions where={written.where} wrong={wrong.where} onChange={(where) => onChange({ where })} />
+      <Conditions where={written.where} wrong={wrong.where} isShort={isShort} onChange={(where) => onChange({ where })} />
       <div role="group" aria-labelledby={id} className="space-y-3">
         <p id={id} className="text-label font-medium">
           {t('bases.how.parts')}
         </p>
-        <p className="-mt-2 text-label text-secondary">{t('bases.how.parts.more')}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
+        {!isShort && <p className="-mt-2 text-label text-secondary">{t('bases.how.parts.more')}</p>}
+        <div className={`grid gap-3 ${isShort ? '' : 'sm:grid-cols-2'}`}>
           <Field field="length" label={t('bases.how.length')} error={say(wrong.length)}>
             {(shared) => <input {...shared} inputMode="numeric" maxLength={6} value={written.length} onChange={(event) => onChange({ length: event.target.value })} />}
           </Field>
@@ -299,7 +334,7 @@ const Lacks = ({ text }: { text: string }) => <p className="text-label font-medi
 /** Nobody needs a finer step: the results are the same. */
 const STEP = 0.05
 
-function Slider({ name, more, value, most, onChange }: { name: string; more: string; value: number; most: number; onChange(value: number): void }) {
+function Slider({ name, more, value, most, onChange }: { name: string; more: string | undefined; value: number; most: number; onChange(value: number): void }) {
   const { t, language } = useTexts()
   const id = useId()
   const own = new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(value)
@@ -308,38 +343,42 @@ function Slider({ name, more, value, most, onChange }: { name: string; more: str
       <label htmlFor={id} className="font-medium">
         {t('bases.how.value', { name, value: own })}
       </label>
-      <p id={`${id}-more`} className="mt-1 text-secondary">
-        {more}
-      </p>
-      <input id={id} type="range" min={0} max={most} step={STEP} value={value} aria-valuetext={own} aria-describedby={`${id}-more`} onChange={(event) => onChange(Number(event.target.value))} className="mt-1 block h-8 w-full max-w-md min-w-0 cursor-pointer accent-accent-solid pointer-coarse:h-11" />
+      {more !== undefined && (
+        <p id={`${id}-more`} className="mt-1 text-secondary">
+          {more}
+        </p>
+      )}
+      <input id={id} type="range" min={0} max={most} step={STEP} value={value} aria-valuetext={own} aria-describedby={more === undefined ? undefined : `${id}-more`} onChange={(event) => onChange(Number(event.target.value))} className="mt-1 block h-8 w-full max-w-md min-w-0 cursor-pointer accent-accent-solid pointer-coarse:h-11" />
     </div>
   )
 }
 
-function OnOff({ name, more, isOn, onTurn, children }: { name: string; more: string; isOn: boolean; onTurn(isOn: boolean): void; children?: ReactNode }) {
+function OnOff({ name, more, isOn, onTurn, children }: { name: string; more: string | undefined; isOn: boolean; onTurn(isOn: boolean): void; children?: ReactNode }) {
   const id = useId()
   return (
     <div>
       <label className="flex min-h-9 items-center gap-3 text-label font-medium pointer-coarse:min-h-11">
-        <Switch isOn={isOn} onTurn={onTurn} aria-describedby={id} />
+        <Switch isOn={isOn} onTurn={onTurn} aria-describedby={more === undefined ? undefined : id} />
         <span className="min-w-0">{name}</span>
       </label>
-      <p id={id} className="ps-12 text-label text-secondary">
-        {more}
-      </p>
+      {more !== undefined && (
+        <p id={id} className="ps-12 text-label text-secondary">
+          {more}
+        </p>
+      )}
       <div className="mt-2 space-y-2 ps-12 empty:hidden">{children}</div>
     </div>
   )
 }
 
-function Conditions({ where, wrong, onChange }: { where: readonly WrittenCondition[]; wrong: WrongSettings['where']; onChange(where: WrittenCondition[]): void }) {
+function Conditions({ where, wrong, isShort, onChange }: { where: readonly WrittenCondition[]; wrong: WrongSettings['where']; isShort: boolean; onChange(where: WrittenCondition[]): void }) {
   const { t } = useTexts()
   const box = useRef<HTMLDivElement>(null)
   const focusOn = useFocusAfterDrawing()
   const change = (at: number, more: Partial<WrittenCondition>): void => onChange(where.map((one, index) => (index === at ? { ...one, ...more } : one)))
   return (
     <div ref={box}>
-      <Choices field="where" label={t('bases.how.where')} hint={t('bases.how.where.more')} error={wrong ? t(wrong.text, { number: wrong.at + 1 }) : null}>
+      <Choices field="where" label={t('bases.how.where')} hint={isShort ? undefined : t('bases.how.where.more')} error={wrong ? t(wrong.text, { number: wrong.at + 1 }) : null}>
         {where.map((one, at) => (
           <div key={at} data-condition={at} className="mb-3 rounded-lg border border-subtle bg-paper p-3">
             <div className="flex flex-wrap items-end gap-2">

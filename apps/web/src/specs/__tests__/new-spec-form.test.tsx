@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { NewSpecFields } from '../components/NewSpecDialog'
-import { checkNewSpec, NEW_SPEC_DEFAULTS, newSpecBody, onlyRepository, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX } from '../new-spec-form'
+import { checkNewSpec, folderAskedFor, NEW_SPEC_DEFAULTS, newSpecBody, onlyRepository, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX } from '../new-spec-form'
 import { checkProject, newProjectBody, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, projectChanges, projectValues } from '../project-form'
 import { en, project, render, textOf } from './fixtures'
 
@@ -55,6 +55,13 @@ describe('newSpecBody', () => {
       description: 'Crash on submit',
       repositoryId: REPO,
     })
+  })
+})
+
+describe('folderAskedFor', () => {
+  test('is the folder that the person came from, also while the folders are being read; none when it is gone', () => {
+    const folders = [{ id: 'a' }, { id: 'b' }]
+    expect([folderAskedFor('b', folders), folderAskedFor('b', null), folderAskedFor('c', folders), folderAskedFor('b', []), folderAskedFor(null, null), folderAskedFor(null, folders)]).toEqual(['b', 'b', null, null, null, null])
   })
 })
 

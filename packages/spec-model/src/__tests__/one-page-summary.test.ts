@@ -12,6 +12,7 @@ import {
   summaryHeading,
   summaryLanguage,
   summaryMarkdown,
+  summaryPartMarkdown,
   summaryPlainText,
   summaryTitle,
   summaryWords,
@@ -147,6 +148,7 @@ describe('reading a statement again', () => {
     const markdown = summaryMarkdown({ title: 'T', language: 'de', parts: { ...none, when: [{ text: '1. März 2027: Der Verkauf beginnt.', sources: [basket] }] } });
     expect(markdown).toContain('\n1\\. März 2027: Der Verkauf beginnt. [');
     expect(summaryPlainText(markdown)).toContain('\n1. März 2027: Der Verkauf beginnt.\n');
+    expect(['- none of it', '# of orders', '-5 degrees', '#1 of all shops'].map((text) => summaryPartMarkdown([{ text, sources: [] }], 'en'))).toEqual(['\\- none of it', '\\# of orders', '-5 degrees', '#1 of all shops']);
   });
 
   test('a link inside the sentence is a word of it', () => {

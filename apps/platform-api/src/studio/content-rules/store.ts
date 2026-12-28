@@ -26,6 +26,11 @@ export interface RulesRow {
   approvedBy: string | null
   approvedAt: Date | null
   approvedWords: string | null
+  /** How the examples ended when it was approved (SAF-2). Null: there were none. */
+  examplesOf: number | null
+  examplesBroken: number | null
+  examplesNotRun: number | null
+  examplesWords: string | null
   signedBy: string | null
   signedAt: Date | null
   digest: string | null
@@ -36,7 +41,8 @@ export interface RulesRow {
 const versionsWith = (tx: OrgTx) => tx.fragment`
   r.id, r.number, r.state, r.revision, r.back_to as "backTo", to_jsonb(r.written_by) as "writtenBy", r.changed_by as "changedBy", r.changed_at as "changedAt",
   r.asked_by as "askedBy", r.asked_at as "askedAt", r.asked_words as "askedWords", r.refused_by as "refusedBy", r.refused_at as "refusedAt", r.refused_words as "refusedWords",
-  r.approved_by as "approvedBy", r.approved_at as "approvedAt", r.approved_words as "approvedWords", r.signed_by as "signedBy", r.signed_at as "signedAt", r.digest, r.file_bytes as "fileBytes", k.name as "keyName"
+  r.approved_by as "approvedBy", r.approved_at as "approvedAt", r.approved_words as "approvedWords",
+  r.examples_of as "examplesOf", r.examples_broken as "examplesBroken", r.examples_not_run as "examplesNotRun", r.examples_words as "examplesWords", r.signed_by as "signedBy", r.signed_at as "signedAt", r.digest, r.file_bytes as "fileBytes", k.name as "keyName"
   from studio_content_rules r left join studio_signing_keys k on k.org_id = r.org_id and k.id = r.signed_with`
 
 /** One step at a time in an organisation. */
@@ -116,13 +122,15 @@ export async function setAsked(tx: OrgTx, id: string, by: { userId: string; at: 
 export async function setBack(tx: OrgTx, id: string, refused: { userId: string; at: Date; words: string } | null): Promise<void> {
   await tx.named('studio.content_rules.back')`
     update studio_content_rules set state = 'draft', asked_by = null, asked_at = null, asked_words = null, approved_by = null, approved_at = null, approved_words = null, file_encrypted = null,
+      examples_of = null, examples_broken = null, examples_not_run = null, examples_words = null,
       refused_by = ${refused?.userId ?? null}, refused_at = ${refused?.at ?? null}, refused_words = ${refused?.words ?? null}
     where org_id = ${tx.orgId} and id = ${id}`
 }
 
-export async function setApproved(tx: OrgTx, id: string, by: { userId: string; at: Date; words: string; file: Uint8Array }): Promise<void> {
+export async function setApproved(tx: OrgTx, id: string, by: { userId: string; at: Date; words: string; file: Uint8Array; examples: { of: number; broken: number; notRun: number; words: string | null } | null }): Promise<void> {
   await tx.named('studio.content_rules.approve')`
-    update studio_content_rules set state = 'approved', approved_by = ${by.userId}, approved_at = ${by.at}, approved_words = ${by.words}, file_encrypted = ${by.file}
+    update studio_content_rules set state = 'approved', approved_by = ${by.userId}, approved_at = ${by.at}, approved_words = ${by.words}, file_encrypted = ${by.file},
+      examples_of = ${by.examples?.of ?? null}, examples_broken = ${by.examples?.broken ?? null}, examples_not_run = ${by.examples?.notRun ?? null}, examples_words = ${by.examples?.words ?? null}
     where org_id = ${tx.orgId} and id = ${id}`
 }
 
@@ -130,6 +138,18 @@ export async function setSigned(tx: OrgTx, id: string, by: { userId: string; at:
   await tx.named('studio.content_rules.sign')`
     update studio_content_rules set state = 'signed', signed_by = ${by.userId}, signed_at = ${by.at}, signed_with = ${by.keyId}, file_encrypted = ${by.file}, digest = ${by.digest}, file_bytes = ${by.bytes}
     where org_id = ${tx.orgId} and id = ${id}`
+}
+
+/** Whether these are the examples of now, each at this change of it. */
+export async function areExamples(tx: OrgTx, seen: ReadonlyArray<{ id: string; revision: number }>): Promise<boolean> {
+  const rows = await tx.named('studio.rule_examples.revisions')<{ id: string; revision: number }>`select id, revision from studio_rule_examples where org_id = ${tx.orgId}`
+  const now = new Map(rows.map(({ id, revision }) => [id, revision]))
+  return now.size === seen.length && seen.every(({ id, revision }) => now.get(id) === revision)
+}
+
+/** Their right can be taken away while the examples run. */
+export async function mayApprove(tx: OrgTx, userId: string): Promise<boolean> {
+  return (await tx.named('studio.content_rules.may_approve')`select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and ${approves(tx, 'studio.release.approve')}`).length > 0
 }
 
 // ── people ───────────────────────────────────────────────────────────────────

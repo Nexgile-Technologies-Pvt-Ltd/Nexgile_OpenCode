@@ -4,6 +4,7 @@
  */
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { FlaskConical } from 'lucide-react'
 import { STUDIO_TRY_FILE_LIMITS, type StudioTryFile } from '@nexgile/platform-client'
 import { answerOf, fieldsOf, wordsOf, type FieldDetails, type FormField, type Written } from '@nexgile/agent-spec/answers'
@@ -81,6 +82,9 @@ const takesOf = ({ types, maxBytes }: FormField): Takes => ({ most: 1, types, ma
 
 const nobody: Say = () => Promise.reject(new Error('Nobody may answer.'))
 
+export const askTitle = (t: TFunction, { about, title }: TryAsk, model: PackageModel): string =>
+  about.kind === 'approval' ? t('studio.try.ask.may', { action: wordsOfTool(model, { kind: 'action', id: about.action }).title }) : title
+
 export function Ask(props: AskProps) {
   return props.ask.about.kind === 'approval' ? <Approval {...props} about={props.ask.about} /> : <Question {...props} about={props.ask.about} />
 }
@@ -94,7 +98,7 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
   const [isRefusing, setRefusing] = useState(reason !== '')
   const [isMissing, setMissing] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
-  const { title, input: fields } = wordsOfTool(model, { kind: 'action', id: action })
+  const { input: fields } = wordsOfTool(model, { kind: 'action', id: action })
   // a yes that was heard counts with the next step that comes: until then another press would be the yes of a second person
   const isWaiting = saying.isWaiting || mine.filter(({ what, problem }) => what.do === 'decide' && what.answer === 'yes' && problem === null).length > given || mine.some(({ what, problem }) => what.do === 'decide' && what.answer === 'no' && problem === null)
   const refuse = (event: FormEvent) => {
@@ -108,7 +112,7 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
     void saying.say({ do: 'decide', ask: ask.id, answer: 'no', reason: reason.trim() }).then((isSent) => { if (isSent) keepUnsent(unsentAbout(ask), null) })
   }
   return (
-    <Frame ask={ask} title={t('studio.try.ask.may', { action: title })}>
+    <Frame ask={ask} title={askTitle(t, ask, model)}>
       <Shown label={t('studio.try.ask.would')} value={input} fields={fields} name="would" />
       <ul className="flex list-disc flex-col gap-1 ps-5">
         {amount && <li>{t('studio.try.ask.amount', { amount: amountWords(amount.value, amount.currency) })}</li>}
@@ -121,7 +125,7 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
           {!isRefusing && (
             <div className="flex flex-wrap gap-2">
               <PrimaryButton {...notNow(isWaiting, () => void saying.say({ do: 'decide', ask: ask.id, answer: 'yes', reason: null }))} className={OFF} data-say-yes="">{t('studio.try.ask.yes')}</PrimaryButton>
-              <SecondaryButton {...notNow(isWaiting, () => { setRefusing(true); setTimeout(() => field.current?.focus()) })} className={OFF} data-say-no="">{t('studio.try.ask.no')}</SecondaryButton>
+              <SecondaryButton {...notNow(isWaiting, () => { setRefusing(true); setTimeout(() => { field.current?.focus(); field.current?.form?.scrollIntoView({ block: 'nearest' }) }) })} className={OFF} data-say-no="">{t('studio.try.ask.no')}</SecondaryButton>
             </div>
           )}
           {isRefusing && (
@@ -145,7 +149,7 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
   )
 }
 
-function Question({ ask, about: { text, form, details }, said, onSay }: AskProps & { about: Extract<TryAsk['about'], { kind: 'question' }> }) {
+function Question({ ask, about: { text, form, details }, model, said, onSay }: AskProps & { about: Extract<TryAsk['about'], { kind: 'question' }> }) {
   const { t } = useTranslation()
   const mine = about(said, ask.id)
   const saying = useSaying(onSay ?? nobody, mine)
@@ -181,7 +185,7 @@ function Question({ ask, about: { text, form, details }, said, onSay }: AskProps
     })
   }
   return (
-    <Frame ask={ask} title={ask.title}>
+    <Frame ask={ask} title={askTitle(t, ask, model)}>
       <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">{text}</p>
       {isOpen(ask) && onSay && (
         <form noValidate onSubmit={answer} className="flex min-w-0 flex-col gap-3" data-try-question="">

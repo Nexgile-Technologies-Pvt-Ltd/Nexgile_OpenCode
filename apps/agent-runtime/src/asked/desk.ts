@@ -9,8 +9,8 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { hasFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
 import type { Runtime } from '../runtime.ts'
-import type { Offered, SignedCard } from './card.ts'
-import { cardUrlOf, offeredIn, signedCardOf } from './offers.ts'
+import { type Offered, openToOf, type SignedCard } from './card.ts'
+import { canBeAsked, cardUrlOf, offeredIn, signedCardOf } from './offers.ts'
 
 const DAY_MS = 24 * 3_600_000
 /** How often it is asked, and what was refused. */
@@ -37,6 +37,8 @@ export interface OfferLine extends OfferName {
   /** Whether programs can ask for it in their own name, and in the name of people. */
   forPrograms: boolean
   forPeople: boolean
+  /** Null: it can be asked. `sign_in`: only people start it, and this Runtime takes no tokens of a sign-in service. */
+  needs: 'sign_in' | null
   callers: Array<Omit<OfferCaller, 'address'>>
   asked: { tasks: number; failed: number; lastAt: Date | null; by: Array<{ key: string; name: string; tasks: number; lastAt: Date }> }
   refused: Array<Omit<Refusal, 'address' | 'firstAt'>>
@@ -62,7 +64,6 @@ async function offeredHere(runtime: Runtime, area: string): Promise<Map<string, 
 }
 
 const titlesOf = ({ kind, pkg, id }: Offered): { title: string; packageTitle: string } => ({ title: (kind === 'agent' ? pkg.agents[id] : pkg.workflows[id])!.title, packageTitle: pkg.manifest.title })
-const hasStart = (pkg: AgentPackage, id: string, kind: 'api' | 'manual'): boolean => pkg.workflows[id]!.triggers.some((trigger) => trigger.kind === kind)
 
 export async function offersOf(runtime: Runtime, area: string): Promise<{ served: Served; offers: OfferLine[] }> {
   const { store, settings, clock } = runtime
@@ -81,7 +82,7 @@ export async function offersOf(runtime: Runtime, area: string): Promise<{ served
     return {
       kind: name.kind, package: name.package, name: name.name, title: name.name, packageTitle: name.package, ...(one && titlesOf(one)), release: one?.pkg.manifest.version ?? null,
       card: row ? cardUrlOf(settings, area, address) : null, isOn: row?.isOn ?? false, version: row?.version ?? 0, changed: row ? { at: row.changedAt, by: row.changedBy } : null,
-      forPrograms: one?.kind === 'workflow' && hasStart(one.pkg, one.id, 'api'), forPeople: one !== undefined && (one.kind === 'agent' || hasStart(one.pkg, one.id, 'manual')),
+      forPrograms: one !== undefined && openToOf(one).programs, forPeople: one !== undefined && openToOf(one).people, needs: one && !canBeAsked(settings, one) ? 'sign_in' : null,
       callers: (callersOf.get(address) ?? []).map(({ address: _, ...caller }) => caller),
       asked: { tasks, failed, lastAt, by: (askersOf.get(address) ?? []).slice(0, MOST_ASKERS).map(({ address: _, ...asker }) => asker) },
       refused: (refusalsOf.get(address) ?? []).map(({ address: _, firstAt: __, ...refusal }) => refusal),
@@ -132,6 +133,9 @@ export async function changeOffered(runtime: Runtime, area: string, name: OfferN
     if (!offered && !row) throw new HttpError('not_found', 'No active release here has this, or nothing starts it that others could use.')
     if ((row?.version ?? 0) !== seen) throw changedMeanwhile()
     if (on && !offered) throw new HttpError('bad_request', 'This is in no active release now, so nobody could ask it.', { fields: [{ field: 'on', message: 'needs an active release that has it' }] })
+    if (on && offered && !canBeAsked(settings, offered)) {
+      throw new HttpError('bad_request', 'Only people start this. Others can ask for it in the name of a person, and for that the settings of this Runtime have to name its sign-in service for programs ("signIn.programs").', { fields: [{ field: 'on', message: 'needs "signIn.programs" in the settings' }] })
+    }
     const now = clock.now()
     const before = row ? (await listOfferCallers(tx, now)).filter((one) => one.address === row.address).map(({ key }) => key).sort() : []
     const possible = new Set([...(await listPossibleCallers(tx, now)).map(({ key }) => key), ...before])
@@ -157,7 +161,7 @@ export async function cardFor(runtime: Runtime, area: string, name: OfferName): 
   const offered = (await offeredHere(runtime, area)).get(nameOf(name))
   if (!offered) throw new HttpError('not_found', 'No active release here has this, or nothing starts it that others could use.')
   const address = await store.inArea(area, async (tx) => (await getOffer(tx, name))?.address ?? (await freeAddress(tx, name)), 'a2a.address')
-  return { url: cardUrlOf(settings, area, address), card: signedCardOf(runtime, area, address, offered, { isLong: false }).card }
+  return { url: cardUrlOf(settings, area, address), card: (await signedCardOf(runtime, area, address, offered, { isLong: false })).card }
 }
 
 export const possibleCallers = ({ store, clock }: Runtime, area: string) => store.inArea(area, (tx) => listPossibleCallers(tx, clock.now()), 'a2a.callers')

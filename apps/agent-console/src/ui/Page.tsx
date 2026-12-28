@@ -15,6 +15,8 @@ export interface PageProps {
   title: string
   /** Whose page it is, when it is not that of those around it. */
   of?: string | undefined
+  /** What is open on this page, such as one thing of its list: the title of the window names it first. */
+  open?: string | null
   /** What the page shows, as `useAnswer` gives it. With several, the one that the others belong to. */
   known?: Pick<Known<unknown>, 'data' | 'at' | 'error'> & Partial<Pick<Shown<unknown>, 'refresh'>>
   /** Above the heading, such as the way back to the list that this page belongs to. */
@@ -24,14 +26,14 @@ export interface PageProps {
   children?: ReactNode
 }
 
-export function Page({ title, of: own, known, above, actions, children }: PageProps) {
+export function Page({ title, of: own, open = null, known, above, actions, children }: PageProps) {
   const around = useContext(Whose)
   const of = own ?? around
   const { address } = useConsole()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    document.title = title === of ? title : `${title} · ${of}`
-  }, [title, of])
+    document.title = open !== null ? `${open} · ${title}` : title === of ? title : `${title} · ${of}`
+  }, [title, of, open])
   useEffect(() => {
     // Whoever goes through a list with the keyboard, such as that of the areas, stays in it
     if (!address.hasMoved || document.activeElement?.matches('select, input, textarea')) return

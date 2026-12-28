@@ -60,6 +60,7 @@ import { signInAs } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
+import { itemBox, itemField, itemRow } from './support/item-screen.ts'
 import { expectNoProjectTab, expectProjectTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
@@ -539,6 +540,8 @@ test('two people at once, on a page that follows the project: a text that was op
   await editor.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items/${item.key}`)
   const page = editor.locator(`[data-work-item="${item.key}"]`)
   const purpose = page.locator('[data-item-section="purpose"]')
+  // on the new screens a field is text until it is pressed, and one without a value is added first
+  const labelsAre = (words: string) => (HAS_NEW_SCREENS ? expect(itemRow(page, 'labels')).toContainText(words) : expect(itemField(page, 'labels')).toHaveValue(words))
   await purpose.getByRole('button').click()
   await purpose.locator('textarea').fill('A passkey or a code signs in.')
   await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: item.key }, body: { version: item.version, description: { purpose: 'A passkey signs in on every device.' } } })
@@ -548,29 +551,29 @@ test('two people at once, on a page that follows the project: a text that was op
   await expect(purpose).toContainText('A passkey signs in on every device.')
   await editor.locator('[data-item-reload-apply]').click()
   await expect(page).toHaveAttribute('data-item-version', String(item.version + 2))
-  await page.locator('[data-item-field="labels"]').fill('door, key')
+  await (await itemBox(page, 'labels')).fill('door, key')
   await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: item.key }, body: { version: item.version + 2, labels: ['window'] } })
   await expect(page).toHaveAttribute('data-item-version', String(item.version + 3))
-  await expect(page.locator('[data-item-field="labels"]')).toHaveValue('door, key')
-  await page.locator('[data-item-field="labels"]').press('Tab')
+  await expect(itemField(page, 'labels')).toHaveValue('door, key')
+  await itemField(page, 'labels').press('Tab')
   await expect(editor.locator('[data-item-problem="conflict"]')).toBeVisible()
   expect((await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: item.key } })).labels.map((l) => l.name)).toEqual(['window'])
   // the day is stored, and that the labels are not still stands there
-  await page.locator('[data-item-field="dueDate"]').fill('2027-03-01')
-  await page.locator('[data-item-field="dueDate"]').press('Enter')
+  await (await itemBox(page, 'dueDate')).fill('2027-03-01')
+  await itemField(page, 'dueDate').press('Enter')
   await expect(page).toHaveAttribute('data-item-version', String(item.version + 4))
   await expect(editor.locator('[data-item-problem="conflict"]')).toBeVisible()
   await editor.locator('[data-item-reload-apply]').click()
   await expect(page).toHaveAttribute('data-item-version', String(item.version + 5))
   await expect(editor.locator('[data-item-problem]')).toHaveCount(0)
-  await expect(page.locator('[data-item-field="labels"]')).toHaveValue('door, key')
-  await page.locator('[data-item-field="labels"]').fill('nobody')
+  await labelsAre('door, key')
+  await (await itemBox(page, 'labels')).fill('nobody')
   await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: item.key }, body: { version: item.version + 5, labels: ['roof'] } })
   await expect(page).toHaveAttribute('data-item-version', String(item.version + 6))
-  await page.locator('[data-item-field="labels"]').press('Enter')
+  await itemField(page, 'labels').press('Enter')
   await editor.locator('[data-item-problem="conflict"] [data-item-discard]').click()
   await expect(editor.locator('[data-item-problem]')).toHaveCount(0)
-  await expect(page.locator('[data-item-field="labels"]')).toHaveValue('roof')
+  await labelsAre('roof')
   const kept = await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: item.key } })
   expect([kept.dueDate, kept.labels.map((l) => l.name)]).toEqual(['2027-03-01', ['roof']])
 })
@@ -1025,7 +1028,7 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   // the bug's page: where it was found, the execution's evidence, the title in two scripts
   await editor.goto(bugUrl(team, key, 1))
   const page1 = editor.locator('[data-test-bug="BUG-1"]')
-  await expect(editor.locator('[data-bug-title]')).toHaveText('Dark mode is lost — 深色模式丢失')
+  await expect(editor.locator('h1')).toContainText('Dark mode is lost — 深色模式丢失')
   await expect(page1.locator('[data-bug-found-run]')).toHaveText('Release 2.5 smoke')
   await expect(page1.locator('[data-bug-found-case]')).toContainText('TC-1')
   await expect(page1.locator('[data-bug-found-execution]')).toHaveAttribute('href', new RegExp(`execution=${executions[0]!.id}`))
@@ -1237,7 +1240,7 @@ test('TST-2.2: Draft test cases and Draft from requirements open the agent with 
   // the Test cases list: Draft from requirements, the spec picked (the only one with requirements), the document as a chip
   await editor.goto(testsUrl(team, target.project.key))
   const open = editor.locator('[data-draft-cases-open]')
-  await expect(open).toHaveText(en('specs.tests.draft.fromList'))
+  await expect(open).toHaveText(en(HAS_NEW_SCREENS ? 'specs.help.empty.tests.draft' : 'specs.tests.draft.fromList'))
   await open.click()
   const dialog = editor.locator('[data-settings-dialog="draft-test-cases"]')
   await expect(dialog.locator('[data-draft-spec]')).toHaveValue(target.spec.id)
@@ -1300,6 +1303,12 @@ test('TST-2.2: Draft from requirements in a project with no spec to draft from s
   await addProjectMember(team, project.id, EDITOR, 'editor')
   const editor = team.people[EDITOR]!.page
   await editor.goto(testsUrl(team, project.key))
+  if (HAS_NEW_SCREENS) {
+    // there the page itself says what comes first, and offers no drafting
+    await expect(editor.locator('[data-place-empty]').getByRole('link', { name: en('specs.help.empty.first') })).toBeVisible()
+    await expect(editor.locator('[data-draft-cases-open]')).toHaveCount(0)
+    return
+  }
   await editor.locator('[data-draft-cases-open]').click()
   const dialog = editor.locator('[data-settings-dialog="draft-test-cases"]')
   await expect(dialog.locator('[data-draft-specs-none]')).toHaveText(en('specs.tests.draft.none'))

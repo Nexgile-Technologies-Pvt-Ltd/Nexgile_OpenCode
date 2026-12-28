@@ -20,6 +20,7 @@ import type { AgentChatQuestion, OpenPoint } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu, pressStep } from './support/document-actions.ts'
+import { unfoldInItem } from './support/item-screen.ts'
 import { finishWith, finishWithCard, literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { clientOf, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
@@ -321,7 +322,8 @@ test('an approval counts assumptions and waits only where the settings say so; a
     await page.route('**/cloud-run-options', (route) =>
       route.fulfill({ json: { workspaces: [{ id: ws, name: 'Alpha', state: 'running', repositories: [repo] }], defaultWorkspaceId: ws, repositories: [{ id: repo, fullName: 'acme/returns', defaultBranch: 'main' }], defaultRepositoryId: null, defaultBudgetUsd: 5, maxBudgetUsd: 50, openPullRequestDefault: true, waitsForOpen: [], activeRunId: null } }),
     )
-    await openShown(page, team, specsPaths.item(team.orgSlug, target.project.key, key), page.locator('[data-item-assumptions="1"]'))
+    await openShown(page, team, specsPaths.item(team.orgSlug, target.project.key, key), page.locator('[data-item-fold="assumptions"], [data-item-assumptions="1"]').first())
+    await unfoldInItem(page, 'assumptions')
     await expect(page.locator('[data-item-assumption="OP-1"] a')).toHaveAttribute('href', `${listPath(team, target)}/OP-1`)
     await wellMade(page)
     await page.locator('[data-run-in-cloud]').click()

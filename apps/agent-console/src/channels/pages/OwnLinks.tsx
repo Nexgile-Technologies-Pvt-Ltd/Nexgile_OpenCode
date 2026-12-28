@@ -44,7 +44,7 @@ export function OwnLinks({ area }: { area: string }) {
                 {links.map((link) => (
                   <div key={link.id} className="flex flex-wrap items-center gap-x-3 gap-y-2">
                     <p className="min-w-0 text-label break-words">
-                      {t('channels.own.as', { name: visible(link.name), at: momentIn(language, Date.parse(link.linkedAt!)) })}
+                      {t('channels.own.as', { name: visible(link.name), at: momentIn(language, Date.parse(link.linkedAt!), data.timeZone) })}
                     </p>
                     <UndoLink isOwn area={area} link={link} at={at} refresh={refresh} onUndone={onUndone} onLost={onLost} />
                   </div>

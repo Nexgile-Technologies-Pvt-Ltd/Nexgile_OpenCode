@@ -37,6 +37,11 @@ describe('the cards', () => {
     expect(names(cards({ steps: needs }))[1]).toContain('needs you')
     expect(names(cards({ steps: needs, mayAct: false }))[1]).toContain('waits for somebody')
   })
+  test('nor somebody who edits the project, when only the person whose run it was can go on', () => {
+    const needs = steps(step('write', 'needs_you', { toReview: 2, toReviewBy: OLIVIA }, 'documents_to_review'))
+    expect(names(cards({ steps: needs, userId: OLIVIA.id }))[2]).toContain('needs you')
+    expect(names(cards({ steps: needs, userId: uid(99) }))[2]).toContain('waits for somebody')
+  })
 })
 
 describe('what is next', () => {
@@ -98,6 +103,16 @@ describe('what is next', () => {
     expect(textOf(done(step('publish', 'not_begun', {}, 'switched_off')))).toBe('Nothing waits to be started.')
     expect(textOf(done(step('publish', 'going')))).toBe('Publish is going on. You can leave this page.')
   })
+  test('documents that one person alone can create wait for them by name, without a button that leads nowhere', () => {
+    const review = (toReviewBy: typeof OLIVIA | null) => ({ steps: steps(step('write', 'needs_you', { toReview: 1, toReviewBy }, 'documents_to_review')) })
+    expect(textOf(show(review(OLIVIA), { userId: OLIVIA.id }))).toBe('Question: Write waits for you 1 document waits for somebody to review and create it. Show it')
+    const other = show(review(OLIVIA), { userId: uid(99) })
+    expect(textOf(other)).toBe('Write waits for Olivia Owner.')
+    expect(other).not.toContain('<button')
+    expect(textOf(show(review(OLIVIA), { userId: uid(99), mayStart: false }))).toBe('Write waits for Olivia Owner.')
+    // their account is gone: whoever edits the project sees what there is
+    expect(textOf(show(review(null), { userId: uid(99) }))).toContain('Write waits for you')
+  })
   test('else it is what waits for a person, what goes on, or nothing', () => {
     expect(textOf(show({ steps: steps(step('sort', 'needs_you', { person: 2 }, 'pieces_to_decide')) }))).toBe('Question: Sort waits for you The agents do not agree about 2 pieces of code. Please decide. Show it')
     expect(textOf(show({ steps: steps(step('sort', 'needs_you', { person: 2 }, 'pieces_to_decide')) }, { mayStart: false }))).toBe('Sort waits for somebody who edits this project.')
@@ -119,7 +134,8 @@ describe('the step Check', () => {
   test('has a number only for what there is', () => {
     expect(facts(rules({}))).toEqual(['agree', 'again'])
     expect(textOf(rules({}))).toStartWith('Agree with the code 8,102 of 8,420 Written again before they agreed 318')
-    expect(facts(rules({ toAccept: 1, person: 2, decided: 3, left: 4, hidden: 5 }))).toEqual(['agree', 'again', 'toAccept', 'person', 'decided', 'left', 'hidden'])
+    expect(facts(rules({ toAccept: 1, person: 2, decided: 3, left: 4, hidden: 5, noCode: 13 }))).toEqual(['agree', 'again', 'toAccept', 'person', 'decided', 'left', 'hidden', 'noCode'])
+    expect(textOf(rules({ noCode: 13 }))).toContain('Name no lines of code 13')
     // nothing is checked yet: a row of zeros says nothing
     expect(facts(rules({ agree: 0, again: 0, left: 8_420 }))).toEqual([])
     expect(textOf(rules({ agree: 0, again: 0, left: 8_420 }))).toStartWith('An agent that did not write a rule reads it')
@@ -128,7 +144,7 @@ describe('the step Check', () => {
     const personIn = [{ runId: uid(71), rules: 2 }, { runId: uid(72), rules: 1 }, { runId: uid(73), rules: 1_200 }]
     const html = rules({ person: 1_203, personIn })
     expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual([uid(72), uid(73)].map((id) => `/recovery?run=${id}`))
-    expect(textOf(html)).toEndWith('Decide about 1 rule of an earlier run Decide about 1,200 rules of an earlier run')
+    expect(textOf(html)).toEndWith('Decide about 1 rule Decide about 1,200 rules')
     expect(rules({ person: 2, personIn: personIn.slice(0, 1) })).not.toContain('href')
   })
   test('has the second look below, with a heading only when the rules stand above it', () => {
@@ -169,7 +185,7 @@ describe('the first visit', () => {
     expect(html.match(/<button/g)).toHaveLength(1)
   })
   test('without a repository leads to connecting one, for who may', () => {
-    expect(first('owner', { free: [] })).toMatch(/<a [^>]*href="\/o\/acme-dev\/specs\/NEX\/settings\/repositories"[^>]*>Connect a repository/)
+    expect(first('owner', { free: [] })).toMatch(/<a [^>]*href="\/o\/acme-dev\/specs\/NEX\/settings\/repositories\?for=old-system"[^>]*>Connect a repository/)
     const reader = first('viewer', { free: [] , allowed: ['create'] })
     expect(textOf(reader)).toEndWith('No repository is connected yet. Somebody who manages this project can connect one.')
     expect(reader).not.toContain('<button')

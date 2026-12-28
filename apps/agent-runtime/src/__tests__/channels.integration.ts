@@ -312,7 +312,7 @@ describe('the page Channels', () => {
     const own = await seenThere(program, { name: 'ada.a', person: ada.id })
     await seenThere(program, { name: 'Somebody' })
     const mine = await call(program, ada, 'GET', `${AREA}/my-channel-links`)
-    expect([mine.status, mine.body]).toEqual([200, { channels: [{ channel: 'chat', title: 'Made-up chat' }], links: [{ id: own, channel: 'chat', channelTitle: 'Made-up chat', name: 'ada.a', linkedAt: expect.any(String), lastAt: expect.any(String) }] }])
+    expect([mine.status, mine.body]).toEqual([200, { timeZone: 'Europe/Berlin', channels: [{ channel: 'chat', title: 'Made-up chat' }], links: [{ id: own, channel: 'chat', channelTitle: 'Made-up chat', name: 'ada.a', linkedAt: expect.any(String), lastAt: expect.any(String) }] }])
     expect((await call(program, ada, 'DELETE', `${AREA}/my-channel-links/${own}`)).status).toBe(204)
     expect((await call(program, ada, 'GET', `${AREA}/my-channel-links`)).body.links).toEqual([])
   })

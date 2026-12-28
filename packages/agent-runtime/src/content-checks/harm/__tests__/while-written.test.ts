@@ -10,7 +10,7 @@ function setUp(settings: Record<string, unknown> = { harm: { places: { to_system
   const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => policy, meanings })
   /** What is shown of a beginning, as `LiveAnswer` shows it; null: nothing, and nothing more. */
   const shownOf = async (text: string): Promise<string | null> => {
-    const to = await checks.settledTo!('service', text)
+    const to = await checks.settledTo!({ areaId: 'service', caseId: 'c' }, text)
     if (to === null) return null
     const { value, verdict } = await checks.check({ areaId: 'service', caseId: 'case-1', place: 'to_system', value: text.slice(0, to), forPerson: true, isBeginning: true })
     return verdict === 'pass' ? value : null

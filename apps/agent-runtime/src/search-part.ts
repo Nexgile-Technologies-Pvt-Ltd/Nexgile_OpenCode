@@ -1,15 +1,17 @@
 /**
  * The search by meaning in the program (#1994): the models that the settings name for the role "embedding", the index that they fill, and the
  * search that the gateway asks for the documents of a release. An area that has the part `knowledge` switched off has nothing of it: no model
- * runs for it, nothing is read, and its agents compare words as before. docs/agents/search.md is the page.
+ * runs for it, nothing is read, and its agents compare words as before. docs/agents/search.md is the page. The same models find what agents
+ * remember in areas that have the part `memory` (#2081).
  */
-import { asksPerson, CheckAway, type ContentPolicy, createContentChecks, forgottenValues, heldHarms, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
+import { MemoryReader, MemorySearch } from '@nexgile/agent-runtime/agent-memory'
+import { asksPerson, CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, heldHarms, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
 import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Json, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { type AzureTokens, EMBEDDING_ROLE, labelsInWords, SORTING_ROLE } from '@nexgile/agent-runtime/models'
 import { isByMeaning, type StoredReleases } from '@nexgile/agent-runtime/releases'
-import { createVectorModels, DocumentSearch, type ReleaseIndex, type SearchedRelease, SearchIndexer, type VectorModel, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
+import { createVectorModels, DocumentSearch, QuestionVectors, type ReleaseIndex, type SearchedRelease, SearchIndexer, type VectorModel, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
 import type { SecretSource } from '@nexgile/agent-runtime/secrets'
 import { addEventCounts, listBases, listReleasesToSearch, type Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -30,7 +32,7 @@ interface Base {
   store: Store
   releases: Pick<StoredReleases, 'load'>
   stops: Stops
-  policyOf(area: string): ContentPolicy
+  policyOf: ContentChecksOptions['policyOf']
   /** The rules of the organisation about models (SAF-1). */
   whyNot: NonNullable<VectorModelsParts['whyNot']>
   /** Finds the names and addresses that an area hides. */
@@ -62,9 +64,13 @@ export interface SearchInProgram {
   documents: ReleaseIndex
   search: DocumentSearch
   indexer: SearchIndexer
+  /** Finds what agents remember. */
+  memory: MemorySearch
+  /** An entry was written: somebody reads it now, and not only at the next round. */
+  memoryWritten(): void
   models: VectorModels
   /** What of a text may go to a model over the network, by the rules of the area. Null: nothing. Rejects when nobody can look at it now. */
-  forModel(areaId: string, text: string): Promise<string | null>
+  forModel(areaId: string, text: string, release?: string): Promise<string | null>
   /** There is another release: look now, and not only at the next round. */
   ring(): void
   /** Null: no area has it switched on, and then nothing works in the background. */
@@ -73,24 +79,26 @@ export interface SearchInProgram {
 
 export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, rules, outside, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
-  const areas = settings.areas.map(({ id }) => id).filter(isOn)
+  const remembers = (area: string): boolean => hasFeature(settings, area, 'memory')
+  const memories = settings.areas.map(({ id }) => id).filter(remembers)
+  const areas = settings.areas.map(({ id }) => id).filter((area) => isOn(area) || remembers(area))
   const models = given ?? createVectorModels({
     connectionsOf: (area) => areaSettings.of(area, 'modelConnections'), choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], sortingChoiceOf: (area) => areaSettings.of(area, 'models')[SORTING_ROLE],
     whyNot, secrets, network, azure, clock: machineClock, ...(here && { here }), ...(sortsHere && { sortsHere }),
   })
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings, outside })
 
-  /** A text of the index belongs to no case. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */
-  const forVendor = async <T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'labels' | 'called'>): Promise<T | null> => {
+  /** A text of the index belongs to no case, and a question to the release whose run asks. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */
+  const forVendor = async <T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'labels' | 'called'>, release?: string): Promise<T | null> => {
     const no = rules?.whyNotModelIn(areaId, model.called) ?? null
-    if (no !== null) throw new VectorProblem('not_allowed', `The model for the search is "${model.called[0]}". ${no} So nothing is sent to it, and the documents are found without it.`)
+    if (no !== null) throw new VectorProblem('not_allowed', `The model for the search is "${model.called[0]}". ${no} So nothing is sent to it, and only words are compared.`)
     const lacks = (await labelsOf(areaId)).filter((label) => !model.labels.includes(label))
-    if (lacks.length > 0) throw new VectorProblem('not_allowed', `The connection of the model for the search lacks ${labelsInWords(lacks)}, which an agent of this area asks for. So nothing is sent to it, and the documents are found without it.`)
-    return forModel(areaId, what)
+    if (lacks.length > 0) throw new VectorProblem('not_allowed', `The connection of the model for the search lacks ${labelsInWords(lacks)}, which an agent of this area asks for. So nothing is sent to it, and only words are compared.`)
+    return forModel(areaId, what, release)
   }
-  const forModel = async <T extends Json>(areaId: string, what: T): Promise<T | null> => {
+  const forModel = async <T extends Json>(areaId: string, what: T, release?: string): Promise<T | null> => {
     try {
-      const { verdict, value, ...note } = await checks.check({ areaId, caseId: 'search', place: 'to_model', value: what })
+      const { verdict, value, ...note } = await checks.check({ areaId, caseId: 'search', ...(release !== undefined && { release }), place: 'to_model', value: what })
       const away = note.checks?.find(({ isAway }) => isAway)
       if (away) throw new VectorProblem('away', `The check "${away.check}" does not answer.`)
       // nobody is asked about a search. A value that a person would have to allow is hidden in it, and a whole sentence cannot be
@@ -112,42 +120,57 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     return found
   }
 
+  const questions = new QuestionVectors({ clock, forVendor })
+  const onWithout = (area: string, why: string, details: string): void => {
+    log.info('search_without_meaning', { area, why, details })
+    if (why === 'away') indexer.notAnswering(area, details)
+  }
   const search = new DocumentSearch({
-    store, clock, models, forVendor, neverPgvector,
-    onWithout(area, why, details) {
-      log.info('search_without_meaning', { area, why, details })
-      if (why === 'away') indexer.notAnswering(area, details)
-    },
+    store, clock, models, forVendor, neverPgvector, questions, onWithout,
     onNotSorted: (area, why, details) => log.info('search_not_sorted', { area, why, details }),
   })
+  const isStopped = async (areaId: string): Promise<boolean> => (await stops.covering({ areaId })) !== null
+  const counted = settings.telemetry.openTelemetry?.metrics && {
+    onTokens: (areaId: string, model: string, tokens: number) =>
+      void store
+        .inArea(areaId, (tx) => addEventCounts(tx, [{ name: NUMBERS.modelTokens, labels: { [AI.operation]: 'embeddings', [AI.requestModel]: model, [LABELS.tokenType]: 'input' }, value: tokens, times: 1, buckets: null }]), 'search.tokens')
+        .catch((err: unknown) => log.warn('search_tokens_not_counted', { area: areaId, ...errorWords(err) })),
+  }
   const indexer = new SearchIndexer({
-    store, clock, models, forVendor, log,
+    store, clock, models, forVendor, log, isStopped, hasDocuments: isOn,
     areas: () => areas,
     releases: toSearch,
-    isStopped: async (areaId) => (await stops.covering({ areaId })) !== null,
     hasPgvector: (areaId) => search.hasPgvector(areaId),
-    ...(settings.telemetry.openTelemetry?.metrics && {
-      onTokens: (areaId: string, model: string, tokens: number) =>
-        void store
-          .inArea(areaId, (tx) => addEventCounts(tx, [{ name: NUMBERS.modelTokens, labels: { [AI.operation]: 'embeddings', [AI.requestModel]: model, [LABELS.tokenType]: 'input' }, value: tokens, times: 1, buckets: null }]), 'search.tokens')
-          .catch((err: unknown) => log.warn('search_tokens_not_counted', { area: areaId, ...errorWords(err) })),
-    }),
+    onAnswers: () => reader.ring(),
+    ...counted,
   })
+  const modelOf = (areaId: string): VectorModel | null => models.of(areaId)?.model ?? null
+  const reader = new MemoryReader({
+    store, clock, forVendor, modelOf, isStopped,
+    areas: () => memories,
+    isPaused: (areaId) => indexer.isPaused(areaId),
+    onAway: (areaId, problem) => indexer.notAnswering(areaId, problem.message),
+    onError: (areaId, error) => log.warn('memory_not_read', { area: areaId, ...errorWords(error) }),
+    ...counted,
+  })
+  const memory = new MemorySearch({ store, clock, modelOf, questions, onWithout, isOn: remembers, hasPgvector: (areaId) => search.hasPgvector(areaId) })
 
   /** The model that sorts takes half a gigabyte of memory, so only a base that wants it has it there before the first question. */
   const warmSorting = async (): Promise<void> => {
-    for (const area of areas) {
+    for (const area of areas.filter(isOn)) {
       const bases = await store.inArea(area, (tx) => listBases(tx), 'search.sorts').catch(() => [])
       if (bases.some(({ settings }) => settings?.sort)) models.sorting(area)?.warm?.()
     }
   }
 
   const over = new AbortController()
-  let working: Promise<void> = Promise.resolve()
+  let working: Promise<unknown> = Promise.resolve()
   let forgetChanges = (): void => {}
   return {
     search,
     indexer,
+    memory,
+    memoryWritten: () => memories.length > 0 && reader.ring(),
     models,
     forModel,
     documents: {
@@ -159,11 +182,15 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     part: areas.length === 0 ? null : {
       name: 'search',
       async start() {
-        forgetChanges = areaSettings.onChange(({ names }) => names.includes(`models.${EMBEDDING_ROLE}`) && indexer.ring())
+        forgetChanges = areaSettings.onChange(({ names }) => {
+          if (!names.includes(`models.${EMBEDDING_ROLE}`)) return
+          indexer.ring()
+          reader.ring()
+        })
         // the first question does not wait until the model is in the memory
         for (const area of areas) models.of(area)?.model.warm?.()
         void warmSorting()
-        working = indexer.run(over.signal)
+        working = Promise.all([indexer.run(over.signal), reader.run(over.signal)])
       },
       async stop() {
         forgetChanges()

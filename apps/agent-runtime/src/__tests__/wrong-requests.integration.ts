@@ -12,7 +12,7 @@ import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, NOBODY, type TestCaller } from './callers.ts'
 import { madeUpChannels } from './made-up-channels.ts'
-import { ROUTE_FIXTURES } from './route-fixtures.ts'
+import { ROUTE_FIXTURES, withPeopleInMemory } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
 
@@ -78,7 +78,7 @@ let program: Program
 let people: Record<'person' | 'worker' | 'outside_agent' | 'anyone', TestCaller>
 beforeAll(async () => {
   // a database of this machine can be tried: the settings file allows it
-  t = await createInstallation((text) => withFeatures(...AREA_FEATURES)(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...AREA_FEATURES)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   await workerConnection(program, 'finance')
   people = {
@@ -117,13 +117,14 @@ async function rows(): Promise<Record<string, number>> {
   return { ...counted }
 }
 
-/** The documents that good requests have brought to a knowledge base are read in the background, and each makes a version. */
+/** The documents that good requests have brought to a knowledge base are read in the background, and each makes a version. Its questions are measured there, too. */
 async function untilRead(): Promise<void> {
   for (const until = performance.now() + 60_000; performance.now() < until; await Bun.sleep(50)) {
-    const [open] = (await t.owner`select (select count(*)::int from knowledge_changes where ended_at is null) + (select count(*)::int from knowledge_items where state = 'waiting') as n`) as Array<{ n: number }>
+    const [open] = (await t.owner`select (select count(*)::int from knowledge_changes where ended_at is null) + (select count(*)::int from knowledge_items where state = 'waiting')
+      + (select count(*)::int from knowledge_measurements where state = 'open') + (select count(*)::int from knowledge_drafting where ended_at is null) as n`) as Array<{ n: number }>
     if (open!.n === 0) return
   }
-  throw new Error('The documents of the knowledge bases are not read after a minute.')
+  throw new Error('The documents of the knowledge bases are not read, or their questions not measured, after a minute.')
 }
 
 describe('a wrong request', () => {

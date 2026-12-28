@@ -78,6 +78,7 @@ export const FLAG_KEYS = [
   'specs.knowledge_mail',
   'specs.knowledge_labels',
   'specs.knowledge_threads',
+  'specs.arriving_meetings',
   'specs.restricted_sources',
   'specs.knowledge_left_out',
   'specs.knowledge_outline',
@@ -224,8 +225,8 @@ export const FLAG_KEYS = [
   'specs.code_sorts',
   'specs.rule_verdicts',
   'specs.rule_samples',
-  'specs.word_changes',
   'specs.old_system_files',
+  'specs.word_changes',
   // RPO-11: submodules and large files kept in Git LFS
   'specs.submodules',
   'specs.gitlab_code',

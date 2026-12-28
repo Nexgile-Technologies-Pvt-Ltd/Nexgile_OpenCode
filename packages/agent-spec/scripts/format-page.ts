@@ -158,6 +158,7 @@ function fields(name: string): string {
     'skill-call': format.SkillReadCallSchema,
     'table-call': format.TableReadCallSchema,
     'query-call': format.QueryReadCallSchema,
+    'question-call': format.QuestionReadCallSchema,
     'search-call': format.SearchReadCallSchema,
     'facts-call': format.FactsReadCallSchema,
     'record-call': format.RecordActionCallSchema,

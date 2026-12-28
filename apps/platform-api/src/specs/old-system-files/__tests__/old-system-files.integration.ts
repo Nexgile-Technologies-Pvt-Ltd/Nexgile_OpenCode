@@ -16,6 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { asReader, type OrgTx } from '@nexgile/db'
 import {
   FeatureRuleList,
+  MyRuleChecks,
   OLD_SYSTEM_FILE_LIMITS,
   OLD_SYSTEM_FORMS,
   OldSystemChangedRules,
@@ -24,6 +25,8 @@ import {
   OldSystemPublication,
   OldSystemView,
   OldSpecDifferences,
+  OpenPointDetail,
+  OpenPointList,
   RuleSample,
   RuleSampleNext,
   type OldSystemForm,
@@ -50,6 +53,7 @@ import { checkOf } from '../compare.ts'
 import { oldSystemFilesEnv, registerOldSystemFilesJobs, SWEEP_JOB } from '../env.ts'
 import { OLD_SYSTEM_FILES_FLAG } from '../events.ts'
 import { OldSystemData } from '../form.ts'
+import { sweepPublicationFiles } from '../work.ts'
 import { MAKE_JOB, publicationsJson } from '../service.ts'
 import { LOST_AFTER_MS, readPublication } from '../store.ts'
 import type { OldSystemFilesEnv } from '../work.ts'
@@ -300,6 +304,71 @@ describe('what is in the files', () => {
     expect(d.grades.at(-1)!.text).toBe(next.text)
   })
 
+  test('that somebody calls a rule wrong stands with it: once nobody grades any more, until it is decided or the rule has their words', async () => {
+    const s = await system()
+    const url = `${org()}/spec-projects/${s.projectId}`
+    const first = await dataOf((await published(s, { forms: ['json'] })).id)
+    // about these is an open point already, for the handbook: an answer becomes a comment there
+    const pointed = first.rules.filter((r) => r.differences.some((n) => first.differences[n - 1]!.openPoint !== null)).map((r) => r.text)
+    w.clock.now += 60_000
+    // one that is asked for in the queue of rules, and four of a sample
+    const queued = (await rulesOf(s)).find((r) => r.text === RULES.unproven)!
+    expect((await app.call(P.editor, 'POST', `${url}/rule-checks`, { areas: [{ documentId: s.feature, personIds: [P.expert.userId], ruleIds: [queued.id] }] })).status).toBe(200)
+    const { items } = await called(P.expert, 'GET', `${url}/rule-checks/mine`, undefined, MyRuleChecks)
+    expect((await app.call(P.expert, 'PUT', `${url}/rule-checks/${items[0]!.id}/answer`, { answer: 'wrong', text: queued.text })).status).toBe(200)
+    const sample = await called(P.editor, 'POST', `${url}/rule-samples`, { systemId: s.system, goal: { share: 0.9, within: 0.05 }, personIds: [P.expert.userId] }, RuleSample, 201)
+    const grades = [{ answer: 'right' }, { answer: 'nearly', right: 'It is a little different.' }, { answer: 'handbook', right: 'What the handbook says is right.' }, { answer: 'wrong' }] as const
+    const texts: string[] = []
+    while (texts.length < grades.length) {
+      w.clock.now += 1_000
+      const next = (await called(P.expert, 'POST', `${url}/rule-samples/${sample.id}/next`, undefined, RuleSampleNext)).next!
+      const grade = pointed.includes(next.text) ? { answer: 'unknown' } : grades[texts.length]!
+      expect((await app.call(P.expert, 'POST', `${url}/rule-samples/${sample.id}/rules/${next.id}/grade`, grade)).status).toBe(200)
+      if (!pointed.includes(next.text)) texts.push(next.text)
+    }
+    const publish = async () => {
+      w.clock.now += 1_000
+      const p = await published(s, { forms: ['json'] })
+      const { rules } = await dataOf(p.id)
+      return { p, rules, said: new Map(rules.flatMap((r) => (r.otherwise.length === 0 ? [] : [[r.text, r.otherwise.map((o) => [o.by, o.right, o.codeWrong])]]))) }
+    }
+    const inQueue = [RULES.unproven, [['Expert 1', null, false]]] as const
+    const [, nearly, handbook, wrong] = texts
+    // whoever grades next would know it
+    expect((await publish()).said).toEqual(new Map([inQueue]) as never)
+
+    await called(P.editor, 'PATCH', `${url}/rule-samples/${sample.id}`, { end: true }, RuleSample)
+    const { p, rules, said } = await publish()
+    const all = new Map<string, unknown>([inQueue, [nearly!, [['Expert 1', 'It is a little different.', false]]], [handbook!, [['Expert 1', 'What the handbook says is right.', true]]], [wrong!, [['Expert 1', null, false]]]])
+    expect(said).toEqual(all as never)
+    // the code still says the same as the rule: both stand there
+    expect(rules.filter((r) => r.otherwise.length > 0).map((r) => r.state)).not.toContain('confirmed')
+    const others = (await changed(s, p.id)).rules.map((r) => [r.change, r.ref])
+    expect(others.toSorted()).toEqual(rules.filter((r) => said.has(r.text) && r.text !== RULES.unproven).map((r) => ['state', r.ref]).toSorted() as never)
+
+    // the point about the code is decided: it stays as it is, or the code is to be repaired
+    const { items: points } = await called(P.editor, 'GET', `${url}/open-points?kind=behaviour`, undefined, OpenPointList)
+    expect(points).toHaveLength(1)
+    const decided = async (body: object) => {
+      const { updatedAt } = (await called(P.editor, 'GET', `${url}/open-points/${points[0]!.number}`, undefined, OpenPointDetail)).point
+      const res = await app.call(P.editor, 'POST', `${url}/open-points/${points[0]!.number}/decisions`, { ...body, updatedAt })
+      expect([body, res.status, res.status === 200 ? null : res.body]).toEqual([body, 200, null])
+      return (await publish()).said.has(handbook!)
+    }
+    const reason = 'The board said so.'
+    expect(await decided({ outcome: 'keep', rule: handbook!, reason })).toBe(false)
+    expect(await decided({ outcome: 'reopened', reason })).toBe(true)
+    expect(await decided({ outcome: 'dismissed', reason })).toBe(false)
+    expect(await decided({ outcome: 'reopened', reason })).toBe(true)
+    expect(await decided({ outcome: 'fix', rule: handbook!, right: 'What the handbook says is right.', reason })).toBe(true)
+
+    // the rule gets the words of the expert: they are not against it any more
+    await write(s.feature, featureOf().replace(nearly!, 'It is a little different.'))
+    const last = await publish()
+    expect([...last.said.keys()].toSorted()).toEqual([RULES.unproven, handbook!, wrong!].toSorted())
+    expect(last.rules.map((r) => r.text)).toContain('It is a little different.')
+  })
+
   test('a part that is switched off is in no file', async () => {
     const s = await system()
     await graded(s, 9)
@@ -449,6 +518,12 @@ describe('the same content twice', () => {
     expect(second.files).toEqual(first.files)
     expect(second.changes).toEqual({ since: first.createdAt, new: 0, words: 0, state: 0, gone: 0 })
     expect((await changed(s, second.id)).rules).toEqual([])
+    // other content is from when it was published itself, not from when the system was first
+    await confirm(s, 'log')
+    const third = await published(s, { forms: ['json'] })
+    expect(third.check).not.toBe(first.check)
+    const madeAt = async (id: string) => (JSON.parse(strFromU8(await bytes(id, 'json'))) as { madeAt: string }).madeAt
+    expect([await madeAt(first.id), await madeAt(second.id), await madeAt(third.id)]).toEqual([first.createdAt, first.createdAt, third.createdAt])
   })
 
   test('a rule has another state too when it was read beside its code, its code, its difference or its tests changed; not when its lines only moved', async () => {
@@ -553,7 +628,9 @@ describe('who may', () => {
     const s = await system()
     const whole = await published(s, { forms: ['json'] })
     await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId, P.owner.userId, P.viewer.userId, P.expert.userId] })
+    w.clock.now += 60_000
     const p = await published(s, {}, clerk)
+    expect(p.changes).toBeNull()
     const d = await dataOf(p.id)
     const quoted = Object.values(SAYS).filter((x) => x.about !== null)
     const said = d.differences.filter((x) => x.leftOut).length + d.rules.filter((r) => r.handbookLeftOut).length
@@ -580,6 +657,11 @@ describe('who may', () => {
     // and what the clerk published is no "before" of what the others publish
     const next = await published(s, { forms: ['json'], acceptRestricted: question.body.error.details.sources.mark })
     expect(next.changes).toEqual({ since: whole.createdAt, new: 0, words: 0, state: 0, gone: 0 })
+    // nor of what somebody else publishes who may not open it either: each of them may see less in another place
+    await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
+    w.clock.now += 60_000
+    expect((await published(s, { forms: ['json'] }, P.viewer)).changes).toBeNull()
+    expect((await published(s, { forms: ['json'] }, clerk)).changes).toMatchObject({ since: p.createdAt })
   })
 
   test('who works on a part of the project finds no old system; and were a file asked for by its row, it would be closed to them', async () => {
@@ -603,6 +685,15 @@ describe('who may', () => {
     const seen = (who: Person) => inOrg(async (tx) => ({ mayDownload: (await publicationsJson(tx, { userId: who.userId, enabled: true, mayName: false, parts: { handbook: true, sample: true } }, [row], now))[0]!.mayDownload, isWhole: (await seesAll(tx, old, false)).isWhole }), who)
     expect(await seen(P.viewer)).toEqual({ mayDownload: true, isWhole: true })
     expect(await seen(partner)).toEqual({ mayDownload: false, isWhole: false })
+  })
+
+  test('are named after the system, or after the project when its name has no letter of a file name', async () => {
+    const day = new Date(w.clock.now).toISOString().slice(0, 10)
+    const nameOf = async (s: System) => (await published(s, { forms: ['json'] })).files[0]!.name
+    expect(await nameOf(await system('Straßen & Öl: Verträge'))).toBe(`strassen-ol-vertrage-${day}.json`)
+    const s = await system('保険')
+    const [{ key }] = (await w.t.admin`select key from spec_projects where id = ${s.projectId}`) as [{ key: string }]
+    expect(await nameOf(s)).toBe(`${key.toLowerCase()}-${day}.json`)
   })
 
   test('names of people only when who manages the project says so', async () => {
@@ -684,6 +775,17 @@ describe('what is asked for', () => {
     expect((await asked(s)).number).toBe(8)
   })
 
+  test('thirty times in an hour, then a person has to wait; somebody else does not', async () => {
+    const s = await system()
+    w.clock.now += 2 * 3_600_000
+    for (let i = 0; i < OLD_SYSTEM_FILE_LIMITS.perHour; i++) expect((await ask(s, { forms: ['json'] }, P.viewer)).status).toBe(202)
+    const over = await ask(s, { forms: ['json'] }, P.viewer)
+    expect([over.status, over.body.error.code]).toEqual([429, 'rate_limited'])
+    expect((await ask(s, { forms: ['json'] })).status).toBe(202)
+    w.clock.now += 3_600_000
+    expect((await ask(s, { forms: ['json'] }, P.viewer)).status).toBe(202)
+  })
+
   test('one that never ended is told as failed after an hour, and asked for again', async () => {
     const s = await system()
     const lost = await asked(s, { forms: ['json'] })
@@ -754,6 +856,37 @@ describe('the job', () => {
     expect((await get(s, id)).files).toHaveLength(1)
   })
 
+  test('its system goes while the files are stored: they go too, and nobody is told', async () => {
+    const s = await system()
+    const before = await objects()
+    const { id } = await asked(s, { forms: ['json'] })
+    env = {
+      objects: {
+        read: w.deps.objects.read.bind(w.deps.objects),
+        delete: w.deps.objects.delete.bind(w.deps.objects),
+        putFromServer: async (input) => {
+          const stored = await w.deps.objects.putFromServer(input)
+          await w.t.admin`delete from old_system_publications where id = ${id}`
+          return stored
+        },
+      },
+    }
+    expect(await make()).toEqual([null])
+    expect(await objects()).toBe(before)
+    expect(await told(s)).toEqual([])
+  })
+
+  test('one is made at a time: the other waits, and is made after it', async () => {
+    const s = await system()
+    await asked(s, { forms: ['json'] })
+    await asked(s, { rules: 'differs', forms: ['json'] })
+    const states = async () => (await view(s)).publications.map((p) => p.state).toSorted()
+    expect(await make()).toEqual([null, null])
+    expect(await states()).toEqual(['ready', 'waiting'])
+    expect(await make()).toEqual([null])
+    expect(await states()).toEqual(['ready', 'ready'])
+  })
+
   test('three times in vain: it is told as failed, to who asked', async () => {
     const s = await system()
     const { id } = await asked(s, { forms: ['excel'] })
@@ -779,6 +912,52 @@ describe('the job', () => {
     expect([...log.lines, ...w.lines].join('\n')).not.toContain(secret)
   })
 
+  test('nor with a password in the reason of a decision or in the words of the handbook', async () => {
+    const s = await system()
+    const secret = `ghp_${'z9Y8x7W6v5'.repeat(4).slice(0, 36)}`
+    const all = (await called(P.editor, 'GET', `${s.url}/${s.plan}/differences?`, undefined, OldSpecDifferences)).differences
+    const loan = all.find((d) => d.handbook?.quote === SAYS.loan.text)!
+    expect((await app.call(P.editor, 'POST', `${s.url}/${s.plan}/decisions`, { differences: [loan.id], outcome: 'code', reason: 'The board decided it.' })).status).toBe(200)
+    // as rows that were written before a secret of this kind was known
+    const places = {
+      reason: [(text: string) => w.t.admin`update old_spec_decisions set reason = ${text} where project_id = ${s.projectId}`, 'The board decided it.'],
+      differs: [(text: string) => w.t.admin`update old_spec_findings set quote = ${text} where project_id = ${s.projectId} and quote in (${SAYS.loan.text}, ${`Sign in with ${secret}.`})`, SAYS.loan.text],
+      same: [(text: string) => w.t.admin`update old_spec_rules set quote = ${text} where plan_id = ${s.plan} and quote in (${SAYS.cancel.text}, ${`Sign in with ${secret}.`})`, SAYS.cancel.text],
+    } as const
+    for (const [place, [put, before]] of Object.entries(places)) {
+      await put(`Sign in with ${secret}.`)
+      const { id } = await asked(s, { forms: ['json'] })
+      expect(await make()).toEqual([null])
+      expect([place, await get(s, id)]).toMatchObject([place, { state: 'failed', failure: 'secret', files: [] }])
+      await put(before)
+    }
+    await published(s, { forms: ['json'] })
+    expect([...log.lines, ...w.lines].join('\n')).not.toContain(secret)
+  })
+
+  test('nor with a password in what an expert says is right, of the rule as it is or of one that has other words since', async () => {
+    const s = await system()
+    const secret = `ghp_${'k3J4h5G6f7'.repeat(4).slice(0, 36)}`
+    const url = `${org()}/spec-projects/${s.projectId}/rule-samples`
+    const sample = await called(P.editor, 'POST', url, { systemId: s.system, goal: { share: 0.9, within: 0.05 }, personIds: [P.expert.userId] }, RuleSample, 201)
+    const next = (await called(P.expert, 'POST', `${url}/${sample.id}/next`, undefined, RuleSampleNext)).next!
+    expect((await app.call(P.expert, 'POST', `${url}/${sample.id}/rules/${next.id}/grade`, { answer: 'nearly', right: 'It is something else.' })).status).toBe(200)
+    await called(P.editor, 'PATCH', `${url}/${sample.id}`, { end: true }, RuleSample)
+    const places = {
+      check: (text: string) => w.t.admin`update rule_checks set right_text = ${text} where project_id = ${s.projectId} and right_text is not null`,
+      grade: (text: string) => w.t.admin`update rule_sample_grades set right_text = ${text} where project_id = ${s.projectId} and right_text is not null`,
+    }
+    for (const [place, put] of Object.entries(places)) {
+      await put(`Sign in with ${secret}.`)
+      const { id } = await asked(s, { forms: ['json'] })
+      expect(await make()).toEqual([null])
+      expect([place, await get(s, id)]).toMatchObject([place, { state: 'failed', failure: 'secret', failedRule: { id: (await rulesOf(s)).find((r) => r.text === next.text)!.id }, files: [] }])
+      await put('It is something else.')
+    }
+    await published(s, { forms: ['json'] })
+    expect([...log.lines, ...w.lines].join('\n')).not.toContain(secret)
+  })
+
   test('the choice, the person or the system is gone before it begins', async () => {
     const s = await system()
     await confirm(s, 'log')
@@ -791,6 +970,14 @@ describe('the job', () => {
     await w.t.db.withOrg(A, (tx) => removeMember(tx, sctx(), owner(), s.projectId, clerk.userId), { userId: P.owner.userId })
     expect(await make()).toEqual([null])
     expect(await get(s, left.id)).toMatchObject({ state: 'failed', failure: 'gone' })
+
+    // an account that was deleted: nobody is there to be told
+    const before = (await told(s)).length
+    const nobody = await asked(s, { forms: ['json'] })
+    await w.t.admin`update old_system_publications set requested_by = null where id = ${nobody.id}`
+    expect(await make()).toEqual([null])
+    expect(await get(s, nobody.id)).toMatchObject({ state: 'failed', failure: 'gone' })
+    expect(await told(s)).toHaveLength(before)
 
     // the only area that was chosen
     const without = await asked(s, { areas: [s.feature], forms: ['json'] })
@@ -852,8 +1039,28 @@ describe('what goes', () => {
     expect((await published(s, { forms: ['json'] })).changes).toMatchObject({ since: p.createdAt, new: 0 })
   })
 
-  test('files with the words of a handbook file that is removed', async () => {
+  test('of every organisation, also when there are more than one look finds', async () => {
     const s = await system()
+    const { id } = await published(s, { forms: ['json'] })
+    await days(s, 30)
+    const ids = { [A]: Bun.randomUUIDv7(), [B]: Bun.randomUUIDv7() }
+    await w.t.admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`
+      await tx`update old_system_publication_files set object_id = ${ids[A]!} where publication_id = ${id}`
+      await tx`
+        insert into old_system_publication_files (id, org_id, project_id, publication_id, form, object_id, name, size_bytes, sha256, expires_at)
+        select gen_random_uuid(), ${B}, project_id, publication_id, form, ${ids[B]!}, name, size_bytes, sha256, expires_at from old_system_publication_files where publication_id = ${id}`
+    })
+    const gone: string[] = []
+    const deletes = { delete: async (_: unknown, __: string, objectId: string) => void gone.push(objectId) } as unknown as Parameters<typeof sweepPublicationFiles>[1]
+    expect(await sweepPublicationFiles(w.t.db, deletes, w.clock.now, 1)).toBe(gone.length)
+    expect(gone).toEqual(expect.arrayContaining(Object.values(ids)))
+  })
+
+  test('files with the words of a handbook file that is removed, and no others', async () => {
+    const s = await system()
+    await confirm(s, 'log')
+    const without = await published(s, { rules: 'confirmed', forms: ['json'] })
     const stored = await objects()
     const p = await published(s, { forms: ['json', 'excel'] })
     const at = () => new Date(w.clock.now)
@@ -865,6 +1072,12 @@ describe('what goes', () => {
     expect(await createRemovalHandler({ objects: w.deps.objects })({}, { orgId: A, db: w.t.db, log: log.logger, now: at, signal: new AbortController().signal })).toMatchObject({ files: 1 })
     expect(await objects()).toBe(stored)
     expect((await get(s, p.id)).files).toEqual([])
+    expect((await get(s, without.id)).files).toHaveLength(1)
+    // a file that went is gone, and one that nobody asked for was never there
+    const open = await published(s, { rules: 'all', forms: ['json'] })
+    await w.t.admin`delete from old_system_publication_files where publication_id = ${open.id}`
+    expect(answered(await download(s, open.id, 'json'))).toEqual([410, 'gone', null])
+    expect(answered(await download(s, open.id, 'pdf'))).toEqual([404, 'not_found', null])
   })
 
   test('the oldest of a system beyond a hundred', async () => {
@@ -872,11 +1085,17 @@ describe('what goes', () => {
     const first = await published(s, { forms: ['json'] })
     await w.t.admin`
       insert into old_system_publications (id, org_id, project_id, system_id, number, rules, forms, state, failure, created_at, finished_at, expires_at)
-      select gen_random_uuid(), ${A}, ${s.projectId}, ${s.system}, 1 + n, 'all', array['json'], 'failed', 'failed', now(), now(), now() from generate_series(1, 99) n`
+      select gen_random_uuid(), ${A}, ${s.projectId}, ${s.system}, 2 + n, 'all', array['json'], 'failed', 'failed', now(), now(), now() from generate_series(1, 99) n`
+    // one that is still being made is none of the hundred
+    const waits = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into old_system_publications (id, org_id, project_id, system_id, number, rules, forms, state, created_at, expires_at)
+      values (${waits}, ${A}, ${s.projectId}, ${s.system}, 2, 'confirmed', array['json'], 'waiting', now(), now())`
     const stored = await objects()
     const last = await published(s, { forms: ['json'] })
-    expect(last).toMatchObject({ number: 101, changes: { since: first.createdAt } })
+    expect(last).toMatchObject({ number: 102, changes: { since: first.createdAt } })
     expect((await app.call(P.editor, 'GET', `${base(s)}/${first.id}`)).status).toBe(404)
+    expect((await app.call(P.editor, 'GET', `${base(s)}/${waits}`)).status).toBe(200)
     // one file came and one went
     expect(await objects()).toBe(stored)
     expect((await view(s)).publications).toHaveLength(100)

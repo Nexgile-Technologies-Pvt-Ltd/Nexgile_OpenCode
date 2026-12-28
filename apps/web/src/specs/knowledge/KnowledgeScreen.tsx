@@ -7,6 +7,7 @@
  * - `…/knowledge/drawings`, `…/knowledge/drawings/<id>`: the clickable designs and slides, and one of them (KNW-5, `../drawings/`);
  * - `?folder=<id>`, `?source=<id>`, `?q=<words>`: a folder, a connected source, what a search found (`KnowledgeMiddle.tsx`);
  * - `?only-you=<id>`: a folder that only the person sees (KNW-3, `private/`);
+ * - `?meetings=arriving`: which of the reader's meetings come here by themselves (KNW-6, `arrivals/`);
  * - nothing: what needs somebody, and what is connected. `?source=new` connects a source.
  *
  * Everyone with a role on the project reads and searches the files; its Editors, Admins and Owners add and change them. What a person keeps
@@ -45,7 +46,7 @@ import { canConnectPlaces } from './choose-model'
 import { DeletedPages } from './DeletedPages'
 import { ancestorsOf, folderPath } from './folders-model'
 import { KnowledgeFileView, NoFile } from './KnowledgeFileView'
-import { AboutKnowledge, KnowledgeConnectPage, KnowledgeFolderPage, KnowledgeHome, KnowledgeSearchPage, KnowledgeSourcePage, isKnowledgeEmpty, type KnowledgeAdds, type KnowledgeWhere } from './KnowledgeMiddle'
+import { AboutKnowledge, KnowledgeArrivalsPage, KnowledgeConnectPage, KnowledgeFolderPage, KnowledgeHome, KnowledgeSearchPage, KnowledgeSourcePage, isKnowledgeEmpty, type KnowledgeAdds, type KnowledgeWhere } from './KnowledgeMiddle'
 import type { KnowledgePreviewClient } from './KnowledgePreview'
 import { KnowledgeStrip, type StripNews } from './KnowledgeStrip'
 import { isFiltering, KnowledgeTree } from './KnowledgeTree'
@@ -219,6 +220,13 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     after.current?.()
     after.current = null
   }, [open])
+  // KNW-3: a file was published or kept private. Its button is gone with the page as it was, and with it the focus
+  const isTurned = useRef(false)
+  useEffect(() => {
+    if (open || !isTurned.current) return
+    isTurned.current = false
+    if (isFocusLost()) focusHere()
+  }, [open, isMine, focusHere])
   const folderHref = ({ isPrivate, folderId: id }: NewPlace) => (id === null ? start : (isPrivate ? privateFolderPath : knowledgeFolderPath)(orgSlug, projectKey, id))
   const leave = (from: NewPlace) => goAfterWindow(folderHref(from), { replace: true })
   /** What stands around the open file. */
@@ -269,7 +277,10 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     client, orgId, orgSlug, projectId, projectKey, store,
     onSay: setAnnouncement,
     onProblem: setProblem,
-    onFile: putFile,
+    onFile: (now) => {
+      putFile(now)
+      isTurned.current = true
+    },
     onChanged: readAgain,
     onShow: ({ id }) => navigateShell(hrefOf(id)),
     onGone: ({ id }, path) => {
@@ -594,6 +605,8 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
         return <KnowledgeSourcePage key={address.id} where={where} sourceId={address.id} sources={data.sources} onRead={takeSources} onFilesChanged={refresh} />
       case 'connect':
         return <KnowledgeConnectPage where={where} sources={data.sources} onRead={takeSources} onFilesChanged={refresh} />
+      case 'meetings':
+        return <KnowledgeArrivalsPage where={where} isPart={isPart} onFilesChanged={refresh} />
       case 'search':
         return <KnowledgeSearchPage where={where} text={address.text} search={passages.search} hrefOf={hrefOf} onAgain={passages.again} onClear={() => treeSearch.setOpen(false)} />
       case 'deleted':

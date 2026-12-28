@@ -11,16 +11,21 @@ import {
   durationMs,
   filePath,
   jsonSchemaOf,
+  kindOfTemplate,
   modelLabelsOf,
   type Memory,
   type ObjectField,
   type Rule,
+  skillOfFile,
   toolOf,
   useOf,
   whyNotInUse,
 } from '@nexgile/agent-spec/schema'
-import { fillFromInput } from '@nexgile/agent-spec/expr'
+import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, type ExprType, type ExprValues, fillFromInput } from '@nexgile/agent-spec/expr'
+import { bytesOfWords } from '@nexgile/agent-spec/files'
+import { freeNames, readTemplate, withTexts } from '@nexgile/agent-spec/file-templates'
 import { placeOf } from '@nexgile/agent-spec/mcp'
+import { typesForFilesOf } from '@nexgile/agent-spec/places'
 import { checkRule } from '@nexgile/agent-spec/tables'
 import { answeredBy, ANSWERS_QUESTION, ANSWERS_QUESTION_SCHEMA } from '@nexgile/agent-spec/a2a'
 import type { Decimal, Json, JsonObject, RunScope, SeenBy, Time } from '../contracts/index.ts'
@@ -28,19 +33,23 @@ import { spelled } from '../ledger/key.ts'
 import { dayOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
 import { whoOf } from '../people/who.ts'
+import { holdsFile } from './file-step.ts'
 import type { StepHelper } from './helper-step.ts'
 import { filesOf } from './input-files.ts'
+import { askableAtStart, QUERY_INPUT } from './asked-step.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
 import type { StepMemory } from './memory-step.ts'
 import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
+import type { StepSkillFile } from './skills.ts'
 import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
 import type { AgentStepRequest, StepPrompt, StepTool } from './types.ts'
+import type { StepTemplate } from './write-step.ts'
 
 /** What counts when the agent's file says nothing. The descriptions in `agents.ts` of the package format name the same numbers. */
 export const DEFAULTS = { answerTokens: 4_096, toolCalls: 50, activeMs: 600_000, helpersAtOnce: 4 } as const
 
 /** The longest name that every provider of models takes. */
-const LONGEST_TOOL_NAME = 64
+export const LONGEST_TOOL_NAME = 64
 /** The largest limit that the arithmetic of the step takes, in US dollars. Nobody means more for one step. */
 const MOST_DOLLARS = 999_999n
 
@@ -67,6 +76,8 @@ export interface AgentRequestInput {
   modelLabels?: readonly string[]
   /** `ActionRequest.pinned`, for the agent and its helpers. */
   pinned?: Readonly<Record<string, Json>>
+  /** Somebody tries a draft. */
+  isTrial?: true
 }
 
 export interface AgentRequestOptions {
@@ -93,9 +104,9 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   const day = dayOf(new Date(startedAt), time.timeZone)
   const helpers = (agent.team?.helpers ?? []).map((helper) => ({ ...helper, ref: `agent:${helper.agent}` }))
   const names = toolNames([...agent.tools, ...helpers.map(({ ref }) => ref)])
-  const skills = (agent.skills ?? []).map((id) => pkg.skills[id]!)
+  const skills = (agent.skills ?? []).map((id) => ({ ...pkg.skills[id]!, files: filesOfSkill(pkg, id) }))
   const { knowledge, withheld } = knowledgeOf(pkg, agent.knows ?? [], day)
-  const words = [agent.role, agent.instructions, ...skills.map(({ body }) => body)].join('\n')
+  const words = [agent.role, agent.instructions, ...skills.flatMap(({ body, files }) => [body, ...files.flatMap(({ path, content }) => (/\.md$/i.test(path) ? [content] : []))])].join('\n')
   const modelLabels = modelLabelsOf([{ model_labels: [...(input.modelLabels ?? [])] }, agent])
   return {
     key: input.key,
@@ -108,6 +119,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     observationIds: input.observationIds,
     ...(input.seenBy && { seenBy: input.seenBy }),
     ...(input.pinned && { pinned: input.pinned }),
+    ...(input.isTrial && { isTrial: input.isTrial }),
     hasDecisions: Object.values(pkg.reads).some((read) => useOf(read) === 'decide'),
     documents: [],
     files: filesOf(agent.input, input.input),
@@ -124,9 +136,17 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.temperature !== undefined && { temperature: Number(agent.temperature) }),
       ...(agent.top_p !== undefined && { topP: Number(agent.top_p) }),
       ...toolsOf(pkg, agent, names, day),
+      ...(getsFiles(pkg, agent) && { opensFiles: true }),
       skills,
-      ...(agent.memory && { memory: memoryOf(pkg, agent.id, agent.memory, about) }),
+      ...(agent.memory && { memory: memoryOf(pkg, agent, agent.memory, about) }),
       ...(agent.calculate && { calculate: { seconds: agent.calculate.seconds, ...(agent.calculate.memory_mb !== undefined && { memoryMb: agent.calculate.memory_mb }) } }),
+      ...(agent.write_files && {
+        writes: {
+          kinds: agent.write_files.kinds ?? [],
+          templates: (agent.write_files.templates ?? []).map((one) => templateOf(pkg, agent, one, { input: input.input, run: { id: origin ?? input.scope.runId, caseId: input.scope.caseId, startedAt, timeZone: time.timeZone } })),
+          ...(agent.write_files.language !== undefined && { language: agent.write_files.language }),
+        },
+      }),
       ...(agent.team && {
         team: {
           helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, about, ...call, agentId: id, modelLabels }, dollarsFor))),
@@ -175,7 +195,7 @@ export function personalReadsOf(pkg: Pick<AgentPackage, 'reads' | 'connections'>
   return Object.values(pkg.reads).filter(({ connection }) => Object.hasOwn(connections, connection) && connections[connection]!.access === 'person').map(({ id }) => id)
 }
 
-function memoryOf(pkg: AgentPackage, agentId: string, { about: field, what, keep }: Memory, about: JsonObject): StepMemory {
+function memoryOf(pkg: AgentPackage, { id: agentId, model }: Pick<Agent, 'id' | 'model'>, { about: field, what, keep, propose }: Memory, about: JsonObject): StepMemory {
   const value = field === undefined ? null : subjectIn(about, field)
   if (field !== undefined && value === null) throw new Error(`${filePath('agents', agentId)}: the input has no "${field}", so nobody can say whose memory it is.`)
   return {
@@ -183,7 +203,43 @@ function memoryOf(pkg: AgentPackage, agentId: string, { about: field, what, keep
     what,
     keepMs: durationMs(keep)!,
     personalReads: personalReadsOf(pkg),
+    ...(propose && { propose: { kinds: propose.kinds, asks: propose.ask ?? true, model: propose.model ?? model } }),
   }
+}
+
+type TemplateInFile = NonNullable<NonNullable<Agent['write_files']>['templates']>[number]
+
+/** A template that the agent fills: what a program puts in out of the input of the agent and the run, and what is left for the agent. */
+function templateOf(pkg: AgentPackage, agent: Agent, given: TemplateInFile, values: ExprValues): StepTemplate {
+  const { template: id, as } = given
+  const kind = kindOfTemplate(id)!
+  const { type, free } = placesFor(pkg, agent, given)
+  return { id, kind, words: pkg.templates[id]!, as: as ?? kind, free, given: filledWith(agent, given, type, values) }
+}
+
+function filledWith(agent: Agent, { name, with: written = {} }: TemplateInFile, type: ExprType, values: ExprValues): StepTemplate['given'] {
+  const types = typesForFilesOf(agent)
+  const [checkedName, checkedValues] = [checkTemplate(name, types).template, checkValue(written, types).value]
+  if (!checkedName || !checkedValues) return 'What the package gives to it has a mistake.'
+  const called = evaluateTemplate(checkedName, values)
+  if (!called.ok) return `Its name cannot be written: ${called.problem.message}`
+  const data = evaluateValue(checkedValues, values)
+  return data.ok ? { name: String(called.value), data: data.value as JsonObject, type } : `What a program puts in cannot be read: ${data.problem.message}`
+}
+
+/** What does not depend on the case. A template is read once for each release, because an agent with a loop around it is asked again and again. */
+const readBefore = new WeakMap<AgentPackage, Map<string, { type: ExprType; free: string[] }>>()
+function placesFor(pkg: AgentPackage, agent: Agent, { template, with: values = {} }: TemplateInFile): { type: ExprType; free: string[] } {
+  const ofPackage = readBefore.get(pkg) ?? new Map<string, { type: ExprType; free: string[] }>()
+  readBefore.set(pkg, ofPackage)
+  const key = JSON.stringify([agent.id, template])
+  const known = ofPackage.get(key)
+  if (known) return known
+  const { type } = checkValue(values, typesForFilesOf(agent))
+  const free = freeNames(readTemplate(kindOfTemplate(template)!, bytesOfWords(pkg.templates[template]!)).places, type)
+  const read = { type: withTexts(type, free), free }
+  ofPackage.set(key, read)
+  return read
 }
 
 /** How the agent that asks sees a helper: what stands in the helper's own file, and that it is one. */
@@ -199,6 +255,10 @@ function helperOf(agent: Agent, name: string, handsOver: readonly string[], requ
 }
 
 /** Why this agent cannot run, or null. The check of the package finds the same before a release; the Runtime does not rely on it. */
+/** The files beside the text of a skill, by their paths below its folder. */
+const filesOfSkill = ({ skillFiles }: AgentPackage, name: string): StepSkillFile[] =>
+  Object.entries(skillFiles).flatMap(([id, content]) => { const { skill, path } = skillOfFile(id); return skill === name ? [{ path, content }] : [] }).sort((a, b) => (a.path < b.path ? -1 : 1))
+
 export function agentProblem(pkg: AgentPackage, agentId: string): string | null {
   const file = filePath('agents', agentId)
   const has = (all: Record<string, unknown>, id: string) => Object.hasOwn(all, id)
@@ -214,6 +274,7 @@ export function agentProblem(pkg: AgentPackage, agentId: string): string | null 
     if (!('prompt' in pkg.reads[read]!.call)) return `${file}: the read "${read}" gives no prompt.`
   }
   for (const id of agent.skills ?? []) if (!has(pkg.skills, id)) return `${file}: the release has no skill "${id}".`
+  for (const { template } of agent.write_files?.templates ?? []) if (!has(pkg.templates, template)) return `${file}: the release has no template "${template}".`
   for (const ref of agent.tools) {
     const { kind, id } = toolOf(ref)
     if (kind === 'action' && agent.mode === 'read') return `${file}: this agent only reads ("mode: read"), and "${ref}" changes something.`
@@ -281,10 +342,21 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     const use = kind === 'read' ? useOf(pkg.reads[id]!) : null
     const answersQuestions = kind === 'read' && pkg.connections?.connections[entry.connection]?.kind === 'a2a' && answeredBy({ kind, input: entry.input, call: entry.call }) === 'agent'
     const input = jsonSchemaOf(entry.input)
+    const asks = kind === 'read' ? askableAtStart(pkg, pkg.reads[id]!, day) : null
+    if (asks) input.properties = { ...(input.properties as JsonObject), query: { ...((input.properties as JsonObject).query as JsonObject), description: QUERY_INPUT } }
     if (answersQuestions) input.properties = { ...(input.properties as JsonObject), [ANSWERS_QUESTION]: ANSWERS_QUESTION_SCHEMA }
-    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }) })
+    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }) })
   }
   return { tools, rules }
+}
+
+/** Whether a tool or a helper of this agent can give a file: then the agent may open it. */
+function getsFiles(pkg: AgentPackage, { tools, team }: Agent): boolean {
+  const outputs = [
+    ...tools.map(toolOf).map(({ kind, id }) => (kind === 'read' ? pkg.reads[id]!.output : kind === 'action' ? pkg.actions[id]!.output : undefined)),
+    ...(team?.helpers ?? []).map(({ agent }) => pkg.agents[agent]!.output),
+  ]
+  return outputs.some((output) => output !== undefined && holdsFile(output))
 }
 
 function ruleOf(rule: Rule, name: string, day: string): StepRule {

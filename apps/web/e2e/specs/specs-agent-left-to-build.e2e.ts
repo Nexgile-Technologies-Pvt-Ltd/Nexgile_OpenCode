@@ -29,6 +29,7 @@ import { documentAction, documentActions, expectDocumentAction, expectFocusAt, e
 import { literal, systemSql } from './support/chat-turns.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
 import { addProjectMember, clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { leaveAgent } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const ADMIN = 'admin@acme.test'
@@ -166,7 +167,7 @@ test('BRN-5: What is left to build after Link to code with agent on a design and
   await expect(drawer(editor).locator('[data-chat-skill="what-is-left-to-build"]')).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(sends, 'nothing was sent').toBe(0)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await leaveAgent(editor)
   // the requirements and the tasks have none
   for (const kind of ['requirements', 'tasks']) {
     await openAt(editor, at(`/s/monthly-billing/${kind}`))
@@ -220,7 +221,7 @@ test('BRN-5: What is left to build after Link to code with agent on a design and
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await leaveAgent(editor)
   await editor.setViewportSize({ width: 1280, height: 800 })
 
   // the Editor sends it; the answer the skill stores: the two built parts with their files, three items proposed

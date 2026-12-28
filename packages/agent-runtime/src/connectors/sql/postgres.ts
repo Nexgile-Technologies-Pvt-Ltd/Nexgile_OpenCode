@@ -9,8 +9,10 @@ import { MAX_READ_MS, type AccountReport, type Column, type Condition, type Ques
 import { ownCertificateFailure, SqlFailure } from './failure.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooSlow } from './guard.ts'
 import type { DatabaseSecret } from './secret.ts'
+import { nameOf, postgresBytes, tablesIn, type Allowed, type PostgresPlan } from './stated.ts'
 import { personSettingOf, type SettingsOf } from './settings.ts'
 import { timeForColumn, type ColumnKind, type SimpleKind } from './values.ts'
+import { tooManyBytes } from './warehouse/asked.ts'
 
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
 
@@ -23,6 +25,12 @@ const BATCH_ROWS = 200
 const BEHIND = `case when not pg_is_in_recovery() then null
   when pg_last_wal_receive_lsn() is not distinct from pg_last_wal_replay_lsn() and exists (select from pg_stat_wal_receiver) then '0'
   else coalesce(extract(epoch from clock_timestamp() - pg_last_xact_replay_timestamp())::int::text, 'unknown') end`
+/** How large these tables are now, one page, and what the planner takes for one that it looks for. */
+const SIZES = `select n.nspname::text, c.relname::text, pg_relation_size(c.oid)::text, current_setting('block_size'), current_setting('random_page_cost')
+  from unnest($1::text[], $2::text[]) as named(schema, name) join pg_namespace n on n.nspname = named.schema join pg_class c on c.relnamespace = n.oid and c.relname = named.name`
+/** The pages that this session has looked at in each table and index of its transaction. The catalogue itself does not count. */
+const READ_SO_FAR = `select c.oid::text, (pg_stat_get_xact_blocks_fetched(c.oid) * current_setting('block_size')::int)::text, pg_relation_size(c.oid)::text
+  from pg_locks l join pg_class c on c.oid = l.relation where l.pid = pg_backend_pid() and l.locktype = 'relation' and l.relation >= 16384`
 /** For the helper that ends a read at the server. */
 const CANCEL_MS = 2_000
 
@@ -200,8 +208,12 @@ class PostgresSession implements Session {
       const [pid, behind = null] = start[0]!.slice(-2)
       this.pid = pid ?? null
       const { text, values } = postgresText(await this.withTimes(request.question), limit)
-      await this.run(`declare nexgile_read no scroll cursor for ${text}\n`, values)
+      const read = `declare nexgile_read no scroll cursor for ${text}\n`
+      const stated = request.allowed ? await this.statedBytes(read, values, request.allowed) : null
+      const began = performance.now()
+      await this.run(read, values)
       if (person?.hasRowRules) await this.checkRowRules()
+      const before = request.allowed && (await this.readSoFar())
       const rows = new Rows(limit)
       let columns: Column[] = []
       for (let isMore = true; isMore; ) {
@@ -210,8 +222,27 @@ class PostgresSession implements Session {
         isMore = batch.rows.length > 0
         for (const row of batch.rows) isMore = rows.add(row)
       }
-      return { columns, ...rows.answer, behindSeconds: behind === null || behind === 'unknown' ? behind : Number(behind) }
+      const ms = Math.round(performance.now() - began)
+      const used = before && { statedBytes: stated, readBytes: readSince(before, await this.readSoFar()), ms }
+      return { columns, ...rows.answer, ...(used && { used }), behindSeconds: behind === null || behind === 'unknown' ? behind : Number(behind) }
     })
+  }
+
+  /** What this cursor would read. It is planned as it runs, and not a row is read for it. Refuses it when that is too much. */
+  private async statedBytes(read: string, values: Array<string | null>, { mostBytes }: Allowed): Promise<number> {
+    const [answer] = await this.run(`explain (format json, verbose) ${read}`, values)
+    const [{ Plan: plan }] = JSON.parse(answer![0]!) as [{ Plan: PostgresPlan }]
+    const names = tablesIn(plan)
+    const sizes = await this.run(SIZES, [listText(names.map(({ schema }) => schema)), listText(names.map(({ name }) => name))])
+    const [, , , block, page] = sizes[0] ?? []
+    const tables = new Map(sizes.map(([schema, name, bytes]) => [nameOf(schema!, name!), Number(bytes)]))
+    const stated = Math.round(postgresBytes(plan, { tables, blockBytes: Number(block ?? 8192), pageCost: Math.max(0.1, Number(page ?? 4)) }))
+    if (stated > mostBytes) throw tooManyBytes('PostgreSQL', stated, mostBytes)
+    return stated
+  }
+
+  private async readSoFar(): Promise<Map<string, { looked: number; size: number }>> {
+    return new Map((await this.run(READ_SO_FAR)).map(([table, looked, size]) => [table!, { looked: Number(looked ?? 0), size: Number(size ?? 0) }]))
   }
 
   inspect(signal: AbortSignal): Promise<AccountReport> {
@@ -349,6 +380,13 @@ class PostgresSession implements Session {
       // the time limit of the statement is still there
     }
   }
+}
+
+/** A page that was looked at twice was read once. Null: the server does not count (`track_counts`). */
+function readSince(before: ReadonlyMap<string, { looked: number }>, after: ReadonlyMap<string, { looked: number; size: number }>): number | null {
+  const tables = [...after]
+  if (tables.some(([, { size }]) => size > 0) && tables.every(([, { looked }]) => looked === 0)) return null
+  return tables.reduce((sum, [table, { looked, size }]) => sum + Math.min(size, Math.max(0, looked - (before.get(table)?.looked ?? 0))), 0)
 }
 
 /** Nothing was asked yet: whatever went wrong, no read has reached the database. */

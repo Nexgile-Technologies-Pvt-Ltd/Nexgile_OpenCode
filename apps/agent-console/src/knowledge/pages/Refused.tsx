@@ -10,6 +10,7 @@ import type { Failure } from '../../ui/ReasonDialog.tsx'
 const WORDS: Readonly<Record<string, TextKey>> = {
   exists: 'bases.refused.exists', too_many: 'bases.refused.tooMany', too_many_files: 'bases.refused.tooManyFiles', in_use: 'bases.refused.inUse', not_waiting: 'bases.refused.notWaiting', is_gone: 'bases.refused.isGone', no_difference: 'bases.refused.noDifference',
   bad_day: 'bases.refused.badDay', changed: 'bases.refused.changed', not_there: 'bases.refused.notThere', not_allowed: 'shell.error.forbidden', bad_file: 'bases.refused.badFile',
+  bad_question: 'bases.refused.badQuestion', bad_place: 'bases.refused.noPlace', too_many_questions: 'bases.refused.tooManyQuestions', nothing_to_measure: 'bases.refused.nothingToMeasure', bad_settings: 'bases.refused.badSettings', no_search: 'bases.refused.noSearch', deleted: 'bases.refused.deleted',
 }
 
 export function Refused({ failure: { error, isHeard }, children }: { failure: Pick<Failure, 'error' | 'isHeard'>; children?: ReactNode }) {

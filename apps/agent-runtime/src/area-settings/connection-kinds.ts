@@ -35,11 +35,26 @@ interface Problem {
   message: string
 }
 
-/** `{ oauth: { client_id: … } }` without the client. */
+/** `{ oauth: { client_id: … } }` without the client, and a service account without the people in whose names it works (`appAllowsMore`). */
 function signInWay(signIn: unknown): unknown {
   const [way, given] = typeof signIn === 'object' && signIn !== null ? Object.entries(signIn)[0]! : [signIn, null]
-  const { client_id: _, ...client } = (typeof given === 'object' && given !== null ? given : { given }) as JsonObject
+  const { client_id: _, acts_for: __, ...client } = (typeof given === 'object' && given !== null ? given : { given }) as JsonObject
   return [way, client]
+}
+
+/** In whose names it works. A service account stays the same one, and keeps its key, whoever stands here. */
+const peopleOf = ({ sign_in: signIn }: JsonObject): string[] => ((signIn as { service_account?: { acts_for: string[] } } | undefined)?.service_account?.acts_for ?? [])
+/** Its key reaches everybody over there, so one administrator alone names nobody else. */
+function appAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
+  const before = new Set(peopleOf(from).map((one) => one.toLowerCase()))
+  const added = peopleOf(to).filter((one) => !before.has(one.toLowerCase()))
+  if (before.size === 0 || added.length === 0) return []
+  return [{ path: ['settings', 'sign_in', 'service_account', 'acts_for'], message: `has more in it: it would work in the name of ${added.slice(0, 3).join(', ')}${added.length > 3 ? ` and ${added.length - 3} more` : ''}, too` }]
+}
+/** Who it is over there: the secret of one is never given to another. */
+export function identityOf({ sign_in: signIn }: JsonObject): string {
+  const { service_account: account } = (typeof signIn === 'object' ? signIn : null) as { service_account?: JsonObject } ?? {}
+  return account ? 'service_account' : JSON.stringify(signIn)
 }
 
 /** A service with an address of its own. */
@@ -111,6 +126,7 @@ const KINDS = {
     way: ({ app, sign_in: signIn, fields, made_up, tls }) => [
       [['settings', 'app'], app], [['settings', 'sign_in'], signInWay(signIn)], [['settings', 'fields'], fields ?? {}], [['settings', 'made_up'], made_up ?? null], [['settings', 'tls'], tls ?? 'verify'],
     ],
+    allowsMore: appAllowsMore,
   },
   http,
   mcp: service('mcp'),

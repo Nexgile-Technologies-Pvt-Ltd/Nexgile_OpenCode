@@ -464,6 +464,7 @@ const CALLERS: readonly Caller[] = [...FIXTURE_PEOPLE, 'anonymous']
 
 const addSourceAs = (who: Person | null, documentId: string) => api(who, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/sources`, { anchor: '#introduction', target: { kind: 'statement', statement: 'Agreed in the kick-off' } })
 
+const arrivalsPath = (s: Pick<Scene, 'projectId'>) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/arriving-meetings`
 const meetingPath = (s: Pick<Scene, 'projectId' | 'knowledgeFileId'>) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/meetings/${s.knowledgeFileId}`
 const checksPath = (s: Pick<Scene, 'projectId'>) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/rule-checks`
 /** RUL-3: the scene's rule waits for this person, whatever they may do. */
@@ -521,9 +522,10 @@ const changeOf = (s: Scene) => changePath(s.projectId, s.changeRequest!.number)
 interface RouteCase {
   /**
    * A project action (its matrix row), `org.read` (every member), `project.create` (organisation writers) or
-   * `org.manage` (the organisation's Owners and Admins: SAG-02's organisation files).
+   * `org.manage` (the organisation's Owners and Admins: SAG-02's organisation files). `project.keep`: whoever sees the
+   * project and may keep something of their own in it, which a Viewer of the organisation may not (KNW-6).
    */
-  action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
+  action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy' | 'project.keep'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
   fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; apiCallers?: boolean; codeImport?: boolean }
@@ -936,6 +938,13 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.meetings.read': { action: 'document.suggest', ok: 409, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/read`, {}) },
   'specs.meetings.update': { action: 'project.view', ok: 404, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${meetingPath(s)}/points/${crypto.randomUUID()}`, { ticked: false }) },
   'specs.meetings.suggest': { action: 'project.view', ok: 404, fresh: { knowledge: true }, call: (s, who) => api(who, 'POST', `${meetingPath(s)}/suggest`, { points: [crypto.randomUUID()] }) },
+  // KNW-6: a person's own meetings; no place is connected here (the rest: knowledge/meetings/__tests__)
+  'specs.arrivals.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', arrivalsPath(s)) },
+  'specs.arrivals.series': { action: 'project.keep', ok: 404, call: (s, who) => api(who, 'GET', `${arrivalsPath(s)}/series/${crypto.randomUUID()}`) },
+  'specs.arrivals.choose': { action: 'project.keep', ok: 404, call: (s, who) => api(who, 'POST', `${arrivalsPath(s)}/choices`, { kind: 'ask', connectionId: crypto.randomUUID(), isPrivate: true }) },
+  'specs.arrivals.change': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'PATCH', `${arrivalsPath(s)}/choices/${crypto.randomUUID()}`, { outsideKnow: true }) },
+  'specs.arrivals.stop': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'DELETE', `${arrivalsPath(s)}/choices/${crypto.randomUUID()}`) },
+  'specs.arrivals.answer': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${arrivalsPath(s)}/meetings/${crypto.randomUUID()}`, { answer: 'leave' }) },
   // RUL-3: rules sent to people who know them (the rest of their cases: rule-checks/__tests__/rule-checks.integration.ts)
   'specs.ruleChecks.progress': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', checksPath(s)) },
   'specs.ruleChecks.areas': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', `${checksPath(s)}/areas`) },
@@ -1659,8 +1668,8 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
   if (route.action === 'org.read') return route.ok
   if (route.action === 'project.create') return FIXTURE_ROLES[caller].orgRole === 'viewer' ? 403 : route.ok
   if (route.action === 'org.manage') return FIXTURE_ROLES[caller].orgRole === 'owner' || FIXTURE_ROLES[caller].orgRole === 'admin' ? route.ok : 403
-  // SPJ-1: any role on the project, and an organisation role that may create projects
-  if (route.action === 'project.copy') return !FIXTURE_EFFECTIVE_ROLES[caller] ? 404 : FIXTURE_ROLES[caller].orgRole === 'viewer' ? 403 : route.ok
+  // SPJ-1, KNW-6: any role on the project, and an organisation role that may create projects
+  if (route.action === 'project.copy' || route.action === 'project.keep') return !FIXTURE_EFFECTIVE_ROLES[caller] ? 404 : FIXTURE_ROLES[caller].orgRole === 'viewer' ? 403 : route.ok
   const role = FIXTURE_EFFECTIVE_ROLES[caller]
   if (!role) return 404
   return specsActionsOf(role, FIXTURE_ROLES[caller].orgRole).includes(route.action) ? route.ok : 403
@@ -1741,6 +1750,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_TICKET_LEVELS_ROUTES) && !(id in SPECS_TICKET_FIELDS_ROUTES) &&
             // the systems that a project's agent asks, with their own (src/knowledge/__tests__/connected-systems.integration.ts, connected-system-people.integration.ts)
             !(id in SPECS_SYSTEMS_ROUTES) &&
+            // KNW-6: a person's own sign-in where their meetings are belongs to no project (src/knowledge/meetings/__tests__/arriving-meetings-choices.integration.ts)
+            !['specs.arrivals.signIn', 'specs.arrivals.disconnect'].includes(id) &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
             // SCP-8: business cases take the feedback.* actions, with their own (src/feedback/__tests__/theme-cases.integration.ts)
             !(id in SPECS_THEME_CASES_ROUTES) &&

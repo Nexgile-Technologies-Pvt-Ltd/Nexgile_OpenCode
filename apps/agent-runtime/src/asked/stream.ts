@@ -125,7 +125,7 @@ export async function streamOf(asking: Asking, row: AskedTaskRow, { isAnswer, wr
         line.close()
       },
     }
-  }, { isPlain: true, longestMs: LONGEST_LINE_MS })
+  }, { isPlain: true, longestMs: asker.until === null ? LONGEST_LINE_MS : Math.min(LONGEST_LINE_MS, Math.max(0, asker.until.getTime() - runtime.clock.now().getTime())) })
   return answer!
 }
 

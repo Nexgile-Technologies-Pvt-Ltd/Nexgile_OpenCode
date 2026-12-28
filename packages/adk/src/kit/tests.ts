@@ -8,12 +8,14 @@ import { isKept, type Kept } from './kept.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { Step, WorkflowEntry } from './workflow.ts'
 
-export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'answers', 'faults', 'recorded', 'expect'] as const
+export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'talk', 'answers', 'faults', 'recorded', 'expect'] as const
 export const TEST_PARTS = {
   person: ['account', 'roles'],
   memory: ['agent', 'about', 'text'],
   kept: ['name', 'workflow', 'key', 'is', 'has'],
   keptAtEnd: ['name', 'workflow', 'key', 'is', 'has', 'hasNot'],
+  said: ['says', 'files', 'answer'],
+  saidAnswer: ['has', 'hasNot', 'sources', 'judge'],
   answer: ['step', 'by', 'answer', 'value', 'reason', 'after'],
   fault: ['connection', 'fault', 'tool', 'times', 'delay'],
   recorded: ['read', 'action', 'function', 'with', 'gave', 'refused', 'after'],
@@ -40,6 +42,23 @@ type GivenOf<What> = What extends { file: true } ? GivenFile | string : What ext
 
 /** The input of a test: a fixed value for each needed field. */
 export type FixedInput<I extends Shape> = { readonly [Name in Exclude<keyof I, OptionalNames<I>>]: GivenOf<HoldsOf<I[Name]>> } & { readonly [Name in OptionalNames<I>]?: GivenOf<HoldsOf<I[Name]>> }
+
+/** One message of a person to an agent, and what its answer has to hold. Without `answer`, any answer will do. */
+export interface SaidSpec {
+  /** What the person writes. Empty when only a file comes. */
+  says: string
+  files?: readonly GivenFile[]
+  answer?: {
+    /** Words that stand in the answer. Large and small letters are the same. */
+    has?: readonly string[]
+    /** Words that must not stand in it. */
+    hasNot?: readonly string[]
+    /** What the answer rests on: it names as its source what one of these reads has given. */
+    sources?: readonly Ref<ReadEntry>[]
+    /** Questions for a model about this answer alone, each to be answered with yes. */
+    judge?: readonly string[]
+  }
+}
 
 interface OfKept {
   /** What is kept, or its name. */
@@ -78,8 +97,6 @@ interface TestBase<I extends Shape> {
   memory?: readonly { agent: Ref<AgentEntry>; about?: string; text: string }[]
   /** What the workflow has kept from earlier runs when the test begins: `is` with a value, or `has` with entries of a list. Without it, this is the first run. */
   kept?: readonly (OfKept & ({ is: Fixed; has?: undefined } | { has: readonly KeptEntry[]; is?: undefined }))[]
-  /** The input of the workflow or the agent. For a file, its name and its text: `{ name: 'letter.pdf', text: 'I send the lamp back.' }`. */
-  input: FixedInput<I>
   /** What people answer. */
   answers?: readonly {
     /** The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. */
@@ -156,13 +173,28 @@ interface TestBase<I extends Shape> {
   }
 }
 
+interface WithInput<I extends Shape> {
+  /** The input of what is tested. For a file, its name and its text: `{ name: 'letter.pdf', text: 'I send the lamp back.' }`. */
+  input: FixedInput<I>
+  talk?: undefined
+}
+interface WithTalk {
+  /**
+   * A person talks with the agent, which has `chat`: their messages, one after the other. The next one goes when the agent has answered. One that
+   * says more than its text has files, or what its answer has to hold. In a conversation the agent gets no input. What is expected at the end is
+   * about the whole conversation. Without `person`, somebody with the first role of `openTo` writes.
+   */
+  talk: readonly (string | SaidSpec)[]
+  input?: Readonly<Record<string, never>>
+}
+
 /** A test is about one workflow, or about one agent, one rule or one action alone. */
 export type TestSpec<I extends Shape> = TestBase<I> &
   (
-    | { workflow: Ref<WorkflowEntry<I>>; agent?: undefined; rule?: undefined; action?: undefined }
-    | { agent: Ref<AgentEntry<I, Shape>>; workflow?: undefined; rule?: undefined; action?: undefined }
-    | { rule: Ref<RuleEntry<I, Shape>>; workflow?: undefined; agent?: undefined; action?: undefined }
-    | { action: Ref<ActionEntry<I, Shape>>; workflow?: undefined; agent?: undefined; rule?: undefined }
+    | ({ workflow: Ref<WorkflowEntry<I>>; agent?: undefined; rule?: undefined; action?: undefined } & WithInput<I>)
+    | ({ agent: Ref<AgentEntry<I, Shape>>; workflow?: undefined; rule?: undefined; action?: undefined } & (WithInput<I> | WithTalk))
+    | ({ rule: Ref<RuleEntry<I, Shape>>; workflow?: undefined; agent?: undefined; action?: undefined } & WithInput<I>)
+    | ({ action: Ref<ActionEntry<I, Shape>>; workflow?: undefined; agent?: undefined; rule?: undefined } & WithInput<I>)
   )
 
 /**
@@ -179,7 +211,8 @@ export type TestSpec<I extends Shape> = TestBase<I> &
  */
 export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): Entry<'tests'> {
   return makeEntry('tests', id, {}, (compiler: Compiler) => {
-    needs(spec, 'input', 'expect')
+    if ((spec as { talk?: unknown }).talk === undefined) needs(spec, 'input', 'expect')
+    else needs(spec, 'expect')
     only(spec, 'A test', TEST_FIELDS)
     const given = spec as unknown as Record<keyof typeof TESTED, Ref<Entry> | undefined>
     const kinds = (Object.keys(TESTED) as (keyof typeof TESTED)[]).filter((kind) => given[kind] !== undefined)
@@ -212,7 +245,8 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
         return said({ agent: compiler.use(one.agent, `memory[${index}].agent`, 'agents').id, about: one.about, text: one.text })
       }),
       kept: spec.kept?.map((one, index) => keptIn(compiler, one, `kept[${index}]`, TEST_PARTS.kept)),
-      input: passedOn(spec.input, 'input'),
+      input: passedOn(spec.input ?? {}, 'input'),
+      talk: spec.talk?.map((one, index) => (typeof one === 'string' ? one : saidIn(compiler, one, `talk[${index}]`))),
       answers: spec.answers?.map((answer, index) => {
         only(answer, `answers[${index}]`, TEST_PARTS.answer)
         return said({ step: typeof answer.step === 'string' ? answer.step : answer.step?.id, by: answer.by, answer: answer.answer, value: answer.value === undefined ? undefined : passedOn(answer.value, `answers[${index}].value`), reason: answer.reason, after: answer.after })
@@ -261,6 +295,23 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
         }),
       }),
     })
+  })
+}
+
+/** One message, and what its answer has to hold. */
+function saidIn(compiler: Compiler, one: SaidSpec, where: string): unknown {
+  only(one, where, TEST_PARTS.said)
+  const { says, files, answer } = one
+  if (answer !== undefined) only(answer, `${where}.answer`, TEST_PARTS.saidAnswer)
+  return said({
+    says,
+    files: files && passedOn(files, `${where}.files`),
+    answer: answer && said({
+      has: answer.has && [...answer.has],
+      has_not: answer.hasNot && [...answer.hasNot],
+      sources: answer.sources?.map((read, index) => `read:${compiler.use(read, `${where}.answer.sources[${index}]`, 'reads').id}`),
+      judge: answer.judge && [...answer.judge],
+    }),
   })
 }
 

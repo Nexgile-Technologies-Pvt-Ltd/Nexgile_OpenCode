@@ -45,6 +45,17 @@ describe('an event', () => {
     expect(isMeant({ is: { at: 'kind', one_of: ['7'] } }, { kind: 7 })).toBeTrue()
     for (const other of [{ event_name: 'item:added' }, { event_name: ['item:completed'] }, { event_name: null }, {}, [], null, 'item:completed', 7] as Json[]) expect(isMeant(start.event!, other)).toBeFalse()
   })
+  test('means the start without a name, when the system tells only this', () => {
+    for (const any of [{}, [], null, 'x'] as Json[]) expect(isMeant({}, any)).toBeTrue()
+  })
+  test('lies in the message of another service as JSON in Base64, in both of its alphabets', () => {
+    const event = { mailbox: 'mia@acme.test', text: 'Grüße ??>>' }
+    const coded = Buffer.from(JSON.stringify(event))
+    for (const data of [coded.toString('base64'), coded.toString('base64url')]) expect(eventsIn({ inside: 'message.data' }, { message: { data } })).toEqual([event])
+    expect(eventsIn({}, event)).toEqual([event])
+    for (const data of ['', '%', 'bm8gSlNPTg==', '/w==', 7, null, {}] as Json[]) expect(eventsIn({ inside: 'message.data' }, { message: { data } })).toEqual([])
+    for (const other of [null, [], 'x', {}] as Json[]) expect(eventsIn({ inside: 'message.data' }, other)).toEqual([])
+  })
   test('says whose it is, or that it does not say it', () => {
     expect([accountIn(start.event!, { user_id: 5 }), accountIn(start.event!, { user_id: 'u' })]).toEqual(['5', 'u'])
     for (const other of [{}, { user_id: '' }, { user_id: null }, { user_id: { id: 'u' } }, null] as Json[]) expect(accountIn(start.event!, other)).toBeNull()

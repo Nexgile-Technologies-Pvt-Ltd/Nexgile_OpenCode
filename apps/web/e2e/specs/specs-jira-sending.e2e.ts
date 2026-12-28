@@ -16,8 +16,9 @@ import type { TrackerOwners } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { addToItem, itemHistory, itemTitle } from './support/item-screen.ts'
 import { order, shop, SITE, ticketOf, wantsCostCentre } from './support/own-jira.ts'
-import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -203,7 +204,8 @@ test('the test says what would be sent, Start asks for a token, a refused change
     await order('ticket', { product: 'cloud', key: total, title: 'Changed in Jira again' })
     await inJira(total, { title: 'My words for a total' })
     await expect(async () => expect((await ticketOf(total)).comments).toHaveLength(1)).toPass({ timeout: 15_000 })
-    await openShown(page, team, item(team, 'SHP-2'), page.getByText(en('specs.workItems.history.putRight', { field: en('specs.workItems.field.title'), from: 'Changed in Jira again', to: 'My words for a total' })))
+    await openShown(page, team, item(team, 'SHP-2'), itemTitle(page))
+    await expect((await itemHistory(page)).getByText(en('specs.workItems.history.putRight', { field: en('specs.workItems.field.title'), from: 'Changed in Jira again', to: 'My words for a total' }))).toBeVisible()
   })
 
   await test.step('Stop counts at once and needs no question; the next Start uses the stored token', async () => {
@@ -236,17 +238,29 @@ test('a ticket is made of a work item, and a work item of each new ticket that t
   team.owner.consoleGuard.allow(/status of 409/)
   const { key } = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId }, body: { title: 'Einen Korb teilen 🧺', status: 'ready', assigneeId: team.owner.userId } }, { idempotencyKey: randomUUID() })
   await inStep(team, trackerId, { status: 'nexgile', title: 'nexgile' })
+  const make = page.locator('[data-item-make-ticket]')
+  /** The page read again, and the form that makes a ticket: a part of the page on the screens of before, on the new ones behind **Add a field**. */
+  const again = async () => {
+    await reloadShown(page, team, HAS_NEW_SCREENS ? field(page, 'status') : make)
+    if (HAS_NEW_SCREENS) await addToItem(page, 'ticket')
+    await expect(make).toBeVisible()
+  }
 
   await test.step('nothing is offered before changes are sent', async () => {
     await openShown(page, team, item(team, key), field(page, 'status'))
-    await expect(page.locator('[data-item-make-ticket]')).toHaveCount(0)
+    await expect(make).toHaveCount(0)
+    if (HAS_NEW_SCREENS) {
+      await page.locator('[data-item-add-field]').click()
+      await expect(page.locator('[data-item-add="labels"]')).toBeVisible()
+      await expect(page.locator('[data-item-add="ticket"]')).toHaveCount(0)
+      await page.keyboard.press('Escape')
+    }
     await start(team, trackerId, jira.writerToken)
   })
 
   await test.step('what Jira refuses is said there, and the next try makes one ticket', async () => {
     await order('jira', { product: 'cloud', project: jira.key, refuse: { summary: 'A title starts with a verb.' } })
-    await reloadShown(page, team, page.locator('[data-item-make-ticket]'))
-    const make = page.locator('[data-item-make-ticket]')
+    await again()
     // Jira sets the assignee, and nobody has said which account the owner has there
     await expect(make.locator('[data-make-ticket="loses"]')).toContainText('Nobody has said yet which account in Jira is that of')
     await make.locator('[data-make-ticket="type"]').selectOption({ label: 'Bug' })
@@ -257,7 +271,7 @@ test('a ticket is made of a work item, and a work item of each new ticket that t
     await order('jira', { product: 'cloud', project: jira.key, refuse: { summary: null } })
     // the project wants a cost centre by now: the button leads to it, and the ticket is made with it
     const cost = await wantsCostCentre(jira, [])
-    await reloadShown(page, team, make)
+    await again()
     await make.locator('[data-make-ticket="type"]').selectOption({ label: 'Bug' })
     await make.locator('[data-make-ticket="go"]').focus()
     await page.keyboard.press('Enter')

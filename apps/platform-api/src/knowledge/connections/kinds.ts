@@ -1,6 +1,6 @@
 /**
  * SRC-2 (#893): the kinds of connection to a document system, to a tracker (Jira, JSY-1; Azure DevOps Boards, JSY-4; GitHub Issues; GitLab Issues), to Figma
- * (DSI-5), to Slack or Microsoft Teams (SRC-13) or to any system with an MCP server, and what may be known of one without calling it: the hosts a connection may call, and how what a person types is read. Nothing here calls anything.
+ * (DSI-5), to Slack or Microsoft Teams (SRC-13), to where people have their meetings (KNW-6) or to any system with an MCP server, and what may be known of one without calling it: the hosts a connection may call, and how what a person types is read. Nothing here calls anything.
  *
  * What our code asks a customer's administrator for is `KNOWLEDGE_CONNECTION_RIGHTS` of the platform client, which the
  * form shows too; the guides under `docs/specs/` explain each entry.
@@ -29,6 +29,12 @@ export const SLACK_API_HOST = 'slack.com'
 /** Microsoft's Bot Connector for Teams: what Teams sends us names an address on this host to ask at (`serviceUrl`). */
 export const BOT_CONNECTOR_HOST = 'smba.trafficmanager.net'
 export const BOT_CONNECTOR_SCOPE = 'https://api.botframework.com/.default'
+/** KNW-6: a person's calendar (`GOOGLE_API_HOST`) and their meetings in Google Meet. */
+export const GOOGLE_MEET_HOST = 'meet.googleapis.com'
+export const ZOOM_LOGIN_HOST = 'zoom.us'
+export const ZOOM_API_HOST = 'api.zoom.us'
+/** Where Zoom has a recording (`us02web.zoom.us`): its answer names it. */
+const ZOOM_HOST = /^(?:[a-z0-9-]+\.)*zoom\.us$/
 /** Notion's answers for this version have every property of a row; the one after it gives only the title unless each is asked for. */
 export const NOTION_VERSION = '2026-03-11'
 /**
@@ -65,7 +71,7 @@ export type ConnectionCredential =
   | { relay: true }
   /** MCP: none, for the server lets anybody read. */
   | { open: true }
-  /** MCP: each person signs in there (../systems/people.ts), and this is how Nexgile is known at that place; nothing in it until it is. */
+  /** MCP and meetings: each person signs in there (../systems/people.ts), and this is how Nexgile is known at that place; nothing in it until it is. */
   | { people: Partial<SystemClient> }
 
 /** A chosen site, space or project of a tracker: what the person gave, and what the last check found there. Of Google Drive a shared drive, and of Notion a page or a database, that the check found. */
@@ -76,7 +82,7 @@ export interface StoredPlace extends KnowledgeConnectionPlace {
 
 /** What `knowledge_connections.config` holds: everything but the credential. */
 export interface ConnectionConfig {
-  /** SharePoint and Teams, and Azure DevOps when an app reads there: the tenant as the person gave it (its id or a domain name), and the app's id. */
+  /** SharePoint and Teams, also of its meetings, and Azure DevOps when an app reads there: the tenant as the person gave it (its id or a domain name), and the app's id. */
   tenant?: string
   clientId?: string
   /** Confluence, Jira, Azure DevOps, GitHub and GitLab: the base address (Confluence Cloud: `https://<site>.atlassian.net/wiki`; Azure DevOps: `https://dev.azure.com/<organisation>`; GitHub: `https://github.com/<owner>`), and Atlassian's id of the site. MCP: the whole address of the server. */
@@ -382,6 +388,9 @@ const PLACE: Readonly<Record<Exclude<KnowledgeConnectionKind, AtlassianKind> | '
   slack: { read: () => null, refused: 'The threads are those that people save in Slack.' },
   teams: { read: () => null, refused: 'The threads are those that people save in Teams.' },
   mcp: { read: () => null, refused: 'An MCP server has tools, and no places.' },
+  teams_meetings: { read: () => null, refused: 'Each person chooses their own meetings, in a project.' },
+  zoom_meetings: { read: () => null, refused: 'Each person chooses their own meetings, in a project.' },
+  google_meet: { read: () => null, refused: 'Each person chooses their own meetings, in a project.' },
   azure_devops: { read: azureProjectOf, refused: 'This is not the name of a project in Azure DevOps, such as Shop, or an address in it.' },
   github_issues: { read: githubRepositoryOf, refused: 'This is not the name of a repository in GitHub, such as shop, or an address in it.' },
   gitlab_issues: { read: gitlabProjectOf, refused: 'This is not the path of a project in GitLab, such as contoso/shop, or an address in it.' },
@@ -412,6 +421,9 @@ export function mayCall(kind: KnowledgeConnectionKind, config: Pick<ConnectionCo
   if (kind === 'azure_devops') return host === MICROSOFT_LOGIN_HOST || host === AZURE_DEVOPS_HOST
   if (kind === 'slack') return host === SLACK_API_HOST
   if (kind === 'teams') return host === MICROSOFT_LOGIN_HOST || host === GRAPH_HOST || host === BOT_CONNECTOR_HOST
+  if (kind === 'teams_meetings') return host === MICROSOFT_LOGIN_HOST || host === GRAPH_HOST
+  if (kind === 'zoom_meetings') return ZOOM_HOST.test(host)
+  if (kind === 'google_meet') return host === GOOGLE_LOGIN_HOST || host === GOOGLE_API_HOST || host === GOOGLE_MEET_HOST
   if (kind === 'figma') return host === FIGMA_API_HOST || FIGMA_PICTURE_HOST.test(host)
   if (kind === 'github_issues') return host === new URL(githubApi(config.address!).rest).hostname.replace(/^\[|\]$/g, '')
   const own = new URL(config.address!).hostname.replace(/^\[|\]$/g, '')

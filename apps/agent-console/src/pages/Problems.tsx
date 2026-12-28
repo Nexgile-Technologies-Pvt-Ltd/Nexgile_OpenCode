@@ -26,7 +26,7 @@ import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
-import { type ConsolePageProps, isHere, maySee, PAGES } from './index.ts'
+import { type ConsolePageProps, isHere, mayOpen, maySee, PAGES } from './index.ts'
 
 const EVERY = { every: 10_000 }
 /** Longer than this a run that failed does not stand here: nobody can say that they have seen it. */
@@ -239,7 +239,7 @@ function OneTrouble({ area, trouble, at, refresh, onNoted, onLost }: { area: Con
   const { id, code, message, firstAt, lastAt, times: count, notedAt } = trouble
   const times = useTimes(firstAt, lastAt)
   const page = pageOf(trouble)
-  const isTheirs = PAGES.some((one) => one.path === page?.parts[0] && maySee(one, area.roles) && isHere(one, area))
+  const isTheirs = PAGES.some((one) => one.path === page?.parts[0] && mayOpen(one, area)) && (page?.feature === undefined || isHere({ feature: page.feature }, area))
   const note = async (): Promise<void> => {
     setState('sends')
     try {

@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
+import { expectSetInTicket } from './support/item-screen.ts'
 import { copiedIssues, ownGithub, ownGitlab, type Issues } from './support/own-issues.ts'
 import { planned, planPath } from './support/planned-spec.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -155,10 +156,11 @@ for (const { name, home, own, guide, rights } of TRACKERS) {
       await openShown(page, team, item, page.locator('[data-item-ticket]'))
       await expect(page.locator('[data-item-title]')).toHaveText('Pay by card')
       await expect(page.locator('[data-item-ticket] [data-ticket-link]')).toHaveAttribute('href', issues.page(card))
-      await expect(field(page, 'priority')).toHaveValue('high')
+      const whereItIsSet = en('specs.workItems.ticket.setInJira', { tracker: name, key: card })
+      await expectSetInTicket(page, 'priority', { value: 'high', shown: en('specs.workItems.priority.high') }, whereItIsSet)
       await issues.change(card, { title: 'Mit Karte bezahlen 💳' })
       await expect(page.locator('[data-item-title]')).toHaveText('Mit Karte bezahlen 💳', { timeout: 30_000 })
-      await expect(field(page, 'priority')).toHaveAccessibleDescription(en('specs.workItems.ticket.setInJira', { tracker: name, key: card }))
+      await expectSetInTicket(page, 'priority', { value: 'high', shown: en('specs.workItems.priority.high') }, whereItIsSet)
       await expectFits(page)
       await openShown(page, team, settings, page.locator('[data-sync-webhook="heard"]'))
     })

@@ -60,7 +60,7 @@
  * counts and codes, never a name, an address, an original's id or a marker; an error of a connector is kept as its code.
  */
 import { sqlState, type Db, type OrgTx } from '@nexgile/db'
-import { isChatKind, KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SYNC_ASK_MINUTES, type KnowledgeSource, type KnowledgeWithdrawalReason } from '@nexgile/platform-client'
+import { isChatKind, isMeetingKind, KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SYNC_ASK_MINUTES, type KnowledgeSource, type KnowledgeWithdrawalReason } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobPlaces, JobRegistry } from '../jobs/registry.ts'
@@ -71,6 +71,7 @@ import type { KnowledgeConfig } from './config.ts'
 import { ConnectorError, ITEM_ERRORS, type ConnectorErrorCode, type ConnectorRegistry, type SourceReader } from './connectors/connector.ts'
 import type { ReadersFound } from './connectors/readers.ts'
 import { insertVersion, lockKnowledge, nextVersion, type KnowledgeActor, type KnowledgeContext, type SourceActor } from './files.ts'
+import { anyMeetingDue } from './meetings/store.ts'
 import { isMessageType } from '@nexgile/file-readers/file-types'
 import { conversionPlaces, type ConversionPlaces } from './ingest.ts'
 import { ownerRefOf } from './object-ref.ts'
@@ -1429,6 +1430,8 @@ async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContex
       await gonesDue(tx, step.source.id)
       // SRC-13: somebody sent a thread while this run was open
       if (isChatKind(step.source.kind) && (await anyDue(tx, step.source.id))) await startSync(tx, step.source.id, { now })
+      // KNW-6: a meeting came while this run was open
+      if (isMeetingKind(step.source.kind) && (await anyMeetingDue(tx, step.source.id))) await startSync(tx, step.source.id, { now })
       if (step.source.originals === AT_SOURCE) await readAfterSync(tx, step.source.id, now)
       const [run] = await tx.named('knowledge.sync.counts')<Record<ItemState | 'listed', number>>`
         select listed, added, changed, updated, unchanged, withdrawn, left_out, failed from knowledge_sync_runs where id = ${step.runId} and org_id = ${orgId}`

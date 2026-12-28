@@ -408,6 +408,8 @@ export const OPENED_COLUMNS: Record<string, readonly string[]> = {
   studio_judge_measurements: ['reasons_encrypted'],
   // studio-content-rules.jsonl (SAF-1, studio/content-rules/privacy.ts)
   studio_content_rules: ['rules_encrypted'],
+  // studio-rule-examples.jsonl (SAF-2, the same file)
+  studio_rule_examples: ['example_encrypted'],
 }
 
 /**
@@ -569,13 +571,14 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_releases: ['org_id', 'project_id', 'package', 'version', 'for_tests', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'published_by', 'published_at', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
     // studio-store.json (#1775): what the person put in the app store, and about which of its versions they decided
     studio_store_versions: ['org_id', 'entry_id', 'number', 'title', 'state', 'put_in_by', 'put_in_at', 'note', 'decided_by', 'decided_at', 'reason'],
-    // studio-texts.json (#1771): the versions of shared texts that the person wrote
-    studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'note', 'written_by', 'written_at'],
+    // studio-texts.json (#1771, LIB-2): the versions of shared texts and skills that the person wrote, and those about which they decided
+    studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'state', 'note', 'written_by', 'written_at', 'decided_by', 'decided_at', 'reason'],
     // studio-judges.json (QUA-1): the versions of judges that the person wrote, and the answers that they marked
     studio_judge_versions: ['org_id', 'judge_id', 'version', 'title', 'note', 'written_by', 'written_at'],
     studio_judge_answers: ['org_id', 'id', 'judge_id', 'ready', 'mark', 'marked_by', 'marked_at'],
-    // studio-content-rules.json (SAF-1): the versions of the organisation's content rules that the person changed last, asked for, refused, approved or signed
-    studio_content_rules: ['org_id', 'number', 'changed_by', 'changed_at', 'asked_by', 'asked_at', 'asked_words', 'refused_by', 'refused_at', 'refused_words', 'approved_by', 'approved_at', 'approved_words', 'signed_by', 'signed_at'],
+    // studio-content-rules.json (SAF-1, SAF-2): the versions of the organisation's content rules that the person changed last, asked for, refused, approved or signed, and the examples that they added or changed last
+    studio_content_rules: ['org_id', 'number', 'changed_by', 'changed_at', 'asked_by', 'asked_at', 'asked_words', 'refused_by', 'refused_at', 'refused_words', 'approved_by', 'approved_at', 'approved_words', 'examples_words', 'signed_by', 'signed_at'],
+    studio_rule_examples: ['org_id', 'added_by', 'added_at', 'changed_by', 'changed_at', 'revision'],
     // studio-agents.json (LIB-1): the agents that the person answers for, and the lists of agents that they keep
     studio_registry_notes: ['org_id', 'project_id', 'agent', 'owner_id'],
     studio_registry_outside: ['id', 'org_id', 'name', 'owner_id'],
@@ -589,6 +592,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     skill_proposals: ['org_id', 'project_id', 'kind', 'name', 'state', 'reason', 'decided_by', 'decided_at'],
     // skill-proposals-recommended.json (LRN-5, the same part): the proposals that they recommended
     skill_proposal_recommendations: ['org_id', 'proposal_id', 'user_id', 'project_id', 'created_at'],
+    // arriving-meetings.json (KNW-6's part, knowledge/meetings/export.ts): which of their meetings the person chose for projects, and what became of each
+    meeting_choices: ['org_id', 'project_id', 'kind', 'name', 'is_private', 'agreed_at', 'outside_agreed_at', 'created_at'],
+    meeting_arrivals: ['org_id', 'project_id', 'name', 'series', 'started_at', 'ended_at', 'state', 'reason', 'is_private', 'agreed_at', 'outside_agreed_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)

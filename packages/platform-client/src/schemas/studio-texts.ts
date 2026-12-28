@@ -51,8 +51,10 @@ export const StudioTextInfo = z.strictObject({
   title: z.string(),
   /** When an agent reads it. The model decides by this sentence. */
   description: z.string(),
-  /** The newest one. */
+  /** The newest one, or with approvals (LIB-2, `studio-skills.ts`) the newest approved one, and before the first approval the one that waits. */
   version: TextVersion,
+  /** A version that waits for somebody to approve it. No project can take it yet. */
+  waiting: TextVersion.optional(),
   characters: Count,
   /** What is new in it, in the words of who wrote it. */
   note: z.string(),
@@ -106,7 +108,7 @@ export const StudioTextNew = z.strictObject({ ...Written, unitId: StudioUnitForN
 export type StudioTextNew = z.input<typeof StudioTextNew>
 
 export const StudioTextWrite = z.strictObject({
-  /** The version that the person saw. 409 `newer_version` when somebody wrote another one meanwhile. */
+  /** The newest version that the person saw, also one that waits. 409 `newer_version` when somebody wrote another one meanwhile. */
   base: TextVersion,
   ...Written,
 })
@@ -122,6 +124,8 @@ export const StudioProjectText = z.strictObject({
   has: z.strictObject({ version: TextVersion, changed: z.boolean() }).nullable(),
   /** The project has a skill of its own with this name. Taking the text asks first. */
   isNameTaken: z.boolean(),
+  /** The project has it, and it is shared with others only now: no newer version comes from there. */
+  isForOthers: z.literal(true).optional(),
 })
 export type StudioProjectText = z.infer<typeof StudioProjectText>
 

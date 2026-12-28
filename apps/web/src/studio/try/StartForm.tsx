@@ -220,7 +220,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, i
   )
 }
 
-function Reasons({ notReady }: { notReady: readonly OutOfUse[] }) {
+export function Reasons({ notReady }: { notReady: readonly OutOfUse[] }) {
   const { t } = useTranslation()
   return (
     <ul className="mt-1 flex list-disc flex-col gap-1 ps-5">
@@ -230,7 +230,7 @@ function Reasons({ notReady }: { notReady: readonly OutOfUse[] }) {
 }
 
 /** What is different in our test Runtime, before somebody types something in. */
-function Ours({ hasOwn, orgSlug, mayManage }: { hasOwn: boolean; orgSlug: string; mayManage: boolean }) {
+export function Ours({ hasOwn, orgSlug, mayManage }: { hasOwn: boolean; orgSlug: string; mayManage: boolean }) {
   const { t } = useTranslation()
   const { open, perDay, minutes } = STUDIO_TEST_RUNTIME_LIMITS
   return (
@@ -244,7 +244,7 @@ function Ours({ hasOwn, orgSlug, mayManage }: { hasOwn: boolean; orgSlug: string
 }
 
 /** Why nothing can be started now, and what to do about it. */
-function NoArea({ notReady, before, orgSlug, mayManage }: { notReady: readonly OutOfUse[]; before: Before | null; orgSlug: string; mayManage: boolean }) {
+export function NoArea({ notReady, before, orgSlug, mayManage }: { notReady: readonly OutOfUse[]; before: Before | null; orgSlug: string; mayManage: boolean }) {
   const { t } = useTranslation()
   const isElsewhere = before?.step != null
   return (

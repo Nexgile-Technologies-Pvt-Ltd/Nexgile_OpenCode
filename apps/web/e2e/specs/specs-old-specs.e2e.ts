@@ -28,8 +28,9 @@ import { sideways as sidewaysOf } from '../support/sideways.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { handbookAnswer, handbookPdf, ONLY_HANDBOOK, pageOf, rulesOf, titleOf, type HandbookRule, type Subject } from './support/old-handbook.ts'
 import { promptOf } from './support/rule-verdicts.ts'
+import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -119,9 +120,15 @@ test('RUL-9: from Knowledge by keyboard to a comparison that costs nothing yet, 
   await expect(viewer.locator('[data-old-specs-none]')).toContainText(w('list.noneReader'))
   await expect(button(viewer, 'look')).toHaveCount(0)
 
-  await openShown(editor, team, pathOf(team, '/knowledge'), editor.locator('[data-old-specs-page]'))
-  await editor.locator('[data-old-specs-page]').focus()
+  // a link on the page of before, an entry in the menu of the new one
+  const way = editor.locator(HAS_NEW_SCREENS ? '[data-page-bar-menu]' : '[data-old-specs-page]')
+  await openShown(editor, team, pathOf(team, '/knowledge'), way)
+  await way.focus()
   await editor.keyboard.press('Enter')
+  if (HAS_NEW_SCREENS) {
+    await editor.getByRole('menuitem', { name: w('title'), exact: true }).focus()
+    await editor.keyboard.press('Enter')
+  }
   const place = editor.getByLabel(w('place.label'))
   await expect(place).toBeVisible()
   await expectNoSeriousViolations(editor, { include: '[data-old-specs-new]' })
@@ -293,7 +300,9 @@ test('RUL-9: the result of 60 files: the sum, one difference of three copies, wh
   expect((await owner.call('specs.knowledge.get', { params: { orgId, fileId: gifts } })).file.documentState).toMatchObject({ state: 'replaced', by: 'person' })
 
   // a reader reads all of it and changes nothing
-  await openShown(viewer, team, `${path}?show=differs`, finding(viewer))
+  // on the new screens the differences stand by their kind, each with a box for who may decide
+  await openShown(viewer, team, `${path}?show=differs`, HAS_NEW_SCREENS ? viewer.locator('[data-old-difference]').first() : finding(viewer))
+  await expect(viewer.locator('[data-old-difference-choose]')).toHaveCount(0)
   for (const name of ['start', 'stop', 'delete'] as const) await expect(button(viewer, name)).toHaveCount(0)
 
   // the switch off: the result can be read, and nothing else is offered
@@ -455,6 +464,9 @@ test.describe('with runner containers', () => {
     await owner.getByRole('dialog').getByLabel(d('decide.reason')).fill('The board never agreed to it.')
     await owner.locator('[data-old-difference-save]').click()
     await expect(said(owner)).toHaveText(d('done.handbook_one', { number: 1 }))
+    // the list has followed already: the five that were chosen are sent, and the answer says what became of the one
+    await expect(editor.locator('[data-old-differences-bar="4"]')).toBeAttached({ timeout: 30_000 })
+    await expect(dialog).toContainText(d('decide.titleCode_other', { number: 5 }))
     await editor.locator('[data-old-difference-save]').click()
     await expect(said(editor)).toHaveText(`${d('done.code_other', { number: 4 })} ${d('done.others_one', { number: 1 })}`)
     await expect(totals(editor, all - 5, 0, 5)).toBeVisible()
@@ -506,12 +518,12 @@ test.describe('with runner containers', () => {
     // at the rule itself
     const claims = rules.filter((r) => r.documentId === documents.get('claims'))
     await openShown(viewer, team, `${specsPaths.project(team.orgSlug, KEY)}/features/claims`, viewer.locator('[data-editor-ready="true"]'))
-    await viewer.locator('[data-side-panel-tab="feature-rules"]').click()
+    await openPanel(viewer, 'feature-rules')
     await expect(viewer.locator('[data-rule-handbook]')).toHaveCount(claims.length)
     await expect(viewer.locator('[data-rule-handbook="condition"]')).toHaveCount(planned(claims, 'condition').length)
     await viewer.locator('[data-rule-handbook="condition"]').first().getByRole('button').click()
     await expect(viewer.locator('[data-rule-handbook-said]')).toContainText(planned(claims, 'condition')[0]!.says!)
-    await expectNoSeriousViolations(viewer, { include: '[data-side-panel]' })
+    await expectNoSeriousViolations(viewer, { include: SIDE_PANEL })
 
     // and on the page of the old file: what is out of date, and what the code has to do
     await openShown(viewer, team, `${specsPaths.project(team.orgSlug, KEY)}/knowledge/${handbook}`, viewer.locator('[data-old-file-decisions]'))

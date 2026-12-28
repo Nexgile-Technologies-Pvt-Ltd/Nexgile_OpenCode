@@ -35,7 +35,7 @@ async function hold(tx: OrgTx, id: string): Promise<RuntimeRow> {
 
 const json = async (env: StudioEnv, tx: OrgTx, id: string): Promise<StudioRuntime> => runtimeJson(await oneRuntime(tx, id), env.now())
 
-async function giveCode(env: StudioEnv, tx: OrgTx, id: string): Promise<StudioPairingCode> {
+export async function giveCode(env: Pick<StudioEnv, 'now'>, tx: OrgTx, id: string): Promise<StudioPairingCode> {
   const code = newPairingCode()
   const expiresAt = new Date(env.now() + STUDIO_LINK_LIMITS.codeMinutes * 60_000)
   await tx.named('studio.runtimes.set_code')`update studio_runtimes set code_hash = ${hashOfCode(code)}, code_expires_at = ${expiresAt} where org_id = ${tx.orgId} and id = ${id}`

@@ -1,6 +1,6 @@
 # Ask agents of other platforms
 
-Suppliers, customers and other departments have agents too, built with other tools. An agent of ours can ask one of them, and so can a step of a workflow, over the open protocol [A2A](https://a2a-protocol.org/v1.0.1/specification/). This page says how such a connection is set up, what a package writes, what happens when the other agent needs days or asks something back, and what it is never believed. The code is in `packages/agent-runtime/src/connectors/a2a` and `apps/agent-runtime/src/other-agents-part.ts`.
+Suppliers, customers and other departments have agents too, built with other tools. An agent of ours can ask one of them, and so can a step of a workflow, over the open protocol [A2A](https://a2a-protocol.org/v1.0.1/specification/). This page says how such a connection is set up, what a package writes, what happens when the other agent needs days or asks something back, and what it is never believed. The other direction, in which others ask your agents, is [asked-by-others.md](asked-by-others.md). The code is in `packages/agent-runtime/src/connectors/a2a` and `apps/agent-runtime/src/other-agents-part.ts`.
 
 The other agent works for somebody else, and what it says is text that a model writes. So these rules do not depend on a model or on the other side:
 

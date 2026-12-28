@@ -17,6 +17,7 @@ import type { AgentPackage } from '../schema/package.ts'
 import { useOf } from '../schema/reads.ts'
 import type { StepKind } from '../schema/step-kinds.ts'
 import { ID_PATTERN } from '../schema/text.ts'
+import { outputOfClassify, outputOfImprove } from '../scores/output.ts'
 import type { Json } from '../schema/values.ts'
 import { type Step, walkSteps, type Workflow } from '../schema/workflows.ts'
 import { takeFilesOut } from './files.ts'
@@ -37,7 +38,7 @@ export const TryPins = z.object({
 export type TryPins = z.infer<typeof TryPins>
 
 /** The steps that give something and change nothing. */
-const GIVES: ReadonlySet<StepKind> = new Set<StepKind>(['agent', 'read', 'rule', 'ask', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'workflow'])
+const GIVES: ReadonlySet<StepKind> = new Set<StepKind>(['agent', 'read', 'rule', 'ask', 'each', 'repeat', 'wait', 'data', 'script', 'code', 'classify', 'rank', 'improve', 'workflow'])
 export const mayBePinned = (step: Pick<Step, 'kind'> & { event?: string }): boolean => GIVES.has(step.kind) && (step.kind !== 'wait' || step.event !== undefined)
 
 /** A key of a try without how often its steps were done again: a pin holds for each time. */
@@ -91,6 +92,12 @@ export function shapeOfAnswer(pkg: Pick<AgentPackage, 'agents' | 'reads' | 'rule
       return step.output
     case 'wait':
       return step.output ?? null
+    case 'classify':
+      return outputOfClassify(step)
+    case 'improve': {
+      const agent = pkg.agents[step.agent]
+      return agent ? outputOfImprove(step, agent) : null
+    }
     default:
       return null
   }

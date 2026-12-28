@@ -43,6 +43,20 @@ exports[`every event has a sentence in every language en 1`] = `
     File: Papers of Ada Example.pdf"
 ,
   
+"database.asked: The database “warehouse” got a query that can only read, with the rows of Mia Member.
+    (plain)
+    The query, written by a program: select count(*) from "orders" as t0 where t0."customer" = $1
+    Its values: Ada Example
+    Tables: order
+    May read at most: 500.0 MB"
+,
+  
+"database.asked: The database “warehouse” got a query that can only read, with the rows of Mia Member.
+    (plain)
+    The query, written by a program: select count(*) from "orders" as t0 where t0."customer" = $1
+    Tables: order"
+,
+  
 "other_agent.told: “Freight agent” at freight.partner.test was asked for “find-shipment”. It works for another company.
     (waiting)
     What it was told: Where is the parcel of Ada Example?
@@ -137,6 +151,28 @@ exports[`every event has a sentence in every language en 1`] = `
     (good)
     File: Letter to Ada Example.docx
     Template: claim.docx"
+,
+  
+"answer.scored: Answer 1 of the step “Read the letter” has a score of 3.85 of 5.
+    (plain)
+    Answer: letter Dear Ada Example
+    Why this score: It greets Ada Example.
+    Round: 1"
+,
+  
+"answer.scored: Answer 2 of the step “Read the letter” has a score of 3.85 of 5.
+    (plain)
+    Answer: letter Dear Ada Example
+    Why this score: It greets Ada Example.
+    What the judges said: judge-1 4 of 5: Judge 1 on Ada Example. · judge-2 3 of 5: Judge 2 on Ada Example.
+    Round: 1"
+,
+  
+"answer.scored: Answer 3 of the step “Read the letter” has a score of 3.85.
+    (plain)
+    Answer: letter Dear Ada Example
+    Why this score: It greets Ada Example.
+    Round: 1"
 ,
   
 "code.kept: What this program of the agent “Letter reader” gave is kept, so that a decision can rest on it.
@@ -375,6 +411,211 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: words letters
     Result: texts Ada Example 3.1, Ada Example 4.2"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by meaning, 1 by words
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: no model for meanings is set
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the entries were not read for their meaning yet
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the model for meanings did not answer
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the model for meanings did not answer
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the rules of the area kept the question from the model for meanings
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the model for meanings did not answer
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the question had only numbers
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
+"memory.proposed: A model found 1 thing in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Not kept, because this is a try: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place "
+,
+  
+"memory.proposed: A model looked through this case, and found nothing that “Letter reader” could keep for later cases.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: a text in this case looks like a hidden order.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: something in this case was read with the own access of a person.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: the input does not say whose memory it is.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: the answer of the model was too long.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: the answer of the model could not be read.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: the agent had used up what it may spend.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: the rules of the area did not let the model see the case.
+    (plain)"
+,
+  
+"memory.proposed: Nothing was found in this case that “Letter reader” could keep for later cases: the model did not answer.
+    (plain)"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (waiting)
+    Waits for a yes: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Waits for a yes: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (waiting)
+    Waits for a yes, because entry 3.1 says something else: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Waits for a yes, because entry 3.1 says something else: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Kept, as entry 4.1: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Kept, as entry 4.1: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Entry 3.1 says it already: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Entry 3.1 says it already: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Waits for a yes already: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Waits for a yes already: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Not kept, because this is a try: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Not kept, because this is a try: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: no sentence of the case says it: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: no sentence of the case says it: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: it has a number that the sentence does not have: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: it has a number that the sentence does not have: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: the package does not name this kind: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: the package does not name this kind: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: it has no text, or a very long one: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: it has no text, or a very long one: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: the text holds a value that this area hides: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: the text holds a value that this area hides: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: the text holds what this area stops as harmful: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: the text holds what this area stops as harmful: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: a text in this case looks like a hidden order: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: a text in this case looks like a hidden order: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: something in this case was read with the own access of a person: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: something in this case was read with the own access of a person: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: the day is over until which it holds: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: the day is over until which it holds: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: somebody has said no to this sentence before: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: somebody has said no to this sentence before: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: the memory is full: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: the memory is full: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: A model found 2 things in this case that “Letter reader” could keep for later cases.
+    (plain)
+    Left out: too many wait for a yes already: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Left out: too many wait for a yes already: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
 ,
   
 "conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read summary 2, which was made for this answer.
@@ -1376,6 +1617,20 @@ exports[`every event has a sentence in every language de 1`] = `
     Datei: Papers of Ada Example.pdf"
 ,
   
+"database.asked: Die Datenbank „warehouse“ bekam eine Abfrage, die nur lesen kann, mit den Zeilen von Mia Member.
+    (plain)
+    Die Abfrage, von einem Programm geschrieben: select count(*) from "orders" as t0 where t0."customer" = $1
+    Ihre Werte: Ada Example
+    Tabellen: order
+    Darf höchstens lesen: 500,0 MB"
+,
+  
+"database.asked: Die Datenbank „warehouse“ bekam eine Abfrage, die nur lesen kann, mit den Zeilen von Mia Member.
+    (plain)
+    Die Abfrage, von einem Programm geschrieben: select count(*) from "orders" as t0 where t0."customer" = $1
+    Tabellen: order"
+,
+  
 "other_agent.told: „Freight agent“ auf freight.partner.test wurde nach „find-shipment“ gefragt. Er arbeitet für ein anderes Unternehmen.
     (waiting)
     Was ihm gesagt wurde: Where is the parcel of Ada Example?
@@ -1470,6 +1725,28 @@ exports[`every event has a sentence in every language de 1`] = `
     (good)
     Datei: Letter to Ada Example.docx
     Vorlage: claim.docx"
+,
+  
+"answer.scored: Antwort 1 des Schritts „Read the letter“ hat die Punktzahl 3,85 von 5.
+    (plain)
+    Antwort: letter Dear Ada Example
+    Warum diese Punktzahl: It greets Ada Example.
+    Runde: 1"
+,
+  
+"answer.scored: Antwort 2 des Schritts „Read the letter“ hat die Punktzahl 3,85 von 5.
+    (plain)
+    Antwort: letter Dear Ada Example
+    Warum diese Punktzahl: It greets Ada Example.
+    Was die Bewerter sagen: judge-1 4 von 5: Judge 1 on Ada Example. · judge-2 3 von 5: Judge 2 on Ada Example.
+    Runde: 1"
+,
+  
+"answer.scored: Antwort 3 des Schritts „Read the letter“ hat die Punktzahl 3,85.
+    (plain)
+    Antwort: letter Dear Ada Example
+    Warum diese Punktzahl: It greets Ada Example.
+    Runde: 1"
 ,
   
 "code.kept: Was dieses Programm des Agenten „Letter reader“ ergeben hat, wird aufbewahrt, damit eine Entscheidung darauf beruhen kann.
@@ -1708,6 +1985,211 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: words letters
     Ergebnis: texts Ada Example 3.1, Ada Example 4.2"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nach Bedeutung, 1 nach Wörtern
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: es ist kein Modell für Bedeutungen eingestellt
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: die Einträge waren noch nicht nach Bedeutung gelesen
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: das Modell für Bedeutungen hat nicht geantwortet
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: das Modell für Bedeutungen hat nicht geantwortet
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: die Regeln des Bereichs gaben die Frage nicht an das Modell für Bedeutungen
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: das Modell für Bedeutungen hat nicht geantwortet
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: die Frage hatte nur Nummern
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 1 Sache gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Nicht behalten, weil dies ein Versuch ist: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place "
+,
+  
+"memory.proposed: Ein Modell hat diesen Fall durchgesehen und nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: ein Text in diesem Fall sieht wie ein versteckter Befehl aus.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: etwas in diesem Fall wurde mit dem eigenen Zugang einer Person gelesen.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: die Eingabe sagt nicht, wessen Gedächtnis es ist.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: die Antwort des Modells war zu lang.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: die Antwort des Modells war nicht zu lesen.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: der Agent hatte verbraucht, was er ausgeben darf.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: die Regeln des Bereichs ließen das Modell den Fall nicht sehen.
+    (plain)"
+,
+  
+"memory.proposed: In diesem Fall wurde nichts gefunden, das „Letter reader“ für spätere Fälle behalten könnte: das Modell hat nicht geantwortet.
+    (plain)"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (waiting)
+    Wartet auf ein Ja: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Wartet auf ein Ja: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (waiting)
+    Wartet auf ein Ja, weil Eintrag 3.1 etwas anderes sagt: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Wartet auf ein Ja, weil Eintrag 3.1 etwas anderes sagt: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Behalten, als Eintrag 4.1: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Behalten, als Eintrag 4.1: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Eintrag 3.1 sagt es schon: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Eintrag 3.1 sagt es schon: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Wartet schon auf ein Ja: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Wartet schon auf ein Ja: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Nicht behalten, weil dies ein Versuch ist: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Nicht behalten, weil dies ein Versuch ist: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: kein Satz des Falls sagt es: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: kein Satz des Falls sagt es: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: es hat eine Zahl, die nicht im Satz steht: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: es hat eine Zahl, die nicht im Satz steht: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: das Paket nennt diese Art nicht: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: das Paket nennt diese Art nicht: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: es hat keinen Text oder einen sehr langen: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: es hat keinen Text oder einen sehr langen: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: der Text enthält einen Wert, den dieser Bereich verbirgt: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: der Text enthält einen Wert, den dieser Bereich verbirgt: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: der Text enthält, was dieser Bereich als verletzend stoppt: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: der Text enthält, was dieser Bereich als verletzend stoppt: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: ein Text in diesem Fall sieht wie ein versteckter Befehl aus: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: ein Text in diesem Fall sieht wie ein versteckter Befehl aus: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: etwas in diesem Fall wurde mit dem eigenen Zugang einer Person gelesen: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: etwas in diesem Fall wurde mit dem eigenen Zugang einer Person gelesen: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: der Tag ist vorbei, bis zu dem es gilt: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: der Tag ist vorbei, bis zu dem es gilt: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: jemand hat zu diesem Satz schon Nein gesagt: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: jemand hat zu diesem Satz schon Nein gesagt: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: das Gedächtnis ist voll: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: das Gedächtnis ist voll: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
+,
+  
+"memory.proposed: Ein Modell hat in diesem Fall 2 Sachen gefunden, die „Letter reader“ für spätere Fälle behalten könnte.
+    (plain)
+    Weggelassen: es warten schon zu viele auf ein Ja: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place letter
+    Weggelassen: es warten schon zu viele auf ein Ja: kind How · text Ada Example has a dog. · sentence Ada Example has a dog"
 ,
   
 "conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er die Zusammenfassung 2 gelesen, die für diese Antwort gemacht wurde.

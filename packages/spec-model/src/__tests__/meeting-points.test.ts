@@ -153,6 +153,12 @@ describe('the answer', () => {
     expect([add('THE SYSTEM SHALL try it three times'), add('THE SYSTEM SHALL ask 2 times'), add('THE SYSTEM SHALL try it four times')]).toEqual([1, 1, 0]);
   });
 
+  test('a number that somebody said in words may be written in digits, and another one may not', () => {
+    const passages = [{ headingPath: [], headings: [], text: 'Then let us say twenty-one days. Und höchstens hundertfünfzig Euro.' }];
+    const add = (text: string) => read([{ what: 'add', page: 'P1', text, short: 's', quote: 'let us say twenty-one days' }], { passages }).points.length;
+    expect([add('THE SYSTEM SHALL wait 21 days'), add('THE SYSTEM SHALL take 150 euros at most'), add('THE SYSTEM SHALL wait 20 days'), add('THE SYSTEM SHALL wait 100 days')]).toEqual([1, 1, 0, 0]);
+  });
+
   test('a number that the page has already may stay', () => {
     const [point] = read([{ what: 'change', page: 'P2', at: '1.2', text: 'WHEN a basket is about to be emptied THE SYSTEM SHALL send the customer an email 7 days before, with its items', short: 'the email lists the items', quote: 'Leave it in, greyed out.' }]).points;
     expect(point!.page).toBe(1);

@@ -10,12 +10,12 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { listIn, nextPage, valueAt, withPage, withSettings } from '@nexgile/agent-connectors/calls'
 import { fieldNameOf } from '@nexgile/agent-connectors/run'
-import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type ExchangeExample, type Examples, type FileExample, isList, type Place, rightsOf, type SentExample } from '@nexgile/agent-connectors/schema'
+import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type ExchangeExample, type Examples, type FileExample, isList, type Place, rightsOf, type SentExample, stepsOf } from '@nexgile/agent-connectors/schema'
 import { asSent, attemptOf, bodyRead, difference, withAt, withRun } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
 import { uuidOf } from '../values.ts'
-import { startTests } from './start-tests.ts'
+import { type StartScene, startTests } from './start-tests.ts'
 import { type Json, type JsonObject, placeOfFile, type SentFile, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
 
 const SECRET = 'made-up-key-0123456789'
@@ -113,9 +113,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
   const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}`]))
 
-  function connected(play: Play): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
+  function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (one.path.endsWith('/made-up-token') || (way !== 'key' && 'program' in way && one.body?.includes('grant_type=client_credentials')) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)))
-    const settings: JsonObject = { app: app.id, sign_in: way, ...(Object.keys(fields).length > 0 && { fields }), only: onlyOf(app, examples), made_up: url }
+    const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), made_up: url }
     return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, connectionOf: async () => ({ settings, secret: SECRET, scope: null }) }), seen, url, settings }
   }
 
@@ -166,12 +166,14 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     const { request } = example
     return { ...example, request: size.in === 'body' ? { ...request, body: withPage(request.body, { [size.as]: entries }) } : { ...request, query: { ...request.query, [size.as]: String(entries) } } }
   }
+  /** The same for a request of a function, which names its address itself. */
+  const strictAnywhere = (seen: Seen, request: SentExample): string | null => (isAsked(seen, { request }) ? null : strict(app, addresses, 'api', seen, request))
   /** Plays the example, request by request. */
   const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
     const one = exchangesOf(example)[count - 1]
     if (!one) return { status: 400, body: { message: `There is no request ${count} in the example.` } }
     const { request, status, headers, answer } = one
-    const wrong = action.request ? strict(app, addresses, action.request.at, seen, request) : Object.keys(addresses).some((at) => strict(app, addresses, at, seen, request) === null) ? null : strict(app, addresses, 'api', seen, request)
+    const wrong = action.request ? strict(app, addresses, action.request.at, seen, request) : strictAnywhere(seen, request)
     return wrong === null ? { status, headers, body: asSent(answer) } : { status: 400, body: { message: wrong } }
   }
 
@@ -297,11 +299,16 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     }
 
     test.concurrent('each refusal says what it is, and a right that is missing has its name and where to get it', async () => {
-      const refusals = { 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 409: 'server_refused', 412: 'version_changed', 422: 'server_refused' }
+      const refusals = { 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 409: 'server_refused', 412: 'version_changed', 422: 'server_refused', ...app.refusals?.statuses }
       for (const [status, code] of Object.entries(refusals)) {
         if (example.takes?.includes(Number(status))) continue
         const { connector, seen } = connect(() => ({ status: Number(status), body: { message: `No. ${SECRET}` } }))
         const outcome = await askOf(connector, id, call())
+        // the same call came before and is not done yet
+        if (code === 'still_running') {
+          expect(outcome.kind).toBe(action.changes ? unclear : 'not_known')
+          continue
+        }
         expect(outcome).toMatchObject({ kind: 'refused', code })
         if (status === '403') {
           const { message } = outcome as { message: string }
@@ -354,7 +361,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         const { code, codes } = app.refusals!
         for (const [name, meaning] of Object.entries(codes)) {
           const { connector, seen } = connect(() => ({ status: 403, body: withAt(undefined, code, name) }))
-          expect(await askOf(connector, id, call({ timeoutMs: 5_000 }))).toMatchObject({ kind: 'refused', code: meaning })
+          expect(await askOf(connector, id, call({ timeoutMs: 5_000 }))).toMatchObject({ kind: 'refused', code: meaning === 'not_possible' ? 'server_refused' : meaning })
           if (meaning !== 'day_used_up') continue
           // for some minutes nobody asks again, and that is no refusal either
           const before = seen.length
@@ -363,6 +370,21 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         }
         // another code leaves the status its meaning
         expect(await askOf(connect(() => ({ status: 403, body: withAt(undefined, code, 'something-else') })).connector, id, call())).toMatchObject({ kind: 'refused', code: 'not_allowed' })
+      }, 30_000)
+
+      test.concurrent('the words beside a code can mean another thing, and a person reads which field is wrong', async () => {
+        const { code, unless = [], details = [] } = app.refusals!
+        for (const one of unless) {
+          const body = withAt(withAt(undefined, code, one.code), [...stepsOf(code).slice(0, -1), 'words'], `So it is: ${one.says.toUpperCase()}.`)
+          expect(await askOf(connect(() => ({ status: 403, body })).connector, id, call({ timeoutMs: 5_000 }))).toMatchObject({ kind: 'refused', code: one.means })
+        }
+        for (const { at, says } of details) {
+          const names = [...says.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)
+          const place = stepsOf(at).map((step, index, all) => (step !== '*' ? step : index === all.length - 1 ? 0 : 'First'))
+          const body = names.reduce<Json | undefined>((value, name, index) => withAt(value, [...place, name], `word ${index}`), undefined)
+          const outcome = await askOf(connect(() => ({ status: 400, body })).connector, id, call())
+          expect((outcome as { message: string }).message).toContain(names.reduce((text, name, index) => text.replace(`{${name}}`, `word ${index}`), says))
+        }
       }, 30_000)
     }
 
@@ -390,11 +412,18 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     }
     if (example.before) {
       test.concurrent('when what has to be asked first goes wrong, nothing else is sent, and nobody says that something may have happened', async () => {
+        // a function may ask something of its own first, such as whose case it is
+        const all = exchangesOf(example)
+        const opening = action.changes ? all.slice(0, all.findIndex(isChange)) : []
         for (const reply of [{ status: 403 }, { status: 500 }, { lost: true }, { body: '<html>' }, { body: '{}' }, { body: 'null' }] as Reply[]) {
-          const { connector, seen } = connected((one) => (early(example, one) ? reply : { status: 500 }))
+          const opened = (one: Seen) => opening.find(({ request }) => isAsked(one, { request }))
+          const { connector, seen } = connected((one) => {
+            const own = opened(one)
+            return early(example, one) ? reply : own ? { status: own.status, body: asSent(own.answer) } : { status: 500 }
+          })
           const outcome = await askOf(connector, id, call())
           expect(outcome.kind).toMatch(action.changes ? /^(refused|not_sent)$/ : /^(refused|not_known)$/)
-          expect(requests(seen).length).toBe(0)
+          expect(requests(seen).filter((one) => !opened(one)).length).toBe(0)
         }
       }, 30_000)
     }
@@ -445,8 +474,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         // a function that writes down what it has made has no need of the key
         // neither has one that finds some changes by what they did, and what is deleted has its own number: nothing marks those
         const isMarked = exchangesOf(examples.actions[id]![0]!).some(({ request }) => /\$\{run\.(key|uuid4?|attempt)\}/.test(JSON.stringify(request)))
+        // and what is as if it were done once, however often it is done, needs none
+        const isAlwaysOnce = exchangesOf(example).filter(isChange).every(({ repeats }) => repeats === true)
         if (action.repeat === 'never') expect(third).toBe(first)
-        else if (isMarked || (example.written === undefined && action.look?.code === undefined && action.request?.method !== 'DELETE')) expect(third).not.toBe(first)
+        else if (isMarked || (example.written === undefined && action.look?.code === undefined && action.request?.method !== 'DELETE' && !isAlwaysOnce)) expect(third).not.toBe(first)
       })
 
       test.concurrent('what was done is found again by our mark, when the system keeps one', async () => {
@@ -467,7 +498,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         if (look.code !== undefined) {
           expect(await connect(play(parts.at(-1)!.answer), example, parts.map(({ request }) => request)).connector.findWrite!(call())).toMatchObject({ kind: 'found', times: 1, output: shown.output })
           // what a deletion took away is not there: then it was done
-          for (const status of [404, 500]) expect(['not_known', ...(status === 404 ? ['not_found', ...(action.request?.method === 'DELETE' ? ['found'] : [])] : [])]).toContain((await connect(() => ({ status }), example, parts.map(({ request }) => request)).connector.findWrite!(call()))!.kind)
+          for (const status of [404, 500]) expect(['not_known', ...(status === 404 ? ['not_found', ...(example.request.method === 'DELETE' ? ['found'] : [])] : [])]).toContain((await connect(() => ({ status }), example, parts.map(({ request }) => request)).connector.findWrite!(call()))!.kind)
           return
         }
         if (shown.answer === undefined) throw new Error(`"${id}" needs an answer in "look".`)
@@ -519,7 +550,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
 
       test.concurrent('are read with their names, their kinds and what can be chosen', async () => {
         const { connector, seen } = connected(answering(example.asks))
-        expect(await read(connector)).toEqual({ ok: true, found: { kind: example.kind, title: expect.any(String), fields: example.gives } } as never)
+        expect(await read(connector)).toEqual({ ok: true, found: { kind: example.kind, title: expect.any(String), fields: example.gives, ...example.names } } as never)
         expect(seen.filter(({ body }) => !body?.includes('grant_type=client_credentials')).length).toBe(example.asks.length)
         for (const { name } of example.gives) expect(fieldNameOf(name as string)).toBe(name as string)
       })
@@ -538,7 +569,15 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     })
   } else if (app.fields_of) throw new Error('Write "fields_of" into the examples.')
 
-  startTests(app, examples, RUN, { connected, strict: (seen, example, at) => strict(app, addresses, at, seen, example) })
+  // a start works for the area, and no person is there whose account it could have
+  const forArea: StartScene['connected'] = (play, given) => connected(play, given, forPerson === null ? way : { area: client })
+  startTests(app, examples, RUN, {
+    // a function may ask first which fields there are
+    connected: (play, fields) => forArea((seen, count) => { const known = early({}, seen); return known ? { status: known.status, body: known.answer } : play(seen, count) }, fields),
+    isBefore: (seen) => early({}, seen) !== undefined,
+    strict: (seen, example, at) => strict(app, addresses, at, seen, example),
+    strictAnywhere,
+  })
 
   /** Without the place that leads to another page. */
   function withoutNext(answer: Json | undefined, { answer: how = {} }: ActionDescription): Json | undefined {

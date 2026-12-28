@@ -1,13 +1,10 @@
 /** The programs of a step that ran in a sealed box (SBX-2): how long, what they printed, and their errors with the line of the script. */
-import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import type { TryCode } from '@nexgile/agent-spec/studio-link'
 import { activeLanguage, formatBytes, formatNumber, numberFormat } from '../../format'
 import { LINK } from '../changes/parts'
-import { tookWords } from './words'
+import { ranWords } from './words'
 
-/** Most scripts take a part of a second, and in seconds that would be none. */
-const ranWords = (t: TFunction, ms: number): string => (ms < 1000 ? numberFormat(activeLanguage(), { style: 'unit', unit: 'millisecond' }).format(Math.round(ms)) : tookWords(t, ms))
 export const megabytes = (bytes: number): string => numberFormat(activeLanguage(), { style: 'unit', unit: 'megabyte' }).format(Math.round(bytes / 1024 / 1024))
 
 /** `onLine` shows a line of the script, where that is beside it. */

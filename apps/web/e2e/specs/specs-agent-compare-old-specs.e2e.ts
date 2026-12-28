@@ -41,7 +41,7 @@ import { literal, systemSql } from './support/chat-turns.ts'
 import { editorContent, storedMarkdown } from './support/spec-editor.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { folder } from './support/knowledge-page.ts'
-import { showTab } from './support/side-panel.ts'
+import { closeAgent, leaveAgent, showTab } from './support/side-panel.ts'
 import { addProjectMember, clientOf, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -187,14 +187,15 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   // buttons wrap again under the pointer, so the second click of a double click may land on another button)
   await openAt(editor, feature)
   const toggle = editor.locator('[data-agent-drawer-toggle]')
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+  if (HAS_NEW_SCREENS) await showTab(editor, 'agent')
+  else if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
   await expect(drawer(editor)).toBeVisible()
   await (await documentAction(editor, ACTION_ID)).dblclick()
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   await expect(drawer(editor).locator(`[data-chat-skill="${ENTRY}"]`)).toHaveCount(1)
   expect(sends, 'nothing was sent').toBe(0)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await leaveAgent(editor)
 
   // the spec's requirements and design and the product document have none
   for (const path of [at('/s/booking-reminders/requirements'), at('/s/booking-reminders/design'), at('/product/product')]) {
@@ -247,7 +248,7 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await leaveAgent(editor)
   await editor.setViewportSize({ width: 1280, height: 800 })
 
   // the Commenter sends it; the answer the skill stores; a reload keeps it
@@ -292,7 +293,7 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   await chip.click()
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
-  await (HAS_NEW_SCREENS ? editor.locator('[data-frame-close-panel]') : drawer(editor).locator('[data-agent-drawer-close]')).click()
+  await closeAgent(editor)
 
   // the project's copy deleted: the request alone, no skill chosen
   await client.call('specs.skills.delete', { params: { ...params, documentId: built.skills[ENTRY]!.id } })

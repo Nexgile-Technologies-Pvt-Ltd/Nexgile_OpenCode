@@ -1,5 +1,6 @@
 /** What a page says about a project before anybody uses it: what it needs, what is in it, and its flow in a few steps. */
 import { walkSteps, type AgentPackage, type Step } from '../schema/index.ts'
+import { rolesOfSteps } from '../scores/index.ts'
 
 /** The areas of work, in the order in which a page offers them. */
 export const STORE_AREAS = ['customer-service', 'sales', 'people', 'finance', 'it', 'operations', 'legal'] as const
@@ -8,7 +9,7 @@ export type StoreArea = (typeof STORE_AREAS)[number]
 export interface SummaryNeeds {
   /** The business systems that have to be connected. The documents of the project itself are none. */
   connections: Array<{ name: string; title: string; kind: string }>
-  /** The models that agents ask, by the role that they have in the project, with those that stand in. */
+  /** The models that agents and steps ask, by the role that they have in the project, with those that stand in. */
   models: Array<{ name: string; description: string }>
   /** The roles of people who are asked something. Without a person in such a role, a run waits. */
   roles: string[]
@@ -50,7 +51,10 @@ export function summaryOf(pkg: AgentPackage): StoreSummary {
   for (const agent of Object.values(pkg.agents)) {
     model(agent.model)
     model(agent.chat?.history?.model)
+    model(agent.memory?.propose?.model)
   }
+
+  for (const role of rolesOfSteps(pkg)) model(role)
 
   const main = largest && pkg.workflows[largest.id]!
   return {

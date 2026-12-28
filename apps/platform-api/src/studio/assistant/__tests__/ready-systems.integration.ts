@@ -46,16 +46,29 @@ const about = async (who: Person, id: string): Promise<StudioAssistant> => Studi
 const need = (sentence: string, ...fits: string[]) => ({ sentence, fits })
 
 describe('looking in the ready connections', () => {
-  test('finds the right action or start first for nine of ten written tasks', async () => {
-    const tasks = appIds().flatMap((app) => readExamples(app).tasks.map((task) => ({ app, ...task })))
+  const tasks = appIds().flatMap((app) => readExamples(app).tasks.map((task) => ({ app, ...task })))
+  test('has the right action or start among the first ones for nineteen of twenty written tasks', async () => {
     expect(tasks.length).toBeGreaterThanOrEqual(40)
     const { said } = await calls(await world.project(), tasks.map(({ text }) => ['read_ready_connections', { find: text }]))
     const missed = tasks.flatMap(({ app, text, finds }, at) => {
-      const [first] = (said[at]!.result as { shown: string[] }).shown
-      return first === `${app}/${finds}` ? [] : [`${text} → ${first ?? 'nothing'}, not ${finds}`]
+      const { shown } = said[at]!.result as { shown: string[] }
+      return shown.includes(`${app}/${finds}`) ? [] : [`${text} → not ${app}/${finds}`]
     })
-    expect(missed.length > tasks.length * 0.1 ? missed : []).toEqual([])
+    expect(missed.length > tasks.length * 0.05 ? missed : []).toEqual([])
   })
+
+  test('has it first for nine of ten when the project is connected to its system: many systems have tickets and customers', async () => {
+    const missed: string[] = []
+    for (const app of appIds()) {
+      const own = tasks.filter((task) => task.app === app)
+      const { said } = await calls(await world.project(withConnections(tasksOf('ours').replace('app: todoist', `app: ${app}`))), own.map(({ text }) => ['read_ready_connections', { find: text }]))
+      for (const [at, { text, finds }] of own.entries()) {
+        const [first] = (said[at]!.result as { shown: string[] }).shown
+        if (first !== `${app}/${finds}`) missed.push(`${text} → ${first ?? 'nothing'}, not ${app}/${finds}`)
+      }
+    }
+    expect(missed.length > tasks.length * 0.1 ? missed : []).toEqual([])
+  }, 60_000)
 
   test('says of each what it does, what takes it back, and whether the project reaches its system', async () => {
     const bare = await look(await world.project(), { find: 'make a task' })

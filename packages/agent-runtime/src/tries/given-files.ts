@@ -6,7 +6,7 @@
 import { mediaTypeOf, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
 import { putFilesIn, type StudioLinkFile } from '@nexgile/agent-spec/studio-link'
 import type { Json, JsonObject } from '../contracts/index.ts'
-import { bytesTold, fieldOf, filePlaces, fileProblems, type Files, whyRefused } from '../files/index.ts'
+import { bytesTold, fieldOf, filePlaces, fileProblems, type Files, USUAL_MOST_OF_A_FILE, whyRefused } from '../files/index.ts'
 import type { FileGiver, FileRow, ToldFile } from '../store/index.ts'
 
 /** What stands in the place of a file as long as nobody has brought it. */
@@ -51,6 +51,16 @@ export async function bringIn(files: TryFiles, { areaId, shape, value, given, fe
   const [problem] = fileProblems(filePlaces(shape, filled).filter(({ id }) => found.has(String(id))), found)
   if (problem) throw new FileNotTaken(`"${fieldOf(problem)}": ${problem.message}`)
   return { value: filled, ofRun: given.map((file) => ({ id: ids.get(JSON.stringify(file.path))!, field: nameOf(file) })) }
+}
+
+/** Those that come with a message of a chat: they stand in no form, so what is said of one names it by its own name. */
+export async function bringFiles(files: TryFiles, areaId: string, given: ReadonlyArray<Omit<StudioLinkFile, 'path'>>, fetch: FetchKept): Promise<FileRow[]> {
+  const rows: FileRow[] = []
+  for (const file of given) rows.push(await bring(files, areaId, { ...file, path: [file.name] }, fetch))
+  const places = rows.map(({ id }, index) => ({ path: [given[index]!.name], id, types: undefined, maxBytes: USUAL_MOST_OF_A_FILE }))
+  const [problem] = fileProblems(places, new Map(rows.map((row) => [row.id, row])))
+  if (problem) throw new FileNotTaken(`"${fieldOf(problem)}": ${problem.message}`)
+  return rows
 }
 
 async function bring(files: TryFiles, areaId: string, file: StudioLinkFile, fetch: FetchKept): Promise<FileRow> {

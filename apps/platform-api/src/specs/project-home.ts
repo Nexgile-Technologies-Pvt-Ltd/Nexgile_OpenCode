@@ -297,53 +297,53 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
       audit: null,
       async handle(ctx, { params }) {
         const actor = actorOf(ctx)
-        const read = async (tx: OrgTx) => {
+        const { userId } = actor
+        const { orgId } = params
+        const { project, role, allowed, areas, guest } = await deps.db.withOrg(orgId, async (tx) => {
           const project = await findLiveProject(tx, params.projectId)
           if (!project) throw new ApiError('not_found')
-          const { role, allowed: actions, areas, guest } = await allowedSpecsActions(tx, actor, project)
+          const { role, allowed, areas, guest } = await allowedSpecsActions(tx, actor, project)
           if (!role) throw new ApiError('not_found')
-          const allowed = new Set(actions)
-          const { userId } = actor
-          const isNew = waitsOn(deps, tx.orgId, userId)
+          return { project, role, allowed: new Set(allowed), areas, guest }
+        }, { userId, name: 'specs.projects.home.person' })
+        const isNew = waitsOn(deps, orgId, userId)
+        const read = async (tx: OrgTx) => {
           // `waits` names a list that cannot be read, so with it the home is there without that list
           const list = isNew ? <T>(read: () => Promise<HomeList<T>>) => orEmpty(ctx.log, tx, read) : <T>(read: () => Promise<HomeList<T>>) => read()
-          const home = {
+          return {
             needsAttention: {
-              approvals: await list(() => approvalsFor(tx, project, userId, role, deputiesNow(deps, tx.orgId))),
+              approvals: await list(() => approvalsFor(tx, project, userId, role, deputiesNow(deps, orgId))),
               suggestions: allowed.has('suggestion.decide') ? await list(() => suggestionsFor(tx, project.id, userId)) : EMPTY,
               comments: await list(() => commentsFor(tx, project.id, userId)),
               statusProposals: allowed.has('workItem.write') ? await list(() => statusProposalsFor(tx, project.id)) : EMPTY,
               blockedItems: await list(() => blockedItemsFor(tx, project.id, userId)),
               automationCalls: await list(() => automationCallsFor(tx, project.id, userId, role, new Date(deps.now()))),
-              urgentFixes: allowed.has('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId: tx.orgId }) ? await list(() => urgentFixesFor(tx, project.id, dayOf(deps.now()))) : EMPTY,
-              ruleChecks: allowed.has('document.suggest') && ruleChecksOn(deps, { orgId: tx.orgId, userId }) ? await list(() => ruleChecksFor(tx, project.id, userId)) : EMPTY,
-              expertQuestions: allowed.has('document.suggest') && expertInterviewsOn(deps, { orgId: tx.orgId, userId }) ? await list(() => expertQuestionsFor(tx, project.id, userId)) : EMPTY,
-              contractClauses: contractScopeOn(deps.flags, tx.orgId, userId) ? await list(() => contractClausesFor(tx, project.id, userId, dayOf(deps.now()))) : EMPTY,
-              questionSets: questionSetsOn(deps.flags, tx.orgId, userId) ? await list(() => questionSetsFor(tx, project.id, userId)) : EMPTY,
+              urgentFixes: allowed.has('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId }) ? await list(() => urgentFixesFor(tx, project.id, dayOf(deps.now()))) : EMPTY,
+              ruleChecks: allowed.has('document.suggest') && ruleChecksOn(deps, { orgId, userId }) ? await list(() => ruleChecksFor(tx, project.id, userId)) : EMPTY,
+              expertQuestions: allowed.has('document.suggest') && expertInterviewsOn(deps, { orgId, userId }) ? await list(() => expertQuestionsFor(tx, project.id, userId)) : EMPTY,
+              contractClauses: contractScopeOn(deps.flags, orgId, userId) ? await list(() => contractClausesFor(tx, project.id, userId, dayOf(deps.now()))) : EMPTY,
+              questionSets: questionSetsOn(deps.flags, orgId, userId) ? await list(() => questionSetsFor(tx, project.id, userId)) : EMPTY,
               restrictedTexts: await list(() => restrictedTextsFor(tx, project.id, userId, new Date(deps.now()))),
             },
             prompts: await promptsFor(ctx, deps, tx, project.id, allowed, areas === true),
             checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
-            areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await areaStepsFor(tx, project.id) : null,
-            rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
-            sources: coverageOn(deps.flags, tx.orgId, actor.userId) ? await sourceCounts(tx, project.id) : null,
-          }
-          return {
-            home,
-            project,
-            stages: stageReader(deps, tx.orgId, userId, { areas, guest }),
-            waits: isNew ? waitReader(deps, tx.orgId, { userId, role, allowed, seesNoCode: areas === true || guest === true }) : null,
-            work: isNew ? workReader(deps, tx.orgId, { userId, role, allowed, areas, guest }) : null,
+            areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId, userId }) ? await areaStepsFor(tx, project.id) : null,
+            rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId, userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
+            sources: coverageOn(deps.flags, orgId, userId) ? await sourceCounts(tx, project.id) : null,
           }
         }
-        const { home, project, ...readers } = await deps.db.withOrg(params.orgId, read, { userId: actor.userId, name: 'specs.projects.home.read' })
-        const [stages, waits, agentsAtWork, prompts] = await Promise.all([
-          readers.stages && projectStages({ db: deps.db, now: deps.now, logger: ctx.log }, params.orgId, project.id, readers.stages),
-          readers.waits && homeWaits({ db: deps.db, logger: ctx.log }, params.orgId, project, readers.waits),
-          readers.work && homeAgentsAtWork({ db: deps.db, logger: ctx.log }, params.orgId, project.id, readers.work),
-          home.prompts(),
+        const env = { db: deps.db, now: deps.now, logger: ctx.log }
+        const stagesOf = stageReader(deps, orgId, userId, { areas, guest })
+        const waitsOf = isNew ? waitReader(deps, orgId, { userId, role, allowed, seesNoCode: areas === true || guest === true }) : null
+        const workOf = isNew ? workReader(deps, orgId, { userId, role, allowed, areas, guest }) : null
+        // Side by side: the lists alone take about as long as the rest, and nothing of the page is there before all of it is
+        const [home, stages, waits, agentsAtWork] = await Promise.all([
+          deps.db.withOrg(orgId, read, { userId, name: 'specs.projects.home.read' }).then(async (home) => ({ ...home, prompts: await home.prompts() })),
+          stagesOf && projectStages(env, orgId, project.id, stagesOf),
+          waitsOf && homeWaits(env, orgId, project, waitsOf),
+          workOf && homeAgentsAtWork(env, orgId, project.id, workOf),
         ])
-        return { ...home, prompts, ...(stages ? { stages } : {}), ...(waits ? { waits } : {}), ...(agentsAtWork ? { agentsAtWork } : {}) }
+        return { ...home, ...(stages ? { stages } : {}), ...(waits ? { waits } : {}), ...(agentsAtWork ? { agentsAtWork } : {}) }
       },
     },
     ...homeStageHandlers(deps),

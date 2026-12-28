@@ -63,11 +63,11 @@ export async function listChannels(tx: AreaTx): Promise<Array<ChannelRow & { lin
     from channels c where c.area_id = ${tx.area} and c.gone_at is null order by c.kind`)
 }
 
-/** What the chat program said about the bot, or why it says nothing. True: it is another state than before. */
-export async function noteChannelState(tx: AreaTx, kind: string, now: { state: ChannelState; bot?: string; place?: string }, at: Date): Promise<boolean> {
+/** What the chat program said about the bot, with the name of its tenant where it has one, or why it says nothing. True: it is another state than before. */
+export async function noteChannelState(tx: AreaTx, kind: string, now: { state: ChannelState; bot?: string; place?: string | null }, at: Date): Promise<boolean> {
   const rows = await sqlOf(tx)`
-    update channels set state = ${now.state}, state_at = ${at}, bot = coalesce(${now.bot ?? null}, bot), place = coalesce(${now.place ?? null}, place)
-    where area_id = ${tx.area} and kind = ${kind} and (state <> ${now.state} or (${now.bot ?? null}::text is not null and bot is distinct from ${now.bot ?? null}) or (${now.place ?? null}::text is not null and place is distinct from ${now.place ?? null}))
+    update channels set state = ${now.state}, state_at = ${at}, bot = coalesce(${now.bot ?? null}, bot), place = case when ${now.bot ?? null}::text is null then place else ${now.place ?? null} end
+    where area_id = ${tx.area} and kind = ${kind} and (state <> ${now.state} or (${now.bot ?? null}::text is not null and (bot, place) is distinct from (${now.bot ?? null}::text, ${now.place ?? null}::text)))
     returning kind`
   return rows.length > 0
 }
@@ -274,14 +274,16 @@ const withSealed = <Row extends RawContent>({ ciphertext, keyId, ...row }: Row):
 
 /**
  * The next event that somebody has to work on, and nobody else gets it until `leaseUntil`. What was written in one place comes in the order in
- * which it was written: a question waits until the one before it was handed to its agent, and an answer until the one before it in the conversation is written down.
+ * which it was written: a question waits until the one before it was handed to its agent, and an answer until the one before it in the conversation is
+ * written down. One of which the place says that a person has to decide something first holds up nothing: that can take days.
  */
 export async function takeChannelEvent(tx: AreaTx, now: Date, leaseUntil: Date): Promise<ChannelEventRow | null> {
   const row = one(await sqlOf(tx)<Omit<ChannelEventRow, 'sealed'> & RawContent>`
     update channel_events set next_at = ${leaseUntil}, tries = tries + 1 where area_id = ${tx.area} and id = (
       select e.id from channel_events e where e.area_id = ${tx.area} and e.state <> 'done' and e.next_at <= ${now}
         and not exists (select 1 from channel_events b where b.area_id = e.area_id and b.kind = e.kind and b.place = e.place and b.number < e.number
-          and case e.state when 'waits' then b.state = 'waits' else b.state = 'asked' and b.conversation = e.conversation end)
+          and case e.state when 'waits' then b.state = 'waits' else b.state = 'asked' and b.conversation = e.conversation
+              and not exists (select 1 from channel_messages m where m.area_id = b.area_id and m.key = 'for_person:' || b.id) end)
       order by e.next_at, e.number limit 1 for update skip locked)
     returning id, kind, coalesce(result = 'instead', false) as "isInstead", place, channel_person_id as "channelPersonId", content as ciphertext, key_id as "keyId", state, tries, conversation, turn, received_at as "receivedAt"`)
   return row && withSealed(row)
@@ -292,11 +294,11 @@ export async function completeChannelEvent(tx: AreaTx, id: string, whole: { plac
   await sqlOf(tx)`update channel_events set place = ${whole.place}, content = ${whole.sealed.ciphertext}, key_id = ${whole.sealed.keyId} where area_id = ${tx.area} and id = ${id} and state = 'waits'`
 }
 
-/** Its agent has it: from now on, somebody looks again and again for the answer. */
-export async function askedChannelEvent(tx: AreaTx, id: string, asked: { channelPersonId: string; conversation: string; turn: string; nextAt: Date }): Promise<void> {
+/** Its agent has it: from now on, somebody looks again and again for the answer. `instead`: of the answer with this number, which nobody waits for any more. */
+export async function askedChannelEvent(tx: AreaTx, id: string, asked: { channelPersonId: string; conversation: string; turn: string; nextAt: Date }, instead: string | null = null): Promise<void> {
   await sqlOf(tx)`
     update channel_events set state = 'asked', tries = 0, channel_person_id = ${asked.channelPersonId}, conversation = ${asked.conversation}, turn = ${asked.turn}, next_at = ${asked.nextAt}
-    where area_id = ${tx.area} and id = ${id} and (state = 'waits' or (state = 'asked' and turn is null))`
+    where area_id = ${tx.area} and id = ${id} and (state = 'waits' or (state = 'asked' and (turn is null or turn = ${instead})))`
 }
 
 /** `tries`: only when nobody else has taken it since. */

@@ -23,6 +23,8 @@ describe('shares', () => {
     expect(figureWords({ share: 0.9401, from: 0.8903, to: 0.9681 }, 'en')).toEqual({ share: '94%', from: '89%', to: '97%' })
     expect(figureWords({ share: 0.94, from: 0.9, to: 0.9700000000000001 }, 'en')).toEqual({ share: '94%', from: '90%', to: '97%' })
     expect(figureWords({ share: 0.94, from: 0.8999999999999999, to: 0.97 }, 'en')).toEqual({ share: '94%', from: '90%', to: '97%' })
+    // every rule was graded: 56 of 60 are not "93 to 94 %"
+    expect(figureWords({ share: 56 / 60, from: 56 / 60, to: 56 / 60 }, 'en')).toEqual({ share: '93%', from: '93%', to: '93%' })
     expect(figureWords({ share: 1, from: 1, to: 1 }, 'en')).toEqual({ share: '100%', from: '100%', to: '100%' })
   })
   test('the part that is graded is all only when all are', () => {
@@ -40,7 +42,11 @@ describe('what stands under the figure', () => {
   test('at the end: that it is enough, and how the goal lies to the range', () => {
     expect(words({ state: 'enough', stand: 'met' })).toBe('Enough: the range is as narrow as you wanted. Your goal of 97% is reached.')
     expect(words({ state: 'enough', stand: 'possible' })).toBe('Enough: the range is as narrow as you wanted. Your goal of 97% is inside the range, so it may be reached or not.')
-    expect(words({ state: 'all', stand: 'missed', figure: { share: 0.9, from: 0.9, to: 0.9 } })).toBe('Enough: every rule was graded, so there is no doubt left. Your goal of 97% is missed: at most 90% are right.')
+    expect(words({ state: 'enough', stand: 'missed', figure: { share: 0.9, from: 0.88, to: 0.921 } })).toBe('Enough: the range is as narrow as you wanted. Your goal of 97% is missed: at most 93% are right.')
+    // without a doubt nothing is "at most", and what rounds to the goal is still short of it
+    const all = (right: number, of: number) => words({ state: 'all', stand: 'missed', graded: of, size: of, figure: { share: right / of, from: right / of, to: right / of } })
+    expect(all(56, 60)).toBe('Enough: every rule was graded, so there is no doubt left. Your goal of 97% is missed: 56 of 60 are right.')
+    expect(all(29, 30)).toEndWith('Your goal of 97% is missed: 29 of 30 are right.')
     expect(words({ state: 'ended', graded: 25 })).toBe('Somebody ended this sample after 25 rules.')
   })
 })

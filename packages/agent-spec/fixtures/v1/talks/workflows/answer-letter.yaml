@@ -1,0 +1,33 @@
+id: answer-letter
+title: Answer a letter about something that is sent back
+time_zone: Europe/Berlin
+case: { key: "${run.id}", keep: 30d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    customer: { type: string, minLength: 1, maxLength: 40 }
+    letter: { type: string, title: The letter, minLength: 1, maxLength: 20000 }
+  required: [customer, letter]
+steps:
+  - id: which
+    title: Which invoice is it?
+    kind: ask
+    to: role:employee
+    question: "For which invoice is this, and is the thing broken?"
+    form:
+      - { id: invoiceId, label: Number of the invoice, kind: text, required: true, max_length: 40 }
+      - { id: broken, label: Is it broken?, kind: choice, required: true, options: [{ value: is-broken, label: It is broken }, { value: is-whole, label: It is not broken }] }
+    deadline: 24h
+  - id: write
+    title: Write the answer
+    kind: agent
+    agent: letters
+    with: { letter: "${input.letter}", invoiceId: "${steps.which.output.invoiceId}" }
+  - id: done
+    title: Answered
+    kind: end
+    result: answered
+output: { answer: "${steps.write.output.answer}" }
+deadline: 3d

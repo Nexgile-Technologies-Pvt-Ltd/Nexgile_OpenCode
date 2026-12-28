@@ -56,6 +56,9 @@ async function openDrawerAt(page: Page, path: string): Promise<void> {
   await expect(box(page)).toBeVisible({ timeout: 60_000 })
 }
 
+/** On the new screens the agent is a tab of the panel beside the document, which has the button. */
+const closeDrawer = (page: Page) => page.locator('[data-agent-drawer-close], [data-frame-close-panel]').filter({ visible: true }).first().click()
+
 test('GRN-8: Are the requirements done? is a chip on requirements and feature documents, not on a design; by keyboard; a Viewer; skills off; 320 px', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
   test.setTimeout(420_000)
   const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
@@ -98,18 +101,18 @@ test('GRN-8: Are the requirements done? is a chip on requirements and feature do
   await chip(editor).click()
   await expect(drawer(editor).locator('[data-chat-skill="requirements-done"]')).toBeVisible()
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await closeDrawer(editor)
   expect(sends, 'nothing was sent').toBe(0)
 
   // a spec's requirements: the same chips; its design: the design skills, not this one
   await openDrawerAt(editor, at('/s/booking-changes/requirements'))
   await expect.poll(() => chipNames(editor), { timeout: 30_000 }).toEqual(CHIPS)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await closeDrawer(editor)
   await openDrawerAt(editor, at('/s/booking-changes/design'))
   await expect(chip(editor, 'check-design-references')).toBeVisible({ timeout: 30_000 })
   await expect(chip(editor)).toHaveCount(0)
   expect(await chipNames(editor)).not.toContain('design-writing-rules')
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await closeDrawer(editor)
 
   // a Viewer has the chip too: asking is reading (the server refuses the comments for their role)
   const viewer = team.people[VIEWER]!.page
@@ -205,7 +208,7 @@ test.describe('GRN-8: the check run from the chip, with runner containers', () =
       [true, 'open', 'document'],
       [true, 'open', 'document'],
     ])
-    await drawer(editor).locator('[data-agent-drawer-close]').click()
+    await closeDrawer(editor)
     await openPanel(editor, 'comments')
     const items = editor.locator('[data-comment-thread-item]')
     await expect(items).toHaveCount(3)

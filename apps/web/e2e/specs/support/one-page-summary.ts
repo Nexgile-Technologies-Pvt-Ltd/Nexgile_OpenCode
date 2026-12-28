@@ -66,9 +66,9 @@ export interface SummaryShop {
   phase: string
 }
 
-export async function summaryShop(team: SpecsTeam, { connected = true }: { connected?: boolean } = {}): Promise<SummaryShop> {
+export async function summaryShop(team: SpecsTeam, { connected = true, model }: { connected?: boolean; model?: Parameters<typeof connectModel>[1] } = {}): Promise<SummaryShop> {
   await setNewScreens(team, true)
-  if (connected) await connectModel(team)
+  if (connected) await connectModel(team, model)
   const project = await createProject(team, { name: 'Storefront checkout', key: 'SHOP' })
   for (const [email, role] of [[EDDIE, 'editor'], [MIA, 'commenter'], [VIC, 'viewer']] as const) if (team.people[email]) await addProjectMember(team, project.id, email, role)
   const client = clientOf(team)

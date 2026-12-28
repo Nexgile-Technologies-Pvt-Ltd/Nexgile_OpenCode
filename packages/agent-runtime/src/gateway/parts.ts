@@ -38,6 +38,8 @@ export interface PersonFacts {
   /** Has an account and at least one role in the area now. */
   isHere: boolean
   roles: string[]
+  /** Only when the sign-in service says that it is verified. */
+  email: string | null
 }
 
 /** An entry of the business map, as `<kind>/<id>`, with the digest of what was approved when the release has it. */
@@ -180,8 +182,8 @@ export interface FilesToSend {
   of(scope: ActionRequest['scope'], ids: readonly string[]): Promise<ReadonlyMap<string, SentFile>>
   /** What stands in it, for the checks of the content. Null: nobody can read it. */
   textsOf(scope: ActionRequest['scope'], id: string, signal?: AbortSignal): Promise<string[] | null>
-  /** A rule of the area holds something back from systems, so a file that nobody can read leaves only when a person says so. */
-  mustBeRead(areaId: string): boolean
+  /** A rule of the area or of the package holds something back from systems, so a file that nobody can read leaves only when a person says so. */
+  mustBeRead(scope: ActionRequest['scope']): Promise<boolean>
 }
 
 /** The operators, after a restore from a backup: `Recoveries` of `../recovery`. */

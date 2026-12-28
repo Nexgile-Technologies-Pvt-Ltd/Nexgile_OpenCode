@@ -15,6 +15,7 @@ import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue,
 import { isKept, keptOf, WAY_FIELDS, type GivenByWay, type Kept, type KeptWay } from './kept.ts'
 import type { With as WithMore } from './list-types.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
+import { CLASSIFY_FIELDS, classifyFields, IMPROVE_FIELDS, improveFields, RANK_FIELDS, rankFields, type Classified, type Classifying, type Improved, type Improving, type Ranked, type Ranking } from './scores.ts'
 import type { ScriptEntry } from './scripts.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileWithPlaces, type WrittenFile } from './written-files.ts'
@@ -37,6 +38,9 @@ export const STEP_FIELDS = {
   code: ['connection', 'function', 'version', 'with', 'output'],
   remember: WAY_FIELDS,
   writeFile: WRITTEN_FIELDS,
+  classify: CLASSIFY_FIELDS,
+  rank: RANK_FIELDS,
+  improve: IMPROVE_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
   formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
@@ -371,6 +375,41 @@ export interface StepBuilder<I extends Shape = Shape> {
    */
   code<const O extends FieldSpec>(id: string, call: { connection: string; function: string; version: string; with?: { readonly [name: string]: Sent }; output: O } & WorkOptions<I>): Step<ExprOf<O>>
   /**
+   * Says which class something belongs to, and how sure that is: a score from 0 to 1. A model is asked several times, each time with the classes
+   * in another order. Look at the score before the workflow goes on without a person.
+   *
+   * @example
+   * const about = w.classify('about', w.input.letter, {
+   *   classes: {
+   *     refund: { title: 'Money back', description: 'The customer wants money back.', examples: ['The lamp came broken.'] },
+   *     other: { title: 'Something else', description: 'Everything else.' },
+   *   },
+   *   model: 'small',
+   *   budget: { money: money('0.02', 'EUR') },
+   * })
+   * w.end('not-sure', { when: about.output.score.below('0.8') })
+   */
+  classify<const What extends Classifying>(id: string, of: Sent, what: What & WorkOptions<I>): Step<Classified<What['classes'], What>>
+  /**
+   * Puts a list in the order of what counts, with a score and a reason for each entry. The order in which the list came does not matter.
+   *
+   * @example
+   * const urgent = w.rank('urgent', every.output, { by: 'The invoice with the most money first.', max: 100, model: 'small', budget: { money: money('0.10', 'EUR') } })
+   * // urgent.output.best is the first one, and urgent.output.entries are all of them
+   */
+  rank<Item extends FieldSpec>(id: string, items: ListExpr<Item> | UnknownExpr | string, how: Ranking & WorkOptions<I>): Step<Ranked<Item>>
+  /**
+   * Lets an agent answer several times until one answer is good enough, and hands on the best one. Judges or a rule score each answer, and the
+   * next round gets the best one so far with what was missing in it. The budget holds for all of it.
+   *
+   * @example
+   * const reply = w.improve('reply', writer, { letter: w.input.letter }, {
+   *   score: { judges: [goodReply] }, goodFrom: '4.5', atOnce: 2, max: 6, budget: { money: money('0.60', 'EUR') },
+   * })
+   * w.end('needs-a-person', { when: reply.output.score.below('4.5') })
+   */
+  improve<AI extends Shape, AO extends Shape, RI extends Shape, RO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, input: With<AI>, how: Improving<AO, RI, RO> & StepOptions<I>): Step<Improved<AO>>
+  /**
    * Works with one value that the workflow keeps from one run for the next one: writes it, adds to it, puts something into a list, looks at
    * it as it is now, or forgets it. It does one of these at one moment, however many runs do it at the same time.
    *
@@ -500,6 +539,8 @@ type Path = (string | number)[]
 const FAILING = STEP_OPTIONS.filter((name) => name !== 'retry' && name !== 'timeout')
 /** What has a time of its own. */
 const BOXED = STEP_OPTIONS.filter((name) => name !== 'timeout')
+/** An answer is made again by the next round, and not by a "retry". */
+const IMPROVING = STEP_OPTIONS.filter((name) => name !== 'retry')
 
 /** One workflow while it is written down: every id is there once, and each step remembers its line. */
 class Whole {
@@ -784,6 +825,26 @@ class Builder {
     const { connection, function: name, version, with: input, output, ...options } = call
     const schema = dataOf(output as FieldSpec)
     return this.add(id, 'code', options, () => said({ connection, function: name, version, output: schema, with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => this.out(id, schema, `the function "${String(name)}"`))
+  }
+
+  /** What the step itself says, without what every step can say. */
+  private scored(id: string, kind: 'classify' | 'rank' | 'improve', how: Record<string, unknown>, own: readonly string[], known: readonly string[], write: () => { fields: object; output: unknown }) {
+    only(how, `The step "${id}" (${kind})`, [...own, ...known])
+    const { fields, output } = write()
+    const options = Object.fromEntries(Object.entries(how).filter(([name]) => !own.includes(name)))
+    return this.add(id, kind, options, () => fields, () => this.out(id, output, 'its answer with the score'), known)
+  }
+  classify(id: string, of: unknown, what: Record<string, unknown>) {
+    if (!isGroup(what)) throw new DescriptionError(`The step "${id}" decides between classes: w.classify('${id}', w.input.letter, { classes: { … }, model: 'small', budget: … }).`)
+    return this.scored(id, 'classify', what, CLASSIFY_FIELDS, STEP_OPTIONS, () => classifyFields(id, of, what))
+  }
+  rank(id: string, items: unknown, how: Record<string, unknown>) {
+    if (!isGroup(how)) throw new DescriptionError(`The step "${id}" says what counts: w.rank('${id}', list, { by: 'The dearest one first.', max: 100, model: 'small', budget: … }).`)
+    return this.scored(id, 'rank', how, RANK_FIELDS, STEP_OPTIONS, () => rankFields(id, items, how))
+  }
+  improve(id: string, ref: Ref<AgentEntry>, input: unknown, how: Record<string, unknown>) {
+    if (!isGroup(how)) throw new DescriptionError(`The step "${id}" says when an answer is good enough: w.improve('${id}', writer, { letter: w.input.letter }, { score: { judges: [goodLetter] }, goodFrom: '4.5', atOnce: 2, max: 6, budget: … }).`)
+    return this.scored(id, 'improve', how, IMPROVE_FIELDS, IMPROVING, () => improveFields(id, this.whole.compiler.use(ref, `the agent of the step "${id}"`, 'agents'), input, how, this.whole.compiler))
   }
 
   remember(id: string, what: unknown, way: Record<string, unknown> & StepOptions) {

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { LANGUAGES, textsOf } from '../../i18n/all.ts'
-import { problemWords, refusalWords, standingOf, usedInWords, whomInWords } from '../words.ts'
+import { problemWords, refusalWords, standingOf, toolTitle, usedInWords, whomInWords } from '../words.ts'
 import { approval, question, source, tool } from './made-up.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
@@ -13,8 +13,22 @@ test('one line says what an answer has used', () => {
   // a read that has found documents is one of them, and the same page twice is one document
   expect(used(tool({ id: 'o1' }), tool({ id: 'o9' }), source(1, { document: DOCUMENT, receipt: 'o9' }), source(2, { document: DOCUMENT, receipt: 'o9' }))[0]).toBe('looked up 1 thing, read 1 document')
   expect(used(tool(), tool({ id: 'x', tool: { kind: 'action', id: 'book' }, state: 'done' }))[0]).toBe('looked up 1 thing, changed 1 thing')
+  // a long file is opened several times, and is one file
+  const file = (id: string, state: 'read' | 'works' = 'read') => tool({ id: null, tool: { kind: 'file', id }, title: 'letter.pdf', state })
+  expect(used(tool({ id: 'o1' }), file('f1'), file('f1'))).toEqual(['looked up 1 thing, opened 1 file', '1 Sache nachgesehen, 1 Datei geöffnet'])
+  expect(used(file('f1'), file('f2'), file('f3', 'works'))[0]).toBe('opened 2 files')
   // what did not happen, or was done before, is no change
   for (const state of ['not_done', 'before', 'failed', 'unknown', 'works'] as const) expect(used(tool({ id: null, tool: { kind: 'action', id: 'book' }, state }))[0]).toBe('took 1 step')
+})
+
+test('a file that the agent writes is counted, and its line says how it was written', () => {
+  const writes = (id: string, state: 'read' | 'failed' = 'read') => tool({ id: null, tool: { kind: 'write', id }, title: 'Write a file', state })
+  expect([en, de].map((texts) => usedInWords(texts, { parts: [writes('write-file'), writes('claim.docx'), tool({ id: 'o1' })] }))).toEqual(['looked up 1 thing, wrote 2 files', '1 Sache nachgesehen, 2 Dateien geschrieben'])
+  expect(usedInWords(en, { parts: [writes('write-file', 'failed')] })).toBe('took 1 step')
+  expect([en, de].map((texts) => ['write-file', 'cla\u202eim.docx'].map((id) => toolTitle(texts, writes(id))))).toEqual([
+    ['Wrote a file', 'Filled the template “cla[U+202E]im.docx”'], ['Eine Datei geschrieben', 'Die Vorlage „cla[U+202E]im.docx“ ausgefüllt'],
+  ])
+  expect(toolTitle(en, tool({ tool: { kind: 'code', id: 'calculate' }, title: 'x' }))).toBe('Calculated with code')
 })
 
 test('who is asked: the role, people by name, and the stand-in as soon as it is asked', () => {

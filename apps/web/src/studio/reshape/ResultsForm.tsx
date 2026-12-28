@@ -18,7 +18,7 @@ import type { Context } from '../canvas/facts'
 import { resultWords, speakerOf } from '../data-words'
 import { LINK, Problem } from '../changes/parts'
 import { PANEL_BUTTON } from '../edit/panel'
-import { ThingForm } from '../edit/ThingForm'
+import { type OnNew, ThingForm } from '../edit/ThingForm'
 import type { Editing } from '../edit/use-editing'
 import { typeWord } from '../form/ValueChoice'
 import { SUMMARY } from '../layout'
@@ -44,7 +44,7 @@ export interface ResultsFormProps {
   file: string
   tries: TriesOf
   onOpen(part: PartName, id: string): void
-  onNew(part: PartName, use: (id: string) => void): void
+  onNew: OnNew
 }
 
 export function ResultsForm({ editing, context, step, at, file, tries, onOpen, onNew }: ResultsFormProps) {

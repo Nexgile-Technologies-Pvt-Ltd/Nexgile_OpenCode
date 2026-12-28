@@ -8,7 +8,8 @@ import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
 import { roleName } from '../inbox/words.ts'
 import { visible } from '../ui/outside.ts'
 import { durationText } from './duration.ts'
-import { limitText, type Limit } from './words.ts'
+import { limitText } from './one-agent.ts'
+import type { Limit } from './words.ts'
 
 export type ReleaseChange = Answer<'releases.changes'>['changes'][number]
 
@@ -23,7 +24,7 @@ export interface ChangeWords {
 
 const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', links: 'link', manifest: 'manifest', models: 'model', numbers: 'number', objects: 'object', policies: 'policy', python: 'script', javascript: 'script', reads: 'read', rules: 'rule', skillFiles: 'skill_file', skills: 'skill', templates: 'template', tests: 'test', workflows: 'workflow' }
 /** A thing inside a file, by the key under which its name stands. The rest are fields of something. */
-const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', row: 'row', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement' }
+const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', class: 'class', row: 'row', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement' }
 
 /** While a Runtime is replaced, a newer one can answer an older page: then the key itself stands there. */
 const nameOf = ({ t }: Texts, key: string): string => {

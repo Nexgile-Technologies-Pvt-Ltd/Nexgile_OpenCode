@@ -32,7 +32,7 @@ import type { Times } from '../times.ts'
 import { placeOf } from '../words.ts'
 import { LookNow } from './LookNow.tsx'
 import { firstDraft, valuesOf, writable } from './values.ts'
-import { actionWords, type Again, quoted, type RepeatLook, whyWords } from './words.ts'
+import { actionWords, asksPeople, type Again, quoted, type RepeatLook, whyWords } from './words.ts'
 
 type Run = Answer<'runs.get'>
 const CARD = 'rounded-lg border bg-paper p-4'
@@ -158,7 +158,7 @@ function Taken({ look: { taken, takenCount } }: { look: RepeatLook }) {
 /** One step that touches a system or a person, with everything that the run before has done there. */
 function Row({ area, one, times }: { area: string; one: Again; times: Times }) {
   const { t } = useTexts()
-  const { title, kind, places, actions, asks, before, hasMore, step } = one
+  const { title, kind, places, actions, before, hasMore, step } = one
   const isAsk = kind === 'ask'
   return (
     <li className="py-3 text-label" data-again={step}>
@@ -166,7 +166,7 @@ function Row({ area, one, times }: { area: string; one: Again; times: Times }) {
         <span className="font-medium">{visible(title)}</span>
         <span className="text-secondary">{[kindWord(t, { known: kind as never, kind }), ...(places > 1 ? [t('repeat.again.places', { count: places })] : [])].map((text) => ` · ${text}`)}</span>
       </p>
-      {asks && <p className="mt-1">{t(isAsk ? 'repeat.again.question' : 'repeat.again.asks')}</p>}
+      {asksPeople(one) && <p className="mt-1">{t(isAsk ? 'repeat.again.question' : 'repeat.again.asks')}</p>}
       {!isAsk && actions.length === 0 && <p className="mt-1">{t(before === null ? 'repeat.again.new' : 'repeat.again.none')}</p>}
       {actions.map((action) => {
         const { tone, text } = actionWords(t, action, times.moment)

@@ -31,7 +31,7 @@ import { KindBars } from '../old-specs/KindBars'
 import { oldSpecsSearch } from '../old-specs/model'
 import { PublishStep } from '../old-system-files/PublishStep'
 import { WithProject } from '../pages/ProjectHomePage'
-import { featuresPath, oldSpecsPlanPath, oldSystemPath, ownDocPath, projectSettingsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, wordChangesPath } from '../paths'
+import { codeForOldSystemPath, featuresPath, oldSpecsPlanPath, oldSystemPath, ownDocPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, wordChangesPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { usd } from '../recovery/model'
 import { RunView } from '../recovery/RunView'
@@ -41,7 +41,7 @@ import { CheckStep, useRunQuery } from './CheckStep'
 import { CompareStep } from './CompareStep'
 import { AutoDialog, SystemDialog } from './dialogs'
 import { Fact, Facts } from './Facts'
-import { hasRules, oldSystemProblem, oldSystemSearch, pieceFilterSearch, readOldSystemQuery, readPieceFilter, reasonWords, sizeOf, standsAt, stateKey, STEP_KEYS, stepInFocus, stepOf, type OldSystemQuery } from './model'
+import { hasRules, oldSystemProblem, oldSystemSearch, pieceFilterSearch, readOldSystemQuery, readPieceFilter, reasonWords, sizeOf, standsAt, stateKey, STEP_KEYS, stepInFocus, stepOf, whoseTurn, type OldSystemQuery } from './model'
 import { NextStep } from './NextStep'
 import { ReadStep } from './ReadStep'
 import { SortStep } from './SortStep'
@@ -130,7 +130,7 @@ export function FirstSystem({ view, project, orgSlug, takesUploads = false, onAd
   if (!view.allowed.includes('create')) return <EmptyWays {...words}><p className="text-center text-label-sm text-foreground/70" data-old-first="reader">{t('specs.oldSystem.first.reader')}</p></EmptyWays>
   if (view.free.length > 0) return <EmptyWays {...words} main={{ label: t('specs.oldSystem.first.button'), onPress: onAdd }} />
   if (projectAllows(project, 'repositories.manage') || projectAllows(project, 'project.manage')) {
-    const href = projectSettingsPath(orgSlug, project.key, 'repositories')
+    const href = codeForOldSystemPath(orgSlug, project.key)
     const upload = () => {
       navigateShell(href)
       focusControl(['[data-uploads] > [data-upload-code] [data-upload-open]'], href)
@@ -143,6 +143,7 @@ export function FirstSystem({ view, project, orgSlug, takesUploads = false, onAd
 function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
+  const userId = useSession().session?.user.id
   const isNew = useNewScreens()
   const takesUploads = useFlag('specs.code_uploads', org.orgId) && isNew
   const id = useId()
@@ -202,12 +203,12 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
     })
   }
 
-  const at = system && standsAt(system, allows('start'))
+  const at = system && standsAt(system, allows('start'), userId)
   const noRules = system === null || !hasRules(system)
   const words = system && allows('change') && { id: 'words', label: t('specs.wordChanges.title'), icon: Replace, href: wordChangesPath(org.slug, project.key), notNow: noRules ? t('specs.wordChanges.notNow') : undefined, data: { 'data-old-words': '' } }
   const publish = system && { id: 'publish', label: t('specs.oldSystemFiles.form.save'), icon: Download, primary: true, notNow: noRules ? t('specs.oldSystem.publish.notNow') : undefined, data: { 'data-old-publish': '' }, onSelect: () => showStep('publish') }
   const step = system && stepOf(system, open)
-  const why = step && reasonWords(step)
+  const why = step && reasonWords(step, userId)
   const toAccept = system && stepOf(system, 'write').numbers?.firstToAccept
   const size = system && sizeOf(system, t, { locale, list: (names) => formatList(names, { locale }) })
   return (
@@ -221,7 +222,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
           title={t('specs.oldSystem.title')}
           headingRef={heading}
           state={at && { label: at.step ? t('specs.oldSystem.standsAt', { step: t(STEP_KEYS[at.step]), state: t(at.state) }) : t(at.state), tone: at.tone }}
-          fact={system && system.spentUsd !== null && system.spentUsd > 0 ? t('specs.recovery.facts.spent', { spent: usd(system.spentUsd) }) : null}
+          fact={system && system.spentUsd !== null && system.spentUsd > 0 ? t('specs.oldSystem.spent', { spent: usd(system.spentUsd) }) : null}
           actions={[words, publish]}
           menu={[
             { id: 'agent', entries: [{ id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }] },
@@ -267,13 +268,13 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
               {isOther && <SkeletonRows rows={5} label={t('specs.oldSystem.loading')} />}
               {system && step && (
                 <>
-                  <NextStep system={system} mayStart={allows('start')} mayBudget={allows('budget')} acceptHref={toAccept ? acceptPath(org.slug, project.key, toAccept) : null} onGo={onGo} onShow={showStep} onAuto={() => setDialog('auto')} />
+                  <NextStep system={system} mayStart={allows('start')} mayBudget={allows('budget')} userId={userId} acceptHref={toAccept ? acceptPath(org.slug, project.key, toAccept) : null} onGo={onGo} onShow={showStep} onAuto={() => setDialog('auto')} />
                   <SpecsProblemNotice problem={refused} />
-                  <StepCards steps={steps} open={open} panelId={`${id}-step`} mayAct={allows('start')} onOpen={(next) => go({ step: next })} />
+                  <StepCards steps={steps} open={open} panelId={`${id}-step`} mayAct={allows('start')} userId={userId} onOpen={(next) => go({ step: next })} />
                   <section id={`${id}-step`} aria-labelledby={`${id}-title`} aria-busy={busy || undefined} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-old-step-work={open}>
                     <div className="flex min-w-0 flex-col gap-1">
                       <h2 ref={panel} id={`${id}-title`} tabIndex={-1} className="text-label-lg font-semibold outline-none">
-                        {t(STEP_KEYS[open])} <span className="text-label-sm font-normal text-foreground/70">{t(stateKey(step.state, allows('start')))}</span>
+                        {t(STEP_KEYS[open])} <span className="text-label-sm font-normal text-foreground/70">{t(stateKey(step.state, allows('start') && !whoseTurn(step, userId)))}</span>
                       </h2>
                       {why && <p className="max-w-3xl text-label-sm wrap-anywhere" data-old-reason={step.reason ?? step.state}>{t(why.key, why.values)}</p>}
                     </div>

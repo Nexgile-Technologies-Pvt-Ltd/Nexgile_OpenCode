@@ -35,6 +35,8 @@ export interface SystemSignIn {
   scope?: string
   /** The server that a token is for. */
   resource?: string
+  /** What else the address of the page has to say; null: it is left out, although the protocol's own code says it. */
+  asks?: Record<string, string | null>
 }
 
 interface SignInMetadata {
@@ -63,6 +65,8 @@ export interface PersonTokens {
   /** Null: the place did not say. */
   expiresAt: Date | null
 }
+/** `scope`: the rights that were given, in the place's words; null: it did not say. */
+export type NewTokens = PersonTokens & { scope: string | null }
 
 /** The place does not know Nexgile (any more): not the person's sign-in is wrong, but the connection. */
 export class ClientRefused extends ConnectionProblem {
@@ -196,11 +200,22 @@ export async function beginSignIn(signIn: SystemSignIn, client: SystemClient, gi
     ...(signIn.scope ? { scope: signIn.scope } : {}),
     ...(signIn.resource ? { resource: new URL(signIn.resource) } : {}),
   })
+  for (const [name, value] of Object.entries(signIn.asks ?? {})) {
+    if (value === null) authorizationUrl.searchParams.delete(name)
+    else authorizationUrl.searchParams.set(name, value)
+  }
   return { url: authorizationUrl.href, verifier: codeVerifier }
 }
 
+/** Whether the place knows the client that somebody entered, without a person there: it looks at that before it looks at a code, and this is none. */
+export async function requireKnown(signIn: SystemSignIn, client: SystemClient, redirect: string, now: number, options: OAuthRules, signal: AbortSignal): Promise<void> {
+  await endSignIn(signIn, client, { code: 'is-this-client-known', verifier: 'a'.repeat(43), redirect }, now, options, signal).catch((err: unknown) => {
+    if (!(err instanceof ConnectionProblem) || err.code !== 'credential_expired') throw err
+  })
+}
+
 /** The person's tokens for the code that came back. */
-export async function endSignIn(signIn: SystemSignIn, client: SystemClient, given: { code: string; verifier: string; redirect: string }, now: number, options: OAuthRules, signal: AbortSignal): Promise<PersonTokens> {
+export async function endSignIn(signIn: SystemSignIn, client: SystemClient, given: { code: string; verifier: string; redirect: string }, now: number, options: OAuthRules, signal: AbortSignal): Promise<NewTokens> {
   try {
     const tokens = await exchangeAuthorization(signIn.server, {
       metadata: metadataOf(signIn),
@@ -211,7 +226,7 @@ export async function endSignIn(signIn: SystemSignIn, client: SystemClient, give
       ...(signIn.resource ? { resource: new URL(signIn.resource) } : {}),
       fetchFn: guarded(options, signal),
     })
-    return tokensOf(tokens, null, now)
+    return { ...tokensOf(tokens, null, now), scope: tokens.scope ?? null }
   } catch (err) {
     throw asProblem(err)
   }

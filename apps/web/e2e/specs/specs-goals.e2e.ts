@@ -204,9 +204,12 @@ test('a goal is deleted: its requirements are kept, changed or dropped, one by o
 
   await test.step('the document says at once how many requirements the deleted goal had', async () => {
     await openProblem(eddie, team, target)
-    await expect(eddie.locator('[data-goals-changed]')).toHaveCount(0)
+    // the new screens say it as a card at the top of the panel
+    const changed = eddie.locator('[data-goals-changed="3"], [data-document-alert="goals"]')
+    await expect(changed).toHaveCount(0)
     await overwrite(eddie, team, target.problemId, `GOAL-3: ${NO_FAX}`, '')
-    await expect(eddie.locator('[data-goals-changed="3"]')).toContainText(en('specs.goals.notice.gone_other', { count: 5, goal: 'GOAL-3' }), { timeout: 20_000 })
+    await expect(changed).toContainText(en('specs.goals.notice.gone_other', { count: 5, goal: 'GOAL-3' }), { timeout: 20_000 })
+    await expect(changed).toBeVisible()
     await expectNoSeriousViolations(eddie)
     await eddie.locator('[data-goals-decide]').click()
     await expect(eddie.locator('[data-goals="open"] [data-goal-link-state="open"]')).toHaveCount(5)

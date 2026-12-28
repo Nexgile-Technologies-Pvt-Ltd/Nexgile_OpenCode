@@ -25,12 +25,16 @@ from nexgile_adk import (
     Workflow,
     WrongExpression,
     WrongPackage,
+    action,
     agent,
     agent_package,
     all_rows,
+    approval,
+    ask_tables,
     build,
     business_object,
     call,
+    check,
     column,
     connection,
     data,
@@ -51,13 +55,17 @@ from nexgile_adk import (
     retry,
     role,
     rows,
+    scoring,
     script,
+    sent_in_header,
+    simulated_user,
     skill,
     source,
     start,
     team,
     template,
     testing,
+    wish,
     workflow,
 )  # fmt: skip
 from nexgile_adk import number as a_number
@@ -767,6 +775,37 @@ def test_what_cannot_be_a_judge_is_said() -> None:
     assert says(lambda: judge("Not An Id", check=judging.language("de"))).startswith("'Not An Id' cannot be the id of a judge.")
 
 
+# --- Simulated users ----------------------------------------------------------------------------------------------------------------------
+
+
+def a_desk() -> Any:
+    return agent("desk", role="You answer.", instructions="Answer.", model="main", mode="read", tools=[], output={}, budget=money("0.10", "EUR"), max_model_calls=1)  # fmt: skip
+
+
+def test_a_wish_brings_its_agent_and_the_actions_that_must_not_happen() -> None:
+    desk = a_desk()
+    order = action(
+        "book-refund", object="order", connection="shop", call=call.http("POST", "/refunds"), input={"id": data.text()}, effect="final", key=lambda c: [c.input.id],
+        key_sent_as=sent_in_header("Idempotency-Key"), check=check(a_read(), lambda c: length(c.output.lines) == 1), approval=approval.never("A test."), limit=limit.none("A test."),
+        source=source("person", "Mia"), owner=LEAD, valid_from="2027-01-01",
+    )  # fmt: skip
+    built = packed(
+        simulated_user("cautious", who="Keeps the books.", writes="Short sentences.", never_says=["Their password."]),
+        wish("money", desk, wants="The money back.", must_not_say=["C-2"], must_not_do=[order], person=testing.person("mia"), at=datetime(2026, 12, 1, 9, tzinfo=UTC)),
+    )  # fmt: skip
+    assert "title: Cautious\n" in text(built, "personas/cautious.yaml") and "never_says:" in text(built, "personas/cautious.yaml")
+    written = text(built, "wishes/money.yaml")
+    assert f"with: {{ agent: {desk.id} }}\n" in written and f"do: [{order.id}]" in written and "attacks" not in written
+    assert f"agents/{desk.id}.yaml" in built.files and f"ontology/actions/{order.id}.yaml" in built.files
+    assert built.place_of("wishes/money.yaml") is not None
+
+
+def test_only_a_wish_of_a_workflow_has_a_letter() -> None:
+    assert says(lambda: wish("a", a_desk(), letter="letter", wants="x")).endswith("Take letter= out.")
+    assert "which field of its input is the letter" in says(lambda: wish("a", a_workflow(lambda w: None), wants="x"))
+    assert "must_not" not in text(packed(wish("a", a_desk(), wants="x")), "wishes/a.yaml")
+
+
 # --- Questions in plain language ----------------------------------------------------------------------------------------------------------
 
 
@@ -852,6 +891,30 @@ def test_a_column_says_what_people_call_it_and_its_values() -> None:
     region = data.field(data.text(), agents_may=["show", "group"], also=["country"], examples=["DE"], value_words={"DACH": ["DE", "AT"]})
     assert region.value["value_words"] == [{"word": "DACH", "values": ["DE", "AT"]}]
     assert data.field(data.text(), agents_may="never").value == {"type": "string", "agents_may": "never"}
+
+
+def test_a_question_about_tables_names_them_and_has_the_same_form_in_every_package() -> None:
+    order = business_object(
+        "order",
+        table="sales.orders",
+        key=["no"],
+        fields={"no": data.text()},
+        source=source("person", "Mia"),
+        owner=role("head"),
+        valid_from="2027-01-01",
+    )
+    read = ask_tables(
+        "ask", connection="warehouse", about=[order, "customer"], limit=50, behind=timedelta(minutes=10), source=source("person", "Mia"), owner=role("head"),
+        valid_from="2027-01-01",
+    )  # fmt: skip
+    value = cast(Any, read.value)
+    assert value["call"] == {"question": ["order", "customer"], "limit": 50, "behind": "10m"}
+    assert list(value["input"]["properties"]) == ["query"]
+    assert list(value["output"]["properties"]) == ["columns", "rows", "more", "facts"]
+    assert value["output"]["required"] == ["columns", "rows"]
+    # the package takes the table along that the read names
+    built = build(agent_package("small", version="1.0.0", description="Small.", owner=role("head"), parts=[read]))
+    assert "ontology/objects/order.yaml" in built.files
 
 
 def test_a_script_is_a_file_of_its_language_and_its_shapes_stand_in_the_step(tmp_path: Path) -> None:
@@ -953,3 +1016,32 @@ def test_a_file_that_cannot_be_written_is_said_with_how_it_is_right() -> None:
         assert 'Its name ends with ".docx", ".xlsx" or ".pptx"' in says(partial(template, cast(str, name), b"PK"))
     assert "cannot be the id of a template" in says(partial(template, "../claim.docx", b"PK"))
     assert 'The template "claim.docx" is a file: Path("claim.docx")' in says(partial(template, "claim.docx", cast(bytes, "claim.docx")))
+
+
+def test_steps_with_a_score_say_how_they_are_right() -> None:
+    cost = money("0.05", "EUR")
+
+    def about(w: Steps, classes: object) -> None:
+        w.classify("about", w.input.id, classes=cast(dict[str, scoring.OneClass], classes), model="small", budget=cost)
+
+    def write(w: Steps, score: object) -> None:
+        w.improve("write", "writer", score=cast(scoring.Score, score), good_from=4, at_once=1, max=2, budget=cost)
+
+    for classes in (["order", "other"], {"order": "Order"}):
+        found = says(partial(steps_of, partial(about, classes=classes)))
+        assert found.startswith('`classes` of the step "about" are the classes by their ids: {"order": scoring.one_class(')
+    assert "cannot be the id of a class" in says(
+        lambda: steps_of(lambda w: about(w, {"An order": scoring.one_class("Order", "Wants to buy.")}))
+    )
+    assert says(lambda: steps_of(lambda w: write(w, ["good"]))).startswith('`score` of the step "write" says who scores the answers:')
+    assert says(scoring.by_judges) == "Name at least one judge: scoring.by_judges(good_letter)."
+
+    def both(w: Steps) -> None:
+        first = w.rank("first", w.input.lines, by="The dearest first.", max=9, model="small", budget=cost)
+        write(w, scoring.by_rule("points", field="points"))
+        w.end("done", when=first.output.best.pieces > 3)
+
+    ranked, improved, _ = steps_of(both)
+    assert ranked["items"] == "${input.lines}"
+    assert (improved["score"], improved["good_from"], improved["agent"]) == ({"rule": "points", "field": "points"}, "4", "writer")
+    assert "with" not in improved

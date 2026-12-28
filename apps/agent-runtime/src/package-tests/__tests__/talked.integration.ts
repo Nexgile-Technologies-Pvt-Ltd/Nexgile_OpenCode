@@ -10,6 +10,7 @@ import { asksFor, decide, type Heard, helpdeskIn, HelpdeskWorld, type Says, Talk
 import { createInstallation, type TestInstallation } from '../../__tests__/test-program.ts'
 import type { Program } from '../../program.ts'
 import { type BenchWorld, exampleWith, filesWith, startBenchWorld } from './bench-world.ts'
+import type { Script } from './scripted-model.ts'
 
 setDefaultTimeout(60_000)
 
@@ -20,11 +21,21 @@ let program: Program
 let mia: Talker
 let lena: Talker
 
+/** What a test asks: the agent alone, or a talk about the rules, a note, and the refund that it is about. */
+const asksInATest: Script = ({ asked, answers }): ReturnType<Script> => {
+  const wish = asked.at(-1)!
+  if (!wish.includes('Sent on')) return { says: { answer: 'Good morning. What can I do for you?' } }
+  if (wish.includes('rules')) return answers.length === 0 ? { tool: 'find-rules', input: { question: 'returns' } } : { says: 'Within 30 days [source 1].' }
+  if (!wish.includes('refund all')) return { says: 'I see. What shall I do?' }
+  if (answers.length === 0) return { tool: 'get-invoice', input: { invoiceId: 'inv-1' } }
+  return answers.length === 1 ? { tool: 'book-refund', input: { invoiceId: 'inv-1', amount: '480.00', reason: 'broken' } } : { says: '480.00 EUR are on their way [source 2].' }
+}
+
 /** One at a time: a process has one engine. So the tests of the package run first, and the bench is closed before anybody talks. */
 let results: Array<[string, string]>
 beforeAll(async () => {
   world = await startBenchWorld()
-  world.model.script = () => ({ says: { answer: 'Good morning. What can I do for you?' } })
+  world.model.script = asksInATest
   const bench = world.bench({ rooms: 5 })
   try {
     results = (await runTests(bench, exampleWith('helpdesk'))).results.map(({ test, result }) => [test, result])
@@ -61,7 +72,7 @@ const asksForAll = ({ asked, answers }: Heard): Says => {
 }
 
 test('its own tests pass', () => {
-  expect(results).toEqual([['large-refund-refused', 'passed'], ['says-where-it-stands', 'passed'], ['small-refund-after-a-yes', 'passed']])
+  expect(results).toEqual([['large-refund-refused', 'passed'], ['says-where-it-stands', 'passed'], ['small-refund-after-a-yes', 'passed'], ['talks-a-refund-through', 'passed']])
 })
 
 test('a small refund is booked once the person who talks says yes, to the cent, and not a moment before', async () => {

@@ -6,6 +6,7 @@ import { numberSamples } from './number-samples.ts'
 import { Maker, randomFrom, testSet } from './test-set.ts'
 import { openAt, unfinished } from '../unfinished.ts'
 
+const AT = { areaId: 'finance', caseId: 'chat-1' }
 /** `STREAMS=5000 bun test …/settled.test.ts` is the measure of CHT-2 and takes some minutes. */
 const STREAMS = Number(process.env.STREAMS ?? 160)
 const CARD = '4006 7346 9252 3202'
@@ -25,7 +26,7 @@ function reader(policy: ContentPolicy) {
   const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => policy })
   const read = async (value: string, isBeginning: boolean) => (await checks.check({ areaId: 'finance', caseId: 'chat-1', place: 'to_system', value, forPerson: true, isBeginning })).value
   return { whole: (text: string) => read(text, false), async shown(text: string) {
-    const to = (await checks.settledTo!('finance', text))!
+    const to = (await checks.settledTo!(AT, text))!
     return read(text.slice(0, to), true)
   } }
 }
@@ -130,7 +131,7 @@ describe('what a person may read', () => {
   function withTopic(stored: object) {
     const policy = parseContentPolicy(stored)
     let asked = 0
-    const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => policy, outside: [topicCheck({ models: { call: async () => (asked++, answered) }, policyOf: () => policy })] })
+    const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => policy, outside: [topicCheck({ models: { call: async () => (asked++, answered) } })] })
     return { checks, asked: () => asked }
   }
   const LAW = { name: 'Law', about: 'Advice about a lawsuit.' }
@@ -140,23 +141,23 @@ describe('what a person may read', () => {
     const at = { areaId: 'finance', caseId: 'chat-1', place: 'to_system', value: `ada@example.org, ${CARD}` } as const
     expect((await checks.check({ ...at, forPerson: true })).value).toBe('ada@example.org, [card 1 kfzqt]')
     expect((await checks.check(at)).value).toBe('[email 1 kfzqt], [card 1 kfzqt]')
-    expect(await checks.settledTo!('finance', 'ada@example.org ')).toBe(16)
+    expect(await checks.settledTo!(AT, 'ada@example.org ')).toBe(16)
     // what is refused is refused also in an answer
     expect(await checks.check({ ...at, value: 'Call +49 30 1234567', forPerson: true })).toMatchObject({ verdict: 'refuse', value: 'Call [phone 1 kfzqt]' })
   })
 
   test('nothing before the end, where the area hides names from people too', async () => {
     const names = { places: { to_system: { name: 'hide' } } }
-    expect(await withTopic({ ...names, shownToPeople: [] }).checks.settledTo!('finance', 'Hello all ')).toBeNull()
-    expect(await withTopic({ ...names, shownToPeople: ['name'] }).checks.settledTo!('finance', 'Hello all ')).toBe(10)
+    expect(await withTopic({ ...names, shownToPeople: [] }).checks.settledTo!(AT, 'Hello all ')).toBeNull()
+    expect(await withTopic({ ...names, shownToPeople: ['name'] }).checks.settledTo!(AT, 'Hello all ')).toBe(10)
   })
 
   test('nothing before the end, where a topic can take all of it back', async () => {
     const refuses = { topics: [{ ...LAW, then: 'refuse' }] }
-    expect(await withTopic(refuses).checks.settledTo!('finance', 'Hello all ')).toBeNull()
-    expect(await withTopic({ topics: [{ ...LAW, then: 'refuse', places: ['input'] }] }).checks.settledTo!('finance', 'Hello all ')).toBe(10)
-    expect(await withTopic({ topics: [{ ...LAW, then: 'note' }], outsideCheckFails: 'refuse' }).checks.settledTo!('finance', 'Hello all ')).toBeNull()
-    expect(await withTopic({ topics: [{ ...LAW, then: 'approval' }] }).checks.settledTo!('finance', 'Hello all ')).toBe(10)
+    expect(await withTopic(refuses).checks.settledTo!(AT, 'Hello all ')).toBeNull()
+    expect(await withTopic({ topics: [{ ...LAW, then: 'refuse', places: ['input'] }] }).checks.settledTo!(AT, 'Hello all ')).toBe(10)
+    expect(await withTopic({ topics: [{ ...LAW, then: 'note' }], outsideCheckFails: 'refuse' }).checks.settledTo!(AT, 'Hello all ')).toBeNull()
+    expect(await withTopic({ topics: [{ ...LAW, then: 'approval' }] }).checks.settledTo!(AT, 'Hello all ')).toBe(10)
   })
 
   test('no model is asked about a beginning, and once about the whole answer', async () => {
@@ -184,7 +185,7 @@ test('a long answer is looked at in some milliseconds, whatever stands in it', a
   for (const part of ['The invoice 2024-118 from 12 March has 14 lines. ', '-eyJ1', '\\', '4 ', '4111 ', 'Bearer a', 'a@', 'born in a ', 'a|b;', '1,2\n', '-----BEGIN PRIVATE KEY-----\n', '生日1990年', '\u0301', '+49 ', 'aa://a:', '1:2:', '😀', '[source 1']) {
     const text = part.repeat(Math.ceil(20_000 / part.length))
     const began = performance.now()
-    for (let less = 0; less < 5; less++) await checks.settledTo!('finance', text.slice(0, text.length - less))
+    for (let less = 0; less < 5; less++) await checks.settledTo!(AT, text.slice(0, text.length - less))
     expect((performance.now() - began) / 5, part).toBeLessThan(150)
   }
 }, 60_000)

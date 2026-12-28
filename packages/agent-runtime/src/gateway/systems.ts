@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, placeOfFile, type ReadUse, type RunScope, type SentFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, placeOfFile, type ReadUse, type RunScope, type SentFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import { NoRoom } from '../engine/large.ts'
 import { fieldOf, filePlaces } from '../files/index.ts'
@@ -62,6 +62,8 @@ export interface Asking {
   mayWait?: true
   /** As in `ActionRequest`. */
   retries?: number
+  /** For a question in plain language: writes down the query that has gone to the database. */
+  asked?(asked: AskedDatabase): Promise<void>
 }
 
 /** For a system that can ask something back before it does the work. */
@@ -303,6 +305,8 @@ export class Systems {
     this.noteUse(asking, to.call, outcome)
     await this.tellIfRefused(asking, to.call, outcome)
     await this.exchanged(asking, tool, outcome.exchange)
+    const { asked } = outcome
+    if (asked) await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, async () => asking.asked?.(asked))
     if (outcome.kind !== 'done' || !outcome.files) return outcome
     const kept = await this.withFiles(asking, tool, outcome, to.call)
     // a change has happened, with the file or without it
@@ -409,7 +413,7 @@ export class Systems {
     const opens = hasInput ? opensOf(connector, tool, input) : []
     const files = opens.length === 0 ? null : ((await this.parts.filesToSend?.of(scope, opens)) ?? new Map<string, SentFile>())
     if (files !== null && opens.some((id) => !files.has(id))) return { kind: 'not_sent', code: 'bad_input', message: NO_SUCH_FILE }
-    return { connector, call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), outputSchema: tool.output as JsonObject | null, input } }
+    return { connector, call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), outputSchema: tool.output as JsonObject | null, input } }
   }
 
   /** No connector holds a run up, and none brings it down. */

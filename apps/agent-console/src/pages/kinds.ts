@@ -1,4 +1,4 @@
-/** The kinds of personal data in words, as a list in a sentence. */
+/** The kinds of personal data in words, as a list in a sentence. Keys and passwords are the last one. */
 import { PERSONAL_SHAPES as PERSONAL } from '@nexgile/agent-spec/content'
 import type { Answer } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
@@ -12,7 +12,7 @@ export type Rule = Content['places'][Place][Kind]
 
 /** `names of people, postal addresses, IP addresses`. `isStart`: the sentence begins with it. */
 export function kindsInWords({ t, language }: Texts, kinds: readonly Kind[], isStart = false): string {
-  const inOrder = PERSONAL.filter((kind) => kinds.includes(kind))
+  const inOrder = [...PERSONAL, 'secret' as const].filter((kind) => kinds.includes(kind))
   const words = inOrder.map((kind, index) => {
     const word = t(`content.kind.${kind}`)
     // German writes its nouns with a capital wherever they stand, and nobody writes `iP addresses`

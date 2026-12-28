@@ -32,6 +32,12 @@ const OF_UNIT: Readonly<Record<string, string>> = {
   unit_right: 'studio.unit.refused.right', which_unit: 'studio.unit.refused.which', other_unit: 'studio.unit.refused.otherUnit',
 }
 
+/** The same as a problem, for words that would otherwise go by the code alone. */
+export const unitProblem = (error: unknown): StudioProblem | null => {
+  const key = OF_UNIT[reasonOf(error) ?? '']
+  return key === undefined ? null : { key }
+}
+
 /** The service was not there or had too much to do. The same can work a moment later. */
 export const isPassing = (error: unknown): boolean => {
   const [code, status] = [codeOf(error), statusOf(error)]
@@ -54,8 +60,8 @@ export function studioProblem(error: unknown): StudioProblem {
   if (code === 'feature_disabled') return { key: 'web.flags.disabled', switchedOff: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
   if (reasonOf(error) === 'project_right') return { key: 'studio.errors.projectRight' }
-  const ofUnit = OF_UNIT[reasonOf(error) ?? '']
-  if (ofUnit) return { key: ofUnit }
+  const ofUnit = unitProblem(error)
+  if (ofUnit) return ofUnit
   if (code === 'forbidden' || status === 403) return { key: 'studio.errors.notAllowed' }
   if (reasonOf(error) === 'put_together') return { key: 'studio.errors.putTogether', values: { version: detailNumber(error, 'into') ?? '' } }
   const locked = lockedOf(error)?.lock

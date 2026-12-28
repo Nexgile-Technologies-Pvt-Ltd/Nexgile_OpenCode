@@ -24,15 +24,15 @@ The Runtime speaks to each of them by itself: no program of the maker is install
 
 ## Connect a database on a page
 
-With `features: [connections, settings]` in the area, administrators connect a database themselves, without a change of the settings file and without a restart: **Connections**, then **Add a database** (`areas/<area>/connections/new-database`).
+With `features: [connections, settings]` in the area, administrators connect a database themselves, without a change of the settings file and without a restart: **Connections**, **Add a connection**, then **Database** (`areas/<area>/connections/new-database`).
 
 1. Make the account first. Each database has its part below, with the statements for an administrator of that database.
 2. Choose the database. Each card says how an account can sign in there. The form asks for what is needed, and **More** has the rest, such as a port or the certificate of your own authority.
 3. For a warehouse, look at **Limits of one question**: the seconds, the megabytes and the rows. The grey numbers hold when you write none ([Warehouses](#warehouses)).
-4. Press **Test it**. The Runtime signs in, counts the tables that the account can read, and tries to make a table with a name of its own. The database has to refuse that. The page shows the answer to each of the five questions ([The test](connections.md#the-test)), so you know where to look when one is wrong. A warehouse that sleeps wakes up first, which takes up to a minute.
+4. Press **Test now**. The Runtime signs in, counts the tables that the account can read, and tries to make a table with a name of its own. The database has to refuse that. The page shows the answer to each of the five questions ([The test](connections.md#the-test)), so you know where to look when one is wrong. A warehouse that sleeps wakes up first, which takes up to a minute.
 5. Press **Keep it** and write a reason. The button is there only after a test of exactly what stands in the form went well, and the Runtime holds to the same rule for every other program ([connections.md](connections.md#a-database-is-tested-before-it-is-kept)). Then agents can read there within five seconds.
 
-The page of a connection (`…/connections/database/<name>`) shows the same fields. Another limit holds at once. Another machine, database or account, and another way to sign in, wait for a second administrator, and then somebody gives the secret of the new account.
+The [page of the connection](connections.md#the-page) (`…/connections/all/<name>`) shows the same fields. Another limit holds at once. Another machine, database or account, and another way to sign in, wait for a second administrator, and then somebody gives the secret of the new account.
 
 - An address inside of your network is refused until whoever runs the Runtime names its host in `connectionHosts` of the area. The same holds for the service account of the machine (BigQuery) and its role (Redshift): a page may use them only for a host that is named there, for BigQuery usually `bigquery.googleapis.com`.
 - The key of a service account of Google is a whole file. Its address for tokens has to be one of Google, else the file is refused.
@@ -279,6 +279,21 @@ user: nexgile_reader
 - A list in a query: `where order_no in (:orderNos)`. A quote in a text is written twice, and `\'` and `$$…$$` are refused. Where Redshift cannot tell the type of a value, write it: `:status::varchar`.
 - `SUPER` comes as JSON. Tables of files (Spectrum) can be read in a query, and the Console and the business map do not list them.
 - What a question did read comes from the list of its questions (`sys_query_history`), where the area, the agent and the run stand in `query_label`.
+
+## What a question may read
+
+A [question in plain language](questions.md#how-a-question-runs) is a query that no person has looked at, so it has a limit that the reads of a package do not have. Before it runs, the database plans it,
+and what it would read is compared with `most_megabytes` of the connection:
+
+```yaml
+kind: postgresql               # also mysql and mariadb, and the warehouses above
+most_megabytes: 500            # without it, 500
+```
+
+- PostgreSQL, MySQL and MariaDB say how they would go through their tables, and the Runtime makes bytes of it with the sizes of these tables. It is what the planner expects and no
+  measurement, and a table that `analyze` never saw is guessed. So the time holds beside it: the database ends a question after five seconds.
+- SQL Server, Oracle, Redshift and Databricks have no such number, and there the time alone is the limit.
+- A limit that is too small shows quickly: the answer is `too_expensive`, with both numbers. An index on the day of a large table makes most questions small.
 
 ## Reads in the name of a person
 

@@ -80,6 +80,19 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_tries where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_round_talks', rows: 20,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_round_talks')`
+      delete from studio_round_talks where org_id = ${tx.orgId} and ctid = any(array(
+        select t.ctid from studio_rounds w join studio_round_talks t on t.org_id = w.org_id and t.round_id = w.id
+        where w.org_id = ${tx.orgId} and w.project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_rounds', rows: 500,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_rounds')`
+      delete from studio_rounds where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_rounds where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_runtime_orders', rows: 20,
     go: (tx, id, rows) => tx.named('studio.projects.purge_orders')`
       delete from studio_runtime_orders where org_id = ${tx.orgId} and ctid = any(array(
@@ -203,6 +216,12 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_store_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_store_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
+    // each up to a megabyte
+    table: 'studio_text_files', rows: 50,
+    go: (tx, rows) => tx.named('studio.org.purge_text_files')`
+      delete from studio_text_files where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_text_files where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
     // each up to a fifth of a megabyte
     table: 'studio_text_versions', rows: 100,
     go: (tx, rows) => tx.named('studio.org.purge_texts')`
@@ -223,6 +242,11 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
     table: 'studio_judge_answers', rows: 50,
     go: (tx, rows) => tx.named('studio.org.purge_judge_answers')`
       delete from studio_judge_answers where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_answers where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_rule_examples', rows: 500,
+    go: (tx, rows) => tx.named('studio.org.purge_rule_examples')`
+      delete from studio_rule_examples where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_rule_examples where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
     // each up to a few megabytes, with its signed file

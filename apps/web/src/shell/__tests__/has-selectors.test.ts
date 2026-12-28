@@ -4,6 +4,12 @@
  * any page adds: two of them made the roadmap style twice as many elements for each tile scrolled into view
  * (2026-12-22, `specs-views-timing.e2e.ts`). `:has(> .case-heading)` costs that only where the class is added.
  *
+ * Nor does a rule go on from `:has(…)` to a tag or to an attribute that half of the page has, as `li:has(:checked) > svg` does. Chromium keeps
+ * one list for all such rules, of what they end in, and goes through it for each element added below anything that any `:has()` asks about.
+ * Six rules that ended in `a`, `button`, `span`, `svg` and `[tabindex]` had it style 500 elements again, 25 times, while a spec opened on
+ * the new screens: its text came 0.4 seconds later than on the old ones (2026-12-28). Such a rule ends in a class or a `data-` attribute of
+ * its own, or the element with the `:has()` gets a custom property that the others read.
+ *
  * Nor does it use Tailwind's `group-has-…` and `peer-has-…`, whatever they ask for: their rule ends in `*`, and one of them, which only
  * the example below named, took the roadmap on the new screens from 97 % of its frames on time to 13 % (2026-12-28).
  */
@@ -34,6 +40,59 @@ function hasArguments(file: string, text: string): string[] {
   return out
 }
 
+/** Cuts at the signs that stand outside of every bracket. */
+function cutAt(text: string, isSign: (sign: string) => boolean): string[] {
+  const out = ['']
+  let depth = 0
+  for (const sign of text) {
+    if (sign === '(' || sign === '[') depth++
+    if (sign === ')' || sign === ']') depth--
+    if (depth === 0 && isSign(sign)) out.push('')
+    else out[out.length - 1] += sign
+  }
+  return out.map((part) => part.trim()).filter((part) => part !== '')
+}
+
+/** The selectors of a stylesheet, those that stand in another rule after its own. What is only for paper is left out: it is not in force. */
+function selectorsOf(css: string): string[] {
+  const out: string[] = []
+  const above: string[][] = []
+  let isPaper = 0
+  let from = 0
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"[^"]*"|'[^']*'/g, '""')
+  for (let at = 0; at < text.length; at++) {
+    if (text[at] === ';') from = at + 1
+    if (text[at] === '{') {
+      const head = text.slice(from, at).trim()
+      const outer = above.at(-1) ?? ['']
+      if (isPaper > 0 || /^@media print\b/.test(head)) isPaper++
+      const own = head.startsWith('@') ? outer : outer.flatMap((one) => cutAt(head, (sign) => sign === ',').map((inner) => (inner.includes('&') ? inner.replaceAll('&', one) : `${one} ${inner}`.trim())))
+      if (!head.startsWith('@') && isPaper === 0) out.push(...own)
+      above.push(own)
+      from = at + 1
+    }
+    if (text[at] === '}') {
+      above.pop()
+      if (isPaper > 0) isPaper--
+      from = at + 1
+    }
+  }
+  return out
+}
+
+/** Whether a selector goes on after a `:has(…)` and ends in nothing of its own: no id, no class and no `data-` attribute. */
+function goesOnToAll(selector: string): boolean {
+  const parts = cutAt(selector, (sign) => /[\s>+~]/.test(sign))
+  const isOwn = (part: string): boolean => {
+    // what a `:not()` leaves out says nothing about what is meant
+    const named = part.replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, '')
+    if (/(?<!\\)[.#][\w-]|\[data-/.test(named.replace(/:(?:is|where)\(.*$/, ''))) return true
+    const choices = /:(?:is|where)\((.*)\)/.exec(named)?.[1]
+    return choices !== undefined && cutAt(choices, (sign) => sign === ',').every((one) => isOwn(cutAt(one, (sign) => /[\s>+~]/.test(sign)).at(-1)!))
+  }
+  return parts.slice(0, -1).some((part) => part.includes(':has(')) && !isOwn(parts.at(-1)!)
+}
+
 /** Whether a part of the selector is an attribute alone (`[data-x]`, `> h1 > [data-x]`), not `.x[data-x]` or `input[…]`. */
 const asksByAttribute = (selector: string) => /(?:^|[\s>+~,(_])\[/.test(selector.trim())
 
@@ -55,6 +114,28 @@ test('no style asks :has() about an attribute alone', () => {
     }
   }
   expect(asked).toBeGreaterThan(5)
+  expect(found).toEqual([])
+})
+
+test('what counts as a rule that goes on to all', () => {
+  const css = '.a:has(.x) { > b, .c { d: e; & svg { f: g } } } @media print { .a:has(.x) p { h: i } } @media (width > 1px) { .j, .k { } }'
+  expect(selectorsOf(css)).toEqual(['.a:has(.x)', '.a:has(.x) > b', '.a:has(.x) .c', '.a:has(.x) > b svg', '.a:has(.x) .c svg', '.j', '.k'])
+  const all = ['li:has(:checked) > svg', '.a:has(.x) *', '.a:is([data-done], :has(> a)) > a > span:first-child', '.a:has(.x) :is(a, .b)', '.a:has(.x) > [role=""]', '.a:has(.x) :not(.b)', '.a:has(.x) + input']
+  expect(all.map(goesOnToAll)).toEqual(all.map(() => true))
+  const own = ['li:has(:checked)', '.a > b:has(.x)', 'li:has(:checked) > .b', '.a:has(.x) svg.b', '.a:has(.x) [data-b]', '.a:has(.x) :is(#b, .c)', '.a:has(.x) :is(.b > .c, [data-d] > .c)', '.a svg']
+  expect(own.map(goesOnToAll)).toEqual(own.map(() => false))
+})
+
+test('no style goes on from :has() to every element of a kind', () => {
+  const found: string[] = []
+  let seen = 0
+  for (const file of new Glob('**/*.css').scanSync(SRC)) {
+    for (const selector of selectorsOf(readFileSync(join(SRC, file), 'utf8'))) {
+      if (selector.includes(':has(')) seen++
+      if (goesOnToAll(selector)) found.push(`${file}: ${selector}`)
+    }
+  }
+  expect(seen).toBeGreaterThan(50)
   expect(found).toEqual([])
 })
 

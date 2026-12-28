@@ -1,0 +1,5 @@
+connections:
+  warehouse:
+    kind: sql
+    title: The data warehouse
+    access: itself

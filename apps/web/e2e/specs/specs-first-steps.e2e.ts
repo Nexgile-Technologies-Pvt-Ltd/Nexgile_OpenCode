@@ -5,12 +5,14 @@
  * - They stand on every page, the same after a reload, in a second tab and on another page; closed, they stay closed until they are opened.
  * - Each step: its button leads to the exact control in one press, or puts the first sentence into the agent's box without sending it.
  * - A step that another person or a program does is ticked within five seconds, said once, and loses its tick when it is undone.
+ * - The card of a page nobody wrote yet puts the same request into the agent's box; the form of the page's menu has the whole tab.
  * - Who has them; an answer that fails, is late, or is asked for twice; the end after six of six; and how they look at every width.
  * - With runner containers: all six in a new project, up to the pull request that Cowork makes.
  */
 import type { Locator, Page } from '@playwright/test'
 import { FIRST_STEPS_CONNECTORS, PROJECT_FIRST_STEPS, type ProjectFirstStep, type ProjectFirstSteps } from '@nexgile/platform-client'
 import { autoModeVerdict, lastMessageRole, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { signedInRequestContext, signInNew } from '../support/people.ts'
@@ -21,6 +23,7 @@ import { sideways } from '../support/sideways.ts'
 import { holds, steady } from '../support/waits.ts'
 import { createReadyWorkspace, deleteWorkspaces, shareModel } from '../support/workspace.ts'
 import { shareConnection } from './support/chat-turns.ts'
+import { runDocumentAction } from './support/document-actions.ts'
 import { projectTabs } from './support/project-tabs.ts'
 import { editorContent, pasteHtml, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
@@ -603,6 +606,63 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   await expect(note).toContainText(en('specs.editor.rawBlock.comment'))
   await expect(page.locator('main')).not.toContainText(/\b(requirements|design|tasks)\.md\b/)
   await expectNoSeriousViolations(page, { include: '[data-editor-ready="true"]' })
+})
+
+test('"Draft with agent" on the card of an empty page puts the request into the agent\'s box; the form of the menu has the whole tab until it is cancelled', async ({ page, browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+  const project = await shop(team)
+  const card = page.locator('[data-document-alert="start-draft"]').getByRole('button', { name: en('specs.agent.actions.draft') })
+  const form = page.locator('[data-agent-instruction="draft"]')
+  const send = page.locator('[data-agent-drawer] [data-chat-send]')
+  const fresh = async (name: string, type: 'feature' | 'bugfix', doc: string, flow?: 'design-first') => {
+    const spec = await createSpec(team, project.id, { name, type, ...(flow ? { flow } : {}) })
+    await openShown(page, team, specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, doc), card)
+    return spec.title
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const [name, type, doc, words, flow] of [
+    ['Keep the "basket" & <more>', 'feature', 'requirements', 'specs.firstSteps.ask.requirement'],
+    ['The basket is lost', 'bugfix', 'bugfix', 'specs.firstSteps.ask.bugfix'],
+    ['Pay later', 'feature', 'design', 'specs.firstSteps.ask.design', 'design-first'],
+  ] as const) {
+    const title = await fresh(name, type, doc, flow)
+    // twice: the sentence stands there once
+    for (let press = 0; press < 2; press++) {
+      await card.click()
+      await expect(question(page)).toHaveValue(en(words, { title }))
+      await expect(question(page)).toBeFocused()
+    }
+    await expect(send).toBeInViewport({ ratio: 1 })
+    await expect(form).toHaveCount(0)
+    await expect(page.locator('[data-chat-message]')).toHaveCount(0)
+  }
+
+  // with its sources, from the menu of the page: all of the form is in sight, and the chat comes back with what was typed
+  const typed = await question(page).inputValue()
+  await runDocumentAction(page, 'agent.draft')
+  await expect(form.locator('textarea')).toBeFocused()
+  await expect(page.locator('[data-agent-submit]')).toBeInViewport({ ratio: 1 })
+  await expect(question(page)).toBeHidden()
+  await expectNoSeriousViolations(page)
+  await page.locator('[data-agent-instruction-cancel]').click()
+  await expect(form).toHaveCount(0)
+  await expect(page.locator('[data-side-section="agent"]')).toHaveCount(0)
+  await expect(page.locator('[data-frame-tab="agent"]')).toBeFocused()
+  await expect(question(page)).toHaveValue(typed)
+
+  // the chat may not write here: the card opens the form
+  await setFlag('specs.agent_writes', '--deny-org', team.orgSlug)
+  try {
+    await expect(async () => {
+      await reloadShown(page, team, card)
+      await card.click()
+      await expect(form).toBeVisible({ timeout: 3_000 })
+    }).toPass({ timeout: 90_000 })
+  } finally {
+    await setFlag('specs.agent_writes', '--remove-deny-org', team.orgSlug)
+  }
 })
 
 test('whoever makes a project meets the steps there; a copy of a project begins with its own steps, and one that is imported from a repository with what it brought', async ({ page, browser, specsTeam, fakeGithub }) => {

@@ -4,6 +4,7 @@
  * phrase reads what it needs, shows "…" for what is missing, and shows a word that it does not know as it is.
  */
 import type { TFunction } from 'i18next'
+import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { isScriptLanguage, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
@@ -63,7 +64,7 @@ export const day: Phrase = (value) => (typeof value === 'string' ? dayWords(valu
 export const names: Phrase = (value, say) => (Array.isArray(value) ? (value.length > 0 ? formatList(value.map(raw)) : say.t('studio.changes.value.none')) : raw(value))
 
 /** A number with what it counts, in the right form: "1 item", "2 items". */
-export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'runs' | 'results' | 'people' | 'messages' | 'answers'): Phrase => (value, say) =>
+export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'rounds' | 'runs' | 'results' | 'people' | 'messages' | 'answers'): Phrase => (value, say) =>
   typeof value === 'number' ? say.t(`studio.changes.count.${what}`, { count: value, number: numberWords(value) }) : raw(value)
 
 /** A word of the format, such as `final` or `before_effect`. One that this app does not know yet stays as it is. */
@@ -73,6 +74,24 @@ function wordOf(group: string, name: string, say: Speaker, values?: Record<strin
   const said = say.t(key, values)
   return said === key ? name : said
 }
+
+/** What a package asks of a text (SAF-1): what is looked for, where, and what follows. Of a rule of the package that this app does not know, the words of the file. */
+export const textRule: Phrase = (value, say) => {
+  const { kinds, name, words, pattern, about, level, places, then } = fieldsOf(value)
+  const wordFor = (key: string, one: Json): string => say.t(key, { defaultValue: raw(one) })
+  const kindFor = (one: Json) => (isHarm(one) ? wordFor(`studio.contentRules.harm.${one}`, one) : wordFor(`studio.unit.contentKind.${raw(one)}`, one))
+  const looksFor = has(kinds) ? formatList(itemsOf(kinds).map(kindFor))
+    : has(about) ? raw(about)
+    : formatList([...itemsOf(words).map((one) => `“${raw(one)}”`), ...(has(pattern) ? [say.t('studio.changes.value.textRulePattern', { pattern: raw(pattern) })] : [])])
+  const from = has(level) && level !== 'low' ? say.t('studio.changes.value.textRuleFrom', { what: looksFor, level: wordFor(`studio.contentRules.harm.level.${raw(level)}`, level) }) : looksFor
+  const at = itemsOf(places ?? (has(about) ? ['to_system'] : [...CONTENT_PLACES]))
+  return say.t('studio.changes.value.textRule', {
+    what: has(name) ? say.t('studio.changes.value.textRuleNamed', { name: raw(name), what: from }) : from || MISSING,
+    places: at.length === CONTENT_PLACES.length ? say.t('studio.contentRules.at.all') : formatList(CONTENT_PLACES.filter((place) => at.includes(place)).map((place) => say.t(`studio.contentRules.at.${place}`))),
+    then: word('textRule')(then, say),
+  })
+}
+const isHarm = (value: Json): value is string => typeof value === 'string' && (CONTENT_HARMS as readonly string[]).includes(value)
 
 /** Whatever stands there: a text with values in it, a number, a list, or fields with their values. */
 export const any: Phrase = (value, say) => {
@@ -147,16 +166,33 @@ export const calculates: Phrase = (value, say) => {
   const { seconds: time, memory_mb: memory } = fieldsOf(value)
   return has(memory) ? say.t('studio.changes.value.calculatesWithin', { time: seconds(time, say), memory: megabytes(memory, say) }) : say.t('studio.changes.value.calculates', { time: seconds(time, say) })
 }
+/** A template that an agent fills: what the file is called, its kind, and what a program puts in. */
+export const filled: Phrase = (value, say) => {
+  const { template, name, with: values, as } = fieldsOf(value)
+  const said = say.t(has(as) ? 'studio.changes.value.filledAs' : 'studio.changes.value.filled', { template: raw(template), name: any(name, say), ...(has(as) && { kind: word('written')(as, say) }) })
+  return `${said}${given(values, say)}`
+}
+/** The files that an agent writes. */
+export const writes: Phrase = (value, say) => {
+  const { kinds, templates } = fieldsOf(value)
+  return formatList([...itemsOf(kinds).map((one) => word('written')(one, say)), ...itemsOf(templates).map((one) => filled(one, say))]) || MISSING
+}
 /** What an agent keeps, for whom and for how long. */
 export const memory: Phrase = (value, say) => {
   const { about, what, keep } = fieldsOf(value)
   return say.t(has(about) ? 'studio.changes.value.memoryAbout' : 'studio.changes.value.memory', { what: raw(what), about: raw(about), keep: duration(keep, say) })
 }
-/** What an agent remembers when a test begins. */
-export const remembered: Phrase = (value, say) => {
-  const { agent, about, text } = fieldsOf(value)
-  return say.t(has(about) ? 'studio.changes.value.rememberedAbout' : 'studio.changes.value.remembered', { agent: raw(agent), about: raw(about), text: raw(text) })
+/** What of a case is worth keeping, and whether a person is asked. */
+export const proposes: Phrase = (value, say) => {
+  const { kinds, ask } = fieldsOf(value)
+  return say.t(ask === false ? 'studio.changes.value.proposesAlone' : 'studio.changes.value.proposes', { kinds: formatList(itemsOf(kinds).map((kind) => `“${raw(kind)}”`)) || MISSING })
 }
+/** What an agent remembers when a test begins. */
+export const remembered: Phrase = (value, say) =>
+  itemsOf(value).map((one) => {
+    const { agent, about, text } = fieldsOf(one)
+    return say.t(has(about) ? 'studio.changes.value.rememberedAbout' : 'studio.changes.value.remembered', { agent: raw(agent), about: raw(about), text: raw(text) })
+  }).join('; ') || MISSING
 /** What the systems answered in a real case: thousands can stand in one test, so only their number is said. */
 export const recorded: Phrase = (value, say) => count('answers')(itemsOf(value).length, say)
 export const team: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).helpers).map((one) => helper(one, say))) || MISSING
@@ -227,7 +263,7 @@ export const keyParts: Phrase = (value, say) => (Array.isArray(value) && value.l
 
 export const callKind: Phrase = (value, say) => {
   const call = fieldsOf(value)
-  const kind = 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
+  const kind = 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
   return kind ? wordOf('call', kind, say) : any(value, say)
 }
 export const callPerson: Phrase = (value, say) => {
@@ -323,7 +359,7 @@ export const step: Phrase = (value, say) => {
   const one = fieldsOf(value)
   if (typeof one.kind !== 'string') return any(value, say)
   if (one.kind === 'write-file') return wordOf('step', one.kind, say, { name: any(one.name, say) })
-  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
+  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, improve: one.agent, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
   return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })
 }
 /** How many steps, also inside others. */
@@ -364,6 +400,26 @@ export const languageOf: Phrase = (value, say) => (isScriptLanguage(value) || ty
 export const columnsOf = (value: Json | undefined): string[] => itemsOf(value).map(fieldsOf).map(({ field, heading }) => (heading === undefined || heading === field ? raw(field) : `${raw(heading)} (${raw(field)})`))
 export const columns: Phrase = (value, say) => names(columnsOf(value), say)
 export const scriptLanguage: Phrase = (value, say) => (isScriptLanguage(value) ? say.t(`studio.form.choice.language_${value}`) : raw(value))
+/** A class of a step that decides, with what belongs to it. */
+export const classOfStep: Phrase = (value, say) => {
+  const { title, id, description, examples } = fieldsOf(value)
+  const said = say.t('studio.canvas.classOf', { title: raw(title ?? id), id: raw(id), about: raw(description) })
+  return Array.isArray(examples) && examples.length > 0 ? say.t('studio.canvas.classWithExamples', { said, examples: formatList(examples.map((one) => say.t('studio.judges.quoted', { text: raw(one) }))) }) : said
+}
+/** Who gives the answers of a step their score: judges, or a rule with the field that holds the number. */
+export const scoredBy: Phrase = (value, say) => {
+  const { judges, rule, field, with: input } = fieldsOf(value)
+  if (has(rule)) return `${say.t('studio.changes.value.scoredByRule', { rule: raw(rule), field: raw(field) })}${given(input, say)}`
+  return Array.isArray(judges) ? say.t('studio.changes.value.scoredByJudges', { count: judges.length, names: formatList(judges.map(raw)) }) : raw(value)
+}
+/** With how many cases that a person marked the scores of a step were set right, and what each of its scores counts as since then. */
+export const setRight: Phrase = (value, say) => {
+  const { cases, points } = fieldsOf(value)
+  if (typeof cases !== 'number') return raw(value)
+  const percent = (one: Json | undefined) => numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 1 }).format(Number(one) / 100)
+  const each = itemsOf(points).map(fieldsOf).map(({ said, right }) => say.t('studio.changes.value.setRightPoint', { said: percent(said), right: percent(right) }))
+  return say.t('studio.changes.value.setRight', { count: cases, number: numberWords(cases), points: formatList(each) || MISSING })
+}
 export const otherwiseTitle: Phrase = (value, say) => {
   const { title } = fieldsOf(value)
   return has(title) ? raw(title) : say.t('studio.changes.value.none')
@@ -439,6 +495,27 @@ export const testPerson: Phrase = (value, say) => {
   const { account, roles } = fieldsOf(value)
   const named = itemsOf(roles).map((role) => who(role, say))
   return named.length === 0 ? raw(account) : say.t('studio.changes.value.personWithRoles', { name: raw(account), roles: named.join(', ') })
+}
+/** With whom a simulated user talks. */
+export const wishWith: Phrase = (value, say) => {
+  const { agent, workflow, letter } = fieldsOf(value)
+  return has(agent) ? say.t('studio.changes.value.wishWith.agent', { agent: raw(agent) }) : say.t('studio.changes.value.wishWith.workflow', { workflow: raw(workflow), letter: raw(letter) })
+}
+/** The messages of a test in which a person talks with an agent, each with what its answer has to hold. */
+export const saidInTest: Phrase = (value, say) => itemsOf(value).map((one) => message(one, say)).join('; ') || MISSING
+const message: Phrase = (value, say) => {
+  const { says, files, answer } = typeof value === 'string' ? { says: value } as { [field: string]: Json } : fieldsOf(value)
+  const { has: holds, has_not: lacks, sources, judge } = fieldsOf(answer)
+  const names = formatList(itemsOf(files).map((one) => raw(fieldsOf(one).name)))
+  const text = say.t('studio.changes.value.said', { text: raw(says) })
+  const whole = names === '' ? text : says === '' ? say.t('studio.changes.value.saidOnlyFiles', { files: names }) : say.t('studio.changes.value.saidFiles', { message: text, files: names })
+  const held = [
+    has(holds) ? say.t('studio.changes.value.saidHas', { words: quoted(itemsOf(holds), say) }) : '',
+    has(lacks) ? say.t('studio.changes.value.saidHasNot', { words: quoted(itemsOf(lacks), say) }) : '',
+    has(sources) ? say.t('studio.changes.value.saidSources', { sources: formatList(itemsOf(sources).map((one) => raw(one).replace(/^read:/, ''))) }) : '',
+    has(judge) ? say.t('studio.changes.value.saidJudged', { questions: quoted(itemsOf(judge), say) }) : '',
+  ].filter((one) => one !== '')
+  return held.length === 0 ? whole : say.t('studio.changes.value.saidAnswer', { message: whole, held: formatList(held) })
 }
 export const fault: Phrase = (value, say) => {
   const { connection, fault, tool, times, delay } = fieldsOf(value)

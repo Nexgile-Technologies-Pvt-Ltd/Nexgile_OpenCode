@@ -3,9 +3,9 @@
  * `studio-versions.json`: when, in which project, and the sentence they wrote; and what they decided about the entries of business maps,
  * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
  * cases; which tests of real cases they took over or declined, `studio-case-tests.json` (QUA-3); what they did with releases, `studio-releases.json` (STU-8); and what they put in the app store or decided about it,
- * `studio-store.json` (#1775); and the versions of shared texts that they wrote, `studio-texts.json` (#1771), each with their words about it; and
+ * `studio-store.json` (#1775); and the versions of shared texts and skills that they wrote, approved or refused, `studio-texts.json` (#1771), each with their words about it; and
  * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); what they did with the content rules of the
- * organisation, `studio-content-rules.json` (SAF-1), without the rules; the agents that they answer for
+ * organisation, `studio-content-rules.json` (SAF-1), without the rules, and which examples for them they wrote (SAF-2), without the texts; the agents that they answer for
  * with the lists of agents that they keep, `studio-agents.json` (LIB-1); and what they locked, unlocked and asked to unlock in projects,
  * `studio-locks.json` (ORG-4). The files, the entries, the cases and the
  * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
@@ -22,7 +22,7 @@ import type { DecryptForOrg } from '../notifications/email-data.ts'
 import { registerDeletionStep, registerExportPart, type ExportPartContext } from '../privacy/index.ts'
 import { listDocuments, readDocumentTexts } from './assistant/documents.ts'
 import { listMessages, readDraft } from './assistant/store.ts'
-import { CONTENT_RULES_EXPORT_PART, contentRulesPart } from './content-rules/privacy.ts'
+import { CONTENT_RULES_EXPORT_PART, contentRulesPart, RULE_EXAMPLES_EXPORT_PART, ruleExamplesPart } from './content-rules/privacy.ts'
 import { JUDGE_ANSWERS_EXPORT_PART, judgeAnswersPart } from './judges/privacy.ts'
 import { purgeStudioOf } from './projects/purge.ts'
 
@@ -91,8 +91,9 @@ interface TextRow {
   text_id: string
   title: string
   version: number
-  written_at: Date
-  note: string
+  step: 'wrote' | 'approved' | 'refused'
+  at: Date
+  words: string
 }
 
 interface AgentsRow {
@@ -125,7 +126,8 @@ interface JudgeRow {
 
 interface RulesStepRow {
   org_id: string
-  number: number
+  /** Null: of an example, which belongs to no version. */
+  number: number | null
   step: string
   at: Date
   words: string | null
@@ -235,7 +237,10 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
       ...(await ctx.db.withOrg(
         org_id,
         (tx) => tx.named('studio.export_texts')<TextRow>`
-          select org_id, text_id, title, version, written_at, note from studio_text_versions where org_id = ${tx.orgId} and written_by = ${ctx.userId} order by written_at, text_id, version`,
+          select v.org_id, v.text_id, v.title, v.version, s.step, s.at, s.words from studio_text_versions v cross join lateral (values
+            ('wrote', v.written_by, v.written_at, v.note),
+            (case when v.state = 'refused' then 'refused' else 'approved' end, v.decided_by, v.decided_at, v.reason)) as s (step, person, at, words)
+          where v.org_id = ${tx.orgId} and s.person = ${ctx.userId} order by s.at, v.text_id, v.version, s.step`,
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
@@ -255,10 +260,17 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
       ...(await ctx.db.withOrg(
         org_id,
         (tx) => tx.named('studio.export_content_rules')<RulesStepRow>`
-          select r.org_id, r.number, s.step, s.at, s.words from studio_content_rules r cross join lateral (values
-            (1, 'changed', r.changed_by, r.changed_at, null), (2, 'asked', r.asked_by, r.asked_at, r.asked_words), (3, 'refused', r.refused_by, r.refused_at, r.refused_words),
-            (4, 'approved', r.approved_by, r.approved_at, r.approved_words), (5, 'signed', r.signed_by, r.signed_at, null)) as s (n, step, person, at, words)
-          where r.org_id = ${tx.orgId} and s.person = ${ctx.userId} order by s.at, r.number, s.n`,
+          select org_id, number, step, at, words from (
+            select r.org_id, r.number, s.n, s.step, s.at, s.words from studio_content_rules r cross join lateral (values
+              (1, 'changed', r.changed_by, r.changed_at, null), (2, 'asked', r.asked_by, r.asked_at, r.asked_words), (3, 'refused', r.refused_by, r.refused_at, r.refused_words),
+              (4, 'approved', r.approved_by, r.approved_at, r.approved_words), (5, 'approved_with_broken_examples', case when r.examples_words is not null then r.approved_by end, r.approved_at, r.examples_words),
+              (6, 'signed', r.signed_by, r.signed_at, null)) as s (n, step, person, at, words)
+            where r.org_id = ${tx.orgId} and s.person = ${ctx.userId}
+            union all
+            select e.org_id, null, s.n, s.step, s.at, null from studio_rule_examples e cross join lateral (values
+              (7, 'example_added', e.added_by, e.added_at), (8, 'example_changed', case when e.revision > 1 then e.changed_by end, e.changed_at)) as s (n, step, person, at)
+            where e.org_id = ${tx.orgId} and s.person = ${ctx.userId}) steps
+          order by at, number, n`,
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
@@ -331,7 +343,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   ctx.count('studioStore', store.length)
   ctx.archive.addRedactedJson(
     'studio-texts.json',
-    texts.map((r) => ({ orgId: r.org_id, textId: r.text_id, title: r.title, version: r.version, at: new Date(r.written_at).toISOString(), words: r.note })),
+    texts.map((r) => ({ orgId: r.org_id, textId: r.text_id, title: r.title, version: r.version, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
   )
   ctx.count('studioTexts', texts.length)
   ctx.archive.addRedactedJson(
@@ -412,6 +424,7 @@ export function registerStudioExportPart(decryptForOrg: DecryptForOrg): void {
   if (registered) return
   registerExportPart('org', JUDGE_ANSWERS_EXPORT_PART, judgeAnswersPart(decryptForOrg))
   registerExportPart('org', CONTENT_RULES_EXPORT_PART, contentRulesPart(decryptForOrg))
+  registerExportPart('org', RULE_EXAMPLES_EXPORT_PART, ruleExamplesPart(decryptForOrg))
   registerExportPart('personal', STUDIO_EXPORT_PART, studioPersonalPart)
   registered = true
 }

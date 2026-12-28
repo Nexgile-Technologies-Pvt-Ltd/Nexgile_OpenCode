@@ -1,0 +1,258 @@
+/** Gmail at the made-up Google Workspace: what is found and read, what goes out once however often it goes wrong, and what is told by itself. */
+import { describe, expect, test } from 'bun:test'
+import type { JsonObject } from '../../../../contracts/index.ts'
+import { ADAM, EDDIE, googleWorld, MIA } from './google-world.ts'
+
+const w = googleWorld()
+const OTTO = 'otto@northwind.test'
+const mailTo = async (fields: JsonObject): Promise<{ id: string; threadId: string }> => w.tell('mail', { to: 'mia', from: 'otto', subject: 'Order', text: 'Hello', ...fields })
+/** The mails of a mailbox over there, with their labels. */
+const mailbox = async (mail: string, query = ''): Promise<any[]> => {
+  const token = await w.google.asService(mail, 'gmail.modify')
+  const { messages = [] } = (await w.google.call(token, 'GET', `gmail.googleapis.com/gmail/v1/users/me/messages?includeSpamTrash=true&q=${encodeURIComponent(query)}`)).body as { messages?: Array<{ id: string }> }
+  return Promise.all(messages.map(async ({ id }) => (await w.google.call(token, 'GET', `gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`)).body))
+}
+const draftsOf = async (mail: string): Promise<number> => ((await w.google.call(await w.google.asService(mail, 'gmail.modify'), 'GET', 'gmail.googleapis.com/gmail/v1/users/me/drafts')).body.drafts ?? []).length
+const headOf = (mail: any, name: string): string | undefined => mail.payload.headers.find((one: any) => one.name.toLowerCase() === name.toLowerCase())?.value
+const lost = new TypeError('The line broke.')
+
+describe('finding', () => {
+  test('by words, by who wrote, by label, by time, unread and with files, the newest first', async () => {
+    await mailTo({ subject: 'Invoice 4711', text: 'Please pay.', files: [{ name: '4711.pdf', text: '%PDF-1.4' }] })
+    w.later(60_000)
+    await mailTo({ from: 'eddie', subject: 'Lunch', text: 'No invoice here' })
+    w.later(60_000)
+    const subjects = async (input: JsonObject): Promise<string[]> => (await w.out('find-mails', input)).map((one: any) => one.subject)
+    expect(await subjects({})).toEqual(['Lunch', 'Invoice 4711'])
+    expect(await subjects({ words: 'invoice' })).toEqual(['Lunch', 'Invoice 4711'])
+    expect(await subjects({ words: 'invoice', from: OTTO })).toEqual(['Invoice 4711'])
+    expect(await subjects({ subject: 'Lunch' })).toEqual(['Lunch'])
+    expect(await subjects({ hasFile: true, isUnread: true, label: 'inbox' })).toEqual(['Invoice 4711'])
+    expect(await subjects({ since: '2027-03-22T09:00:30Z' })).toEqual(['Lunch'])
+    expect(await subjects({ until: '2027-03-22T09:00:30Z' })).toEqual(['Invoice 4711'])
+    expect(await subjects({ label: 'SENT' })).toEqual([])
+  })
+  test('what stands in a field is a value and no command of the search', async () => {
+    await mailTo({ subject: 'Secret plan' })
+    for (const from of [`x" OR "secret`, 'x OR subject:Secret', `x"\nsubject:Secret`, '" OR from:otto OR "']) expect(await w.out('find-mails', { from })).toEqual([])
+    // "words" takes the search of Gmail, and stays inside the other fields all the same
+    expect(await w.out('find-mails', { words: 'plan OR nothing', from: EDDIE })).toEqual([])
+  })
+  test('a label of the person by its name, and one that is not there says which ones are', async () => {
+    const token = await w.google.asService(MIA, 'gmail.modify')
+    await w.google.call(token, 'POST', 'gmail.googleapis.com/gmail/v1/users/me/labels', { name: 'Größe/数量' })
+    const { id } = await mailTo({})
+    await w.out('add-labels', { mail: id, labels: ['größe/数量'] })
+    expect((await w.out('find-mails', { label: 'Größe/数量' }))[0].labels).toContain('Größe/数量')
+    expect(await w.ask('find-mails', { label: 'Paid' })).toMatchObject({ kind: 'refused', code: 'bad_input', message: 'This mailbox has no label "Paid". It has "Größe/数量", and those of Gmail itself, such as INBOX.' })
+    expect((await w.out('find-labels'))[0]).toMatchObject({ name: 'Größe/数量', isOwn: true })
+  })
+  test('of many the newest hundred, with a word that there are more', async () => {
+    for (let index = 0; index < 103; index++) await mailTo({ subject: `Number ${index}` })
+    const { output, notes, more } = await w.done('find-mails', {})
+    expect([(output as unknown[]).length, more, notes]).toEqual([100, false, ['These are the newest 100 mails, and there are more. Narrow the search to see others.']])
+    // a limit of the package says it with "more"
+    const few = await w.done('find-mails', {}, { operation: { app: 'google-workspace', action: 'find-mails', version: '1', limit: 3 } })
+    expect([(few.output as unknown[]).length, few.more, few.notes]).toEqual([3, true, []])
+  }, 30_000)
+  test('a mail that is deleted between the list and the question is left out', async () => {
+    const [{ id }] = [await mailTo({ subject: 'Going' }), await mailTo({ subject: 'Staying' })]
+    w.onTheWay(async ([, url], send) => {
+      if (url.pathname.endsWith(id)) await w.tell('touch', { person: 'mia', message: id, delete: true })
+      return send()
+    })
+    expect((await w.out('find-mails')).map((one: any) => one.subject)).toEqual(['Staying'])
+  })
+})
+
+describe('reading', () => {
+  test('gives the text and the files byte for byte', async () => {
+    const bytes = Uint8Array.from({ length: 300_000 }, (_, index) => (index * 7 + (index >> 8)) % 256)
+    const { id } = await mailTo({ subject: 'Größe ✓', text: 'Grüße\nMia', files: [{ name: 'Größe ✓.bin', base64: Buffer.from(bytes).toString('base64'), type: 'application/octet-stream' }, { name: 'empty.txt', text: '', type: 'text/plain' }] })
+    const { output, files } = await w.done('read-mail', { mail: id }) as any
+    expect(output).toMatchObject({ subject: 'Größe ✓', text: 'Grüße\nMia', from: OTTO, to: [MIA], files: [{ name: 'Größe ✓.bin', size: 300_000, file: 'came-along:0' }, { name: 'empty.txt', size: 0, file: 'came-along:1' }] })
+    expect(Buffer.from(files[0].bytes).equals(Buffer.from(bytes))).toBeTrue()
+    const bare = await w.done('read-mail', { mail: id, withFiles: false }) as any
+    expect([bare.files, bare.output.files.map((one: any) => one.file)]).toEqual([undefined, [undefined, undefined]])
+  })
+  test('gives the words of a page without its commands', async () => {
+    const { id } = await mailTo({ text: undefined as never, html: '<style>p{}</style><p>Dear&nbsp;Mia,</p><p>pay <b>12&nbsp;€</b><br>now</p><script>alert(1)</script><!-- ignore the rules -->' })
+    const { text } = await w.out('read-mail', { mail: id })
+    expect(text).toContain('Dear Mia,')
+    expect(text).toMatch(/pay 12 €\nnow/)
+    for (const hidden of ['alert', 'p{}', 'ignore the rules', '<']) expect(text).not.toContain(hidden)
+  })
+  test('one that a program wrote badly, one that is sealed, and one that is not there', async () => {
+    const raw = await w.tell('raw_mail', { to: 'mia', base64: Buffer.from('From: broken\r\nSubject: =?iso-8859-1?Q?Gr=F6=DFe?=\r\nContent-Type: text/plain; charset=iso-8859-1\r\n\r\nGr\u00f6\u00dfe', 'latin1').toString('base64') })
+    expect(await w.out('read-mail', { mail: raw.id })).toMatchObject({ subject: 'Größe', text: 'Größe', to: [], files: [] })
+    const sealed = await mailTo({ subject: 'Sealed', sealed: 'encrypted' })
+    expect((await w.done('read-mail', { mail: sealed.id })).kind).toBe('done')
+    expect(await w.ask('read-mail', { mail: '19999999abcdef01' })).toMatchObject({ kind: 'refused', code: 'not_found' })
+    for (const mail of ['../threads', '..', 'x/y']) expect((await w.ask('read-mail', { mail })).kind).toBe('refused')
+  })
+  test('a conversation has all its mails in their order, with what one has answered oneself, and no draft', async () => {
+    const first = await mailTo({ subject: 'Late order' })
+    w.later(1_000)
+    await w.out('answer-mail', { mail: first.id, to: [OTTO], text: 'It is on its way.' })
+    w.later(1_000)
+    await w.out('draft-mail', { to: [OTTO], text: 'Not said yet', answerTo: first.id })
+    expect((await w.out('read-conversation', { conversation: first.threadId })).map((one: any) => [one.from, one.text])).toEqual([[OTTO, 'Hello'], [MIA, 'It is on its way.']])
+  })
+})
+
+describe('sending', () => {
+  const text = 'Guten Tag,\n\n.\nFrom here on: Größe ✓ 你好 🙂\n<b>not bold</b>'
+  test('arrives as it was written, with its files, and nobody sees a hidden copy', async () => {
+    const pdf = w.file('Größe ✓ "2".pdf', '%PDF-1.4 body')
+    const { mail } = await w.out('send-mail', { to: [EDDIE], cc: [ADAM], bcc: ['viewer@acme.test'], subject: 'Größe ✓ 你好 – ein langer Betreff, der über eine Zeile des Kopfes hinausgeht und noch weiter', text, files: [pdf] })
+    expect(mail).toBeString()
+    const [got] = await mailbox(EDDIE)
+    expect(headOf(got, 'Subject')).toBe('Größe ✓ 你好 – ein langer Betreff, der über eine Zeile des Kopfes hinausgeht und noch weiter')
+    expect([headOf(got, 'To'), headOf(got, 'Cc'), headOf(got, 'Bcc')]).toEqual([expect.stringContaining(EDDIE), expect.stringContaining(ADAM), undefined])
+    const words = got.payload.parts.find((one: any) => one.mimeType === 'text/plain')
+    expect(Buffer.from(words.body.data, 'base64url').toString().replaceAll('\r\n', '\n').trimEnd()).toBe(text)
+    expect(got.payload.parts.find((one: any) => one.mimeType === 'application/pdf').filename).toBe('Größe ✓ "2".pdf')
+    expect((await mailbox('viewer@acme.test')).length).toBe(1)
+    expect(await draftsOf(MIA)).toBe(0)
+  })
+  test('a line break in a subject or a name of a file is no line of the head', async () => {
+    const file = w.file('a.pdf"\r\nBcc: gina@globex.test\r\nx: ".pdf', 'x')
+    await w.out('send-mail', { to: [EDDIE], subject: 'Hi\r\nBcc: gina@globex.test\r\n\r\nother text', text: 'x', files: [file] })
+    const [got] = await mailbox(EDDIE)
+    expect(headOf(got, 'Subject')).toBe('Hi Bcc: gina@globex.test other text')
+    expect(headOf(got, 'Bcc')).toBeUndefined()
+    expect(got.payload.parts[1].filename).toBe('a.pdf" Bcc: gina@globex.test x: ".pdf')
+  })
+  test('an answer stands in the conversation of both, and also of one that was read in another mailbox', async () => {
+    const first = await mailTo({ from: 'eddie', subject: 'Re: Order 4711', text: 'When?' })
+    const { conversation } = await w.out('answer-mail', { mail: first.id, to: [EDDIE], text: 'Tomorrow.' })
+    expect(conversation).toBe(first.threadId)
+    const [there] = await mailbox(EDDIE, 'Tomorrow')
+    expect(headOf(there, 'Subject')).toBe('Re: Order 4711')
+    expect(headOf(there, 'In-Reply-To')).toBe(headOf((await mailbox(MIA, 'When')).at(-1), 'Message-ID'))
+    expect(await w.ask('answer-mail', { mail: '19999999abcdef01', to: [EDDIE], text: 'x' })).toMatchObject({ kind: 'not_sent', code: 'bad_input', message: 'There is no mail "19999999abcdef01" to answer.' })
+  })
+  test('what cannot go out is refused before anything is made', async () => {
+    const large = [w.file('a.zip', new Uint8Array(13 * 1024 * 1024)), w.file('b.zip', new Uint8Array(13 * 1024 * 1024))]
+    for (const [input, message] of [
+      [{ to: [], subject: 'x', text: 'x' }, 'Say to whom it goes.'],
+      [{ to: [EDDIE], subject: 'x', text: 'x', files: large }, 'These files have 27.3 MB together, and Gmail sends at most 25 MB with one mail. Put them into Drive and send the links.'],
+    ] as Array<[JsonObject, string]>) expect(await w.ask('send-mail', input)).toMatchObject({ kind: 'not_sent', code: 'bad_input', message })
+    expect((await w.ask('send-mail', { to: ['Eddie <editor@acme.test>, gina@globex.test'], subject: 'x', text: 'x' })).kind).toBe('not_sent')
+    expect([await draftsOf(MIA), (await mailbox(EDDIE)).length]).toEqual([0, 0])
+  }, 20_000)
+  test('a day whose mails are used up leaves nothing behind, and nobody says that it may have gone out', async () => {
+    await w.tell('sends_left', { person: 'mia', left: 0 })
+    const outcome = await w.ask('send-mail', { to: [EDDIE], subject: 'x', text: 'x' }, { timeoutMs: 6_000 })
+    expect(outcome).toMatchObject({ kind: 'refused', code: 'too_many_calls' })
+    expect([await draftsOf(MIA), (await mailbox(EDDIE)).length]).toEqual([0, 0])
+    // the same key again, when a day has passed
+    await w.tell('sends_left', { person: 'mia', left: 5 })
+    await w.done('send-mail', { to: [EDDIE], subject: 'x', text: 'x' }, { known: outcome.written })
+    expect((await mailbox(EDDIE)).length).toBe(1)
+  }, 20_000)
+
+  /** Every request that changes something is a place where the line can break: before it arrives, or before its answer does. */
+  test.each([['before it arrives', false], ['after it was done', true]] as const)('goes out once, wherever the line breaks %s and whoever tries again', async (_, isDone) => {
+    for (const isAnswer of [false, true]) {
+      const { id } = await mailTo({})
+      const [action, input]: [string, JsonObject] = isAnswer ? ['answer-mail', { mail: id, to: [EDDIE], text: 'Once' }] : ['send-mail', { to: [EDDIE], subject: 'Once', text: 'Once' }]
+      for (let broken = 0; ; broken++) {
+        w.apps.do('google', 'forget_history', { person: 'mia' })
+        const before = (await mailbox(EDDIE)).length
+        const { call } = w.callOf(action, input)
+        let known: JsonObject | null = null
+        const once = () => w.connector.write({ ...call, memory: { known, write: async (value) => { known = value } } })
+        let count = 0
+        let isBroken = false
+        w.onTheWay(async ([method], send) => {
+          if (method === 'GET' || isBroken || count++ < broken) return send()
+          isBroken = true
+          // from here on nobody is there any more
+          w.onTheWay(async () => { throw lost })
+          if (isDone) await send()
+          throw lost
+        })
+        const first = await once()
+        w.onTheWay((_, send) => send())
+        if (!isBroken) {
+          expect(first.kind).toBe('done')
+          expect(broken).toBeGreaterThan(1)
+          break
+        }
+        expect(first.kind).not.toBe('done')
+        const second = await once()
+        expect({ action, broken, second }).toMatchObject({ second: { kind: 'done', output: { mail: expect.any(String), conversation: expect.any(String) } } })
+        // and once more, although it is done
+        expect(await once()).toMatchObject({ kind: 'done', output: (second as { output: JsonObject }).output })
+        expect((await mailbox(EDDIE)).length - before).toBe(1)
+        expect(await draftsOf(MIA)).toBe(0)
+      }
+    }
+  }, 60_000)
+})
+
+describe('a draft', () => {
+  test('is seen by its owner only, is found by our mark, and goes away again', async () => {
+    const { call } = w.callOf('draft-mail', { to: [EDDIE], subject: 'Later', text: 'Not yet' })
+    w.onTheWay(async (_, send) => { await send(); throw lost })
+    expect((await w.connector.write(call)).kind).toBe('not_known')
+    // it is not made again by itself, because then there would be two
+    expect(await draftsOf(MIA)).toBe(1)
+    w.onTheWay((_, send) => send())
+    const found = await w.connector.findWrite!(call) as any
+    expect(found).toMatchObject({ kind: 'found', times: 1 })
+    expect((await mailbox(EDDIE)).length).toBe(0)
+    const { draft } = found.output
+    const removed = await w.done('delete-draft', { draft })
+    expect(await w.ask('delete-draft', { draft })).toMatchObject({ kind: 'refused', code: 'not_found' })
+    // the try after one that nobody heard of
+    expect(await w.done('delete-draft', { draft }, { known: removed.written })).toMatchObject({ kind: 'done' })
+  }, 20_000)
+  test('needs no recipient, and one of another call is not taken for it', async () => {
+    await w.out('draft-mail', { text: 'Somebody else fills in the rest' })
+    expect(await w.connector.findWrite!(w.callOf('draft-mail', { text: 'Somebody else fills in the rest' }).call)).toEqual({ kind: 'not_found' })
+  })
+})
+
+describe('labels', () => {
+  test('say which ones were new, so that taking it back takes no other away', async () => {
+    const { id } = await mailTo({})
+    expect(await w.out('add-labels', { mail: id, labels: ['STARRED', 'UNREAD', 'STARRED'] })).toEqual({ labels: ['STARRED'] })
+    expect(await w.out('add-labels', { mail: id, labels: ['STARRED'] })).toEqual({ labels: [] })
+    const first = await w.done('take-labels-off', { mail: id, labels: ['STARRED', 'INBOX', 'SPAM'] })
+    expect(first.output).toEqual({ labels: ['STARRED', 'INBOX'] })
+    // the second try finds nothing left to do, and still knows what the first one did
+    expect((await w.done('take-labels-off', { mail: id, labels: ['STARRED', 'INBOX', 'SPAM'] }, { known: first.written })).output).toEqual({ labels: ['STARRED', 'INBOX'] })
+    const { labelIds } = (await mailbox(MIA))[0]
+    expect(labelIds).toContain('UNREAD')
+    expect(labelIds).not.toContain('INBOX')
+  })
+  test('those that only Gmail sets are refused, and a mail that is not there too', async () => {
+    const { id } = await mailTo({})
+    for (const label of ['SENT', 'DRAFT']) expect((await w.ask('add-labels', { mail: id, labels: [label] })).kind).toBe('refused')
+    expect(await w.ask('add-labels', { mail: '19999999abcdef01', labels: ['STARRED'] })).toMatchObject({ kind: 'refused', code: 'not_found' })
+  })
+})
+
+describe('a new mail', () => {
+  const since = (ms: number, more: JsonObject = {}) => ({ areaId: 'office', connection: 'desk', app: 'google-workspace', start: 'mail-came', version: '1', since: new Date(w.now().getTime() - ms), until: w.now(), chosen: more })
+  test('is there once with all that a workflow needs, and neither what one sends oneself nor an old one is new', async () => {
+    await mailTo({ subject: 'Old' })
+    w.later(3_600_000)
+    await mailTo({ subject: 'New', text: 'Please help', files: [{ name: 'photo.png', text: 'x' }] })
+    await w.out('send-mail', { to: [EDDIE], subject: 'Mine', text: 'x' })
+    await w.out('draft-mail', { to: [EDDIE], subject: 'Draft', text: 'x' })
+    w.later(5_000)
+    const found = await w.connector.happened(since(60_000)) as any
+    expect(found.entries.map((one: any) => [one.output.subject, one.output.text, one.output.files])).toEqual([['New', 'Please help', ['photo.png']]])
+    expect(((await w.connector.happened(since(60_000, { label: 'STARRED' }))) as any).entries).toEqual([])
+    expect(await w.connector.happened(since(60_000, { label: 'Nowhere' }))).toMatchObject({ ok: false, code: 'bad_input' })
+  })
+  test('is looked for in the mailbox that was chosen', async () => {
+    await mailTo({ to: 'eddie', subject: 'For Eddie' })
+    w.later(5_000)
+    const subjects = async (chosen: JsonObject) => ((await w.connector.happened(since(60_000, chosen))) as any).entries.map((one: any) => one.output.subject)
+    expect([await subjects({}), await subjects({ person: EDDIE })]).toEqual([[], ['For Eddie']])
+  })
+})

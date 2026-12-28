@@ -81,7 +81,7 @@ function Line({ line, actionPath, eventsPath, filePath, runsAgain }: { line: Sto
       {line.receipt !== undefined && actionPath && (
         <p className="mt-1 ml-4 text-label">
           <Link to={actionPath(line.receipt)} className="underline underline-offset-2">
-            {t('undo.link')}
+            {t('runs.undo')}
           </Link>
         </p>
       )}
@@ -122,9 +122,9 @@ export function Values({ facts, state, bytes = 0 }: { facts: readonly Fact[]; st
                   {text}
                   {more && ` · ${more}`}
                   <GivenFiles text={text} />
-                  {pages.map(({ name, to }) => (
+                  {pages.map(({ name, to, is }) => (
                     <Link key={to} to={to} className="ms-2 underline underline-offset-2">
-                      {t('runs.fact.asRead', { title: name })}
+                      {is === 'search' ? name : t('runs.fact.asRead', { title: name })}
                     </Link>
                   ))}
                 </dd>

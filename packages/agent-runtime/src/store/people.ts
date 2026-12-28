@@ -6,8 +6,8 @@ import type { WorkerGrant } from './workers.ts'
 
 export const ROLES = ['builder', 'approver', 'operator', 'auditor', 'administrator'] as const
 export type Role = (typeof ROLES)[number]
-/** What an access key can be. A worker (ADK-4) is no person, and its key can do nothing else. A caller (OPN-4) only asks the agents that name it. */
-export type KeyRole = Role | 'worker' | 'agent' | 'caller'
+/** What an access key can be. A worker (ADK-4) is no person, and its key can do nothing else. A caller (OPN-4) only asks the agents that name it, and `costs` (OBS-3) only reads what agents cost. */
+export type KeyRole = Role | 'worker' | 'agent' | 'caller' | 'costs'
 /** `group`: the settings give the role to a group of the sign-in service. `hand`: an administrator gave it. */
 export type RoleSource = 'group' | 'hand'
 
@@ -188,6 +188,13 @@ export async function getAccessKey(tx: AreaTx, keyId: string): Promise<AccessKey
 
 /** What stands in the place of the hash for a program that comes with a token of the sign-in service. No key has it, and nobody can add the same program twice. */
 export const hashOfClient = (area: string, issuer: string, clientId: string): string => `client:${sha256(JSON.stringify([area, issuer, clientId]))}`
+
+/** Whether a key or a program is here already. Of two who add the same one at once, the second waits here for the first. */
+export async function isKeyThere(tx: AreaTx, hash: string): Promise<boolean> {
+  const sql = sqlOf(tx)
+  await sql`select pg_advisory_xact_lock(hashtextextended(${`access key ${hash}`}, 0))`
+  return (await sql`select 1 from access_keys where area_id = ${tx.area} and key_hash = ${hash}`).length > 0
+}
 
 /** Makes room for the same program of the sign-in service, when its row has ended. */
 export async function freeEndedClients(tx: AreaTx, hash: string, now: Date): Promise<void> {

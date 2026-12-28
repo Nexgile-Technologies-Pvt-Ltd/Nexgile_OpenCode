@@ -149,6 +149,11 @@ export interface EncryptedWebhookSecret extends Encrypted {
   number: number
 }
 
+/** Whether a caller can name an address of its own: there is a host here that an administrator has allowed. */
+export async function hasOpenHost(tx: AreaTx): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from webhooks where area_id = ${tx.area} and kind = 'host' and removed_at is null and off_at is null limit 1`).length > 0
+}
+
 export async function takeWebhookSecrets(tx: AreaTx, { keys, after, limit }: TakeOptions & { after: Pick<EncryptedWebhookSecret, 'webhookId' | 'number'> | null }): Promise<EncryptedWebhookSecret[]> {
   const rows = await sqlOf(tx)<EncryptedWebhookSecret>`
     select webhook_id as "webhookId", number, ciphertext, key_id as "keyId" from webhook_secrets
@@ -201,15 +206,17 @@ export interface NewWebhookCall {
   number: number
   event: string
   at: Date
+  /** For whoever asked for the run as a task (OPN-4): the task, and which of its receivers. */
+  task?: { runId: string; callBack: string }
 }
 
 /** One call for each event and address, also when somebody comes with the same event again. */
 export async function addWebhookCalls(tx: AreaTx, calls: readonly NewWebhookCall[]): Promise<number> {
   if (calls.length === 0) return 0
   return (await sqlOf(tx)`
-    insert into webhook_calls (area_id, id, webhook_id, run_id, number, event, created_at, since, next_at, state)
-    select ${tx.area}, one->>0, one->>1, one->>2, (one->>3)::int, one->>4, (one->>5)::timestamptz, (one->>5)::timestamptz, (one->>5)::timestamptz, 'waits'
-    from jsonb_array_elements(${JSON.stringify(calls.map(({ id, webhookId, runId, number, event, at }) => [id, webhookId, runId, number, event, at]))}::text::jsonb) one
+    insert into webhook_calls (area_id, id, webhook_id, run_id, number, event, created_at, since, next_at, state, task_run_id, call_back)
+    select ${tx.area}, one->>0, one->>1, one->>2, (one->>3)::int, one->>4, (one->>5)::timestamptz, (one->>5)::timestamptz, (one->>5)::timestamptz, 'waits', one->>6, one->>7
+    from jsonb_array_elements(${JSON.stringify(calls.map(({ id, webhookId, runId, number, event, at, task }) => [id, webhookId, runId, number, event, at, task?.runId ?? null, task?.callBack ?? null]))}::text::jsonb) one
     on conflict do nothing returning id`).length
 }
 
@@ -220,6 +227,9 @@ export interface WebhookCallRow {
   runId: string | null
   number: number | null
   event: string
+  /** Of a call to whoever asked for the run as a task: that task, and which of its receivers. */
+  taskRunId: string | null
+  callBack: string | null
   createdAt: Date
   /** Since when it is tried. */
   since: Date
@@ -234,7 +244,7 @@ export interface WebhookCallRow {
 }
 
 const callColumns = (tx: AreaTx) => partOf(tx)`
-  c.id, c.webhook_id as "webhookId", c.run_id as "runId", c.number, c.event, c.created_at as "createdAt", c.since, c.next_at as "nextAt", c.tries, c.state, c.tried_at as "triedAt", c.status, c.code, c.took_ms as "tookMs", c.ended_at as "endedAt"`
+  c.id, c.webhook_id as "webhookId", c.run_id as "runId", c.number, c.event, c.task_run_id as "taskRunId", c.call_back as "callBack", c.created_at as "createdAt", c.since, c.next_at as "nextAt", c.tries, c.state, c.tried_at as "triedAt", c.status, c.code, c.took_ms as "tookMs", c.ended_at as "endedAt"`
 
 export interface TakenCall extends WebhookCallRow {
   address: string
@@ -264,15 +274,18 @@ export async function takeWebhookCalls(tx: AreaTx, { now, until, atOnce, limit }
       from webhook_calls c join webhooks w on w.area_id = c.area_id and w.id = c.webhook_id
       where c.area_id = ${tx.area} and c.state = 'waits' and c.next_at <= ${now} and (c.taken_until is null or c.taken_until <= ${now})
         and w.off_at is null and w.removed_at is null and (w.rest_until is null or w.rest_until <= ${now})
-        and not exists (select 1 from webhook_calls b where b.area_id = c.area_id and b.webhook_id = c.webhook_id and b.run_id = c.run_id and b.number < c.number and b.state = 'waits')
+        and not exists (select 1 from webhook_calls b where b.area_id = c.area_id and b.webhook_id = c.webhook_id and b.run_id = c.run_id and b.number < c.number and b.state = 'waits' and b.task_run_id is null and c.task_run_id is null)
+        -- a task has the events of several runs: those of one receiver go in the order in which they were written
+        and (c.task_run_id is null or not exists (select 1 from webhook_calls b where b.area_id = c.area_id and b.task_run_id = c.task_run_id and b.call_back = c.call_back and b.state = 'waits' and (b.created_at, b.run_id, b.number) < (c.created_at, c.run_id, c.number)))
         and not exists (select 1 from recoveries r where r.area_id = c.area_id and r.opened_at is null)
     ), taken as (
       update webhook_calls c set taken_until = ${until}, tries = c.tries + 1, tried_at = ${now} from due
       where c.area_id = ${tx.area} and c.id = due.id and c.id in (select id from due where place <= case when probes then 1 else ${atOnce} end order by place limit ${limit})
       returning ${callColumns(tx)}, due.probes as "isProbe"
     )
-    select t.*, coalesce(r.address, w.address) as address, w.kind, w.with_output as "withOutput"
+    select t.*, coalesce(b.address, case when t."taskRunId" is null then r.address end, w.address) as address, w.kind, w.with_output as "withOutput"
     from taken t join webhooks w on w.area_id = ${tx.area} and w.id = t."webhookId" left join run_webhooks r on r.area_id = ${tx.area} and r.run_id = t."runId" and r.webhook_id = t."webhookId"
+      left join a2a_call_backs b on b.area_id = ${tx.area} and b.run_id = t."taskRunId" and b.id = t."callBack"
     order by t."createdAt", t.id`
   return all(rows)
 }
@@ -342,11 +355,12 @@ export async function listWebhookCalls(tx: AreaTx, by: { webhookId?: string; run
   const part = partOf(tx)
   const nothing = part``
   return all(await sqlOf(tx)<ListedCall>`
-    select ${callColumns(tx)}, coalesce(r.address, w.address) as address, w.removed_at is not null or w.off_at is not null as "isOff"
+    select ${callColumns(tx)}, coalesce(t.address, case when c.task_run_id is null then r.address end, w.address) as address, w.removed_at is not null or w.off_at is not null as "isOff"
     from webhook_calls c join webhooks w on w.area_id = c.area_id and w.id = c.webhook_id left join run_webhooks r on r.area_id = c.area_id and r.run_id = c.run_id and r.webhook_id = c.webhook_id
+      left join a2a_call_backs t on t.area_id = c.area_id and t.run_id = c.task_run_id and t.id = c.call_back
     where c.area_id = ${tx.area}
       ${by.webhookId === undefined ? nothing : part`and c.webhook_id = ${by.webhookId}`}
-      ${by.runId === undefined ? nothing : part`and c.run_id = ${by.runId}`}
+      ${by.runId === undefined ? nothing : part`and (c.run_id = ${by.runId} or c.task_run_id = ${by.runId})`}
       ${by.state === undefined ? nothing : part`and c.state = ${by.state}`}
       ${by.before === undefined ? nothing : part`and (c.created_at, c.id) < (${by.before.at}::timestamptz, ${by.before.id})`}
     order by c.created_at desc, c.id desc limit ${pageSize(by.limit)}`)
@@ -361,5 +375,8 @@ export async function deleteOldWebhookCalls(tx: AreaTx, { before, now }: { befor
   await sql`
     delete from run_webhooks o using runs r where o.area_id = ${tx.area} and r.area_id = o.area_id and r.id = o.run_id and r.ended_at < ${before}
       and not exists (select 1 from webhook_calls c where c.area_id = o.area_id and c.run_id = o.run_id and c.webhook_id = o.webhook_id)`
+  await sql`
+    delete from a2a_call_backs o using runs r where o.area_id = ${tx.area} and r.area_id = o.area_id and r.id = o.run_id and r.ended_at < ${before}
+      and not exists (select 1 from webhook_calls c where c.area_id = o.area_id and c.task_run_id = o.run_id and c.call_back = o.id)`
   return calls
 }

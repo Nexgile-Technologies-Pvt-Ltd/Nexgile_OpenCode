@@ -52,7 +52,7 @@ export type PlaceFinding = { where: string } & (
   | { code: 'may_be_missing'; message: string }
 )
 
-/** Whether the places of a template fit the data that a step gives it. `text`: what a model writes freely has to be a text. */
+/** Whether the places of a template fit the data that a step or an agent gives it. `text`: what a model writes freely has to be a text. */
 export function checkPlaces(places: readonly Place[], data: ExprType): PlaceFinding[] {
   const found: PlaceFinding[] = []
   walk(places, [data], new Set(), found)
@@ -105,9 +105,29 @@ const namesIn = (type: Extract<ExprType, { kind: 'object' }>): string => Object.
 
 function unknownName(said: string, { unknown, names, of }: Extract<Meant, { unknown: string }>): string {
   const like = likeName(unknown, names)
-  const there = names.length === 0 ? (of.kind === 'object' ? 'The step gives it nothing.' : `There is ${sayType(of)}, without names in it.`) : `There ${names.length === 1 ? 'is' : 'are'} ${names.slice(0, 12).map((name) => `"${name}"`).join(', ')}${names.length > 12 ? ' and more' : ''}.`
-  return `${said}: the step gives no "${unknown}". ${like ? `Do you mean "${like}"? ` : ''}${there}`
+  const there = names.length === 0 ? (of.kind === 'object' ? 'There are no data for it.' : `There is ${sayType(of)}, without names in it.`) : `There ${names.length === 1 ? 'is' : 'are'} ${names.slice(0, 12).map((name) => `"${name}"`).join(', ')}${names.length > 12 ? ' and more' : ''}.`
+  return `${said}: the data have no "${unknown}". ${like ? `Do you mean "${like}"? ` : ''}${there}`
 }
+
+/** The places for a text that somebody writes freely, by their names, without those that the data fill. An agent writes them. */
+export function freeNames(places: readonly Place[], data: ExprType): string[] {
+  const names = new Set<string>()
+  const look = (some: readonly Place[], around: TypesAround): void => {
+    for (const place of some) {
+      const meant = place.is === 'count' ? null : meantBy(place.way, around)
+      if (meant === null) continue
+      if (place.is === 'free' && place.way.length === 1 && 'unknown' in meant) names.add(place.way[0]!)
+      // of a list that is not there it is not known what stands around the places in it
+      if (place.is === 'part' && !('unknown' in meant)) look(place.inside, typesIn(place.isWithout, meant.type, around))
+    }
+  }
+  look(places, [data])
+  return [...names]
+}
+
+/** The same data with a text for each of these names. */
+export const withTexts = (data: ExprType, names: readonly string[]): ExprType =>
+  names.length === 0 || data.kind !== 'object' ? data : { kind: 'object', fields: { ...data.fields, ...Object.fromEntries(names.map((name) => [name, { type: { kind: 'text' as const } }])) } }
 
 /** The names of the data that no place of the template uses. */
 export function unusedNames(places: readonly Place[], data: ExprType): string[] {

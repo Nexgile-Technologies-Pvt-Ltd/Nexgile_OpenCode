@@ -242,6 +242,30 @@ test('on a phone the list comes first and a file is a page; nothing is cut at 39
     })
   }
 
+  await test.step('over the text and on a phone, "+" and the menu of a row stand at their buttons, and the list stays behind them', async () => {
+    const add = page.locator('[data-tree-add-button]')
+    for (const [width, height] of [[900, 700], [320, 700]] as const) {
+      await page.setViewportSize({ width, height })
+      await openShown(page, team, shop.path, page.locator('[data-document-frame]'))
+      if (!(await add.isVisible())) await page.locator('[data-frame-open-tree]').click()
+      await add.click()
+      await expect.poll(async () => Math.abs((await page.getByRole('menu').boundingBox())!.y - (await add.boundingBox())!.y)).toBeLessThan(60)
+      await page.keyboard.press('Escape')
+      await expect(add).toBeFocused()
+      await openRowMenu(page, 'Short.md')
+      await expect(rowOf(page, 'Short.md')).toBeInViewport()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('menu')).toHaveCount(0)
+      await expect(rowOf(page, 'Short.md')).toBeInViewport()
+      // a page made from here is what shows then
+      await add.click()
+      await page.locator('[data-tree-add="page"]').click()
+      await giveName(page, `Made at ${width}`)
+      await expect(barTitle(page)).toHaveText(`Made at ${width}`)
+      await expect(page.locator('.document-tree')).not.toBeInViewport()
+    }
+  })
+
   await test.step('a sentence is searched on the phone: the names stand first, and one press leads to what the files say', async () => {
     await openShown(page, team, shop.path, page.locator('.document-tree'))
     await page.locator('[data-tree-filter-button]').click()

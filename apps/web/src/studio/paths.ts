@@ -5,6 +5,7 @@
  *   ''                             the start page with the projects, of which `?search=` finds some, and `?unit=` those of a unit (ORG-3)
  *   start                          a new agent, begun with its procedure or a few words (docs/cloud/home.md)
  *   runtimes                       the connected Runtimes (STU-12)
+ *   runtimes/trial                 the Runtime that Nexgile runs for a first try (HST-1)
  *   agents                         every agent of every project (#1770), of which `?search=`, `?does=` and `?stage=` find some, and the filters of `agents/register/filters.ts` (LIB-1)
  *   agents/:projectId/:agent       one of them: who answers for it, where it works, its versions, its tests and its cost (LIB-1)
  *   agents/outside/new             the form for an agent of another platform
@@ -15,6 +16,12 @@
  *   texts/new                      the form for a new one
  *   texts/:textId                  one of them
  *   content-rules                  the content rules of the whole organisation (SAF-1), of which `?version=` opens an older one
+ *   content-rules/try              what they make of a text, and the examples that must stay right (SAF-2), with `?rules=`, `?place=` and `?project=`
+ *   skills                         the library of skills (LIB-2), which takes the place of the shared texts, of which `?search=` and `?waits=` find some
+ *   skills/new                     the form for a new one
+ *   skills/:textId                 one of them, in its newest version or in `?version=`, with the file `?file=`
+ *   skills/:textId/change          the form for its next version
+ *   skills/:textId/compare         what is different between its versions `?from=` and `?to=`
  *   programs                       what a program may do with a token, and examples for a build server (OPN-1), of which `?rights=` and `?example=` name what is chosen
  *   access                         who sees new projects, the groups, and the projects that are shut to an Owner or Admin (ORG-1)
  *   access/groups/:groupId         the people of a group
@@ -31,7 +38,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -44,7 +51,9 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (parts.length === 0) return { page: 'home' }
   if (rest === 'start' || rest === 'start/') return { page: 'start' }
   if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
+  if (rest === 'runtimes/trial' || rest === 'runtimes/trial/') return { page: 'trial' }
   if (rest === 'content-rules' || rest === 'content-rules/') return { page: 'contentRules' }
+  if (rest === 'content-rules/try' || rest === 'content-rules/try/') return { page: 'contentRulesTry' }
   if (rest === 'programs' || rest === 'programs/') return { page: 'programs' }
   if (parts[0] === 'agents') {
     const [, first, second] = parts
@@ -66,6 +75,14 @@ export function matchStudioRoute(rest: string): StudioRoute {
     if (parts.length === 2 && parts[1] === 'new') return { page: 'newText' }
     if (parts.length === 2 && isId(parts[1]!)) return { page: 'text', textId: parts[1]!.toLowerCase() }
     return { page: 'notFound' }
+  }
+  if (parts[0] === 'skills') {
+    const [, first, view] = parts
+    if (parts.length === 1) return { page: 'skills', textId: null }
+    if (parts.length === 2 && first === 'new') return { page: 'newSkill' }
+    if (parts.length > 3 || !isId(first!)) return { page: 'notFound' }
+    const textId = first!.toLowerCase()
+    return view === undefined ? { page: 'skills', textId } : view === 'change' ? { page: 'changeSkill', textId } : view === 'compare' ? { page: 'compareSkill', textId } : { page: 'notFound' }
   }
   if (parts[0] === 'access') {
     if (parts.length === 1) return { page: 'access' }
@@ -91,6 +108,7 @@ export const studioGroupPath = (orgSlug: string, groupId: string): string => `${
 /** Null: the whole organisation. */
 export const studioUnitsPath = (orgSlug: string, unitId: string | null = null): string => `${studioPath(orgSlug)}/units${unitId ? `/${unitId}` : ''}`
 export const studioRuntimesPath = (orgSlug: string): string => `${studioPath(orgSlug)}/runtimes`
+export const studioTrialPath = (orgSlug: string): string => `${studioRuntimesPath(orgSlug)}/trial`
 export const studioProgramsPath = (orgSlug: string): string => `${studioPath(orgSlug)}/programs`
 
 type Place = Readonly<Record<string, string | null | undefined>>
@@ -100,6 +118,8 @@ const queryOf = (place: Place): string => {
 }
 /** `place`: the older version that is open. */
 export const studioContentRulesPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/content-rules${queryOf(place)}`
+/** `place`: the version of the rules, the place of the text and the project whose rules count too. */
+export const studioRulesTryPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/content-rules/try${queryOf(place)}`
 /** `place`: what is searched there. */
 export const studioAgentsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/agents${queryOf(place)}`
 export const studioAgentPath = (orgSlug: string, projectId: string, agent: string): string => `${studioAgentsPath(orgSlug)}/${projectId}/${encodeURIComponent(agent)}`
@@ -112,6 +132,10 @@ export const studioStoreEntryPath = (orgSlug: string, entryId: string, place: Pl
 export const studioTextsPath = (orgSlug: string): string => `${studioPath(orgSlug)}/texts`
 export const studioNewTextPath = (orgSlug: string): string => `${studioTextsPath(orgSlug)}/new`
 export const studioTextPath = (orgSlug: string, textId: string): string => `${studioTextsPath(orgSlug)}/${textId}`
+/** `place`: what is searched there, and for one of them its version and its open file. */
+export const studioSkillsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/skills${queryOf(place)}`
+export const studioNewSkillPath = (orgSlug: string): string => `${studioPath(orgSlug)}/skills/new`
+export const studioSkillPath = (orgSlug: string, textId: string, place: Place = {}, view: '' | '/change' | '/compare' = ''): string => `${studioPath(orgSlug)}/skills/${textId}${view}${queryOf(place)}`
 
 /** `place` names what is open in the view, such as the workflow and the step, so that a link and the way back open it again. */
 export function studioProjectPath(orgSlug: string, projectId: string, view: ProjectView = PROJECT_VIEWS[0], place: Place = {}): string {

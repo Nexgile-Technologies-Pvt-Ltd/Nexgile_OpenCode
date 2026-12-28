@@ -321,6 +321,28 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'acknowledged and dropped, and each event is applied by a billing.apply job, never in the request.',
   },
   {
+    route: 'specs.cloudRuns.publicPicture',
+    bound: 'public',
+    reason:
+      'The picture of a run in a pull request (CWK-6) is asked for by the Git host for all its readers, from a few addresses: 60 a minute would ' +
+      'leave gaps in the pull requests of every customer. It is found by 32 random bytes and belongs to one organisation, or the route answers 404; ' +
+      'it reads one row and one small picture. 600 a minute per address.',
+  },
+  {
+    route: 'studio.judges.mark',
+    bound: 'state_changing',
+    reason:
+      'A person who marks answers with the keyboard does one after the other, faster than two in a second. Each call writes the mark of one answer ' +
+      'that is there already, and the next one replaces it, so what is stored does not grow with the calls. 240 a minute per person.',
+  },
+  {
+    route: 'studio.contentRules.runExamples',
+    bound: 'state_changing',
+    reason:
+      'It changes nothing: a POST because the rules of the draft are in its body. 1,000 examples come in about ten answers, each after at most 1.5 seconds of ' +
+      'work (RUN_MS), and they run again after each change of the rules. 300 a minute per person.',
+  },
+  {
     route: 'specs.feedback.alarm',
     bound: 'public',
     reason:
@@ -337,7 +359,7 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'answers 429 with Retry-After: a dropped answer would lose a file or cut a clone, and the program tries again. A webhook ' +
       'of a Git server that it passes on (relay.event) also counts for its connection, as one that comes here itself does.',
   })),
-  ...(['studioLink.ask', 'studioLink.numbers', 'studioLink.agents', 'studioLink.cases', 'studioLink.release', 'studioLink.package', 'studioLink.file', 'studioLink.progress', 'studioLink.answer'] as const).map((route): LimitExemption => ({
+  ...(['studioLink.ask', 'studioLink.numbers', 'studioLink.agents', 'studioLink.cases', 'studioLink.release', 'studioLink.contentRules', 'studioLink.package', 'studioLink.file', 'studioLink.progress', 'studioLink.answer'] as const).map((route): LimitExemption => ({
     route,
     bound: 'webhook',
     reason:

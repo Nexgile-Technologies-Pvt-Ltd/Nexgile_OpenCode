@@ -25,7 +25,7 @@ import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { wellMade } from './support/differences.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIC = 'viewer@acme.test'
@@ -58,6 +58,8 @@ const specsDemo = async (team: SpecsTeam, fakeGithub: FakeGithubHelpers) => (awa
 test("RPO-13: the Design page's line: what the check costs before it is turned on, by keyboard and at 320 px; a Viewer sees none; Not now holds for the project; the switch; Turn on, and the next push runs", async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIC, orgRole: 'viewer' }])
+  // the line is on the page of before; the new screens ask on one card, which is the last test here
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
   const demo = await specsDemo(team, fakeGithub)
   const client = clientOf(team)
   const first = await projectWith(team, 'DLA', demo.id)

@@ -95,3 +95,5 @@ export const FOUND_RULES = ['note', 'ask', 'refuse'] as const
 export type FoundRule = (typeof FOUND_RULES)[number]
 /** What leaves is where a company has rules of its own most often: an order, a delivery, an answer to a customer. */
 export const USUAL_CHECK_PLACES: readonly ContentPlace[] = ['to_system']
+/** Where a subject counts when nobody names a place: in what an agent says. To ask a model about each text that comes in is slow. */
+export const USUAL_TOPIC_PLACES: readonly ContentPlace[] = ['to_system']

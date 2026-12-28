@@ -146,7 +146,7 @@ areas:
 | Setting | What it means |
 | --- | --- |
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
-| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do), which only ask a model of an area for tests. `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
+| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `tests` it also runs [rounds of simulated users](simulated-users.md) with an agent of a draft, up to the limit of money that whoever starts one gives. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do), which only ask a model of an area for tests, and [texts that somebody tries with the content rules](#a-text-that-somebody-tries). `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
 | `studio.contentRules` | Whether new versions of the [content rules of the organisation](content-rules.md) come in by themselves. Without it, an administrator of every area decides on the page "Overview" of the Console. Until then none comes in |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
 | `studio.testDatabase` | A PostgreSQL server for the [tests of a draft](#the-tests-of-a-draft). `tests` needs it |
@@ -204,6 +204,21 @@ database mean, and compares the map with it. Studio has no way to a database, so
 - Nothing is kept in the Runtime. An order that is given a second time is done again. When the database stops answering in the middle, what was
   read until then comes back, and the page says which tables are missing.
 
+### A text that somebody tries
+
+Studio tries the [content rules](content-rules.md) on a text by itself, with the code of the Runtime. Two things it cannot do: ask a server in your
+network that checks for the company, and ask a model what a text is about. With `try` or `tests` in `studio.orders`, the Runtime does the whole check
+for a person who asks for it, in an area for tests:
+
+- **The rules** are those of the area, of the project that the person chose, and of the version or the draft in Studio. That version stands in the
+  place of the one that holds in the Runtime. [The strictest of them counts](content-rules.md#how-the-rules-join).
+- **Your servers and the model** get the text as they get one of a run: after the Runtime's own checks, with signs in the place of what the rules
+  hide. The case has the name `try`, and there is no run.
+- **Nobody can read the text on its way.** Studio locks it with a key that only this Runtime has, so what lies in Studio's database until the Runtime
+  takes it is of use to nobody. The answer is locked for the one request that waits for it.
+- **Nothing of it is kept in the Runtime:** no case, no row, no file. The log has `studio_text_tried` with the area, the place, how long the text is
+  and how much was found.
+
 **The way out.** The firewall has to let HTTPS out to the host of `studio.address`, port 443, and nothing in. The company's proxy and its own
 certificate authority are those of [`network`](models.md#proxy-and-certificates). Some proxies cut requests that stay open for 25 seconds. The
 Runtime notices, and asks shortly every 10 seconds from then on.
@@ -244,7 +259,7 @@ run `studio leave` in the copy.
 | `GET /api/v1/studio-link/content-rules/:digest` | the signed file of a version of the content rules |
 | `GET /api/v1/studio-link/orders/:orderId/package` | the draft of an order |
 | `GET /api/v1/studio-link/orders/:orderId/files/:fileId` | a file that somebody handed in for a try, for the Runtime whose order names it |
-| `POST /api/v1/studio-link/orders/:orderId/progress` | how far a try is |
+| `POST /api/v1/studio-link/orders/:orderId/progress` | how far a try is, or the conversations of a round of [simulated users](simulated-users.md) that are over, each as soon as it is |
 | `POST /api/v1/studio-link/orders/:orderId/answer` | what came of an order |
 
 - **The messages** are Zod schemas in `packages/agent-spec/src/studio-link`, because both sides may import this package. Studio's side is
@@ -253,7 +268,9 @@ run `studio leave` in the copy.
 - **The Runtime's side** is `packages/agent-runtime/src/studio-link`: `client.ts` signs and sends, `link.ts` asks, tells and holds the orders,
   `days.ts` counts. `src/signs` asks the agents. `studio-link/testing` has a Studio for tests. Whoever adds a kind of order gives `StudioLink` a runner for it
   (`orders.ts`); without one, the Runtime does not say that it takes the kind. The tests of a draft are `studio-tests.ts` of
-  `apps/agent-runtime`, which starts its own program with the command `test --area`; the tables are its `studio-tables.ts`.
+  `apps/agent-runtime`, and a round of simulated users is `studio-rounds.ts`: both start its own program (`studio-program.ts`), with the command
+  `test --area` or `simulate --area`. The tables are its `studio-tables.ts`, and a text is its
+  `studio-text.ts`.
 - **The numbers** come from the events of the record, each counted once in the transaction that deletes its note, like those for the
   customer's own [collector](telemetry.md#numbers). They are counted from the first start with `studio.address` on, also before the Runtime is
   paired. Runs for tests are not in them. A run that a run started counts with its costs alone. A run that a person lets go on after it
@@ -263,7 +280,8 @@ run `studio leave` in the copy.
   with Studio's time; `runtime_unknown`, when the key was taken back, or the Runtime or its organisation is gone.
 - **An order** belongs to the program that took it for 90 seconds, and longer as long as each question names it (`busy`). After that it is
   given again, three times at most. Its id is the id of the work in the Runtime, so whoever gets it a second time goes on with the run of
-  the first. The first answer counts, and every later one changes nothing.
+  the first. The first answer counts, and every later one changes nothing. An order for simulated users that is given again also says which
+  conversations are there (`round.done`) and what they have cost (`round.spentUsd`), so that nothing is paid twice.
 - **Orders and answers** are encrypted with the organisation's key and deleted after 30 days.
 - **The list of releases is a state and no message**: the Runtime says the digest of the list that it has, and gets the whole one when it is
   another. `releasesChanged(tx)` in `releases.ts` tells the connected Runtimes at once.
@@ -274,12 +292,16 @@ run `studio leave` in the copy.
 - **Old Runtimes.** A field that one side does not know is left out and is no error. What changes the meaning of an order gets a new
   `STUDIO_LINK_VERSION`, and Studio gives no order to a Runtime that is too old for it. `messages-1.json` beside the tests holds the messages
   of the first programs, `messages-2.json` the order for a judge, `messages-3.json` those about the tables of a database, and
-  `messages-4.json` a try of one step alone, with whether each area runs code (`areas[].code`) and what the programs of a step printed, and
-  `messages-5.json` a try with [pinned answers](try-a-draft.md#pinned-answers). The schemas have to read them for ever.
+  `messages-4.json` a try of one step alone, with whether each area runs code (`areas[].code`) and what the programs of a step printed,
+  `messages-5.json` a try with [pinned answers](try-a-draft.md#pinned-answers), `messages-6.json` a text that somebody tries, `messages-7.json`
+  a [chat with an agent](try-a-draft.md#talk-with-an-agent), with whether each area has one (`areas[].chat`), and `messages-8.json` a round of
+  [simulated users](simulated-users.md). The schemas have to read them for ever.
+- **The lock of a text** is `texts.ts` beside the messages: X25519, HKDF-SHA-256 and AES-256-GCM. The Runtime makes its key for it from the one with
+  which it signs, so every copy of the program has the same one, and says the public half with each question (`textKey`).
 
 - **Tests.** `runtimes.integration.ts` has a made-up Runtime and every refusal. `real-runtime.integration.ts` starts real programs behind the
   proxy of a made-up company, lets them work a day with Studio and a day without it, and searches every byte that arrived for the words of
-  the work. It also runs the tests of a draft, stops them, and kills the program in the middle. It needs `openssl`.
+  the work. It also runs the tests of a draft and a round of simulated users, stops them, and kills the program in the middle. It needs `openssl`.
 
 ```sh
 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres bun run test:platform studio/runtimes

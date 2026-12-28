@@ -17,9 +17,9 @@
 import { afterAll, beforeAll, describe, expect } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, dirname, join, relative, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { startFakeGitLab, type FakeGitLab } from '../../platform-api/test/fakes/fake-gitlab.ts'
 import { NOT_CONNECTED_MESSAGE } from '../src/github/credential-socket.ts'
@@ -27,6 +27,7 @@ import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts
 import { fakeInvalidConnectionMessage, startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot, NOBODY, unprivilegedBun, unprivilegedPath } from '../src/__tests__/helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, spawnRunner, type RunnerProcess, runnerEvents } from '../src/__tests__/helpers/runner-process.ts'
+import { filesHolding } from '../src/__tests__/helpers/files-holding.ts'
 import { storySteps } from '../src/__tests__/helpers/story.ts'
 
 const PROJECT = 'acme/platform/api'
@@ -61,27 +62,6 @@ const skipReason = !(!isRoot() || canDropRoot()) ? 'root cannot drop to uid 6553
   : spawnSync('git', ['--version']).status !== 0 ? 'git is not installed'
   : null
 if (skipReason) console.log(`gitlab.integration.test: skipped, ${skipReason}`)
-
-function walk(dir: string, out: string[] = []): string[] {
-  if (!existsSync(dir)) return out
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name)
-    const st = statSync(path, { throwIfNoEntry: false })
-    if (!st) continue
-    if (st.isDirectory()) walk(path, out)
-    else if (st.isFile()) out.push(path)
-  }
-  return out
-}
-
-/** Files under `dir` whose bytes contain any of `needles` (`grep -rl`). */
-function filesHolding(dir: string, needles: string[]): string[] {
-  const buffers = needles.map(n => Buffer.from(n))
-  return walk(dir).filter(f => {
-    const bytes = readFileSync(f)
-    return buffers.some(b => bytes.includes(b))
-  }).map(f => relative(dir, f))
-}
 
 /** The text between `<tag>:` and the end of its line in the agent's tool results. */
 function printed(llm: FakeLlmServer, tag: string): string[] {

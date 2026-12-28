@@ -16,6 +16,10 @@ test('the example is taken as it is', () => {
   expect(said(() => {})).toBe('taken')
 })
 
+function withCertificate(app: Record<string, any>, as: 'client' | 'grant'): Record<string, any> {
+  app.sign_in.certificate = { token_url: 'https://todoist.com/oauth/token', as, algorithm: 'RS256' }
+  return app.sign_in.certificate
+}
 function withLook(a: Record<string, any>): void {
   Object.assign(a.actions['finish-task'], { repeat: 'look', look: { request: { method: 'GET', path: '/tasks', query: { mark: '${run.attempt}' } }, answer: { list: 'results' } } })
   a.actions['finish-task'].request.body = { mark: '${run.attempt}' }
@@ -35,7 +39,16 @@ const fileIn = (app: Record<string, any>): Record<string, any> => {
 function withServiceAccount(app: Record<string, any>): Record<string, any> {
   app.sign_in.service_account = { token_url: 'https://oauth2.todoist.com/token', person: 'person', title: { en: 'Key file', de: 'Schlüsseldatei' }, from: 'https://todoist.com/keys', page: 'https://todoist.com/rights' }
   for (const { input } of [...Object.values<any>(app.actions), ...Object.values<any>(app.starts)]) input.properties.person = { type: 'string', format: 'email', title: 'In whose name' }
+  app.starts['task-finished'].event.account_by = 'name'
   return app
+}
+/** The events of the start come in the messages of another service, and only as long as somebody asks for them. */
+function withToken(app: Record<string, any>): Record<string, any> {
+  const { event } = app.starts['task-finished']
+  delete event.signature
+  const title = { en: 'x', de: 'x' }
+  app.settings = { sender: { title, example: 'push@todoist.com', pattern: '^[^@]+@[^@]+$', optional: true }, topic: { title, example: 'tasks', optional: true } }
+  return Object.assign(event, { token: { issuer: 'https://todoist.com', keys: 'https://todoist.com/keys', email: 'sender' }, inside: 'message.data', account_by: 'name', renew: { every: '1d', request: { method: 'POST', path: '/watch', body: { topic: '${settings.topic}' } } } })
 }
 
 const REFUSED: Array<[string, Change, string]> = [
@@ -72,6 +85,9 @@ const REFUSED: Array<[string, Change, string]> = [
   ['own fields of a kind that nobody has to name', (a) => { withOwnFields(a); a.actions['read-task'].own_fields.of = { field: 'kind' } }, 'The input needs a text "kind" that has to be there'],
   ['own fields in a field that has fields of ours', (a) => { withOwnFields(a); a.actions['read-task'].output.properties.own.properties = { a: { type: 'string', title: 'A' } } }, '"own" has to be a field of the output'],
   ['own fields that neither go in nor come out', (a) => { withOwnFields(a); delete a.actions['read-task'].own_fields.output }, 'Say which field takes them ("input") or gives them ("output").'],
+  ['refusals without a code', (a) => { a.refusals = { code: 'code', codes: {} } }, 'refusals.codes'],
+  ['a refusal that means something of its own', (a) => { a.refusals = { code: 'code', codes: { X: 'tea_time' } } }, 'refusals.codes.X'],
+  ['a status that is no refusal', (a) => { a.refusals = { code: 'code', codes: { X: 'not_found' }, statuses: { '200': 'not_found' } } }, 'refusals.statuses'],
   ['fields that need a right nobody explains', (a) => { withOwnFields(a); a.fields_of.right = 'fields' }, '"rights" does not say what "fields" is.'],
   ['a meaning that nobody knows', (a) => { a.refusals = { code: 'error', codes: { X: 'too_late' } } }, 'refusals.codes.X'],
   ['a mark without a look', (a) => { a.actions['finish-task'].repeat = 'look'; a.actions['finish-task'].request.body = { mark: '${run.attempt}' } }, 'Beside "repeat: look" stands "look"'],
@@ -106,9 +122,26 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a start with one name for everything', (a) => { a.starts['task-finished'].ask.id = 'task' }, 'Without a field, all entries would be the same one.'],
   ['a start with the id of an action', (a) => { a.starts['read-task'] = a.starts['task-finished'] }, 'An action has this id already.'],
   ['an event that only tells and holds something', (a) => { a.starts['task-finished'].event.tells_only = true }, 'holds no entry'],
+  ['an event that shows nothing of its sender', (a) => { delete a.starts['task-finished'].event.signature }, 'Say how an event shows who sent it'],
+  ['an event that shows it in two ways', (a) => { withToken(a).signature = structuredClone(good.starts!['task-finished']!.event!.signature) }, 'Say how an event shows who sent it'],
+  ['a sender that nobody writes down', (a) => { withToken(a); delete a.settings.sender }, 'starts.task-finished.event.token.email: "settings" has no field "sender".'],
+  ['an event by the name of nothing', (a) => { delete withToken(a).account }, 'Say in "account" where the event names it.'],
+  ['a service account that nobody knows by its id', (a) => { withServiceAccount(a); delete a.starts['task-finished'].event.account_by }, 'write "account_by: name"'],
+  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start.'],
+  ['a setting that can be missing in an address', (a) => { withToken(a); a.addresses.api = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
+  ['a setting that can be missing in a page for people', (a) => { withToken(a).page = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
+  ['events that are asked for at an address that is not there', (a) => { withToken(a).renew.request.at = 'files' }, 'starts.task-finished.event.renew.request.at: "addresses" has no "files".'],
+  ['events that are asked for with something that is not there', (a) => { withToken(a).renew.request.body = { of: '${input.nothing}', at: '${run.since}' } }, 'Nothing here has the name "input.nothing".'],
+  ['a start with a request and a function', (a) => { a.starts['task-finished'].ask.code = 'since' }, 'one of the two'],
+  ['a start that asks for nothing', (a) => { delete a.starts['task-finished'].ask.request }, 'one of the two'],
+  ['a start with two functions', (a) => { const { ask } = a.starts['task-finished']; delete ask.request; Object.assign(ask, { code: 'since', prepare: 'since' }) }, 'The function in "code" makes its requests itself.'],
+  ['a start that does not say where its entries are', (a) => { delete a.starts['task-finished'].ask.answer }, 'Say where the entries stand in the answer.'],
   ['the secret of a program where nobody has one', (a) => { delete a.sign_in.consent }, 'so there is no such secret. Write "own".'],
   ['a start at an address that is not there', (a) => { a.starts['task-finished'].ask.request.at = 'files' }, '"addresses" has no "files".'],
   ['an older start with the same number', (a) => { a.older_starts = { 'task-finished': [a.starts['task-finished']] } }, 'Two of its versions have the same number.'],
+  ['a place that the function of a start makes, where there is no function', (a) => { a.starts['task-finished'].output.properties.name = { type: 'string', title: 'Name' }; a.starts['task-finished'].ask.answer.fields = { name: '${made.name}' } }, 'Only a start that asks can name ${made.…}'],
+  ['another value for a header that is not there', (a) => { a.actions['read-task'].request.headers_else = { 'If-Match': '*' } }, '"headers" has no "If-Match".'],
+  ['another value for a header that is not fixed', (a) => { Object.assign(a.actions['finish-task'].request, { headers: { 'If-Match': '${run.version}' }, headers_else: { 'If-Match': '${input.task}' } }) }, 'Write a fixed value.'],
   ['a start without a time', (a) => { a.starts['task-finished'].ask.time = 'when' }, 'The output has no field "when".'],
   ['an action that does not say in whose name', (a) => { delete withServiceAccount(a).actions['read-task'].input.properties.person }, 'actions.read-task.input.person: Somebody can sign in with a service account'],
   ['a start that does not say in whose name', (a) => { delete withServiceAccount(a).starts['task-finished'].input.properties.person }, 'starts.task-finished.input.person: Somebody can sign in with a service account'],
@@ -116,6 +149,11 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a name that is any text', (a) => { delete withServiceAccount(a).actions['read-task'].input.properties.person.format }, 'a text with "format: email"'],
   ['a name that has to be there', (a) => { withServiceAccount(a).actions['read-task'].input.required.push('person') }, 'that can be left out'],
   ['a service account whose key goes out without encryption', (a) => { withServiceAccount(a).sign_in.service_account.token_url = 'http://oauth2.todoist.com/token' }, 'Write a full address that begins with "https:".'],
+  ['a certificate for an account that nobody describes', (a) => { withCertificate(a, 'grant') }, 'so say with "account" what it is called'],
+  ['a certificate of a program that works as itself, with an account', (a) => { withCertificate(a, 'client').account = { title: { en: 'Account', de: 'Konto' }, example: 'mia' } }, 'A "client" has none.'],
+  ['a certificate with an address without encryption', (a) => { withCertificate(a, 'client').token_url = 'http://todoist.com/token' }, 'Write a full address that begins with "https:".'],
+  ['a certificate for the site of nobody', (a) => { withCertificate(a, 'client').audience = 'https://${settings.site}.todoist.com' }, '"settings" has no field "site".'],
+  ['a secret of a program that has a certificate in place of one', (a) => { delete a.sign_in.consent; withCertificate(a, 'client') }, 'so there is no such secret. Write "own".'],
   ['a version that is a number', (a) => { a.actions['read-task'].version = 1 }, 'actions.read-task.version'],
   ['the same version twice', (a) => { a.older = { 'read-task': [a.actions['read-task']] } }, 'Two of its versions have the same number.'],
   ['a field that nobody knows', (a) => { a.actions['read-task'].retries = 3 }, 'Unrecognized key'],
@@ -127,6 +165,8 @@ test.each(REFUSED)('refuses %s', (_, change, words) => {
 
 const TAKEN: Array<[string, Change]> = [
   ['a service account', (a) => { withServiceAccount(a) }],
+  ['a certificate of a program that works as itself', (a) => { withCertificate(a, 'client') }],
+  ['a certificate for one account', (a) => { withCertificate(a, 'grant').account = { title: { en: 'Account', de: 'Konto' }, example: 'mia' } }],
   ['a read that searches with POST', (a) => { a.actions['read-task'].request = { method: 'POST', path: '/search', body: { task: '${input.task}' } } }],
   ['an address with a setting', (a) => { a.settings = { site: { title: { en: 'Site', de: 'Seite' }, example: 'acme' } }; a.addresses.api = 'https://${settings.site}.example.com/api' }],
   ['a function in place of a request', (a) => { delete a.actions['find-tasks'].request; delete a.actions['find-tasks'].answer.next; delete a.actions['find-tasks'].answer.size; a.actions['find-tasks'].code = 'find' }],
@@ -137,8 +177,16 @@ const TAKEN: Array<[string, Change]> = [
   ['fields that a company has added', withOwnFields],
   ['a function that makes a question', (a) => { a.actions['read-task'].prepare = 'question'; a.actions['read-task'].request = { method: 'POST', path: '/search', body: '${made.question}', as: 'text' } }],
   ['codes that say more than the status', (a) => { a.refusals = { code: ['*', 'code'], codes: { X: 'day_used_up' } } }],
+  ['refusals told apart by their words and by their status, with the words that say more', (a) => { a.refusals = { code: [0, 'code'], codes: { X: 'day_used_up' }, unless: [{ code: 'X', says: 'at once', means: 'too_many_calls' }], statuses: { '409': 'still_running' }, details: [{ at: [0, 'errors', '*'], says: '{field}: {message}' }] } }],
+  ['a version that is the time of the last change', (a) => { a.actions['read-task'].answer.version = { http_date: 'updated_at' } }],
+  ['a number that is a name', (a) => { a.actions['read-task'].answer.fields.title = { as_text: 'content' } }],
+  ['a header with another value when there is no version', (a) => { Object.assign(a.actions['finish-task'].request, { headers: { 'If-Match': '${run.version}' }, headers_else: { 'If-Match': '*' } }) }],
+  ['what a person agrees to, in the words of the site', (a) => { a.settings = { site: { title: { en: 'Site', de: 'Seite' }, example: 'acme' } }; a.sign_in.consent.scope = 'https://${settings.site}.example.com/use offline_access' }],
+  ['a value of a linked record', (a) => { a.actions['read-task'].answer.fields.title = { linked: 'content.text' } }],
   ['an older start beside the new one', (a) => { a.older_starts = { 'task-finished': [structuredClone(a.starts['task-finished'])] }; a.starts['task-finished'].version = '2' }],
   ['a start that only hears that something is new', (a) => { delete a.starts['task-finished'].event.value; a.starts['task-finished'].event.tells_only = true }],
+  ['a start whose sender shows a token, and that is asked for again and again', (a) => { withToken(a) }],
+  ['a function in place of the question of a start', (a) => { const { ask } = a.starts['task-finished']; delete ask.request; delete ask.answer; ask.code = 'since' }],
   ['an older version beside the new one', (a) => { a.older = { 'read-task': [structuredClone(a.actions['read-task'])] }; a.actions['read-task'].version = '2' }],
 ]
 test.each(TAKEN)('takes %s', (_, change) => {

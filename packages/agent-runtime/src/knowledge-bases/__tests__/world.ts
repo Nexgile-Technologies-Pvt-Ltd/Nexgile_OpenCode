@@ -8,7 +8,7 @@ import { giveRole, putPerson } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { madeUpModels, madeUpVectorModel } from '../../testing/index.ts'
 import type { DraftWanted } from '../drafts.ts'
-import { type Asker, BaseKeeper, type BaseKeeperParts, BaseSearching, type BaseUser, KnowledgeBases } from '../index.ts'
+import { type Asker, BaseKeeper, type BaseKeeperParts, BaseSearching, type BaseUser, KnowledgeBases, KnownQuestions, Measurements, Measurer, type MeasurerParts } from '../index.ts'
 
 export const AREA = 'finance'
 export const DAY = 86_400_000
@@ -39,6 +39,10 @@ export interface BasesWorld {
   /** The drafts that a search has asked for. No model writes any here. */
   drafts: DraftWanted[]
   bases: KnowledgeBases
+  questions: KnownQuestions
+  measurements: Measurements
+  /** One that asks the known questions in the background. */
+  measurer(more?: Partial<MeasurerParts>): Measurer
   keeper: BaseKeeper
   indexer: SearchIndexer
   clock: Clock
@@ -77,9 +81,12 @@ export async function basesWorld(options: Parameters<typeof createTestStore>[0] 
   const log = { info: (event: string, details: Record<string, string | number>) => void lines.push([event, details]), warn: (event: string, details: Record<string, string | number>) => void lines.push([event, details]) }
   const program = (more: Partial<BaseKeeperParts> = {}) => new BaseKeeper({ store: t.store, clock, files, areas: () => [AREA, 'sales'], isStopped: async (area) => stopped.has(area), modelOf: (area) => models.of(area)?.model.name ?? null, log, ...more })
   const keeper = program()
+  const measurer = (more: Partial<MeasurerParts> = {}) => new Measurer({ store: t.store, clock, search, areas: () => [AREA, 'sales'], isStopped: async (area) => stopped.has(area), modelOf: (area) => models.of(area)?.model.name ?? null, wakeSorting: (area) => void woken.push(area), log, ...more })
   const indexer = new SearchIndexer({ store: t.store, clock: systemClock, models, areas: () => [AREA], forVendor: async (_area, one) => one, isStopped: async () => false, hasPgvector: async () => true, releases: async () => [], log })
   return {
-    t, sql, files, search, keeper, indexer, clock, rules, users, stopped, lines, woken, drafts, program,
+    t, sql, files, search, keeper, indexer, clock, rules, users, stopped, lines, woken, drafts, program, measurer,
+    questions: new KnownQuestions({ store: t.store, clock, ring: () => {} }),
+    measurements: new Measurements({ store: t.store, clock, ring: () => {} }),
     later: (ms) => void (ahead += ms),
     bases: new KnowledgeBases({ store: t.store, clock, files, usersOf: async () => users, ring: () => {} }),
     searching: new BaseSearching({ store: t.store, clock, search, drafts: { of: async (wanted) => (drafts.push(wanted), { why: 'no_model' }) }, modelsOf: (area) => ({ meaning: models.of(area)?.model.name ?? null, sorts: models.sorting(area) !== null, drafts: false }), ring: () => {}, wakeSorting: (area) => void woken.push(area) }),

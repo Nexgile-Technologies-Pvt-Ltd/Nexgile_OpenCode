@@ -93,7 +93,7 @@ steps:
         title: Is the letter right?
         kind: ask
         to: role:purchasing
-        question: Letter ${steps.letter.output.version} for the order ${input.order} claims ${steps.compare.output.total}. Is it right?
+        question: Letter ${steps.letter.output.version} for the order ${input.order} claims ${steps.compare.output.total}. Is it right? The letter is ${steps.letter.output.file} and its table is ${steps.table.output.file}.
         form:
           - { id: answer, label: Is it right?, kind: choice, required: true, options: [{ value: send, label: "Yes, it can go to the finance lead" }, { value: again, label: "No, it has to say something as well" }] }
           - { id: sentence, label: What it has to say as well, help: The supplier reads this sentence as you write it., kind: text, max_length: 1000 }

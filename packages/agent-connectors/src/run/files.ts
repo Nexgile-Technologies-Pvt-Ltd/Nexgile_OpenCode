@@ -36,4 +36,27 @@ export async function* inParts(file: Pick<AppFile, 'size' | 'read'>, size: numbe
   if (from === 0 && filled === 0) yield { from, data: part }
 }
 
+/** A number of bytes that base64 writes without a rest, and few enough for one call. */
+const AT_ONCE = 3 * 8_192
+/** For a system that takes a file as a text within JSON. */
+export function base64Of(bytes: Uint8Array): string {
+  const parts: string[] = []
+  for (let at = 0; at < bytes.length; at += AT_ONCE) parts.push(btoa(String.fromCharCode(...bytes.subarray(at, at + AT_ONCE))))
+  return parts.join('')
+}
+
+/** Four signs are three bytes, so a part ends where a byte does. */
+const SIGNS_AT_ONCE = 4 * 8_192
+/** And back. What is no base64 is a `TypeError`, as every answer that is not what a system promises. */
+export function bytesOfBase64(text: string): Uint8Array {
+  const signs = text.replace(/\s+/g, '')
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(signs) || signs.length % 4 !== 0) throw new TypeError('no base64')
+  const all = new Uint8Array(Math.floor((signs.replace(/=+$/, '').length * 3) / 4))
+  for (let at = 0; at < signs.length; at += SIGNS_AT_ONCE) {
+    const part = atob(signs.slice(at, at + SIGNS_AT_ONCE))
+    for (let index = 0; index < part.length; index++) all[(at / 4) * 3 + index] = part.charCodeAt(index)
+  }
+  return all
+}
+
 const inMegabytes = (bytes: number): string => `${Math.ceil(bytes / 100_000) / 10} MB`

@@ -18,6 +18,7 @@ import { codesOf, hasCode, saysSomething } from './codes.ts'
 import { type FoundBy, type Joined, joinByRank } from './join.ts'
 import type { VectorModels } from './models.ts'
 import { OneByOne } from './one-by-one.ts'
+import { type Asker, type NoVector, QuestionVectors } from './question.ts'
 import { notTwice, samenessOf, scoreOf, UNKNOWN_SCALE, withSecondOrder } from './order.ts'
 import { pieceFor } from './sorting.ts'
 import { ofLengthOne, type VectorModel, VectorProblem } from './vectors.ts'
@@ -32,10 +33,6 @@ const NEAREST = 50
 const ENOUGH_WORDS = 0.5
 /** So long whoever tries it waits for the model that sorts: on this machine it is in the memory after some seconds. */
 const TRY_WITHIN_MS = 10_000
-/** A question that has no vector by then is answered by its words. */
-const QUESTION_WITHIN_MS = 5_000
-const LATE_IS_AWAY = 3
-const QUESTIONS_KEPT = 200
 /** pgvector may come to a database while the program runs, and go. */
 const LOOK_EVERY_MS = 60_000
 
@@ -46,6 +43,8 @@ export interface SearchQuestion {
   edition?: number
   /** Who asks: only what they may read is found, and nothing says that there is more. Without it, everything on the shelf. */
   reader?: Reader
+  /** The digest of the release whose run asks: what the package keeps from its models does not go to those of the search either. */
+  forRelease?: string
   question: string
   by: SearchWay
   /** Parts in the answer. */
@@ -92,7 +91,7 @@ export interface FoundPart extends PartKey {
  * Why nothing was compared by meaning: nobody named a model, the vectors of the shelf are still being made, the model does not answer, or not in
  * time, the rules of the area keep this question from it, it gave nothing for this question, or the question has nothing but codes and numbers.
  */
-export type WithoutMeaning = 'no_model' | 'not_ready' | 'away' | 'late' | 'kept' | 'no_vector' | 'only_codes'
+export type WithoutMeaning = 'no_model' | 'not_ready' | NoVector | 'only_codes'
 
 /** Why the first order holds although a second model was asked for: there is none, it does not answer, or not in time, or the rules of the area keep this from it. */
 export type NotSorted = 'no_model' | 'away' | 'late' | 'kept'
@@ -119,6 +118,8 @@ export interface SearchAnswer {
   /** Its meaning was compared together with a draft. */
   drafted: boolean
   ms: number
+  /** So long the model took for the vectors that this search did not have to ask for, because it had them already. The first question with these words waits so much longer. */
+  savedMs: number
 }
 
 /** The index of the documents that came with a release. Null: there is none for them, or not yet, and whoever asks compares the words itself. */
@@ -130,13 +131,15 @@ export interface DocumentSearchParts {
   store: Store
   clock: Clock
   models: VectorModels
-  /** What of a text, or of several together, may go to a model over the network, by the rules of the area. Null: nothing of it. */
-  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called'>): Promise<T | null>
+  /** What of a text, or of several together, may go to a model over the network, by the rules of the area, and of the package whose run asks. Null: nothing of it. */
+  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called'>, release?: string): Promise<T | null>
   /** Hears why a search went without the meaning, for the log. Never a word of the question. */
   onWithout?(areaId: string, why: WithoutMeaning, details: string): void
   onNotSorted?(areaId: string, why: NotSorted, details: string): void
   /** Tests: as if pgvector was not there. */
   neverPgvector?: boolean
+  /** The vectors of questions, when others ask the same models too. */
+  questions?: QuestionVectors
   /** Tests: less patience with a model. */
   questionWithinMs?: number
   sortingWithinMs?: number
@@ -151,6 +154,7 @@ interface Compared {
   /** Of what was asked. */
   vector: Float32Array
   drafted: boolean
+  savedMs: number
 }
 
 /** What was found by words and by meaning, before the two are one list. */
@@ -177,17 +181,17 @@ const SIZES_KEPT = 500
 
 export class DocumentSearch {
   private readonly oneByOne = new OneByOne()
-  private readonly questions = new Map<string, Float32Array>()
-  /** How often in a row the model of an area came too late. */
-  private readonly late = new Map<string, number>()
+  private readonly questions: QuestionVectors
   private looked: { at: number; isReady: boolean } | null = null
   /** An edition never changes, and to count a large one takes longer than to search in it. */
   private readonly sizes = new Map<string, Size>()
 
-  constructor(private readonly parts: DocumentSearchParts) {}
+  constructor(private readonly parts: DocumentSearchParts) {
+    this.questions = parts.questions ?? new QuestionVectors({ clock: parts.clock, forVendor: parts.forVendor, ...(parts.questionWithinMs !== undefined && { withinMs: parts.questionWithinMs }) })
+  }
 
   /** Null: there is no such shelf (yet). */
-  async ask({ areaId, shelf: { kind, owner }, edition = 1, reader = null, question, by, limit, where: fits = [], how, draft = null, isTry = false, signal }: SearchQuestion): Promise<SearchAnswer | null> {
+  async ask({ areaId, shelf: { kind, owner }, edition = 1, reader = null, question, by, limit, where: fits = [], how, draft = null, isTry = false, forRelease, signal }: SearchQuestion): Promise<SearchAnswer | null> {
     const begun = performance.now()
     const { store } = this.parts
     const shelf = await store.inArea(areaId, async (tx) => {
@@ -200,7 +204,7 @@ export class DocumentSearch {
     const wantsWords = by !== 'meaning'
     const [words, meaning] = await Promise.all([
       wantsWords ? this.byWords(areaId, shelf, where, question, signal) : null,
-      by === 'words' ? null : this.byMeaning(areaId, shelf, where, question, draft, signal),
+      by === 'words' ? null : this.byMeaning({ areaId, forRelease }, shelf, where, question, draft, signal),
     ])
     const without = meaning && 'without' in meaning ? meaning.without : null
     // whoever asked for the meaning alone gets the words when it cannot be had: nothing at all would say that there is nothing
@@ -208,12 +212,12 @@ export class DocumentSearch {
     const compared = meaning && 'near' in meaning ? meaning : null
     const lists = { shelf: shelf.id, ...where, question, words: found, near: compared?.near ?? [] }
     const answer = how
-      ? await this.ordered(areaId, lists, { ...how, limit, by, compared, isTry, signal })
+      ? await this.ordered(areaId, lists, { ...how, limit, by, compared, isTry, forRelease, signal })
       : { ...(await store.inArea(areaId, (tx) => this.joined(tx, lists, limit), 'search.join')), under: [], underCount: 0, alike: [], sortedBy: null, notSorted: null }
     signal?.throwIfAborted()
     const counts = { words: 0, meaning: 0, both: 0 }
     for (const one of answer.parts) counts[one.by]++
-    return { ...answer, counts, without, model: compared?.model.name ?? null, drafted: compared?.drafted ?? false, ms: performance.now() - begun }
+    return { ...answer, counts, without, model: compared?.model.name ?? null, drafted: compared?.drafted ?? false, ms: performance.now() - begun, savedMs: compared?.savedMs ?? 0 }
   }
 
   private async sizeOf(tx: AreaTx, shelf: string, edition: number): Promise<Size> {
@@ -231,19 +235,19 @@ export class DocumentSearch {
     return this.parts.store.inArea(areaId, (tx) => findByWords(tx, { shelf: shelf.id, ...where, question, most: NEAREST, size: shelf.size, ...(signal && { signal }) }), 'search.words')
   }
 
-  private async byMeaning(areaId: string, shelf: { id: string; models: readonly ShelfModelRow[]; size: { parts: number } }, where: Where, question: string, draft: string | null, signal?: AbortSignal): Promise<Compared | { without: WithoutMeaning }> {
+  private async byMeaning({ areaId, forRelease }: Asker, shelf: { id: string; models: readonly ShelfModelRow[]; size: { parts: number } }, where: Where, question: string, draft: string | null, signal?: AbortSignal): Promise<Compared | { without: WithoutMeaning }> {
     if (!saysSomething(question)) return { without: 'only_codes' }
     const model = this.modelFor(areaId, shelf.models)
     if (typeof model === 'string') return this.without(areaId, model, '')
-    const asked = await this.vectorOf(areaId, model, question, signal)
+    const asked = await this.questions.of({ areaId, forRelease }, model, question, signal)
     if ('without' in asked) return this.without(areaId, asked.without, asked.why)
-    const drafted = draft === null ? null : await this.vectorOf(areaId, model, draft, signal)
+    const drafted = draft === null ? null : await this.questions.of({ areaId, forRelease }, model, draft, signal)
     // the draft can be wrong in what it says, so the question counts as much as it does
     const between = drafted && 'vector' in drafted ? ofLengthOne(asked.vector.map((n, i) => n + drafted.vector[i]!)) : null
     const vector = between ?? asked.vector
     const what = { shelf: shelf.id, ...where, model: model.name, vector, most: NEAREST, parts: shelf.size.parts }
     const near = await this.nearest(areaId, what, signal)
-    return { near: near.filter(({ likeness }) => likeness >= (model.least ?? -1)), model, vector, drafted: between !== null }
+    return { near: near.filter(({ likeness }) => likeness >= (model.least ?? -1)), model, vector, drafted: between !== null, savedMs: asked.savedMs + (drafted && 'vector' in drafted ? drafted.savedMs : 0) }
   }
 
   private without(areaId: string, without: WithoutMeaning, details: string): { without: WithoutMeaning } {
@@ -263,52 +267,6 @@ export class DocumentSearch {
       if (before) return before
     }
     return 'not_ready'
-  }
-
-  private async vectorOf(areaId: string, model: VectorModel, question: string, signal?: AbortSignal): Promise<{ vector: Float32Array } | { without: 'away' | 'late' | 'kept' | 'no_vector'; why: string }> {
-    let text: string | null = question
-    try {
-      if (!model.isHere) text = await this.parts.forVendor(areaId, question, model)
-    } catch (err) {
-      if (!(err instanceof VectorProblem)) throw err
-      return { without: 'away', why: err.message }
-    }
-    if (text === null) return { without: 'kept', why: '' }
-    const key = `${model.name} ${text}`
-    const known = this.questions.get(key)
-    if (known) {
-      this.questions.delete(key)
-      this.questions.set(key, known)
-      return { vector: known }
-    }
-    const { questionWithinMs: within = QUESTION_WITHIN_MS } = this.parts
-    const over = new AbortController()
-    const late = pause(this.parts.clock, within, over.signal).then(() => 'late' as const, () => 'late' as const)
-    const asked = model.question(text, over.signal).then(
-      (vector) => {
-        // one that comes too late is there for the next time
-        if (vector) this.questions.set(key, vector)
-        if (this.questions.size > QUESTIONS_KEPT) this.questions.delete(this.questions.keys().next().value!)
-        return vector ? { vector } : ({ without: 'no_vector', why: '' } as const)
-      },
-      // a question that it does not take says nothing about the next one
-      (err: unknown) => (err instanceof VectorProblem ? { without: err.code === 'bad_request' ? ('no_vector' as const) : ('away' as const), why: err.message } : { without: 'away' as const, why: 'The model did not answer.' }),
-    )
-    const stopped = signal ? new Promise<never>((_, reject) => (signal.aborted ? reject(signal.reason as Error) : signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true }))) : null
-    try {
-      const got = await Promise.race([asked, late, ...(stopped ? [stopped] : [])])
-      if (got !== 'late') {
-        this.late.delete(areaId)
-        return got
-      }
-      const times = (this.late.get(areaId) ?? 0) + 1
-      this.late.set(areaId, times)
-      // one can be late on a busy machine. One that always is, is not there, and then somebody has to look at it
-      return { without: times < LATE_IS_AWAY ? 'late' : 'away', why: `The model gave no vector within ${within / 1000} seconds.` }
-    } finally {
-      // a model over the network need not go on for nobody; the one on this machine comes to its end, and its vector is kept
-      over.abort()
-    }
   }
 
   private async nearest(areaId: string, what: Parameters<typeof nearestParts>[1] & { vector: Float32Array }, signal?: AbortSignal): Promise<NearPart[]> {
@@ -377,7 +335,7 @@ export class DocumentSearch {
   }
 
   /** As the settings of a base say it (`HowToOrder`). */
-  private async ordered(areaId: string, lists: Lists, { by, meaning, least, once, sort, limit, compared, isTry, signal }: HowToOrder & { by: SearchWay; limit: number; compared: Compared | null; isTry: boolean; signal: AbortSignal | undefined }): Promise<Pick<SearchAnswer, 'parts' | 'more' | 'under' | 'underCount' | 'alike' | 'sortedBy' | 'notSorted'>> {
+  private async ordered(areaId: string, lists: Lists, { by, meaning, least, once, sort, limit, compared, isTry, forRelease, signal }: HowToOrder & Pick<SearchQuestion, 'forRelease'> & { by: SearchWay; limit: number; compared: Compared | null; isTry: boolean; signal: AbortSignal | undefined }): Promise<Pick<SearchAnswer, 'parts' | 'more' | 'under' | 'underCount' | 'alike' | 'sortedBy' | 'notSorted'>> {
     const { store } = this.parts
     // when there is no meaning to compare, the words are all that there is, and they count in full
     const weight = by === 'words' || !compared ? 0 : by === 'meaning' ? 1 : meaning
@@ -400,7 +358,7 @@ export class DocumentSearch {
     let [sortedBy, notSorted]: [string | null, NotSorted | null] = [null, null]
     // of one part, there is nothing to put in order
     if (sort && enough.length > 1) {
-      const again = await this.readAgain(areaId, lists.question, enough.map(({ hit }) => hit), isTry, signal)
+      const again = await this.readAgain({ areaId, forRelease }, lists.question, enough.map(({ hit }) => hit), isTry, signal)
       if ('why' in again) notSorted = again.why
       else {
         sortedBy = again.model
@@ -425,7 +383,7 @@ export class DocumentSearch {
   }
 
   /** How well each of the best parts answers the question, as a second model says it that reads the two together. */
-  private async readAgain(areaId: string, question: string, hits: readonly PartHit[], isTry: boolean, signal?: AbortSignal): Promise<{ scores: number[]; model: string } | { why: NotSorted }> {
+  private async readAgain({ areaId, forRelease }: Asker, question: string, hits: readonly PartHit[], isTry: boolean, signal?: AbortSignal): Promise<{ scores: number[]; model: string } | { why: NotSorted }> {
     const not = (why: NotSorted, details: string): { why: NotSorted } => {
       this.parts.onNotSorted?.(areaId, why, details)
       return { why }
@@ -443,7 +401,7 @@ export class DocumentSearch {
     const asked = async (): Promise<{ scores: number[]; model: string } | { why: NotSorted; details: string }> => {
       try {
         // one look at all of it: what the rules of the area hide in one of the texts is hidden, and what they refuse is not sent
-        const may = model.isHere ? { question, texts } : await this.parts.forVendor(areaId, { question, texts }, model)
+        const may = model.isHere ? { question, texts } : await this.parts.forVendor(areaId, { question, texts }, model, forRelease)
         if (may === null) return { why: 'kept', details: '' }
         return { scores: await model.scores(may.question, may.texts, over.signal), model: model.name }
       } catch (err) {

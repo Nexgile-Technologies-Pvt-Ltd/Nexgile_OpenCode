@@ -31,8 +31,7 @@ import { Fragment, Slice, type Node as ProseMirrorNode, type ResolvedPos, type S
 import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { isInTable } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
-import { suggestWriterKey } from '../suggestions/suggest-plugin'
-import { suggestRemoteKey } from '../suggestions/suggest-remote'
+import { isSuggesting } from '../suggestions/suggest-remote'
 import { readablePaste } from './pasted-html'
 
 /** Block-level Markdown at the start of a line. */
@@ -173,7 +172,7 @@ export function codeSlice(code: ClipboardCode, schema: Schema): Slice {
  * template whose last block is a diagram, marked whole).
  */
 function pasteIsNotOurs(state: EditorState): boolean {
-  if (suggestWriterKey.get(state) || suggestRemoteKey.get(state)) return true
+  if (isSuggesting(state)) return true
   const { $from, $to } = state.selection
   if ($from.sameParent($to) && $from.parent.type.spec.code === true) return true
   if (!isInTable(state)) return false

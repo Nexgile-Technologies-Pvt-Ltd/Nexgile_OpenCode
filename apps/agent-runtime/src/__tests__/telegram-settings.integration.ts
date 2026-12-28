@@ -8,6 +8,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { wordFor } from '@nexgile/agent-runtime/channels/telegram'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
+import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { DEV_TELEGRAM_BOT, type FakeApps, PEOPLE, startFakeApps, telegramUser, type World } from '../../../../infra/dev/fake-apps.ts'
 import type { PartsBase, Program } from '../program.ts'
 import { SavedChannels } from '../saved-channels.ts'
@@ -100,9 +101,9 @@ const asked = (): string[] => {
 const numberOf = (key: string): number => telegramUser(PEOPLE.find((one) => one.key === key)!)
 interface Shown { id: number; chat: number; bot: boolean; text: string; file: string | null; deleted: boolean; keyboard: Array<Array<{ text: string; url?: string; callback_data?: string }>> | null }
 const ofBot = (person = 'mia'): Shown[] => (telegram.state('telegram').messages as Shown[]).filter(({ chat, bot, deleted }) => bot && !deleted && chat === numberOf(person))
-const hears = async (what: string, person = 'mia'): Promise<Shown> => {
+const hears = async (what: string, person = 'mia', within = 10_000): Promise<Shown> => {
   let found: Shown | undefined
-  await until(`the bot says ${what}`, () => (found = ofBot(person).find(({ text }) => text.includes(what))) !== undefined, 10_000).catch((err: Error) => {
+  await until(`the bot says ${what}`, () => (found = ofBot(person).find(({ text }) => text.includes(what))) !== undefined, within).catch((err: Error) => {
     throw new Error(`${err.message}. It says ${JSON.stringify(ofBot(person).map(({ text }) => text))}`)
   })
   return found!
@@ -114,7 +115,8 @@ async function link(person: string, who: Talker): Promise<void> {
   const { keyboard } = await hears('Sign in once', person)
   const claimed = await program.runtime.channels.links.claim('finance', new URL(keyboard![0]![0]!.url!).searchParams.get('link')!, who.who.id)
   await say(claimed.kind === 'claimed' ? claimed.code : '', { person })
-  await hears('You are linked', person)
+  // pressing Start was no question
+  await hears('You are linked with the account of Mia. Now ask your question.', person)
 }
 
 describe('the yes of an administrator', () => {
@@ -246,12 +248,23 @@ describe('on the page', () => {
     // it is a conversation as every other, and hers
     const { conversations } = (await mia.ask('GET', '/conversations')).body
     expect(conversations).toMatchObject([{ agent: 'refunds', turns: 2 }])
+    // the page of the Console on which she goes on with it
+    expect(answer.keyboard!.flat().map(({ url }) => url)).toContain(`${HERE}/work/finance/chat/${conversations[0].id}`)
     const secret = wordFor(TOKEN, EVENTS)
     for (const value of [TOKEN, secret]) {
       expect(await has(value)).toEqual([])
       expect(JSON.stringify([t.lines, await channel(), await listed()])).not.toContain(value)
     }
     expect(JSON.stringify(t.lines)).not.toContain('Is INV-1 paid?')
+  })
+
+  test('a photo of a delivery note: the agent gets the words that stand on it, and hears which one nobody can read for sure', async () => {
+    await setUp()
+    await link('mia', mia)
+    desk.script = ({ asked: all }) => (/PO-88213[^]*Pump P-20 .*\[not sure: .*\n[^]*Seal ring 40 mm/.test(all.at(-1)!) ? 'All of it, but look at the pumps yourself: that number is blurred.' : 'I see no delivery note.')
+    const photo = Buffer.from(await madeUpPicture('delivery-note.jpg').arrayBuffer()).toString('base64')
+    await say('Did everything come?', { files: [{ name: 'IMG_0815.jpg', base64: photo, type: 'image/jpeg' }] })
+    await hears('look at the pumps yourself', 'mia', 60_000)
   })
 
   test('what cannot be right is refused with its field, and says what to do instead', async () => {

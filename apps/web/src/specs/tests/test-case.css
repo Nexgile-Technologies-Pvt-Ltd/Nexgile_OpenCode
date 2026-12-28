@@ -5,13 +5,18 @@
   align-items: flex-start;
 }
 
-.project-title-row:has(> h1 > .case-heading) > h1 {
+/* The row has the measure, and not `:has(…) > h1`: for that each element added anywhere styles every heading again */
+.project-title-row:has(> h1 > .case-heading) {
+  --case-badge-start: 0.5rem;
+}
+
+.project-title-row > h1:has(> .case-heading) {
   flex: 1 1 11rem;
   min-width: 0;
 }
 
-.project-title-row:has(> h1 > .case-heading) > :is(h1, [data-project-key], [data-role]) {
-  margin-block-start: 0.5rem;
+.project-title-row > :is(h1, [data-project-key], [data-role]) {
+  margin-block-start: var(--case-badge-start, 0);
 }
 
 .case-heading [data-case-status] {

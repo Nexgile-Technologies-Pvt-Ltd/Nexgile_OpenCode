@@ -38,6 +38,7 @@ export function FrameBar({ org, project, title, headingRef, withAgent, newChange
       title={title}
       headingRef={headingRef}
       state={state}
+      fact={project.kind === 'programme' ? t('specs.programmes.one') : null}
       actions={door ? [withAgent && agent, door] : [connected ?? search, withAgent && agent]}
       menu={isSearchInMenu && search ? [{ id: 'page', entries: [search] }] : undefined}
     />

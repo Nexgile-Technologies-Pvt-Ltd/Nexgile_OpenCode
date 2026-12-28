@@ -213,6 +213,18 @@ describe('the tests of the project (#1767)', () => {
     expect(propose({ package: REFUND, draft: [], changes: [[judge, words]], testsStay: true })).toMatchObject({ refused: [], tests: [], check: { ok: true } })
   })
 
+  test('simulated users and their wishes stay too: an easier wish would make the round good, and not the agent', () => {
+    const [user, wish] = ['personas/hurry.yaml', 'wishes/money-back.yaml']
+    const files = [...REFUND, [user, 'id: hurry\ntitle: In a hurry\nwho: Works at the packing table.\nwrites: Three words.\n'] as [string, string],
+      [wish, 'id: money-back\ntitle: money back\nwith: { workflow: refund, letter: letter }\nwants: The money.\ninput: {}\n'] as [string, string]]
+    const easier: Changes = [[user, files.at(-2)![1].replace('Three words.', 'Everything, in long letters.')], [wish, files.at(-1)![1].replace('The money.', 'Any answer.')]]
+    expect(propose({ package: files, draft: [], changes: easier, testsStay: true })).toMatchObject({ draft: [], tests: [], refused: [
+      { file: user, message: expect.stringContaining('This is a simulated user of the project, and it says what the person wants. Leave it as it is, and put right the agent that they talk with.') },
+      { file: wish, message: expect.stringContaining('Only when the wish itself is wrong') },
+    ] })
+    expect(propose({ package: files, draft: [], changes: easier }).tests.map(({ path }) => path)).toEqual([user, wish])
+  })
+
   test('a new test, one that the draft has made, and another form need no reason', () => {
     const fresh: Changes = [['tests/new.yaml', fileOf(REFUND, SMALL).replace('id: small-refund', 'id: new')]]
     const first = stay([...fresh, [SMALL, `# read by hand\n${fileOf(REFUND, SMALL)}`]])
