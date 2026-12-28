@@ -80,8 +80,8 @@ interface FileOfInput {
 const withNamed = (input: JsonObject, files: readonly FileOfInput[]): RecordedRun['input'] => withNamesOfFiles(input, new Map(files.map(({ name, file }) => [file.id, name])))
 
 /** The files that came with an answer, as they stand in a line of the tape, and back. */
-const withText = (answer: ToolOutcome): unknown => (answer.kind === 'done' && answer.files ? { ...answer, files: answer.files.map(({ bytes, ...file }) => ({ ...file, bytes: Buffer.from(bytes).toString('base64') })) } : answer)
-const withBytes = (answer: ToolOutcome): ToolOutcome => (answer.kind === 'done' && answer.files ? { ...answer, files: answer.files.map(({ bytes, ...file }) => ({ ...file, bytes: new Uint8Array(Buffer.from(String(bytes), 'base64')) })) } : answer)
+const withText = (answer: ToolOutcome): unknown => (answer.kind === 'done' && answer.files ? { ...answer, files: answer.files.map((file) => ('taken' in file ? file : { ...file, bytes: Buffer.from(file.bytes).toString('base64') })) } : answer)
+const withBytes = (answer: ToolOutcome): ToolOutcome => (answer.kind === 'done' && answer.files ? { ...answer, files: answer.files.map((file) => ('taken' in file ? file : { ...file, bytes: new Uint8Array(Buffer.from(String(file.bytes), 'base64')) })) } : answer)
 
 interface PlaceOfRun {
   root: string

@@ -1,4 +1,4 @@
-/** Whether the output of a call over HTTP can hold what its answer gives: a text, or the rows of a table. */
+/** Whether the output of a call over HTTP can hold what its answer gives: a text, the rows of a table, or a file. */
 import { sayType, typeOfData } from '../expr/index.ts'
 import type { ExprProblem } from '../expr/index.ts'
 import type { DataSchema } from '../schema/data.ts'
@@ -48,9 +48,24 @@ export function checkAnswer(call: Call, output: DataSchema): { errors: Problem[]
       }
     }
   }
+  if (answer.kind === 'file') {
+    if (output.type === 'object') {
+      const { file, ...others } = output.properties
+      if (!file || !isFile(file)) add(errors, 'missing', ['output'], 'This call gives a file, and its output has no field "file" with "type: string, format: file".')
+      for (const [name, field] of Object.entries(others)) {
+        const type = Object.hasOwn(ABOUT_FILE, name) ? ABOUT_FILE[name]! : null
+        if (type === null) add(output.required?.includes(name) ? errors : warnings, output.required?.includes(name) ? 'missing' : 'never_filled', ['output', 'properties', name], `Nothing gives this field. Of a file it is known: ${Object.keys(ABOUT_FILE).join(', ')}.`)
+        else if (field.type !== type || (field.type === 'string' && field.format !== undefined)) add(errors, 'wrong_type', ['output', 'properties', name], `"${name}" of a file is ${type === 'integer' ? 'a whole number' : 'a text'}. Write "type: ${type}".`)
+      }
+    } else if (!isFile(output)) add(errors, 'wrong_type', ['output'], `This call gives a file, and its output is ${sayType(typeOfData(output))}. Write "type: string, format: file", or an object with it in the field "file".`)
+  }
   if (answer.kind === 'xml' && output.type === 'array' && output.items.type === 'array') add(errors, 'wrong_type', ['output', 'items'], 'A list inside of a list has no form in XML. Name the elements between them: a list of objects.')
   return { errors, warnings }
 }
+
+const isFile = (schema: DataSchema): boolean => schema.type === 'string' && schema.format === 'file'
+/** What is known of a file that came, beside the file itself. */
+const ABOUT_FILE: Readonly<Record<string, 'string' | 'integer'>> = { name: 'string', type: 'string', size: 'integer', sha256: 'string' }
 
 function namesIn({ columns }: CsvAnswer): Array<{ name: string; place: string | number }> | null {
   if (columns === undefined) return null

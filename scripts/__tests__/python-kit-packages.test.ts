@@ -82,6 +82,7 @@ test.skipIf(!uv).each([
   ['claims', 'tests/packages/claims.py'],
   // files that a program writes, from templates and without one
   ['supplier-claims', 'tests/packages/supplier_claims.py'],
+  ['signed-contract', 'tests/packages/signed_contract.py'],
   ['incoming-letters', 'tests/packages/incoming_letters.py'],
   // what tables mean, whose rows a role sees, and numbers that have one meaning
   ['sales', 'tests/packages/sales.py'],

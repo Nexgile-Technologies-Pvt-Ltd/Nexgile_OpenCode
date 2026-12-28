@@ -8,7 +8,7 @@
  * | the same with a list | the element once for each entry |
  * | the same with an object | the element with an element for each field, and an attribute for each field that begins with "_" |
  */
-import { fillFromInput } from '../expr/fill.ts'
+import { type FieldOfFile, fillFromInput } from '../expr/fill.ts'
 import type { Json } from '../schema/values.ts'
 import { asXml } from './read.ts'
 import { ATTRIBUTE_SIGN, OWN_TEXT } from './value.ts'
@@ -204,14 +204,16 @@ export class XmlValueError extends Error {
 export interface FillOptions {
   /** Our key against repeats, and the empty element that takes it. */
   key?: { name: string; value: string }
+  /** For a connector that opens the files of the input. */
+  fieldOfFile?: FieldOfFile
 }
 
 /** The elements with their values, as they are sent. */
-export function fillTemplate(elements: readonly TemplateElement[], input: Json, { key }: FillOptions = {}): string {
+export function fillTemplate(elements: readonly TemplateElement[], input: Json, { key, fieldOfFile }: FillOptions = {}): string {
   const place = key === undefined ? undefined : emptyElements(elements, key.name)[0]
 
   const filled = (text: string, name: string): Json | undefined => {
-    const result = fillFromInput(text, input)
+    const result = fillFromInput(text, input, fieldOfFile)
     if (result.ok) return result.value ?? undefined
     if (result.code === 'missing' && aloneIn(text) !== null) return undefined
     throw new XmlValueError(result.code, `"${name}": ${result.message}`)

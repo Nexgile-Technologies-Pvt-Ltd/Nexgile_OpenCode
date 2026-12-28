@@ -1,4 +1,5 @@
 /** Ledgerly as the business system of a connection, and a server that sends every byte that a test writes down. */
+import { createHash } from 'node:crypto'
 import net, { type AddressInfo } from 'node:net'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness, type World } from '../../../../../../infra/dev/fake-business.ts'
 import type { JsonObject, ToolCall } from '../../../contracts/index.ts'
@@ -37,6 +38,12 @@ export async function closeLedgerly(): Promise<void> {
   business = null
 }
 
+/** Filely, which takes and gives files, in a world of its own. */
+export async function openFilely(start: JsonObject = {}): Promise<World> {
+  business ??= startFakeBusiness({ port: 0 })
+  return (await business).openWorld({ filely: start })
+}
+
 /** The next calls to this world go wrong in this way. */
 export async function orderFault(world: World, order: JsonObject | null): Promise<void> {
   const response = await fetch(`${world.url}/_dev/faults`, order === null ? { method: 'DELETE' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(order) })
@@ -56,6 +63,8 @@ export interface SeenRequest {
   line: string
   headers: Record<string, string>
   body: string
+  /** Of the bytes of the body, in hexadecimal digits. */
+  sha256: string
   /** Which connection it came on, counted from 1. */
   connection: number
 }
@@ -85,7 +94,8 @@ export async function openWire(reply: (request: SeenRequest, socket: net.Socket,
         const headers = Object.fromEntries(heads.map((head) => [head.slice(0, head.indexOf(':')).toLowerCase(), head.slice(head.indexOf(':') + 1).trim()]))
         const length = Number(headers['content-length'] ?? 0)
         if (rest.length < end + 4 + length) return
-        const request = { line: line!, headers, body: rest.subarray(end + 4, end + 4 + length).toString('utf8'), connection }
+        const body = rest.subarray(end + 4, end + 4 + length)
+        const request = { line: line!, headers, body: body.toString('utf8'), sha256: createHash('sha256').update(body).digest('hex'), connection }
         rest = rest.subarray(end + 4 + length)
         seen.push(request)
         void Promise.resolve(reply(request, socket, seen.length)).then((bytes) => { if (bytes !== undefined && !socket.destroyed) socket.write(bytes) })

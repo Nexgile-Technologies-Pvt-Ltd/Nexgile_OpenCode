@@ -17,6 +17,7 @@ import { type AppConnector, type AppConnectorOptions, createAppConnector } from 
 import { uuidOf } from '../values.ts'
 import { type StartScene, startTests } from './start-tests.ts'
 import { type Json, type JsonObject, placeOfFile, type SentFile, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
+import { bytesOfCame } from '../../../testing/came-along.ts'
 
 const SECRET = 'made-up-key-0123456789'
 const KEY = 'run-1/make-1'
@@ -154,7 +155,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     if (outcome.kind !== 'done') return null
     const { output, files = [] } = outcome
     const named = files.reduce((text, { name }, at) => text.replaceAll(JSON.stringify(placeOfFile(at)), JSON.stringify(name)), JSON.stringify(output))
-    return { output: JSON.parse(named) as Json, kept: Object.fromEntries(files.map(({ name, mediaType, bytes }) => [name, { type: mediaType!, text: Buffer.from(bytes).toString('utf8') }])) }
+    return { output: JSON.parse(named) as Json, kept: Object.fromEntries(files.map((file) => [file.name, { type: file.mediaType!, text: Buffer.from(bytesOfCame(file)).toString('utf8') }])) }
   }
 
   /** The example with the number of entries that this limit asks for. */

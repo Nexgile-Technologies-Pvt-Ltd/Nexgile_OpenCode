@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { isElement, readTemplate, type TemplateElement } from '../xml/template.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { FieldNameSchema, text } from './text.ts'
+import { TemplateSchema } from './values.ts'
 
 const line = (max: number) => text({ max, lines: 'one' })
 const localName = (tag: string): string => tag.slice(tag.indexOf(':') + 1)
@@ -82,17 +83,23 @@ const CsvAnswerSchema = z.strictObject({
   limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most rows. What comes after them is left out, and the answer says so.'),
 })
 
-/** An answer of an action says what was done: a text or a table says nothing that the program could compare. */
+const FileAnswerSchema = z.strictObject({
+  kind: z.literal('file').describe('A file, such as a PDF. The output is this file: a text with "format: file", or an object with it in the field "file". That can have the fields "name", "type", "size" and "sha256" too.'),
+  name: TemplateSchema.describe('What the file is called when the system does not say it: "contract-${input.contractId}.pdf". Without it, the end of the address.').optional(),
+})
+
+/** An answer of an action says what was done: a text or a table says nothing that the program could compare. A file is what was made, such as a label. */
 export const ActionAnswerSchema = z
-  .discriminatedUnion('kind', [JsonAnswerSchema, XmlAnswerSchema], { error: 'Say how the system answers: { kind: json } or { kind: xml }.' })
+  .discriminatedUnion('kind', [JsonAnswerSchema, XmlAnswerSchema, FileAnswerSchema], { error: 'Say how the system answers: { kind: json }, { kind: xml } or { kind: file }.' })
   .describe('How the system answers. Without it: XML when the call sends XML, and JSON in all other cases.')
 export const ReadAnswerSchema = z
-  .discriminatedUnion('kind', [JsonAnswerSchema, XmlAnswerSchema, TextAnswerSchema, CsvAnswerSchema], { error: 'Say how the system answers: { kind: json }, { kind: xml }, { kind: text, limit: 20000 } or { kind: csv, limit: 200 }.' })
+  .discriminatedUnion('kind', [JsonAnswerSchema, XmlAnswerSchema, TextAnswerSchema, CsvAnswerSchema, FileAnswerSchema], { error: 'Say how the system answers: { kind: json }, { kind: xml }, { kind: text, limit: 20000 }, { kind: csv, limit: 200 } or { kind: file }.' })
   .describe('How the system answers. Without it: XML when the call sends XML, and JSON in all other cases.')
 export type HttpAnswer = z.infer<typeof ReadAnswerSchema>
 export type XmlAnswer = z.infer<typeof XmlAnswerSchema>
 export type CsvAnswer = z.infer<typeof CsvAnswerSchema>
 export type TextAnswer = z.infer<typeof TextAnswerSchema>
+export type FileAnswer = z.infer<typeof FileAnswerSchema>
 
 interface Call {
   method: string

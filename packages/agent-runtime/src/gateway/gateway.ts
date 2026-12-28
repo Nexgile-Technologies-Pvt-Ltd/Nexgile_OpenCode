@@ -831,11 +831,13 @@ export class Gateway implements ActionGateway {
 
   /**
    * Of the files of the case that the system gets with this, what the checks of the content say to what stands in them. In an area whose rules hold
-   * something back, one that nobody can read needs a person: what it holds would leave unseen.
+   * something back, one that nobody can read needs a person: what it holds would leave unseen. Of one that the system only hears the name of, they
+   * look at the name.
    */
   private async openedFiles(p: Passage, tool: PreparedTool, input: JsonObject): Promise<ContentAnswer[]> {
     const { scope } = p.request
-    const ids = await this.systems.opens(this.asking(p), tool, input)
+    const { opened, named } = await this.systems.opens(this.asking(p), tool, input)
+    const ids = [...opened, ...named]
     if (ids.length === 0) return []
     const { filesToSend, content } = this.parts
     const files = await filesToSend?.of(scope, ids)
@@ -846,7 +848,7 @@ export class Gateway implements ActionGateway {
     const answers: ContentAnswer[] = []
     for (const id of ids) {
       const field = fieldOfFile(id)
-      const texts = await filesToSend!.textsOf(scope, id, p.signal)
+      const texts = named.includes(id) ? [] : await filesToSend!.textsOf(scope, id, p.signal)
       const checked = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_system', value: { [field]: [files!.get(id)!.name, ...(texts ?? [])] }, about: aboutOf(p.request, p.run) }, p.signal)
       const answer: ContentAnswer = texts !== null ? checked : { ...checked, verdict: checked.verdict === 'pass' ? 'ask' : checked.verdict, gaps: [...checked.gaps, { kind: 'file', count: 1, paths: [`/${field}`] }] }
       await this.noteContent(p, answer)

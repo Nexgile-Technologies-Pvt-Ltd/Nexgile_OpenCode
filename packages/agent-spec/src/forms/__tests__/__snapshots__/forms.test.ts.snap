@@ -65,6 +65,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
   "actions call.answer": [
     "json",
     "xml",
+    "file",
   ],
   "actions input.field": [
     "string",
@@ -257,6 +258,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "xml",
     "text",
     "csv",
+    "file",
   ],
   "reads call.answer.columns": [
     "map",
@@ -348,6 +350,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "reads output.properties.files.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.files.items.field": [
     "string",
     "integer",
     "boolean",

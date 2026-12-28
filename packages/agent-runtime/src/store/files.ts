@@ -182,6 +182,14 @@ export async function giveFilesToRun(tx: AreaTx, files: ReadonlyArray<{ id: stri
   return rows.length === files.length
 }
 
+/** The first file with these bytes, this name and this place that came to the run from this connection. */
+export async function findCameFile(tx: AreaTx, { runId, connection, field, name, digest }: { runId: string; connection: string; field: string; name: string; digest: string }): Promise<string | null> {
+  const row = one(await sqlOf(tx)<{ id: string }>`
+    select id from files where area_id = ${tx.area} and run_id = ${runId} and given_as = 'connection' and given_by = ${connection} and field = ${field} and name = ${name} and digest = ${digest} and state = 'ready'
+    order by added_at, id limit 1`)
+  return row?.id ?? null
+}
+
 export interface MadeFile extends Pick<FileRow, 'id' | 'name' | 'type' | 'size' | 'hasPassword' | 'lookedBy' | 'givenBy' | 'addedAt'> {
   digest: string
   parts: FilePart[]

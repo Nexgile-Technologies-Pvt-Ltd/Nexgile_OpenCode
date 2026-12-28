@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, placeOfFile, type ReadUse, type RunScope, type SentFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, placeOfFile, type ReadUse, type RunScope, type SentFile, type ToolCall, type ToolConnector, type TakeFile, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import { NoRoom } from '../engine/large.ts'
 import { fieldOf, filePlaces } from '../files/index.ts'
@@ -300,7 +300,7 @@ export class Systems {
     const { aroundCalls } = this.parts
     const told = await this.told(asking, to.connector, to.call)
     if ('code' in told) return told
-    if (to.call.files) await asking.sends(tool.connection.name, to.call.attemptId, [...to.call.files.values()])
+    if (to.leaves.length > 0) await asking.sends(tool.connection.name, to.call.attemptId, to.leaves)
     // what stands around the calls sees the true values, as with every other system
     const send = (): Promise<ToolOutcome> => to.connector[way](told, asking.signal)
     const outcome = asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write'))
@@ -347,8 +347,11 @@ export class Systems {
     if (!tool.output) return { output, notes }
     const { id, connection: { kind, name: connection } } = tool
     const schema = kind === 'a2a' ? withFilesOfAgent(tool.output) : tool.output
-    const fields = new Map(filePlaces(schema, output).toReversed().map((place) => [place.id, fieldOf(place)]))
-    const wanted = files.flatMap((file, at) => (fields.has(placeOfFile(at)) ? [{ ...file, place: placeOfFile(at), field: `${id}.${fields.get(placeOfFile(at))!}` }] : []))
+    const places = new Map(filePlaces(schema, output).toReversed().map((place) => [place.id, place]))
+    const wanted = files.flatMap((file, at) => {
+      const place = places.get(placeOfFile(at))
+      return place ? [{ ...file, place: placeOfFile(at), field: `${id}.${fieldOf(place)}`, types: place.types, maxBytes: place.maxBytes }] : []
+    })
     const { cameAlong } = this.parts
     const nobody = wanted.map(() => ({ why: 'Nothing here keeps files.' }))
     // the same read finds the same file under the same number, so whoever looks again whether something has changed sees that nothing has
@@ -375,13 +378,13 @@ export class Systems {
   }
 
   /**
-   * The files of the case that the system gets with this call, by the word of its connector. None too when the connector is not there now: then the
-   * call itself says it better.
+   * The files of the case that the system gets with this call, by the word of its connector, and those of which it only hears what they are called.
+   * None too when the connector is not there now: then the call itself says it better.
    */
-  async opens(asking: Asking, tool: PreparedRead | PreparedAction, input: JsonObject): Promise<string[]> {
-    if (filePlaces(tool.input, input).length === 0) return []
+  async opens(asking: Asking, tool: PreparedRead | PreparedAction, input: JsonObject): Promise<FilesOfTool> {
+    if (filePlaces(tool.input, input).length === 0) return { opened: [], named: [] }
     const found = await this.connectorFor(asking, tool)
-    return 'code' in found ? [] : opensOf(found.connector, tool, input)
+    return 'code' in found ? { opened: [], named: [] } : filesOf(found.connector, tool, input)
   }
 
   /** The connector as it is now. Whatever was said or changed before does not count. */
@@ -400,7 +403,7 @@ export class Systems {
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
-  private async wayTo(asking: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
+  private async wayTo(asking: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall; /** The files whose bytes it gets. */ leaves: SentFile[] } | NotSent> {
     const { scope, requestKey, agentId, passOn, back, mayWait, retries } = asking
     const { name, kind } = tool.connection
     // the last moment before the call
@@ -412,10 +415,15 @@ export class Systems {
     const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
     const input = sent.value as JsonObject
-    const opens = hasInput ? opensOf(connector, tool, input) : []
-    const files = opens.length === 0 ? null : ((await this.parts.filesToSend?.of(scope, opens)) ?? new Map<string, SentFile>())
-    if (files !== null && opens.some((id) => !files.has(id))) return { kind: 'not_sent', code: 'bad_input', message: NO_SUCH_FILE }
-    return { connector, call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), outputSchema: tool.output as JsonObject | null, input } }
+    const { opened, named } = hasInput ? filesOf(connector, tool, input) : { opened: [], named: [] }
+    const ids = [...opened, ...named]
+    const those = ids.length === 0 ? null : ((await this.parts.filesToSend?.of(scope, ids)) ?? new Map<string, SentFile>())
+    if (those !== null && ids.some((id) => !those.has(id))) return { kind: 'not_sent', code: 'bad_input', message: NO_SUCH_FILE }
+    const files = those && new Map([...those].map(([id, file]) => [id, named.includes(id) ? { ...file, read: neverRead } : file]))
+    const { cameAlong, aroundCalls } = this.parts
+    // what stands around the calls keeps the answers, and those are whole
+    const take: TakeFile | undefined = aroundCalls || !cameAlong?.take ? undefined : (...file) => cameAlong.take!(scope.areaId, name, ...file)
+    return { connector, leaves: files === null ? [] : opened.map((id) => files.get(id)!), call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), ...(take && { takeFile: take }), outputSchema: tool.output as JsonObject | null, input } }
   }
 
   /** No connector holds a run up, and none brings it down. */
@@ -465,10 +473,24 @@ const asNotSent = (outcome: ToolOutcome): ToolOutcome => (outcome.kind === 'refu
 export const personOf = (tool: Pick<PreparedRead, 'connection'>, forPerson: string | null): string | null => (tool.connection.access === 'person' ? forPerson : null)
 
 export const NO_SUCH_FILE = 'This case has no such file. Name a file with its number, as it stands in the input of the case or in an answer.'
+export interface FilesOfTool {
+  /** What is in them leaves. */
+  opened: string[]
+  /** Only their name, their kind, their size or their digest does. */
+  named: string[]
+}
+
 /** Only what the package calls a file is one. In a text, a number is a text. */
-function opensOf(connector: ToolConnector, { operation, input: schema }: Pick<PreparedRead, 'operation' | 'input'>, input: JsonObject): string[] {
-  const named = new Set(filePlaces(schema, input).map(({ id }) => id))
-  return named.size === 0 ? [] : [...new Set(connector.opens?.({ operation, input }) ?? [])].filter((id) => named.has(id))
+function filesOf(connector: ToolConnector, { kind, operation, input: schema }: Pick<PreparedRead | PreparedAction, 'kind' | 'operation' | 'input'>, input: JsonObject): FilesOfTool {
+  const known = new Set(filePlaces(schema, input).map(({ id }) => id))
+  if (known.size === 0) return { opened: [], named: [] }
+  const way = kind === 'read' ? 'read' : 'write'
+  const of = (ids: string[] = []) => [...new Set(ids)].filter((id) => known.has(id))
+  const opened = of(connector.opens?.({ operation, input }, way))
+  return { opened, named: of(connector.tellsOf?.({ operation, input }, way)).filter((id) => !opened.includes(id)) }
+}
+const neverRead = (): never => {
+  throw new TypeError('The connector has not said that it opens this file.')
 }
 
 /** The files of another agent always stand in the list `files`, also in a package that only says that it is a list of texts. */

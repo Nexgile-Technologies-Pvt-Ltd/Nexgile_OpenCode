@@ -1,0 +1,38 @@
+id: file-contract
+title: File a signed contract
+description: The archive takes a form with parts, as from a page.
+object: document
+connection: archive
+call:
+  method: POST
+  path: /files
+  as: multipart
+  body:
+    folder: "${input.folder}"
+    file: { file: "${input.contract}", name: "Contract ${input.id} signed.pdf", type: application/pdf }
+    about: { json: { contract: "${input.id}", signed_by: "${input.signedBy}" } }
+input:
+  type: object
+  properties:
+    id: { type: string, minLength: 1, maxLength: 40 }
+    folder: { type: string, minLength: 1, maxLength: 200 }
+    contract: { type: string, title: The signed contract, format: file, types: [application/pdf] }
+    signedBy: { type: string, title: Who has signed it, maxLength: 200 }
+  required: [id, folder, contract]
+output:
+  type: object
+  properties:
+    id: { type: string, title: Its number in the archive }
+    name: { type: string, title: Its name there }
+  required: [id, name]
+effect: final            # the archive keeps what is filed for ten years
+undo: null
+key: ["${input.id}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: find-document, with: { folder: "${input.folder}", file: "${input.contract}" }, expect: "len(${output.files}) > 0" }
+limit: { count_of: actions, max: 200, per: day, for: area }
+approval: { when: always, by: role:legal-desk, deadline: 5d, stand_in: role:legal-lead }
+state: approved
+source: { kind: person, ref: "role:legal-lead", quote: A contract is filed when somebody of the legal desk has seen it. }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

@@ -32,8 +32,8 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, maybe_duration, maybe_expression, value_with, written
 
 __all__ = [
-    "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Soap", "Where", "app", "as_csv", "as_json", "as_text", "as_xml", "create",
-    "facts", "fits", "function", "http", "prompt", "query", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
+    "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Soap", "Where", "app", "as_csv", "as_file", "as_json", "as_text", "as_xml",
+    "create", "facts", "fits", "function", "http", "prompt", "query", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
 ]  # fmt: skip
 
 
@@ -78,12 +78,13 @@ class ReadAnswer:
 
 @dataclass(frozen=True, slots=True)
 class AnyAnswer:
-    """How a system answers a read or an action, from :func:`as_json` or :func:`as_xml`."""
+    """How a system answers a read or an action, from :func:`as_json`, :func:`as_xml` or :func:`as_file`."""
 
     value: Mapping[str, Json]
 
 
 Xml: TypeAlias = Callable[[Requested], str] | str
+SentAs: TypeAlias = Literal["multipart", "file"]
 
 
 def soap(version: Literal["1.1", "1.2"], body: Xml, *, action: str | None = None, header: Xml | None = None) -> Soap:
@@ -114,6 +115,15 @@ def as_xml(namespaces: Mapping[str, str] | None = None) -> AnyAnswer:
     "Id" of the bank is the field ``bank_Id``.
     """
     return AnyAnswer(written(kind="xml", namespaces=namespaces))
+
+
+def as_file(name: Callable[[Requested], str] | str | None = None) -> AnyAnswer:
+    """The answer is a file, such as a PDF. The output is ``data.file()``, or an object with it in the field ``file``.
+
+    That object can have the fields ``name``, ``type``, ``size`` and ``sha256`` too. ``name`` is what the file is called when the system does
+    not say it: ``call.as_file(lambda c: f"Contract {c.input.id}.pdf")``. Without it, it has the end of the address as its name.
+    """
+    return AnyAnswer(written(kind="file", name=None if name is None else value_with(name, Requested())))
 
 
 def as_text(limit: int) -> ReadAnswer:
@@ -153,6 +163,7 @@ def http(
     *,
     query: Asked | None = None,
     headers: Mapping[str, str] | None = None,
+    as_: SentAs | None = None,
     body: Value | Callable[[Requested], Value] = None,
     xml: Xml | None = None,
     soap: Soap | None = None,
@@ -166,6 +177,7 @@ def http(
     *,
     query: Asked | None = None,
     headers: Mapping[str, str] | None = None,
+    as_: SentAs | None = None,
     body: Value | Callable[[Requested], Value] = None,
     xml: Xml | None = None,
     soap: Soap | None = None,
@@ -179,6 +191,7 @@ def http(
     *,
     query: Asked | None = None,
     headers: Mapping[str, str] | None = None,
+    as_: SentAs | None = None,
     body: Value | Callable[[Requested], Value] = None,
     xml: Xml | None = None,
     answer: AnyAnswer | None = None,
@@ -190,6 +203,7 @@ def http(
     *,
     query: Asked | None = None,
     headers: Mapping[str, str] | None = None,
+    as_: SentAs | None = None,
     body: Value | Callable[[Requested], Value] = None,
     xml: Xml | None = None,
     soap: Soap | None = None,
@@ -203,13 +217,18 @@ def http(
 
     ``body`` is sent as JSON. ``xml`` is one element of XML, in which the values of the input stand where they belong:
     ``xml=lambda c: f"<Order><No>{c.input.no}</No></Order>"``. ``soap`` is a message of SOAP, from :func:`soap`. Only one of the three is
-    possible. ``answer`` says how the system answers when it is not in JSON: :func:`as_xml`, :func:`as_text` or :func:`as_csv`.
+    possible. ``answer`` says how the system answers when it is not in JSON: :func:`as_xml`, :func:`as_file`, :func:`as_text` or :func:`as_csv`.
+
+    ``as_`` sends a file. With ``"multipart"``, ``body`` is a form with a part for each field, and ``{"file": c.input.letter}`` in it is a
+    file: ``body=lambda c: {"comment": c.input.comment, "file": {"file": c.input.letter}}``. With ``"file"``, the bytes of one file are all that
+    is sent: ``body=lambda c: c.input.letter``. What is known about a file stands in its fields ``name``, ``type``, ``size`` and ``sha256``, and
+    all of it as Base64 in ``base64``: ``body=lambda c: {"title": c.input.letter.name, "content": c.input.letter.base64}``.
 
     ``is_error`` is for a system that answers an error with a good code: ``lambda c: none_of(is_missing(c.output.error))``.
     """
     value = written(
         method=method, path=path, query=None if query is None else value_with(query, Requested()), headers=headers,
-        body=value_with(body, Requested()), xml=None if xml is None else value_with(xml, Requested()), soap=None if soap is None else soap.value,
+        as_=as_, body=value_with(body, Requested()), xml=None if xml is None else value_with(xml, Requested()), soap=None if soap is None else soap.value,
         answer=None if answer is None else answer.value, is_error=maybe_expression(is_error, Answered()),
     )  # fmt: skip
     if method in ("GET", "HEAD") or isinstance(answer, ReadAnswer):
