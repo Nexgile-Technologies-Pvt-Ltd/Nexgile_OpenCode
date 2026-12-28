@@ -14,7 +14,7 @@
  * somebody added by hand stays as it is and is used instead. Nothing here fails a turn: without an answer the chat works
  * as it did before, and the agent is told that the specs are not there.
  */
-import { NO_COWORK_SPECS, COWORK_SPECS_SERVER, coworkSpecsMissingNote, coworkSpecsNote, type CoworkSpecs, type CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
+import { COWORK_SPECS_SERVER, coworkSpecsMissingNote, coworkSpecsNote, type CoworkSpecsHost, type TurnSpecs } from '@nexgile/shared/specs/cowork-specs'
 import { isMcpServersEnabled } from '@nexgile/shared/mcp-config/servers-enabled'
 import { invalidateSkillsCache, setSpecsOffered } from '@nexgile/shared/skills'
 import type { SessionManager } from '../SessionManager'
@@ -26,8 +26,8 @@ import { turnPersonOf, type TurnPerson } from './turn-persons'
 /** A turn waits this long for the server. After that it begins without it, and the next turn has it. */
 export const COWORK_SPECS_CONNECT_MS = 8_000
 
-/** What the turn knows of Specs: the host's answer, or that nobody could be asked for. */
-type TurnSpecs = CoworkSpecs | { state: 'several' }
+const NOTHING: TurnSpecs = { state: 'none', offBy: null, projects: [] }
+const UNREACHABLE: TurnSpecs = { ...NOTHING, state: 'unreachable' }
 
 const REFUSED = {
   several: 'More than one person wrote what you answer now, so it is not clear whose rights count, and nothing is read from Nexgile Specs in this answer. Go on without it.',
@@ -79,12 +79,12 @@ const within = <T>(work: Promise<T>, ms: number): Promise<T | 'late'> => {
 
 async function specsForTurn(manager: SessionManager, managed: ManagedSession): Promise<TurnSpecs> {
   const host = manager.coworkSpecsHost
-  if (!host || !isMcpServersEnabled() || !isSourceOnForSession(managed, COWORK_SPECS_SERVER)) return NO_COWORK_SPECS
+  if (!host || !isMcpServersEnabled() || !isSourceOnForSession(managed, COWORK_SPECS_SERVER)) return NOTHING
   const person = personOf(host, managed)
   if (person.kind === 'several') return { state: 'several' }
-  if (person.kind === 'nobody') return NO_COWORK_SPECS
+  if (person.kind === 'nobody') return NOTHING
   const specs = await host.specsOf(person.id, { workspaceId: managed.workspace.id, folder: managed.workingDirectory })
-  return specs.state === 'offer' ? NO_COWORK_SPECS : specs
+  return { ...specs, state: specs.state === 'offer' ? 'none' : specs.state }
 }
 
 const personOf = (host: CoworkSpecsHost, managed: ManagedSession): TurnPerson => (host.self ? { kind: 'person', id: host.self } : turnPersonOf(managed))
@@ -103,10 +103,10 @@ export async function connectCoworkSpecs(this: SessionManager, managed: ManagedS
     if (person.kind !== 'person') return
     const { url } = await host.accessOf(person.id)
     const connected = await within(pool.addOwnServer(COWORK_SPECS_SERVER, { transport: 'http', url, fetch: signedSpecsFetch(host, () => personOf(host, managed)) as typeof fetch }), COWORK_SPECS_CONNECT_MS)
-    if (connected === 'late') managed.turnSpecs = { ...NO_COWORK_SPECS, state: 'unreachable' }
+    if (connected === 'late') managed.turnSpecs = UNREACHABLE
     sessionLog.info(`[cowork-specs] session ${managed.id}: ${connected === true ? 'connected' : connected === 'late' ? 'did not answer in time' : 'a source of that name is there'}`)
   } catch (error) {
-    managed.turnSpecs = { ...NO_COWORK_SPECS, state: 'unreachable' }
+    managed.turnSpecs = UNREACHABLE
     sessionLog.warn(`[cowork-specs] session ${managed.id}: not connected: ${error instanceof Error ? error.name : 'error'}`)
   }
 }

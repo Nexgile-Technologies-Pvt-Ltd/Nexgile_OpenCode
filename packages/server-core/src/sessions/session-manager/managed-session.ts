@@ -28,7 +28,7 @@ import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/ty
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
 import type { DecisionResult } from '@nexgile/shared/decisions'
-import type { CoworkSpecs } from '@nexgile/shared/specs/cowork-specs'
+import type { TurnSpecs } from '@nexgile/shared/specs/cowork-specs'
 import type { IntentDetection } from '@nexgile/shared/agent/intent'
 import type { HookChat } from './hook-chats'
 import { sessionLog } from './runtime'
@@ -457,7 +457,7 @@ export interface ManagedSession {
   /** For whom the agent works now, by user id; null for words that nobody known is behind (turn-persons.ts). */
   turnPersons?: Set<string | null>
   /** What the person of the current turn knows of Specs in a Cowork workspace (cowork-specs.ts). */
-  turnSpecs?: CoworkSpecs | { state: 'several' }
+  turnSpecs?: TurnSpecs
   /** What the agent was last told about it; undefined after a compaction, which may have dropped it. */
   specsNote?: string
   /** The part of it that the current turn carries, for a retry of the turn. */

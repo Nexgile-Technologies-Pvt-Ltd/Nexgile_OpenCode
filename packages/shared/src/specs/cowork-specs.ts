@@ -41,6 +41,9 @@ export interface CoworkSpecs {
 
 export const NO_COWORK_SPECS: CoworkSpecs = Object.freeze({ state: 'none', offBy: null, projects: [] }) as CoworkSpecs;
 
+/** What one turn knows of Specs. `several`: more than one person wrote into it, so it works for none of them. */
+export type TurnSpecs = (Omit<CoworkSpecs, 'state'> & { state: Exclude<CoworkSpecsState, 'offer'> }) | { state: 'several' };
+
 /** Where a chat works. */
 export interface CoworkSpecsPlace {
   workspaceId: string;
