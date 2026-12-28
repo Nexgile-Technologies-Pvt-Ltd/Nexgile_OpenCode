@@ -36,6 +36,9 @@ function once<Value extends object>(words: (value: Value) => string): (value: Va
 const KINDS = { objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action' } as const satisfies Record<string, StudioMapKind>
 type MapPart = keyof typeof KINDS
 
+/** "true" is another way to write "always". */
+const meant = (content: object): string => JSON.stringify(content).replaceAll('"when":"true"', '"when":"always"')
+
 test('each small change to an entry of the map changes what its page says', () => {
   const unseen: string[] = []
   let tried = 0
@@ -46,7 +49,7 @@ test('each small change to an entry of the map changes what its page says', () =
     const [id, was] = Object.entries(before.model[part])[0]!
     const is = after.model[part][id]
     // the title stands above the rows
-    if (!is || was.title !== is.title) continue
+    if (!is || was.title !== is.title || meant(was) === meant(is)) continue
     tried++
     // the id of a row stands in the record of a decision, and decides nothing
     if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['row.renamed']).map((key) => `${key}: ${what}`))

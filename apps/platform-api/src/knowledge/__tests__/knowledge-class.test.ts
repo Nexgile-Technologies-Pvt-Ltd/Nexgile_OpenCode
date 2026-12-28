@@ -67,7 +67,8 @@ function fakeTx(world: World, orgId = ORG) {
     return Promise.resolve(answer(name, text))
   }
   const readFilesAs = (_reader: unknown, read: () => Promise<unknown>) => read()
-  const tx = { orgId, sql: tag('tx'), named: tag, fragment: () => ({}), readFilesAs } as unknown as OrgTx
+  const openPrivateAreas = (read: () => Promise<unknown>) => read()
+  const tx = { orgId, sql: tag('tx'), named: tag, fragment: () => ({}), readFilesAs, openPrivateAreas } as unknown as OrgTx
   return { tx, calls }
 }
 

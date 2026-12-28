@@ -27,8 +27,8 @@ export function GoesOn() {
 type Look = AgentChatTodoLine['state'] | 'stopped'
 const LOOKS: Record<Exclude<Look, 'doing'>, { icon: LucideIcon; mark: string; words: string }> = {
   done: { icon: CircleCheck, mark: 'text-success', words: 'text-foreground/80' },
-  open: { icon: Circle, mark: 'text-foreground/50', words: 'text-foreground' },
-  left_out: { icon: CircleMinus, mark: 'text-foreground/50', words: 'text-foreground/70 line-through' },
+  open: { icon: Circle, mark: 'text-foreground/65', words: 'text-foreground' },
+  left_out: { icon: CircleMinus, mark: 'text-foreground/65', words: 'text-foreground/70 line-through' },
   stopped: { icon: CirclePause, mark: 'text-info', words: 'font-semibold text-foreground' },
 }
 const STATE_WORDS: Record<Look, string> = {
