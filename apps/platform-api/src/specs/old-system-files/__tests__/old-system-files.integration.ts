@@ -16,6 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { asReader, type OrgTx } from '@nexgile/db'
 import {
   FeatureRuleList,
+  MyRuleChecks,
   OLD_SYSTEM_FILE_LIMITS,
   OLD_SYSTEM_FORMS,
   OldSystemChangedRules,
@@ -24,6 +25,8 @@ import {
   OldSystemPublication,
   OldSystemView,
   OldSpecDifferences,
+  OpenPointDetail,
+  OpenPointList,
   RuleSample,
   RuleSampleNext,
   type OldSystemForm,
@@ -299,6 +302,71 @@ describe('what is in the files', () => {
     expect([d.graded, d.size > 3, d.endedAt !== null]).toEqual([ended.graded, true, true])
     expect(d.grades.map((g) => g.answers.map((a) => a.answer))).toEqual([['right'], ['wrong'], ['right']])
     expect(d.grades.at(-1)!.text).toBe(next.text)
+  })
+
+  test('that somebody calls a rule wrong stands with it: once nobody grades any more, until it is decided or the rule has their words', async () => {
+    const s = await system()
+    const url = `${org()}/spec-projects/${s.projectId}`
+    const first = await dataOf((await published(s, { forms: ['json'] })).id)
+    // about these is an open point already, for the handbook: an answer becomes a comment there
+    const pointed = first.rules.filter((r) => r.differences.some((n) => first.differences[n - 1]!.openPoint !== null)).map((r) => r.text)
+    w.clock.now += 60_000
+    // one that is asked for in the queue of rules, and four of a sample
+    const queued = (await rulesOf(s)).find((r) => r.text === RULES.unproven)!
+    expect((await app.call(P.editor, 'POST', `${url}/rule-checks`, { areas: [{ documentId: s.feature, personIds: [P.expert.userId], ruleIds: [queued.id] }] })).status).toBe(200)
+    const { items } = await called(P.expert, 'GET', `${url}/rule-checks/mine`, undefined, MyRuleChecks)
+    expect((await app.call(P.expert, 'PUT', `${url}/rule-checks/${items[0]!.id}/answer`, { answer: 'wrong', text: queued.text })).status).toBe(200)
+    const sample = await called(P.editor, 'POST', `${url}/rule-samples`, { systemId: s.system, goal: { share: 0.9, within: 0.05 }, personIds: [P.expert.userId] }, RuleSample, 201)
+    const grades = [{ answer: 'right' }, { answer: 'nearly', right: 'It is a little different.' }, { answer: 'handbook', right: 'What the handbook says is right.' }, { answer: 'wrong' }] as const
+    const texts: string[] = []
+    while (texts.length < grades.length) {
+      w.clock.now += 1_000
+      const next = (await called(P.expert, 'POST', `${url}/rule-samples/${sample.id}/next`, undefined, RuleSampleNext)).next!
+      const grade = pointed.includes(next.text) ? { answer: 'unknown' } : grades[texts.length]!
+      expect((await app.call(P.expert, 'POST', `${url}/rule-samples/${sample.id}/rules/${next.id}/grade`, grade)).status).toBe(200)
+      if (!pointed.includes(next.text)) texts.push(next.text)
+    }
+    const publish = async () => {
+      w.clock.now += 1_000
+      const p = await published(s, { forms: ['json'] })
+      const { rules } = await dataOf(p.id)
+      return { p, rules, said: new Map(rules.flatMap((r) => (r.otherwise.length === 0 ? [] : [[r.text, r.otherwise.map((o) => [o.by, o.right, o.codeWrong])]]))) }
+    }
+    const inQueue = [RULES.unproven, [['Expert 1', null, false]]] as const
+    const [, nearly, handbook, wrong] = texts
+    // whoever grades next would know it
+    expect((await publish()).said).toEqual(new Map([inQueue]) as never)
+
+    await called(P.editor, 'PATCH', `${url}/rule-samples/${sample.id}`, { end: true }, RuleSample)
+    const { p, rules, said } = await publish()
+    const all = new Map<string, unknown>([inQueue, [nearly!, [['Expert 1', 'It is a little different.', false]]], [handbook!, [['Expert 1', 'What the handbook says is right.', true]]], [wrong!, [['Expert 1', null, false]]]])
+    expect(said).toEqual(all as never)
+    // the code still says the same as the rule: both stand there
+    expect(rules.filter((r) => r.otherwise.length > 0).map((r) => r.state)).not.toContain('confirmed')
+    const others = (await changed(s, p.id)).rules.map((r) => [r.change, r.ref])
+    expect(others.toSorted()).toEqual(rules.filter((r) => said.has(r.text) && r.text !== RULES.unproven).map((r) => ['state', r.ref]).toSorted() as never)
+
+    // the point about the code is decided: it stays as it is, or the code is to be repaired
+    const { items: points } = await called(P.editor, 'GET', `${url}/open-points?kind=behaviour`, undefined, OpenPointList)
+    expect(points).toHaveLength(1)
+    const decided = async (body: object) => {
+      const { updatedAt } = (await called(P.editor, 'GET', `${url}/open-points/${points[0]!.number}`, undefined, OpenPointDetail)).point
+      const res = await app.call(P.editor, 'POST', `${url}/open-points/${points[0]!.number}/decisions`, { ...body, updatedAt })
+      expect([body, res.status, res.status === 200 ? null : res.body]).toEqual([body, 200, null])
+      return (await publish()).said.has(handbook!)
+    }
+    const reason = 'The board said so.'
+    expect(await decided({ outcome: 'keep', rule: handbook!, reason })).toBe(false)
+    expect(await decided({ outcome: 'reopened', reason })).toBe(true)
+    expect(await decided({ outcome: 'dismissed', reason })).toBe(false)
+    expect(await decided({ outcome: 'reopened', reason })).toBe(true)
+    expect(await decided({ outcome: 'fix', rule: handbook!, right: 'What the handbook says is right.', reason })).toBe(true)
+
+    // the rule gets the words of the expert: they are not against it any more
+    await write(s.feature, featureOf().replace(nearly!, 'It is a little different.'))
+    const last = await publish()
+    expect([...last.said.keys()].toSorted()).toEqual([RULES.unproven, handbook!, wrong!].toSorted())
+    expect(last.rules.map((r) => r.text)).toContain('It is a little different.')
   })
 
   test('a part that is switched off is in no file', async () => {
@@ -862,6 +930,29 @@ describe('the job', () => {
       expect(await make()).toEqual([null])
       expect([place, await get(s, id)]).toMatchObject([place, { state: 'failed', failure: 'secret', files: [] }])
       await put(before)
+    }
+    await published(s, { forms: ['json'] })
+    expect([...log.lines, ...w.lines].join('\n')).not.toContain(secret)
+  })
+
+  test('nor with a password in what an expert says is right, of the rule as it is or of one that has other words since', async () => {
+    const s = await system()
+    const secret = `ghp_${'k3J4h5G6f7'.repeat(4).slice(0, 36)}`
+    const url = `${org()}/spec-projects/${s.projectId}/rule-samples`
+    const sample = await called(P.editor, 'POST', url, { systemId: s.system, goal: { share: 0.9, within: 0.05 }, personIds: [P.expert.userId] }, RuleSample, 201)
+    const next = (await called(P.expert, 'POST', `${url}/${sample.id}/next`, undefined, RuleSampleNext)).next!
+    expect((await app.call(P.expert, 'POST', `${url}/${sample.id}/rules/${next.id}/grade`, { answer: 'nearly', right: 'It is something else.' })).status).toBe(200)
+    await called(P.editor, 'PATCH', `${url}/${sample.id}`, { end: true }, RuleSample)
+    const places = {
+      check: (text: string) => w.t.admin`update rule_checks set right_text = ${text} where project_id = ${s.projectId} and right_text is not null`,
+      grade: (text: string) => w.t.admin`update rule_sample_grades set right_text = ${text} where project_id = ${s.projectId} and right_text is not null`,
+    }
+    for (const [place, put] of Object.entries(places)) {
+      await put(`Sign in with ${secret}.`)
+      const { id } = await asked(s, { forms: ['json'] })
+      expect(await make()).toEqual([null])
+      expect([place, await get(s, id)]).toMatchObject([place, { state: 'failed', failure: 'secret', failedRule: { id: (await rulesOf(s)).find((r) => r.text === next.text)!.id }, files: [] }])
+      await put('It is something else.')
     }
     await published(s, { forms: ['json'] })
     expect([...log.lines, ...w.lines].join('\n')).not.toContain(secret)

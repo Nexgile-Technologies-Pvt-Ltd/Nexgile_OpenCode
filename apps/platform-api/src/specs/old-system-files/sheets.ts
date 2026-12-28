@@ -2,7 +2,7 @@
 import type { Translate } from '../doc-files/words.ts'
 import type { Cell, Sheet, Workbook } from './excel.ts'
 import type { OldSystemData } from './form.ts'
-import { headLines, number, ruleName, shortCommit, titleOf, Words } from './words.ts'
+import { headLines, minute, number, ruleName, shortCommit, titleOf, Words } from './words.ts'
 
 /** Places in the code that the row of a rule names; every one is in the sheet Evidence. */
 const PLACES = 8
@@ -30,6 +30,7 @@ export function workbookOf(data: OldSystemData, t: Translate): Workbook {
       { title: t('specs.oldSystemFiles.file.column.text'), width: 70 },
       { title: t('specs.oldSystemFiles.file.column.kind'), width: 12 },
       { title: t('specs.oldSystemFiles.file.column.state'), width: 22 },
+      { title: t('specs.oldSystemFiles.file.column.otherwise'), width: 40 },
       { title: t('specs.oldSystemFiles.file.column.reason'), width: 36 },
       { title: t('specs.oldSystemFiles.file.column.code'), width: 48 },
       { title: t('specs.oldSystemFiles.file.column.commit'), width: 16 },
@@ -49,6 +50,7 @@ export function workbookOf(data: OldSystemData, t: Translate): Workbook {
       r.text,
       w.kind(r.kind),
       w.state(r.state),
+      r.otherwise.map((o) => `${[...(o.by === null ? [] : [o.by]), minute(o.at)].join(', ')}: ${w.otherwise(o)}`).join('\n'),
       r.reason,
       places(r.code),
       [...new Set(r.code.flatMap((l) => (l.commit === null ? [] : [shortCommit(l.commit)])))].join('\n'),

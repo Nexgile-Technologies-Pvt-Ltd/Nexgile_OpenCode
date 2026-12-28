@@ -69,6 +69,7 @@ export function pagesOf(data: OldSystemData, t: Translate): Uint8Array<ArrayBuff
   const ruleHtml = (r: DataRule, home: string) => `<article id="${r.id}"><h3>${html(ruleName(r))}</h3><p class="rule">${said(r.text)}</p>${facts([
     [t('specs.oldSystemFiles.file.column.heading'), r.heading ? said(r.heading) : ''],
     [t('specs.oldSystemFiles.file.column.state'), `${html(w.state(r.state))}${r.confirmed ? `, ${by(r.confirmed.by, r.confirmed.at)}` : ''}`],
+    [t('specs.oldSystemFiles.file.column.otherwise'), list(r.otherwise.map((o) => `<li>${by(o.by, o.at)}: ${said(w.otherwise(o))}</li>`))],
     [t('specs.oldSystemFiles.file.column.reason'), r.reason ? said(r.reason) : ''],
     [t('specs.oldSystemFiles.file.column.kind'), html(w.kind(r.kind))],
     [t('specs.oldSystemFiles.file.column.code'), list(r.code.map(link))],

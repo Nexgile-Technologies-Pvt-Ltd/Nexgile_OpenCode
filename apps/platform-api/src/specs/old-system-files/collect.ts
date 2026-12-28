@@ -235,6 +235,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
     (await tx.named('specs.old_system_files.confirmed')<{ id: string; by: string | null; at: Date }>`
       select id, confirmed_by as by, confirmed_at as at from feature_rules where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and confirmed_at is not null and confirmed_key = text_key`).map((r) => [r.id, r]),
   )
+  const otherwise = Map.groupBy(await saidOtherwise(tx, ids), (o) => o.ruleId)
   const url = (l: Pick<EvidenceLines, 'repository' | 'path' | 'from' | 'to' | 'commit'>) => codeLinesUrl(addresses.get(l.repository) ?? NOWHERE, { path: l.path, lineFrom: l.from, lineTo: l.to, commit: l.commit })
   const byPlace = (a: EvidenceLines, b: EvidenceLines) => Number(a.isTest) - Number(b.isTest) || order(a.repository, b.repository) || order(a.path, b.path) || a.from - b.from || a.to - b.to
 
@@ -254,6 +255,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       reason,
       confirmed: by ? { by: null, at: by.at.toISOString() } : null,
       checked,
+      otherwise: (otherwise.get(rule.id) ?? []).map(({ at: said, right, codeWrong }) => ({ by: null, at: said.toISOString(), right, codeWrong })),
       code: rule.evidence.toSorted(byPlace).map((l) => ({ repository: l.repository, path: l.path, from: l.from, to: l.to, commit: l.commit, url: url(l), test: l.isTest })),
       handbook: said && isOpen ? { file: same.names.get(said.fileId!)!, heading: said.heading, page: said.page, quote: said.quote } : null,
       handbookLeftOut: said?.fileId != null && !isOpen,
@@ -261,6 +263,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       tests: (tests.get(rule.id) ?? []).map((c) => ({ key: testCaseKey(c.number), title: c.title })),
     }
     if (by) people.add(by.by, one.confirmed!.at, (name) => (one.confirmed!.by = name))
+    for (const [i, o] of (otherwise.get(rule.id) ?? []).entries()) people.add(o.by, one.otherwise[i]!.at, (name) => (one.otherwise[i]!.by = name))
     return one
   })
 
@@ -315,11 +318,30 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
     mine.map(({ rule, checked }, i) => {
       const r = rules[i]!
       const about = (numbersOf.get(rule.id) ?? []).map(({ number }) => decided[number - 1]!).map((d) => [d.kind, d.state, d.decision?.outcome ?? null])
-      return [rule.id, { textKey: rule.textKey, state: digest(JSON.stringify([r.state, checked, codeKey(decidingLines(rule.evidence)), about, r.tests.map((c) => c.key)])) }]
+      const refuted = r.otherwise.map((o) => [o.right, o.codeWrong])
+      return [rule.id, { textKey: rule.textKey, state: digest(JSON.stringify([r.state, checked, codeKey(decidingLines(rule.evidence)), about, r.tests.map((c) => c.key), ...(refuted.length > 0 ? [refuted] : [])])) }]
     }),
   )
   const quoted = new Set([...same.rows.flatMap((r) => (nth.has(r.ruleId) && r.fileId !== null && same.names.has(r.fileId) ? r.fileId : [])), ...sides.flatMap((d) => (d.handbook ? d.handbook.files.map((f) => f.id) : []))])
   return { content, states, fileIds: [...quoted].toSorted(), isWhole: (await seesAll(tx, system, parts.handbook)).isWhole }
+}
+
+/**
+ * Who says that a rule is not right with the words it has now, in the queue of rules or in a sample, as long as nobody decided the open
+ * point about it. A decision to repair the code leaves it: the rule is what the code does, and the code does it wrong. What was said in
+ * a sample that is still graded is not told, as in {@link sampleOf}.
+ */
+async function saidOtherwise(tx: OrgTx, ruleIds: readonly string[]): Promise<Array<{ ruleId: string; by: string | null; at: Date; right: string | null; codeWrong: boolean }>> {
+  return tx.named('specs.old_system_files.otherwise')<{ ruleId: string; by: string | null; at: Date; right: string | null; codeWrong: boolean }>`
+    select c.rule_id as "ruleId", c.expert_user_id as by, c.answered_at as at, c.right_text as right, coalesce(c.code_wrong, false) as "codeWrong"
+    from rule_checks c join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id
+    left join open_points o on o.org_id = c.org_id and o.id = c.open_point_id
+    where c.org_id = ${tx.orgId} and c.rule_id = any(${uuidArray(ruleIds)}::uuid[]) and c.state in ('rejected', 'corrected') and c.answered_at is not null
+      and c.wording_key = r.text_key and c.right_key is distinct from r.text_key
+      and (o.id is null or o.state not in ('decided', 'dismissed') or o.verdict = 'fix')
+      and not exists (select 1 from rule_sample_grades g join rule_samples s on s.org_id = g.org_id and s.id = g.sample_id
+        where g.org_id = c.org_id and g.check_id = c.id and g.replaced_at is null and s.ended_because is null)
+    order by c.answered_at, c.id`
 }
 
 const digest = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex')

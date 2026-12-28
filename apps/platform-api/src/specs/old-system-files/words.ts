@@ -56,6 +56,12 @@ export class Words {
           hidden: this.t('specs.oldSystemFiles.file.checked.hidden'),
           not_checked: this.t('specs.oldSystemFiles.file.checked.not_checked'),
         }[checked]
+  /** What somebody said of a rule that is not right as it stands. */
+  otherwise = ({ right, codeWrong }: DataRule['otherwise'][number]): string =>
+    [
+      codeWrong ? this.t('specs.oldSystemFiles.file.otherwise.codeWrong') : this.t('specs.oldSystemFiles.file.otherwise.wrong'),
+      ...(right === null ? [] : [this.t('specs.oldSystemFiles.file.otherwise.right', { right })]),
+    ].join(' ')
   difference = (kind: DataDifference['kind']): string =>
     ({
       value: this.t('specs.oldSpecs.difference.kind.value'),
@@ -123,6 +129,7 @@ export function headLines(data: OldSystemData, t: Translate): HeadLine[] {
   const what = { all: t('specs.oldSystemFiles.file.choice.all'), confirmed: t('specs.oldSystemFiles.file.choice.confirmed'), differs: t('specs.oldSystemFiles.file.choice.differs') }[choice.rules]
   const names = data.areas.slice(0, AREAS).map((a) => a.title)
   const where = choice.areas === null ? '' : `, ${t('specs.oldSystemFiles.file.choice.areas', { count: choice.areas.length, number: number(choice.areas.length), names: `${names.join(', ')}${data.areas.length > AREAS ? ', …' : ''}` })}`
+  const refuted = data.rules.filter((r) => r.otherwise.length > 0).length
   const others = STATES.filter((s) => s !== 'confirmed' && counts.states[s] > 0).map((s) => `${w.state(s)}: ${number(counts.states[s])}`)
   return [
     line(t('specs.oldSystemFiles.file.head.system'), t('specs.oldSystemFiles.file.head.systemOf', { system: data.system.name, project: data.system.project })),
@@ -131,6 +138,7 @@ export function headLines(data: OldSystemData, t: Translate): HeadLine[] {
     line(t('specs.oldSystemFiles.file.head.rules'), counts.rules === counts.all ? t('specs.oldSystemFiles.file.head.rulesAll', { count: counts.all, all: number(counts.all) }) : t('specs.oldSystemFiles.file.head.rulesOf', { number: number(counts.rules), all: number(counts.all) })),
     line(t('specs.oldSystemFiles.file.head.confirmed'), t('specs.oldSystemFiles.file.head.confirmedOf', { number: number(counts.states.confirmed), all: number(counts.rules) })),
     ...(others.length === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.states'), others.join(', '))]),
+    ...(refuted === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.otherwise'), number(refuted))]),
     line(t('specs.oldSystemFiles.file.head.sure'), sureText(t, sample)),
     ...(sample
       ? [

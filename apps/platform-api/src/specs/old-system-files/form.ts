@@ -49,6 +49,9 @@ const Rule = z.strictObject({
   reason: z.string().nullable().describe('Of a concluded rule why, of an observed one what was seen.'),
   confirmed: z.strictObject({ by: PersonName.nullable(), at: At }).nullable(),
   checked: z.enum(CODE_CHECKS).nullable().describe('What came of reading the rule beside its code again. agrees: the code says so. decided: a person decided. waits: for a person. hidden: agents may not read the code. Null: it has no code.'),
+  otherwise: z
+    .array(z.strictObject({ by: PersonName.nullable(), at: At, right: z.string().nullable().describe('What is right in their words.'), codeWrong: z.boolean().describe('The rule is what the code does, and the code does it wrong.') }))
+    .describe('Who said that the rule is not right as it stands. Empty: nobody, or it was decided since. What is said in a sample stands here once nobody grades it any more.'),
   code: z.array(Code),
   handbook: Handbook.nullable().describe('Where the old handbook says the same.'),
   handbookLeftOut: z.boolean().describe('The handbook says the same in a file that whoever published this may not open.'),
