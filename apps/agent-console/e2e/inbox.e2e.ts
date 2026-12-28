@@ -766,8 +766,8 @@ test('a file that a person gave with an answer: whoever sees the answer or appro
 
   const saves = async (on: Page, box: Locator) => {
     const link = box.getByRole('link', { name: /Notice/ })
-    // what nobody sees in a name is shown, and nothing of it is a format
-    await expect(link).toHaveText('<b>Notice [U+202E]gpj.html')
+    // a sign that turns the letters around never comes into a name, and nothing of it is a format
+    await expect(link).toHaveText('<b>Notice gpj.html')
     await settled(on)
     const before = on.url()
     // it comes in the tab that the link opens
