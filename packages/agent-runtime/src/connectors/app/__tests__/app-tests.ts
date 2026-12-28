@@ -15,7 +15,7 @@ import { asSent, attemptOf, bodyRead, difference, withAt, withRun } from '@nexgi
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
 import { uuidOf } from '../values.ts'
-import { startTests } from './start-tests.ts'
+import { type StartScene, startTests } from './start-tests.ts'
 import { type Json, type JsonObject, placeOfFile, type SentFile, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
 
 const SECRET = 'made-up-key-0123456789'
@@ -113,9 +113,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
   const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}`]))
 
-  function connected(play: Play, given: Record<string, string> = fields): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
+  function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (one.path.endsWith('/made-up-token') || (way !== 'key' && 'program' in way && one.body?.includes('grant_type=client_credentials')) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)))
-    const settings: JsonObject = { app: app.id, sign_in: way, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), made_up: url }
+    const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), made_up: url }
     return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, connectionOf: async () => ({ settings, secret: SECRET, scope: null }) }), seen, url, settings }
   }
 
@@ -361,7 +361,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         const { code, codes } = app.refusals!
         for (const [name, meaning] of Object.entries(codes)) {
           const { connector, seen } = connect(() => ({ status: 403, body: withAt(undefined, code, name) }))
-          expect(await askOf(connector, id, call({ timeoutMs: 5_000 }))).toMatchObject({ kind: 'refused', code: meaning })
+          expect(await askOf(connector, id, call({ timeoutMs: 5_000 }))).toMatchObject({ kind: 'refused', code: meaning === 'not_possible' ? 'server_refused' : meaning })
           if (meaning !== 'day_used_up') continue
           // for some minutes nobody asks again, and that is no refusal either
           const before = seen.length
@@ -474,8 +474,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         // a function that writes down what it has made has no need of the key
         // neither has one that finds some changes by what they did, and what is deleted has its own number: nothing marks those
         const isMarked = exchangesOf(examples.actions[id]![0]!).some(({ request }) => /\$\{run\.(key|uuid4?|attempt)\}/.test(JSON.stringify(request)))
+        // and what is as if it were done once, however often it is done, needs none
+        const isAlwaysOnce = exchangesOf(example).filter(isChange).every(({ repeats }) => repeats === true)
         if (action.repeat === 'never') expect(third).toBe(first)
-        else if (isMarked || (example.written === undefined && action.look?.code === undefined && action.request?.method !== 'DELETE')) expect(third).not.toBe(first)
+        else if (isMarked || (example.written === undefined && action.look?.code === undefined && action.request?.method !== 'DELETE' && !isAlwaysOnce)) expect(third).not.toBe(first)
       })
 
       test.concurrent('what was done is found again by our mark, when the system keeps one', async () => {
@@ -567,9 +569,12 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     })
   } else if (app.fields_of) throw new Error('Write "fields_of" into the examples.')
 
+  // a start works for the area, and no person is there whose account it could have
+  const forArea: StartScene['connected'] = (play, given) => connected(play, given, forPerson === null ? way : { area: client })
   startTests(app, examples, RUN, {
     // a function may ask first which fields there are
-    connected: (play) => connected((seen, count) => { const known = early({}, seen); return known ? { status: known.status, body: known.answer } : play(seen, count) }),
+    connected: (play, fields) => forArea((seen, count) => { const known = early({}, seen); return known ? { status: known.status, body: known.answer } : play(seen, count) }, fields),
+    isBefore: (seen) => early({}, seen) !== undefined,
     strict: (seen, example, at) => strict(app, addresses, at, seen, example),
     strictAnywhere,
   })

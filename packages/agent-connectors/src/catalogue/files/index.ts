@@ -5,6 +5,7 @@ import type { ShownExamples } from '../example.ts'
 export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {
   "dynamics": () => import('./dynamics.ts'),
   "freshdesk": () => import('./freshdesk.ts'),
+  "google-workspace": () => import('./google-workspace.ts'),
   "hubspot": () => import('./hubspot.ts'),
   "intercom": () => import('./intercom.ts'),
   "salesforce": () => import('./salesforce.ts'),
@@ -15,6 +16,7 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
 export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: ShownExamples }>>> = {
   "dynamics": () => import('./dynamics.examples.ts'),
   "freshdesk": () => import('./freshdesk.examples.ts'),
+  "google-workspace": () => import('./google-workspace.examples.ts'),
   "hubspot": () => import('./hubspot.examples.ts'),
   "intercom": () => import('./intercom.examples.ts'),
   "salesforce": () => import('./salesforce.examples.ts'),

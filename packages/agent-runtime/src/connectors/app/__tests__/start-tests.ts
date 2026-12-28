@@ -23,15 +23,18 @@ const [theirs, others] = await Promise.all([generateKeyPair('RS256'), generateKe
 
 export interface StartScene {
   connected(play: Play, fields?: Record<string, string>): { connector: AppConnector; seen: Seen[]; settings: JsonObject }
+  /** What every question of the system begins with, such as which fields there are. The examples of a start do not show it. */
+  isBefore(seen: Seen): boolean
   strict(seen: Seen, example: StartExample['ask']['request'], at: string | undefined): string | null
   /** Of the function that the start has in place of a request: whether this is one of its requests, wherever it lies. */
   strictAnywhere(seen: Seen, example: StartExample['ask']['request']): string | null
 }
 
+const NONE_KEPT: ReadonlySet<string> = new Set()
 /** The question and what a function asks after it, as an example has them. */
 const exchangesOf = ({ ask: { request, answer, then = [] } }: StartExample): ExchangeExample[] => [{ request, answer }, ...then]
 
-export function startTests(app: AppDescription, examples: Examples, run: { since: string; until: string }, { connected, strict, strictAnywhere }: StartScene): void {
+export function startTests(app: AppDescription, examples: Examples, run: { since: string; until: string }, { connected, isBefore, strict, strictAnywhere }: StartScene): void {
   for (const [id, start] of Object.entries(app.starts ?? {})) {
     describe(`the start ${id}`, () => {
       const all = examples.starts![id]!.map((one) => withRun(one, run))
@@ -47,7 +50,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       }
       const renewal = start.event?.renew?.request
       const isRenewal = (seen: Seen): boolean => example.renew !== undefined && strict(seen, example.renew.request, renewal!.at) === null
-      const requests = (seen: Seen[]) => seen.filter((one) => !one.body?.includes('grant_type=client_credentials') && !isRenewal(one))
+      const requests = (seen: Seen[]) => seen.filter((one) => !one.body?.includes('grant_type=client_credentials') && !isRenewal(one) && !isBefore(one))
       /** The system tells what is new by itself, as long as it is asked to. Everything else is the question. */
       const asking = (play: Play, fields?: Record<string, string>) => {
         let count = 0
@@ -211,8 +214,8 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
         expect(await read(await withToken(body, { iat: seconds - 7200, exp: seconds - 3600 }))).toEqual({ kind: 'not_proven', reason: 'old_time' })
         const { [event.token!.email]: _, ...fields } = ourSettings().fields as JsonObject
         expect(await read(right, { settings: { ...ourSettings(), fields } })).toEqual({ kind: 'not_proven', reason: 'no_sender' })
-        expect(events().hasSecret('office', { name: 'mine', settings: { ...ourSettings(), fields }, secret: 'mine' })).toBeFalse()
-        expect(events().hasSecret('office', { name: 'mine', settings: ourSettings(), secret: 'mine' })).toBeTrue()
+        expect(events().hasSecret('office', { name: 'mine', settings: { ...ourSettings(), fields }, secret: 'mine' }, NONE_KEPT)).toBeFalse()
+        expect(events().hasSecret('office', { name: 'mine', settings: ourSettings(), secret: 'mine' }, NONE_KEPT)).toBeTrue()
         // nobody can read the keys now, so the system sends it again
         for (const keys of [async () => new Response('down', { status: 503 }), async () => Response.json({ keys: [] }), () => Promise.reject(new Error('away'))]) expect(await read(right, { keys })).toEqual({ kind: 'wait' })
         expect(await events().read('office', 'another', right, [waiting])).toEqual({ kind: 'not_proven', reason: null })

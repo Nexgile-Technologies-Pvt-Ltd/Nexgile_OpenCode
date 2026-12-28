@@ -12,6 +12,7 @@ import type { AppRequest, RunName } from '../schema/index.ts'
 import type { KindName, RecordKind } from './fields.ts'
 import * as dynamics from './dynamics.ts'
 import * as freshdesk from './freshdesk.ts'
+import * as google from './google-workspace.ts'
 import * as hubspot from './hubspot.ts'
 import * as intercom from './intercom.ts'
 import * as salesforce from './salesforce.ts'
@@ -48,6 +49,8 @@ export interface AskHow {
   link?: string
   /** Goes out as it is, in place of a body: a part of a file, a message. */
   bytes?: { data: Uint8Array; type: string }
+  /** Only while the record still has this version (`If-Match`). It is one that the function has read itself: the one of the agent is `${run.version}`. */
+  ifVersion?: string
   /** Statuses that are an answer here and no failure, such as 409 for "that is there already". */
   takes?: readonly number[]
   /** The answer is a file, of at most so many bytes. */
@@ -124,6 +127,6 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, salesforce: salesforce.RUN }
+export const FUNCTIONS: AppFunctions = { dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, salesforce: salesforce.RUN }
 export const PREPARES: AppPrepares = { dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, salesforce: salesforce.PREPARE, zendesk: zendesk.PREPARE }
 export const FIELD_READERS: FieldReaders = { dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, salesforce: salesforce.FIELDS, zendesk: zendesk.FIELDS }

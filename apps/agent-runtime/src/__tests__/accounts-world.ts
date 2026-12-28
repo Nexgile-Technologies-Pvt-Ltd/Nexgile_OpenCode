@@ -22,8 +22,8 @@ export class AccountsWorld {
   /** Every code and every token that went between Todoist and this program, for a test that looks where they stand afterwards. */
   readonly secrets = new Set<string>()
 
-  /** `connections`: the lines of the area `finance`, where `settings` writes those of one with an account of the made-up Todoist. `more` stands behind all settings. */
-  static async open(connections: (settings: (signIn: string, more?: string) => string) => string, env: Record<string, string> = {}, more = ''): Promise<AccountsWorld> {
+  /** `connections`: the lines of the area `finance`, where `settings` writes those of one with an account of the made-up Todoist. `more` stands behind all settings, and `area` what else the area has. */
+  static async open(connections: (settings: (signIn: string, more?: string) => string, apps: FakeApps) => string, env: Record<string, string> | ((apps: FakeApps) => Promise<Record<string, string>>) = {}, more = '', area = 'features: [connections]'): Promise<AccountsWorld> {
     const world = new AccountsWorld()
     let behind = ''
     world.proxy = Bun.serve({
@@ -54,16 +54,16 @@ export class AccountsWorld {
         .replace('https://sign-in.example.com', world.service.issuer)
         .replace(
           '    roles:\n      administrator: { people: [owner@acme.test] }\n',
-          `    features: [connections]
+          `    ${area}
     connections:
-${connections(settings)}
+${connections(settings, world.apps)}
     roles:
       administrator: { people: [olivia@acme.test, adam@acme.test] }
       operator: { people: [otto@acme.test, olivia@acme.test] }
 `,
         ),
     )
-    world.program = await world.t.start({ fetch: (url, init) => fetch(url, init), env: { ...world.t.env, TODOIST_CLIENT: DEV_TODOIST.clientSecret, ...env } })
+    world.program = await world.t.start({ fetch: (url, init) => fetch(url, init), env: { ...world.t.env, TODOIST_CLIENT: DEV_TODOIST.clientSecret, ...(typeof env === 'function' ? await env(world.apps) : env) } })
     behind = world.program.url
     return world
   }

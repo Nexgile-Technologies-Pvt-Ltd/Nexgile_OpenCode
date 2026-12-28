@@ -93,9 +93,10 @@ const RightSchema = z.strictObject({
 
 /**
  * What a code of a system can mean. `day_used_up`: it takes no more calls until its next day begins. `still_running`: the same call came before with
- * the same key, and is not done yet, so nobody knows how it ends.
+ * the same key, and is not done yet, so nobody knows how it ends. `not_possible`: this cannot be done there, and no other right would help, such as when
+ * its store is full.
  */
-export const MEANINGS = ['not_allowed', 'not_found', 'sign_in_needed', 'too_many_calls', 'day_used_up', 'version_changed', 'still_running'] as const
+export const MEANINGS = ['not_allowed', 'not_possible', 'not_found', 'sign_in_needed', 'too_many_calls', 'day_used_up', 'version_changed', 'still_running'] as const
 export type Meaning = (typeof MEANINGS)[number]
 const MeaningsSchema = z.record(line(200), z.enum(MEANINGS)).describe('What its codes mean here.')
 

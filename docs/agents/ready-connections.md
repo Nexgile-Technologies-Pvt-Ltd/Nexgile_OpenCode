@@ -95,7 +95,7 @@ Each statement holds for some minutes and is used once. The access that it bring
 
 ### A service account for the people on a list
 
-Some systems, such as Google Workspace, let an administrator of the organisation give a program its own account that works in the name of people, without asking each of them. A shared mailbox or a calendar of a team is reached like this, and nobody has to sign in again when a person leaves.
+Some systems, such as [Google Workspace](google-workspace.md), let an administrator of the organisation give a program its own account that works in the name of people, without asking each of them. A shared mailbox or a calendar of a team is reached like this, and nobody has to sign in again when a person leaves.
 
 ```yaml
 sign_in:
@@ -330,7 +330,7 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 | `writeDown(value)`, `known` | What the next try needs to do the work once, see below |
 | `note(text)` | Something that the reader has to know about the answer |
 
-`how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file, and `takes` names refusals that are an answer here.
+`how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file, and `takes` names refusals that are an answer here. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
 
 **An action can stop between any two requests.** What is known then depends on what came before:
 
@@ -390,7 +390,7 @@ A code that is not in it counts by its status. Three fields say more, for a syst
 - `statuses: { "409": still_running }`, when a status means something of its own. `still_running` says that the first request with the same key is not done yet, so nobody knows how it ends, and the Runtime asks again.
 - `details: [{ at: [0, fieldErrors, "*"], says: "{field}: {message}" }]`, when the reason stands deeper in the answer. The step then says these words in place of the first sentence. `"*"` is every entry of a list and every field of an object.
 
-`day_used_up` means that the system takes no more calls until its next day begins. The runs that need it wait and ask again about every ten minutes, for up to 26 hours. Then the step has failed, and the package says what comes next. The operators get one entry, `connection.day_used_up`, and not one for each run. It goes when a call works again.
+`not_possible` means that no other right would help, such as when the store of the system is full; without it, a 403 tells people to ask for a right. `day_used_up` means that the system takes no more calls until its next day begins. The runs that need it wait and ask again about every ten minutes, for up to 26 hours. Then the step has failed, and the package says what comes next. The operators get one entry, `connection.day_used_up`, and not one for each run. It goes when a call works again.
 
 ### A start
 

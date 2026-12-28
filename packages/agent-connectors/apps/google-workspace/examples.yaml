@@ -1,0 +1,2457 @@
+# What Google gets and what it answers, played at the made-up copy of Google Workspace (infra/dev/fake-apps/google.ts), which follows its documents.
+# People, companies and numbers are made up.
+settings:
+  mail_topic: projects/example-agents/topics/new-mails
+  push_account: push@example-agents.iam.gserviceaccount.com
+account:
+  request: {method: GET, path: /userinfo}
+  answer: {sub: "105817789303261874737", email: member@acme.test, email_verified: true, hd: acme.test}
+  name: member@acme.test
+  id: "105817789303261874737"
+actions:
+  find-mails:
+    - input: {words: invoice, isUnread: true, hasFile: true, since: 2027-03-29T00:00:00Z}
+      request: {method: GET, path: /users/me/messages, query: {q: (invoice) after:1806278400 is:unread has:attachment, maxResults: "101"}}
+      answer: {messages: [{id: 191a7ae19af6ded4, threadId: 19e3cf780f998098}], resultSizeEstimate: 1}
+      then:
+        - request:
+            method: GET
+            path: /users/me/messages/191a7ae19af6ded4
+            query: {format: metadata, metadataHeaders: [From, To, Cc, Subject, Reply-To, Message-ID, References, X-Nexgile-Call]}
+          answer:
+            id: 191a7ae19af6ded4
+            threadId: 19e3cf780f998098
+            labelIds: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
+            snippet: Hello Mia, here is the invoice.
+            historyId: "1002"
+            internalDate: "1806400800123"
+            sizeEstimate: 679
+            payload:
+              partId: ""
+              mimeType: multipart/mixed
+              filename: ""
+              headers:
+                - {name: From, value: '"Otto Outside" <otto@northwind.test>'}
+                - {name: To, value: '"Mia Member" <member@acme.test>'}
+                - {name: Subject, value: Invoice 4711}
+                - {name: Message-ID, value: <c5faadd4df29f2bc39b56fd0@northwind.test>}
+              body: {size: 0}
+          takes: [404]
+      output:
+        - mail: 191a7ae19af6ded4
+          conversation: 19e3cf780f998098
+          from: otto@northwind.test
+          fromName: Otto Outside
+          to: [member@acme.test]
+          cc: []
+          subject: Invoice 4711
+          at: 2027-03-30T10:00:00.123Z
+          about: Hello Mia, here is the invoice.
+          isUnread: true
+          labels: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
+    - input: {from: nobody@fabrikam.test}
+      request: {method: GET, path: /users/me/messages, query: {q: from:"nobody@fabrikam.test", maxResults: "101"}}
+      answer: {resultSizeEstimate: 0}
+      output: []
+  read-mail:
+    - input: {mail: 191a7ae19af6ded4}
+      request: {method: GET, path: /users/me/messages/191a7ae19af6ded4, query: {format: full}}
+      answer:
+        id: 191a7ae19af6ded4
+        threadId: 19e3cf780f998098
+        labelIds: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
+        snippet: Hello Mia, here is the invoice.
+        historyId: "1002"
+        internalDate: "1806400800123"
+        sizeEstimate: 679
+        payload:
+          partId: ""
+          mimeType: multipart/mixed
+          filename: ""
+          headers:
+            - {name: From, value: '"Otto Outside" <otto@northwind.test>'}
+            - {name: To, value: '"Mia Member" <member@acme.test>'}
+            - {name: Subject, value: Invoice 4711}
+            - {name: Date, value: "Tue, 30 Mar 2027 10:00:00 +0000"}
+            - {name: Message-ID, value: <c5faadd4df29f2bc39b56fd0@northwind.test>}
+            - {name: MIME-Version, value: "1.0"}
+            - {name: Content-Type, value: multipart/mixed; boundary="made-up-679865d01aa24d7d50b8a98c"}
+          body: {size: 0}
+          parts:
+            - partId: "0"
+              mimeType: text/plain
+              filename: ""
+              headers: [{name: Content-Type, value: text/plain; charset="UTF-8"}, {name: Content-Transfer-Encoding, value: base64}]
+              body: {size: 32, data: SGVsbG8gTWlhLAoKaGVyZSBpcyB0aGUgaW52b2ljZS4=}
+            - partId: "1"
+              mimeType: application/pdf
+              filename: 4711.pdf
+              headers:
+                - {name: Content-Type, value: application/pdf}
+                - {name: Content-Disposition, value: attachment; filename="4711.pdf"}
+                - {name: Content-Transfer-Encoding, value: base64}
+              body: {attachmentId: ANGjdJMTkxYTdhZTE5YWY2ZGVkNC8x, size: 16}
+      then:
+        - request: {method: GET, path: /users/me/messages/191a7ae19af6ded4/attachments/ANGjdJMTkxYTdhZTE5YWY2ZGVkNC8x}
+          answer: {attachmentId: ANGjdJMTkxYTdhZTE5YWY2ZGVkNC8x, size: 16, data: JVBERi0xLjQgaW52b2ljZQ==}
+      output:
+        mail: 191a7ae19af6ded4
+        conversation: 19e3cf780f998098
+        from: otto@northwind.test
+        fromName: Otto Outside
+        to: [member@acme.test]
+        cc: []
+        subject: Invoice 4711
+        at: 2027-03-30T10:00:00.123Z
+        about: Hello Mia, here is the invoice.
+        isUnread: true
+        labels: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
+        text: |-
+          Hello Mia,
+
+          here is the invoice.
+        files: [{name: 4711.pdf, type: application/pdf, size: 16, file: 4711.pdf}]
+      kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.4 invoice"}}
+  read-conversation:
+    - input: {conversation: 19e3cf780f998098}
+      request: {method: GET, path: /users/me/threads/19e3cf780f998098, query: {format: full}}
+      answer:
+        id: 19e3cf780f998098
+        historyId: "1002"
+        messages:
+          - id: 191a7ae19af6ded4
+            threadId: 19e3cf780f998098
+            labelIds: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
+            snippet: Hello Mia, here is the invoice.
+            historyId: "1002"
+            internalDate: "1806400800123"
+            sizeEstimate: 679
+            payload:
+              partId: ""
+              mimeType: multipart/mixed
+              filename: ""
+              headers:
+                - {name: From, value: '"Otto Outside" <otto@northwind.test>'}
+                - {name: To, value: '"Mia Member" <member@acme.test>'}
+                - {name: Subject, value: Invoice 4711}
+                - {name: Date, value: "Tue, 30 Mar 2027 10:00:00 +0000"}
+                - {name: Message-ID, value: <c5faadd4df29f2bc39b56fd0@northwind.test>}
+                - {name: MIME-Version, value: "1.0"}
+                - {name: Content-Type, value: multipart/mixed; boundary="made-up-679865d01aa24d7d50b8a98c"}
+              body: {size: 0}
+              parts:
+                - partId: "0"
+                  mimeType: text/plain
+                  filename: ""
+                  headers: [{name: Content-Type, value: text/plain; charset="UTF-8"}, {name: Content-Transfer-Encoding, value: base64}]
+                  body: {size: 32, data: SGVsbG8gTWlhLAoKaGVyZSBpcyB0aGUgaW52b2ljZS4=}
+                - partId: "1"
+                  mimeType: application/pdf
+                  filename: 4711.pdf
+                  headers:
+                    - {name: Content-Type, value: application/pdf}
+                    - {name: Content-Disposition, value: attachment; filename="4711.pdf"}
+                    - {name: Content-Transfer-Encoding, value: base64}
+                  body: {attachmentId: ANGjdJMTkxYTdhZTE5YWY2ZGVkNC8x, size: 16}
+      output:
+        - mail: 191a7ae19af6ded4
+          conversation: 19e3cf780f998098
+          from: otto@northwind.test
+          fromName: Otto Outside
+          to: [member@acme.test]
+          cc: []
+          subject: Invoice 4711
+          at: 2027-03-30T10:00:00.123Z
+          about: Hello Mia, here is the invoice.
+          isUnread: true
+          labels: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
+          text: |-
+            Hello Mia,
+
+            here is the invoice.
+          files: [4711.pdf]
+    - input: {conversation: 19e3cf780f998098}
+      request: {method: GET, path: /users/me/threads/19e3cf780f998098, query: {format: full}}
+      answer: {id: 19e3cf780f998098, historyId: "1002", messages: []}
+      output: []
+      title: A conversation of which nothing is left
+  draft-mail:
+    - input: {to: [editor@acme.test], subject: Paper for Größe 4, text: "Hello Eddie,\nhow much do we need?"}
+      request:
+        method: POST
+        path: /users/me/drafts
+        query: {uploadType: multipart}
+        body: "--upload_nexgile_${run.attempt}\r
+
+          Content-Type: application/json; charset=UTF-8\r
+
+          \r
+
+          {\"message\":{}}\r
+
+          --upload_nexgile_${run.attempt}\r
+
+          Content-Type: message/rfc822\r
+
+          \r
+
+          To: editor@acme.test\r
+
+          Subject: =?UTF-8?B?UGFwZXIgZm9yIEdyw7bDn2UgNA==?=\r
+
+          X-Nexgile-Call: ${run.attempt}\r
+
+          MIME-Version: 1.0\r
+
+          Content-Type: text/plain; charset=UTF-8\r
+
+          Content-Transfer-Encoding: base64\r
+
+          \r
+
+          SGVsbG8gRWRkaWUsDQpob3cgbXVjaCBkbyB3ZSBuZWVkPw==\r
+
+          \r
+
+          --upload_nexgile_${run.attempt}--\r\n"
+      answer: {id: r-37590912804659003, message: {id: 19de58959802f2ce, threadId: 19cc8f155a017b5f, labelIds: [DRAFT]}}
+      output: {draft: r-37590912804659003, mail: 19de58959802f2ce}
+      look:
+        request: {method: GET, path: /users/me/drafts, query: {maxResults: "25"}}
+        answer: {drafts: [{id: r-37590912804659003, message: {id: 19de58959802f2ce, threadId: 19cc8f155a017b5f}}], resultSizeEstimate: 1}
+        then:
+          - request:
+              method: GET
+              path: /users/me/messages/19de58959802f2ce
+              query: {format: metadata, metadataHeaders: [From, To, Cc, Subject, Reply-To, Message-ID, References, X-Nexgile-Call]}
+            answer:
+              id: 19de58959802f2ce
+              threadId: 19cc8f155a017b5f
+              labelIds: [DRAFT]
+              snippet: Hello Eddie, how much do we need?
+              historyId: "1005"
+              internalDate: "1806400800123"
+              sizeEstimate: 416
+              payload:
+                partId: ""
+                mimeType: text/plain
+                filename: ""
+                headers:
+                  - {name: From, value: Mia Member <member@acme.test>}
+                  - {name: To, value: editor@acme.test}
+                  - {name: Subject, value: Paper for Größe 4}
+                  - {name: X-Nexgile-Call, value: "${run.attempt}"}
+                  - {name: Message-ID, value: <CA+7dRhhh6JwbxCAeO3eABPsul-1coxKC3E@mail.gmail.com>}
+                body: {size: 0}
+        output: {draft: r-37590912804659003, mail: 19de58959802f2ce}
+  delete-draft:
+    - input: {draft: r-54333267031220094}
+      request: {method: DELETE, path: /users/me/drafts/r-54333267031220094}
+      status: 204
+      repeats: true
+      written: {begun: true}
+      output: {}
+    - input: {draft: r-37590912804659003}
+      known: {begun: true}
+      request: {method: DELETE, path: /users/me/drafts/r-37590912804659003}
+      status: 204
+      repeats: true
+      takes: [404]
+      output: {}
+  send-mail:
+    - input: {to: [editor@acme.test], cc: [admin@acme.test], subject: The plan, text: Here it is., files: [plan.pdf]}
+      files: {plan.pdf: {type: application/pdf, text: "%PDF-1.4 plan"}}
+      request:
+        method: POST
+        path: /users/me/drafts
+        query: {uploadType: multipart}
+        body: "--upload_nexgile_${run.uuid}\r
+
+          Content-Type: application/json; charset=UTF-8\r
+
+          \r
+
+          {\"message\":{}}\r
+
+          --upload_nexgile_${run.uuid}\r
+
+          Content-Type: message/rfc822\r
+
+          \r
+
+          To: editor@acme.test\r
+
+          Cc: admin@acme.test\r
+
+          Subject: The plan\r
+
+          X-Nexgile-Call: ${run.uuid}\r
+
+          MIME-Version: 1.0\r
+
+          Content-Type: multipart/mixed; boundary=\"nexgile_${run.uuid}\"\r
+
+          \r
+
+          --nexgile_${run.uuid}\r
+
+          Content-Type: text/plain; charset=UTF-8\r
+
+          Content-Transfer-Encoding: base64\r
+
+          \r
+
+          SGVyZSBpdCBpcy4=\r
+
+          \r
+
+          --nexgile_${run.uuid}\r
+
+          Content-Type: application/pdf\r
+
+          Content-Transfer-Encoding: base64\r
+
+          Content-Disposition: attachment; filename=\"plan.pdf\"\r
+
+          \r
+
+          JVBERi0xLjQgcGxhbg==\r
+
+          \r
+
+          --nexgile_${run.uuid}--\r
+
+          \r
+
+          --upload_nexgile_${run.uuid}--\r\n"
+      answer: {id: r-69105702314033541, message: {id: 19fe3a4f42ba3d8a, threadId: 1918458b621b0b78, labelIds: [DRAFT]}}
+      prepares: true
+      then:
+        - request: {method: POST, path: /users/me/drafts/send, body: {id: r-69105702314033541}}
+          answer: {id: 19b7964f33edda55, threadId: 1918458b621b0b78, labelIds: [SENT]}
+      written: {draft: r-69105702314033541}
+      output: {mail: 19b7964f33edda55, conversation: 1918458b621b0b78}
+    - title: The try before has sent it, and nobody heard the answer
+      input: {to: [editor@acme.test], cc: [admin@acme.test], subject: The plan, text: Here it is., files: [plan.pdf]}
+      files: {plan.pdf: {type: application/pdf, text: "%PDF-1.4 plan"}}
+      known: {draft: r-69105702314033541}
+      request: {method: POST, path: /users/me/drafts/send, body: {id: r-69105702314033541}}
+      status: 404
+      answer:
+        error:
+          code: 404
+          message: Requested entity was not found.
+          errors: [{message: Requested entity was not found., domain: global, reason: notFound}]
+          status: NOT_FOUND
+      takes: [404]
+      then:
+        - request: {method: GET, path: /users/me/messages, query: {labelIds: SENT, maxResults: "50"}}
+          answer: {messages: [{id: 19b7964f33edda55, threadId: 1918458b621b0b78}], resultSizeEstimate: 1}
+        - request:
+            method: GET
+            path: /users/me/messages/19b7964f33edda55
+            query: {format: metadata, metadataHeaders: [From, To, Cc, Subject, Reply-To, Message-ID, References, X-Nexgile-Call]}
+          answer:
+            id: 19b7964f33edda55
+            threadId: 1918458b621b0b78
+            labelIds: [SENT]
+            snippet: Here it is.
+            historyId: "1028"
+            internalDate: "1806400800123"
+            sizeEstimate: 757
+            payload:
+              partId: ""
+              mimeType: multipart/mixed
+              filename: ""
+              headers:
+                - {name: From, value: Mia Member <member@acme.test>}
+                - {name: To, value: editor@acme.test}
+                - {name: Cc, value: admin@acme.test}
+                - {name: Subject, value: The plan}
+                - {name: X-Nexgile-Call, value: "${run.uuid}"}
+                - {name: Message-ID, value: <CA+W0wda8qcvTuvFnWwuyq1OdTE_3iaS_So@mail.gmail.com>}
+              body: {size: 0}
+          takes: [404]
+      output: {mail: 19b7964f33edda55, conversation: 1918458b621b0b78}
+  answer-mail:
+    - input: {mail: 191a7ae19af6ded4, to: [otto@northwind.test], text: "Thank you, it is paid."}
+      request:
+        method: GET
+        path: /users/me/messages/191a7ae19af6ded4
+        query: {format: metadata, metadataHeaders: [From, To, Cc, Subject, Reply-To, Message-ID, References, X-Nexgile-Call]}
+      answer:
+        id: 191a7ae19af6ded4
+        threadId: 19e3cf780f998098
+        labelIds: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
+        snippet: Hello Mia, here is the invoice.
+        historyId: "1002"
+        internalDate: "1806400800123"
+        sizeEstimate: 679
+        payload:
+          partId: ""
+          mimeType: multipart/mixed
+          filename: ""
+          headers:
+            - {name: From, value: '"Otto Outside" <otto@northwind.test>'}
+            - {name: To, value: '"Mia Member" <member@acme.test>'}
+            - {name: Subject, value: Invoice 4711}
+            - {name: Message-ID, value: <c5faadd4df29f2bc39b56fd0@northwind.test>}
+          body: {size: 0}
+      takes: [404]
+      then:
+        - request:
+            method: POST
+            path: /users/me/drafts
+            query: {uploadType: multipart}
+            body: "--upload_nexgile_${run.uuid}\r
+
+              Content-Type: application/json; charset=UTF-8\r
+
+              \r
+
+              {\"message\":{\"threadId\":\"19e3cf780f998098\"}}\r
+
+              --upload_nexgile_${run.uuid}\r
+
+              Content-Type: message/rfc822\r
+
+              \r
+
+              To: otto@northwind.test\r
+
+              Subject: Re: Invoice 4711\r
+
+              X-Nexgile-Call: ${run.uuid}\r
+
+              In-Reply-To: <c5faadd4df29f2bc39b56fd0@northwind.test>\r
+
+              References: <c5faadd4df29f2bc39b56fd0@northwind.test>\r
+
+              MIME-Version: 1.0\r
+
+              Content-Type: text/plain; charset=UTF-8\r
+
+              Content-Transfer-Encoding: base64\r
+
+              \r
+
+              VGhhbmsgeW91LCBpdCBpcyBwYWlkLg==\r
+
+              \r
+
+              --upload_nexgile_${run.uuid}--\r\n"
+          answer: {id: r-55413718502819783, message: {id: 19b4263aabc64e4b, threadId: 19e3cf780f998098, labelIds: [DRAFT]}}
+          prepares: true
+        - request: {method: POST, path: /users/me/drafts/send, body: {id: r-55413718502819783}}
+          answer: {id: 19be641ef43216de, threadId: 19e3cf780f998098, labelIds: [SENT]}
+      written: {draft: r-55413718502819783}
+      output: {mail: 19be641ef43216de, conversation: 19e3cf780f998098}
+    - title: The try before has sent it, and nobody heard the answer
+      input: {mail: 191a7ae19af6ded4, to: [otto@northwind.test], text: "Thank you, it is paid."}
+      known: {draft: r-55413718502819783}
+      request: {method: POST, path: /users/me/drafts/send, body: {id: r-55413718502819783}}
+      status: 404
+      answer:
+        error:
+          code: 404
+          message: Requested entity was not found.
+          errors: [{message: Requested entity was not found., domain: global, reason: notFound}]
+          status: NOT_FOUND
+      takes: [404]
+      then:
+        - request: {method: GET, path: /users/me/messages, query: {labelIds: SENT, maxResults: "50"}}
+          answer: {messages: [{id: 19be641ef43216de, threadId: 19e3cf780f998098}, {id: 19b7964f33edda55, threadId: 1918458b621b0b78}], resultSizeEstimate: 2}
+        - request:
+            method: GET
+            path: /users/me/messages/19be641ef43216de
+            query: {format: metadata, metadataHeaders: [From, To, Cc, Subject, Reply-To, Message-ID, References, X-Nexgile-Call]}
+          answer:
+            id: 19be641ef43216de
+            threadId: 19e3cf780f998098
+            labelIds: [SENT]
+            snippet: Thank you, it is paid.
+            historyId: "1043"
+            internalDate: "1806400800123"
+            sizeEstimate: 490
+            payload:
+              partId: ""
+              mimeType: text/plain
+              filename: ""
+              headers:
+                - {name: From, value: Mia Member <member@acme.test>}
+                - {name: To, value: otto@northwind.test}
+                - {name: Subject, value: "Re: Invoice 4711"}
+                - {name: X-Nexgile-Call, value: "${run.uuid}"}
+                - {name: References, value: <c5faadd4df29f2bc39b56fd0@northwind.test>}
+                - {name: Message-ID, value: <CA+i3HvYgG5sD0ljW3pXMMMa_5C5LKL7_C6@mail.gmail.com>}
+              body: {size: 0}
+          takes: [404]
+        - request:
+            method: GET
+            path: /users/me/messages/19b7964f33edda55
+            query: {format: metadata, metadataHeaders: [From, To, Cc, Subject, Reply-To, Message-ID, References, X-Nexgile-Call]}
+          answer:
+            id: 19b7964f33edda55
+            threadId: 1918458b621b0b78
+            labelIds: [SENT]
+            snippet: Here it is.
+            historyId: "1028"
+            internalDate: "1806400800123"
+            sizeEstimate: 757
+            payload:
+              partId: ""
+              mimeType: multipart/mixed
+              filename: ""
+              headers:
+                - {name: From, value: Mia Member <member@acme.test>}
+                - {name: To, value: editor@acme.test}
+                - {name: Cc, value: admin@acme.test}
+                - {name: Subject, value: The plan}
+                - {name: X-Nexgile-Call, value: "${run.uuid}"}
+                - {name: Message-ID, value: <CA+W0wda8qcvTuvFnWwuyq1OdTE_3iaS_So@mail.gmail.com>}
+              body: {size: 0}
+          takes: [404]
+      output: {mail: 19be641ef43216de, conversation: 19e3cf780f998098}
+  find-labels:
+    - input: {}
+      request: {method: GET, path: /users/me/labels}
+      answer:
+        labels:
+          - {id: INBOX, name: INBOX, type: system}
+          - {id: UNREAD, name: UNREAD, type: system}
+          - {id: Label_91, name: Paid, messageListVisibility: show, labelListVisibility: labelShow, type: user}
+      output: [{label: Label_91, name: Paid, isOwn: true}, {label: INBOX, name: INBOX, isOwn: false}, {label: UNREAD, name: UNREAD, isOwn: false}]
+    - {input: {}, request: {method: GET, path: /users/me/labels}, answer: {labels: []}, output: [], title: Without a single label}
+  add-labels:
+    - input: {mail: 191a7ae19af6ded4, labels: [Paid, STARRED]}
+      request: {method: GET, path: /users/me/labels}
+      answer:
+        labels:
+          - {id: CHAT, name: CHAT, messageListVisibility: hide, labelListVisibility: labelHide, type: system}
+          - {id: SENT, name: SENT, type: system}
+          - {id: INBOX, name: INBOX, type: system}
+          - {id: IMPORTANT, name: IMPORTANT, type: system}
+          - {id: TRASH, name: TRASH, type: system}
+          - {id: DRAFT, name: DRAFT, type: system}
+          - {id: SPAM, name: SPAM, type: system}
+          - {id: CATEGORY_FORUMS, name: CATEGORY_FORUMS, type: system}
+          - {id: CATEGORY_UPDATES, name: CATEGORY_UPDATES, type: system}
+          - {id: CATEGORY_PERSONAL, name: CATEGORY_PERSONAL, messageListVisibility: hide, labelListVisibility: labelHide, type: system}
+          - {id: CATEGORY_PROMOTIONS, name: CATEGORY_PROMOTIONS, type: system}
+          - {id: CATEGORY_SOCIAL, name: CATEGORY_SOCIAL, type: system}
+          - {id: STARRED, name: STARRED, type: system}
+          - {id: UNREAD, name: UNREAD, type: system}
+          - {id: Label_91, name: Paid, messageListVisibility: show, labelListVisibility: labelShow, type: user}
+      then:
+        - request: {method: GET, path: /users/me/messages/191a7ae19af6ded4, query: {format: minimal}}
+          answer:
+            id: 191a7ae19af6ded4
+            threadId: 19e3cf780f998098
+            labelIds: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
+            snippet: Hello Mia, here is the invoice.
+            historyId: "1002"
+            internalDate: "1806400800123"
+            sizeEstimate: 679
+        - request: {method: POST, path: /users/me/messages/191a7ae19af6ded4/modify, body: {addLabelIds: [Label_91, STARRED]}}
+          answer: {id: 191a7ae19af6ded4, threadId: 19e3cf780f998098, labelIds: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX, Label_91, STARRED]}
+          repeats: true
+      written: {labels: [Label_91, STARRED]}
+      output: {labels: [Paid, STARRED]}
+    - input: {mail: 191a7ae19af6ded4, labels: [Paid, STARRED]}
+      known: {labels: [Label_91, STARRED]}
+      request: {method: GET, path: /users/me/labels}
+      answer:
+        labels:
+          - {id: CHAT, name: CHAT, messageListVisibility: hide, labelListVisibility: labelHide, type: system}
+          - {id: SENT, name: SENT, type: system}
+          - {id: INBOX, name: INBOX, type: system}
+          - {id: IMPORTANT, name: IMPORTANT, type: system}
+          - {id: TRASH, name: TRASH, type: system}
+          - {id: DRAFT, name: DRAFT, type: system}
+          - {id: SPAM, name: SPAM, type: system}
+          - {id: CATEGORY_FORUMS, name: CATEGORY_FORUMS, type: system}
+          - {id: CATEGORY_UPDATES, name: CATEGORY_UPDATES, type: system}
+          - {id: CATEGORY_PERSONAL, name: CATEGORY_PERSONAL, messageListVisibility: hide, labelListVisibility: labelHide, type: system}
+          - {id: CATEGORY_PROMOTIONS, name: CATEGORY_PROMOTIONS, type: system}
+          - {id: CATEGORY_SOCIAL, name: CATEGORY_SOCIAL, type: system}
+          - {id: STARRED, name: STARRED, type: system}
+          - {id: UNREAD, name: UNREAD, type: system}
+          - {id: Label_91, name: Paid, messageListVisibility: show, labelListVisibility: labelShow, type: user}
+      then:
+        - request: {method: POST, path: /users/me/messages/191a7ae19af6ded4/modify, body: {addLabelIds: [Label_91, STARRED]}}
+          answer: {id: 191a7ae19af6ded4, threadId: 19e3cf780f998098, labelIds: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX, Label_91, STARRED]}
+          repeats: true
+      output: {labels: [Paid, STARRED]}
+  take-labels-off:
+    - input: {mail: 191a7ae19af6ded4, labels: [UNREAD, INBOX]}
+      request: {method: GET, path: /users/me/messages/191a7ae19af6ded4, query: {format: minimal}}
+      answer:
+        id: 191a7ae19af6ded4
+        threadId: 19e3cf780f998098
+        labelIds: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX, Label_91, STARRED]
+        snippet: Hello Mia, here is the invoice.
+        historyId: "1052"
+        internalDate: "1806400800123"
+        sizeEstimate: 679
+      then:
+        - request: {method: POST, path: /users/me/messages/191a7ae19af6ded4/modify, body: {removeLabelIds: [UNREAD, INBOX]}}
+          answer: {id: 191a7ae19af6ded4, threadId: 19e3cf780f998098, labelIds: [IMPORTANT, CATEGORY_PERSONAL, Label_91, STARRED]}
+          repeats: true
+      written: {labels: [UNREAD, INBOX]}
+      output: {labels: [UNREAD, INBOX]}
+    - input: {mail: 191a7ae19af6ded4, labels: [UNREAD, INBOX]}
+      known: {labels: [UNREAD, INBOX]}
+      request: {method: POST, path: /users/me/messages/191a7ae19af6ded4/modify, body: {removeLabelIds: [UNREAD, INBOX]}}
+      answer: {id: 191a7ae19af6ded4, threadId: 19e3cf780f998098, labelIds: [IMPORTANT, CATEGORY_PERSONAL, Label_91, STARRED]}
+      repeats: true
+      output: {labels: [UNREAD, INBOX]}
+  find-free-times:
+    - input:
+        people: [member@acme.test, editor@acme.test]
+        minutes: 60
+        from: 2027-03-31T00:00:00+02:00
+        until: 2027-04-01T00:00:00+02:00
+        zone: Europe/Berlin
+        dayFrom: 09:00
+        dayUntil: 17:00
+      request:
+        method: POST
+        path: /freeBusy
+        body:
+          timeMin: 2027-03-30T22:00:00Z
+          timeMax: 2027-03-31T22:00:00Z
+          timeZone: UTC
+          calendarExpansionMax: 50
+          items: [{id: member@acme.test}, {id: editor@acme.test}]
+      answer:
+        kind: calendar#freeBusy
+        timeMin: 2027-03-30T22:00:00.000Z
+        timeMax: 2027-03-31T22:00:00.000Z
+        calendars: {member@acme.test: {busy: []}, editor@acme.test: {busy: [{start: 2027-03-31T08:00:00Z, end: 2027-03-31T10:00:00Z}]}}
+      output:
+        - {from: 2027-03-31T09:00:00+02:00, until: 2027-03-31T10:00:00+02:00, minutes: 60}
+        - {from: 2027-03-31T12:00:00+02:00, until: 2027-03-31T17:00:00+02:00, minutes: 300}
+    - input: {people: [editor@acme.test], minutes: 60, from: 2027-03-31T10:00:00+02:00, until: 2027-03-31T12:00:00+02:00, zone: Europe/Berlin}
+      request:
+        method: POST
+        path: /freeBusy
+        body: {timeMin: 2027-03-31T08:00:00Z, timeMax: 2027-03-31T10:00:00Z, timeZone: UTC, calendarExpansionMax: 50, items: [{id: editor@acme.test}]}
+      answer:
+        kind: calendar#freeBusy
+        timeMin: 2027-03-31T08:00:00.000Z
+        timeMax: 2027-03-31T10:00:00.000Z
+        calendars: {editor@acme.test: {busy: [{start: 2027-03-31T08:00:00Z, end: 2027-03-31T10:00:00Z}]}}
+      output: []
+  find-events:
+    - input: {from: 2027-03-31T00:00:00+02:00, until: 2027-04-01T00:00:00+02:00}
+      request:
+        method: GET
+        path: /calendars/primary/events
+        query: {timeMin: 2027-03-30T22:00:00Z, timeMax: 2027-03-31T22:00:00Z, singleEvents: "true", orderBy: startTime, maxResults: "250"}
+      answer:
+        kind: calendar#events
+        etag: '"p3"'
+        summary: member@acme.test
+        updated: 2027-03-30T10:00:00.123Z
+        timeZone: Europe/Berlin
+        accessRole: owner
+        defaultReminders: [{method: popup, minutes: 10}]
+        items:
+          - kind: calendar#event
+            etag: '"3500000000192"'
+            id: 3473da1da37e5557848ae96ffbc7df01
+            status: confirmed
+            htmlLink: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+            created: 2027-03-30T10:00:00.123Z
+            updated: 2027-03-30T10:00:00.123Z
+            summary: Planning
+            description: What comes next
+            location: Room 4
+            creator: {email: member@acme.test, displayName: Mia Member, self: true}
+            organizer: {email: member@acme.test, displayName: Mia Member, self: true}
+            start: {dateTime: 2027-03-31T13:00:00+02:00, timeZone: Europe/Berlin}
+            end: {dateTime: 2027-03-31T14:00:00+02:00, timeZone: Europe/Berlin}
+            iCalUID: 3473da1da37e5557848ae96ffbc7df01@google.com
+            sequence: 0
+            attendees: [{email: editor@acme.test, displayName: Eddie Editor, responseStatus: needsAction}]
+            hangoutLink: https://meet.google.com/fat-taju-cki
+            conferenceData:
+              createRequest: {requestId: 3473da1da37e5557848ae96ffbc7df01, conferenceSolutionKey: {type: hangoutsMeet}, status: {statusCode: success}}
+              entryPoints: [{entryPointType: video, uri: https://meet.google.com/fat-taju-cki, label: meet.google.com/fat-taju-cki}]
+              conferenceSolution: {key: {type: hangoutsMeet}, name: Google Meet}
+              conferenceId: fat-taju-cki
+            reminders: {useDefault: true}
+            eventType: default
+      output:
+        - event: 3473da1da37e5557848ae96ffbc7df01
+          title: Planning
+          from: 2027-03-31T13:00:00+02:00
+          until: 2027-03-31T14:00:00+02:00
+          isAllDay: false
+          where: Room 4
+          text: What comes next
+          organizer: member@acme.test
+          guests: [{mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}]
+          meeting: https://meet.google.com/fat-taju-cki
+          link: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+          series: null
+          isRepeated: false
+          isCancelled: false
+          isPrivate: false
+    - input: {from: 2027-05-01T00:00:00+02:00, until: 2027-05-02T00:00:00+02:00, words: planning}
+      request:
+        method: GET
+        path: /calendars/primary/events
+        query: {timeMin: 2027-04-30T22:00:00Z, timeMax: 2027-05-01T22:00:00Z, singleEvents: "true", orderBy: startTime, q: planning, maxResults: "250"}
+      answer:
+        kind: calendar#events
+        etag: '"p3"'
+        summary: member@acme.test
+        updated: 2027-03-30T10:00:00.123Z
+        timeZone: Europe/Berlin
+        accessRole: owner
+        defaultReminders: [{method: popup, minutes: 10}]
+        items: []
+      output: []
+  read-event:
+    - input: {event: 3473da1da37e5557848ae96ffbc7df01}
+      request: {method: GET, path: /calendars/primary/events/3473da1da37e5557848ae96ffbc7df01}
+      answer:
+        kind: calendar#event
+        etag: '"3500000000192"'
+        id: 3473da1da37e5557848ae96ffbc7df01
+        status: confirmed
+        htmlLink: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+        created: 2027-03-30T10:00:00.123Z
+        updated: 2027-03-30T10:00:00.123Z
+        summary: Planning
+        description: What comes next
+        location: Room 4
+        creator: {email: member@acme.test, displayName: Mia Member, self: true}
+        organizer: {email: member@acme.test, displayName: Mia Member, self: true}
+        start: {dateTime: 2027-03-31T13:00:00+02:00, timeZone: Europe/Berlin}
+        end: {dateTime: 2027-03-31T14:00:00+02:00, timeZone: Europe/Berlin}
+        iCalUID: 3473da1da37e5557848ae96ffbc7df01@google.com
+        sequence: 0
+        attendees: [{email: editor@acme.test, displayName: Eddie Editor, responseStatus: needsAction}]
+        hangoutLink: https://meet.google.com/fat-taju-cki
+        conferenceData:
+          createRequest: {requestId: 3473da1da37e5557848ae96ffbc7df01, conferenceSolutionKey: {type: hangoutsMeet}, status: {statusCode: success}}
+          entryPoints: [{entryPointType: video, uri: https://meet.google.com/fat-taju-cki, label: meet.google.com/fat-taju-cki}]
+          conferenceSolution: {key: {type: hangoutsMeet}, name: Google Meet}
+          conferenceId: fat-taju-cki
+        reminders: {useDefault: true}
+        eventType: default
+      output:
+        event: 3473da1da37e5557848ae96ffbc7df01
+        title: Planning
+        from: 2027-03-31T13:00:00+02:00
+        until: 2027-03-31T14:00:00+02:00
+        isAllDay: false
+        where: Room 4
+        text: What comes next
+        organizer: member@acme.test
+        guests: [{mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}]
+        meeting: https://meet.google.com/fat-taju-cki
+        link: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+    - title: "One that was cancelled: it has no times any more"
+      input: {event: 3473da1da37e5557848ae96ffbc7df01}
+      request: {method: GET, path: /calendars/primary/events/3473da1da37e5557848ae96ffbc7df01}
+      answer: {kind: calendar#event, etag: '"3500000000196"', id: 3473da1da37e5557848ae96ffbc7df01, status: cancelled}
+      output:
+        event: 3473da1da37e5557848ae96ffbc7df01
+        title: ""
+        from: null
+        until: null
+        isAllDay: false
+        where: null
+        text: ""
+        organizer: null
+        guests: []
+        meeting: null
+        link: null
+        series: null
+        isRepeated: false
+        isCancelled: true
+        isPrivate: false
+  make-event:
+    - input:
+        title: Planning
+        from: 2027-03-31T13:00:00+02:00
+        until: 2027-03-31T14:00:00+02:00
+        guests: [editor@acme.test]
+        text: What comes next
+        where: Room 4
+        isMeeting: true
+      request: {method: GET, path: /calendars/primary/events, query: {maxResults: "1", fields: timeZone}}
+      answer: {timeZone: Europe/Berlin}
+      then:
+        - request:
+            method: POST
+            path: /calendars/primary/events
+            query: {sendUpdates: all, conferenceDataVersion: "1"}
+            body:
+              id: 3473da1da37e5557848ae96ffbc7df01
+              summary: Planning
+              description: What comes next
+              location: Room 4
+              start: {dateTime: 2027-03-31T13:00:00+02:00, timeZone: Europe/Berlin}
+              end: {dateTime: 2027-03-31T14:00:00+02:00, timeZone: Europe/Berlin}
+              attendees: [{email: editor@acme.test}]
+              conferenceData: {createRequest: {requestId: 3473da1da37e5557848ae96ffbc7df01, conferenceSolutionKey: {type: hangoutsMeet}}}
+          answer:
+            kind: calendar#event
+            etag: '"3500000000192"'
+            id: 3473da1da37e5557848ae96ffbc7df01
+            status: confirmed
+            htmlLink: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+            created: 2027-03-30T10:00:00.123Z
+            updated: 2027-03-30T10:00:00.123Z
+            summary: Planning
+            description: What comes next
+            location: Room 4
+            creator: {email: member@acme.test, displayName: Mia Member, self: true}
+            organizer: {email: member@acme.test, displayName: Mia Member, self: true}
+            start: {dateTime: 2027-03-31T13:00:00+02:00, timeZone: Europe/Berlin}
+            end: {dateTime: 2027-03-31T14:00:00+02:00, timeZone: Europe/Berlin}
+            iCalUID: 3473da1da37e5557848ae96ffbc7df01@google.com
+            sequence: 0
+            attendees: [{email: editor@acme.test, displayName: Eddie Editor, responseStatus: needsAction}]
+            hangoutLink: https://meet.google.com/fat-taju-cki
+            conferenceData:
+              createRequest: {requestId: 3473da1da37e5557848ae96ffbc7df01, conferenceSolutionKey: {type: hangoutsMeet}, status: {statusCode: success}}
+              entryPoints: [{entryPointType: video, uri: https://meet.google.com/fat-taju-cki, label: meet.google.com/fat-taju-cki}]
+              conferenceSolution: {key: {type: hangoutsMeet}, name: Google Meet}
+              conferenceId: fat-taju-cki
+            reminders: {useDefault: true}
+            eventType: default
+          repeats: true
+          takes: [409]
+      output:
+        event: 3473da1da37e5557848ae96ffbc7df01
+        title: Planning
+        from: 2027-03-31T13:00:00+02:00
+        until: 2027-03-31T14:00:00+02:00
+        isAllDay: false
+        where: Room 4
+        text: What comes next
+        organizer: member@acme.test
+        guests: [{mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}]
+        meeting: https://meet.google.com/fat-taju-cki
+        link: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+    - title: The try before has made it, and nobody heard the answer
+      input:
+        title: Planning
+        from: 2027-03-31T13:00:00+02:00
+        until: 2027-03-31T14:00:00+02:00
+        guests: [editor@acme.test]
+        text: What comes next
+        where: Room 4
+        isMeeting: true
+      request: {method: GET, path: /calendars/primary/events, query: {maxResults: "1", fields: timeZone}}
+      answer: {timeZone: Europe/Berlin}
+      then:
+        - request:
+            method: POST
+            path: /calendars/primary/events
+            query: {sendUpdates: all, conferenceDataVersion: "1"}
+            body:
+              id: 3473da1da37e5557848ae96ffbc7df01
+              summary: Planning
+              description: What comes next
+              location: Room 4
+              start: {dateTime: 2027-03-31T13:00:00+02:00, timeZone: Europe/Berlin}
+              end: {dateTime: 2027-03-31T14:00:00+02:00, timeZone: Europe/Berlin}
+              attendees: [{email: editor@acme.test}]
+              conferenceData: {createRequest: {requestId: 3473da1da37e5557848ae96ffbc7df01, conferenceSolutionKey: {type: hangoutsMeet}}}
+          status: 409
+          answer:
+            error:
+              code: 409
+              message: The requested identifier already exists.
+              errors: [{message: The requested identifier already exists., domain: global, reason: duplicate}]
+          repeats: true
+          takes: [409]
+        - request: {method: GET, path: /calendars/primary/events/3473da1da37e5557848ae96ffbc7df01}
+          answer:
+            kind: calendar#event
+            etag: '"3500000000192"'
+            id: 3473da1da37e5557848ae96ffbc7df01
+            status: confirmed
+            htmlLink: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+            created: 2027-03-30T10:00:00.123Z
+            updated: 2027-03-30T10:00:00.123Z
+            summary: Planning
+            description: What comes next
+            location: Room 4
+            creator: {email: member@acme.test, displayName: Mia Member, self: true}
+            organizer: {email: member@acme.test, displayName: Mia Member, self: true}
+            start: {dateTime: 2027-03-31T13:00:00+02:00, timeZone: Europe/Berlin}
+            end: {dateTime: 2027-03-31T14:00:00+02:00, timeZone: Europe/Berlin}
+            iCalUID: 3473da1da37e5557848ae96ffbc7df01@google.com
+            sequence: 0
+            attendees: [{email: editor@acme.test, displayName: Eddie Editor, responseStatus: needsAction}]
+            hangoutLink: https://meet.google.com/fat-taju-cki
+            conferenceData:
+              createRequest: {requestId: 3473da1da37e5557848ae96ffbc7df01, conferenceSolutionKey: {type: hangoutsMeet}, status: {statusCode: success}}
+              entryPoints: [{entryPointType: video, uri: https://meet.google.com/fat-taju-cki, label: meet.google.com/fat-taju-cki}]
+              conferenceSolution: {key: {type: hangoutsMeet}, name: Google Meet}
+              conferenceId: fat-taju-cki
+            reminders: {useDefault: true}
+            eventType: default
+      output:
+        event: 3473da1da37e5557848ae96ffbc7df01
+        title: Planning
+        from: 2027-03-31T13:00:00+02:00
+        until: 2027-03-31T14:00:00+02:00
+        isAllDay: false
+        where: Room 4
+        text: What comes next
+        organizer: member@acme.test
+        guests: [{mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}]
+        meeting: https://meet.google.com/fat-taju-cki
+        link: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+  change-event:
+    - input: {event: 3473da1da37e5557848ae96ffbc7df01, from: 2027-03-31T15:00:00+02:00, addGuests: [admin@acme.test]}
+      request: {method: GET, path: /calendars/primary/events/3473da1da37e5557848ae96ffbc7df01}
+      answer:
+        kind: calendar#event
+        etag: '"3500000000192"'
+        id: 3473da1da37e5557848ae96ffbc7df01
+        status: confirmed
+        htmlLink: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+        created: 2027-03-30T10:00:00.123Z
+        updated: 2027-03-30T10:00:00.123Z
+        summary: Planning
+        description: What comes next
+        location: Room 4
+        creator: {email: member@acme.test, displayName: Mia Member, self: true}
+        organizer: {email: member@acme.test, displayName: Mia Member, self: true}
+        start: {dateTime: 2027-03-31T13:00:00+02:00, timeZone: Europe/Berlin}
+        end: {dateTime: 2027-03-31T14:00:00+02:00, timeZone: Europe/Berlin}
+        iCalUID: 3473da1da37e5557848ae96ffbc7df01@google.com
+        sequence: 0
+        attendees: [{email: editor@acme.test, displayName: Eddie Editor, responseStatus: needsAction}]
+        hangoutLink: https://meet.google.com/fat-taju-cki
+        conferenceData:
+          createRequest: {requestId: 3473da1da37e5557848ae96ffbc7df01, conferenceSolutionKey: {type: hangoutsMeet}, status: {statusCode: success}}
+          entryPoints: [{entryPointType: video, uri: https://meet.google.com/fat-taju-cki, label: meet.google.com/fat-taju-cki}]
+          conferenceSolution: {key: {type: hangoutsMeet}, name: Google Meet}
+          conferenceId: fat-taju-cki
+        reminders: {useDefault: true}
+        eventType: default
+      then:
+        - request:
+            method: PATCH
+            path: /calendars/primary/events/3473da1da37e5557848ae96ffbc7df01
+            query: {sendUpdates: all}
+            headers: {if-match: "${run.version}"}
+            body:
+              start: {dateTime: 2027-03-31T15:00:00+02:00, timeZone: Europe/Berlin}
+              end: {dateTime: 2027-03-31T16:00:00+02:00, timeZone: Europe/Berlin}
+              attendees: [{email: editor@acme.test, displayName: Eddie Editor, responseStatus: needsAction}, {email: admin@acme.test}]
+          answer:
+            kind: calendar#event
+            etag: '"3500000000194"'
+            id: 3473da1da37e5557848ae96ffbc7df01
+            status: confirmed
+            htmlLink: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+            created: 2027-03-30T10:00:00.123Z
+            updated: 2027-03-30T10:00:00.123Z
+            summary: Planning
+            description: What comes next
+            location: Room 4
+            creator: {email: member@acme.test, displayName: Mia Member, self: true}
+            organizer: {email: member@acme.test, displayName: Mia Member, self: true}
+            start: {dateTime: 2027-03-31T15:00:00+02:00, timeZone: Europe/Berlin}
+            end: {dateTime: 2027-03-31T16:00:00+02:00, timeZone: Europe/Berlin}
+            iCalUID: 3473da1da37e5557848ae96ffbc7df01@google.com
+            sequence: 1
+            attendees:
+              - {email: editor@acme.test, displayName: Eddie Editor, responseStatus: needsAction}
+              - {email: admin@acme.test, displayName: Adam Admin, responseStatus: needsAction}
+            hangoutLink: https://meet.google.com/fat-taju-cki
+            conferenceData:
+              createRequest: {requestId: 3473da1da37e5557848ae96ffbc7df01, conferenceSolutionKey: {type: hangoutsMeet}, status: {statusCode: success}}
+              entryPoints: [{entryPointType: video, uri: https://meet.google.com/fat-taju-cki, label: meet.google.com/fat-taju-cki}]
+              conferenceSolution: {key: {type: hangoutsMeet}, name: Google Meet}
+              conferenceId: fat-taju-cki
+            reminders: {useDefault: true}
+            eventType: default
+      written: {begun: true}
+      output:
+        event: 3473da1da37e5557848ae96ffbc7df01
+        title: Planning
+        from: 2027-03-31T15:00:00+02:00
+        until: 2027-03-31T16:00:00+02:00
+        isAllDay: false
+        where: Room 4
+        text: What comes next
+        organizer: member@acme.test
+        guests:
+          - {mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}
+          - {mail: admin@acme.test, name: Adam Admin, answer: open, isRoom: false, isOptional: false}
+        meeting: https://meet.google.com/fat-taju-cki
+        link: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+    - title: The try before has changed it, and nobody heard the answer
+      input: {event: 3473da1da37e5557848ae96ffbc7df01, from: 2027-03-31T15:00:00+02:00, addGuests: [admin@acme.test]}
+      known: {begun: true}
+      request: {method: GET, path: /calendars/primary/events/3473da1da37e5557848ae96ffbc7df01}
+      answer:
+        kind: calendar#event
+        etag: '"3500000000194"'
+        id: 3473da1da37e5557848ae96ffbc7df01
+        status: confirmed
+        htmlLink: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+        created: 2027-03-30T10:00:00.123Z
+        updated: 2027-03-30T10:00:00.123Z
+        summary: Planning
+        description: What comes next
+        location: Room 4
+        creator: {email: member@acme.test, displayName: Mia Member, self: true}
+        organizer: {email: member@acme.test, displayName: Mia Member, self: true}
+        start: {dateTime: 2027-03-31T15:00:00+02:00, timeZone: Europe/Berlin}
+        end: {dateTime: 2027-03-31T16:00:00+02:00, timeZone: Europe/Berlin}
+        iCalUID: 3473da1da37e5557848ae96ffbc7df01@google.com
+        sequence: 1
+        attendees:
+          - {email: editor@acme.test, displayName: Eddie Editor, responseStatus: needsAction}
+          - {email: admin@acme.test, displayName: Adam Admin, responseStatus: needsAction}
+        hangoutLink: https://meet.google.com/fat-taju-cki
+        conferenceData:
+          createRequest: {requestId: 3473da1da37e5557848ae96ffbc7df01, conferenceSolutionKey: {type: hangoutsMeet}, status: {statusCode: success}}
+          entryPoints: [{entryPointType: video, uri: https://meet.google.com/fat-taju-cki, label: meet.google.com/fat-taju-cki}]
+          conferenceSolution: {key: {type: hangoutsMeet}, name: Google Meet}
+          conferenceId: fat-taju-cki
+        reminders: {useDefault: true}
+        eventType: default
+      output:
+        event: 3473da1da37e5557848ae96ffbc7df01
+        title: Planning
+        from: 2027-03-31T15:00:00+02:00
+        until: 2027-03-31T16:00:00+02:00
+        isAllDay: false
+        where: Room 4
+        text: What comes next
+        organizer: member@acme.test
+        guests:
+          - {mail: editor@acme.test, name: Eddie Editor, answer: open, isRoom: false, isOptional: false}
+          - {mail: admin@acme.test, name: Adam Admin, answer: open, isRoom: false, isOptional: false}
+        meeting: https://meet.google.com/fat-taju-cki
+        link: https://www.google.com/calendar/event?eid=MzQ3M2RhMWRhMzdlNTU1Nzg0OGFlOTZmZmJjN2RmMDEgbWVtYmVyQGFjbWUudGVzdA
+        series: null
+        isRepeated: false
+        isCancelled: false
+        isPrivate: false
+  cancel-event:
+    - input: {event: 3473da1da37e5557848ae96ffbc7df01}
+      request:
+        method: DELETE
+        path: /calendars/primary/events/3473da1da37e5557848ae96ffbc7df01
+        query: {sendUpdates: all}
+        headers: {if-match: "${run.version}"}
+      status: 204
+      repeats: true
+      takes: [410]
+      written: {begun: true}
+      output: {}
+    - title: The try before has cancelled it, and nobody heard the answer
+      input: {event: 3473da1da37e5557848ae96ffbc7df01}
+      known: {begun: true}
+      request: {method: GET, path: /calendars/primary/events/3473da1da37e5557848ae96ffbc7df01}
+      answer: {kind: calendar#event, etag: '"3500000000196"', id: 3473da1da37e5557848ae96ffbc7df01, status: cancelled}
+      takes: [404, 410]
+      output: {}
+  find-people:
+    - input: {words: carla}
+      request: {method: GET, path: /people:searchContacts, query: {query: "", pageSize: "1", readMask: names}}
+      answer: {}
+      then:
+        - request:
+            method: GET
+            path: /people:searchContacts
+            query: {query: carla, pageSize: "30", readMask: "names,emailAddresses,phoneNumbers,organizations"}
+          answer:
+            results:
+              - person:
+                  resourceName: people/c101105471166316488
+                  etag: "%nctCRqolmsdatwn3E9Zi"
+                  names:
+                    - metadata: {primary: true, source: {type: CONTACT, id: c101105471166316488}}
+                      displayName: Carla Customer
+                      givenName: Carla
+                      familyName: Customer
+                      displayNameLastFirst: Customer, Carla
+                      unstructuredName: Carla Customer
+                  emailAddresses: [{metadata: {primary: true, source: {type: CONTACT, id: c101105471166316488}}, value: carla@fabrikam.test}]
+                  phoneNumbers: [{metadata: {primary: true, source: {type: CONTACT, id: c101105471166316488}}, value: +49 30 1234567}]
+                  organizations: [{metadata: {primary: true, source: {type: CONTACT, id: c101105471166316488}}, name: Fabrikam}]
+        - request:
+            method: GET
+            path: /people:searchDirectoryPeople
+            query:
+              query: carla
+              sources: [DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE, DIRECTORY_SOURCE_TYPE_DOMAIN_CONTACT]
+              readMask: names,emailAddresses,phoneNumbers,organizations
+              pageSize: "500"
+          answer: {totalSize: 0}
+          takes: [403]
+      output:
+        - person: people/c101105471166316488
+          name: Carla Customer
+          mails: [carla@fabrikam.test]
+          phones: [+49 30 1234567]
+          company: Fabrikam
+          jobTitle: null
+          department: null
+          isColleague: false
+    - input: {words: zacharias}
+      request: {method: GET, path: /people:searchContacts, query: {query: "", pageSize: "1", readMask: names}}
+      answer: {}
+      then:
+        - request:
+            method: GET
+            path: /people:searchContacts
+            query: {query: zacharias, pageSize: "30", readMask: "names,emailAddresses,phoneNumbers,organizations"}
+          answer: {}
+        - request:
+            method: GET
+            path: /people:searchDirectoryPeople
+            query:
+              query: zacharias
+              sources: [DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE, DIRECTORY_SOURCE_TYPE_DOMAIN_CONTACT]
+              readMask: names,emailAddresses,phoneNumbers,organizations
+              pageSize: "500"
+          answer: {totalSize: 0}
+          takes: [403]
+      output: []
+  find-files:
+    - input: {words: "4711", folder: 1wblMPILLaPA05zKeUt208BON3HcHWPhh}
+      request:
+        method: GET
+        path: /files
+        query:
+          supportsAllDrives: "true"
+          includeItemsFromAllDrives: "true"
+          corpora: allDrives
+          q: fullText contains '4711' and '1wblMPILLaPA05zKeUt208BON3HcHWPhh' in parents and trashed = false
+          fields: nextPageToken,incompleteSearch,files(id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType))
+          pageSize: "1000"
+      answer:
+        incompleteSearch: false
+        files:
+          - id: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+            name: 4711.pdf
+            mimeType: application/pdf
+            trashed: false
+            parents: [1wblMPILLaPA05zKeUt208BON3HcHWPhh]
+            webViewLink: https://drive.google.com/file/d/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/view?usp=drivesdk
+            modifiedTime: 2027-03-30T10:00:00.123Z
+            lastModifyingUser: {displayName: Mia Member, emailAddress: member@acme.test}
+            owners: [{displayName: Mia Member, emailAddress: member@acme.test}]
+            size: "13"
+      output:
+        - file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+          name: 4711.pdf
+          kind: file
+          type: application/pdf
+          size: 13
+          folder: 1wblMPILLaPA05zKeUt208BON3HcHWPhh
+          drive: null
+          owner: member@acme.test
+          ownerName: Mia Member
+          changedAt: 2027-03-30T10:00:00.123Z
+          changedBy: member@acme.test
+          link: https://drive.google.com/file/d/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/view?usp=drivesdk
+          leadsTo: null
+          isTrashed: false
+    - input: {name: nothing like it}
+      request:
+        method: GET
+        path: /files
+        query:
+          supportsAllDrives: "true"
+          includeItemsFromAllDrives: "true"
+          corpora: allDrives
+          q: name contains 'nothing like it' and trashed = false
+          orderBy: modifiedTime desc
+          fields: nextPageToken,incompleteSearch,files(id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType))
+          pageSize: "1000"
+      answer: {incompleteSearch: false, files: []}
+      output: []
+  find-drives:
+    - input: {}
+      request: {method: GET, path: /drives, query: {pageSize: "100"}}
+      answer: {kind: drive#driveList, drives: [{kind: drive#drive, id: 0AoxDFlXN8Tk8iyjrbUk9PVA, name: Finance}]}
+      output: [{drive: 0AoxDFlXN8Tk8iyjrbUk9PVA, name: Finance}]
+    - input: {words: nothing like it}
+      request: {method: GET, path: /drives, query: {q: name contains 'nothing like it', pageSize: "100"}}
+      answer: {kind: drive#driveList, drives: []}
+      output: []
+  read-file-facts:
+    - input: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl}
+      request:
+        method: GET
+        path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+        query:
+          supportsAllDrives: "true"
+          fields: id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType)
+      answer:
+        id: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+        name: 4711.pdf
+        mimeType: application/pdf
+        trashed: false
+        parents: [1wblMPILLaPA05zKeUt208BON3HcHWPhh]
+        webViewLink: https://drive.google.com/file/d/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/view?usp=drivesdk
+        modifiedTime: 2027-03-30T10:00:00.123Z
+        lastModifyingUser: {displayName: Mia Member, emailAddress: member@acme.test}
+        owners: [{displayName: Mia Member, emailAddress: member@acme.test}]
+        size: "13"
+      takes: [404]
+      then:
+        - request:
+            method: GET
+            path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/permissions
+            query: {supportsAllDrives: "true", pageSize: "100", fields: "nextPageToken,permissions(id,type,role,emailAddress,domain,deleted)"}
+          answer:
+            permissions:
+              - {id: "105817789303261874737", type: user, role: owner, emailAddress: member@acme.test, deleted: false}
+              - {id: 1083733432452648570k, type: domain, role: reader, domain: acme.test}
+          takes: [403]
+      output:
+        file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+        name: 4711.pdf
+        kind: file
+        type: application/pdf
+        size: 13
+        folder: 1wblMPILLaPA05zKeUt208BON3HcHWPhh
+        drive: null
+        owner: member@acme.test
+        ownerName: Mia Member
+        changedAt: 2027-03-30T10:00:00.123Z
+        changedBy: member@acme.test
+        link: https://drive.google.com/file/d/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/view?usp=drivesdk
+        leadsTo: null
+        isTrashed: false
+        reach: a_company
+        people: [{permission: "105817789303261874737", who: member@acme.test, may: own}, {permission: 1083733432452648570k, who: acme.test, may: read}]
+  read-file:
+    - input: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl}
+      request:
+        method: GET
+        path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+        query:
+          supportsAllDrives: "true"
+          fields: id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType)
+      answer:
+        id: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+        name: 4711.pdf
+        mimeType: application/pdf
+        trashed: false
+        parents: [1wblMPILLaPA05zKeUt208BON3HcHWPhh]
+        webViewLink: https://drive.google.com/file/d/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/view?usp=drivesdk
+        modifiedTime: 2027-03-30T10:00:00.123Z
+        lastModifyingUser: {displayName: Mia Member, emailAddress: member@acme.test}
+        owners: [{displayName: Mia Member, emailAddress: member@acme.test}]
+        size: "13"
+      takes: [404]
+      then:
+        - request: {method: GET, path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, query: {supportsAllDrives: "true", alt: media}}
+          headers: {content-type: application/pdf}
+          answer: "%PDF-1.4 plan"
+      output:
+        file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+        name: 4711.pdf
+        kind: file
+        type: application/pdf
+        size: 13
+        folder: 1wblMPILLaPA05zKeUt208BON3HcHWPhh
+        drive: null
+        owner: member@acme.test
+        ownerName: Mia Member
+        changedAt: 2027-03-30T10:00:00.123Z
+        changedBy: member@acme.test
+        link: https://drive.google.com/file/d/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/view?usp=drivesdk
+        leadsTo: null
+        isTrashed: false
+        content: 4711.pdf
+      kept: {4711.pdf: {type: application/pdf, text: "%PDF-1.4 plan"}}
+    - title: A document of Google comes as Word
+      input: {file: 1R6OmtPGyRwJDyNb0xI0Ca7UVFX5-iIVg}
+      request:
+        method: GET
+        path: /files/1R6OmtPGyRwJDyNb0xI0Ca7UVFX5-iIVg
+        query:
+          supportsAllDrives: "true"
+          fields: id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType)
+      answer:
+        id: 1R6OmtPGyRwJDyNb0xI0Ca7UVFX5-iIVg
+        name: Minutes
+        mimeType: application/vnd.google-apps.document
+        trashed: false
+        parents: [0AIBsGr3g09Afu3EUk9PVA]
+        webViewLink: https://docs.google.com/document/d/1R6OmtPGyRwJDyNb0xI0Ca7UVFX5-iIVg/edit?usp=drivesdk
+        modifiedTime: 2027-03-30T10:00:00.123Z
+        lastModifyingUser: {displayName: Mia Member, emailAddress: member@acme.test}
+        owners: [{displayName: Mia Member, emailAddress: member@acme.test}]
+        size: "1024"
+      takes: [404]
+      then:
+        - request:
+            method: GET
+            path: /files/1R6OmtPGyRwJDyNb0xI0Ca7UVFX5-iIVg/export
+            query: {mimeType: application/vnd.openxmlformats-officedocument.wordprocessingml.document}
+          headers: {content-type: application/vnd.openxmlformats-officedocument.wordprocessingml.document}
+          answer: PK made-up Word
+      output:
+        file: 1R6OmtPGyRwJDyNb0xI0Ca7UVFX5-iIVg
+        name: Minutes
+        kind: document
+        type: application/vnd.google-apps.document
+        size: 1024
+        folder: 0AIBsGr3g09Afu3EUk9PVA
+        drive: null
+        owner: member@acme.test
+        ownerName: Mia Member
+        changedAt: 2027-03-30T10:00:00.123Z
+        changedBy: member@acme.test
+        link: https://docs.google.com/document/d/1R6OmtPGyRwJDyNb0xI0Ca7UVFX5-iIVg/edit?usp=drivesdk
+        leadsTo: null
+        isTrashed: false
+        content: Minutes.docx
+      kept: {Minutes.docx: {type: application/vnd.openxmlformats-officedocument.wordprocessingml.document, text: PK made-up Word}}
+  make-folder:
+    - input: {name: Invoices}
+      request:
+        method: GET
+        path: /files
+        query:
+          supportsAllDrives: "true"
+          includeItemsFromAllDrives: "true"
+          corpora: allDrives
+          q: name = 'Invoices' and 'root' in parents and trashed = false
+          fields: nextPageToken,incompleteSearch,files(id,name)
+          pageSize: "5"
+      answer: {incompleteSearch: false, files: []}
+      then:
+        - request: {method: GET, path: /files/generateIds, query: {count: "1", space: drive, type: files}}
+          answer: {kind: drive#generatedIds, space: drive, ids: [1wblMPILLaPA05zKeUt208BON3HcHWPhh]}
+        - request:
+            method: POST
+            path: /files
+            query:
+              supportsAllDrives: "true"
+              fields: id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType)
+            body: {id: 1wblMPILLaPA05zKeUt208BON3HcHWPhh, name: Invoices, mimeType: application/vnd.google-apps.folder, parents: [root]}
+          answer:
+            id: 1wblMPILLaPA05zKeUt208BON3HcHWPhh
+            name: Invoices
+            mimeType: application/vnd.google-apps.folder
+            trashed: false
+            parents: [0AIBsGr3g09Afu3EUk9PVA]
+            webViewLink: https://drive.google.com/drive/folders/1wblMPILLaPA05zKeUt208BON3HcHWPhh
+            modifiedTime: 2027-03-30T10:00:00.123Z
+            lastModifyingUser: {displayName: Mia Member, emailAddress: member@acme.test}
+            owners: [{displayName: Mia Member, emailAddress: member@acme.test}]
+          repeats: true
+          takes: [409]
+      written: {file: 1wblMPILLaPA05zKeUt208BON3HcHWPhh}
+      output:
+        file: 1wblMPILLaPA05zKeUt208BON3HcHWPhh
+        name: Invoices
+        kind: folder
+        type: application/vnd.google-apps.folder
+        size: null
+        folder: 0AIBsGr3g09Afu3EUk9PVA
+        drive: null
+        owner: member@acme.test
+        ownerName: Mia Member
+        changedAt: 2027-03-30T10:00:00.123Z
+        changedBy: member@acme.test
+        link: https://drive.google.com/drive/folders/1wblMPILLaPA05zKeUt208BON3HcHWPhh
+        leadsTo: null
+        isTrashed: false
+    - title: The try before has made it, and nobody heard the answer
+      input: {name: Invoices}
+      known: {file: 1wblMPILLaPA05zKeUt208BON3HcHWPhh}
+      request:
+        method: GET
+        path: /files/1wblMPILLaPA05zKeUt208BON3HcHWPhh
+        query:
+          supportsAllDrives: "true"
+          fields: id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType)
+      answer:
+        id: 1wblMPILLaPA05zKeUt208BON3HcHWPhh
+        name: Invoices
+        mimeType: application/vnd.google-apps.folder
+        trashed: false
+        parents: [0AIBsGr3g09Afu3EUk9PVA]
+        webViewLink: https://drive.google.com/drive/folders/1wblMPILLaPA05zKeUt208BON3HcHWPhh
+        modifiedTime: 2027-03-30T10:00:00.123Z
+        lastModifyingUser: {displayName: Mia Member, emailAddress: member@acme.test}
+        owners: [{displayName: Mia Member, emailAddress: member@acme.test}]
+      takes: [404]
+      output:
+        file: 1wblMPILLaPA05zKeUt208BON3HcHWPhh
+        name: Invoices
+        kind: folder
+        type: application/vnd.google-apps.folder
+        size: null
+        folder: 0AIBsGr3g09Afu3EUk9PVA
+        drive: null
+        owner: member@acme.test
+        ownerName: Mia Member
+        changedAt: 2027-03-30T10:00:00.123Z
+        changedBy: member@acme.test
+        link: https://drive.google.com/drive/folders/1wblMPILLaPA05zKeUt208BON3HcHWPhh
+        leadsTo: null
+        isTrashed: false
+  put-file:
+    - input: {content: plan.pdf, name: 4711.pdf, folder: 1wblMPILLaPA05zKeUt208BON3HcHWPhh}
+      files: {plan.pdf: {type: application/pdf, text: "%PDF-1.4 plan"}}
+      request:
+        method: GET
+        path: /files
+        query:
+          supportsAllDrives: "true"
+          includeItemsFromAllDrives: "true"
+          corpora: allDrives
+          q: name = '4711.pdf' and '1wblMPILLaPA05zKeUt208BON3HcHWPhh' in parents and trashed = false
+          fields: nextPageToken,incompleteSearch,files(id,name)
+          pageSize: "5"
+      answer: {incompleteSearch: false, files: []}
+      then:
+        - request: {method: GET, path: /files/generateIds, query: {count: "1", space: drive, type: files}}
+          answer: {kind: drive#generatedIds, space: drive, ids: [1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl]}
+        - request:
+            method: POST
+            path: /files
+            query:
+              supportsAllDrives: "true"
+              fields: id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType)
+              uploadType: resumable
+            body: {id: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, name: 4711.pdf, mimeType: application/pdf, parents: [1wblMPILLaPA05zKeUt208BON3HcHWPhh]}
+          headers:
+            location: https://www.googleapis.com/upload/drive/v3/files?supportsAllDrives=true&fields=id%2Cname%2CmimeType%2Csize%2Cparents%2CdriveId%2CwebViewLink%2CmodifiedTime%2Cowners%28emailAddress%2CdisplayName%29%2ClastModifyingUser%28emailAddress%2CdisplayName%29%2Ctrashed%2CshortcutDetails%28targetId%2CtargetMimeType%29&uploadType=resumable&upload_id=made-up-upload-bTi5IQJ_PpU3s6ag-3rNVdxYRun0YE4t
+          prepares: true
+          repeats: true
+          takes: [409]
+        - request:
+            method: PUT
+            path: /files
+            query:
+              supportsAllDrives: "true"
+              fields: id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType)
+              uploadType: resumable
+              upload_id: made-up-upload-bTi5IQJ_PpU3s6ag-3rNVdxYRun0YE4t
+            headers: {content-range: bytes 0-12/13}
+            body: "%PDF-1.4 plan"
+          answer:
+            id: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+            name: 4711.pdf
+            mimeType: application/pdf
+            trashed: false
+            parents: [1wblMPILLaPA05zKeUt208BON3HcHWPhh]
+            webViewLink: https://drive.google.com/file/d/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/view?usp=drivesdk
+            modifiedTime: 2027-03-30T10:00:00.123Z
+            lastModifyingUser: {displayName: Mia Member, emailAddress: member@acme.test}
+            owners: [{displayName: Mia Member, emailAddress: member@acme.test}]
+            size: "13"
+          repeats: true
+          takes: [308, 409]
+      written: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl}
+      output:
+        file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+        name: 4711.pdf
+        kind: file
+        type: application/pdf
+        size: 13
+        folder: 1wblMPILLaPA05zKeUt208BON3HcHWPhh
+        drive: null
+        owner: member@acme.test
+        ownerName: Mia Member
+        changedAt: 2027-03-30T10:00:00.123Z
+        changedBy: member@acme.test
+        link: https://drive.google.com/file/d/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/view?usp=drivesdk
+        leadsTo: null
+        isTrashed: false
+    - title: The try before has put it there, and nobody heard the answer
+      input: {content: plan.pdf, name: 4711.pdf, folder: 1wblMPILLaPA05zKeUt208BON3HcHWPhh}
+      files: {plan.pdf: {type: application/pdf, text: "%PDF-1.4 plan"}}
+      known: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl}
+      request:
+        method: GET
+        path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+        query:
+          supportsAllDrives: "true"
+          fields: id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType)
+      answer:
+        id: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+        name: 4711.pdf
+        mimeType: application/pdf
+        trashed: false
+        parents: [1wblMPILLaPA05zKeUt208BON3HcHWPhh]
+        webViewLink: https://drive.google.com/file/d/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/view?usp=drivesdk
+        modifiedTime: 2027-03-30T10:00:00.123Z
+        lastModifyingUser: {displayName: Mia Member, emailAddress: member@acme.test}
+        owners: [{displayName: Mia Member, emailAddress: member@acme.test}]
+        size: "13"
+      takes: [404]
+      output:
+        file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl
+        name: 4711.pdf
+        kind: file
+        type: application/pdf
+        size: 13
+        folder: 1wblMPILLaPA05zKeUt208BON3HcHWPhh
+        drive: null
+        owner: member@acme.test
+        ownerName: Mia Member
+        changedAt: 2027-03-30T10:00:00.123Z
+        changedBy: member@acme.test
+        link: https://drive.google.com/file/d/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/view?usp=drivesdk
+        leadsTo: null
+        isTrashed: false
+  share-file:
+    - input: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, mail: editor@acme.test, may: comment, message: Please have a look.}
+      request:
+        method: GET
+        path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/permissions
+        query: {supportsAllDrives: "true", pageSize: "100", fields: "nextPageToken,permissions(id,type,role,emailAddress,domain,deleted)"}
+      answer:
+        permissions:
+          - {id: "105817789303261874737", type: user, role: owner, emailAddress: member@acme.test, deleted: false}
+          - {id: 1083733432452648570k, type: domain, role: reader, domain: acme.test}
+      takes: [403]
+      then:
+        - request:
+            method: POST
+            path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/permissions
+            query: {supportsAllDrives: "true", sendNotificationEmail: "true", emailMessage: Please have a look., fields: id}
+            body: {type: user, emailAddress: editor@acme.test, role: commenter}
+          answer: {id: "105566608635223151787"}
+          takes: [400]
+      written: {begun: true}
+      output: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, permission: "105566608635223151787"}
+    - title: The try before has shared it, and nobody heard the answer
+      input: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, mail: editor@acme.test, may: comment, message: Please have a look.}
+      known: {begun: true}
+      request:
+        method: GET
+        path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/permissions
+        query: {supportsAllDrives: "true", pageSize: "100", fields: "nextPageToken,permissions(id,type,role,emailAddress,domain,deleted)"}
+      answer:
+        permissions:
+          - {id: "105817789303261874737", type: user, role: owner, emailAddress: member@acme.test, deleted: false}
+          - {id: 1083733432452648570k, type: domain, role: reader, domain: acme.test}
+          - {id: "105566608635223151787", type: user, role: commenter, emailAddress: editor@acme.test, deleted: false}
+      takes: [403]
+      output: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, permission: "105566608635223151787"}
+  share-file-with-company:
+    - input: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, domain: acme.test, may: read}
+      request:
+        method: GET
+        path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/permissions
+        query: {supportsAllDrives: "true", pageSize: "100", fields: "nextPageToken,permissions(id,type,role,emailAddress,domain,deleted)"}
+      answer:
+        permissions:
+          - {id: "105817789303261874737", type: user, role: owner, emailAddress: member@acme.test, deleted: false}
+          - {id: "105566608635223151787", type: user, role: commenter, emailAddress: editor@acme.test, deleted: false}
+      takes: [403]
+      then:
+        - request:
+            method: POST
+            path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/permissions
+            query: {supportsAllDrives: "true", fields: id}
+            body: {type: domain, domain: acme.test, allowFileDiscovery: false, role: reader}
+          answer: {id: 1083733432452648570k}
+      written: {begun: true}
+      output: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, permission: 1083733432452648570k}
+    - title: The try before has shared it, and nobody heard the answer
+      input: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, domain: acme.test, may: read}
+      known: {begun: true}
+      request:
+        method: GET
+        path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/permissions
+        query: {supportsAllDrives: "true", pageSize: "100", fields: "nextPageToken,permissions(id,type,role,emailAddress,domain,deleted)"}
+      answer:
+        permissions:
+          - {id: "105817789303261874737", type: user, role: owner, emailAddress: member@acme.test, deleted: false}
+          - {id: "105566608635223151787", type: user, role: commenter, emailAddress: editor@acme.test, deleted: false}
+          - {id: 1083733432452648570k, type: domain, role: reader, domain: acme.test}
+      takes: [403]
+      output: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, permission: 1083733432452648570k}
+  unshare-file:
+    - input: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, permission: "105566608635223151787"}
+      request: {method: DELETE, path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/permissions/105566608635223151787, query: {supportsAllDrives: "true"}}
+      status: 204
+      repeats: true
+      takes: [404]
+      written: {permission: "105566608635223151787"}
+      output: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl}
+    - input: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, permission: "105566608635223151787"}
+      known: {permission: "105566608635223151787"}
+      request: {method: DELETE, path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl/permissions/105566608635223151787, query: {supportsAllDrives: "true"}}
+      status: 404
+      answer:
+        error:
+          code: 404
+          message: "Permission not found: 105566608635223151787."
+          errors:
+            - {message: "Permission not found: 105566608635223151787.", domain: global, reason: notFound, location: permissionId, locationType: parameter}
+      repeats: true
+      takes: [404]
+      output: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl}
+  trash-file:
+    - input: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl}
+      request: {method: PATCH, path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, query: {supportsAllDrives: "true", fields: "id,name"}, body: {trashed: true}}
+      answer: {id: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, name: 4711.pdf}
+      repeats: true
+      output: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, name: 4711.pdf}
+  restore-file:
+    - input: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl}
+      request: {method: PATCH, path: /files/1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, query: {supportsAllDrives: "true", fields: "id,name"}, body: {trashed: false}}
+      answer: {id: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, name: 4711.pdf}
+      repeats: true
+      output: {file: 1oRICn3oqSFK6wvIjS5T9kjf_P5batMYl, name: 4711.pdf}
+  list-tabs:
+    - input: {file: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570}
+      request:
+        method: GET
+        path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+        query: {fields: "properties(title,timeZone),spreadsheetUrl,sheets(properties(sheetId,title,hidden,sheetType,gridProperties(rowCount,columnCount)))"}
+      answer:
+        properties: {title: Orders, timeZone: Europe/Berlin}
+        spreadsheetUrl: https://docs.google.com/spreadsheets/d/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570/edit
+        sheets: [{properties: {sheetId: 0, title: Sheet1, sheetType: GRID, gridProperties: {rowCount: 1000, columnCount: 26}}}]
+      output: [{tab: Sheet1, rows: 1000, columns: 26, isHidden: false}]
+    - title: Only charts, and no table
+      input: {file: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570}
+      request:
+        method: GET
+        path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+        query: {fields: "properties(title,timeZone),spreadsheetUrl,sheets(properties(sheetId,title,hidden,sheetType,gridProperties(rowCount,columnCount)))"}
+      answer:
+        properties: {title: Orders, timeZone: Europe/Berlin}
+        spreadsheetUrl: https://docs.google.com/spreadsheets/d/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570/edit
+        sheets: [{properties: {sheetId: 1, title: Chart, sheetType: OBJECT}}]
+      output: []
+  read-rows:
+    - input: {file: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570, columns: A:D}
+      request:
+        method: GET
+        path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+        query: {fields: "properties(title,timeZone),spreadsheetUrl,sheets(properties(sheetId,title,hidden,sheetType,gridProperties(rowCount,columnCount)))"}
+      answer:
+        properties: {title: Orders, timeZone: Europe/Berlin}
+        spreadsheetUrl: https://docs.google.com/spreadsheets/d/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570/edit
+        sheets: [{properties: {sheetId: 0, title: Sheet1, sheetType: GRID, gridProperties: {rowCount: 1000, columnCount: 26}}}]
+      then:
+        - request:
+            method: GET
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            query: {ranges: "'Sheet1'!A1:D1000", fields: "sheets(data(rowData(values(effectiveValue,formattedValue,effectiveFormat(numberFormat(type))))))"}
+          answer:
+            sheets:
+              - data:
+                  - rowData:
+                      - values:
+                          - {effectiveValue: {stringValue: Date}, formattedValue: Date}
+                          - {effectiveValue: {stringValue: Customer}, formattedValue: Customer}
+                          - {effectiveValue: {stringValue: Amount}, formattedValue: Amount}
+                          - {effectiveValue: {stringValue: Paid}, formattedValue: Paid}
+                      - values:
+                          - {effectiveValue: {numberValue: 46447}, formattedValue: 2027-03-01, effectiveFormat: {numberFormat: {type: DATE}}}
+                          - {effectiveValue: {stringValue: Acme}, formattedValue: Acme}
+                          - {effectiveValue: {numberValue: 12.5}, formattedValue: "12.5"}
+                          - {effectiveValue: {boolValue: true}, formattedValue: "TRUE"}
+                      - values:
+                          - {effectiveValue: {numberValue: 46448}, formattedValue: 2027-03-02, effectiveFormat: {numberFormat: {type: DATE}}}
+                          - {effectiveValue: {stringValue: Globex}, formattedValue: Globex}
+                          - {effectiveValue: {numberValue: 25}, formattedValue: "25"}
+                          - {effectiveValue: {boolValue: false}, formattedValue: "FALSE"}
+      output:
+        - {row: 1, values: [Date, Customer, Amount, Paid]}
+        - {row: 2, values: [2027-03-01, Acme, "12.5", "true"]}
+        - {row: 3, values: [2027-03-02, Globex, "25", "false"]}
+    - input: {file: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570, fromRow: 900}
+      request:
+        method: GET
+        path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+        query: {fields: "properties(title,timeZone),spreadsheetUrl,sheets(properties(sheetId,title,hidden,sheetType,gridProperties(rowCount,columnCount)))"}
+      answer:
+        properties: {title: Orders, timeZone: Europe/Berlin}
+        spreadsheetUrl: https://docs.google.com/spreadsheets/d/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570/edit
+        sheets: [{properties: {sheetId: 0, title: Sheet1, sheetType: GRID, gridProperties: {rowCount: 1000, columnCount: 26}}}]
+      then:
+        - request:
+            method: GET
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            query: {ranges: "'Sheet1'!A900:Z1000", fields: "sheets(data(rowData(values(effectiveValue,formattedValue,effectiveFormat(numberFormat(type))))))"}
+          answer: {sheets: [{data: [{rowData: []}]}]}
+      output: []
+  add-rows:
+    - input:
+        file: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+        tab: Sheet1
+        rows:
+          - cells: [{column: Date, date: 2027-03-30}, {column: Customer, text: Initech}, {column: Amount, number: "99.90"}, {column: Paid, yesNo: false}]
+      request:
+        method: GET
+        path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+        query:
+          fields: properties(title,timeZone),spreadsheetUrl,sheets(properties(sheetId,title,hidden,sheetType,gridProperties(rowCount,columnCount))),developerMetadata(metadataId,metadataKey,metadataValue)
+      answer:
+        properties: {title: Orders, timeZone: Europe/Berlin}
+        spreadsheetUrl: https://docs.google.com/spreadsheets/d/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570/edit
+        sheets: [{properties: {sheetId: 0, title: Sheet1, sheetType: GRID, gridProperties: {rowCount: 1000, columnCount: 26}}}]
+      then:
+        - request:
+            method: GET
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            query:
+              ranges: "'Sheet1'!A1:Z2"
+              fields: sheets(data(rowData(values(effectiveValue,formattedValue,effectiveFormat(numberFormat),userEnteredFormat(numberFormat)))))
+          answer:
+            sheets:
+              - data:
+                  - rowData:
+                      - values:
+                          - {effectiveValue: {stringValue: Date}, formattedValue: Date}
+                          - {effectiveValue: {stringValue: Customer}, formattedValue: Customer}
+                          - {effectiveValue: {stringValue: Amount}, formattedValue: Amount}
+                          - {effectiveValue: {stringValue: Paid}, formattedValue: Paid}
+                      - values:
+                          - effectiveValue: {numberValue: 46447}
+                            formattedValue: 2027-03-01
+                            userEnteredFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}
+                            effectiveFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}
+                          - {effectiveValue: {stringValue: Acme}, formattedValue: Acme}
+                          - {effectiveValue: {numberValue: 12.5}, formattedValue: "12.5"}
+                          - {effectiveValue: {boolValue: true}, formattedValue: "TRUE"}
+        - request:
+            method: POST
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570:batchUpdate
+            body:
+              requests:
+                - createDeveloperMetadata:
+                    developerMetadata:
+                      metadataId: 1485048552
+                      metadataKey: nexgile_call
+                      metadataValue: ${run.uuid} 2027-03-30T10:00:00.123Z
+                      location: {spreadsheet: true}
+                      visibility: PROJECT
+                - appendCells:
+                    sheetId: 0
+                    rows:
+                      - values:
+                          - {userEnteredValue: {numberValue: 46476}, userEnteredFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}}
+                          - {userEnteredValue: {stringValue: Initech}}
+                          - {userEnteredValue: {numberValue: 99.9}}
+                          - {userEnteredValue: {boolValue: false}}
+                    fields: userEnteredValue,userEnteredFormat.numberFormat
+          answer:
+            spreadsheetId: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            replies:
+              - createDeveloperMetadata:
+                  developerMetadata:
+                    metadataId: 1485048552
+                    metadataKey: nexgile_call
+                    metadataValue: ${run.uuid} 2027-03-30T10:00:00.123Z
+                    visibility: PROJECT
+                    location: {locationType: SPREADSHEET, spreadsheet: true}
+              - {}
+          repeats: true
+          takes: [400]
+      written: {begun: true}
+      output: {rows: 1, tab: Sheet1, link: https://docs.google.com/spreadsheets/d/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570/edit#gid=0}
+    - title: The try before has added them, and nobody heard the answer
+      input:
+        file: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+        tab: Sheet1
+        rows:
+          - cells: [{column: Date, date: 2027-03-30}, {column: Customer, text: Initech}, {column: Amount, number: "99.90"}, {column: Paid, yesNo: false}]
+      known: {begun: true}
+      request:
+        method: GET
+        path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+        query:
+          fields: properties(title,timeZone),spreadsheetUrl,sheets(properties(sheetId,title,hidden,sheetType,gridProperties(rowCount,columnCount))),developerMetadata(metadataId,metadataKey,metadataValue)
+      answer:
+        properties: {title: Orders, timeZone: Europe/Berlin}
+        spreadsheetUrl: https://docs.google.com/spreadsheets/d/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570/edit
+        sheets: [{properties: {sheetId: 0, title: Sheet1, sheetType: GRID, gridProperties: {rowCount: 1000, columnCount: 26}}}]
+        developerMetadata: [{metadataId: 1485048552, metadataKey: nexgile_call, metadataValue: "${run.uuid} 2027-03-30T10:00:00.123Z"}]
+      then:
+        - request:
+            method: GET
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            query:
+              ranges: "'Sheet1'!A1:Z2"
+              fields: sheets(data(rowData(values(effectiveValue,formattedValue,effectiveFormat(numberFormat),userEnteredFormat(numberFormat)))))
+          answer:
+            sheets:
+              - data:
+                  - rowData:
+                      - values:
+                          - {effectiveValue: {stringValue: Date}, formattedValue: Date}
+                          - {effectiveValue: {stringValue: Customer}, formattedValue: Customer}
+                          - {effectiveValue: {stringValue: Amount}, formattedValue: Amount}
+                          - {effectiveValue: {stringValue: Paid}, formattedValue: Paid}
+                      - values:
+                          - effectiveValue: {numberValue: 46447}
+                            formattedValue: 2027-03-01
+                            userEnteredFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}
+                            effectiveFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}
+                          - {effectiveValue: {stringValue: Acme}, formattedValue: Acme}
+                          - {effectiveValue: {numberValue: 12.5}, formattedValue: "12.5"}
+                          - {effectiveValue: {boolValue: true}, formattedValue: "TRUE"}
+      output: {rows: 1, tab: Sheet1, link: https://docs.google.com/spreadsheets/d/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570/edit#gid=0}
+  change-cells:
+    - input: {file: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570, cells: [{row: 2, column: Amount, number: "15", was: "12.5"}]}
+      request:
+        method: GET
+        path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+        query:
+          fields: properties(title,timeZone),spreadsheetUrl,sheets(properties(sheetId,title,hidden,sheetType,gridProperties(rowCount,columnCount))),developerMetadata(metadataId,metadataKey,metadataValue)
+      answer:
+        properties: {title: Orders, timeZone: Europe/Berlin}
+        spreadsheetUrl: https://docs.google.com/spreadsheets/d/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570/edit
+        sheets: [{properties: {sheetId: 0, title: Sheet1, sheetType: GRID, gridProperties: {rowCount: 1000, columnCount: 26}}}]
+        developerMetadata: [{metadataId: 1485048552, metadataKey: nexgile_call, metadataValue: "${run.uuid} 2027-03-30T10:00:00.123Z"}]
+      then:
+        - request:
+            method: GET
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            query:
+              ranges: "'Sheet1'!A1:Z2"
+              fields: sheets(data(rowData(values(effectiveValue,formattedValue,effectiveFormat(numberFormat),userEnteredFormat(numberFormat)))))
+          answer:
+            sheets:
+              - data:
+                  - rowData:
+                      - values:
+                          - {effectiveValue: {stringValue: Date}, formattedValue: Date}
+                          - {effectiveValue: {stringValue: Customer}, formattedValue: Customer}
+                          - {effectiveValue: {stringValue: Amount}, formattedValue: Amount}
+                          - {effectiveValue: {stringValue: Paid}, formattedValue: Paid}
+                      - values:
+                          - effectiveValue: {numberValue: 46447}
+                            formattedValue: 2027-03-01
+                            userEnteredFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}
+                            effectiveFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}
+                          - {effectiveValue: {stringValue: Acme}, formattedValue: Acme}
+                          - {effectiveValue: {numberValue: 12.5}, formattedValue: "12.5"}
+                          - {effectiveValue: {boolValue: true}, formattedValue: "TRUE"}
+        - request:
+            method: GET
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            query:
+              ranges: "'Sheet1'!C2"
+              fields: sheets(data(rowData(values(userEnteredValue,effectiveValue,formattedValue,effectiveFormat(numberFormat),userEnteredFormat(numberFormat)))))
+          answer:
+            sheets: [{data: [{rowData: [{values: [{userEnteredValue: {numberValue: 12.5}, effectiveValue: {numberValue: 12.5}, formattedValue: "12.5"}]}]}]}]
+        - request:
+            method: POST
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570:batchUpdate
+            body:
+              requests:
+                - updateCells:
+                    start: {sheetId: 0, rowIndex: 1, columnIndex: 2}
+                    rows: [{values: [{userEnteredValue: {numberValue: 15}}]}]
+                    fields: userEnteredValue,userEnteredFormat.numberFormat
+          answer: {spreadsheetId: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570, replies: [{}]}
+          repeats: true
+      written: {stood: 966177617, cells: [{row: 2, column: C, number: "12.5"}]}
+      output: {cells: [{row: 2, column: C, number: "12.5"}]}
+    - title: The try before has changed it, and nobody heard the answer
+      input: {file: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570, cells: [{row: 2, column: Amount, number: "15", was: "12.5"}]}
+      known: {stood: 966177617, cells: [{row: 2, column: C, number: "12.5"}]}
+      request:
+        method: GET
+        path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+        query:
+          fields: properties(title,timeZone),spreadsheetUrl,sheets(properties(sheetId,title,hidden,sheetType,gridProperties(rowCount,columnCount))),developerMetadata(metadataId,metadataKey,metadataValue)
+      answer:
+        properties: {title: Orders, timeZone: Europe/Berlin}
+        spreadsheetUrl: https://docs.google.com/spreadsheets/d/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570/edit
+        sheets: [{properties: {sheetId: 0, title: Sheet1, sheetType: GRID, gridProperties: {rowCount: 1000, columnCount: 26}}}]
+        developerMetadata: [{metadataId: 1485048552, metadataKey: nexgile_call, metadataValue: "${run.uuid} 2027-03-30T10:00:00.123Z"}]
+      then:
+        - request:
+            method: GET
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            query:
+              ranges: "'Sheet1'!A1:Z2"
+              fields: sheets(data(rowData(values(effectiveValue,formattedValue,effectiveFormat(numberFormat),userEnteredFormat(numberFormat)))))
+          answer:
+            sheets:
+              - data:
+                  - rowData:
+                      - values:
+                          - {effectiveValue: {stringValue: Date}, formattedValue: Date}
+                          - {effectiveValue: {stringValue: Customer}, formattedValue: Customer}
+                          - {effectiveValue: {stringValue: Amount}, formattedValue: Amount}
+                          - {effectiveValue: {stringValue: Paid}, formattedValue: Paid}
+                      - values:
+                          - effectiveValue: {numberValue: 46447}
+                            formattedValue: 2027-03-01
+                            userEnteredFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}
+                            effectiveFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}
+                          - {effectiveValue: {stringValue: Acme}, formattedValue: Acme}
+                          - {effectiveValue: {numberValue: 15}, formattedValue: "15"}
+                          - {effectiveValue: {boolValue: true}, formattedValue: "TRUE"}
+        - request:
+            method: GET
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            query:
+              ranges: "'Sheet1'!C2"
+              fields: sheets(data(rowData(values(userEnteredValue,effectiveValue,formattedValue,effectiveFormat(numberFormat),userEnteredFormat(numberFormat)))))
+          answer: {sheets: [{data: [{rowData: [{values: [{userEnteredValue: {numberValue: 15}, effectiveValue: {numberValue: 15}, formattedValue: "15"}]}]}]}]}
+      output: {cells: [{row: 2, column: C, number: "12.5"}]}
+  put-cells-back:
+    - input: {file: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570, cells: [{row: 2, column: C, number: "12.5"}]}
+      request:
+        method: GET
+        path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+        query:
+          fields: properties(title,timeZone),spreadsheetUrl,sheets(properties(sheetId,title,hidden,sheetType,gridProperties(rowCount,columnCount))),developerMetadata(metadataId,metadataKey,metadataValue)
+      answer:
+        properties: {title: Orders, timeZone: Europe/Berlin}
+        spreadsheetUrl: https://docs.google.com/spreadsheets/d/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570/edit
+        sheets: [{properties: {sheetId: 0, title: Sheet1, sheetType: GRID, gridProperties: {rowCount: 1000, columnCount: 26}}}]
+        developerMetadata: [{metadataId: 1485048552, metadataKey: nexgile_call, metadataValue: "${run.uuid} 2027-03-30T10:00:00.123Z"}]
+      then:
+        - request:
+            method: GET
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            query:
+              ranges: "'Sheet1'!A1:Z2"
+              fields: sheets(data(rowData(values(effectiveValue,formattedValue,effectiveFormat(numberFormat),userEnteredFormat(numberFormat)))))
+          answer:
+            sheets:
+              - data:
+                  - rowData:
+                      - values:
+                          - {effectiveValue: {stringValue: Date}, formattedValue: Date}
+                          - {effectiveValue: {stringValue: Customer}, formattedValue: Customer}
+                          - {effectiveValue: {stringValue: Amount}, formattedValue: Amount}
+                          - {effectiveValue: {stringValue: Paid}, formattedValue: Paid}
+                      - values:
+                          - effectiveValue: {numberValue: 46447}
+                            formattedValue: 2027-03-01
+                            userEnteredFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}
+                            effectiveFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}
+                          - {effectiveValue: {stringValue: Acme}, formattedValue: Acme}
+                          - {effectiveValue: {numberValue: 15}, formattedValue: "15"}
+                          - {effectiveValue: {boolValue: true}, formattedValue: "TRUE"}
+        - request:
+            method: GET
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            query:
+              ranges: "'Sheet1'!C2"
+              fields: sheets(data(rowData(values(userEnteredValue,effectiveValue,formattedValue,effectiveFormat(numberFormat),userEnteredFormat(numberFormat)))))
+          answer: {sheets: [{data: [{rowData: [{values: [{userEnteredValue: {numberValue: 15}, effectiveValue: {numberValue: 15}, formattedValue: "15"}]}]}]}]}
+        - request:
+            method: POST
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570:batchUpdate
+            body:
+              requests:
+                - updateCells:
+                    start: {sheetId: 0, rowIndex: 1, columnIndex: 2}
+                    rows: [{values: [{userEnteredValue: {numberValue: 12.5}}]}]
+                    fields: userEnteredValue,userEnteredFormat.numberFormat
+          answer: {spreadsheetId: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570, replies: [{}]}
+          repeats: true
+      written: {stood: 870358293, cells: [{row: 2, column: C, number: "15"}]}
+      output: {cells: [{row: 2, column: C, number: "15"}]}
+    - title: The try before has put it back, and nobody heard the answer
+      input: {file: 10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570, cells: [{row: 2, column: C, number: "12.5"}]}
+      known: {stood: 870358293, cells: [{row: 2, column: C, number: "15"}]}
+      request:
+        method: GET
+        path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+        query:
+          fields: properties(title,timeZone),spreadsheetUrl,sheets(properties(sheetId,title,hidden,sheetType,gridProperties(rowCount,columnCount))),developerMetadata(metadataId,metadataKey,metadataValue)
+      answer:
+        properties: {title: Orders, timeZone: Europe/Berlin}
+        spreadsheetUrl: https://docs.google.com/spreadsheets/d/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570/edit
+        sheets: [{properties: {sheetId: 0, title: Sheet1, sheetType: GRID, gridProperties: {rowCount: 1000, columnCount: 26}}}]
+        developerMetadata: [{metadataId: 1485048552, metadataKey: nexgile_call, metadataValue: "${run.uuid} 2027-03-30T10:00:00.123Z"}]
+      then:
+        - request:
+            method: GET
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            query:
+              ranges: "'Sheet1'!A1:Z2"
+              fields: sheets(data(rowData(values(effectiveValue,formattedValue,effectiveFormat(numberFormat),userEnteredFormat(numberFormat)))))
+          answer:
+            sheets:
+              - data:
+                  - rowData:
+                      - values:
+                          - {effectiveValue: {stringValue: Date}, formattedValue: Date}
+                          - {effectiveValue: {stringValue: Customer}, formattedValue: Customer}
+                          - {effectiveValue: {stringValue: Amount}, formattedValue: Amount}
+                          - {effectiveValue: {stringValue: Paid}, formattedValue: Paid}
+                      - values:
+                          - effectiveValue: {numberValue: 46447}
+                            formattedValue: 2027-03-01
+                            userEnteredFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}
+                            effectiveFormat: {numberFormat: {type: DATE, pattern: yyyy-MM-dd}}
+                          - {effectiveValue: {stringValue: Acme}, formattedValue: Acme}
+                          - {effectiveValue: {numberValue: 12.5}, formattedValue: "12.5"}
+                          - {effectiveValue: {boolValue: true}, formattedValue: "TRUE"}
+        - request:
+            method: GET
+            path: /spreadsheets/10rYSTlOmPcqgQ7PSHFvSAGLMIDXLi570
+            query:
+              ranges: "'Sheet1'!C2"
+              fields: sheets(data(rowData(values(userEnteredValue,effectiveValue,formattedValue,effectiveFormat(numberFormat),userEnteredFormat(numberFormat)))))
+          answer:
+            sheets: [{data: [{rowData: [{values: [{userEnteredValue: {numberValue: 12.5}, effectiveValue: {numberValue: 12.5}, formattedValue: "12.5"}]}]}]}]
+      output: {cells: [{row: 2, column: C, number: "15"}]}
+  find-places:
+    - input: {template: 1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC}
+      request:
+        method: GET
+        path: /files/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC
+        query:
+          supportsAllDrives: "true"
+          fields: id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType)
+      answer:
+        id: 1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC
+        name: Agenda
+        mimeType: application/vnd.google-apps.document
+        trashed: false
+        parents: [0AIBsGr3g09Afu3EUk9PVA]
+        webViewLink: https://docs.google.com/document/d/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC/edit?usp=drivesdk
+        modifiedTime: 2027-03-30T10:00:00.123Z
+        lastModifyingUser: {displayName: Mia Member, emailAddress: member@acme.test}
+        owners: [{displayName: Mia Member, emailAddress: member@acme.test}]
+        size: "1024"
+      takes: [404]
+      then:
+        - request: {method: GET, path: /documents/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC, query: {includeTabsContent: "true", fields: tabs}}
+          answer:
+            tabs:
+              - tabProperties: {tabId: t.0, title: Tab 1, index: 0}
+                documentTab:
+                  body:
+                    content:
+                      - {endIndex: 1, sectionBreak: {sectionStyle: {columnSeparatorStyle: NONE, contentDirection: LEFT_TO_RIGHT, sectionType: CONTINUOUS}}}
+                      - startIndex: 1
+                        endIndex: 25
+                        paragraph:
+                          elements: [{startIndex: 1, endIndex: 25, textRun: {content: "Agenda for {{customer}}\n", textStyle: {}}}]
+                          paragraphStyle: {namedStyleType: HEADING_1, direction: LEFT_TO_RIGHT}
+                      - startIndex: 25
+                        endIndex: 37
+                        paragraph:
+                          elements: [{startIndex: 25, endIndex: 37, textRun: {content: "On {{day}}.\n", textStyle: {}}}]
+                          paragraphStyle: {namedStyleType: NORMAL_TEXT, direction: LEFT_TO_RIGHT}
+                  documentStyle:
+                    background: {color: {}}
+                    pageNumberStart: 1
+                    marginTop: {magnitude: 72, unit: PT}
+                    marginBottom: {magnitude: 72, unit: PT}
+                    marginRight: {magnitude: 72, unit: PT}
+                    marginLeft: {magnitude: 72, unit: PT}
+                    pageSize: {height: {magnitude: 841.89, unit: PT}, width: {magnitude: 595.276, unit: PT}}
+                  namedStyles:
+                    styles:
+                      - namedStyleType: NORMAL_TEXT
+                        textStyle: {fontSize: {magnitude: 11, unit: PT}, weightedFontFamily: {fontFamily: Arial, weight: 400}}
+                        paragraphStyle: {namedStyleType: NORMAL_TEXT, alignment: START, direction: LEFT_TO_RIGHT, lineSpacing: 115}
+                      - {namedStyleType: TITLE, textStyle: {fontSize: {magnitude: 26, unit: PT}}, paragraphStyle: {namedStyleType: TITLE}}
+                      - {namedStyleType: SUBTITLE, textStyle: {fontSize: {magnitude: 15, unit: PT}}, paragraphStyle: {namedStyleType: SUBTITLE}}
+                      - {namedStyleType: HEADING_1, textStyle: {fontSize: {magnitude: 20, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_1}}
+                      - {namedStyleType: HEADING_2, textStyle: {fontSize: {magnitude: 16, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_2}}
+                      - {namedStyleType: HEADING_3, textStyle: {fontSize: {magnitude: 14, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_3}}
+                      - {namedStyleType: HEADING_4, textStyle: {fontSize: {magnitude: 12, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_4}}
+                      - {namedStyleType: HEADING_5, textStyle: {fontSize: {magnitude: 11, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_5}}
+                      - {namedStyleType: HEADING_6, textStyle: {fontSize: {magnitude: 11, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_6}}
+      output: [{place: customer}, {place: day}]
+    - title: A document without a place
+      input: {template: 1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC}
+      request:
+        method: GET
+        path: /files/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC
+        query:
+          supportsAllDrives: "true"
+          fields: id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType)
+      answer:
+        id: 1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC
+        name: Agenda
+        mimeType: application/vnd.google-apps.document
+        trashed: false
+        parents: [0AIBsGr3g09Afu3EUk9PVA]
+        webViewLink: https://docs.google.com/document/d/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC/edit?usp=drivesdk
+        modifiedTime: 2027-03-30T10:00:00.123Z
+        lastModifyingUser: {displayName: Mia Member, emailAddress: member@acme.test}
+        owners: [{displayName: Mia Member, emailAddress: member@acme.test}]
+        size: "1024"
+      takes: [404]
+      then:
+        - request: {method: GET, path: /documents/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC, query: {includeTabsContent: "true", fields: tabs}}
+          answer:
+            tabs:
+              - tabProperties: {tabId: t.0, title: Tab 1, index: 0}
+                documentTab:
+                  body:
+                    content:
+                      - {endIndex: 1, sectionBreak: {sectionStyle: {columnSeparatorStyle: NONE, contentDirection: LEFT_TO_RIGHT, sectionType: CONTINUOUS}}}
+                      - startIndex: 1
+                        endIndex: 25
+                        paragraph:
+                          elements: [{startIndex: 1, endIndex: 25, textRun: {content: "Agenda for customer\n", textStyle: {}}}]
+                          paragraphStyle: {namedStyleType: HEADING_1, direction: LEFT_TO_RIGHT}
+                      - startIndex: 25
+                        endIndex: 37
+                        paragraph:
+                          elements: [{startIndex: 25, endIndex: 37, textRun: {content: "On day.\n", textStyle: {}}}]
+                          paragraphStyle: {namedStyleType: NORMAL_TEXT, direction: LEFT_TO_RIGHT}
+                  documentStyle:
+                    background: {color: {}}
+                    pageNumberStart: 1
+                    marginTop: {magnitude: 72, unit: PT}
+                    marginBottom: {magnitude: 72, unit: PT}
+                    marginRight: {magnitude: 72, unit: PT}
+                    marginLeft: {magnitude: 72, unit: PT}
+                    pageSize: {height: {magnitude: 841.89, unit: PT}, width: {magnitude: 595.276, unit: PT}}
+                  namedStyles:
+                    styles:
+                      - namedStyleType: NORMAL_TEXT
+                        textStyle: {fontSize: {magnitude: 11, unit: PT}, weightedFontFamily: {fontFamily: Arial, weight: 400}}
+                        paragraphStyle: {namedStyleType: NORMAL_TEXT, alignment: START, direction: LEFT_TO_RIGHT, lineSpacing: 115}
+                      - {namedStyleType: TITLE, textStyle: {fontSize: {magnitude: 26, unit: PT}}, paragraphStyle: {namedStyleType: TITLE}}
+                      - {namedStyleType: SUBTITLE, textStyle: {fontSize: {magnitude: 15, unit: PT}}, paragraphStyle: {namedStyleType: SUBTITLE}}
+                      - {namedStyleType: HEADING_1, textStyle: {fontSize: {magnitude: 20, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_1}}
+                      - {namedStyleType: HEADING_2, textStyle: {fontSize: {magnitude: 16, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_2}}
+                      - {namedStyleType: HEADING_3, textStyle: {fontSize: {magnitude: 14, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_3}}
+                      - {namedStyleType: HEADING_4, textStyle: {fontSize: {magnitude: 12, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_4}}
+                      - {namedStyleType: HEADING_5, textStyle: {fontSize: {magnitude: 11, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_5}}
+                      - {namedStyleType: HEADING_6, textStyle: {fontSize: {magnitude: 11, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_6}}
+      output: []
+  fill-template:
+    - input:
+        template: 1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC
+        name: Agenda for Acme
+        values: [{place: customer, value: Acme}, {place: day, value: Monday}]
+      request:
+        method: GET
+        path: /files/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC
+        query:
+          supportsAllDrives: "true"
+          fields: id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType)
+      answer:
+        id: 1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC
+        name: Agenda
+        mimeType: application/vnd.google-apps.document
+        trashed: false
+        parents: [0AIBsGr3g09Afu3EUk9PVA]
+        webViewLink: https://docs.google.com/document/d/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC/edit?usp=drivesdk
+        modifiedTime: 2027-03-30T10:00:00.123Z
+        lastModifyingUser: {displayName: Mia Member, emailAddress: member@acme.test}
+        owners: [{displayName: Mia Member, emailAddress: member@acme.test}]
+        size: "1024"
+      takes: [404]
+      then:
+        - request: {method: GET, path: /documents/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC, query: {includeTabsContent: "true", fields: tabs}}
+          answer:
+            tabs:
+              - tabProperties: {tabId: t.0, title: Tab 1, index: 0}
+                documentTab:
+                  body:
+                    content:
+                      - {endIndex: 1, sectionBreak: {sectionStyle: {columnSeparatorStyle: NONE, contentDirection: LEFT_TO_RIGHT, sectionType: CONTINUOUS}}}
+                      - startIndex: 1
+                        endIndex: 25
+                        paragraph:
+                          elements: [{startIndex: 1, endIndex: 25, textRun: {content: "Agenda for {{customer}}\n", textStyle: {}}}]
+                          paragraphStyle: {namedStyleType: HEADING_1, direction: LEFT_TO_RIGHT}
+                      - startIndex: 25
+                        endIndex: 37
+                        paragraph:
+                          elements: [{startIndex: 25, endIndex: 37, textRun: {content: "On {{day}}.\n", textStyle: {}}}]
+                          paragraphStyle: {namedStyleType: NORMAL_TEXT, direction: LEFT_TO_RIGHT}
+                  documentStyle:
+                    background: {color: {}}
+                    pageNumberStart: 1
+                    marginTop: {magnitude: 72, unit: PT}
+                    marginBottom: {magnitude: 72, unit: PT}
+                    marginRight: {magnitude: 72, unit: PT}
+                    marginLeft: {magnitude: 72, unit: PT}
+                    pageSize: {height: {magnitude: 841.89, unit: PT}, width: {magnitude: 595.276, unit: PT}}
+                  namedStyles:
+                    styles:
+                      - namedStyleType: NORMAL_TEXT
+                        textStyle: {fontSize: {magnitude: 11, unit: PT}, weightedFontFamily: {fontFamily: Arial, weight: 400}}
+                        paragraphStyle: {namedStyleType: NORMAL_TEXT, alignment: START, direction: LEFT_TO_RIGHT, lineSpacing: 115}
+                      - {namedStyleType: TITLE, textStyle: {fontSize: {magnitude: 26, unit: PT}}, paragraphStyle: {namedStyleType: TITLE}}
+                      - {namedStyleType: SUBTITLE, textStyle: {fontSize: {magnitude: 15, unit: PT}}, paragraphStyle: {namedStyleType: SUBTITLE}}
+                      - {namedStyleType: HEADING_1, textStyle: {fontSize: {magnitude: 20, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_1}}
+                      - {namedStyleType: HEADING_2, textStyle: {fontSize: {magnitude: 16, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_2}}
+                      - {namedStyleType: HEADING_3, textStyle: {fontSize: {magnitude: 14, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_3}}
+                      - {namedStyleType: HEADING_4, textStyle: {fontSize: {magnitude: 12, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_4}}
+                      - {namedStyleType: HEADING_5, textStyle: {fontSize: {magnitude: 11, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_5}}
+                      - {namedStyleType: HEADING_6, textStyle: {fontSize: {magnitude: 11, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_6}}
+        - request:
+            method: GET
+            path: /files
+            query:
+              supportsAllDrives: "true"
+              includeItemsFromAllDrives: "true"
+              corpora: allDrives
+              q: name = 'Agenda for Acme' and 'root' in parents and trashed = false
+              fields: nextPageToken,incompleteSearch,files(id,name)
+              pageSize: "5"
+          answer: {incompleteSearch: false, files: []}
+        - request:
+            method: POST
+            path: /files/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC/copy
+            query: {supportsAllDrives: "true", fields: id}
+            body: {name: Agenda for Acme, parents: [root], appProperties: {nexgile_call: "${run.uuid}"}}
+          answer: {id: 1ilr9T6iXvGimRTH8MMJ5kuYcBMm-LD8_}
+        - request:
+            method: POST
+            path: /documents/1ilr9T6iXvGimRTH8MMJ5kuYcBMm-LD8_:batchUpdate
+            body:
+              requests:
+                - {replaceAllText: {containsText: {text: "{{customer}}", matchCase: true}, replaceText: Acme}}
+                - {replaceAllText: {containsText: {text: "{{day}}", matchCase: true}, replaceText: Monday}}
+          answer:
+            replies: [{replaceAllText: {occurrencesChanged: 1}}, {replaceAllText: {occurrencesChanged: 1}}]
+            writeControl: {requiredRevisionId: ALm37BMWlscjlUNmlYdkdpbVJUSDhNTUo1a3VZY0JNbS1MRDhfLzI}
+            documentId: 1ilr9T6iXvGimRTH8MMJ5kuYcBMm-LD8_
+          repeats: true
+      written: {file: 1ilr9T6iXvGimRTH8MMJ5kuYcBMm-LD8_}
+      output:
+        file: 1ilr9T6iXvGimRTH8MMJ5kuYcBMm-LD8_
+        name: Agenda for Acme
+        link: https://docs.google.com/document/d/1ilr9T6iXvGimRTH8MMJ5kuYcBMm-LD8_/edit
+    - title: The try before has made it, and nobody heard the answer
+      input:
+        template: 1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC
+        name: Agenda for Acme
+        values: [{place: customer, value: Acme}, {place: day, value: Monday}]
+      known: {file: 1ilr9T6iXvGimRTH8MMJ5kuYcBMm-LD8_}
+      request:
+        method: GET
+        path: /files/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC
+        query:
+          supportsAllDrives: "true"
+          fields: id,name,mimeType,size,parents,driveId,webViewLink,modifiedTime,owners(emailAddress,displayName),lastModifyingUser(emailAddress,displayName),trashed,shortcutDetails(targetId,targetMimeType)
+      answer:
+        id: 1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC
+        name: Agenda
+        mimeType: application/vnd.google-apps.document
+        trashed: false
+        parents: [0AIBsGr3g09Afu3EUk9PVA]
+        webViewLink: https://docs.google.com/document/d/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC/edit?usp=drivesdk
+        modifiedTime: 2027-03-30T10:00:00.123Z
+        lastModifyingUser: {displayName: Mia Member, emailAddress: member@acme.test}
+        owners: [{displayName: Mia Member, emailAddress: member@acme.test}]
+        size: "1024"
+      takes: [404]
+      then:
+        - request: {method: GET, path: /documents/1_5yqw7p4s7dSzpmAOQTvDOBljxT_kDJC, query: {includeTabsContent: "true", fields: tabs}}
+          answer:
+            tabs:
+              - tabProperties: {tabId: t.0, title: Tab 1, index: 0}
+                documentTab:
+                  body:
+                    content:
+                      - {endIndex: 1, sectionBreak: {sectionStyle: {columnSeparatorStyle: NONE, contentDirection: LEFT_TO_RIGHT, sectionType: CONTINUOUS}}}
+                      - startIndex: 1
+                        endIndex: 25
+                        paragraph:
+                          elements: [{startIndex: 1, endIndex: 25, textRun: {content: "Agenda for {{customer}}\n", textStyle: {}}}]
+                          paragraphStyle: {namedStyleType: HEADING_1, direction: LEFT_TO_RIGHT}
+                      - startIndex: 25
+                        endIndex: 37
+                        paragraph:
+                          elements: [{startIndex: 25, endIndex: 37, textRun: {content: "On {{day}}.\n", textStyle: {}}}]
+                          paragraphStyle: {namedStyleType: NORMAL_TEXT, direction: LEFT_TO_RIGHT}
+                  documentStyle:
+                    background: {color: {}}
+                    pageNumberStart: 1
+                    marginTop: {magnitude: 72, unit: PT}
+                    marginBottom: {magnitude: 72, unit: PT}
+                    marginRight: {magnitude: 72, unit: PT}
+                    marginLeft: {magnitude: 72, unit: PT}
+                    pageSize: {height: {magnitude: 841.89, unit: PT}, width: {magnitude: 595.276, unit: PT}}
+                  namedStyles:
+                    styles:
+                      - namedStyleType: NORMAL_TEXT
+                        textStyle: {fontSize: {magnitude: 11, unit: PT}, weightedFontFamily: {fontFamily: Arial, weight: 400}}
+                        paragraphStyle: {namedStyleType: NORMAL_TEXT, alignment: START, direction: LEFT_TO_RIGHT, lineSpacing: 115}
+                      - {namedStyleType: TITLE, textStyle: {fontSize: {magnitude: 26, unit: PT}}, paragraphStyle: {namedStyleType: TITLE}}
+                      - {namedStyleType: SUBTITLE, textStyle: {fontSize: {magnitude: 15, unit: PT}}, paragraphStyle: {namedStyleType: SUBTITLE}}
+                      - {namedStyleType: HEADING_1, textStyle: {fontSize: {magnitude: 20, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_1}}
+                      - {namedStyleType: HEADING_2, textStyle: {fontSize: {magnitude: 16, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_2}}
+                      - {namedStyleType: HEADING_3, textStyle: {fontSize: {magnitude: 14, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_3}}
+                      - {namedStyleType: HEADING_4, textStyle: {fontSize: {magnitude: 12, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_4}}
+                      - {namedStyleType: HEADING_5, textStyle: {fontSize: {magnitude: 11, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_5}}
+                      - {namedStyleType: HEADING_6, textStyle: {fontSize: {magnitude: 11, unit: PT}}, paragraphStyle: {namedStyleType: HEADING_6}}
+        - request:
+            method: POST
+            path: /documents/1ilr9T6iXvGimRTH8MMJ5kuYcBMm-LD8_:batchUpdate
+            body:
+              requests:
+                - {replaceAllText: {containsText: {text: "{{customer}}", matchCase: true}, replaceText: Acme}}
+                - {replaceAllText: {containsText: {text: "{{day}}", matchCase: true}, replaceText: Monday}}
+          answer:
+            replies: [{replaceAllText: {}}, {replaceAllText: {}}]
+            writeControl: {requiredRevisionId: ALm37BMWlscjlUNmlYdkdpbVJUSDhNTUo1a3VZY0JNbS1MRDhfLzM}
+            documentId: 1ilr9T6iXvGimRTH8MMJ5kuYcBMm-LD8_
+          repeats: true
+      output:
+        file: 1ilr9T6iXvGimRTH8MMJ5kuYcBMm-LD8_
+        name: Agenda for Acme
+        link: https://docs.google.com/document/d/1ilr9T6iXvGimRTH8MMJ5kuYcBMm-LD8_/edit
+starts:
+  mail-came:
+    - input: {label: INBOX}
+      event:
+        body:
+          message:
+            data: eyJlbWFpbEFkZHJlc3MiOiJtZW1iZXJAYWNtZS50ZXN0IiwiaGlzdG9yeUlkIjoxMjM0NTY3fQ==
+            messageId: "2070443601311540"
+            publishTime: 2027-03-30T10:00:01.123Z
+          subscription: projects/example-agents/subscriptions/new-mails
+      ask:
+        request: {method: GET, path: /users/me/messages, query: {q: after:1806400800 before:1806404401, labelIds: INBOX, maxResults: "201"}}
+        answer: {messages: [{id: 19eee17598213590, threadId: 19ca26e6c5071598}], resultSizeEstimate: 1}
+        then:
+          - request: {method: GET, path: /users/me/messages/19eee17598213590, query: {format: full}}
+            answer:
+              id: 19eee17598213590
+              threadId: 19ca26e6c5071598
+              labelIds: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
+              snippet: Two more, please.
+              historyId: "1005"
+              internalDate: "1806400800123"
+              sizeEstimate: 319
+              payload:
+                partId: ""
+                mimeType: text/plain
+                filename: ""
+                headers:
+                  - {name: From, value: '"Otto Outside" <otto@northwind.test>'}
+                  - {name: To, value: '"Mia Member" <member@acme.test>'}
+                  - {name: Subject, value: Order 4712}
+                  - {name: Date, value: "Tue, 30 Mar 2027 10:00:00 +0000"}
+                  - {name: Message-ID, value: <43ff4e34876605d53b533f6f@northwind.test>}
+                  - {name: MIME-Version, value: "1.0"}
+                  - {name: Content-Type, value: text/plain; charset="UTF-8"}
+                  - {name: Content-Transfer-Encoding, value: base64}
+                body: {size: 17, data: VHdvIG1vcmUsIHBsZWFzZS4=}
+            takes: [404]
+        nothing: {resultSizeEstimate: 0}
+      renew:
+        request: {method: POST, path: /users/me/watch, body: {topicName: projects/example-agents/topics/new-mails}}
+        answer: {historyId: "1234567", expiration: "1806400800000"}
+      output:
+        mail: 19eee17598213590
+        conversation: 19ca26e6c5071598
+        from: otto@northwind.test
+        fromName: Otto Outside
+        to: [member@acme.test]
+        cc: []
+        subject: Order 4712
+        at: 2027-03-30T10:00:00.123Z
+        about: Two more, please.
+        isUnread: true
+        labels: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
+        text: Two more, please.
+        files: []
+tasks:
+  - {language: en, text: Has Otto sent us the invoice yet?, finds: find-mails}
+  - {language: en, text: Get the files that came with this email, finds: read-mail}
+  - {language: en, text: What was written in this email thread before?, finds: read-conversation}
+  - {language: en, text: Prepare an answer that I can look at before it goes, finds: draft-mail}
+  - {language: en, text: Email the customer that the order is on its way, finds: send-mail}
+  - {language: en, text: Reply to this email, finds: answer-mail}
+  - {language: en, text: Archive this mail, finds: take-labels-off}
+  - {language: en, text: Put the label Paid on the mail, finds: add-labels}
+  - {language: en, text: Which labels does the mailbox have?, finds: find-labels}
+  - {language: en, text: Throw the draft away, finds: delete-draft}
+  - {language: en, text: Find a free hour for three people, finds: find-free-times}
+  - {language: en, text: What is on my calendar tomorrow?, finds: find-events}
+  - {language: en, text: Who has accepted the invitation to the meeting?, finds: read-event}
+  - {language: en, text: Schedule a meeting with a video call, finds: make-event}
+  - {language: en, text: Move the meeting to Thursday, finds: change-event}
+  - {language: en, text: Call off the appointment, finds: cancel-event}
+  - {language: en, text: What is the mail address of our colleague Eddie?, finds: find-people}
+  - {language: en, text: Look for the contract in Google Drive, finds: find-files}
+  - {language: en, text: Which shared drives are there?, finds: find-drives}
+  - {language: en, text: Who can see this document?, finds: read-file-facts}
+  - {language: en, text: Download the file from Drive, finds: read-file}
+  - {language: en, text: Create a folder for the new customer, finds: make-folder}
+  - {language: en, text: Upload the invoice to Drive, finds: put-file}
+  - {language: en, text: Give Eddie access to the file, finds: share-file}
+  - {language: en, text: Everybody in the company may read the document, finds: share-file-with-company}
+  - {language: en, text: Stop sharing the file with Eddie, finds: unshare-file}
+  - {language: en, text: Delete the old document, finds: trash-file}
+  - {language: en, text: Bring back the deleted document, finds: restore-file}
+  - {language: en, text: Which tabs does the spreadsheet have?, finds: list-tabs}
+  - {language: en, text: Look up the order in the Google sheet, finds: read-rows}
+  - {language: en, text: Log the order in the spreadsheet, finds: add-rows}
+  - {language: en, text: Set the cell in the spreadsheet to paid, finds: change-cells}
+  - {language: en, text: Take back the change in the spreadsheet, finds: put-cells-back}
+  - {language: en, text: Which placeholders does the template have?, finds: find-places}
+  - {language: en, text: Write the agenda from the template, finds: fill-template}
+  - {language: en, text: Begin when a new email comes in, finds: mail-came}
+  - {language: de, text: Hat Otto uns die Rechnung schon geschickt?, finds: find-mails}
+  - {language: de, text: Hol die Dateien aus dieser E-Mail, finds: read-mail}
+  - {language: de, text: Was wurde in diesem E-Mail-Verlauf vorher geschrieben?, finds: read-conversation}
+  - {language: de, text: Bereite eine Antwort als Entwurf vor, finds: draft-mail}
+  - {language: de, text: "Schreib dem Kunden eine E-Mail, dass die Bestellung unterwegs ist", finds: send-mail}
+  - {language: de, text: Auf diese E-Mail antworten, finds: answer-mail}
+  - {language: de, text: E-Mail archivieren, finds: take-labels-off}
+  - {language: de, text: Gib der E-Mail das Label Bezahlt, finds: add-labels}
+  - {language: de, text: Welche Labels hat das Postfach?, finds: find-labels}
+  - {language: de, text: Verwirf den Entwurf, finds: delete-draft}
+  - {language: de, text: Finde eine freie Stunde für drei Personen, finds: find-free-times}
+  - {language: de, text: Was steht morgen im Kalender?, finds: find-events}
+  - {language: de, text: Wer hat die Einladung zur Besprechung angenommen?, finds: read-event}
+  - {language: de, text: Setz eine Besprechung mit Videokonferenz an, finds: make-event}
+  - {language: de, text: Verschieb die Besprechung auf Donnerstag, finds: change-event}
+  - {language: de, text: Sag den Termin ab, finds: cancel-event}
+  - {language: de, text: Wie ist die E-Mail-Adresse von Eddie?, finds: find-people}
+  - {language: de, text: Such den Vertrag in Google Drive, finds: find-files}
+  - {language: de, text: Welche geteilten Ablagen gibt es?, finds: find-drives}
+  - {language: de, text: Wer kann dieses Dokument sehen?, finds: read-file-facts}
+  - {language: de, text: Lade die Datei aus Drive herunter, finds: read-file}
+  - {language: de, text: Leg einen Ordner für den neuen Kunden an, finds: make-folder}
+  - {language: de, text: Lad die Rechnung in Drive hoch, finds: put-file}
+  - {language: de, text: Gib Eddie Zugriff auf die Datei, finds: share-file}
+  - {language: de, text: Alle in der Firma dürfen das Dokument lesen, finds: share-file-with-company}
+  - {language: de, text: Nimm die Freigabe der Datei zurück, finds: unshare-file}
+  - {language: de, text: Lösch das alte Dokument, finds: trash-file}
+  - {language: de, text: Hol das gelöschte Dokument zurück, finds: restore-file}
+  - {language: de, text: Welche Tabellenblätter hat die Tabelle?, finds: list-tabs}
+  - {language: de, text: Schau in der Google Tabelle nach der Bestellung, finds: read-rows}
+  - {language: de, text: Trag die Bestellung in die Tabelle ein, finds: add-rows}
+  - {language: de, text: Setz die Zelle in der Tabelle auf bezahlt, finds: change-cells}
+  - {language: de, text: Nimm die Änderung in der Tabelle zurück, finds: put-cells-back}
+  - {language: de, text: Welche Platzhalter hat die Vorlage?, finds: find-places}
+  - {language: de, text: Schreib die Tagesordnung aus der Vorlage, finds: fill-template}
+  - {language: de, text: "Beginne, wenn eine neue E-Mail kommt", finds: mail-came}
