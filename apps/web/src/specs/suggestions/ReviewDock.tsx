@@ -32,6 +32,7 @@ import { requestApprove, useSpecApprovals } from '../approvals/store'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { MoreMenu, type PageBarGroup } from '../components/PageBar'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { choosingWords } from '../editor/chosen-words'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { backToOldSystemPath, differencesPath, keepOldSystem, projectOfPath, suggestionOf } from '../paths'
 import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
@@ -440,7 +441,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     setCurrent({ id, from: m?.from ?? 0 })
     sightNext.current = id
     if (how.focus) focusNext.current = { id, on: how.focus }
-    if (how.select && m && editor && !editor.isDestroyed) editor.chain().setTextSelection({ from: m.from, to: m.to }).focus(undefined, { scrollIntoView: false }).run()
+    if (how.select && m && editor && !editor.isDestroyed) choosingWords(editor, m).focus(undefined, { scrollIntoView: false }).run()
   }
   useEffect(() => {
     if (sightNext.current !== null && sightNext.current === shownId && host?.isConnected) {

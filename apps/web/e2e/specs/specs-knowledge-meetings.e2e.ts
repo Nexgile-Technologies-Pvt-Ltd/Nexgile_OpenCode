@@ -107,6 +107,15 @@ test('a meeting becomes suggestions in the right pages with two presses, and a r
     await second.close()
   })
 
+  await test.step('the box for a question stands whole under the cards, in a low window too', async () => {
+    for (const height of [720, 800, DESK.height]) {
+      await page.setViewportSize({ width: DESK.width, height })
+      await expect(page.locator('[data-chat-form]'), `at ${height} pixels`).toBeInViewport({ ratio: 1 })
+      await expect(suggestButton(page)).toBeInViewport({ ratio: 1 })
+      await expect(cards(page).first()).toBeInViewport({ ratio: 1 })
+    }
+  })
+
   await test.step('the second press writes the ticked ones as suggestions, and nothing more', async () => {
     await suggestButton(page).click()
     await expect(panelOf(page).locator('[data-meeting-taken]')).toHaveText(words('taken.done_other', { count: 3 }))

@@ -286,7 +286,8 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   useEffect(
     () =>
       onUncoverText(() => {
-        if (now.current.over === null) return
+        // a part that was asked for a moment ago and is not drawn yet does not come either
+        if (now.current.over === null) return setOver(null)
         focusNext.current ??= now.current.over === 'panel' ? 'panelToggle' : 'treeToggle'
         flushSync(() => setOver(null))
       }),

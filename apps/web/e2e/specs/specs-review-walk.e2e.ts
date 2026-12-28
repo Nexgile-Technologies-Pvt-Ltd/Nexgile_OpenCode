@@ -706,6 +706,8 @@ test('phones with a thumb, 390 and 320 pixels: every button is high enough, noth
     await onCard(phone, first)
     expect(await sideways(phone), `at ${width}`).toEqual([])
     expect(await cut(phone), `at ${width}`).toEqual([])
+    // the lowest line of an answer is its own, not the next one's
+    expect(await choice(phone, 1).evaluate((answer) => { const box = answer.getBoundingClientRect(); return answer.contains(document.elementFromPoint(box.left + box.width / 2, box.bottom - 3)) }), `at ${width}`).toBe(true)
     await expect(takeButton(phone)).toBeInViewport()
     await choice(phone, 2).tap()
     await takeButton(phone).tap()

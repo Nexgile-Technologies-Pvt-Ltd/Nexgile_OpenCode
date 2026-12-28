@@ -48,6 +48,7 @@ import { DocumentToolbar, SelectionMenu, type MenuPlace } from './DocumentAction
 import { useClosedAlert } from './closed-alerts'
 import { useDocumentAlerts } from './DocumentAlerts'
 import { DocumentPageBar, type DocumentBar } from './DocumentPageBar'
+import { followChosenWords } from './chosen-words'
 import { placeOfSelection, SelectionBar } from './SelectionBar'
 import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
@@ -798,6 +799,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   const guest = ctx.guest === true
   const area = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<MenuPlace | null>(null)
+  const [chosenByPage, setChosenByPage] = useState(0)
   const [hasContent, setHasContent] = useState(() => doc.getXmlFragment(SPEC_COLLAB_FIELD).length > 0)
   const callbacks = useRef({ onRefused, onContentError, documentId: ctx.documentId, t })
   callbacks.current = { onRefused, onContentError, documentId: ctx.documentId, t }
@@ -935,8 +937,10 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     if (!editor) return
     let had = false
     let shown = false
+    const words = followChosenWords(editor)
     const putMenu = () => {
       shown = true
+      setChosenByPage(words.turn())
       if (area.current) setPlace(placeOfSelection(editor, area.current) ?? { top: 0, left: 0 })
     }
     const hideMenu = () => {
@@ -973,6 +977,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     editor.on('focus', read)
     document.addEventListener('focusin', elsewhere)
     return () => {
+      words.stop()
       editor.off('selectionUpdate', read)
       editor.off('focus', read)
       document.removeEventListener('focusin', elsewhere)
@@ -1037,7 +1042,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
       <EditorContent editor={editor} />
       {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
       {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}
-      {isInFrame ? <SelectionBar ctx={ctx} place={place} /> : <SelectionMenu ctx={ctx} place={place} />}
+      {isInFrame ? <SelectionBar ctx={ctx} place={place} chosenByPage={chosenByPage} /> : <SelectionMenu ctx={ctx} place={place} />}
       {isInFrame && <SlashMenu ctx={ctx} area={area} enabled={editable} />}
     </div>
   )
