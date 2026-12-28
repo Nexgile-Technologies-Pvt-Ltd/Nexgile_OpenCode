@@ -13,14 +13,17 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState } from '@nexgile/platform-client'
+import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, PERSONAL_DATA_KINDS, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { storeConversion } from '../../../knowledge/ingest.ts'
 import { savePageRead } from '../../../knowledge/page-store.ts'
 import { fileNow, pagesNow, storePages } from '../../../knowledge/page-text.ts'
 import { newPieces } from '../../code-sorts/pieces.ts'
+import { syncFeatureRules } from '../../feature-rules.ts'
 import { insertRepositories as insertSortRepositories, insertSort, writeFiles as writeSortFiles, writePieces } from '../../code-sorts/store.ts'
+import { findRulesKind } from '../rules-kind.ts'
+import { forgetOldSpec } from '../store.ts'
 import { OLD_SPECS_WORK_JOB } from '../work.ts'
 import { featureOf, filesSearched, handbook, insurance, isRulesPrompt, pages, reader, RULES, rulesAsked, rulesReply, SAYS, type RuleName, type SaidName } from './policies.ts'
 import { A, add, answered, app, B, change, evidence, findCopies, folder, off, on, oneRun, org, P, plan, read, requests, run, scripted, settle, start, started, stop, useOldSpecsWorld, w, whole, write, type Scene } from './world.ts'
@@ -625,6 +628,7 @@ describe('more than one handbook', () => {
     const { id } = await whole(s)
     expect(await bars(s, id)).toEqual({ value: '3 0 0', condition: '3 0 0', period: '1 0 0', only_code: '3 0 0', only_handbook: '1 0 0' })
     for (const name of ['age', 'fee', 'letters', 'bonus'] as const) expect([name, (await about(s, id, name)).handbook!.files.map((f) => f.name).toSorted()]).toEqual([name, ['handbook-2005.pdf', 'handbook-2009.pdf']])
+    for (const name of ['age', 'fee', 'letters', 'bonus'] as const) expect([name, (await about(s, id, name)).handbook!.files.map((f) => f.page)]).toEqual([name, [SAYS[name].page, SAYS[name].page]])
     // one decision for both
     await decided(s, id, { outcome: 'code', differences: [(await about(s, id, 'bonus')).id], reason: 'Gone.' })
     for (const file of [old, next]) expect((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs-of/files/${file}`)).body.decisions).toHaveLength(1)
@@ -850,6 +854,10 @@ describe('the runs that look for the rules in the files', () => {
     // also what only the code had: the file says something else now
     expect((asks(from).slice(1).flat() as string[]).toSorted()).toEqual(texts(seven).toSorted())
     expect([(await page(s, s.id)).same, (await known(s)).cancel![0]]).toEqual([0, 'only_code'])
+    // what every run about them cost is with the rules
+    const runs = asks(s.from).filter((x) => x !== 'files').length
+    expect(runs).toBeGreaterThan(1)
+    expect(((await w.t.admin`select sum(cost_usd)::float8 as usd from old_spec_rules where plan_id = ${s.id}`) as Array<{ usd: number }>)[0]!.usd).toBeCloseTo(runs * 0.25, 4)
     expect(await bars(s, s.id)).toEqual({ value: '3 0 0', condition: '3 0 0', period: '1 0 0', only_code: '4 0 0', only_handbook: '1 0 0' })
   })
 
@@ -910,7 +918,147 @@ describe('the runs that look for the rules in the files', () => {
     expect(prompt.length).toBeLessThan(105_000)
     // the passages about the rules are among them
     for (const n of ['reminder', 'fee', 'cancel', 'young'] as const) expect(prompt).toContain(SAYS[n].text)
+    // each under the headings that it has in the file, said once
+    expect(prompt.split('\n').filter((l) => l === '## Handbook › Premiums')).toHaveLength(1)
     expect((await about(s, p.id, 'fee')).handbook!.quote).toBe(SAYS.fee.text)
+  })
+
+  test('what a passage is: another condition although the units are the same, a kind that the agent does not name, a passage named twice, words of a key, and a statement that seemed to be in the handbook only', async () => {
+    const s = await begun(
+      but({
+        cancel: (file) => [{ file, quote: SAYS.cancel.text, says: 'differs', kind: 'condition', silent: `who may cancel, with ghp_${'a1B2'.repeat(9)}`, title: 'Who can cancel?' }],
+        young: (file) => [{ file, quote: SAYS.young.text, says: 'differs', title: 'From when?' }],
+        fee: (file) => [1, 2].map((n) => ({ file, quote: SAYS.fee.text, says: 'differs', kind: 'value', title: `Named ${n} times` })),
+        commission: (file) => [{ file, quote: SAYS.bonus.text, says: 'differs', kind: 'condition', title: 'When is commission taken back?' }],
+      }),
+    )
+    await settle()
+    expect(await bars(s, s.id)).toEqual({ value: '3 0 0', condition: '5 0 0', period: '1 0 0', only_code: '2 0 0' })
+    const cancel = await about(s, s.id, 'cancel')
+    expect(cancel).toMatchObject({ kind: 'condition', today: { text: RULES.cancel } })
+    expect(cancel.handbook!.silent).toStartWith('who may cancel, with ')
+    expect(cancel.handbook!.silent).not.toContain('a1B2a1B2')
+    // the handbook's sentence is about a rule after all: nobody has to read it twice
+    expect(await about(s, s.id, 'bonus')).toMatchObject({ kind: 'condition', today: { text: RULES.commission } })
+    expect(await w.t.admin`select id from old_spec_findings where plan_id = ${s.id} and quote = ${SAYS.fee.text}`).toHaveLength(1)
+  })
+
+  test('the same statement in two near-copies is one difference, also when the agent names both', async () => {
+    const both = but({ fee: () => ['F1', 'F2'].map((file) => ({ file, quote: SAYS.fee.text, says: 'differs', kind: 'value', title: 'What does a reminder cost?' })) })
+    scripted.answer = both
+    const s = await insurance()
+    await add(s, 'handbook-2005.pdf', handbook('Handbook'))
+    await add(s, 'handbook-2009.pdf', `${handbook('Handbook')}\n\nPrinted again in 2009.\n`)
+    await findCopies()
+    const { id } = await whole(s)
+    expect((await differences(s, id, 'open', 'value')).filter((d) => says(d) === SAYS.fee.text).map((d) => d.handbook!.files.length)).toEqual([2])
+  })
+
+  test('a rule or a file that changes, and a rule that is answered already, while an agent has them: nothing old is said of what is new', async () => {
+    const s = await begun(reader())
+    await oneRun()
+    // the rule gets other words before the agent has its prompt
+    expect(await run(OLD_SPECS_WORK_JOB)).toBeGreaterThan(0)
+    const fee = 'The fee for a reminder is 6.00 euros.'
+    const waiting = 'A claim in the first 48 months is checked by hand.'
+    // as somebody does who looks at the page of the rules a moment later
+    const written = async (rules: Record<RuleName, string>) => {
+      await write(s.feature, featureOf(rules))
+      await w.t.db.withOrg(A, (tx) => syncFeatureRules(tx, s.feature, new Date(w.clock.now)))
+    }
+    await written({ ...RULES, waiting })
+    scripted.answer = async (r) => {
+      scripted.answer = reader()
+      // and one while the agent works; another one was answered by somebody else
+      await written({ ...RULES, waiting, fee })
+      await w.t.admin`update old_spec_rules set state = 'same', plan_file_id = (select id from old_spec_files where plan_id = ${s.id}), version = 1, quote = ${SAYS.fee.text}, looked_at = now() where plan_id = ${s.id} and text_key = (select text_key from feature_rules where document_id = ${s.feature} and text = ${RULES.commission} and gone_at is null)`
+      return reader()(r)
+    }
+    await settle()
+    expect(asks(s.from)[1]).toEqual(texts(seven).filter((t) => t !== RULES.waiting))
+    expect((await differences(s, s.id)).map(says)).not.toContain(SAYS.fee.text)
+    // the other two have no line of code for their new words, so nobody says that they are only in the code
+    expect((await differences(s, s.id, 'open', 'only_code')).map((d) => d.today.text)).toEqual([RULES.log])
+    expect((await page(s, s.id)).same).toBe(2)
+  })
+
+  test('a file that is another one by now: its passages prove nothing', async () => {
+    for (const how of ['another version', 'compared again'] as const) {
+      const s = await begun(reader())
+      await oneRun()
+      scripted.answer = async (r) => {
+        scripted.answer = reader()
+        if (how === 'another version') await change(s.file, `${handbook()}\n\nPrinted again.\n`)
+        else await w.t.admin`update old_spec_files set state = 'waiting' where plan_id = ${s.id}`
+        return reader()(r)
+      }
+      await oneRun()
+      // those that the agent found nowhere are answered, those with a passage are not
+      expect([how, Object.entries(await known(s)).filter(([, [state]]) => state === 'same').length]).toEqual([how, 0])
+      expect([how, (await w.t.admin`select id from old_spec_findings where plan_id = ${s.id} and quote in (${SAYS.fee.text}, ${SAYS.young.text}, ${SAYS.reminder.text})`).length]).toEqual([how, 0])
+      await settle()
+    }
+  })
+
+  test('switched off after the run was taken, and while the agent works: nobody is asked, and nothing is kept', async () => {
+    const s = await begun(reader())
+    await oneRun()
+    expect(await run(OLD_SPECS_WORK_JOB)).toBeGreaterThan(0)
+    on['specs.old_specs_from_code'] = false
+    const from = requests.length
+    await settle()
+    expect(asks(from)).toEqual([])
+    delete on['specs.old_specs_from_code']
+    scripted.answer = (r) => {
+      on['specs.old_specs_from_code'] = false
+      return reader()(r)
+    }
+    await started(s, s.id)
+    await settle()
+    expect(asks(from)).toEqual([texts(seven)])
+    expect(Object.values(await known(s)).filter(([state]) => state === 'same' || state === 'only_code')).toEqual([])
+  })
+
+  test('only the work of a comparison asks for it', async () => {
+    const kind = findRulesKind(() => {
+      throw new Error('not needed')
+    })
+    const input = { kind: 'find_rules_in_old_specs', projectId: Bun.randomUUIDv7(), oldSpecs: { planId: Bun.randomUUIDv7() } }
+    for (const one of [{ ...input, source: 'person' }, { ...input, source: 'automation', oldSpecs: undefined }]) await expect(kind.authorize({} as never, {} as never, one as never, {} as never)).rejects.toMatchObject({ code: 'validation_failed' })
+  })
+
+  test('other units in the first direction: a document that says the same is no difference', async () => {
+    const text = 'A policy may be cancelled during its first 24 months.'
+    scripted.answer = reader([{ text, about: 'cancel', says: 'differs', kind: 'value', title: 'Until when?', section: 'Loans', page: 1 }])
+    const s = await insurance()
+    await add(s, 'handbook.docx', handbook('Handbook', ['cancel'], { cancel: text }))
+    const { id } = await whole(s)
+    expect((await differences(s, id)).map(says)).not.toContain(text)
+    expect(await w.t.admin`select id from old_spec_findings where plan_id = ${id} and quote = ${text}`).toHaveLength(0)
+    expect((await page(s, id)).same).toBe(1)
+  })
+
+  test('nothing of a file may be kept here any more: the rules that only it had are looked for again', async () => {
+    const s = await begun(reader())
+    await settle()
+    expect((await page(s, s.id)).same).toBe(1)
+    await w.t.db.withOrg(A, (tx) => forgetOldSpec(tx, s.file), { files: 'platform' })
+    expect([(await page(s, s.id)).same, (await known(s)).cancel === undefined]).toEqual([0, true])
+    expect(await bars(s, s.id)).toEqual({ only_code: '3 0 0' })
+  })
+
+  test('two rules with the same words, one of them in no handbook: both can be decided at once', async () => {
+    scripted.answer = reader()
+    const s = await insurance({ ...RULES, log: RULES.fee })
+    await add(s, 'handbook.docx', handbook('Handbook', ['fee']))
+    const { id } = await whole(s)
+    const [one, two] = (await differences(s, id, 'open', 'value')).filter((d) => says(d) === SAYS.fee.text)
+    expect([one, two].every((d) => d !== undefined)).toBe(true)
+    await w.t.admin`delete from old_spec_findings where same_id = ${two!.id}`
+    await w.t.admin`update old_spec_rules set state = 'only_code' where plan_id = ${id} and rule_id = ${two!.today.ruleId}`
+    const alone = (await differences(s, id, 'open', 'only_code')).find((d) => d.today.ruleId === two!.today.ruleId)!
+    const ids = [one!.id, alone.id]
+    expect(await decided(s, id, { outcome: 'handbook', differences: ids, reason: 'The board.' })).toEqual({ decided: ids, others: [] })
   })
 
   test('where no bug can be filed, somebody says that the handbook is right: the decision is kept, without a bug', async () => {
@@ -920,6 +1068,192 @@ describe('the runs that look for the rules in the files', () => {
     await decided(s, s.id, { outcome: 'handbook', differences: ids, reason: 'The board.' })
     expect(await bugs(s)).toEqual([])
     expect((await about(s, s.id, 'bonus')).decision).toMatchObject({ outcome: 'handbook', bug: null })
+  })
+})
+
+describe('what is counted, and what is not', () => {
+  const ofRule = async (s: Scene, name: RuleName, who = P.viewer) => {
+    const [r] = (await w.t.admin`select id from feature_rules where document_id = ${s.feature} and text = ${RULES[name]} and gone_at is null`) as Array<{ id: string }>
+    return OldSpecsOfRule.parse((await app.call(who, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs-of/rules/${r!.id}`)).body)
+  }
+  const inDatabase = (s: Scene & { id: string }) => w.t.admin`select 1 from old_spec_findings where plan_id = ${s.id}`
+
+  test('findings of before have neither digests nor a kind: they are counted, and a decision about one is not one about the others', async () => {
+    const s = await compared()
+    await w.t.admin`update old_spec_findings set old_keys = '{}', now_keys = '{}' where plan_id = ${s.id}`
+    await w.t.admin`update old_spec_findings set difference = null where plan_id = ${s.id} and quote = ${SAYS.fee.text}`
+    expect(await inDatabase(s)).not.toEqual([])
+    // one that nobody said the kind of is another condition, never something that only the handbook has
+    expect(await bars(s, s.id)).toEqual({ value: '2 0 0', condition: '4 0 0', period: '1 0 0', only_code: '3 0 0', only_handbook: '1 0 0' })
+    await decided(s, s.id, { outcome: 'code', differences: [(await about(s, s.id, 'fee')).id, (await about(s, s.id, 'bonus')).id], reason: 'So it is.' })
+    expect(await bars(s, s.id)).toEqual({ value: '2 0 0', condition: '3 0 1', period: '1 0 0', only_code: '3 0 0', only_handbook: '0 0 1' })
+    expect(((await w.t.admin`select cardinality(old_keys) as old, cardinality(now_keys) as now from old_spec_decisions where project_id = ${s.projectId} order by kind`) as Array<{ old: number; now: number }>)).toEqual([{ old: 1, now: 1 }, { old: 1, now: 0 }])
+  })
+
+  test('what is gone: a bug that was deleted, a document of today, a feature that is out of use, a file; and what the code does as the handbook says', async () => {
+    const s = await compared()
+    await decided(s, s.id, { outcome: 'handbook', differences: [(await about(s, s.id, 'bonus')).id], reason: 'The board.' })
+    expect((await about(s, s.id, 'bonus')).decision!.bug).not.toBeNull()
+    await w.t.admin`update test_bugs set deleted_at = now() where project_id = ${s.projectId}`
+    expect((await about(s, s.id, 'bonus')).decision).toMatchObject({ outcome: 'handbook', bug: null })
+    await w.t.admin`update old_spec_findings set code_state = 'found' where plan_id = ${s.id} and quote = ${SAYS.bonus.text}`
+    expect(await bars(s, s.id)).toEqual({ value: '3 0 0', condition: '3 0 0', period: '1 0 0', only_code: '3 0 0' })
+    // what was compared is still said when the document is deleted, without a way to it
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${s.product}`
+    expect((await about(s, s.id, 'letters')).today).toMatchObject({ text: 'Letters are printed on Fridays.', document: null })
+    // nobody needs a handbook for the rules of a feature that is out of use
+    await w.t.admin`update spec_documents set retired_at = now() where id = ${s.feature}`
+    expect(await bars(s, s.id)).toEqual({ value: '3 0 0', condition: '3 0 0', period: '1 0 0' })
+    await w.t.admin`update knowledge_files set status = 'deleted' where id = ${s.file}`
+    expect(await bars(s, s.id)).toEqual({})
+  })
+
+  test('the most money first, also when no handbook names an amount', async () => {
+    const s = await compared(['age'])
+    const all = await differences(s, s.id)
+    expect(all.map((d) => d.amount)).toEqual([10_000, 5, ...Array(all.length - 2).fill(null)])
+    expect(all[0]!.today.text).toBe(RULES.approval)
+  })
+
+  test('near-copies have one open point, whichever of them it was made for', async () => {
+    scripted.answer = reader()
+    const s = await insurance()
+    await add(s, 'edition-1.docx', handbook('Handbook'))
+    await add(s, 'edition-2.docx', `${handbook('Handbook')}\n\nPrinted again in 2009.\n`)
+    await findCopies()
+    const { id } = await whole(s)
+    const age = await about(s, id, 'age')
+    expect(age.handbook!.files).toHaveLength(2)
+    const rows = (await w.t.admin`select id, point_id as point from old_spec_findings where plan_id = ${id} and same_id = ${age.id} order by id`) as Array<{ id: string; point: string | null }>
+    expect(rows).toHaveLength(2)
+    const point = rows.find((r) => r.point !== null)!.point
+    await w.t.admin`update old_spec_findings set point_id = null where id = ${rows[0]!.id}`
+    await w.t.admin`update old_spec_findings set point_id = ${point} where id = ${rows[1]!.id}`
+    expect((await about(s, id, 'age')).point).toEqual(age.point)
+  })
+
+  test('at a rule: lines of tests are left out where the code has lines, the year of the source when nobody said from when the file holds, and no amount of a file that the reader may not open', async () => {
+    scripted.answer = reader()
+    const s = await insurance()
+    const file = await add(s, 'handbook.pdf', handbook('Handbook', ['fee', 'age']))
+    await w.t.admin`update knowledge_versions set source_modified_at = '1998-06-01' where file_id = ${file}`
+    await evidence(s, 'REQ-POL-008', RULES.fee, 'test/fee.test.ts', [1, 9])
+    await w.t.admin`update requirement_source_code set test_state = 'on' where project_id = ${s.projectId} and path = 'test/fee.test.ts'`
+    const { id } = await whole(s)
+    const fee = await about(s, id, 'fee')
+    expect(fee.today.places.map((p) => p.path)).toEqual(['src/lockers.ts'])
+    expect(fee.handbook!.files).toMatchObject([{ id: file, year: 1998 }])
+    expect((await ofRule(s, 'fee')).differences).toMatchObject([{ difference: { amount: 5, handbook: { hidden: false } } }])
+    await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: file, people: [P.editor.userId] })
+    expect((await ofRule(s, 'fee')).differences).toMatchObject([{ difference: { amount: null, handbook: { hidden: true } } }])
+    expect((await ofRule(s, 'fee', P.editor)).differences).toMatchObject([{ difference: { amount: 5, handbook: { hidden: false } } }])
+  })
+})
+
+describe('what a decision leaves behind', () => {
+  test('an open point that waits for its turn is not made for a difference that is decided, and is made once that is taken back', async () => {
+    const s = await compared(['age', 'letters'])
+    const age = await about(s, s.id, 'age')
+    const state = async () => (await w.t.admin`select point_state as state, point_error as error from old_spec_findings where same_id = ${age.id}`) as Array<{ state: string; error: string | null }>
+    // as when a hundred points wait already
+    await w.t.admin`update old_spec_findings set point_id = null, point_state = 'waiting', point_error = null where same_id = ${age.id}`
+    await w.t.admin`delete from open_points where project_id = ${s.projectId} and number = ${age.point!.number}`
+    await decided(s, s.id, { outcome: 'code', differences: [age.id], reason: 'New law.' })
+    expect(await state()).toEqual([{ state: 'refused', error: 'decided' }])
+    await settle()
+    expect((await pointRows(s)).map((p) => p.kind)).toEqual(['contradiction'])
+    expect(await about(s, s.id, 'age')).toMatchObject({ state: 'decided', point: null })
+    // nor does another comparison of the same file make one
+    expect((await app.call(P.editor, 'DELETE', `${s.url}/${s.id}`)).status).toBeLessThan(300)
+    const again = await whole(s)
+    const said = await about(s, again.id, 'age')
+    expect(said).toMatchObject({ state: 'decided', point: null })
+    expect((await pointRows(s)).map((p) => p.kind)).toEqual(['contradiction'])
+    await decided(s, again.id, { outcome: 'open', differences: [said.id] })
+    await settle()
+    expect((await pointRows(s)).map((p) => p.kind)).toEqual(['contradiction', 'behaviour'])
+    expect(await about(s, again.id, 'age')).toMatchObject({ state: 'open', point: { status: 'proposed' } })
+  })
+
+  test('a rule longer than what is compared of it is decided with all of its words', async () => {
+    const long = `${RULES.fee} ${'It is on the next bill of the customer, whoever sent the reminder. '.repeat(40)}`.trim()
+    scripted.answer = reader()
+    const s = await insurance({ ...RULES, fee: long })
+    await add(s, 'handbook.pdf', handbook('Handbook', ['fee']))
+    const { id } = await whole(s)
+    const [fee] = await differences(s, id, 'open', 'value')
+    expect(fee!.today.text!.length).toBeLessThan(long.length)
+    await decided(s, id, { outcome: 'code', differences: [fee!.id], reason: 'The new price list.' })
+    expect(await differences(s, id, 'decided')).toMatchObject([{ point: { status: 'decided', verdict: 'keep' }, decision: { outcome: 'code' } }])
+  })
+
+  test('a project that has as many bugs as it may: the decision is kept, without a bug', async () => {
+    const s = await compared(['bonus'])
+    await w.t.admin`
+      insert into test_bugs (id, org_id, project_id, number, title, description, version)
+      select gen_random_uuid(), ${A}, ${s.projectId}, n, 'One of many', 'As many as there may be.', 1 from generate_series(1, 20000) n`
+    await decided(s, s.id, { outcome: 'handbook', differences: [(await about(s, s.id, 'bonus')).id], reason: 'The board.' })
+    expect(await about(s, s.id, 'bonus')).toMatchObject({ state: 'decided', decision: { outcome: 'handbook', bug: null } })
+  })
+
+  test('the reason is kept as the organisation allows it: an address in it is hidden', async () => {
+    const s = await compared(['age'])
+    const policy = (email: string) => app.call(P.owner, 'PUT', `${org()}/settings/personal-data`, { policy: { ...Object.fromEntries(PERSONAL_DATA_KINDS.map((k) => [k, 'ask'])), email } })
+    expect((await policy('mask')).status).toBe(200)
+    try {
+      await decided(s, s.id, { outcome: 'code', differences: [(await about(s, s.id, 'age')).id], reason: 'Ask anna.brandtner@web-post.net why.' })
+      expect((await about(s, s.id, 'age')).decision!.reason).not.toContain('anna.brandtner')
+      expect((await about(s, s.id, 'age')).decision!.reason).toStartWith('Ask ')
+    } finally {
+      await policy('ask')
+    }
+  })
+})
+
+describe('whose answer counts', () => {
+  const checks = (s: Scene) => `${org()}/spec-projects/${s.projectId}/rule-checks`
+  const ask = async (s: Scene, who: { userId: string }, ruleId: string, by = P.editor) =>
+    expect((await app.call(by, 'POST', checks(s), { areas: [{ documentId: s.feature, personIds: [who.userId], ruleIds: [ruleId] }] })).status).toBe(200)
+  const say = async (s: Scene, who: typeof P.expert, body: object) => {
+    const [check] = (await app.call(who, 'GET', `${checks(s)}/mine?limit=100`)).body.items as Array<{ id: string }>
+    const res = await app.call(who, 'PUT', `${checks(s)}/${check!.id}/answer`, body)
+    expect([res.status, res.body?.error ?? null]).toEqual([200, null])
+  }
+
+  test('that of the expert who was asked here, not of somebody who was asked before; about these words, not about others', async () => {
+    const s = await compared(['age'])
+    const { id, today } = await about(s, s.id, 'commission')
+    await ask(s, P.owner, today.ruleId!)
+    await say(s, P.owner, { answer: 'wrong', text: RULES.commission })
+    w.clock.now += 1_000
+    await decided(s, s.id, { outcome: 'expert', differences: [id], personId: P.expert.userId })
+    expect(await about(s, s.id, 'commission')).toMatchObject({ state: 'asked', decision: { answer: null } })
+    // "not mine" is no word about the rule: the question is back
+    await say(s, P.expert, { answer: 'not_mine' })
+    expect(await about(s, s.id, 'commission')).toMatchObject({ state: 'open', decision: { answer: 'unknown' } })
+    await w.t.admin`update rule_checks set state = 'confirmed' where rule_id = ${today.ruleId} and expert_user_id = ${P.expert.userId}`
+    expect(await about(s, s.id, 'commission')).toMatchObject({ state: 'decided', decision: { answer: 'confirmed' } })
+    // the rule had other words when they said it
+    await w.t.admin`update rule_checks set wording_key = ${'0'.repeat(64)} where rule_id = ${today.ruleId}`
+    expect(await about(s, s.id, 'commission')).toMatchObject({ state: 'open', decision: { answer: null } })
+  })
+
+  test('a question that the same person had put to the expert before stays when this one is taken back', async () => {
+    const s = await compared(['age'])
+    const { id, today } = await about(s, s.id, 'commission')
+    await ask(s, P.expert, today.ruleId!)
+    w.clock.now += 1_000
+    await decided(s, s.id, { outcome: 'expert', differences: [id], personId: P.expert.userId })
+    await decided(s, s.id, { outcome: 'open', differences: [id] })
+    expect((await app.call(P.expert, 'GET', `${checks(s)}/mine?limit=100`)).body.items).toMatchObject([{ rule: { text: RULES.commission } }])
+    expect(await about(s, s.id, 'commission')).toMatchObject({ state: 'open', decision: null })
+  })
+
+  test('nobody who only reads is asked about what no rule says either', async () => {
+    const s = await compared(['bonus', 'letters'])
+    const ids = [(await about(s, s.id, 'bonus')).id, (await about(s, s.id, 'letters')).id]
+    for (const personId of [P.viewer.userId, P.outsider.userId]) for (const one of ids) expect(answered(await decide(s, s.id, { outcome: 'expert', differences: [one], personId }))).toEqual([400, 'validation_failed', null])
+    expect(await decisions(s)).toBe(0)
   })
 })
 

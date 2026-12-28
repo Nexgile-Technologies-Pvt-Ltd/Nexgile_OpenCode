@@ -27,12 +27,13 @@ export function isTechnical(line: Pick<EvidenceLines, 'path' | 'from' | 'to'>, f
 
 /** The rules of the project's features that lines of code are named for, without those that are about technical code only. */
 export async function businessRules(tx: OrgTx, projectId: string): Promise<RuleWithCode[]> {
-  const rules = (await rulesWithCode(tx, projectId)).filter((r) => r.evidence.length > 0)
+  const rules = await rulesWithCode(tx, projectId)
   const paths = new Map<string, Set<string>>()
   for (const l of rules.flatMap((r) => r.evidence)) if (l.repositoryId) paths.set(l.repositoryId, (paths.get(l.repositoryId) ?? new Set()).add(l.path))
   const technical = new Map<string, Map<string, TechnicalFile>>()
   for (const [id, wanted] of paths) technical.set(id, new Map((await technicalCode(tx, id, (path) => wanted.has(path))).map((f) => [f.path, f])))
-  return rules.filter((r) => !decidingLines(r.evidence).every((l) => l.repositoryId !== null && isTechnical(l, technical.get(l.repositoryId) ?? new Map()))).slice(0, L.rules)
+  // one without lines rests on no code of the business either
+  return rules.filter((r) => !decidingLines(r.evidence).every((l) => l.repositoryId !== null && isTechnical(l, technical.get(l.repositoryId) ?? new Map())))
 }
 
 export async function readRules(tx: OrgTx, planId: string): Promise<KnownRule[]> {
@@ -50,7 +51,7 @@ async function rulesThatDiffer(tx: OrgTx, planId: string): Promise<Set<string>> 
 /** What is known of every rule now, read up to their texts. Nothing of the plan is written. */
 export async function lookAtRules(tx: OrgTx, plan: Pick<PlanRow, 'id' | 'projectId' | 'agentJobId'>, files: readonly ComparedFile[], at: Date): Promise<SortedRules & { now: RuleWithCode[] }> {
   await syncProjectRules(tx, plan.projectId, at)
-  const now = await businessRules(tx, plan.projectId)
+  const now = (await businessRules(tx, plan.projectId)).slice(0, L.rules)
   const differ = await tx.readFilesAs('platform', () => rulesThatDiffer(tx, plan.id))
   const sorted = sortRules(await readRules(tx, plan.id), now.map((r) => ({ id: r.id, textKey: r.textKey, differs: differ.has(`${r.id} ${r.textKey}`) })), files, { isWorking: plan.agentJobId !== null, at })
   return { ...sorted, now }
@@ -79,7 +80,7 @@ export async function writeRules(tx: OrgTx, plan: Pick<PlanRow, 'id' | 'projectI
 /** The rules of the plan as they are to be now, written. Those that wait come in the order of their documents, so that a run is about one subject. */
 export async function sortRulesNow(tx: OrgTx, plan: Pick<PlanRow, 'id' | 'projectId' | 'agentJobId'>, files: readonly ComparedFile[], at: Date): Promise<SortedRules['rules']> {
   const { changed, gone, rules } = await lookAtRules(tx, plan, files, at)
-  if (gone.length > 0) await tx.named('specs.old_specs.rules_drop')`delete from old_spec_rules where org_id = ${tx.orgId} and plan_id = ${plan.id} and id = any(${uuidArray(gone)}::uuid[])`
+  await tx.named('specs.old_specs.rules_drop')`delete from old_spec_rules where org_id = ${tx.orgId} and plan_id = ${plan.id} and id = any(${uuidArray(gone)}::uuid[])`
   await writeRules(tx, plan, changed, at)
   return rules
 }

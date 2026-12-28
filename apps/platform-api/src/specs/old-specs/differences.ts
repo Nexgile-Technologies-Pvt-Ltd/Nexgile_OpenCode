@@ -29,6 +29,7 @@ import { sentencesTouched } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import { peopleOf } from '../parity/reads.ts'
+import { wordingKey } from '../rule-certainty.ts'
 import { codeLinesUrl, type CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import { decidingLines, rulesWithCode } from '../rule-verdicts/evidence.ts'
 import { uuidArray } from '../work-items/rules.ts'
@@ -154,7 +155,7 @@ export async function differencesOf(tx: OrgTx, plan: Pick<PlanRow, 'id' | 'proje
         amount: f.amount,
         oldKeys: f.oldKeys.length > 0 ? f.oldKeys : sentenceKeys(f.quote ?? ''),
         nowSide: sideOf(f),
-        nowKeys: f.nowKeys.length > 0 || f.kind === 'only_old' ? f.nowKeys : sentenceKeys(f.documentQuote ?? ''),
+        nowKeys: f.nowKeys.length > 0 || f.kind === 'only_old' ? f.nowKeys : f.ruleId ? [wordingKey(f.documentQuote ?? '')] : sentenceKeys(f.documentQuote ?? ''),
         fileIds: [...new Set(alike.map((a) => a.fileId))],
         ruleId: f.ruleId,
         documentId: f.documentId,

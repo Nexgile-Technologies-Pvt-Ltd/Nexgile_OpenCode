@@ -107,7 +107,7 @@ export function HandbookSide({ handbook, kind, at }: { /** Null: no old file spe
       {handbook?.hidden && <p className={WORDS}>{t('specs.oldSpecs.difference.hidden')}</p>}
       {handbook !== null && !handbook.hidden && (
         <>
-          <blockquote className={`${WORDS} whitespace-pre-wrap`} dir="auto" data-old-difference-quote="">{quoteWords(handbook.quote)}</blockquote>
+          <blockquote className={`${WORDS} whitespace-pre-wrap`} dir="auto" data-old-difference-quote="">{quoteWords(handbook.quote ?? '')}</blockquote>
           <HandbookFiles files={handbook.files} at={at} />
           {handbook.silent !== null && <p className={`${WORDS} text-foreground/70`} data-old-difference-silent="">{t('specs.oldSpecs.difference.silent', { what: handbook.silent })}</p>}
         </>

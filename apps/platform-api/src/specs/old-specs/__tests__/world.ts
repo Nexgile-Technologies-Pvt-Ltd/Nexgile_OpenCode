@@ -319,7 +319,7 @@ export async function evidence(s: Scene, ref: string, words: string, path = 'src
   const now = new Date(w.clock.now)
   await w.t.admin`
     insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at)
-    values (${id}, ${A}, ${s.projectId}, ${s.feature}, ${ref}, ${words}, 'code', ${wordingKey(words)}, 'agent', ${now}, ${now})`
+    values (${id}, ${A}, ${s.projectId}, ${s.feature}, ${ref}, ${words.slice(0, 1_000)}, 'code', ${wordingKey(words)}, 'agent', ${now}, ${now})`
   await w.t.admin`
     insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at)
     values (${id}, ${A}, ${s.projectId}, ${connection!.id}, ${SHOP}, ${path}, ${from}, ${to}, ${head}, 'x', 'checked', ${now})`
