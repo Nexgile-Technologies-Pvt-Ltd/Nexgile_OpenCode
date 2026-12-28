@@ -14,7 +14,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { GUEST_LIMITS, GuestOrgs, MEMBERSHIP_DAYS_MAX, ProjectGuests, type GuestEntry, type GuestProjectRole } from '@nexgile/platform-client'
+import { GUEST_LIMITS, GuestOrgs, MEMBERSHIP_DAYS_MAX, ProjectGuests, SpecActivityPage, type GuestEntry, type GuestProjectRole } from '@nexgile/platform-client'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
 import { guestInvitationRows } from '../../../../test/helpers/guests.ts'
@@ -23,6 +23,8 @@ import { addMember, BASE, uniqueEmail, type Answer, type Person, type WorldApp }
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { registerApiTokenHooks } from '../../../modules/api-tokens/hooks.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
+import type { SpecsVerb } from '../../activity.ts'
+import { VERBS_FOR_GUESTS } from '../../activity-for-guests.ts'
 import { areaWorld, type AreaWorld } from '../../areas/__tests__/world.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
 import { registerCollabRightsHooks } from '../../collab/rights.ts'
@@ -311,6 +313,46 @@ describe('a role on the whole project', () => {
       expect({ method, path, status: (await call(ed, method, s.of(path), body)).status }).toEqual({ method, path, status: 404 })
     // what they search and list says nothing of it either
     for (const path of [s.org('/specs-search?q=vault'), s.of('/work-items'), s.of('/activity'), s.of('')]) expect({ path, vault: (await call(ed, 'GET', path)).text.toLowerCase().includes('vault') }).toEqual({ path, vault: false })
+  })
+
+  test('the activity tells them what happened in the places that are theirs and what they did, and nothing of other guests, the feedback or the roadmap', async () => {
+    const [ed, viewer] = [await newGuest(), await newGuest('viewer', {}, 'Vera Guest')]
+    const feed = async (who: Person, query = '') => SpecActivityPage.parse((await call(who, 'GET', s.of(`/activity${query}`))).body)
+    const verbsOf = async (who: Person, query = '') => (await feed(who, query)).items.map((e) => e.verb)
+    const made = async (path: string, body: unknown, by = s.P.lead) => {
+      const res = await call(by, 'POST', s.of(path), body)
+      expect({ path, status: res.status, text: res.status === 201 ? '' : res.text }).toEqual({ path, status: 201, text: '' })
+      return res.body
+    }
+    await made('/work-items', { title: 'Before' })
+    await made('/feedback', { title: 'Too slow', body: 'It takes long.' })
+    await made('/phases', { name: 'Autumn' })
+    await invite(uniqueEmail('friend', 'client.test'), { role: 'viewer' })
+    await made('/work-items', { title: 'By the guest' }, ed)
+    await made('/specs', { name: 'Told to guests', type: 'feature' })
+
+    const [told, all] = [await verbsOf(viewer, '?limit=100'), await verbsOf(s.P.whole, '?limit=100')]
+    // a member reads all of it; a guest the same without what is not theirs, in the same order
+    expect(all.slice(0, 6)).toEqual(['specs.spec.created', 'specs.work_item.created', 'specs.guest.invited', 'specs.phase.created', 'specs.feedback.created', 'specs.work_item.created'])
+    expect(told.slice(0, 3)).toEqual(['specs.spec.created', 'specs.work_item.created', 'specs.work_item.created'])
+    expect(told).toEqual(all.filter((verb) => VERBS_FOR_GUESTS.includes(verb as SpecsVerb)).slice(0, told.length))
+    expect(told.filter((verb) => /guest|feedback|repository|tracker|automation|member|settings/.test(verb))).toEqual([])
+
+    // page by page nothing is left out and nothing comes twice, though rows between are not theirs
+    const ids: string[] = []
+    for (let cursor: string | null = ''; cursor !== null; ) {
+      const page: SpecActivityPage = await feed(viewer, `?limit=2${cursor ? `&cursor=${cursor}` : ''}`)
+      ids.push(...page.items.map((e) => e.id))
+      cursor = page.nextCursor
+    }
+    expect(ids.slice(0, told.length)).toEqual((await feed(viewer, '?limit=100')).items.map((e) => e.id))
+    expect(new Set(ids).size).toBe(ids.length)
+
+    // what they did themselves is told to them, whatever it is about, and to no other guest
+    await made('/views', { name: 'Mine', kind: 'table', query: {}, shared: true }, ed)
+    const own = (await feed(ed, '?limit=100')).items.filter((e) => !VERBS_FOR_GUESTS.includes(e.verb as SpecsVerb))
+    expect(own.map((e) => [e.verb, e.actorUserId])).toEqual([['specs.view.created', ed.userId]])
+    expect((await feed(viewer, '?limit=100')).items.some((e) => own.some((mine) => mine.id === e.id))).toBe(false)
   })
 
   test('is one of 50 for a project, and a guest of the plan like any other', async () => {

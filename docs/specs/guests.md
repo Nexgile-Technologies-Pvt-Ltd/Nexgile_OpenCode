@@ -87,7 +87,9 @@ and the last day, which has to be named here.
   with you** lists their projects. Their search, in the box above the project and on its own page, finds what is in those projects.
 - **They see nothing of the organisation**: no other project, no list of its members, no settings, connections, workspaces or
   repositories. In the project itself they see the names of the people who work in it, and do not see its settings, its guests,
-  its automations and its connected trackers and repositories. They do not approve: give them the spec as an Approver beside it, and they do both.
+  its automations and its connected trackers and repositories. **Recent activity** tells them what happened in the places that
+  they have, and what they did themselves; that somebody invited another guest or connected a repository is not said. They do
+  not approve: give them the spec as an Approver beside it, and they do both.
 - They have the tabs Specs, Work items, Tests, Features, Product, Design, Knowledge and Open points, and Agent where the
   organisation allows it. The files and pages of Knowledge are there to be read: adding and changing them is for members. A
   skill opens from the search and from the project's home. What is read from the code and the database (coverage, components, uploads, configuration tables), the phases of the roadmap, test runs by the agent and
