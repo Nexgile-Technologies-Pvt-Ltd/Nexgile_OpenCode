@@ -49,6 +49,8 @@
  *   them were read in the code, concluded or confirmed; null while nobody said any of this.
  * - `sources` (TRC-7, while `specs.source_coverage` is on): how many requirements the project's specs have, and how many
  *   of them have a source (source-coverage.ts); null while there is no requirement.
+ * - `agentsAtWork` (SHL-4, while `specs.new_screens` is on): what agents do in the project now (agents-at-work/), as `waits` in a
+ *   transaction of its own; nobody with a part of the project, and no guest, has it.
  * - `stages` (SHL-2, while `specs.new_screens` is on): the five numbers of the home, each counted over what the person may see
  *   (home-stages.ts), after the rest and in a transaction of their own, so that nothing else waits for them or fails with them.
  * - `waits` (SHL-3, while `specs.new_screens` is on): the things of `needsAttention` and the differences that wait for the person as one
@@ -98,6 +100,7 @@ import {
   urgentFixesFor,
 } from './home-lists.ts'
 import { firstStepsHandlers } from './first-steps.ts'
+import { agentsAtWorkHandlers, homeAgentsAtWork, workReader } from './agents-at-work/handlers.ts'
 import { homeStageHandlers, projectStages, stageReader } from './home-stages.ts'
 import { homeWaits, waitHandlers, waitsOn } from './home-waits/handlers.ts'
 import { waitReader } from './home-waits/read.ts'
@@ -106,6 +109,7 @@ import { markedRules } from './feature-rules.ts'
 import { actorOf, projectResource, READS } from './http.ts'
 import { RULE_CERTAINTY_FLAG } from './rule-certainty.ts'
 import { expertInterviewsOn } from './expert-interviews/env.ts'
+import { openedHandlers } from './opened.ts'
 import { questionSetsOn } from './question-sets/flag.ts'
 import { ruleChecksOn } from './rule-checks/service.ts'
 import { coverageOn, sourceCounts } from './source-coverage.ts'
@@ -324,21 +328,30 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
             sources: coverageOn(deps.flags, tx.orgId, actor.userId) ? await sourceCounts(tx, project.id) : null,
           }
-          return { home, project, stages: stageReader(deps, tx.orgId, userId, { areas, guest }), waits: isNew ? waitReader(deps, tx.orgId, { userId, role, allowed, seesNoCode: areas === true || guest === true }) : null }
+          return {
+            home,
+            project,
+            stages: stageReader(deps, tx.orgId, userId, { areas, guest }),
+            waits: isNew ? waitReader(deps, tx.orgId, { userId, role, allowed, seesNoCode: areas === true || guest === true }) : null,
+            work: isNew ? workReader(deps, tx.orgId, { userId, role, allowed, areas, guest }) : null,
+          }
         }
         const { home, project, ...readers } = await deps.db.withOrg(params.orgId, read, { userId: actor.userId, name: 'specs.projects.home.read' })
-        const [stages, waits, prompts] = await Promise.all([
+        const [stages, waits, agentsAtWork, prompts] = await Promise.all([
           readers.stages && projectStages({ db: deps.db, now: deps.now, logger: ctx.log }, params.orgId, project.id, readers.stages),
           readers.waits && homeWaits({ db: deps.db, logger: ctx.log }, params.orgId, project, readers.waits),
+          readers.work && homeAgentsAtWork({ db: deps.db, logger: ctx.log }, params.orgId, project.id, readers.work),
           home.prompts(),
         ])
-        return { ...home, prompts, ...(stages ? { stages } : {}), ...(waits ? { waits } : {}) }
+        return { ...home, prompts, ...(stages ? { stages } : {}), ...(waits ? { waits } : {}), ...(agentsAtWork ? { agentsAtWork } : {}) }
       },
     },
     ...homeStageHandlers(deps),
     ...menuCountHandlers(deps),
     ...firstStepsHandlers(deps),
     ...waitHandlers(deps),
+    ...agentsAtWorkHandlers(deps),
+    ...openedHandlers(deps),
     ...areaStepHandlers(deps),
   }
 }

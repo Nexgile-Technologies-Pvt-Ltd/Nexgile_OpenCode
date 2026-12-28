@@ -1057,6 +1057,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projectRequests.targets` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/requests/targets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projectRequests.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/requests/:requestId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projectRequests.withdraw` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/requests/:requestId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projects.agentsAtWork` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agents-at-work) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.areaStep` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/area-steps) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-4 |
 | `specs.projects.copy` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | SPJ-1 |
 | `specs.projects.copyRecord` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPJ-1 |
@@ -1069,6 +1070,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projects.list` (GET /api/v1/orgs/:orgId/spec-projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.listArchived` (GET /api/v1/orgs/:orgId/archived-spec-projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.menuCounts` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/menu-counts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projects.opened` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/opened) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.putOff` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/waits/:kind/:id/put-off) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.restore` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.settings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |

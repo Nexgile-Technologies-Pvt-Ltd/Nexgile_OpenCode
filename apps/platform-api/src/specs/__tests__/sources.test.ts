@@ -390,6 +390,8 @@ describe('the specs module sources', () => {
         'specs.projects.update specs.project.manage spec_project',
         'specs.projects.updateSettings specs.project.manage spec_project',
         'specs.projects.wait specs.project.view spec_project',
+        'specs.projects.agentsAtWork specs.project.view spec_project',
+        'specs.projects.opened specs.project.view spec_project',
         'specs.projects.waits specs.project.view spec_project',
         'specs.designCategories.create specs.project.manage spec_project',
         'specs.designCategories.delete specs.project.manage spec_design_category',

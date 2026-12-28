@@ -5156,6 +5156,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // SHL-2: the list behind a number of the home
   'specs.projects.stage': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, stage: 'requirements' } })),
   // SHL-3: what waits for the person. Nothing waits in the fixture's project, so its owner has nothing to put off
+  'specs.projects.agentsAtWork': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.projects.opened': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projects.waits': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.projects.wait': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, kind: 'comment', id: p.documentIds[0] as string } })),
   'specs.projects.putOff': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, kind: 'comment', id: p.documentIds[0] as string }, body: { putOff: true, timeZone: 'Asia/Kolkata' } })),

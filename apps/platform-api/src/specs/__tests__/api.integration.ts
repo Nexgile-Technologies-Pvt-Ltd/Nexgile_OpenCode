@@ -543,6 +543,8 @@ const MATRIX: Record<string, RouteCase> = {
   // SHL-2: the list behind a number of the home
   'specs.projects.stage': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/stages/requirements`) },
   // SHL-3: what waits for the person, an entry of it, and "Not today"
+  'specs.projects.agentsAtWork': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/agents-at-work`) },
+  'specs.projects.opened': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/opened`) },
   'specs.projects.waits': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/waits`) },
   'specs.projects.wait': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/waits/comment/${Bun.randomUUIDv7()}`) },
   'specs.projects.putOff': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/waits/comment/${Bun.randomUUIDv7()}/put-off`, { putOff: false, timeZone: 'UTC' }) },

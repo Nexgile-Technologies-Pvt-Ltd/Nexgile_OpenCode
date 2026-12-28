@@ -1,5 +1,6 @@
 /** SPC-02 step 11, the browser side: subscribeProjectEvents on a fake EventSource. */
 import { describe, expect, test } from 'bun:test'
+import { AGENTS_AT_WORK_EVENT } from '@nexgile/platform-client'
 import { parseProjectEvent, projectEventsUrl, sharedProjectStreams, subscribeProjectEvents, type EventSourceLike, type ProjectEvent, type ProjectEventsStatus } from '../events.ts'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
@@ -233,6 +234,54 @@ describe('one stream per project on a page (SAG-09 follow-up: six open requests 
     } finally {
       globalThis.queueMicrotask = queue
     }
+  })
+})
+
+describe('what agents do in the project (SHL-4)', () => {
+  /** A source as a browser has it: an event with a name goes to who listens for that name, and never to `onmessage`. */
+  class NamedEventSource extends FakeEventSource {
+    private readonly listeners = new Map<string, Array<() => void>>()
+    addEventListener(name: string, listener: () => void) {
+      this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener])
+    }
+    sendNamed(name: string) {
+      for (const listener of this.listeners.get(name) ?? []) listener()
+    }
+  }
+  const last = () => FakeEventSource.made.at(-1) as NamedEventSource
+
+  test('an event with a name of its own reaches who asked for it over the shared stream, and nobody else’s onEvent', () => {
+    FakeEventSource.made = []
+    const heard: string[] = []
+    const plain = subscribeProjectEvents(ORG, PROJECT, (e) => heard.push(`plain ${e.id}`), { EventSource: NamedEventSource })
+    const agents = subscribeProjectEvents(ORG, PROJECT, (e) => heard.push(`agents ${e.id}`), { EventSource: NamedEventSource, onAgentsAtWork: () => heard.push('at work') })
+    expect(FakeEventSource.made).toHaveLength(1)
+    last().open()
+    last().sendNamed(AGENTS_AT_WORK_EVENT)
+    last().sendNamed('an-event-of-next-year')
+    last().send(JSON.stringify(event('7')))
+    expect(heard).toEqual(['at work', 'plain 7', 'agents 7'])
+    agents.close()
+    last().sendNamed(AGENTS_AT_WORK_EVENT)
+    expect(heard).toHaveLength(3)
+    plain.close()
+  })
+
+  test('after an error answer the new stream hears it too, and resumes from the last document event', async () => {
+    FakeEventSource.made = []
+    let heard = 0
+    const sub = subscribeProjectEvents(ORG, PROJECT, () => {}, { EventSource: NamedEventSource, backoff: { minMs: 1, maxMs: 1 }, onAgentsAtWork: () => heard++ })
+    last().open()
+    last().send(JSON.stringify(event('41')))
+    last().sendNamed(AGENTS_AT_WORK_EVENT)
+    last().fail()
+    await Bun.sleep(20)
+    expect(FakeEventSource.made).toHaveLength(2)
+    expect(last().url).toContain('lastEventId=41')
+    last().open()
+    last().sendNamed(AGENTS_AT_WORK_EVENT)
+    expect(heard).toBe(2)
+    sub.close()
   })
 })
 

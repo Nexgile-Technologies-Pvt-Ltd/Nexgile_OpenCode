@@ -1838,14 +1838,19 @@ The base tables:
 - `0469_work_item_run_steps_left.sql` (CWK-3, [../specs/run-in-cloud.md](../specs/run-in-cloud.md#the-second-agent-checks)) adds `left_over` and
   `told_key` to `work_item_run_steps`: on the row of the step `check` of each round, what the second agent's checks left for the person, and which
   of it the pull request says. Expand only.
+- `0470_studio_assistant_proposals.sql` (CNX-12, [../agents/assistant.md](../agents/assistant.md#when-a-step-needs-a-system-that-is-not-there)) adds
+  `studio_chat_messages.proposals`: the systems that Studio's assistant proposed for sentences of the person. Expand only.
+- `0471_agents_at_work.sql` (SHL-4, [../specs/getting-started.md](../specs/getting-started.md#agents-at-work)) adds triggers on the seven tables that say what an
+  agent does (`work_item_runs`, `work_item_run_steps`, `automation_runs`, `recovery_runs`, `recovery_areas`, `agent_jobs`,
+  `spec_agent_chat_messages`). They tell `agents_at_work` that the list of a project changed, never what: only when the state or the step is
+  another one, not for each word of an answer. No table changes.
+- `0472_agents_at_work_index.sql` (SHL-4) adds two indexes to `automation_runs`: what ended lately, and what waits for a decision.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
 
 - a table with `org_id` lacks RLS enabled and forced, the `org_isolation` policy on `app.org_id`, an index starting
   with `org_id`, `org_id not null`, or one of the four `nexgile_app` grants;
-- `0470_studio_assistant_proposals.sql` (CNX-12, [../agents/assistant.md](../agents/assistant.md#when-a-step-needs-a-system-that-is-not-there)) adds
-  `studio_chat_messages.proposals`: the systems that Studio's assistant proposed for sentences of the person. Expand only.
 - `nexgile_app` holds `UPDATE` or `DELETE` on `audit_events`;
 - a table has no `org_id` and no row in `GLOBAL_TABLES.md`;
 - `organizations` loses its policy on `id`.
@@ -2158,6 +2163,7 @@ Channels in use:
 | `feature_flags` | the flag's key | every change of a flag | every instance reads its flags again |
 | `notifications` | `<userId>:<notificationId>` | every notification of the app | the person's open pages |
 | `spec_activity` | `<projectId>:<entryId>` | every entry of a project's activity | the project's open pages |
+| `agents_at_work` (SHL-4) | `<projectId>`, or `<projectId>:<userId>` for a chat, which is one person's | triggers (migration `0471_agents_at_work.sql`): a run of an agent began, went to its next step, waits for somebody or ended | the project's open pages, those of that person alone for a chat |
 | `spec_collab` | the document and the id of its last stored edit | co-editing: every edit | the instances that have the document open; each also reads every 5 s |
 | `spec_collab_awareness` | the document, the sending instance and the update, under 6 KB | co-editing: carets | the same |
 | `spec_collab_rights` | the project's id, or `org:<orgId>` | every change of who may read or write | every instance checks its open documents |

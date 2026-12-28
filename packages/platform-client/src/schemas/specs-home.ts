@@ -52,6 +52,13 @@
  * PUT /api/v1/orgs/:orgId/spec-projects/:projectId/waits/:kind/:id/put-off   specs.projects.putOff   specs.project.view (session)
  * is "Not today"; 404 for what does not wait for the person.
  *
+ * `agentsAtWork` (SHL-4, while `specs.new_screens` is on) is what agents do in the project now: `specs-agents-at-work.ts`, with its
+ * route `specs.projects.agentsAtWork`.
+ *
+ * GET /api/v1/orgs/:orgId/spec-projects/:projectId/opened   specs.projects.opened   specs.project.view (session)
+ * says of the documents and work items that a browser remembers as opened last what they are now and why they matter to the person
+ * (SHL-4). The list itself stays in the browser. What is gone, or hidden from the person, is not in the answer.
+ *
  * GET /api/v1/orgs/:orgId/spec-projects/:projectId/menu-counts   specs.projects.menuCounts   specs.project.view (session)
  * are the numbers in the side menu (SHL-1, {@link ProjectMenuCounts}), which stands on every page of the project.
  *
@@ -62,8 +69,10 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { AgentsAtWork, AgentsAtWorkQuery } from './specs-agents-at-work.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
+import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
 import { DIFFERENCE_PLACE_KINDS } from './specs-differences.ts'
 import { RuleCertaintyCounts } from './specs-feature-rules.ts'
@@ -91,6 +100,8 @@ export const PROJECT_HOME_LIMITS = {
   /** SHL-3: the entries of "Waits for you" on the home, and of a page of the whole list. */
   waits: 5,
   waitRows: 100,
+  /** SHL-4: the documents, and the work items, that one question about the last opened ones may name. */
+  opened: 10,
 } as const
 
 /**
@@ -538,6 +549,8 @@ export const ProjectHome = z.strictObject({
   stages: ProjectStages.optional(),
   /** SHL-3: what waits for the person, as one list; only while `specs.new_screens` is on, as `stages`. */
   waits: ProjectWaits.optional(),
+  /** SHL-4: what agents do in the project now, its first entries; only while `specs.new_screens` is on, and not for who has a part of it. */
+  agentsAtWork: AgentsAtWork.optional(),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']
@@ -593,6 +606,44 @@ export const ProjectFirstSteps = z.strictObject({
 })
 export type ProjectFirstSteps = z.infer<typeof ProjectFirstSteps>
 
+/** Ids with commas between them; none when it is left out. */
+const OpenedIds = z
+  .string()
+  .max(PROJECT_HOME_LIMITS.opened * 37)
+  .default('')
+  .transform((v) => v.split(',').filter(Boolean))
+  .pipe(z.array(Id).max(PROJECT_HOME_LIMITS.opened))
+
+/** SHL-4: a document that the person opened, as it is now, with what waits for them in it. */
+export const ProjectOpenedDocument = z.strictObject({
+  documentId: Id,
+  kind: SpecDocumentKindSchema,
+  title: z.string().max(200),
+  specName: z.string().max(200).nullable(),
+  /** The person was asked to approve it. */
+  asksApproval: z.boolean(),
+  /** Threads of theirs in which somebody else wrote since they looked. */
+  comments: z.int().min(0),
+  /** Suggestions of others that they may decide. */
+  suggestions: z.int().min(0),
+})
+export type ProjectOpenedDocument = z.infer<typeof ProjectOpenedDocument>
+
+export const ProjectOpenedWorkItem = z.strictObject({
+  workItemId: Id,
+  key: z.string().max(40),
+  title: z.string().max(500),
+  status: z.enum(WORK_ITEM_STATUSES),
+  /** While it is blocked; empty when nobody said why. */
+  blockedReason: z.string().max(300).nullable(),
+  /** An agent builds it in the cloud now. */
+  agentAtWork: z.boolean(),
+})
+export type ProjectOpenedWorkItem = z.infer<typeof ProjectOpenedWorkItem>
+
+export const ProjectOpened = z.strictObject({ documents: z.array(ProjectOpenedDocument), workItems: z.array(ProjectOpenedWorkItem) })
+export type ProjectOpened = z.infer<typeof ProjectOpened>
+
 export const SPECS_HOME_ROUTES = {
   'specs.projects.home': defineRoute({
     id: 'specs.projects.home',
@@ -645,6 +696,28 @@ export const SPECS_HOME_ROUTES = {
     params: ProjectWaitParams,
     body: PutOffBody,
     response: PutOffResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** SHL-4: what agents do in the project now, and what ended in the last day. */
+  'specs.projects.agentsAtWork': defineRoute({
+    id: 'specs.projects.agentsAtWork',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/agents-at-work',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    query: AgentsAtWorkQuery,
+    response: AgentsAtWork,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** SHL-4: what the things that the person opened last are now. */
+  'specs.projects.opened': defineRoute({
+    id: 'specs.projects.opened',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/opened',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    query: z.strictObject({ documents: OpenedIds, workItems: OpenedIds }),
+    response: ProjectOpened,
     auth: 'session',
     scope: 'org',
   }),
