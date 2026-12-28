@@ -31,7 +31,7 @@ import { agentShortcutLabel, closeAgentDrawer, drawerAskedFrom, openAgentDrawer,
 import { GoesOn } from '../agent/chat/TodoCard'
 import { RingAround } from '../components/RingAround'
 import { SpecsSearchBar } from '../search/SearchBox'
-import { chooseFrame, fitFrame, onUncoverText, PANEL_WIDTH, stopAfter, TREE_WIDTH, useFrameChoice, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type RevealedBy } from './document-frame'
+import { chooseFrame, fitFrame, onShowThisPage, onUncoverText, PANEL_WIDTH, stopAfter, TREE_WIDTH, useFrameChoice, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type RevealedBy } from './document-frame'
 import './document-frame.css'
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -157,6 +157,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
     }
     standPanel()
   }, [standPanel])
+  useEffect(() => onShowThisPage(() => showPage('link')), [showPage])
   const showTab = (which: PanelTab) => {
     if (which === 'page') return showPage()
     setPageAsked(false)

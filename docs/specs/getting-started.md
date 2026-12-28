@@ -159,12 +159,44 @@ few places directly in the menu.
 Three tools had no tab. They are in All tools too: Code and documents (the drift checks of the settings), What the old system
 does (the long recovery runs), and Old and new compared (parity).
 
+## Get started, in six steps
+
+With the new screens on, **Get started** at the lower end of the project's menu shows how far you are, for example "2 of 6", and
+opens the six steps beside the page (HLP-1). They stay there on every page of the project, until the first change is built or you
+close them. They are for people who may write in the whole project: a viewer, a commenter, a guest and somebody with a part of the
+project do not see them.
+
+| Step | It is ticked when | Where its button leads |
+| --- | --- | --- |
+| **Give it something to read** | | |
+| Add documents or a recording | the project has a file or a note that is being read or is ready | the button that chooses files, under [Knowledge](knowledge.md) |
+| Connect your code | a repository is connected. The step then says [how much of it is read](../cloud/connect-a-repository.md) | the choice of the repository in the project's settings. Whoever may not connect one reads who can |
+| **Build one change** | | |
+| Write a requirement | a spec has requirements or a bug report of its own, or approved ones | the start page, with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
+| Agree on the design | the design of a spec is approved, or a written design document belongs to a spec | the design of that spec, with a first sentence in the agent's box |
+| Make the work items | the project has a work item that is not canceled | the button that makes work items from the plan, or the plan and a first sentence in the agent's box |
+| Let Cowork build one | a run of Cowork is finished or has made a pull request, or a pull request is linked to a work item | **Run in cloud** of the first work item that can be built |
+
+- **The project decides, not the button.** A step that a colleague, the agent or a program does through the API is ticked for
+  everybody within five seconds. A step that is undone, for example because the only file was deleted, opens again.
+- **Go on** stands beside the next step, which is the first one that is open. You may do the steps in another order.
+- **The first sentence in the agent's box** is yours to change. Nothing is sent before you press Send.
+- **Close them** with the button in the corner or with `Escape`. They stay closed on every page until you open them again. That is
+  kept for you and this project in this browser; your colleagues have their own.
+- **When there is little room,** the steps make place for the agent's panel in a window under 1,680 pixels, and for a side sheet as long as
+  that needs their room, and come back when it closes. Under 1,280 pixels they lie over the page, and close when a button of theirs
+  leads you on.
+- **After the sixth step** you read "Your first change is built", with three ways on. Then the steps leave the menu. **Help**,
+  **Get started with this project** opens them again.
+- **Have an old system instead?** opens [What the old system does](old-systems.md).
+
 ## The project's home
 
 A project opens on its home (ACC-3), which is also its **Specs** tab. Above the project's specs and its recent
 activity it shows these things.
 
-- **Get started** (ACC-4). A checklist of the five steps that set a project up, in the order that works best. It shows
+- **Get started** (ACC-4). With the new screens on, the [six steps](#get-started-in-six-steps) beside every page take its place.
+  A checklist of the five steps that set a project up, in the order that works best. It shows
   to editors and above while one of its steps is open; viewers and commenters do not see it. Each step is checked from
   the project's state, for everyone at once, so a step done by a colleague (or by the agent) is checked for you too.
 

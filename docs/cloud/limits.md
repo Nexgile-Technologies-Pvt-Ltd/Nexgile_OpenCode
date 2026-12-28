@@ -1050,6 +1050,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projects.copyRecord` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPJ-1 |
 | `specs.projects.create` (POST /api/v1/orgs/:orgId/spec-projects) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.projects.firstSteps` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/first-steps) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.getByKey` (GET /api/v1/orgs/:orgId/spec-projects/by-key/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.home` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/home) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ACC-3 |

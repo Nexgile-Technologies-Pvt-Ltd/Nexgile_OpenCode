@@ -712,8 +712,9 @@ export function myWorkPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/my-work`
 }
 
-export function specStartPath(orgSlug: string): string {
-  return `${specsHomePath(orgSlug)}/start`
+/** `projectKey`: the project that is chosen there at first (HLP-1). */
+export function specStartPath(orgSlug: string, projectKey?: string): string {
+  return `${specsHomePath(orgSlug)}/start${projectKey === undefined ? '' : `?project=${enc(projectKey)}`}`
 }
 
 export function newProjectPath(orgSlug: string): string {

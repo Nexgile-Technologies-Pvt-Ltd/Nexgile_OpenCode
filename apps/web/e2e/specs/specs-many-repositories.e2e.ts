@@ -437,8 +437,10 @@ test('how much of the code is read: the same words in four places at the same ti
 
   // the four places, in tabs of one person
   const [settings, start] = [await owner.context().newPage(), await owner.context().newPage()]
-  const home = owner.locator('[data-checklist-step="repository"]')
-  await openShown(owner, team, specsPaths.project(team.orgSlug, project.key), home)
+  // the steps to get started and the agent stand beside each other from 1680 pixels
+  const home = owner.locator('[data-first-step="code"]')
+  await owner.setViewportSize({ width: 1720, height: 900 })
+  await openShown(owner, team, `${specsPaths.project(team.orgSlug, project.key)}#get-started`, home)
   await owner.getByRole('button', { name: /Ask the agent/ }).click()
   await settings.goto(specsPaths.settings(team.orgSlug, project.key, 'repositories'))
   await start.goto(`/o/${team.orgSlug}/specs/start`)
@@ -492,6 +494,7 @@ test('how much of the code is read: the same words in four places at the same ti
   // one ready, one failed: the failed one says what to do, and Try again asks for that one alone
   const failed = settingsState(billing!.fullName)
   // beside the open agent panel (which this tab shows too) the table is narrow: folders and buttons stand under the name, once
+  await settings.setViewportSize({ width: 1720, height: 900 })
   const columns = () => rows.getByRole('columnheader').evaluateAll((all) => all.filter((one) => one.checkVisibility()).length)
   for (const wide of [1, 3, 1]) {
     await expect.poll(columns).toBe(wide)
@@ -555,6 +558,8 @@ test('how much of the code is read: the same words in four places at the same ti
   expect((await settingsState(billing!.fullName).getByRole('button', { name: /Try again/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
   ofShop = { ...read, partly: true, leftOut: { files: 3, groups: [{ reason: 'too_large', label: null, files: 3 }], asText: [] } }
   await settings.goto(`${specsPaths.project(team.orgSlug, project.key)}/ask`)
+  // the steps to get started are the whole window on a phone
+  await settings.locator('[data-first-steps-close]').click()
   await expect(codeLine(settings)).toBeVisible({ timeout: LATER })
   expect((await codeLine(settings).boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await codeLine(settings).click()

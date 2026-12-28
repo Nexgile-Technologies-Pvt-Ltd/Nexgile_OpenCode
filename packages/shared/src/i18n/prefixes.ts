@@ -238,6 +238,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   readOn: 'specs',
   // SHL-1: the side menu of a project and All tools.
   menu: 'specs',
+  firstSteps: 'specs',
   workItems: 'specs',
   // Specs product: SPC epic.
   approvals: 'specs',

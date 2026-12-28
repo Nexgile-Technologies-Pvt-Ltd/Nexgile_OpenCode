@@ -384,6 +384,7 @@ describe('the specs module sources', () => {
         'specs.projects.stage specs.project.view spec_project',
         'specs.projects.menuCounts specs.project.view spec_project',
         'specs.projects.putOff specs.project.view spec_project',
+        'specs.projects.firstSteps specs.project.view spec_project',
         'specs.projects.update specs.project.manage spec_project',
         'specs.projects.updateSettings specs.project.manage spec_project',
         'specs.projects.wait specs.project.view spec_project',

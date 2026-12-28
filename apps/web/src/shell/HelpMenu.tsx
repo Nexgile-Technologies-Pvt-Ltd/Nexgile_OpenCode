@@ -7,14 +7,17 @@
  * puts focus back on the button. It is not modal (the page stays readable to screen readers while it is open). Each web
  * page opens in a new tab with `rel="noopener noreferrer"`; "Report a problem" is an email draft (`mailto:`), which the
  * browser hands to the mail app, so it opens no tab. Its draft is filled each time the menu opens, with the current
- * page's organisation and workspace ids and the tab's last request id (report-problem.ts). The button's
+ * page's organisation and workspace ids and the tab's last request id (report-problem.ts). Above them stands what the page that
+ * is open adds (help-entry.ts): **Get started with this project** in a project of Specs (HLP-1). The button's
  * `data-help-links` lists the ids of its items.
  */
+import { useRef } from 'react'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@nexgile/ui/ui/styled-dropdown'
 import { useTranslation } from 'react-i18next'
-import { Activity, BookOpen, CircleHelp, ExternalLink, Mail, MessageCircle, ShieldCheck } from 'lucide-react'
+import { Activity, BookOpen, CircleHelp, ExternalLink, ListChecks, Mail, MessageCircle, ShieldCheck } from 'lucide-react'
 import { webRelease } from '../host/methods/update-info'
 import { useBetaAllowlist } from './beta'
+import { useHelpEntry } from './help-entry'
 import { HEADER_MENU_ACTION, HEADER_MENU_PANEL } from './header-menu'
 import { useScrollableMenu } from './menu-scroll'
 import { helpLinks, type HelpEnv, type HelpLink } from './help-links'
@@ -65,8 +68,11 @@ export function HelpMenu({ links: given }: { links?: HelpLink[] }) {
   const { t } = useTranslation()
   const beta = useBetaAllowlist()
   const menu = useScrollableMenu()
+  const entry = useHelpEntry()
+  /** The page's entry was chosen, and moves the focus itself. */
+  const chosen = useRef(false)
   const links = given ?? helpLinks(import.meta.env as HelpEnv | undefined, { beta })
-  if (links.length === 0) return null
+  if (links.length === 0 && !entry) return null
   const label = t('web.help.menu')
   return (
     // Not modal: a modal menu marks the rest of the page aria-hidden while it is open, and the page's focusable
@@ -84,7 +90,34 @@ export function HelpMenu({ links: given }: { links?: HelpLink[] }) {
         <CircleHelp aria-hidden="true" className="size-4 shrink-0" />
         <span className="hidden sm:inline">{label}</span>
       </DropdownMenuTrigger>
-      <StyledDropdownMenuContent {...menu.content} align="end" sideOffset={8} collisionPadding={12} minWidth="min-w-0" className={`${HEADER_MENU_PANEL} w-60`}>
+      <StyledDropdownMenuContent
+        {...menu.content}
+        onCloseAutoFocus={(event) => {
+          if (chosen.current) event.preventDefault()
+          else menu.content.onCloseAutoFocus(event)
+          chosen.current = false
+        }}
+        align="end"
+        sideOffset={8}
+        collisionPadding={12}
+        minWidth="min-w-0"
+        className={`${HEADER_MENU_PANEL} w-60`}
+      >
+        {entry && (
+          <StyledDropdownMenuItem
+            className={HEADER_MENU_ACTION}
+            onSelect={() => {
+              chosen.current = true
+              entry.run()
+            }}
+            data-help-entry={entry.id}
+          >
+            <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-sunken text-muted-foreground">
+              <ListChecks className="size-4" />
+            </span>
+            <span className="min-w-0 flex-1 wrap-anywhere">{t(entry.labelKey)}</span>
+          </StyledDropdownMenuItem>
+        )}
         {links.map((link) => <HelpMenuItem key={link.id} link={link} />)}
       </StyledDropdownMenuContent>
     </DropdownMenu>

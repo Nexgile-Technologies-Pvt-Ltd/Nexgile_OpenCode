@@ -1,0 +1,166 @@
+/* The drawer with the first six steps (HLP-1): the whole window on a phone, over the page up to 1280 px, and beside it from there. */
+.first-steps {
+  position: fixed;
+  z-index: var(--z-panel);
+  inset: 0;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+
+  @media (width >= 48rem) {
+    /* under the header, whose height is 3.75rem and a line (shell-header.css) */
+    inset: calc(3.75rem + 1px) 0 0 auto;
+    width: 24rem;
+    border-inline-start: 1px solid var(--border);
+    box-shadow: var(--elev-2);
+
+    &:dir(rtl) { inset: calc(3.75rem + 1px) auto 0 0; }
+  }
+
+  @media (width >= 80rem) {
+    position: sticky;
+    inset: 0 auto auto;
+    height: calc(100dvh - 3.75rem - 1px);
+    flex: none;
+    align-self: flex-start;
+    box-shadow: none;
+
+    &:dir(rtl) { inset: 0 auto auto; }
+  }
+}
+
+.first-steps-bar {
+  display: flex;
+  min-height: 3rem;
+  flex: none;
+  align-items: center;
+  gap: .5rem;
+  padding: .25rem .5rem .25rem 1.25rem;
+  border-block-end: 1px solid var(--border);
+
+  &:dir(rtl) { padding: .25rem 1.25rem .25rem .5rem; }
+
+  & > h2 {
+    min-width: 0;
+    flex: 1;
+    outline: none;
+    font-size: var(--fs-label-lg);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  & > button {
+    display: inline-grid;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex: none;
+    place-items: center;
+    border-radius: .5rem;
+    color: var(--text-secondary);
+
+    & > svg { width: 1rem; height: 1rem; }
+    &:hover { background: var(--fill-hover); color: var(--foreground); }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+    @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
+  }
+
+  /* beside the page its line meets the one below the page's bar (PageBar.tsx) */
+  @media (width >= 80rem) and (pointer: fine) {
+    min-height: 2.375rem;
+    padding-block: 0;
+    & > button { width: 1.875rem; height: 1.875rem; }
+  }
+}
+
+.first-steps-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1.25rem;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem;
+  scrollbar-width: thin;
+}
+
+.first-steps-failed {
+  padding: .5rem .75rem;
+  border-radius: .5rem;
+  background: var(--destructive-tint);
+  color: var(--destructive-text);
+  font-size: var(--fs-label-sm);
+
+  & > button {
+    min-height: 1.5rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    &:focus-visible { outline: 2px solid currentcolor; outline-offset: 2px; }
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+}
+
+.first-step {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  margin-inline: -.5rem;
+  padding: .625rem .5rem;
+  border-radius: .625rem;
+  font-size: var(--fs-label);
+  overflow-wrap: anywhere;
+
+  &[aria-current=step] { background: var(--accent-tint); }
+  & > svg, & > .first-step-open { width: 1.25rem; height: 1.25rem; flex: none; }
+  /* what is said of the code can be several lines */
+  &[data-first-step=code][data-done=true] { align-items: flex-start; }
+  & > button {
+    flex: none;
+    @media (pointer: coarse) { min-height: 2.75rem; }
+  }
+  @media (forced-colors: active) { &[aria-current=step] { outline: 2px solid Highlight; } }
+}
+
+.first-step-open { border: 1.5px solid var(--border-control); border-radius: 50%; }
+.first-step[aria-current=step] > .first-step-open { border-color: var(--accent); }
+
+.first-steps-old, .first-steps-way {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  padding: .75rem 1rem;
+  color: inherit;
+  font-size: var(--fs-label-sm);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+
+  & strong { display: block; font-size: var(--fs-label); font-weight: 600; }
+  & span { color: var(--text-secondary); }
+  & strong + span { display: block; }
+  &:hover { background: var(--fill-hover); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+}
+
+.first-steps-old { flex-direction: column; margin-block-start: auto; background: var(--surface-sunken); }
+
+.first-steps-way {
+  align-items: center;
+  gap: .75rem;
+  & > svg { width: 1rem; height: 1rem; flex: none; color: var(--text-secondary); }
+}
+
+.first-steps-wait {
+  height: 2.5rem;
+  border-radius: .5rem;
+  background: var(--fill-pressed);
+  @media (prefers-reduced-motion: no-preference) { animation: first-steps-wait 1.6s ease-in-out infinite; }
+}
+
+@keyframes first-steps-wait { 50% { opacity: .45; } }
+
+/* What Go on led to, until the person goes on */
+[data-led-here] { outline: 3px solid var(--accent); outline-offset: 3px; }

@@ -8,6 +8,7 @@
  *   under 1280 pixels: that is not kept, and pressing the button opens it all the same.
  * - On a phone it is a line with a button at the top of the page, which opens the same menu as a drawer.
  * - A tool that is open and not pinned stands in its group as long as it is open, so that the menu always says where the person is.
+ * - Get started opens the six steps to the first change that is built (`first-steps/`), and goes when they are done.
  * - Somebody with a part of the project, and a guest, have few tools: those stand in the menu, and there is no All tools.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
@@ -24,8 +25,10 @@ import { CountChip } from '../components/CountChip'
 import { ShellLink } from '../components/parts'
 import { groupsOf, MENU_GROUPS, TOOL_GROUPS, type Place, type PlaceCounter, type PlaceId } from '../components/project-places'
 import { useProjectPlaces } from '../components/use-project-places'
-import { getStartedPath } from '../paths'
-import { projectAllows, seesLess } from '../permissions'
+import { useMedia } from '../hooks/use-media'
+import { doneOf } from '../first-steps/first-steps'
+import { FIRST_STEPS_ID, type FirstSteps } from '../first-steps/use-first-steps'
+import { seesLess } from '../permissions'
 import { useLetterKeys } from './letter-keys'
 import { useLetterKeysOn, useMenuFolded, usePins } from './menu-choices'
 import { ProjectSwitcher } from './ProjectSwitcher'
@@ -34,15 +37,6 @@ import { useMenuCounts } from './use-menu-counts'
 import './project-menu.css'
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
-
-function useMedia(query: string): boolean {
-  const watch = useCallback((tell: () => void) => {
-    const media = window.matchMedia(query)
-    media.addEventListener('change', tell)
-    return () => media.removeEventListener('change', tell)
-  }, [query])
-  return useSyncExternalStore(watch, () => window.matchMedia(query).matches, () => false)
-}
 
 export const useIsPhone = () => useMedia('(max-width: 47.99rem)')
 
@@ -60,11 +54,13 @@ export interface ProjectMenuProps {
   current: PlaceId | null
   /** The page that shows: another one asks for the numbers again, and closes the drawer of a phone. */
   page: string
+  /** HLP-1: the steps to get started; null for whoever could do none of them. */
+  firstSteps: FirstSteps | null
 }
 
 /** The menu beside the page, or the line above it on a phone. */
 export function ProjectMenu(props: ProjectMenuProps) {
-  const { org, project, current, page } = props
+  const { org, project, current, page, firstSteps } = props
   const { t } = useTranslation()
   const { session } = useSession()
   const userId = session?.user.id ?? null
@@ -80,7 +76,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
   })
   const showKeys = useCallback(() => setKeysOpen(true), [])
   useQuestionMark(lettersOn, showKeys)
-  const parts = { org, project, current, places, counts, userId, onShowKeys: showKeys }
+  const parts = { org, project, current, places, counts, userId, firstSteps, onShowKeys: showKeys }
   return (
     <>
       {isPhone ? <PhoneMenu {...parts} page={page} /> : <SideMenu {...parts} />}
@@ -96,6 +92,7 @@ interface Parts {
   places: readonly Place[]
   counts: ProjectMenuCounts | null
   userId: string | null
+  firstSteps: FirstSteps | null
   onShowKeys(): void
 }
 
@@ -142,7 +139,7 @@ export function menuGroups(places: readonly Place[], pins: readonly PlaceId[], c
   return [...groupsOf(MENU_GROUPS, places), ...tools]
 }
 
-function MenuBody({ org, project, current, places, counts, userId, onShowKeys, isFolded = false, foldButton, onFollow }: Parts & { isFolded?: boolean; foldButton?: ReactNode; onFollow?(): void }) {
+function MenuBody({ org, project, current, places, counts, userId, firstSteps, onShowKeys, isFolded = false, foldButton, onFollow }: Parts & { isFolded?: boolean; foldButton?: ReactNode; onFollow?(): void }) {
   const { t } = useTranslation()
   const has = useCallback((id: PlaceId) => places.some(place => place.id === id), [places])
   const pins = usePins({ userId, orgId: org.orgId, projectId: project.id }, has)
@@ -176,14 +173,42 @@ function MenuBody({ org, project, current, places, counts, userId, onShowKeys, i
       <ul className="project-menu-foot">
         {row(byId('tools'), <CountChip count={tools} words={t('specs.menu.count.tools', { count: tools })} />)}
         {row(byId('settings'))}
-        {projectAllows(project, 'spec.create') && !seesFew && (
-          <li>
-            <Row href={getStartedPath(org.slug, project.key)} icon={CircleCheck} name={t('specs.menu.place.getStarted')} id="getStarted" isCurrent={false} onFollow={onFollow} />
-          </li>
-        )}
+        {firstSteps?.hasEntry && <li><GetStarted steps={firstSteps} onFollow={onFollow} /></li>}
         {foldButton && <li>{foldButton}</li>}
       </ul>
     </>
+  )
+}
+
+/** HLP-1: opens and closes the steps to get started, and says how many are done. */
+function GetStarted({ steps, onFollow }: { steps: FirstSteps; onFollow?: (() => void) | undefined }) {
+  const { t } = useTranslation()
+  const words = t('specs.menu.place.getStarted')
+  const count = steps.now && !steps.isFailed ? { done: doneOf(steps.now.steps), total: steps.now.steps.length } : null
+  return (
+    <button
+      type="button"
+      className="project-menu-row"
+      aria-expanded={steps.isShown}
+      aria-controls={steps.isShown ? FIRST_STEPS_ID : undefined}
+      onClick={(event) => {
+        if (steps.isShown) steps.close()
+        // The drawer of a phone goes, and this button with it
+        else steps.open(onFollow ? null : event.currentTarget)
+        onFollow?.()
+      }}
+      data-place="getStarted"
+      data-tip={count ? t('specs.menu.getStartedTip', { name: words, ...count }) : words}
+    >
+      <CircleCheck aria-hidden="true" />
+      <span className="project-menu-name">{words}</span>
+      {count && (
+        <span className="project-menu-steps" data-get-started-count={count.done}>
+          <span aria-hidden="true">{t('specs.firstSteps.count', count)}</span>
+          <span className="sr-only">{t('specs.menu.count.steps', count)}</span>
+        </span>
+      )}
+    </button>
   )
 }
 

@@ -545,6 +545,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.projects.putOff': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/waits/comment/${Bun.randomUUIDv7()}/put-off`, { putOff: false, timeZone: 'UTC' }) },
   // SHL-1: the numbers in the side menu
   'specs.projects.menuCounts': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/menu-counts`) },
+  'specs.projects.firstSteps': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/first-steps`) },
   // RPL-4: the next step of an area dismissed for the project, by whoever may edit its documents
   'specs.projects.areaStep': {
     action: 'document.edit',

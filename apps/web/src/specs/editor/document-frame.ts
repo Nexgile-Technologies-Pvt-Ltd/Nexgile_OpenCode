@@ -52,6 +52,19 @@ export function onUncoverText(uncover: () => void): () => void {
   return () => uncoverers.delete(uncover)
 }
 
+const pageShowers = new Set<() => void>()
+
+/** Something outside of the document leads to a button on the tab This page (Get started, HLP-1): that tab shows, over the text too. */
+export function showThisPage(): void {
+  for (const show of [...pageShowers]) show()
+}
+
+/** The frame is told; returns the stop. */
+export function onShowThisPage(show: () => void): () => void {
+  pageShowers.add(show)
+  return () => pageShowers.delete(show)
+}
+
 /**
  * Who asked for something in the panel: the `person`, by a press; the `link` that led to the page and names it (a
  * comment), which is shown over the text too; or the `address`, which only chooses its tab. The last two are no choice

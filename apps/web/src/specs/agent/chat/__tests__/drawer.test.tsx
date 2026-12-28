@@ -25,6 +25,7 @@ import {
   foldAgentDrawer,
   framePageOf,
   isAgentShortcut,
+  makeRoomForSteps,
   openAgentDrawer,
   openForPage,
   questionContext,
@@ -207,6 +208,24 @@ describe('open from the start beside the specification (DOC-7)', () => {
   })
 })
 
+describe('the steps to get started need the room (HLP-1)', () => {
+  test('a drawer that opened by itself goes, which is no choice; one that the person opened is closed; a closed one stays as it is', () => {
+    makeRoomForSteps()
+    expect([agentDrawerSnapshot().open, stored]).toEqual([false, {}])
+    openForPage(true, DRAWER_FROM_START_MIN_PX)
+    makeRoomForSteps()
+    expect([agentDrawerSnapshot().open, stored]).toEqual([false, {}])
+    // the next page of the specification opens it again
+    openForPage(true, DRAWER_FROM_START_MIN_PX)
+    expect(agentDrawerSnapshot().open).toBe(true)
+    openAgentDrawer()
+    makeRoomForSteps()
+    expect(agentDrawerSnapshot().open).toBe(false)
+    openForPage(true, DRAWER_FROM_START_MIN_PX)
+    expect(agentDrawerSnapshot().open).toBe(false)
+  })
+})
+
 describe('folded while a side sheet has its room (UIK-2)', () => {
   const now = () => {
     const { open, folded } = agentDrawerSnapshot()
@@ -224,6 +243,16 @@ describe('folded while a side sheet has its room (UIK-2)', () => {
     unfoldAgentDrawer()
     expect(now()).toEqual({ open: true, folded: false })
     expect(stored).toEqual(keptBefore)
+  })
+
+  test('that a sheet needs the room is known without the drawer too, for the steps to get started (HLP-1)', () => {
+    foldAgentDrawer()
+    expect(agentDrawerSnapshot().sheet).toBe(true)
+    // it opens over the sheet, whose need stays
+    openAgentDrawer()
+    expect([agentDrawerSnapshot().sheet, agentDrawerSnapshot().folded]).toEqual([true, false])
+    unfoldAgentDrawer()
+    expect(agentDrawerSnapshot().sheet).toBe(false)
   })
 
   test('the edge and Alt+J open it over the sheet; closed there, it stays closed when the sheet goes', () => {

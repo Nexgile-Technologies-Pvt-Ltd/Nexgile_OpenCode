@@ -58,11 +58,9 @@ import { chatStoreFor } from '../agent/chat/store'
 import { peopleOf } from '../areas/model'
 import { GUEST_PAGES, LIVE_TEXT_PAGES, OpenPagesContext, PART_PAGES, SpecsPageContext } from '../areas/places'
 import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
-import { CodeReadList, CodeReadLoading } from '../code/CodeReadState'
-import { useCodeReads } from '../code/use-code-reads'
 import { AreaSteps } from '../home/AreaSteps'
 import { ChecklistBlock, ShowChecklistButton, useChecklistState } from '../home/ChecklistBlock'
-import { checklistApplies, type ChecklistState } from '../home/checklist'
+import type { ChecklistState } from '../home/checklist'
 import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace } from '../home/home-model'
 import { LeftBehindBlock, LeftBehindPanel, useLeftBehind } from '../handover/LeftBehind'
 import { ContinueView, HomeAsk, NeedsAttentionView, RuleCountsView, SourceCountsView, useProjectHome } from '../home/ProjectHomeBlocks'
@@ -124,10 +122,11 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     else if (checklistState === 'hidden') setChecklistFocus('checklist')
     setChecklistState(next)
   }
-  const checklist = home.status === 'ready' && !part ? home.home.checklist : null
-  // SHL-1: Get started in the side menu. The address loses its hash at once, so that the menu can ask again.
+  const checklist = home.status === 'ready' && !part && !newScreens ? home.home.checklist : null
+  // The address of the steps to get started. It loses its hash at once, so that a link can ask again. On the new screens the
+  // drawer beside every page has them (HLP-1, `SpecsPageBoundary`), and the home has none.
   const [askedFor, setAskedFor] = useState(0)
-  const isAskedFor = useShellHash() === GET_STARTED_HASH && home.status === 'ready'
+  const isAskedFor = useShellHash() === GET_STARTED_HASH && home.status === 'ready' && !newScreens
   useEffect(() => {
     if (!isAskedFor) return
     setAskedFor(n => n + 1)
@@ -135,9 +134,6 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     setChecklistState('open')
     navigateShell(projectPath(org.slug, project.key), { replace: true })
   }, [isAskedFor, org.slug, project.key, setChecklistState])
-  // HLP-4: under the step that connected the code
-  const showsCode = newScreens && (checklistApplies(checklist) || askedFor > 0) && checklistState !== 'hidden' && checklist?.some(item => item.step === 'repository' && item.done)
-  const codeRead = useCodeReads(showsCode ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null)
   // RPL-4: the next step of each area of a product partly built, partly new
   const areas = home.status === 'ready' && !part ? home.home.areas : null
   // SGN-10: an organisation lets its guests use the agent or not; without it their home asks nothing
@@ -210,7 +206,6 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         place={place}
         rights={{ repositories: projectAllows(project, 'repositories.manage') }}
         state={checklistState}
-        codeRead={codeRead.reads && (codeRead.state.code ? <CodeReadList repositories={codeRead.state.code.repositories} reads={codeRead.reads} /> : codeRead.state.status !== 'failed' && <CodeReadLoading />)}
         onState={changeChecklist}
         onNewSpec={() => setCreating({ folderId: null })}
         focusOnShow={checklistFocus === 'checklist'}

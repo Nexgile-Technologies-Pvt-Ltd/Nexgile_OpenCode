@@ -779,6 +779,11 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const s = await specsScene()
     return s.c.call('specs.projects.menuCounts', { params: { orgId: s.orgId, projectId: s.projectId } })
   },
+  // HLP-1: the six steps beside every page
+  'specs.projects.firstSteps': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.firstSteps', { params: { orgId: s.orgId, projectId: s.projectId } })
+  },
   // RPL-4: a run the agent's chat saved, one of its areas dismissed
   'specs.projects.areaStep': async () => {
     const s = await specsScene()

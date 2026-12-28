@@ -548,6 +548,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.codeRead.failed.spaceAsk': 'team',
   // who may not connect code or places reads whom to ask; the owner of a personal space may
   'specs.start.code.ask': 'team',
+  'specs.firstSteps.codeAskNobody': 'team',
   'specs.start.code.notHere': 'team',
   'specs.start.documents.askPlaces': 'team',
   // shown to who may not connect a Git account, and in a personal space everybody may
