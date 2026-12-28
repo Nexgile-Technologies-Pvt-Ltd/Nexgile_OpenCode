@@ -88,6 +88,10 @@
               "const": "none"
             },
             {
+              "type": "string",
+              "const": "connection"
+            },
+            {
               "type": "object",
               "properties": {
                 "header": {
@@ -117,7 +121,7 @@
               "additionalProperties": false
             }
           ],
-          "description": "How the system gets the key, so that it can tell a repeat from a new order. With \"none\" nothing is repeated by the program."
+          "description": "How the system gets the key, so that it can tell a repeat from a new order. With \"none\" nothing is repeated by the program. \"connection\": a ready connection (kind \"app\") knows how its system gets the key, and whether it takes one."
         },
         "check": {
           "description": "How the program sees afterwards that the action has happened.",
@@ -348,6 +352,37 @@
           },
           "required": [
             "function",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "What the ready connection does, by its id in the catalogue: \"find-tasks\"."
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,3}$",
+              "description": "The version of it with which the package was tested, in quotes. A newer one can ask for something else."
+            },
+            "values": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "What it gets, where the input has no field of the same name: a fixed value, or \"${input.orderId}\". A field of the input that has the same name goes in by itself."
+            }
+          },
+          "required": [
+            "action",
             "version"
           ],
           "additionalProperties": false

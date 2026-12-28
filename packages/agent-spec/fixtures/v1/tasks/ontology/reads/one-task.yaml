@@ -1,0 +1,20 @@
+id: one-task
+title: Read a task
+object: task
+connection: to-do
+call: { action: read-task, version: "1" }
+input:
+  type: object
+  properties:
+    task: { type: string, minLength: 1, maxLength: 100 }
+  required: [task]
+output:
+  type: object
+  properties:
+    task: { type: string }
+    title: { type: string }
+  required: [task, title]
+state: approved
+source: { kind: service, ref: todoist }
+owner: role:purchasing-lead
+valid: { from: 2027-01-01, until: null }

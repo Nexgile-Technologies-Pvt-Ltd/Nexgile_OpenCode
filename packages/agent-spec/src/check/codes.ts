@@ -170,6 +170,16 @@ export const CODES = codes({
     says: 'A call has the form of another kind of system than its connection.',
     why: 'A database has no methods and paths, and a web service has no tables.',
   },
+  READ_CHANGES_SOMETHING: {
+    group: 'names', severity: 'error',
+    says: 'A read calls something of a ready connection that changes data there.',
+    why: 'A read has no limit and no approval, and is not taken back. The change would happen without any of them, so the Runtime refuses it.',
+  },
+  ACTION_CHANGES_NOTHING: {
+    group: 'names', severity: 'error',
+    says: 'An action calls something of a ready connection that only reads.',
+    why: 'A person would approve something that does not happen, and it would count against a limit.',
+  },
   JUDGE_IS_THE_WRITER: {
     group: 'judges', severity: 'warning',
     says: 'The model that judges is also the model of an agent, and the judge does not say that this is allowed.',

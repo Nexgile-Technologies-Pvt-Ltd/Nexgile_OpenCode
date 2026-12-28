@@ -25,15 +25,20 @@ export const ManifestSchema = z
   .meta({ id: 'Manifest', title: 'Head of the package' })
 export type Manifest = z.infer<typeof ManifestSchema>
 
-export const CONNECTION_KINDS = ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'] as const
+export const CONNECTION_KINDS = ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents', 'app'] as const
 export type ConnectionKind = (typeof CONNECTION_KINDS)[number]
 
 export const ConnectionSchema = z
   .strictObject({
-    kind: z.enum(CONNECTION_KINDS).describe('How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account.'),
+    kind: z.enum(CONNECTION_KINDS).describe('How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections.'),
+    app: IdSchema.describe('For the kind "app": which system of the catalogue it is, such as "todoist".').optional(),
     title: TitleSchema.optional(),
     description: DescriptionSchema.optional(),
     access: z.enum(['person', 'itself']).describe('"person": with the rights of the person for whom the agent works. "itself": with an account of the agent. The two never mix.'),
+  })
+  .superRefine((value, ctx) => {
+    if (value.kind === 'app' && value.app === undefined) ctx.addIssue({ code: 'custom', message: 'Say which system of the catalogue it is: "app: todoist".', path: ['app'] })
+    if (value.kind !== 'app' && value.app !== undefined) ctx.addIssue({ code: 'custom', message: `Only a connection of the kind "app" names a system of the catalogue. Take "app" out, or write "kind: app".`, path: ['app'] })
   })
   .meta({ id: 'Connection' })
 export type Connection = z.infer<typeof ConnectionSchema>

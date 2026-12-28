@@ -33,6 +33,7 @@
     "@fontsource/jetbrains-mono": "5.3.0",
     "@lezer/highlight": "1.2.5",
     "@lezer/markdown": "1.8.3",
+    "@nexgile/agent-connectors": "workspace:*",
     "@nexgile/agent-ontology": "workspace:*",
     "@nexgile/agent-spec": "workspace:*",
     "@nexgile/app-ui": "workspace:*",

@@ -1,5 +1,6 @@
 /** What a package holds, for the checks that go from one file to another. */
-import { PACKAGE_PARTS, filePath, partOfPath, toolOf, walkSteps, type Action, type Agent, type AgentPackage, type PartName, type Read, type Rule, type Step, type StepPath, type Workflow } from '../schema/index.ts'
+import { actionOf, appOf, NO_APPS, type AppActionFacts, type AppCatalogue } from '../apps/index.ts'
+import { PACKAGE_PARTS, filePath, isAppCall, partOfPath, toolOf, walkSteps, type Action, type Agent, type AgentPackage, type Connection, type PartName, type Read, type Rule, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 
 type Named = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | 'documents' | 'facts' | 'policies' | 'tests' | 'judges'
 
@@ -17,9 +18,13 @@ export class Known {
   /** The files that are there and cannot be read. What they hold is not known, so nothing is said about it a second time. */
   readonly broken: ReadonlySet<string>
 
-  constructor(pkg: AgentPackage, broken: ReadonlySet<string>) {
+  /** The systems of ready connections, as whoever checks has handed them in. */
+  readonly apps: AppCatalogue
+
+  constructor(pkg: AgentPackage, broken: ReadonlySet<string>, apps: AppCatalogue = NO_APPS) {
     this.pkg = pkg
     this.broken = broken
+    this.apps = apps
   }
 
   /** `broken`: there is such a file, and it has mistakes of its own. */
@@ -46,6 +51,13 @@ export class Known {
   read = (id: string): Read | undefined => this.get(this.pkg.reads, id)
   rule = (id: string): Rule | undefined => this.get(this.pkg.rules, id)
   workflow = (id: string): Workflow | undefined => this.get(this.pkg.workflows, id)
+  connection = (id: string): Connection | undefined => this.get(this.pkg.connections?.connections ?? {}, id)
+
+  /** What the catalogue knows of the action that a read or an action calls. Undefined for every other call too. */
+  appAction = ({ connection, call }: Pick<Read | Action, 'connection' | 'call'>): AppActionFacts | undefined => {
+    const one = this.connection(connection)
+    return isAppCall(call) && one?.kind === 'app' ? actionOf(appOf(this.apps, one.app), call) : undefined
+  }
 
   /** Every step of a workflow, those inside others too. */
   stepsOf(workflow: Workflow): PlacedStep[] {

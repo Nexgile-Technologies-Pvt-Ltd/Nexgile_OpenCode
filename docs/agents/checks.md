@@ -656,6 +656,38 @@ A call has the form of another kind of system than its connection. A database ha
 - **The check says:** The connection "archive" is of the kind "sql", and this call is written for "http".
 - **Repair:** Write "table" with "columns", or "query" into "call", or name another connection.
 
+### READ_CHANGES_SOMETHING
+
+A read calls something of a ready connection that changes data there. A read has no limit and no approval, and is not taken back. The change would happen without any of them, so the Runtime refuses it.
+
+`ontology/reads/one-task.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ connection: to-do
+-call: { action: finish-task, version: "1" }
++call: { action: read-task, version: "1" }
+ input:
+```
+
+- **The check says:** "finish-task" of Todoist changes something, and this is a read.
+- **Repair:** Write an action in ontology/actions/ that calls "finish-task", with its limit and its approval, or name something that only reads in line 5 of ontology/reads/one-task.yaml.
+
+### ACTION_CHANGES_NOTHING
+
+An action calls something of a ready connection that only reads. A person would approve something that does not happen, and it would count against a limit.
+
+`ontology/actions/remove-task.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ connection: to-do
+-call: { action: read-task, version: "1" }
++call: { action: delete-task, version: "1" }
+ input:
+```
+
+- **The check says:** "read-task" of Todoist only reads, and this is an action.
+- **Repair:** Write a read in ontology/reads/ that calls "read-task", or name an action that changes something in line 5 of ontology/actions/remove-task.yaml.
+
 ### TEST_ONLY_JUDGED
 
 **A warning.** Only a model decides whether a test has passed. A model can be wrong about it. What a business system shows at the end is a proof.

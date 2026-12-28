@@ -1,0 +1,12 @@
+id: task
+title: Task
+description: Something that a person of purchasing has to do.
+key: [task]
+fields:
+  task: { type: string, title: Number of the task }
+  title: { type: string }
+  due: { type: string }
+state: approved
+source: { kind: service, ref: todoist }
+owner: role:purchasing-lead
+valid: { from: 2027-01-01, until: null }

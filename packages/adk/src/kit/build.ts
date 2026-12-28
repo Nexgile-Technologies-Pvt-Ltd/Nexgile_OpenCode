@@ -135,7 +135,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
     if (!isGroup(spec.connections)) throw new DescriptionError(`"connections" holds the business systems by name: { ledgerly: { kind: 'http', access: 'itself' } }. This is ${inWords(spec.connections)}.`)
     model.connections = { connections: Object.fromEntries(byName(spec.connections).map(([name, connection]) => {
       only(connection, `The connection "${name}"`, CONNECTION_FIELDS)
-      return [name, said({ kind: connection.kind, title: connection.title, description: connection.description, access: connection.access })]
+      return [name, said({ kind: connection.kind, app: connection.app, title: connection.title, description: connection.description, access: connection.access })]
     })) }
   }, filePath('connections'))
   head(() => {

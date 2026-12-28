@@ -26,7 +26,7 @@ export function checkDatabaseRead(read: Read, all: AgentPackage['connections']):
 function warningsOf({ call, output }: Read): Problem[] {
   const problems: Problem[] = []
   const warn = (code: ExprProblem['code'], path: PlacePath, message: string) => problems.push({ code, message, from: 0, to: 0, path })
-  if ('limit' in call && output.type === 'array' && output.maxItems !== undefined && call.limit > output.maxItems) {
+  if ('limit' in call && call.limit !== undefined && output.type === 'array' && output.maxItems !== undefined && call.limit > output.maxItems) {
     warn('may_be_too_long', ['call', 'limit'], `Up to ${call.limit} come from this read, and its output takes only ${output.maxItems}. When there are more, the whole read is refused. Write "limit: ${output.maxItems}", or "maxItems: ${call.limit}" in the output.`)
   }
   if ('columns' in call) {
