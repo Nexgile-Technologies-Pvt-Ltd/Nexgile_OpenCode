@@ -661,6 +661,10 @@ skill changes by a run, and no private chat is read.
   reading takes 60 percent at most. When the limit is reached, what is ready is kept.
 - The server chooses what it may read when the run begins. Without anything new, or with too little for a proposal, the run is
   **Skipped** (`nothing_to_learn`), and so it is while 15 proposals wait for somebody (`proposals_waiting`). Neither costs anything.
+- Its page has a section **What it read**: for each run how many places of which kind there were, how far the agent came, what came of
+  it, and the shared chats among them, each with a link that opens the chat on its work item. A chat that is not shared any more is
+  counted and not named.
+- It is offered on the new screens alone, where its proposals are decided. The page of before does not list it.
 - Its tools for this ([mcp.md](mcp.md#read_learning_places)) are there for its runs alone, whatever the settings of another automation say; its own
   settings turn every tool off that writes into the project.
 - A **Test** goes the whole way and keeps no proposal.

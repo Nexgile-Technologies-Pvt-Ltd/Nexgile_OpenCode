@@ -1350,6 +1350,12 @@ export function workItemPath(orgSlug: string, key: string, itemKey: string): str
   return `${projectPath(orgSlug, key)}/items/${enc(itemKey)}`
 }
 
+/** One of the chats that people shared on a work item, open (LRN-4: a place that an automation read). */
+export const sharedChatAnchor = (shareId: string): string => `chat-${shareId}`
+export function sharedChatPath(orgSlug: string, key: string, itemKey: string, shareId: string): string {
+  return `${workItemPath(orgSlug, key, itemKey)}#${sharedChatAnchor(shareId)}`
+}
+
 /** The project's test cases (TST-1), with the list's filters when given (`?status=active`, `tests/model.ts`). */
 export function testsPath(orgSlug: string, key: string, search = ''): string {
   return `${projectPath(orgSlug, key)}/tests${search}`
