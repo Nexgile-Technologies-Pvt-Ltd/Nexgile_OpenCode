@@ -5,10 +5,11 @@
  * pages and files, each by name, with a number in a name counted as a number ("Interview 2" before "Interview 10").
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import type { KnowledgeTreeItem, KnowledgeTreeLevel, KnowledgeTreeRef } from '@nexgile/platform-client'
+import type { KnowledgeTreeItem, KnowledgeTreeLevel, KnowledgeTreeLevelQuery, KnowledgeTreeRef } from '@nexgile/platform-client'
 import { KnowledgeTree, type TreeFolder } from '@nexgile/spec-model/knowledge-tree'
 import { ApiError } from '../../http/errors.ts'
 import { everyFile } from '../files.ts'
+import { NEEDS, placeState, UPLOAD_LOST } from '../needs.ts'
 import { hiddenFolders } from '../readers/folders.ts'
 import { API_SOURCE } from '../source-kind.ts'
 
@@ -62,6 +63,7 @@ interface LevelRow {
   name: string
   contentType: KnowledgeTreeItem['contentType']
   status: KnowledgeTreeItem['status']
+  needs: KnowledgeTreeItem['needs']
   isFromSource: boolean
   position: string | null
   /** 0 for what holds others, 1 for the rest. */
@@ -70,24 +72,50 @@ interface LevelRow {
   id: string
 }
 
-/** What stands right in the folder (null: at the top), in the order people see. `hidden`: folders the reader is not told of. */
-function levelRows(tx: OrgTx, projectId: string | null, folderId: string | null, hidden: readonly string[], more: { further: SqlFragment; limit: number }): Promise<LevelRow[]> {
+/** Whose files of a place are asked for: those that people keep there, or those of one connected source. */
+type Of = KnowledgeTreeLevelQuery['of']
+
+/** A file `f` that belongs to what is asked for. */
+function isOf(tx: OrgTx, of: Of): SqlFragment {
+  if (of === undefined) return tx.fragment`true`
+  if (of !== 'ours') return tx.fragment`f.source_id = ${of}`
+  return tx.fragment`not exists (select 1 from knowledge_sources s where s.org_id = f.org_id and s.id = f.source_id and s.kind <> ${API_SOURCE})`
+}
+
+/** The folders on the way to those files, as the transaction's reader sees them; with `ours` also every folder that no source keeps. Null: every folder. */
+async function foldersOf(tx: OrgTx, projectId: string | null, tree: KnowledgeTree<PlaceFolder>, of: Of): Promise<ReadonlySet<string> | null> {
+  if (of === undefined) return null
+  const rows = await tx.named('knowledge.tree.folders_of')<{ id: string }>`
+    select distinct f.folder_id as id from knowledge_files f
+    where f.org_id = ${tx.orgId} and f.project_id is not distinct from ${projectId}::uuid and f.folder_id is not null and f.status <> 'deleted' and ${isOf(tx, of)}`
+  const ids = new Set<string>()
+  const add = (id: string) => {
+    if (tree.has(id)) for (const above of tree.path(id)) ids.add(above.id)
+  }
+  for (const { id } of rows) add(id)
+  if (of === 'ours') for (const folder of tree.all()) if (!folder.connected) add(folder.id)
+  return ids
+}
+
+/** What stands right in the folder (null: at the top), in the order people see. `hidden`: folders the reader is not told of; `only`: the folders asked for. */
+function levelRows(tx: OrgTx, projectId: string | null, folderId: string | null, hidden: readonly string[], more: { further: SqlFragment; limit: number; of?: Of; only?: ReadonlySet<string> | null }): Promise<LevelRow[]> {
   const place = projectId === null ? tx.fragment`project_id is null` : tx.fragment`project_id = ${projectId}`
   const inside = folderId === null ? tx.fragment`folder_id is null` : tx.fragment`folder_id = ${folderId}`
+  const isAsked = more.only ? tx.fragment`k.id = any(${`{${[...more.only].join(',')}}`}::uuid[])` : tx.fragment`true`
   return tx.named('knowledge.tree.level')<LevelRow>`
     with here as (
       select k.id as "folderId", p.id as "fileId", coalesce(p.name, k.name) as name, k.position, 0 as rank, k.id, false as "isFromSource"
       from knowledge_folders k left join knowledge_files p on p.org_id = k.org_id and p.id = k.page_id and p.status <> 'deleted'
-      where k.org_id = ${tx.orgId} and k.${place} and k.parent_id is not distinct from ${folderId}::uuid and k.id <> all(${`{${hidden.join(',')}}`}::uuid[])
+      where k.org_id = ${tx.orgId} and k.${place} and k.parent_id is not distinct from ${folderId}::uuid and k.id <> all(${`{${hidden.join(',')}}`}::uuid[]) and ${isAsked}
       union all
       select null, f.id, f.name, f.position, 1, f.id, exists (select 1 from knowledge_sources s where s.org_id = f.org_id and s.id = f.source_id and s.kind <> ${API_SOURCE})
       from knowledge_files f
-      where f.org_id = ${tx.orgId} and f.${place} and f.${inside} and f.status <> 'deleted'
+      where f.org_id = ${tx.orgId} and f.${place} and f.${inside} and f.status <> 'deleted' and ${isOf(tx, more.of)}
         and not exists (select 1 from knowledge_folders k where k.org_id = f.org_id and k.page_id = f.id)
     ),
     sorted as (select h.*, ${readable(tx, tx.fragment`h.name`)} as "sortName" from here h)
     select case when s."fileId" is null then 'folder' when f.kind = 'note' then 'page' else 'file' end as kind, s."fileId", s."folderId", f.document_id as "documentId", s.name,
-      v.content_type as "contentType", f.status, s."isFromSource", s.position, s.rank, s."sortName", s.id
+      v.content_type as "contentType", case when ${UPLOAD_LOST(tx)} then 'failed' else f.status end as status, ${NEEDS(tx)} as needs, s."isFromSource", s.position, s.rank, s."sortName", s.id
     from (select * from sorted s where true ${more.further} order by s.position is null, s.position, s.rank, s."sortName", s.id limit ${more.limit}) s
       left join knowledge_files f on f.org_id = ${tx.orgId} and f.id = s."fileId"
       left join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
@@ -108,20 +136,17 @@ function readMark(cursor: string): Mark {
   throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
 }
 
-/** How many things the reader sees right in each of these folders, their own pages not counted. */
-async function countBelow(tx: OrgTx, folderIds: readonly string[], hidden: ReadonlyMap<string, string | null>): Promise<Map<string, number>> {
+/** How many things of what is asked for the reader sees right in each of these folders, their own pages not counted. */
+async function countBelow(tx: OrgTx, tree: KnowledgeTree<PlaceFolder>, folderIds: readonly string[], hidden: ReadonlyMap<string, string | null>, { of, only }: { of?: Of; only?: ReadonlySet<string> | null } = {}): Promise<Map<string, number>> {
   if (folderIds.length === 0) return new Map()
-  const rows = await tx.named('knowledge.tree.below')<{ id: string; files: number; folders: number }>`
-    select k.id, (select count(*)::int from knowledge_files f where f.org_id = k.org_id and f.folder_id = k.id and f.status <> 'deleted' and f.id is distinct from k.page_id) as files,
-      (select count(*)::int from knowledge_folders c where c.org_id = k.org_id and c.parent_id = k.id) as folders
+  const rows = await tx.named('knowledge.tree.below')<{ id: string; files: number }>`
+    select k.id, (select count(*)::int from knowledge_files f where f.org_id = k.org_id and f.folder_id = k.id and f.status <> 'deleted' and f.id is distinct from k.page_id and ${isOf(tx, of)}) as files
     from knowledge_folders k where k.org_id = ${tx.orgId} and k.id = any(${`{${folderIds.join(',')}}`}::uuid[])`
-  const out = new Map(rows.map((r) => [r.id, Number(r.files) + Number(r.folders)]))
-  for (const parent of hidden.values()) if (parent !== null && out.has(parent)) out.set(parent, out.get(parent)! - 1)
-  return out
+  return new Map(rows.map((r) => [r.id, Number(r.files) + tree.foldersIn(r.id).filter((k) => !hidden.has(k.id) && (!only || only.has(k.id))).length]))
 }
 
 /** One level of a place as the transaction's reader sees it. 404 for a folder that is not there for them. */
-export async function readLevel(tx: OrgTx, projectId: string | null, q: { in?: string | undefined; limit: number; cursor?: string | undefined }): Promise<KnowledgeTreeLevel> {
+export async function readLevel(tx: OrgTx, projectId: string | null, q: KnowledgeTreeLevelQuery): Promise<KnowledgeTreeLevel> {
   const folderId = q.in ?? null
   const [tree, hidden] = [await placeTree(tx, projectId, { leaves: false }), await hiddenFolders(tx, projectId)]
   if (folderId !== null && (!tree.has(folderId) || hidden.has(folderId))) throw new ApiError('not_found')
@@ -131,15 +156,17 @@ export async function readLevel(tx: OrgTx, projectId: string | null, q: { in?: s
     !at ? tx.fragment``
     : at[0] === null ? tx.fragment`and s.position is null and ${behind!}`
     : tx.fragment`and (s.position is null or s.position > ${at[0]} or (s.position = ${at[0]} and ${behind!}))`
-  const rows = await levelRows(tx, projectId, folderId, [...hidden.keys()], { further, limit: q.limit + 1 })
+  const asked = { of: q.of, only: await foldersOf(tx, projectId, tree, q.of) }
+  const rows = await levelRows(tx, projectId, folderId, [...hidden.keys()], { further, limit: q.limit + 1, ...asked })
   const page = rows.slice(0, q.limit)
-  const below = await countBelow(tx, page.flatMap((r) => r.folderId ?? []), hidden)
+  const below = await countBelow(tx, tree, page.flatMap((r) => r.folderId ?? []), hidden, asked)
   const [closed] = await tx.named('knowledge.tree.hidden')<{ n: number }>`select hidden_pages_in(${projectId}::uuid, ${folderId}::uuid) as n`
   return {
     path: folderId === null ? [] : tree.path(folderId).map((f) => ({ fileId: f.pageId, folderId: f.id, name: f.title })),
     items: page.map((r) => itemJson(r, tree, below)),
     hidden: Number(closed?.n ?? 0),
     noPages: whyNoPages(tree, folderId),
+    place: folderId === null && at === null ? await placeState(tx, projectId) : null,
     nextCursor: rows.length > q.limit ? markOf(page[page.length - 1]!) : null,
   }
 }
@@ -152,6 +179,7 @@ const itemJson = (r: LevelRow, tree: KnowledgeTree<PlaceFolder>, below: Readonly
   name: r.name,
   contentType: r.contentType,
   status: r.status,
+  needs: r.needs,
   below: r.folderId === null ? 0 : (below.get(r.folderId) ?? 0),
   connected: r.folderId === null ? r.isFromSource : (tree.get(r.folderId)?.connected ?? false),
 })
@@ -169,7 +197,8 @@ export async function readItem(tx: OrgTx, projectId: string | null, at: string |
   const only = 'folderId' in ref ? tx.fragment`and s."folderId" = ${ref.folderId}` : tx.fragment`and s."fileId" = ${ref.fileId}`
   const [row] = await levelRows(tx, projectId, at, [...hidden.keys()], { further: only, limit: 1 })
   if (!row) throw new ApiError('not_found')
-  return itemJson(row, await placeTree(tx, projectId, { leaves: false }), await countBelow(tx, row.folderId === null ? [] : [row.folderId], hidden))
+  const tree = await placeTree(tx, projectId, { leaves: false })
+  return itemJson(row, tree, await countBelow(tx, tree, row.folderId === null ? [] : [row.folderId], hidden))
 }
 
 /** What stands in a level and where, for whoever puts something between: everything there, whoever may see it. */
