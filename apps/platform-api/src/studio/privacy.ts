@@ -4,7 +4,8 @@
  * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
  * cases; what they did with releases, `studio-releases.json` (STU-8); and what they put in the app store or decided about it,
  * `studio-store.json` (#1775); and the versions of shared texts that they wrote, `studio-texts.json` (#1771), each with their words about it; and
- * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); the agents that they answer for
+ * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); what they did with the content rules of the
+ * organisation, `studio-content-rules.json` (SAF-1), without the rules; the agents that they answer for
  * with the lists of agents that they keep, `studio-agents.json` (LIB-1); and what they locked, unlocked and asked to unlock in projects,
  * `studio-locks.json` (ORG-4). The files, the entries, the cases and the
  * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
@@ -21,6 +22,7 @@ import type { DecryptForOrg } from '../notifications/email-data.ts'
 import { registerDeletionStep, registerExportPart, type ExportPartContext } from '../privacy/index.ts'
 import { listDocuments, readDocumentTexts } from './assistant/documents.ts'
 import { listMessages, readDraft } from './assistant/store.ts'
+import { CONTENT_RULES_EXPORT_PART, contentRulesPart } from './content-rules/privacy.ts'
 import { JUDGE_ANSWERS_EXPORT_PART, judgeAnswersPart } from './judges/privacy.ts'
 import { purgeStudioOf } from './projects/purge.ts'
 
@@ -109,6 +111,14 @@ interface JudgeRow {
   note: string
 }
 
+interface RulesStepRow {
+  org_id: string
+  number: number
+  step: string
+  at: Date
+  words: string | null
+}
+
 interface LockStepRow {
   org_id: string
   project_id: string
@@ -148,6 +158,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const store: StoreStepRow[] = []
   const texts: TextRow[] = []
   const judges: JudgeRow[] = []
+  const rules: RulesStepRow[] = []
   const agents: AgentsRow[] = []
   const locks: LockStepRow[] = []
   const chats: Array<Record<string, unknown>> = []
@@ -213,6 +224,17 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
           select a.org_id, coalesce(a.judge_id::text, a.ready), v.title, null, a.id::text, a.mark, a.marked_at, '' from studio_judge_answers a
             left join studio_judges j on j.org_id = a.org_id and j.id = a.judge_id left join studio_judge_versions v on v.org_id = j.org_id and v.judge_id = j.id and v.version = j.version
           where a.org_id = ${tx.orgId} and a.marked_by = ${ctx.userId} order by at`,
+        { name: 'studio.export', userId: ctx.userId },
+      )),
+    )
+    rules.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_content_rules')<RulesStepRow>`
+          select r.org_id, r.number, s.step, s.at, s.words from studio_content_rules r cross join lateral (values
+            (1, 'changed', r.changed_by, r.changed_at, null), (2, 'asked', r.asked_by, r.asked_at, r.asked_words), (3, 'refused', r.refused_by, r.refused_at, r.refused_words),
+            (4, 'approved', r.approved_by, r.approved_at, r.approved_words), (5, 'signed', r.signed_by, r.signed_at, null)) as s (n, step, person, at, words)
+          where r.org_id = ${tx.orgId} and s.person = ${ctx.userId} order by s.at, r.number, s.n`,
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
@@ -289,6 +311,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   )
   ctx.count('studioJudges', judges.length)
   ctx.archive.addRedactedJson(
+    'studio-content-rules.json',
+    rules.map((r) => ({ orgId: r.org_id, version: r.number, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
+  )
+  ctx.count('studioContentRules', rules.length)
+  ctx.archive.addRedactedJson(
     'studio-agents.json',
     agents.map((r) => ({ orgId: r.org_id, answersFor: r.answers_for, views: r.views.map((view) => ({ ...view, createdAt: new Date(view.createdAt).toISOString() })) })),
   )
@@ -336,12 +363,13 @@ export async function deleteStudioChatsOf(db: Db, userId: string): Promise<numbe
   )
 }
 
-/** Takes a person out of the writers of versions that somebody else saved, and of those in the app store, in every organisation. That somebody wrote it stays. */
+/** Takes a person out of the writers of versions that somebody else saved, and of those in the app store and of the content rules, in every organisation. That somebody wrote it stays. */
 export async function forgetWriter(db: Db, userId: string): Promise<number> {
   return db.system(
     'privacy.deletion',
     async (tx) => {
       await tx.named('studio.person_store_writer')`update studio_store_versions set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by)`
+      await tx.named('studio.person_rules_writer')`update studio_content_rules set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by)`
       return (await tx.named('studio.person_writer')`update studio_versions set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by) returning 1`).length
     },
     { name: 'studio.person_writer' },
@@ -354,6 +382,7 @@ let registered = false
 export function registerStudioExportPart(decryptForOrg: DecryptForOrg): void {
   if (registered) return
   registerExportPart('org', JUDGE_ANSWERS_EXPORT_PART, judgeAnswersPart(decryptForOrg))
+  registerExportPart('org', CONTENT_RULES_EXPORT_PART, contentRulesPart(decryptForOrg))
   registerExportPart('personal', STUDIO_EXPORT_PART, studioPersonalPart)
   registered = true
 }

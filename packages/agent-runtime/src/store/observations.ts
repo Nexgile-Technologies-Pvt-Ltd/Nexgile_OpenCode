@@ -1,14 +1,14 @@
 /** What an agent saw (KDL-4): the question and the digest of the answer. The answer itself lies encrypted in the object store. */
 import type { SeenPage } from '../contracts/documents.ts'
 import type { JsonObject } from '../contracts/json.ts'
-import type { ToolRef } from '../contracts/scope.ts'
+import type { SeenThrough } from '../contracts/scope.ts'
 import { all, type AreaTx, sqlOf } from './internal.ts'
 import { runFamily } from './run-family.ts'
 
 export interface ObservationRow {
   id: string
   runId: string
-  tool: ToolRef
+  tool: SeenThrough
   input: JsonObject
   forPerson: string | null
   at: Date
@@ -26,17 +26,19 @@ export interface ObservationRow {
   decidedIn: string | null
 }
 
+/** The same number again changes nothing. */
 export async function addObservation(tx: AreaTx, seen: Omit<ObservationRow, 'deletedAt' | 'documents' | 'decidedIn'> & { documents?: SeenPage[] | null }): Promise<void> {
   await sqlOf(tx)`
     insert into observations (area_id, id, run_id, tool_kind, tool, input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, documents)
     values (${tx.area}, ${seen.id}, ${seen.runId}, ${seen.tool.kind}, ${seen.tool.id}, ${JSON.stringify(seen.input)}::text::jsonb, ${seen.forPerson}, ${seen.at}, ${seen.version}, ${seen.digest},
-      ${seen.kept.digest}, ${seen.kept.size}, ${seen.kept.keyId}, ${seen.kept.until}, ${seen.documents ? JSON.stringify(seen.documents) : null}::text::jsonb)`
+      ${seen.kept.digest}, ${seen.kept.size}, ${seen.kept.keyId}, ${seen.kept.until}, ${seen.documents ? JSON.stringify(seen.documents) : null}::text::jsonb)
+    on conflict (area_id, id) do nothing`
 }
 
 interface RawObservation {
   id: string
   run_id: string
-  tool_kind: ToolRef['kind']
+  tool_kind: SeenThrough['kind']
   tool: string
   input: string
   for_person: string | null
@@ -55,7 +57,7 @@ interface RawObservation {
 const toObservation = (row: RawObservation): ObservationRow => ({
   id: row.id,
   runId: row.run_id,
-  tool: { kind: row.tool_kind, id: row.tool },
+  tool: { kind: row.tool_kind, id: row.tool } as SeenThrough,
   input: JSON.parse(row.input) as JsonObject,
   forPerson: row.for_person,
   at: row.at,
@@ -128,12 +130,12 @@ export async function listObservations(tx: AreaTx, runId: string): Promise<Obser
  * What was read in the name of a person who is not `reader`: by this run, and by the runs that it is connected with, because a workflow started
  * another one and took its result. Null: whoever asks is no person.
  */
-export async function readForOthers(tx: AreaTx, runId: string, reader: string | null): Promise<Array<{ id: string; runId: string; tool: ToolRef }>> {
+export async function readForOthers(tx: AreaTx, runId: string, reader: string | null): Promise<Array<{ id: string; runId: string; tool: SeenThrough }>> {
   const rows = await sqlOf(tx)<Pick<RawObservation, 'id' | 'run_id' | 'tool_kind' | 'tool'>>`
     with recursive ${runFamily(tx, runId)}
     select o.id, o.run_id, o.tool_kind, o.tool from observations o
     where o.area_id = ${tx.area} and o.run_id = any(array(select id from family)) and o.for_person is not null and o.for_person is distinct from ${reader}::text order by o.at, o.id`
-  return rows.map((row) => ({ id: row.id, runId: row.run_id, tool: { kind: row.tool_kind, id: row.tool } }))
+  return rows.map((row) => ({ id: row.id, runId: row.run_id, tool: { kind: row.tool_kind, id: row.tool } as SeenThrough }))
 }
 
 /** The answer of a step was held to what the pages of these reads say. */

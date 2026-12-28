@@ -16,6 +16,7 @@ import { visible } from '../../ui/outside.ts'
 import { Waiting } from '../../ui/Page.tsx'
 import { firstPlace, inBase, onWeb } from '../source-place.ts'
 import type { Part } from '../talk.ts'
+import { sourceTitle } from '../words.ts'
 import { BehindTool } from './BehindTool.tsx'
 import type { TalkPlace } from './Card.tsx'
 
@@ -36,7 +37,7 @@ export function SourcePanel({ isBeside, ...rest }: SourcePanelProps) {
 function Beside({ onClose, ...rest }: Omit<SourcePanelProps, 'isBeside'>) {
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
-  const { source: { title } } = rest
+  const texts = useTexts()
   useEffect(() => heading.current?.focus({ preventScroll: true }), [rest.source])
   return (
     <aside
@@ -46,7 +47,7 @@ function Beside({ onClose, ...rest }: Omit<SourcePanelProps, 'isBeside'>) {
       }}
       className="sticky top-16 flex max-h-[calc(100dvh-5rem)] min-w-0 flex-col self-start rounded-xl border border-subtle bg-paper"
     >
-      <Head id={id} heading={heading} title={title} number={rest.source.number} onClose={onClose} />
+      <Head id={id} heading={heading} title={sourceTitle(texts, rest.source)} number={rest.source.number} onClose={onClose} />
       <Body {...rest} />
     </aside>
   )
@@ -54,12 +55,13 @@ function Beside({ onClose, ...rest }: Omit<SourcePanelProps, 'isBeside'>) {
 
 function Over({ onClose, ...rest }: Omit<SourcePanelProps, 'isBeside'>) {
   const id = useId()
+  const texts = useTexts()
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => openDialog(dialog.current), [])
   return (
     <dialog ref={dialog} aria-labelledby={id} onClose={onClose} className="m-auto w-[calc(100%-1rem)] max-w-2xl overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
       <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
-        <Head id={id} title={rest.source.title} number={rest.source.number} onClose={() => dialog.current?.close()} />
+        <Head id={id} title={sourceTitle(texts, rest.source)} number={rest.source.number} onClose={() => dialog.current?.close()} />
         <Body {...rest} />
       </div>
     </dialog>
@@ -73,7 +75,7 @@ function Head({ id, heading, title, number, onClose }: { id: string; heading?: R
       <h2 id={id} ref={heading} tabIndex={-1} className="min-w-0 text-label-lg font-semibold break-words">
         <span className="text-label font-normal text-secondary">{t('chat.source.number', { number })}</span>
         <br />
-        <bdi>{visible(title)}</bdi>
+        <bdi>{title}</bdi>
       </h2>
       <Button title={t('chat.source.close')} aria-label={t('chat.source.close')} onClick={onClose} className="shrink-0 border-transparent bg-transparent px-2">
         <Icon name="cross" />

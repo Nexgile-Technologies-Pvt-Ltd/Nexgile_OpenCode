@@ -6,7 +6,7 @@ import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'calculate', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
@@ -31,6 +31,14 @@ export interface MemorySpec<Field extends string = string> {
   what: string
   /** For how long. The time begins again when it is written anew. */
   keep: Duration
+}
+
+/** It writes small programs in Python, and a sealed box without a network runs them: it gets the tool "calculate" for it. */
+export interface CalculateSpec {
+  /** The longest time of one program. */
+  seconds: number
+  /** The most memory of one program. Without it, what the server of the boxes allows: 512 as a rule. */
+  memoryMb?: number
 }
 
 /** People talk with this agent. Each message is one step of it, with the tools, the policies, the limits and the approvals that it has in a workflow too. */
@@ -100,6 +108,8 @@ interface AgentBase<I extends Shape, O extends Shape> {
   input?: Described<I>
   /** What the agent remembers from one case for the next one: `{ about: 'customerId', what: 'How the customer wants letters.', keep: '180d' }`. */
   memory?: MemorySpec<NoInfer<keyof I & string>>
+  /** The agent may calculate with code: `{ seconds: 60 }`. The files of its input are in the box, and charts and tables become files of the case. */
+  calculate?: CalculateSpec
   /** The shape of the answer. An answer of another shape is refused. */
   output: Described<O>
   /** Only for an agent that people talk with. It answers in words there, and an action that it can use needs a limit or an approval. */
@@ -166,6 +176,10 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       if (!isGroup(spec.memory)) throw new DescriptionError(`"memory" says what the agent keeps for the next case: { about: 'customerId', what: 'How the customer wants letters.', keep: '180d' }.`)
       only(spec.memory, '"memory"', ['about', 'what', 'keep'])
     }
+    if (spec.calculate !== undefined) {
+      if (!isGroup(spec.calculate)) throw new DescriptionError(`"calculate" says how long a program of the agent may take: { seconds: 60 }.`)
+      only(spec.calculate, '"calculate"', ['seconds', 'memoryMb'])
+    }
     if (spec.chat !== undefined) {
       if (!isGroup(spec.chat)) throw new DescriptionError(`"chat" says who may talk with the agent, and how much: { openTo: [role('employee')], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 100, budget: { money: money('2.00', 'EUR') } }.`)
       only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget', 'history', 'examples'])
@@ -195,6 +209,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
         knows: spec.knows && named(spec.knows, 'knows', 'objects', 'rules'),
         skills: spec.skills && spec.skills.map((ref, index) => compiler.use(ref, `skills[${index}]`, 'skills').id),
         memory: spec.memory && said({ about: spec.memory.about, what: spec.memory.what, keep: spec.memory.keep }),
+        calculate: spec.calculate && said({ seconds: spec.calculate.seconds, memory_mb: spec.calculate.memoryMb }),
         input: spec.input && objectOf(spec.input),
       }),
       output: objectOf(spec.output),

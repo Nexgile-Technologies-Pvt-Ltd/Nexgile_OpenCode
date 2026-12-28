@@ -4,9 +4,10 @@
  */
 import { moveFrom, nameOfStep, type Picture, type PictureStep, runCardSize, RunOnPicture, startZoom, pixel } from '@nexgile/agent-picture'
 import { PictureRoom, START_ICON, StartBox } from '@nexgile/agent-picture/page'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
@@ -16,8 +17,12 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import type { Followed } from '../follow.ts'
 import { OVER } from '../follow.ts'
+import { nameOfRun } from '../name.ts'
 import type { Times } from '../times.ts'
-import type { Words } from '../words.ts'
+import { placeOf, type Words } from '../words.ts'
+import { mayRepeat } from '../may-repeat.ts'
+import { fromStep } from '../repeat/from.ts'
+import type { RepeatCardProps } from '../repeat/RepeatCard.tsx'
 import type { ArrangedProps } from './Arranged.tsx'
 import { ARRANGED } from './arranged.ts'
 import { BesideRuns } from './BesideRuns.tsx'
@@ -31,6 +36,9 @@ import { usePlay } from './use-play.ts'
 import { laneWords } from './words.ts'
 
 type Run = Answer<'runs.get'>
+/** Only for operators where the part `flows` is on. */
+const REPEAT = { path: 'runs/repeat-card', load: async () => (await withLateTexts(import('../repeat/RepeatCard.tsx'), 'picture', 'problems.together', 'repeat')).RepeatCard }
+const LOOK = { path: 'runs/look-now', load: async () => (await withLateTexts(import('../repeat/LookNow.tsx'), 'repeat')).LookNow }
 
 export interface RunPictureProps {
   area: AreaOfMe
@@ -40,6 +48,8 @@ export interface RunPictureProps {
   times: Times
   /** How often somebody has pressed "Play from the start". */
   starts: number
+  /** The button that lets the failed step go again, for whoever may press it. It stands beside the picture when the run can be repeated here too. */
+  again: ReactNode
 }
 
 export function RunPicture(props: RunPictureProps) {
@@ -75,7 +85,7 @@ function firstToSee(on: RunOnPicture<RunTime>, picture: Picture): { step: Pictur
   return { step: found ?? picture.steps.find(({ key }) => key === slow) ?? picture.steps[0] ?? null, rounds: new Map(found && time ? on.loopsOf(found).map(({ key }, depth) => [key, time.rounds[depth]!]) : []) }
 }
 
-function Drawn({ area, run, followed: { events }, words, times, starts, answer, arrange }: RunPictureProps & { answer: Answer<'runs.picture'>; arrange: Parameters<ArrangedProps['children']>[0] }) {
+function Drawn({ area, run, followed: { events }, words, times, starts, again, answer, arrange }: RunPictureProps & { answer: Answer<'runs.picture'>; arrange: Parameters<ArrangedProps['children']>[0] }) {
   const { t } = useTexts()
   const { address } = useConsole()
   const now = useNow()
@@ -144,6 +154,9 @@ function Drawn({ area, run, followed: { events }, words, times, starts, answer, 
   const slow = useMemo(() => new Set([slowStep(on, picture)].filter((key) => key !== null)), [on, picture])
   const inner = useMemo(() => new Map(answer.inner.map(({ step, run: id }) => [step, id])), [answer.inner])
   const { start } = arrangement
+  const isRepeater = mayRepeat(area)
+  /** The step that failed and can go again in this run. */
+  const goesOn = run.goesOnFrom && !run.goesOnFrom.after ? placeOf(run.goesOnFrom.step).id : null
   return (
     <>
       <div className="mb-4 space-y-3 empty:hidden">
@@ -172,7 +185,21 @@ function Drawn({ area, run, followed: { events }, words, times, starts, answer, 
           </PictureRoom>
           {play.at !== null && <PlayBar play={play} events={events} index={soFar.index} words={words} times={times} />}
         </div>
-        {open && <StepSide area={area.id} run={run.id} step={open} on={on} soFar={soFar} events={shown} chosen={rounds} onRounds={(next) => setChosen({ step: open.key, rounds: next })} inner={inner} words={words} times={times} />}
+        {open && (
+          <div className="grid min-w-0 content-start gap-4">
+            <StepSide
+              area={area.id} run={run.id} step={open} on={on} soFar={soFar} events={shown} chosen={rounds} onRounds={(next) => setChosen({ step: open.key, rounds: next })} inner={inner} words={words} times={times}
+              below={isRepeater ? (action, wasDone) => <OpenPage key={action} page={LOOK} area={area.id} action={action} wasDone={wasDone} times={times} /> : undefined}
+            />
+            {/* while it is played, nobody decides anything */}
+            {isRepeater && play.at === null && (
+              <OpenPage<RepeatCardProps>
+                page={REPEAT} area={area.id} run={run.id} studio={isHere({ feature: 'quality' }, area) && run.values !== 'deleted' ? visible(nameOfRun(run)) : null} isOver={run.endedAt !== null} from={fromStep(on, open, rounds)}
+                again={goesOn === null ? null : { button: again, step: goesOn === open.id ? null : (words.stepTitle(goesOn)) }}
+              />
+            )}
+          </div>
+        )}
       </div>
     </>
   )

@@ -14,7 +14,7 @@ import { DecisionLine } from '../../inbox/pages/Said.tsx'
 import { SayNo } from '../../inbox/pages/SayNo.tsx'
 import { RuledRow, Values } from '../../inbox/pages/Values.tsx'
 import { isBlocked, type Send, useSend } from '../../inbox/use-send.ts'
-import { deedOf, limitWords, problemText, type Approval } from '../../inbox/words.ts'
+import { deedOf, limitWords, problemText, titleOfFiles, type Approval } from '../../inbox/words.ts'
 import type { Times } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts, type Shown } from '../../state/console.tsx'
@@ -239,8 +239,8 @@ function Open({ place, asked, view, known, sending: { state, send }, say, deed, 
           {view.ownAllowed && <p className="break-words">{t('inbox.decide.own', { reason: visible(view.ownAllowed) })}</p>}
           <WhyAsked view={view} />
           {view.files.length > 0 && (
-            <Section title={t('inbox.files')}>
-              <FilesBehind area={place.area.id} files={view.files} {...(place.area.features?.includes('files') && { action: view })} />
+            <Section title={titleOfFiles(texts, view.files)}>
+              <FilesBehind area={place.area.id} files={view.files} agents={view.names.agents} {...(place.area.features?.includes('files') && { action: view })} />
             </Section>
           )}
           <Section title={t('inbox.data')}>

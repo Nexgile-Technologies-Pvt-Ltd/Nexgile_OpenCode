@@ -34,12 +34,13 @@ const TYPES: Record<DatabaseEngine, Types> = {
   oracle: { id: 'number(9) primary key', code: 'char(4 char)', text: (n) => `varchar2(${n} char)`, amount: 'number(14, 2)', count: 'number(9)', half: 'binary_double', yes: 'number(1)', day: 'date', local: 'timestamp(3)', instant: 'timestamp(3) with time zone' },
   bigquery: { ...POSTGRES, id: 'int64 not null primary key not enforced', code: 'string(4)', text: (n) => `string(${n})`, amount: 'numeric(14, 2)', count: 'int64', half: 'float64', yes: 'bool', local: 'datetime', instant: 'timestamp' },
   databricks: { ...POSTGRES, id: 'int not null primary key', amount: 'decimal(14, 2)', half: 'double', local: 'timestamp_ntz', instant: 'timestamp' },
+  redshift: { ...POSTGRES, id: 'int not null primary key', amount: 'decimal(14, 2)' },
   snowflake: { ...POSTGRES, id: 'number(9) not null primary key', amount: 'number(14, 2)', count: 'number(9)', half: 'float', local: 'timestamp_ntz(9)', instant: 'timestamp_tz(9)' },
 }
 /** These take "de" for "DE". The others do not. */
 const IGNORES_CAPITALS: readonly DatabaseEngine[] = ['sqlserver', 'mysql', 'mariadb']
 
-const IS_WAREHOUSE: ReadonlySet<DatabaseEngine> = new Set(['snowflake', 'databricks', 'bigquery'])
+const IS_WAREHOUSE: ReadonlySet<DatabaseEngine> = new Set(['snowflake', 'databricks', 'bigquery', 'redshift'])
 
 type Value = string | number | boolean | null
 type Row = Record<string, Value>
@@ -268,7 +269,7 @@ export function meaningTests(engine: DatabaseEngine, start: () => Promise<Meanin
     const utc = text.replace('T', ' ').replace('Z', '')
     if (name === 'sent') return engine === 'postgresql' ? `'${utc}+00'` : engine === 'sqlserver' || IS_WAREHOUSE.has(engine) ? `'${utc} +00:00'` : isOracle ? `timestamp '${utc} +00:00'` : `'${utc}'`
     const quoted = engine === 'databricks' || engine === 'bigquery' ? `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'` : `'${text.replaceAll("'", "''")}'`
-    return engine === 'sqlserver' ? `N${quoted}` : ['mysql', 'mariadb', 'snowflake'].includes(engine) ? quoted.replaceAll('\\', '\\\\') : quoted
+    return engine === 'sqlserver' ? `N${quoted}` : ['mysql', 'mariadb', 'snowflake', 'redshift'].includes(engine) ? quoted.replaceAll('\\', '\\\\') : quoted
   }
 
   beforeAll(async () => {

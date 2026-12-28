@@ -197,3 +197,34 @@ test('the files that a test gives in its input are handed in first, and their nu
   // the package itself stays as it is, for the next time
   expect(pkg.tests.given!.input).toMatchObject({ letter: file })
 })
+
+test('a program that people wrote and one of an agent are told in words, with what they made', async () => {
+  const program = 'print(1 + 2)\n'
+  const asked = (writtenBy: string, language: string) => ({ type: 'code.asked', step: 'analyst', language, writtenBy, program, files: [] })
+  const ended = (result: string, more: object) => ({ type: 'code.ended', step: 'analyst', result, limit: null, refusal: null, output: '', errors: '', files: [], ...more })
+  const events = [
+    began({}),
+    asked('people', 'javascript'),
+    asked('agent', 'python'),
+    ended('done', { output: '3\n', files: [{ name: 'months.png' }] }),
+    { type: 'file.made', step: 'analyst', name: 'months.png', size: 1_234_567, file: 'f1' },
+    ended('broke_off', { limit: 'seconds' }),
+    { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
+  ]
+  const lines: string[] = []
+  const runs = new Runs(runtimeWith([{ id: 'r1', workflow: 'plan', parent: null, state: 'done', events }]), (line) => lines.push(line.replace(/, after [\d.]+ s/, '')), new Map(), () => {})
+  const stop = new AbortController()
+  const following = runs.follow(stop.signal)
+  while (lines.length < events.length) await Bun.sleep(5)
+  stop.abort()
+  await following
+  expect(lines).toEqual([
+    'INV-1: plan begins with {}',
+    'INV-1 analyst: runs a program in JavaScript in a sealed box',
+    'INV-1 analyst: runs a program in Python in a sealed box, which it wrote itself: "print(1 + 2)\\n"',
+    'INV-1 analyst: the program ended and wrote months.png: "3"',
+    'INV-1 analyst: the program made the file months.png (1,235 kB)',
+    'INV-1 analyst: the program was broken off (seconds)',
+    'INV-1: done',
+  ])
+})

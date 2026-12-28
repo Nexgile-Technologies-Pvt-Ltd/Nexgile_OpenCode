@@ -2,14 +2,25 @@
 import { createHash } from 'node:crypto'
 import type { ActionDescription } from '@nexgile/agent-connectors/schema'
 import { valuesFor } from '@nexgile/agent-spec/apps'
-import { fillFromInput } from '@nexgile/agent-spec/expr'
-import { type AppCall, type DataSchema, fitData, pathText, sentData } from '@nexgile/agent-spec/schema'
+import { type Filled, fillFromInput } from '@nexgile/agent-spec/expr'
+import { type AppCall, type DataSchema, fitData, type ObjectData, pathText, sentData } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../contracts/index.ts'
 import type { CallFailure } from '../failure.ts'
 
-/** The values by the names of the action, still in our words (`codes`). `bad` says what the input lacks, without its value. */
-export function valuesOf(call: Pick<AppCall, 'action' | 'values'>, { input: schema }: Pick<ActionDescription, 'input'>, input: JsonObject, bad: (message: string) => CallFailure): JsonObject {
-  const filled = fillFromInput(valuesFor(call, Object.keys(input), { input: schema }), input)
+/**
+ * The values by the names of the action, still in our words (`codes`). `bad` says what the input lacks, without its value. What the company's own
+ * fields can hold only the system knows. So they go through as they are, and the function of the system holds them against its fields.
+ */
+export function valuesOf(call: Pick<AppCall, 'action' | 'values'>, { input: schema, own_fields: own }: Pick<ActionDescription, 'input' | 'own_fields'>, input: JsonObject, bad: (message: string) => CallFailure): JsonObject {
+  const all = fillFromInput(valuesFor(call, Object.keys(input), { input: schema }), input)
+  const group = own?.input
+  if (group === undefined || !all.ok || !Object.hasOwn(all.value as JsonObject, group)) return fittedValues(call, schema, all, bad)
+  const { [group]: ofCompany, ...others } = all.value as JsonObject
+  if (typeof ofCompany !== 'object' || ofCompany === null || Array.isArray(ofCompany)) throw bad(`"${call.action}" does not take this input: "${group}" has to hold fields with their values.`)
+  return { ...fittedValues(call, schema, { ok: true, value: { ...others, [group]: {} } }, bad), [group]: ofCompany }
+}
+
+function fittedValues(call: Pick<AppCall, 'action'>, schema: ObjectData, filled: Filled, bad: (message: string) => CallFailure): JsonObject {
   if (!filled.ok) throw bad(`What "${call.action}" needs cannot be made from this input: ${filled.path.length > 0 ? `"${filled.path.join('.')}": ` : ''}${filled.message}`)
   // an amount that the gateway has made a number for this system is a text again, and then what this action takes
   const fits = fitData(schema, filled.value)
@@ -32,9 +43,11 @@ function possible(schema: DataSchema | undefined): string {
 const schemaAt = (schema: DataSchema, path: ReadonlyArray<string | number>): DataSchema | undefined =>
   path.reduce<DataSchema | undefined>((inside, key) => (inside?.type === 'array' ? inside.items : inside?.type === 'object' ? inside.properties[key] : undefined), schema)
 
-/** The key against repeats for a system that wants a UUID: the same key gives the same one, on every machine. */
-export function uuidOf(key: string): string {
+/**
+ * The key against repeats for a system that wants a UUID: the same key gives the same one, on every machine. It is made from a name, so it is of
+ * version 5 (RFC 9562). Some systems take only version 4, the one that is drawn by chance.
+ */
+export function uuidOf(key: string, version: 4 | 5 = 5): string {
   const hex = createHash('sha256').update(`nexgile/ready-connection/${key}`).digest('hex')
-  // a UUID made from a name: version 5 and the variant of RFC 9562
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${version}${hex.slice(13, 16)}-${((parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }

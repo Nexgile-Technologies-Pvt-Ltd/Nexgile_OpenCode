@@ -256,6 +256,8 @@ test.describe('each line of Done when shows its test', () => {
     })
     await reloadShown(page, s.team, page.locator('.item-chip[data-waiting]').first())
     await expect(page.locator('.item-chip[data-waiting]')).toHaveCount(3)
+    // Pressed before the tests are there: they open when they come, and the focus stays
+    await criterion(page, '1.1').locator('.item-chip').click()
     await tick(page, 1).dblclick()
     await expect(tick(page, 1)).toHaveAttribute('aria-checked', 'true')
     await expect(tick(page, 1)).toHaveAttribute('aria-busy', 'true')
@@ -263,6 +265,8 @@ test.describe('each line of Done when shows its test', () => {
     await expect(tick(page, 1)).not.toHaveAttribute('aria-busy', 'true')
     await expect(tick(page, 1)).toHaveAttribute('aria-checked', 'true')
     expect(sent).toHaveLength(1)
+    await expect(page.locator(`[data-line-test="${testCase.key}"]`)).toBeVisible()
+    await expect(page.locator('[data-line-tests-open]')).toHaveCount(1)
     await page.unroute(/\/api\/.*(\/line-tests|\/ticks$)/)
 
     // Switched off for the organisation: no chips, no gap, and a person can tick all the same

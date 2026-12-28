@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
+import { tableOf, TableView } from '../inbox/file-table.ts'
 import { correctWord, countOfPages, FilePage, FilePageSummary, mayCorrect, pagesOf, PaperInFile, papersOf, pictureOfPage, summaryOf, viewOfPage } from '../inbox/file-pages.ts'
 import { filesOfCase, type Found, GivenFile, givenFile } from '../inbox/given-file.ts'
 import { runsOf } from '../runs/may-see.ts'
@@ -29,8 +30,8 @@ export const filePageRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run/files',
     who: { kind: 'any_role' },
-    feature: 'files',
-    summary: 'The files of the case to which a run belongs: those with which it began, and those that people gave with an answer. Only those that the caller may open.',
+    feature: ['files', 'sealed_box'],
+    summary: 'The files of the case to which a run belongs: those with which it began, those that people gave with an answer, and those that agents have made. Only those that the caller may open.',
     params: z.object({ area: z.string(), run: Id }),
     answer: z.object({
       files: z.array(GivenFile),
@@ -48,7 +49,7 @@ export const filePageRoutes = [
     method: 'GET',
     path: PAGES,
     who: { kind: 'any_role' },
-    feature: 'files',
+    feature: ['files', 'sealed_box'],
     summary: 'The pages of a file that are pictures and that a program has read for an agent: how many words, and how many of them a person has to look at; and how many pages the file has. For whoever may open the file.',
     params: z.object({ area: z.string(), file: Id }),
     answer: z.object({
@@ -86,13 +87,28 @@ export const filePageRoutes = [
     method: 'GET',
     path: `${PAGES}/:page/picture`,
     who: { kind: 'any_role' },
-    feature: 'files',
+    feature: ['files', 'sealed_box'],
     summary: 'One page of a photo, a scan or a PDF as a picture. It is drawn anew: nothing of the file goes along but what is to be seen.',
     params: Page,
     query: z.object({ /** The longer side of the picture has at most so many dots. */ side: z.coerce.number().int().min(100).max(3000).default(2000) }),
     answer: { own: 'The page as `image/webp`' },
     errors: ['conflict', 'unavailable'],
     handle: async (ctx) => pictureOfPage(ctx.runtime, ctx.area, await fileOf(ctx, ctx.params.file), ctx.params.page, ctx.query.side, ctx.request.signal),
+  }),
+  route({
+    id: 'files.table',
+    method: 'GET',
+    path: '/api/v1/areas/:area/files/:file/table',
+    who: { kind: 'any_role' },
+    feature: ['files', 'sealed_box'],
+    summary: 'The first rows of a workbook or of a table that is written as text, as they are shown to somebody who opens the file. For whoever may open the file.',
+    params: z.object({ area: z.string(), file: Id }),
+    query: z.object({ /** By its place among those that are shown. */ sheet: z.coerce.number().int().min(1).max(1000).default(1) }),
+    answer: TableView,
+    async handle(ctx) {
+      const { runtime, area, params, query } = ctx
+      return tableOf(runtime, area, await fileOf(ctx, params.file), query.sheet, ctx.request.signal)
+    },
   }),
   route({
     id: 'files.correct_word',

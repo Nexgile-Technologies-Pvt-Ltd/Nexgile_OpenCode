@@ -16,6 +16,7 @@ from nexgile_adk import (
     approval,
     approved,
     business_object,
+    calculate,
     call,
     check,
     connection,
@@ -299,6 +300,7 @@ helper = agent(
     knows=[order, may_close],
     skills=[skill("tidy-desk", "How to keep a desk tidy.", "Put things back.\n")],
     memory=memory("How the order is packed.", about="orderId", keep="90d"),
+    calculate=calculate(seconds=60, memory_mb=512),
     input=data.object(
         {
             "orderId": data.text(title="Number", description="The number of the order.", min=1, max=20),

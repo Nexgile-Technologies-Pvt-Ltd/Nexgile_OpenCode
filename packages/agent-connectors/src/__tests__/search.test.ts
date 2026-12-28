@@ -95,6 +95,13 @@ describe('rights', () => {
     expect(needed(app, ['no-such-action'])).toEqual([])
     expect(rightsNeeded(app)).toEqual(['data:delete', 'data:read_write'])
   })
+  test('fields of the company need the right to see which there are, and only when an action has them', () => {
+    const { rights, actions } = readApp('todoist')
+    const own = { ...actions['read-task']!, own_fields: { of: { kind: 'task' }, output: 'more' } }
+    const more = { rights: { ...rights, 'fields:read': rights['data:delete']! }, actions: { ...actions, 'read-task': own }, fields_of: { docs: 'https://example.com', right: 'fields:read' } }
+    expect(needed(more, ['read-task'])).toEqual(['data:read', 'fields:read'])
+    expect(needed(more, ['find-tasks'])).toEqual(['data:read'])
+  })
   test('two rights that hold each other are one', () => {
     const both = { ...app, rights: { a: { title: { en: 'a', de: 'a' }, includes: ['b'] }, b: { title: { en: 'b', de: 'b' }, includes: ['a'] } }, actions: { one: { ...app.actions['find-tasks']!, right: ['a', 'b'] } } }
     expect(needed(both, ['one'])).toEqual(['a'])

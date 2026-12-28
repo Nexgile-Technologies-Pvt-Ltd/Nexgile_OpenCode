@@ -28,6 +28,7 @@ export const STUDIO_LINK_ROUTES = {
   'studioLink.numbers': defineRoute({ id: 'studioLink.numbers', method: 'POST', path: '/api/v1/studio-link/numbers', response: Message, rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 60 }, maxBodyBytes: MiB, ...signed }),
   'studioLink.agents': defineRoute({ id: 'studioLink.agents', method: 'POST', path: '/api/v1/studio-link/agents', response: Message, rawBody: { contentTypes: JSON_BODY, timeoutSeconds: 60 }, maxBodyBytes: 2 * MiB, ...signed }),
   'studioLink.release': defineRoute({ id: 'studioLink.release', method: 'GET', path: '/api/v1/studio-link/releases/:digest', params: z.strictObject({ digest: z.string().regex(/^[0-9a-f]{64}$/) }), response: PACKAGE, ...signed }),
+  'studioLink.contentRules': defineRoute({ id: 'studioLink.contentRules', method: 'GET', path: '/api/v1/studio-link/content-rules/:digest', params: z.strictObject({ digest: z.string().regex(/^[0-9a-f]{64}$/) }), response: PACKAGE, ...signed }),
   'studioLink.package': defineRoute({ id: 'studioLink.package', method: 'GET', path: '/api/v1/studio-link/orders/:orderId/package', params: z.strictObject({ orderId: Id }), response: PACKAGE, ...signed }),
   'studioLink.file': defineRoute({ id: 'studioLink.file', method: 'GET', path: '/api/v1/studio-link/orders/:orderId/files/:fileId', params: z.strictObject({ orderId: Id, fileId: Id }), response: PACKAGE, ...signed }),
   'studioLink.progress': defineRoute({

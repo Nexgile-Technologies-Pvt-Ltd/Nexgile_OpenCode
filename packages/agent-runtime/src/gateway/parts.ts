@@ -10,6 +10,7 @@ import type { Eyes } from '../observations/index.ts'
 import type { ReleaseIndex } from '../search/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
+import type { SaidAmounts } from './said-amounts.ts'
 
 export interface RunFacts {
   workflowId: string
@@ -80,6 +81,8 @@ export interface DocumentRead {
 export interface DocumentReads {
   reads: readonly DocumentRead[]
   eyes: Eyes
+  /** It also rests on what a program of an agent has given (SBX-3). */
+  isCalculated: boolean
 }
 
 export interface PackageSource extends ActivePackages {
@@ -237,6 +240,8 @@ export interface GatewayParts {
   operators?: Operators
   /** Every run is a test, and somebody waits for its result: a connection that the settings lack is a failure at once. */
   isTest?: boolean
+  /** Without it, each action with money that rests on a program of an agent waits for a person. */
+  saidAmounts?: Pick<SaidAmounts, 'unsaid'>
   clock: Clock
   log: GatewayLog
 }

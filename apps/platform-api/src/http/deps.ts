@@ -55,6 +55,7 @@ import { orgRulesHold, studioEnv } from '../studio/env.ts'
 import { reportKeeper } from '../studio/releases/test-runs.ts'
 import { STUDIO_FLAG, StudioLinkService } from '../studio/runtimes/link-service.ts'
 import { createStudioLinkMetrics } from '../studio/runtimes/metrics.ts'
+import { contentRulesForRuntimes } from '../studio/content-rules/for-runtimes.ts'
 import { rulesForRuntimes } from '../studio/units/for-runtimes.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
 import { connectorsFor } from '../knowledge/connectors/registry.ts'
@@ -372,6 +373,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       enabled: (orgId) => flags.isEnabled(STUDIO_FLAG, { orgId }),
       releases: RELEASES,
       rules: rulesForRuntimes(orgRulesHold(flags)),
+      contentRules: contentRulesForRuntimes({ decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), isOn: (orgId) => flags.isEnabled('studio.gaps.saf', { orgId }) }),
       places: packagePlaces,
       objects: () => objects,
       keepers: {

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Pause, Play } from 'lucide-react'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { formatNumber } from '../../../format'
-import { clockOf } from '../../clock'
+import { clockOf } from '@nexgile/file-readers/transcript-text'
 
 export interface PlayerHandle {
   playFrom(second: number): void

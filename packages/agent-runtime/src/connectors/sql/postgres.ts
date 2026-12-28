@@ -2,6 +2,7 @@
  * Reads from PostgreSQL. The database protects itself first: the transaction is read-only and is always taken back, the statement has a
  * time limit, and the text of a read is opened as a cursor, which PostgreSQL allows for a query alone.
  */
+import type { Socket } from 'node:net'
 import { ConnectionLost, postgresLimits, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import pg from 'pg'
 import { MAX_READ_MS, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
@@ -119,7 +120,8 @@ const AS_TEXT = { getTypeParser: () => (text: string) => text } as unknown as pg
 
 type Settings = SettingsOf<'postgresql'>
 
-async function connect(settings: Settings, { password, certificate }: DatabaseSecret, signal: AbortSignal): Promise<{ client: pg.Client; destroy: () => void }> {
+/** For Redshift too, which speaks the same protocol. */
+export async function connect(settings: Pick<Settings, 'host' | 'port' | 'database' | 'user' | 'tls' | 'ca'>, { password, certificate }: DatabaseSecret, signal: AbortSignal): Promise<{ client: pg.Client; destroy: () => void }> {
   signal.throwIfAborted()
   const client = new pg.Client({
     host: settings.host,
@@ -136,8 +138,27 @@ async function connect(settings: Settings, { password, certificate }: DatabaseSe
   const destroy = () => (client as unknown as { connection: { stream: { destroy(): void } } }).connection.stream.destroy()
   // an error of a connection that nobody uses at the moment must not end the program
   client.on('error', () => {})
+  readsWithCare(client)
   await openedInTime(signal, () => client.connect(), destroy, connectFailure)
   return { client, destroy }
+}
+
+/** What the client cannot read, it throws while the bytes come in, where nobody could catch it: any server could end the program so. */
+function readsWithCare(client: pg.Client): void {
+  const { connection } = client as unknown as { connection: { attachListeners(stream: unknown): void } }
+  const attach = connection.attachListeners
+  connection.attachListeners = (stream) => {
+    const real = stream as Socket
+    const on = (event: string, listener: (data: Buffer) => void) =>
+      real.on(event, event !== 'data' ? listener : (data: Buffer) => {
+        try {
+          listener(data)
+        } catch (error) {
+          real.destroy(error as Error)
+        }
+      })
+    attach.call(connection, { on })
+  }
 }
 
 export async function openPostgres(settings: Settings, secret: DatabaseSecret, signal: AbortSignal): Promise<Session> {
@@ -331,6 +352,7 @@ class PostgresSession implements Session {
 }
 
 /** Nothing was asked yet: whatever went wrong, no read has reached the database. */
+export const UNKNOWN_WAY = 'The database asks for the password in a way that this program does not have.'
 function connectFailure(error: unknown): Error {
   const { code = '', message = '' } = (error ?? {}) as { code?: string; message?: string }
   const own = ownCertificateFailure(`${code} ${message}`)
@@ -338,6 +360,7 @@ function connectFailure(error: unknown): Error {
   if (code === '28P01' || code === '28000') return new SqlFailure('refused', 'no_login', 'The database did not accept the account of the connection.')
   if (code === '3D000') return new SqlFailure('refused', 'no_login', 'The database of the connection does not exist.')
   if (code === '42501') return new SqlFailure('refused', 'no_login', 'The account of the connection may not use this database.')
+  if (message.includes('authenticationOk message type')) return new SqlFailure('refused', 'no_login', UNKNOWN_WAY)
   if (code === '53300' || code === '57P03') return new SqlFailure('not_sent', 'busy', 'The database takes no new connection at the moment.', true)
   if (code === 'ENOTFOUND') return new SqlFailure('not_sent', 'not_reachable', 'The name of the machine of the database is not known.')
   if (/CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO/i.test(code)) return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${code}). Put the certificate of your certificate authority into the settings of the connection.`)

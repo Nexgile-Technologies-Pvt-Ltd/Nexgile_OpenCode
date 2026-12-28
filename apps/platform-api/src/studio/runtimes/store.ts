@@ -12,7 +12,7 @@ import { unitColumns, unitJoin, unitOfThing, type InUnit, type UnitId } from '..
 const CLOCK_SHOWN_MS = 60_000
 
 /** What a Runtime said of itself, as it stands in `said`. */
-export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases'>
+export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases' | 'contentRules'>
 
 export interface RuntimeRow extends InUnit {
   id: string
@@ -63,7 +63,7 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
     takes: said?.takes ?? [],
     health: said?.health ?? null,
     // not its databases: they are for those who may see a project (tables/places.ts)
-    areas: said?.areas.map(({ databases: _, ...area }) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false, code: area.code ?? 'not_here' })) ?? [],
+    areas: said?.areas.map(({ databases: _, ...area }) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false, chat: area.chat ?? false, code: area.code ?? 'not_here' })) ?? [],
     ...unitOfThing(r),
   }
 }
@@ -71,7 +71,7 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
 /** Ours, as other organisations see it. */
 export function testRuntimeJson(r: RuntimeRow, now: number): StudioTestRuntime {
   const { id, name, state, takes, areas } = runtimeJson(r, now)
-  return { id, name, state, takes, areas: areas.map(({ id: area, isTest, models, files, code }) => ({ id: area, isTest, models, files, code })) }
+  return { id, name, state, takes, areas: areas.map(({ id: area, isTest, models, files, chat, code }) => ({ id: area, isTest, models, files, chat, code })) }
 }
 
 const runtimesWith = (tx: OrgTx) => tx.fragment`
@@ -128,7 +128,7 @@ export async function countRuntimes(tx: OrgTx): Promise<number> {
 
 /** What the Runtime says of itself, at the moment it was heard. */
 export async function storeSaid(tx: OrgTx, id: string, ask: StudioLinkAsk, at: Date): Promise<void> {
-  const said: Said = { takes: ask.takes, health: ask.health, areas: ask.areas, releases: ask.releases }
+  const said: Said = { takes: ask.takes, health: ask.health, areas: ask.areas, releases: ask.releases, ...(ask.contentRules && { contentRules: ask.contentRules }) }
   await tx.named('studio.runtimes.said')`
     update studio_runtimes set last_seen_at = ${at}, version = ${ask.version}, link = ${ask.link}, said = ${JSON.stringify(said)}::text::jsonb, clock_behind_ms = ${ask.clockBehindMs}, clock_wrong_at = null
     where org_id = ${tx.orgId} and id = ${id}`

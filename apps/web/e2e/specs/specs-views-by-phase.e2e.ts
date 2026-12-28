@@ -568,6 +568,15 @@ test.describe('the work items by phase', () => {
     await page.keyboard.press('Escape')
     await expect(page.locator('[data-work-item="SHOP-3"]')).toHaveCount(0)
     expect(await focused()).toBe('SHOP-3')
+    // On its box as well, where the arrows lead to from a heading: Enter opens, only Space chooses
+    await page.keyboard.press('Home')
+    await expect(page.locator(':focus').locator('[data-select-row="SHOP-3"]')).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-work-item="SHOP-3"]')).toBeVisible()
+    await expect(row(page, 'SHOP-3')).toHaveAttribute('aria-selected', 'false')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[data-work-item="SHOP-3"]')).toHaveCount(0)
+    expect(await focused()).toBe('SHOP-3')
     // A new item at the end of the phase, and back out of the field
     for (let n = 0; n < 4; n++) await page.keyboard.press('ArrowDown')
     await page.keyboard.press('Enter')

@@ -45,9 +45,10 @@ import { ConsoleGuard, OFFLINE_ERRORS } from '../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED } from '../support/load.ts'
 import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, specsPaths, test as specsTest, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test as specsTest, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { seedLarge } from './support/work-items.ts'
+import { itemRow, setItemField } from './support/item-screen.ts'
+import { aboveList, inOptions, seedLarge } from './support/work-items.ts'
 
 /**
  * Runner containers come and go on this machine while these pages load: another worker's test starts or deletes an
@@ -125,7 +126,8 @@ const COMMENTER = 'member@acme.test'
 /** For the one test with a real model; read from the environment, never printed. */
 const DEEPSEEK_KEY = process.env.DEEPSEEK_API_KEY ?? ''
 
-const itemsPath = (team: SpecsTeam, key: string, query = '') => `${specsPaths.project(team.orgSlug, key)}/items${query}`
+/** The table: on the new screens the page itself is the list by phase, unless a saved view is opened. */
+const itemsPath = (team: SpecsTeam, key: string, query = '') => `${specsPaths.project(team.orgSlug, key)}/items${query}${HAS_NEW_SCREENS && !query.includes('view=') ? `${query ? '&' : '?'}look=table` : ''}`
 const myWorkPath = (team: SpecsTeam) => `${specsPaths.home(team.orgSlug)}/my-work`
 const rows = (page: Page) => page.locator('[data-work-item-row]')
 const row = (page: Page, key: string) => page.locator(`[data-work-item-row="${key}"]`)
@@ -269,7 +271,7 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
   await expect(rows(page).first()).toBeVisible()
   await tick(page, 'status', ['ready', 'in_progress'])
   await tick(page, 'assignee', ['me'])
-  await page.locator('[data-group-by]').selectOption('priority')
+  await (await inOptions(page, '[data-group-by]')).selectOption('priority')
   await expect(page).toHaveURL(/\?status=ready,in_progress&assignee=me&group=priority$/)
   await expect(page.locator('[data-group-row]').first()).toBeVisible()
   const grouped = await scrollAll(page)
@@ -307,7 +309,7 @@ test('AC3, AC14: a personal view stays its owner\'s; a shared one is listed with
   await expect(rows(page)).toHaveCount(5)
   await tick(page, 'status', ['ready'])
   await expect(rows(page)).toHaveCount(2)
-  await page.locator('[data-view-save-as]').click()
+  await (await aboveList(page, '[data-view-save-as]')).click()
   await page.locator('[data-view-name]').fill('Ready only')
   await page.locator('[data-view-save-submit]').click()
   await expect(page).toHaveURL(/[?&]view=[0-9a-f-]{36}/)
@@ -331,7 +333,7 @@ test('AC3, AC14: a personal view stays its owner\'s; a shared one is listed with
   // a shared view: listed for the editor with its owner, and it opens with its filters
   await open(page, itemsPath(team, 'VW', '?status=in_progress'), rows(page).first())
   await expect(rows(page)).toHaveCount(2)
-  await page.locator('[data-view-save-as]').click()
+  await (await aboveList(page, '[data-view-save-as]')).click()
   await page.locator('[data-view-name]').fill('Team in progress')
   await page.locator('[data-view-shared]').check()
   await page.locator('[data-view-save-submit]').click()
@@ -344,8 +346,8 @@ test('AC3, AC14: a personal view stays its owner\'s; a shared one is listed with
 
   // a Commenter: Share is off with the reason; the API refuses it with 403
   const commenter = team.people[COMMENTER]!.page
-  await open(commenter, itemsPath(team, 'VW'), commenter.locator('[data-view-save-as]'))
-  await commenter.locator('[data-view-save-as]').click()
+  await open(commenter, itemsPath(team, 'VW'), rows(commenter).first())
+  await (await aboveList(commenter, '[data-view-save-as]')).click()
   await expect(commenter.locator('[data-view-shared]')).toBeDisabled()
   await expect(commenter.locator('[data-settings-dialog="save-view"]')).toContainText(en('specs.views.shareNotAllowed'))
   const refused = await clientOf(team, team.people[COMMENTER]!).call('specs.views.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'Mine to share', kind: 'table', query: {}, shared: true } }).then(
@@ -907,11 +909,22 @@ test('AC8, AC9 on the roadmap: a bar dragged 3 days, a late line in red, an unsc
   // and its dates typed: Enter opens them
   await bar(page, 'RM-3').focus()
   await page.keyboard.press('Enter')
-  const dates = page.locator('[data-settings-dialog="roadmap-dates"]')
-  await expect(dates).toBeVisible()
-  await expectNoSeriousViolations(page)
-  await dates.locator('[data-dates-due]').fill(plusDays(t, 9))
-  await dates.locator('[data-dates-save]').click()
+  if (HAS_NEW_SCREENS) {
+    // in the item, beside the roadmap
+    const sheet = page.locator('[data-side-sheet="item:RM-3"]')
+    await expect(itemRow(sheet, 'dueDate')).toBeVisible()
+    await expectNoSeriousViolations(page)
+    await setItemField(sheet, 'dueDate', plusDays(t, 9))
+    await expect.poll(async () => (await itemOf(team, 'RM-3')).dueDate).toBe(plusDays(t, 9))
+    await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+  } else {
+    const dates = page.locator('[data-settings-dialog="roadmap-dates"]')
+    await expect(dates).toBeVisible()
+    await expectNoSeriousViolations(page)
+    await dates.locator('[data-dates-due]').fill(plusDays(t, 9))
+    await dates.locator('[data-dates-save]').click()
+  }
   await expect.poll(async () => (await itemOf(team, 'RM-3')).dueDate).toBe(plusDays(t, 9))
 
   // a 503 on a bar's change puts it back with Try again
@@ -928,7 +941,7 @@ test('AC8, AC9 on the roadmap: a bar dragged 3 days, a late line in red, an unsc
   await expect.poll(async () => (await itemOf(team, 'RM-2')).startDate).toBe(plusDays(t, 4))
 
   // the phases dialog: a new phase with its dates gets its lane and band
-  await page.locator('[data-roadmap-phases]').click()
+  await (HAS_NEW_SCREENS ? await aboveList(page, '[data-manage-phases]') : page.locator('[data-roadmap-phases]')).click()
   const phases = page.locator('[data-settings-dialog="phases"]')
   await expect(phases.locator('[data-phase-row]')).toHaveCount(1)
   await expectNoSeriousViolations(page)
@@ -1226,7 +1239,7 @@ test('WI-5: a saved view "Current phase" shows the next phase\'s items once the 
   await expect(page.locator('[data-filter="phase"] summary')).toContainText(en('specs.views.filters.phaseCurrent'))
 
   // saved, shared, as "This sprint"
-  await page.locator('[data-view-save-as]').click()
+  await (await aboveList(page, '[data-view-save-as]')).click()
   await page.locator('[data-view-name]').fill('This sprint')
   await page.locator('[data-view-shared]').check()
   await page.locator('[data-view-save-submit]').click()
@@ -1352,7 +1365,7 @@ function csvRowsOf(file: string): string[][] {
 
 async function exported(page: Page): Promise<{ name: string; rows: string[][] }> {
   const download = page.waitForEvent('download')
-  await page.locator('[data-export-csv]').click()
+  await (await aboveList(page, '[data-export-csv]')).click()
   const file = await download
   return { name: file.suggestedFilename(), rows: csvRowsOf(await readFile((await file.path())!, 'utf8')) }
 }
@@ -1399,8 +1412,7 @@ test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula
   expect(byKey.get('EX-2')![1]).toBe('Plain, with "quotes"')
 
   // fewer columns, and a relative phase: the file follows the table
-  await page.locator('[data-columns-menu] summary').click()
-  for (const id of ['priority', 'assignee', 'updated']) await page.locator(`[data-column-toggle="${id}"]`).uncheck()
+  for (const id of ['priority', 'assignee', 'updated']) await (await inOptions(page, `[data-column-toggle="${id}"]`)).uncheck()
   await page.keyboard.press('Escape')
   await tick(page, 'phase', ['current'])
   await expect(rows(page)).toHaveCount(2)
@@ -1412,9 +1424,10 @@ test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula
   consoleGuard.allow(/status of 503/)
   const route = `**/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/work-items/export.csv?**`
   await page.route(route, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Try again.', requestId: 'req_e2e_export_503' } }) }))
-  await page.locator('[data-export-csv]').click()
+  await (await aboveList(page, '[data-export-csv]')).click()
   await expect(page.locator('[data-export-csv-problem]')).toBeVisible()
-  await expect(page.locator('[data-export-csv]')).toBeEnabled()
+  await expect(await aboveList(page, '[data-export-csv]')).toBeEnabled()
+  await page.keyboard.press('Escape')
   await page.unroute(route)
   const retried = page.waitForEvent('download')
   await page.locator('[data-export-csv-problem] button').click()
@@ -1424,7 +1437,7 @@ test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula
   // over the limit (the answer faked: 10,001 items take minutes to make here; the database tests make them)
   consoleGuard.allow(/status of 422/)
   await page.route(route, (r) => r.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: { code: 'limit_reached', message: 'x', requestId: 'req_e2e_export_422', details: { limit: 'rows_per_export', max: 10000, count: 12345 } } }) }))
-  await page.locator('[data-export-csv]').click()
+  await (await aboveList(page, '[data-export-csv]')).click()
   await expect(page.locator('[data-export-csv-problem]')).toContainText('This view has 12,345 items, and an export holds at most 10,000.')
   await expect(page.locator('[data-export-csv-problem] button')).toHaveCount(0)
   await page.unroute(route)
@@ -1437,11 +1450,13 @@ test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula
     await r.continue()
   })
   const slow = page.waitForEvent('download')
-  await page.locator('[data-export-csv]').dblclick()
-  await expect(page.locator('[data-export-csv]')).toHaveText(en('specs.views.export.running'))
-  await expect(page.locator('[data-export-csv]')).toBeDisabled()
+  // the menu closes with the first of the two, and is opened again
+  await (await aboveList(page, '[data-export-csv]')).dblclick({ force: HAS_NEW_SCREENS })
+  await expect(await aboveList(page, '[data-export-csv]')).toHaveText(en('specs.views.export.running'))
+  await expect(await aboveList(page, '[data-export-csv]')).toBeDisabled()
   await slow
-  await expect(page.locator('[data-export-csv]')).toHaveText(en('specs.views.export.button'))
+  await expect(await aboveList(page, '[data-export-csv]')).toHaveText(en('specs.views.export.button'))
+  await page.keyboard.press('Escape')
   expect(asked).toBe(1)
   await page.unroute(route)
 
@@ -1451,14 +1466,22 @@ test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula
   const theirs = await exported(viewer)
   expect(theirs.rows.slice(1).map((r) => r[0])).toEqual(['EX-3'])
   await open(viewer, boardPath(team, 'EX'), card(viewer, 'EX-1'))
-  await expect(viewer.locator('[data-export-csv]')).toHaveCount(0)
+  await expect(await aboveList(viewer, '[data-export-csv]')).toHaveCount(0)
 
   // 320 px: the button is reachable by keyboard, after the links to the project's requests and urgent fixes
   await page.setViewportSize({ width: 320, height: 720 })
   await open(page, itemsPath(team, 'EX'), rows(page).first())
   const csv = page.locator('[data-export-csv]')
-  await page.locator('[data-check-against-code]').focus()
-  for (let tabs = 0; tabs < 5 && !(await csv.evaluate((el) => el === document.activeElement)); tabs++) await page.keyboard.press('Tab')
+  if (HAS_NEW_SCREENS) {
+    // among the entries behind the three dots
+    await page.locator('[data-page-bar-menu]').focus()
+    await page.keyboard.press('Enter')
+    await expect(csv).toBeVisible()
+    for (let n = 0; n < 9 && !(await csv.evaluate((el) => el === document.activeElement)); n++) await page.keyboard.press('ArrowDown')
+  } else {
+    await page.locator('[data-check-against-code]').focus()
+    for (let tabs = 0; tabs < 5 && !(await csv.evaluate((el) => el === document.activeElement)); tabs++) await page.keyboard.press('Tab')
+  }
   await expect(csv).toBeFocused()
-  await expect(page.locator('[data-export-csv]')).toBeInViewport()
+  await expect(csv).toBeInViewport()
 })

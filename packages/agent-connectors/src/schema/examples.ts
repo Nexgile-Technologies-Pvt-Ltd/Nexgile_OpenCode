@@ -2,10 +2,10 @@
  * `apps/<id>/examples.yaml`: what the system gets and what it answers, for every action and every start. The common list of tests plays the
  * system from this: a made-up service that refuses every request that is not exactly the one written here.
  *
- * In `request`, `${run.key}`, `${run.uuid}`, `${run.attempt}`, `${run.version}` and `${run.since}` stand for what the test takes for them.
+ * In `request`, `${run.key}`, `${run.uuid}`, `${run.uuid4}`, `${run.attempt}`, `${run.version}` and `${run.since}` stand for what the test takes for them.
  */
 import { z } from 'zod'
-import { JsonSchema, text } from '@nexgile/agent-spec/schema'
+import { DataSchemaSchema, FieldNameSchema, JsonSchema, text } from '@nexgile/agent-spec/schema'
 import { LANGUAGES } from './parts.ts'
 
 const line = text({ max: 2_000, lines: 'one' })
@@ -23,15 +23,21 @@ const SentSchema = z.strictObject({
 })
 export type SentExample = z.infer<typeof SentSchema>
 
+const AskedSchema = z.strictObject({ request: SentSchema, status: z.int().min(200).max(299).optional(), answer: wire.optional() })
+
 const ActionExampleSchema = z.strictObject({
   title: line.optional(),
   input: values,
+  /** For an action with `own_fields`: those that the package wants back. */
+  own: z.record(FieldNameSchema, DataSchemaSchema).optional(),
+  /** What a function in `prepare` asks before the request, and what comes back. */
+  before: z.array(AskedSchema).min(1).optional(),
   request: SentSchema,
   status: z.int().min(200).max(299).optional(),
   answer: wire.optional(),
   output: JsonSchema,
   /** For a function in `code`, which asks more than once: what it sends after the first request, and what comes back. */
-  then: z.array(z.strictObject({ request: SentSchema, status: z.int().min(200).max(299).optional(), answer: wire.optional() })).min(1).optional(),
+  then: z.array(AskedSchema).min(1).optional(),
   /** For `repeat: look`: what the system answers when it is asked for our mark. */
   look: z.strictObject({ request: SentSchema, answer: wire, output: JsonSchema }).optional(),
 })
@@ -47,6 +53,15 @@ export type StartExample = z.infer<typeof StartExampleSchema>
 
 export const ExamplesSchema = z.strictObject({
   settings: z.record(z.string(), z.string()).optional(),
+  /** For `fields_of`: what is asked to find out the kinds of records, and the fields of one kind, and what comes of the answers. */
+  fields_of: z
+    .strictObject({
+      kinds: z.strictObject({ asks: z.array(AskedSchema).min(1), gives: z.array(z.strictObject({ kind: line, title: line })) }).optional(),
+      kind: line,
+      asks: z.array(AskedSchema).min(1),
+      gives: z.array(z.record(z.string(), wire)).min(1),
+    })
+    .optional(),
   account: z.strictObject({ request: SentSchema, answer: wire, name: line, id: line }),
   actions: z.record(z.string(), z.array(ActionExampleSchema).min(1)),
   starts: z.record(z.string(), z.array(StartExampleSchema).min(1)).optional(),

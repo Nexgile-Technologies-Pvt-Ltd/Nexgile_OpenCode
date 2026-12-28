@@ -11,7 +11,7 @@ import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.t
 import { Button } from '../../ui/Button.tsx'
 import { sizeOf } from '../../ui/FormField.tsx'
 import { visible } from '../../ui/outside.ts'
-import { aboutFile, type Approval } from '../words.ts'
+import { aboutFile, type Approval, fromWhom } from '../words.ts'
 
 const NUMBER = /\bfile-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/g
 /** Of one text. Whoever writes a thousand of them wants a thousand questions to the Runtime. */
@@ -32,14 +32,17 @@ const PAGES = { path: 'inbox/pages-of-file', load: async () => (await withLateTe
 /** What an action would be done with, to be found on the pages of a scan. */
 export type DoneWith = Pick<Approval, 'input' | 'inputFields'>
 
+/** A chart or a table that an agent has made is shown at once: what it says is why somebody looks. */
+const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'made')).MadeLook }
+
 /** The files with which a run began, for whoever decides about an action of it. Without `action`, nobody looks at pages here. */
-export function FilesBehind({ area, files, action }: { area: string; files: Approval['files']; action?: DoneWith }) {
+export function FilesBehind({ area, files, agents, action }: { area: string; files: Approval['files']; /** Their titles, where the page knows them. */ agents?: Approval['names']['agents']; action?: DoneWith }) {
   return (
     files.length > 0 && (
       <ul className="space-y-2">
         {files.map((file) => (
           <li key={file.id}>
-            <FileBehind area={area} file={file} {...(action && { action })} />
+            <FileBehind area={area} file={file} {...(agents && { agents })} {...(action && { action })} />
           </li>
         ))}
       </ul>
@@ -47,7 +50,7 @@ export function FilesBehind({ area, files, action }: { area: string; files: Appr
   )
 }
 
-function FileBehind({ area, file, action }: { area: string; file: Approval['files'][number]; action?: DoneWith }) {
+function FileBehind({ area, file, agents, action }: { area: string; file: Approval['files'][number]; agents?: Approval['names']['agents']; action?: DoneWith }) {
   const texts = useTexts()
   const { t } = texts
   const id = useId()
@@ -56,9 +59,10 @@ function FileBehind({ area, file, action }: { area: string; file: Approval['file
   return (
     <>
       <FileLink area={area} file={file} />
-      <p className="text-label break-words text-secondary">{aboutFile(texts, file)}</p>
+      <p className="text-label break-words text-secondary">{aboutFile(texts, file, agents)}</p>
+      {file.madeBy !== null && <OpenPage page={MADE} area={area} file={file} />}
       {read && <p className="text-label break-words text-secondary">{read}</p>}
-      {action && file.hasPictures && (
+      {action && file.madeBy === null && file.hasPictures && (
         <>
           <Button className="mt-2" aria-expanded={isOpen} aria-controls={id} aria-label={t(isOpen ? 'files.pages.hide.of' : 'files.pages.show.of', { name: visible(file.name) })} onClick={() => setOpen(!isOpen)}>
             {t(isOpen ? 'files.pages.hide' : 'files.pages.show')}
@@ -91,7 +95,7 @@ function GivenFile({ area, id }: { area: string; id: string }) {
   return (
     <p className="break-words">
       <FileLink area={area} file={file} />{' '}
-      <span className="text-secondary">{t('inbox.file.about', { size: sizeOf(language, file.size), who: visible(file.givenBy ?? '') || t('inbox.somebody') })}</span>
+      <span className="text-secondary">{file.madeBy === null ? t('inbox.file.about', { size: sizeOf(language, file.size), who: visible(file.givenBy ?? '') || t('inbox.somebody') }) : `(${sizeOf(language, file.size)}, ${fromWhom({ t }, file)})`}</span>
     </p>
   )
 }

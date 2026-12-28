@@ -71,7 +71,7 @@ connections:
 | `hide` | Kinds of values from the [content checks](content-checks.md) that leave as a sign, such as `[PERSON_1]`. When the sign comes back in the answer, the value stands there again for our run. What the area hides from its own models is hidden here too |
 | `call_back` | The Runtime gives the other agent an address, `/api/v1/agent-calls/…` below `address:` of the settings, and a word that belongs to one task. A call makes the Runtime look at once, and what stands in it is not read. The other company has to reach that address. Without it, the Runtime asks from time to time |
 
-The signature of a card is checked with the keys that lie on the same host as the card (`jku`), with ES256, ES384, ES512, RS256 to RS512, PS256 to PS512 and EdDSA.
+The signature of a card is checked with the keys that lie on the same host as the card (`jku`), with ES256, ES384, ES512, RS256 to RS512, PS256 to PS512 and EdDSA. It may cover the card as the protocol describes it or as the protocol's kits for Python and JavaScript sign it. What such a kit writes into the card after signing it is not read, so the page can name a way to sign in only by its name there.
 
 ## What a package writes
 
@@ -93,7 +93,7 @@ output:
   required: [number, status, day]
 ```
 
-The answer is put together out of everything that came: the fields of its data by their names, `text` for its words, and `files` for its files, when the `output` names them. An action also needs its [check](package-format.md), which looks whether the thing has really happened: that the other agent says so is no proof. The whole example, with an agent that asks in its own words, is [`parcels`](../../packages/agent-spec/fixtures/v1/parcels). Both kits write it too: `call: { skill: … }` in TypeScript and `call.skill(…)` in Python.
+The answer is put together out of everything that came: the fields of its data by their names, `text` for its words, and `files` for its files, when the `output` names them. Words that arrive in pieces are put together again. An action also needs its [check](package-format.md), which looks whether the thing has really happened: that the other agent says so is no proof. The whole example, with an agent that asks in its own words, is [`parcels`](../../packages/agent-spec/fixtures/v1/parcels). Both kits write it too: `call: { skill: … }` in TypeScript and `call.skill(…)` in Python.
 
 ### When it asks something back
 

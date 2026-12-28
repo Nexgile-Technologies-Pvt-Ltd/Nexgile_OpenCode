@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import type { JSONContent } from '@tiptap/core'
 import type { ConnectionEdge, ConnectionKind, ConnectionMeaning, Connections, EvidencePaper, OpenConnectionNode, RequirementSource } from '@nexgile/platform-client'
 import { connectionsSummary } from '@nexgile/shared/specs/connections-summary'
+import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { N } from '@nexgile/spec-editor'
 import { writtenAnchorId, type SourceAnchor } from '@nexgile/spec-model'
 import type { DocFileDocument, DocFileJob } from '../../../doc-files/content.ts'
@@ -36,12 +37,6 @@ const table = (head: readonly [string, string], rows: ReadonlyArray<readonly [st
 })
 
 const flat = (words: string): string => words.replace(/\s+/g, ' ').trim()
-/** A time of a recording: `12:36`, and `1:02:03` after the first hour. */
-const clock = (second: number): string => {
-  const two = (n: number) => String(n).padStart(2, '0')
-  const [h, m, s] = [Math.floor(second / 3600), Math.floor((second % 3600) / 60), second % 60]
-  return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`
-}
 /** As a host shows a commit, and long enough to name one of a very large repository. */
 const COMMIT_CHARS = 12
 
@@ -256,7 +251,7 @@ class Said {
     ].filter((x): x is string => x !== null && x !== '')
     const quoted = flat(words?.quote ?? s.quote ?? '')
     const said = quoted === '' ? null : t('specs.connections.evidence.file.words', { words: quoted })
-    const by = words?.second === undefined ? null : words.speaker ? t('specs.connections.evidence.file.source.saidBy', { name: words.speaker, time: clock(words.second) }) : t('specs.connections.evidence.file.source.said', { time: clock(words.second) })
+    const by = words?.second === undefined ? null : words.speaker ? t('specs.connections.evidence.file.source.saidBy', { name: words.speaker, time: clockOf(words.second) }) : t('specs.connections.evidence.file.source.said', { time: clockOf(words.second) })
     const doubts = this.doubts(s, name)
     missing.push(...doubts)
     return [

@@ -1,0 +1,621 @@
+[
+ {
+  "kit": "Python 0.3.26",
+  "keys": {
+   "keys": [
+    {
+     "kty": "EC",
+     "crv": "P-256",
+     "x": "JWuYuYsjoYUsJnBNtfwAx4HVqvPg2Jg8PyAQPvEC3ag",
+     "y": "Zgrxz9GYCMtmaaah686ZbOm0Da8LfynKXqrQW_Wb2mg",
+     "kid": "k1",
+     "alg": "ES256",
+     "use": "sig"
+    }
+   ]
+  },
+  "card": {
+   "capabilities": {
+    "pushNotifications": false,
+    "streaming": true
+   },
+   "defaultInputModes": [
+    "text/plain"
+   ],
+   "defaultOutputModes": [
+    "text/plain",
+    "application/json"
+   ],
+   "description": "Frächter",
+   "documentationUrl": "https://freight.partner.test/docs",
+   "name": "Freight agent",
+   "preferredTransport": "JSONRPC",
+   "protocolVersion": "0.3.0",
+   "provider": {
+    "organization": "Partner Freight",
+    "url": "https://partner.test"
+   },
+   "security": [
+    {
+     "key": []
+    },
+    {
+     "program": [
+      "agents.ask"
+     ]
+    }
+   ],
+   "securitySchemes": {
+    "key": {
+     "in": "header",
+     "name": "X-Freight-Key",
+     "type": "apiKey"
+    },
+    "program": {
+     "flows": {
+      "clientCredentials": {
+       "scopes": {
+        "agents.ask": "Ask",
+        "odd": ""
+       },
+       "tokenUrl": "https://sign-in.partner.test/token"
+      }
+     },
+     "type": "oauth2"
+    },
+    "line": {
+     "type": "mutualTLS"
+    },
+    "word": {
+     "scheme": "bearer",
+     "type": "http"
+    }
+   },
+   "signatures": [
+    {
+     "protected": "eyJhbGciOiJFUzI1NiIsImprdSI6Imh0dHBzOi8vZnJlaWdodC5wYXJ0bmVyLnRlc3QvLndlbGwta25vd24vandrcy5qc29uIiwia2lkIjoiazEiLCJ0eXAiOiJKT1NFIn0",
+     "signature": "ND15fm20JB2hyTGm6c5OIjXNbjcOAO28QfOekv32h6otniH6RIm3Lk3_7yz5YTR1bzqxmHvb3io7XQ3QwxQaVw"
+    }
+   ],
+   "skills": [
+    {
+     "description": "Says where a parcel is, also in Österreich — “today”",
+     "examples": [],
+     "id": "find-shipment",
+     "inputModes": [
+      "text/plain"
+     ],
+     "name": "Find a shipment",
+     "security": [
+      {
+       "key": []
+      }
+     ],
+     "tags": [
+      "freight"
+     ]
+    }
+   ],
+   "supportsAuthenticatedExtendedCard": false,
+   "url": "https://freight.partner.test/a2a/v0.3",
+   "version": "3.1"
+  }
+ },
+ {
+  "kit": "Python 1.0.3",
+  "keys": {
+   "keys": [
+    {
+     "kty": "EC",
+     "crv": "P-256",
+     "x": "Vkc4INgvQt_9LphuoPH871QvxJSVhP8haPIwan0GVpE",
+     "y": "bvbHac02xn7-YKkvEnGaaCxg9Sx5-YBs2cdvr6t4o1M",
+     "kid": "k1",
+     "alg": "ES256",
+     "use": "sig"
+    }
+   ]
+  },
+  "card": {
+   "name": "Freight agent",
+   "description": "Frächter",
+   "supportedInterfaces": [
+    {
+     "url": "https://freight.partner.test/a2a/v1",
+     "protocolBinding": "JSONRPC",
+     "protocolVersion": "1.0"
+    },
+    {
+     "url": "https://freight.partner.test/a2a/v0.3",
+     "protocolBinding": "JSONRPC",
+     "protocolVersion": "0.3"
+    },
+    {
+     "url": "https://freight.partner.test/a2a/rest",
+     "protocolBinding": "HTTP+JSON",
+     "protocolVersion": "0.3"
+    }
+   ],
+   "provider": {
+    "url": "https://partner.test",
+    "organization": "Partner Freight"
+   },
+   "version": "3.1",
+   "documentationUrl": "https://freight.partner.test/docs",
+   "capabilities": {
+    "streaming": true,
+    "pushNotifications": false,
+    "extensions": [
+     {
+      "uri": "https://partner.test/ext",
+      "description": "x",
+      "required": false
+     }
+    ],
+    "extendedAgentCard": true
+   },
+   "securitySchemes": {
+    "program": {
+     "oauth2SecurityScheme": {
+      "flows": {
+       "clientCredentials": {
+        "tokenUrl": "https://sign-in.partner.test/token",
+        "scopes": {
+         "odd": "",
+         "agents.ask": "Ask"
+        }
+       }
+      }
+     },
+     "flows": {
+      "clientCredentials": {
+       "scopes": {
+        "odd": "",
+        "agents.ask": "Ask"
+       },
+       "tokenUrl": "https://sign-in.partner.test/token"
+      }
+     },
+     "type": "oauth2"
+    },
+    "line": {
+     "mtlsSecurityScheme": {},
+     "type": "mutualTLS"
+    },
+    "key": {
+     "apiKeySecurityScheme": {
+      "description": "A key",
+      "location": "header",
+      "name": "X-Freight-Key"
+     },
+     "description": "A key",
+     "in": "header",
+     "name": "X-Freight-Key",
+     "type": "apiKey"
+    },
+    "word": {
+     "httpAuthSecurityScheme": {
+      "scheme": "bearer"
+     },
+     "scheme": "bearer",
+     "type": "http"
+    }
+   },
+   "securityRequirements": [
+    {
+     "schemes": {
+      "key": {}
+     }
+    },
+    {
+     "schemes": {
+      "program": {
+       "list": [
+        "agents.ask"
+       ]
+      }
+     }
+    }
+   ],
+   "defaultInputModes": [
+    "text/plain"
+   ],
+   "defaultOutputModes": [
+    "text/plain",
+    "application/json"
+   ],
+   "skills": [
+    {
+     "id": "find-shipment",
+     "name": "Find a shipment",
+     "description": "Says where a parcel is, also in Österreich — “today”",
+     "tags": [
+      "freight"
+     ],
+     "inputModes": [
+      "text/plain"
+     ],
+     "securityRequirements": [
+      {
+       "schemes": {
+        "key": {}
+       }
+      }
+     ],
+     "security": [
+      {
+       "key": []
+      }
+     ]
+    }
+   ],
+   "signatures": [
+    {
+     "protected": "eyJhbGciOiJFUzI1NiIsImprdSI6Imh0dHBzOi8vZnJlaWdodC5wYXJ0bmVyLnRlc3QvLndlbGwta25vd24vandrcy5qc29uIiwia2lkIjoiazEiLCJ0eXAiOiJKT1NFIn0",
+     "signature": "yT-X73MH13fcYuQSVlOTp1pqVU6hJjBUbPrldeIsas9vDETgRGSbDWTAr4zRFaluK1Zp_2qAc1Iy6dZOaknFrQ"
+    }
+   ],
+   "additionalInterfaces": [
+    {
+     "transport": "HTTP+JSON",
+     "url": "https://freight.partner.test/a2a/rest"
+    }
+   ],
+   "preferredTransport": "JSONRPC",
+   "protocolVersion": "0.3",
+   "security": [
+    {
+     "key": []
+    },
+    {
+     "program": [
+      "agents.ask"
+     ]
+    }
+   ],
+   "supportsAuthenticatedExtendedCard": true,
+   "url": "https://freight.partner.test/a2a/v0.3"
+  }
+ },
+ {
+  "kit": "Python 1.4.1",
+  "keys": {
+   "keys": [
+    {
+     "kty": "EC",
+     "crv": "P-256",
+     "x": "P2TiVsxzbD6ppS27v2BEqhVv3B4yDc2VAFx7pUEOzOU",
+     "y": "HQugvast5uUPdB8lY2QRLQM1SDQ8AwzBOVeG820JpQQ",
+     "kid": "k1",
+     "alg": "ES256",
+     "use": "sig"
+    }
+   ]
+  },
+  "card": {
+   "name": "Freight agent",
+   "description": "Frächter",
+   "supportedInterfaces": [
+    {
+     "url": "https://freight.partner.test/a2a/v1",
+     "protocolBinding": "JSONRPC",
+     "protocolVersion": "1.0"
+    },
+    {
+     "url": "https://freight.partner.test/a2a/v0.3",
+     "protocolBinding": "JSONRPC",
+     "protocolVersion": "0.3"
+    },
+    {
+     "url": "https://freight.partner.test/a2a/rest",
+     "protocolBinding": "HTTP+JSON",
+     "protocolVersion": "0.3"
+    }
+   ],
+   "provider": {
+    "url": "https://partner.test",
+    "organization": "Partner Freight"
+   },
+   "version": "3.1",
+   "documentationUrl": "https://freight.partner.test/docs",
+   "capabilities": {
+    "streaming": true,
+    "pushNotifications": false,
+    "extensions": [
+     {
+      "uri": "https://partner.test/ext",
+      "description": "x",
+      "required": false
+     }
+    ],
+    "extendedAgentCard": true
+   },
+   "securitySchemes": {
+    "key": {
+     "apiKeySecurityScheme": {
+      "description": "A key",
+      "location": "header",
+      "name": "X-Freight-Key"
+     },
+     "description": "A key",
+     "in": "header",
+     "name": "X-Freight-Key",
+     "type": "apiKey"
+    },
+    "program": {
+     "oauth2SecurityScheme": {
+      "flows": {
+       "clientCredentials": {
+        "tokenUrl": "https://sign-in.partner.test/token",
+        "scopes": {
+         "odd": "",
+         "agents.ask": "Ask"
+        }
+       }
+      }
+     },
+     "flows": {
+      "clientCredentials": {
+       "scopes": {
+        "odd": "",
+        "agents.ask": "Ask"
+       },
+       "tokenUrl": "https://sign-in.partner.test/token"
+      }
+     },
+     "type": "oauth2"
+    },
+    "line": {
+     "mtlsSecurityScheme": {},
+     "type": "mutualTLS"
+    },
+    "word": {
+     "httpAuthSecurityScheme": {
+      "scheme": "bearer"
+     },
+     "scheme": "bearer",
+     "type": "http"
+    }
+   },
+   "securityRequirements": [
+    {
+     "schemes": {
+      "key": {}
+     }
+    },
+    {
+     "schemes": {
+      "program": {
+       "list": [
+        "agents.ask"
+       ]
+      }
+     }
+    }
+   ],
+   "defaultInputModes": [
+    "text/plain"
+   ],
+   "defaultOutputModes": [
+    "text/plain",
+    "application/json"
+   ],
+   "skills": [
+    {
+     "id": "find-shipment",
+     "name": "Find a shipment",
+     "description": "Says where a parcel is, also in Österreich — “today”",
+     "tags": [
+      "freight"
+     ],
+     "inputModes": [
+      "text/plain"
+     ],
+     "securityRequirements": [
+      {
+       "schemes": {
+        "key": {}
+       }
+      }
+     ],
+     "security": [
+      {
+       "key": []
+      }
+     ]
+    }
+   ],
+   "signatures": [
+    {
+     "protected": "eyJhbGciOiJFUzI1NiIsImprdSI6Imh0dHBzOi8vZnJlaWdodC5wYXJ0bmVyLnRlc3QvLndlbGwta25vd24vandrcy5qc29uIiwia2lkIjoiazEiLCJ0eXAiOiJKT1NFIn0",
+     "signature": "1OkCNd6hT3ppxr_PEP4EtbbKRpVqOgXeo0N8qx4Kyw_ttUUAn1vF001zZ9EctPgbWBvdG-LWYBFh5Xbgh2jF6w"
+    }
+   ],
+   "additionalInterfaces": [
+    {
+     "transport": "HTTP+JSON",
+     "url": "https://freight.partner.test/a2a/rest"
+    }
+   ],
+   "preferredTransport": "JSONRPC",
+   "protocolVersion": "0.3",
+   "security": [
+    {
+     "key": []
+    },
+    {
+     "program": [
+      "agents.ask"
+     ]
+    }
+   ],
+   "supportsAuthenticatedExtendedCard": true,
+   "url": "https://freight.partner.test/a2a/v0.3"
+  }
+ },
+ {
+  "kit": "JavaScript 1.3.0",
+  "keys": {
+   "keys": [
+    {
+     "kty": "EC",
+     "x": "oik73Ip3ItcpTsjGgyKZVXooEa-zjCUvsdExXQ8rjBc",
+     "y": "Xa32R2mf-9DhGL0oc7WF6TYaUajR0pMPIssJTFzQFF4",
+     "crv": "P-256",
+     "kid": "k1",
+     "alg": "ES256",
+     "use": "sig"
+    }
+   ]
+  },
+  "card": {
+   "name": "Freight agent",
+   "description": "Frächter",
+   "supportedInterfaces": [
+    {
+     "url": "https://freight.partner.test/a2a/v1",
+     "protocolBinding": "JSONRPC",
+     "tenant": "",
+     "protocolVersion": "1.0"
+    },
+    {
+     "url": "https://freight.partner.test/a2a/v0.3",
+     "protocolBinding": "JSONRPC",
+     "tenant": "",
+     "protocolVersion": "0.3"
+    },
+    {
+     "url": "https://freight.partner.test/a2a/rest",
+     "protocolBinding": "HTTP+JSON",
+     "tenant": "",
+     "protocolVersion": "0.3"
+    }
+   ],
+   "provider": {
+    "url": "https://partner.test",
+    "organization": "Partner Freight"
+   },
+   "version": "3.1",
+   "documentationUrl": "https://freight.partner.test/docs",
+   "capabilities": {
+    "streaming": true,
+    "pushNotifications": false,
+    "extensions": [
+     {
+      "uri": "https://partner.test/ext",
+      "description": "x",
+      "required": false
+     }
+    ],
+    "extendedAgentCard": true
+   },
+   "securitySchemes": {
+    "key": {
+     "scheme": {
+      "$case": "apiKeySecurityScheme",
+      "value": {
+       "description": "A key",
+       "location": "header",
+       "name": "X-Freight-Key"
+      }
+     }
+    },
+    "program": {
+     "scheme": {
+      "$case": "oauth2SecurityScheme",
+      "value": {
+       "description": "",
+       "flows": {
+        "flow": {
+         "$case": "clientCredentials",
+         "value": {
+          "tokenUrl": "https://sign-in.partner.test/token",
+          "refreshUrl": "",
+          "scopes": {
+           "odd": "",
+           "agents.ask": "Ask"
+          }
+         }
+        }
+       },
+       "oauth2MetadataUrl": ""
+      }
+     }
+    },
+    "line": {
+     "scheme": {
+      "$case": "mtlsSecurityScheme",
+      "value": {
+       "description": ""
+      }
+     }
+    },
+    "word": {
+     "scheme": {
+      "$case": "httpAuthSecurityScheme",
+      "value": {
+       "description": "",
+       "scheme": "bearer",
+       "bearerFormat": ""
+      }
+     }
+    }
+   },
+   "securityRequirements": [
+    {
+     "schemes": {
+      "key": {
+       "list": []
+      }
+     }
+    },
+    {
+     "schemes": {
+      "program": {
+       "list": [
+        "agents.ask"
+       ]
+      }
+     }
+    }
+   ],
+   "defaultInputModes": [
+    "text/plain"
+   ],
+   "defaultOutputModes": [
+    "text/plain",
+    "application/json"
+   ],
+   "skills": [
+    {
+     "id": "find-shipment",
+     "name": "Find a shipment",
+     "description": "Says where a parcel is, also in Österreich — “today”",
+     "tags": [
+      "freight"
+     ],
+     "examples": [],
+     "inputModes": [
+      "text/plain"
+     ],
+     "outputModes": [],
+     "securityRequirements": [
+      {
+       "schemes": {
+        "key": {
+         "list": []
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "signatures": [
+    {
+     "protected": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIiwiamt1IjoiaHR0cHM6Ly9mcmVpZ2h0LnBhcnRuZXIudGVzdC8ud2VsbC1rbm93bi9qd2tzLmpzb24iLCJ0eXAiOiJKT1NFIn0",
+     "signature": "ph-2C8fKCuP7zMcdNo4h9Tt7sFkzpZqfQWgaKuHOVwgVwzl93NQCyOEty_rqoISdrrnbdKzybRDYDjyq0ozUmg"
+    }
+   ]
+  }
+ }
+]

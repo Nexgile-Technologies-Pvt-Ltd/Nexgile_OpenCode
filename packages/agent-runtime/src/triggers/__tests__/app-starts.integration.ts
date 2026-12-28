@@ -1,5 +1,5 @@
 /** What happens in a ready connection starts runs (CNX-3): each thing once, and nothing is lost, whatever stops in the middle. */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { AppEntry, AskForStart } from '../../contracts/index.ts'
 import { setStopIn, liftStopIn } from '../../stops/index.ts'
 import { deleteOldTriggerEvents, listAppStarts, listRuns, putConnection } from '../../store/index.ts'
@@ -57,6 +57,11 @@ beforeEach(async () => {
   area = await world.area()
   system = new System(area)
   await area.inArea((tx) => putConnection(tx, { name: 'to-do', kind: 'app', settings: { app: 'todoist', sign_in: 'key' }, secret: null, forTests: false, by: 'olga', at: area.clock.now() }))
+})
+
+// a round begins a few looks only: the starts of the tests before have no part in the ones of this test
+afterEach(async () => {
+  await world.sql`update areas set closed_at = now() where id = ${area.id}`
 })
 
 /** What a program does in its rounds: it asks whom it has to ask now. */
@@ -200,6 +205,21 @@ describe('when something goes wrong', () => {
     await area.program.asker.hurryConnection(area.id, 'to-do')
     await round()
     expect(await orders()).toEqual(['A-1'])
+  })
+
+  test('a system that takes no more calls today is told at its connection and not for each start, and what happened until then starts when it works again', async () => {
+    await area.activate(waits())
+    await round()
+    system.problem = { code: 'day_used_up', message: 'Todoist takes no more calls today.' }
+    system.happens('A-1')
+    const before = system.asked.length
+    for (let count = 0; count < 20; count++) await later(60 * MINUTE)
+    expect([await troubles(), (await row()).problem?.code]).toEqual([[], 'day_used_up'])
+    // it is asked again all the time, but never in a rush
+    expect(system.asked.length - before).toBeWithin(10, 41)
+    system.problem = null
+    await later(120 * MINUTE)
+    expect([await orders(), await troubles(), (await row()).problem]).toEqual([['A-1'], [], null])
   })
 
   test('an entry that can start no run is told once, and holds up no other', async () => {

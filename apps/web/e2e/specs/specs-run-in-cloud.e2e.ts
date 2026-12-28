@@ -581,7 +581,7 @@ const PRICES = {
 }
 /**
  * What the requests are worth: what was really sent and answered, four letters to a token. What a request begins with in the same way as the one
- * before it, of the same agent and model, is in the cache.
+ * before it, of the same agent and model in the same run, is in the cache: no run gains from the one before it.
  */
 function meter() {
   const before = new Map<string, string>()
@@ -648,7 +648,7 @@ function wordedRun(asked: AskedModel[], at: () => string, silent: (who: RunAgent
     const model = String((body as { model?: unknown }).model)
     if (who) asked.push({ at: at(), who, model })
     if (who && silent(who, model)) return { error: { status: 529, message: 'Overloaded' } }
-    return turn && { ...turn, usage: usageOf(who ?? 'other', body, turn) }
+    return turn && { ...turn, usage: usageOf(`${at()} ${who ?? 'other'}`, body, turn) }
   }
 }
 

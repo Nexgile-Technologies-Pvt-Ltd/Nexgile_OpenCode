@@ -77,6 +77,11 @@ export interface ApprovalRequest {
    * the package does not ask for one. `askedBy` is `documents-check` then.
    */
   hasOpenDocuments?: boolean
+  /**
+   * It moves an amount of money that a program of the agent has worked out, and that no system, no rule, no file and no person has said (SBX-3).
+   * `askedBy` is `calculation-check` then, unless there is another reason too.
+   */
+  isCalculated?: boolean
   /** The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package asks too. */
   checks?: Array<Pick<CheckFinding, 'check' | 'reason' | 'isAway'>>
   /**

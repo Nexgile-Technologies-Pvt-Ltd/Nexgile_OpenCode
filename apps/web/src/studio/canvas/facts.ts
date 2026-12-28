@@ -6,7 +6,7 @@ import { ApprovalSchema, filePath, isScriptLanguage, LimitSchema, needsApproval,
 import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
 import { reshapeFact } from '../reshape/words'
-import { scriptLanguage, scriptLimits, type Speaker } from '../changes/values'
+import { calculates, scriptLanguage, scriptLimits, type Speaker } from '../changes/values'
 import { formLine, limitLines, resultWords, shapeLines, speakerOf } from '../data-words'
 
 /** What the words need beside the step. */
@@ -224,6 +224,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
       { label: t('studio.canvas.row.mode'), text: agent.mode === 'act' ? t('studio.canvas.mode.act') : t('studio.canvas.mode.read') },
       { label: t('studio.canvas.row.tools'), text: agent.tools.length > 0 ? agent.tools : t('studio.canvas.noTools') },
     )
+    if (agent.calculate) rows.push({ label: t('studio.canvas.row.calculates'), text: calculates(agent.calculate as Json, saying) })
     if (agent.team) rows.push({ label: t('studio.canvas.row.helpers'), text: agent.team.helpers.map((helper) => usedTitle(context, 'agents', helper.agent)) })
   }
   say('question', t('studio.canvas.row.question'), templateWords(t, textOf(value.question), titles))

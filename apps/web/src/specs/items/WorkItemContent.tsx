@@ -411,6 +411,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     <>
       {startedPending && item && <RunStartedNotice itemKey={item.key} />}
       {showsLabelStart(cloudRuns.labelStart, cloudRuns.runs) && <LabelStartNote orgSlug={org.slug} projectKey={project.key} start={cloudRuns.labelStart} now={serverNow()} />}
+      {/* the new screens show no button that is off, except to somebody whom a link sent here to run it: it says why they cannot */}
+      {heading && runDialog && buttonState?.disabled && <div className="flex min-w-0"><RunInCloudButton state={buttonState} onRun={startRun} onView={viewRun} /></div>}
       {/* no run was read: without a word the item would look as if none had been made */}
       {!newest && cloudRuns.problem && <SpecsProblemNotice problem={cloudRuns.problem} onRetry={() => void cloudRuns.reload()} />}
       {newest && heading && hasSteps(newest) ? (

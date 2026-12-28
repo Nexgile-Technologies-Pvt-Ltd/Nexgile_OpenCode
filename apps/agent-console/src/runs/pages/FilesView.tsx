@@ -1,14 +1,17 @@
-/** The files of the case to which a run belongs: what came in, and beside it the one that is chosen, with the places that the agents used. `files/<file>/<page>` in the address. */
+/** The files of the case to which a run belongs: what came in, what the agents made, and beside it the one that is chosen, with the places that the agents used. `files/<file>/<page>` in the address. */
 import { useEffect, useMemo, useState } from 'react'
+import { wordOfType } from '@nexgile/agent-spec/file-kinds'
 import type { Answer } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { TableLook } from '../../files/MadeFile.tsx'
 import { PageViewer } from '../../files/PageViewer.tsx'
 import { Reading } from '../../files/Reading.tsx'
 import type { FileOfCase, Value } from '../../files/recognised.ts'
 import { aboutFileOfCase, iconOf, isArchive, kindName, standingOf } from '../../files/words.ts'
 import { FileLink } from '../../inbox/pages/GivenFiles.tsx'
+import { fromWhom } from '../../inbox/words.ts'
 import { FIELD } from '../../ui/field.ts'
 import { sizeOf } from '../../ui/FormField.tsx'
 import { Icon } from '../../ui/Icon.tsx'
@@ -57,28 +60,28 @@ export function FilesView({ area, run, rest: [chosen, page = '1'], events, words
         <Notice title={hidden > 0 ? t('paper.case.allHidden', { count: hidden }) : t('paper.case.none')}>{t(hidden > 0 ? 'paper.case.allHidden.more' : 'paper.case.none.more')}</Notice>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)]">
-          <CameIn area={area.id} run={run} files={files} hidden={hidden} chosen={file?.id ?? null} />
-          {file ? <Chosen key={file.id} area={area.id} run={run} file={file} page={/^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1} values={values} times={times} onCorrected={known.refresh} /> : <Notice>{t('paper.case.unknown')}</Notice>}
+          <AllFiles area={area.id} run={run} files={files} hidden={hidden} chosen={file?.id ?? null} />
+          {file ? <Chosen key={file.id} area={area.id} run={run} file={file} page={/^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1} values={values} words={words} times={times} onCorrected={known.refresh} /> : <Notice>{t('paper.case.unknown')}</Notice>}
         </div>
       )}
     </KnownPart>
   )
 }
 
+const isTable = ({ type }: Pick<FileOfCase, 'type'>): boolean => ['csv', 'excel'].includes(wordOfType(type))
+
 const LOOKS = { look: 'bg-info-tint', read: 'bg-success-tint' } as const
 
-function CameIn({ area, run, files, hidden, chosen }: { area: string; run: string; files: readonly FileOfCase[]; hidden: number; chosen: string | null }) {
-  const texts = useTexts()
-  const { t } = texts
+function AllFiles({ area, run, files, hidden, chosen }: { area: string; run: string; files: readonly FileOfCase[]; hidden: number; chosen: string | null }) {
+  const { t } = useTexts()
   const [looked, setLooked] = useState('')
   const isLong = useIsLong(files.length > MANY)
   const letters = looked.trim().toLocaleLowerCase()
   const shown = letters === '' ? files : files.filter(({ name }) => name.toLocaleLowerCase().includes(letters))
-  return (
-    <section aria-labelledby="came-in" className="min-w-0 rounded-xl border bg-paper p-4">
-      <h2 id="came-in" className="mb-2 text-label-lg font-semibold">
-        {t('paper.case.came')}
-      </h2>
+  const [all, found] = [files, shown].map((some) => Object.groupBy(some, ({ madeBy }) => (madeBy === null ? 'came' : 'made'))) as [Lists, Lists]
+  const groups = (['came', 'made'] as const).filter((group) => all[group])
+  const finder = (
+    <>
       {isLong && (
         <label className="mb-2 block text-label">
           <span className="mb-1 block text-secondary">{t('paper.case.find', { count: files.length })}</span>
@@ -86,29 +89,44 @@ function CameIn({ area, run, files, hidden, chosen }: { area: string; run: strin
         </label>
       )}
       <Said className="mb-2 text-label text-secondary empty:hidden">{letters !== '' && t('paper.case.found', { count: shown.length })}</Said>
-      <LongList items={shown} keyOf={({ id }) => id} className="divide-y divide-subtle border-t border-subtle">
-        {(file) => {
-          const standing = standingOf(file)
-          return (
-            <li>
-              <Link
-                to={areaPath(area, 'runs', run, 'files', file.id)}
-                aria-current={file.id === chosen ? 'true' : undefined}
-                className="flex min-h-11 items-start gap-2.5 px-1 py-2 text-label hover:bg-fill-hover aria-[current=true]:bg-accent-tint"
-              >
-                <Icon name={iconOf(file.type)} className="mt-0.5" />
-                <span className="min-w-0 flex-1">
-                  <bdi className="block font-semibold wrap-anywhere">{visible(file.name)}</bdi>
-                  <span className="block break-words text-secondary">{aboutFileOfCase(texts, file)}</span>
-                </span>
-                {standing && <span className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 font-medium ${LOOKS[standing]}`}>{t(`files.standing.${standing}`)}</span>}
-              </Link>
-            </li>
-          )
-        }}
-      </LongList>
+    </>
+  )
+  return (
+    <div className="min-w-0 rounded-xl border bg-paper p-4">
+      {groups.length > 1 && finder}
+      <div className="space-y-5">
+        {groups.map((group) => (
+          <section key={group} aria-labelledby={`${group}-files`}>
+            <h2 id={`${group}-files`} className="mb-2 text-label-lg font-semibold">
+              {t(`paper.case.${group}`)}
+            </h2>
+            {groups.length === 1 && finder}
+            <LongList items={found[group] ?? []} keyOf={({ id }) => id} className="divide-y divide-subtle border-t border-subtle">
+              {(file) => <InList file={file} to={areaPath(area, 'runs', run, 'files', file.id)} isChosen={file.id === chosen} />}
+            </LongList>
+          </section>
+        ))}
+      </div>
       {hidden > 0 && <p className="mt-3 text-label text-secondary">{t('paper.case.hidden', { count: hidden })}</p>}
-    </section>
+    </div>
+  )
+}
+type Lists = Partial<Record<'came' | 'made', FileOfCase[]>>
+
+function InList({ file, to, isChosen }: { file: FileOfCase; to: string; isChosen: boolean }) {
+  const texts = useTexts()
+  const standing = standingOf(file)
+  return (
+    <li>
+      <Link to={to} aria-current={isChosen ? 'true' : undefined} className="flex min-h-11 items-start gap-2.5 px-1 py-2 text-label hover:bg-fill-hover aria-[current=true]:bg-accent-tint">
+        <Icon name={iconOf(file.type)} className="mt-0.5" />
+        <span className="min-w-0 flex-1">
+          <bdi className="block font-semibold wrap-anywhere">{visible(file.name)}</bdi>
+          <span className="block break-words text-secondary">{aboutFileOfCase(texts, file)}</span>
+        </span>
+        {standing && <span className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 font-medium ${LOOKS[standing]}`}>{texts.t(`files.standing.${standing}`)}</span>}
+      </Link>
+    </li>
   )
 }
 
@@ -118,18 +136,20 @@ interface ChosenProps {
   file: FileOfCase
   page: number
   values: readonly Value[]
+  words: Words
   times: Times
   onCorrected(): Promise<void>
 }
 
-function Chosen({ area, run, file, page, values, times, onCorrected }: ChosenProps) {
-  const { t, language } = useTexts()
+function Chosen({ area, run, file, page, values, words, times, onCorrected }: ChosenProps) {
+  const texts = useTexts()
+  const { t, language } = texts
   const { address } = useConsole()
   const name = visible(file.name)
   useHeard(() => t('paper.case.shown', { name }), { when: file.id })
   const facts = useMemo(
-    () => [kindName(t, file.type), sizeOf(language, file.size), t('inbox.files.by', { who: visible(file.givenBy ?? '') || t('inbox.somebody') }), times.moment(file.addedAt), file.lookedBy === null ? t('inbox.files.notLooked') : t('inbox.files.clean', { program: visible(file.lookedBy) })].join(' · '),
-    [file, t, language, times],
+    () => [kindName(t, file.type), sizeOf(language, file.size), fromWhom(texts, file, (agent) => words.agent(agent)), times.moment(file.addedAt), file.lookedBy === null ? t('inbox.files.notLooked') : t('inbox.files.clean', { program: visible(file.lookedBy) })].join(' · '),
+    [file, texts, words, times],
   )
   return (
     <section aria-labelledby="chosen-file" className="min-w-0 rounded-xl border bg-sunken p-4">
@@ -146,6 +166,11 @@ function Chosen({ area, run, file, page, values, times, onCorrected }: ChosenPro
         <div className="space-y-4">
           {file.read && (file.recognised === null || file.read.noticed.length > 0) && <Reading read={file.read} />}
           <PageViewer area={area} file={file} values={values} title={t('paper.places.ofAgents')} page={page} goTo={(to) => address.go(areaPath(area, 'runs', run, 'files', file.id, String(to)))} onCorrected={onCorrected} />
+        </div>
+      ) : isTable(file) ? (
+        <div className="space-y-4">
+          <TableLook area={area} file={file} />
+          {file.read && <Reading read={file.read} />}
         </div>
       ) : file.read ? (
         <Reading read={file.read} />

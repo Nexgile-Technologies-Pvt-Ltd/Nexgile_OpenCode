@@ -208,7 +208,7 @@ An address can hold a field that an administrator fills in: `https://${settings.
 | --- | --- |
 | `key` | An administrator pastes a key or a token |
 | `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area |
-| `program` | The area signs in as a program, without a person (client credentials) |
+| `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it |
 
 `rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too.
 
@@ -232,27 +232,69 @@ finish-task:
 
 **Each field has a `title`**, because people choose the fields by it, in Studio and in the Console.
 
-**What a request can name.** `${input.x}` is a field of the input, `${settings.x}` one of the settings, and `{x}` in a path a field of the input, written so that it cannot climb out of its part. `${run.key}` is our key against repeats, `${run.uuid}` the same as a UUID, `${run.attempt}` the number of the attempt, and `${run.version}` the version that the record must still have. A field whose value is only a reference to something missing is left out. Nothing that comes from an input or a model can stand in a header.
+**What a request can name.** `${input.x}` is a field of the input, `${settings.x}` one of the settings, and `{x}` in a path a field of the input, written so that it cannot climb out of its part. `${run.key}` is our key against repeats, `${run.uuid}` the same as a UUID, `${run.uuid4}` as a UUID of the kind that is drawn by chance, for a system that takes no other, `${run.attempt}` the number of the attempt, and `${run.version}` the version that the record must still have. `${made.x}` is a value that [a function has made](#when-http-cannot-say-it) from the input. A field whose value is only a reference to something missing is left out. Nothing that comes from an input or a model can stand in a header.
 
 **What a second time does** (`repeat`). Find it in the vendor's documents:
 
 | Value | Means | What follows |
 | --- | --- | --- |
 | `key` | The system knows our key, and does the work once | The request sends `${run.key}` or `${run.uuid}` |
-| `look` | The system takes a mark of ours, and we can look for it | The request sends `${run.attempt}`, and `look` says how it is found again |
+| `look` | The system takes a mark of ours, and we can look for it | The request sends `${run.attempt}`, and `look` says how it is found again. When the answer also has entries of others, `mark` names the place in an entry where our mark stands. A system that takes the number of a new record from us gets `${run.uuid}`, and `look` asks for the record with this number |
 | `never` | Nobody can tell | After a lost answer a person looks. It is never sent again by itself |
 
 **The body** goes as JSON. `as: form` writes a form with `name[inner]=…`, `as: form_with_json` a form with JSON in its fields, `as: text` a text.
 
-**The answer.** A field of the output that has another name over there stands in `answer.fields`: `due: due.date`. A name with a dot in it needs a list: `["@odata.etag"]`. `{ text: "https://app.example.com/{id}" }` makes a text, and `{ each: attendees, fields: { mail: email } }` a list of objects. `codes` puts our words in place of signs: `{ priority: { urgent: 4 } }`.
+**The answer.** A field of the output that has another name over there stands in `answer.fields`: `due: due.date`. A name with a dot in it needs a list: `["@odata.etag"]`. `{ text: "https://app.example.com/{id}" }` makes a text, `{ time: created_at }` writes a time as we do when the system counts seconds since 1970 or writes the zone without a colon, and `{ each: attendees, fields: { mail: email } }` a list of objects. A link can name the site of the company: `{ text: "https://${settings.site}.example.com/tickets/{id}" }`. The same goes for `rights_page`, and for `page` of an event. `codes` puts our words in place of signs: `{ priority: { urgent: 4 } }`.
 
 **The version of a record.** When the system says which version a record has, a change can carry it, so nobody overwrites what somebody else wrote in between. The read says where it stands, `answer: { version: ["@odata.etag"] }`, or nothing when it is in the header `ETag`. The change sends it: `If-Match: "${run.version}"`. Both need the same `record`.
 
-**Pages.** An action whose output is a list says where the list stands (`list`), how the next page is asked for (`next`: a cursor, a link, the header `Link`, the number of the page, or the number of entries before), and how many entries a page can have (`size`).
+**Pages.** An action whose output is a list says where the list stands (`list`), how the next page is asked for (`next`: a cursor, a link, the header `Link`, the number of the page, or the number of entries before), and how many entries a page can have (`size`). Some systems name a next page on the last one too, and say beside it whether anything is there: `next: { link: links.next, while: meta.has_more }`, or the other way round `{ link: after_url, until: end_of_stream }`.
 
 **A refusal inside of a good answer.** Some systems answer with 200 and a refusal in the body. `says_no` says where it stands.
 
-**When HTTP cannot say it.** `code: <function>` in place of `request` names a function in `packages/agent-connectors/src/run/<system>.ts`. It gets the input and a way to ask the system, never the secret. Use it for one action that needs two calls, such as a file that is made first and filled afterwards.
+### When HTTP cannot say it
+
+There are two ways, and both name a function in `packages/agent-connectors/src/run/<system>.ts`. It gets the input and a way to ask the system, never the secret.
+
+- **`prepare: <function>`** stands beside `request`. The function makes values from the input, and the request takes them with `${made.x}`. Use it to write a question in the language of the system, so that a quote or a wildcard in a value stays a part of the value. What it finds wrong with the input it says with `BadInput`, and nothing is sent. It may read something first. When that fails, the change was not sent, so the step may be tried again.
+- **`code: <function>`** in place of `request` does everything itself. Use it for one action that needs two calls, such as a file that is made first and filled afterwards.
+
+### Fields that a company has added
+
+In the systems for customers and tickets every company adds fields of its own. A description cannot know them. It says where they stand, and the package names them:
+
+```yaml
+fields_of:                         # how the system says which fields there are; the functions are in src/run/<system>.ts
+  docs: https://developer.example.com/ticket-fields
+  right: tickets:read
+  kinds: { ticket: { en: Ticket, de: Ticket } }     # without it, the system says which kinds of records there are
+actions:
+  read-ticket:
+    own_fields:
+      of: { kind: ticket }         # or { field: object }: the input says which kind of record it is
+      input: more                  # the field of the input that takes them, for a change
+      output: more                 # the field of the output that gives them, or of each entry of a list
+      at: custom_fields            # where they stand in the answer. Without it, beside the other fields
+      named: { name: id, value: value }     # when they stand there as a list of names and values
+    output: { type: object, properties: { …, more: { type: object, title: More fields, properties: {} } } }
+```
+
+- A package writes the fields that it needs into `more`, with their types, and gets no others. The check of a package looks at everything beside them, and warns about a field that has to be there: the account may not be allowed to see it.
+- A name that a package cannot have is written in its letters: the field `360001` is `field_360001`, and `Lead score` is `Lead_score`.
+- **A field that the account may not see is never empty.** The Runtime knows from `fields_of` which fields there are for this account. One that is there without a value is `null`. One that is not there is left out, and the step says that it is missing and that this does not mean that it is empty.
+- The Runtime keeps what `fields_of` says for a day, for each connection and each person, and asks again when a name is missing, at most once a minute.
+
+### When a system refuses
+
+By itself, the status says what a refusal means. Some systems use one status for several things, such as 403 for a missing right and for a day whose calls are used up. `refusals` says which code means what:
+
+```yaml
+refusals:
+  code: [0, errorCode]
+  codes: { REQUEST_LIMIT_EXCEEDED: day_used_up, INVALID_SESSION_ID: sign_in_needed }
+```
+
+`day_used_up` means that the system takes no more calls until its next day begins. The runs that need it wait and ask again about every ten minutes, for up to 26 hours. Then the step has failed, and the package says what comes next. The operators get one entry, `connection.day_used_up`, and not one for each run. It goes when a call works again.
 
 ### A start
 
@@ -288,11 +330,11 @@ task-finished:
 
 **The name of an entry** is the most important line. It has to be the same in the event and in the answer, whatever else the two write differently: a time counts as the same time in every spelling. It has to change when the same thing happens again. A task that is finished, opened and finished again is two entries, so its time is in the name.
 
-**`${run.since}` and `${run.until}`** are the time that we ask for, to the second. When the system cannot take an end, leave `until` out: the Runtime then reads up to 10,000 entries at once in place of 1,000.
+**`${run.since}` and `${run.until}`** are the time that we ask for, to the second. When the system cannot take an end, leave `until` out: the Runtime then reads up to 10,000 entries at once in place of 1,000. When a function makes the question, `open_end: true` says that it names no end.
 
 **`account`** says whose an event is. One program at the system often has one address for the events of everybody who agreed to it. So the Runtime looks which of its connections has this account. Leave it out only when the system has an address for each account.
 
-**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, and an event that is older than five minutes is refused.
+**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, in seconds or thousandths since 1970 or written out, and an event that is older than five minutes is refused.
 
 **What the format cannot say yet**, because no system of the catalogue needed it: the answer that some systems want when somebody gives them the address, one header that holds the time and the signature together, and an event that comes as a form. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone.
 

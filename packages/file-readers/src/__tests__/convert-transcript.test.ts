@@ -1,7 +1,7 @@
 /** Transcripts of meetings, `.vtt` and `.srt` (DRD-14). */
 import { describe, expect, test } from 'bun:test'
 import { convertTranscript } from '../transcript.ts'
-import { BLOCK_CHARS, clock, headingWithoutName, saidIn, shownLines, speakerName, speakersIn, transcriptMarkdown, withSpeakerNames, type SpokenLine } from '../transcript-text.ts'
+import { BLOCK_CHARS, clock, clockOf, headingWithoutName, saidIn, shownLines, speakerName, speakersIn, transcriptMarkdown, withSpeakerNames, type SpokenLine } from '../transcript-text.ts'
 
 const vtt = (...lines: string[]) => convertTranscript(['WEBVTT', '', ...lines, ''].join('\n'), 'text/vtt')
 const srt = (...lines: string[]) => convertTranscript([...lines, ''].join('\n'), 'application/x-subrip')
@@ -239,4 +239,8 @@ describe('who said a sentence, and when', () => {
     for (const quote of ['It stands there (00:12:37): 14 days', 'Ben (00:12:36): never']) expect(words(quote)).toEqual({ speaker: null, second: 750, words: quote })
     expect(words('14 days, & 30')!.words).toBe('14 days, & 30')
   })
+})
+
+test('a time as a person reads it, with hours only after the first one', () => {
+  expect([0, 9, 61, 756, 3599, 3600, 3723, 36_000].map(clockOf)).toEqual(['0:00', '0:09', '1:01', '12:36', '59:59', '1:00:00', '1:02:03', '10:00:00'])
 })

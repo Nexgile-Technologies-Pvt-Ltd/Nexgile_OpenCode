@@ -7007,6 +7007,48 @@ export const AUDIT_ACTIONS = {
     description: 'A person with the right to release allowed that the tests broke a rule, until a day. `insteadOf`: the report without the exception. The reason stands in the report.',
     sample: { reportId: '01a2273d-97a2-7000-9e62-918f72541c99', insteadOf: '01a2273d-97a2-7000-9e62-918f72541c98', rule: 'cost', until: '2027-03-31' },
   },
+  'studio.rules.saved': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, revision: Count, backTo: Count.nullable() }),
+    description: 'A person began a version of the content rules of the organisation, or changed it. It holds nowhere before somebody else approves it. `revision`: which change of it. `backTo`: the older version with whose content it began.',
+    sample: { number: 9, revision: 2, backTo: null },
+  },
+  'studio.rules.discarded': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, revision: Count }),
+    description: 'A person threw a version of the content rules away that was not finished. Its number is free again.',
+    sample: { number: 9, revision: 2 },
+  },
+  'studio.rules.asked': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, revision: Count }),
+    description: 'A person asked for the approval of a version of the content rules.',
+    sample: { number: 9, revision: 2 },
+  },
+  'studio.rules.withdrawn': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, revision: Count, wasApproved: z.boolean() }),
+    description: 'A person took the request for an approval of content rules back, to change them. `wasApproved`: somebody had approved the version, and it was not signed yet.',
+    sample: { number: 9, revision: 2, wasApproved: false },
+  },
+  'studio.rules.approved': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, revision: Count, ofOneUnknown: z.boolean() }),
+    description: 'A second person, who wrote nothing in it, approved a version of the content rules. `ofOneUnknown`: somebody whose account is deleted wrote in it.',
+    sample: { number: 9, revision: 2, ofOneUnknown: false },
+  },
+  'studio.rules.refused': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, revision: Count, wasApproved: z.boolean() }),
+    description: 'A person with the right to approve refused a version of the content rules. `wasApproved`: somebody had approved it, and it was not signed yet.',
+    sample: { number: 9, revision: 2, wasApproved: false },
+  },
+  'studio.rules.signed': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, digest: ReleaseDigest, fingerprint: ReleaseDigest }),
+    description: 'A version of the content rules was signed: every connected Runtime hears of it, and its file can be taken. `digest`: the SHA-256 of what was signed. `fingerprint`: the SHA-256 of the public key.',
+    sample: { number: 9, digest: SAMPLE_RELEASE_DIGEST, fingerprint: SAMPLE_RELEASE_DIGEST },
+  },
   'studio.signing.key_set': {
     targetType: 'organization',
     details: z.strictObject({ fingerprint: ReleaseDigest, heldBy: z.enum(STUDIO_KEY_HOLDERS), instead: ReleaseDigest.nullable() }),

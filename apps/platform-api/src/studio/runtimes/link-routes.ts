@@ -1,7 +1,7 @@
 /**
  * The routes that a Runtime in a customer's network calls (STU-12, `STUDIO_LINK_ROUTES`). Nobody is signed in: the first takes a one-time
  * code, and each of the others is signed with the Runtime's own key, which `StudioLinkService.signedIn` checks before a body is read. What
- * a Runtime may do ends at itself: it hears of its own orders and of the releases of its organisation, and of nothing else. Only the test
+ * a Runtime may do ends at itself: it hears of its own orders, and of the releases and the rules of its organisation, and of nothing else. Only the test
  * Runtime of ours, which an operator marks as such, gets the drafts that other organisations try in it (ours.ts).
  *
  * How often one may call is counted for its address before the signature is looked at, and for the Runtime after it.
@@ -81,6 +81,14 @@ export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_R
         const me = await signedIn(ctx, 'GET', `/releases/${params.digest}`)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { body: streamOf(await link.release(me, params.digest)), contentType: FILE }
+      },
+    },
+    'studioLink.contentRules': {
+      ...signed,
+      async handle(ctx, { params }) {
+        const me = await signedIn(ctx, 'GET', `/content-rules/${params.digest}`)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { body: streamOf(await link.contentRules(me, params.digest)), contentType: FILE }
       },
     },
     'studioLink.package': {

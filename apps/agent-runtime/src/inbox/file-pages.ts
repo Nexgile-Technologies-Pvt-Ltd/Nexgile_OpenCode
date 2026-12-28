@@ -124,7 +124,7 @@ export async function pictureOfPage(runtime: Runtime, area: string, found: Found
 }
 
 /** Null: they are lost. */
-async function bytesOf({ store, files }: Runtime, area: string, { kind, file }: Found): Promise<Uint8Array | null> {
+export async function bytesOf({ store, files }: Runtime, area: string, { kind, file }: Found): Promise<Uint8Array | null> {
   if (kind === 'answer') return loadFile(store.objects, area, file)
   if (file.state !== 'ready') throw new HttpError('conflict', 'Nobody has looked into this file yet, or it was refused. Nobody gets it.', { reason: 'file_not_ready' })
   try {

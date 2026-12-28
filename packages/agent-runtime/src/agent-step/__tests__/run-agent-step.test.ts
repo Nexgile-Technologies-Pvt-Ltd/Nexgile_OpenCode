@@ -1088,6 +1088,16 @@ describe('a system that takes no more calls for now, or does not answer', () => 
     expect(asked).toBeWithin(60, 120)
   })
 
+  test('a day whose calls are used up is waited for until the next one, a few times an hour, and the model hears nothing of it', async () => {
+    const { took, asked, sleeps, ...rest } = await heard('book-refund', 90, undefined, 'day_used_up')
+    expect(rest).toMatchObject({ result: { kind: 'done', use: { modelCalls: 2, toolCalls: 1 } }, told: { isError: false } })
+    expect([asked, took > 12 * 3_600_000]).toEqual([91, true])
+    for (const pause of sleeps) expect(pause).toBeWithin(450_000, 900_001)
+    const { took: all, told } = await heard('get-invoice', Infinity, undefined, 'day_used_up')
+    expect(all).toBeWithin(26 * 3_600_000, 26.5 * 3_600_000)
+    expect(told).toMatchObject({ isError: true, text: expect.stringMatching(/^Failed \(day_used_up\)\. Nothing happened\./) })
+  })
+
   test.each(['system_away', 'not_reachable', 'connection_lost', 'no_answer'])('%s: a system that is started again is back in a few minutes. After five the model hears it', async (code) => {
     expect(await heard('get-invoice', 5, undefined, code)).toMatchObject({ result: { kind: 'done', use: { modelCalls: 2 } }, asked: 6, told: { isError: false } })
     const { took, told } = await heard('get-invoice', Infinity, undefined, code)

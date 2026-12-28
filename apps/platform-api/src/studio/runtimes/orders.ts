@@ -61,7 +61,7 @@ export type NewOrder = Work & { runtimeId: string; projectId: string; version: n
 
 /** The first number of the messages that has what an order of this kind needs. One that needs more says so in `linkOf`. */
 export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2, tables: 3 }
-const linkOf = (work: Work): number => (work.do === 'try' && 'step' in work.start ? 4 : LINK_OF[work.do])
+const linkOf = (work: Work): number => (work.do !== 'try' ? LINK_OF[work.do] : work.chat ? 5 : 'step' in work.start ? 4 : LINK_OF.try)
 
 const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
   try: 'The input is too large: a try',

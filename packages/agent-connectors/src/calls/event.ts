@@ -6,12 +6,16 @@
 import { type Json, type JsonObject, isObject } from '../json.ts'
 import type { AppDescription, AppEvent, StartDescription } from '../schema/index.ts'
 import { entryFrom, valueAt } from './answer.ts'
+import { withSettings } from './fill.ts'
 
-/** The start in the version that a package was tested with. */
-export function startIn(app: Pick<AppDescription, 'starts' | 'older_starts'>, { start, version }: { start: string; version: string }): StartDescription | null {
+/** The start in the version that a package was tested with. `settings`: what its links and the page for its events need of them. */
+export function startIn(app: Pick<AppDescription, 'starts' | 'older_starts'>, { start, version }: { start: string; version: string }, settings: Readonly<Record<string, string>> = {}): StartDescription | null {
   const now = Object.hasOwn(app.starts ?? {}, start) ? app.starts![start]! : null
   const before = now && Object.hasOwn(app.older_starts ?? {}, start) ? app.older_starts![start]! : []
-  return (now ? [now, ...before] : []).find((one) => one.version === version) ?? null
+  const found = (now ? [now, ...before] : []).find((one) => one.version === version)
+  if (!found) return null
+  const { event, fields, ask } = found
+  return { ...found, ...(event && { event: { ...event, page: withSettings(event.page, settings) } }), ...(fields && { fields: withSettings(fields, settings) }), ask: { ...ask, answer: withSettings(ask.answer, settings) } }
 }
 
 /** The bytes under a signature. Null: a header is missing that is signed too. */

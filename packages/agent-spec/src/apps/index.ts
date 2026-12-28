@@ -18,7 +18,17 @@ export interface AppActionFacts {
   undo: string | null
   input: ObjectData
   output: DataSchema
+  /** Fields that a company has added over there: the package names them by itself. */
+  own?: OwnFieldsFacts
   rights: Array<{ name: string; title: string }>
+}
+
+/** `input` and `output` are fields of the action, which hold the company's fields as an object. */
+export interface OwnFieldsFacts {
+  /** Of which kind of record they are: the one that a field of the input names, or always the same one. */
+  of: { field: string } | { kind: string }
+  input?: string
+  output?: string
 }
 
 export interface AppStartFacts {
@@ -86,6 +96,21 @@ export function inputFrom({ input = {} }: Pick<AppTrigger, 'input'>, fields: rea
 export function valuesFor({ values = {} }: Pick<AppCall, 'values'>, fields: readonly string[], { input }: Pick<AppActionFacts, 'input'>): Record<string, Json> {
   const byName = fields.filter((name) => Object.hasOwn(input.properties, name) && !Object.hasOwn(values, name))
   return { ...Object.fromEntries(byName.map((name) => [name, `\${input.${name}}`])), ...values }
+}
+
+/** The company's fields that a package names within one of its schemas. Null: it names none. */
+export function ownIn(schema: DataSchema | null, name: string | undefined): ObjectData['properties'] | null {
+  const one = schema?.type === 'array' ? schema.items : schema
+  const group = name !== undefined && one?.type === 'object' && Object.hasOwn(one.properties, name) ? one.properties[name] : undefined
+  return group?.type === 'object' ? group.properties : null
+}
+
+/** The schema of an action with these fields in the group that is open for the company's own ones. */
+export function withOwn<Schema extends DataSchema>(schema: Schema, name: string | undefined, fields: ObjectData['properties'] | null): Schema {
+  if (name === undefined || fields === null) return schema
+  if (schema.type === 'array') return { ...schema, items: withOwn(schema.items, name, fields) }
+  if (schema.type !== 'object' || schema.properties[name]?.type !== 'object') return schema
+  return { ...schema, properties: { ...schema.properties, [name]: { ...schema.properties[name], properties: fields } } }
 }
 
 /** The schema with only those fields that the other one has too, however deep. */

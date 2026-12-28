@@ -3,6 +3,7 @@
  * test needs no script: "Please pay 480.00 back for INV-7", "Is the parcel of INV-7 damaged?", also for two at once, "Write slowly", "Break once: something".
  */
 import type { Program } from '../program.ts'
+import { barsAndTable, withCalculating } from './calculating-desk.ts'
 import { type Heard, helpdeskIn, HelpdeskWorld, type Says, withDamage } from './helpdesk.ts'
 import { installedRelease } from './installed-release.ts'
 
@@ -67,6 +68,23 @@ expect: { result: decided }
 `,
 }
 
+/** Where the agent calculates with code (SBX-3), in the last one beside files that people give. "Draw the spend of 40 suppliers", "Pay the sum back for INV-7", "Count with a mistake". */
+export const COUNT_AREAS = ['reckon-one', 'reckon-two', 'reckon-three']
+TALK_AREAS.push(...COUNT_AREAS)
+
+/** What it says after its program, and what it does with the sum. */
+function countingSays(said: string, answers: readonly string[]): Says | null {
+  const [, rows] = /spend of (\d+) suppliers/.exec(said) ?? []
+  const [, invoiceId] = /sum back for (INV-[\w-]*\w)/.exec(said) ?? []
+  const isWrong = /Count with a mistake/.test(said)
+  if (!rows && !invoiceId && !isWrong) return null
+  if (answers.length === 0) return { tool: 'calculate', input: { code: rows ? barsAndTable(Number(rows)) : isWrong ? 'print("3 lines")\nraise ValueError("The table has no column amount")' : 'print(f"{20 + 22.5:.2f}")' } }
+  if (invoiceId && answers.length === 1) return { tool: 'book-refund', input: { amount: '42.50', invoiceId } }
+  const words = isWrong ? 'I could not add it up.' : invoiceId ? `EUR 42.50 for ${invoiceId}: ${answers[1]!.includes('refundId') ? 'it is on its way' : 'nothing was booked'}.` : `You spent EUR ${/[\d]+\.\d\d/.exec(answers[0]!)?.[0]} [source 1]. The chart and the table stand below.`
+  // in a workflow the agent answers in a form
+  return /For the case:/.test(said) ? JSON.stringify({ answer: words }) : words
+}
+
 const SLOW = 'Every parcel is looked at by hand when it comes back, and that takes a day or two. After that the money is on its way.'
 
 const broken = new Set<string>()
@@ -79,6 +97,8 @@ export function deskSays({ asked, answers, isSummary }: Heard): Says {
     broken.add(once)
     return { status: 400 }
   }
+  const counts = countingSays(said, answers)
+  if (counts !== null) return counts
   const refunds = [...said.matchAll(/([\d.]+) back for (INV-[\w-]*\w)/g)].map(([, amount, invoiceId]) => ({ amount: amount!, invoiceId: invoiceId! }))
   const parcels = [...said.matchAll(/parcel of (INV-[\w-]*\w)/g)].map(([, invoiceId]) => ({ invoiceId: invoiceId! }))
   if (refunds.length > 0) {
@@ -120,6 +140,10 @@ export class TalkDesk {
   async openIn(program: Program, area: string, { isTwo = false, withForms = false }: { isTwo?: boolean; withForms?: boolean } = {}): Promise<void> {
     if (this.areas.has(area)) return
     this.areas.add(area)
+    if (COUNT_AREAS.includes(area)) {
+      await program.runtime.code.turn(area, true, 'For the sums of the month', { kind: 'person', id: 'test' })
+      return void (await helpdeskIn(program, withCalculating(), area))
+    }
     const { files, change } = withDamage()
     await helpdeskIn(program, { files: new Map([...files!, ...(isTwo ? ([['agents/letters.yaml', new TextEncoder().encode(LETTERS)]] as const) : [])]), change: change! }, area)
     if (!withForms) return

@@ -2744,6 +2744,21 @@ describe('TST-2.1: the agent drafts test cases', () => {
     expect(readOnly.req.prompt).not.toContain(CARD)
   })
 
+  test('HLP-2: the answer to a new change keeps the card that came last; any other answer keeps one card for each page, and a corrected one takes the place of the one it corrects', async () => {
+    flags.writes = true
+    const now = Date.now().toString(36)
+    const card = (title: string) => ({ type: 'spec', title: `${title} ${now}`, summary: `A page for ${title}`, markdown: '', specType: 'feature', change: { why: 'No page is about it.' } })
+    const tool = 'propose_document'
+    const kept = (turn: { done: { proposals: Array<{ id: string; title?: string }> } }) => turn.done.proposals.map((p) => [p.id, p.title])
+    const asked = await draftTurn(P.editor, [card('Paid visits'), card('Visit fees')], 'A visit that nobody cancelled costs 20 euros.', { tool, extra: { task: 'new_change' } })
+    expect(kept(asked)).toEqual([['p2', `Visit fees ${now}`]])
+    const files = await draftTurn(P.editor, [card('Visits of a day'), card('Desk fees'), card('visits of a day')], 'Read the files I added. Propose the pages.', { tool })
+    expect(files.results.map((r) => r.structuredContent?.proposal?.kind)).toEqual(['document', 'document', 'document'])
+    expect(kept(files)).toEqual([['p2', `Desk fees ${now}`], ['p3', `visits of a day ${now}`]])
+    // each is made by itself, also the first one
+    for (const id of ['p3', 'p2']) expect((await api.call(P.editor, 'POST', files.path, { proposalId: id })).status).toBe(200)
+  })
+
   describe('RUL-8: cases for the rules of a feature', () => {
     const R = { id: '', rules: {} as Record<string, string> }
     const TEXT = (rules: readonly string[]) => `# Orders of the old shop\n\n## Requirements\n\n${rules.map((r) => `- ${r}`).join('\n')}\n`

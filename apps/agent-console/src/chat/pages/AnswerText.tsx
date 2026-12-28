@@ -1,9 +1,11 @@
 /** The words of an agent, drawn from the parts that `markdown.ts` finds: nothing in them is a link, a picture or a program. The signs of the sources become marks. */
 import { Fragment, memo, type ReactNode } from 'react'
+import type { Texts } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { type Block, blocksOf, type Inline, type Item, wordsOf } from '../markdown.ts'
 import type { Part } from '../talk.ts'
+import { sourceTitle } from '../words.ts'
 
 type Source = Part<'source'>
 
@@ -80,26 +82,27 @@ export const AnswerText = memo(function AnswerText({ text, sources, isWritten = 
 export const spoken = (text: string): string => wordsOf(text).replace(/ +([.,;:!?])/g, '$1').trim()
 
 /** The text as somebody takes it along, with the sources below it. */
-export function takenAlong(text: string, sources: readonly Source[], title: string): string {
-  const cited = sources.map(({ number, title: name, document }) => `[${number}] ${name}${document && /^https?:\/\//.test(document.address) ? ` (${document.address})` : ''}`)
-  return [wordsOf(text, (number) => `[${number}]`), ...(cited.length > 0 ? [`${title}\n${cited.join('\n')}`] : [])].join('\n\n')
+export function takenAlong(texts: Texts, text: string, sources: readonly Source[]): string {
+  const cited = sources.map((one) => `[${one.number}] ${sourceTitle(texts, one)}${one.document && /^https?:\/\//.test(one.document.address) ? ` (${one.document.address})` : ''}`)
+  return [wordsOf(text, (number) => `[${number}]`), ...(cited.length > 0 ? [`${texts.t('chat.copy.sources')}\n${cited.join('\n')}`] : [])].join('\n\n')
 }
 
 const MARK = 'mx-0.5 inline-flex max-w-60 min-h-6 items-center gap-1 rounded-full bg-accent-tint px-2 align-baseline text-label leading-tight font-medium text-accent'
 
 function SourceMark({ number, source, onSource }: Pick<AnswerTextProps, 'onSource'> & { number: number; source: Source | undefined }) {
-  const { t } = useTexts()
+  const texts = useTexts()
+  const title = source ? sourceTitle(texts, source) : ''
   const words = (
     <>
-      <span className="sr-only">{t('chat.source')} </span>
+      <span className="sr-only">{texts.t('chat.source')} </span>
       {number}
-      {source && source.title !== '' && <bdi className="truncate">{visible(source.title)}</bdi>}
+      {title !== '' && <bdi className="truncate">{title}</bdi>}
     </>
   )
   // its number has come, and what it stands for not yet
   if (!source) return <span className={MARK}>{words}</span>
   return (
-    <button type="button" data-source={number} title={visible(source.title) || undefined} onClick={({ currentTarget }) => onSource(source, currentTarget)} className={`${MARK} hover:underline pointer-coarse:min-h-8`}>
+    <button type="button" data-source={number} title={title || undefined} onClick={({ currentTarget }) => onSource(source, currentTarget)} className={`${MARK} hover:underline pointer-coarse:min-h-8`}>
       {words}
     </button>
   )

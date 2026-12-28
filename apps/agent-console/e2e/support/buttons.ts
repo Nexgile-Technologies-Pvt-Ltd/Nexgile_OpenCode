@@ -843,6 +843,25 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: says(page, / let .* try again\./), count: again }
     },
   },
+  'a run that is repeated': {
+    route: 'runs.repeat',
+    isToldBySecond: true,
+    hears: /^The new run has begun\./,
+    async open(bench, context) {
+      const area = 'hacksaw'
+      const { runId, invoiceId } = await bench.tell('repair', { area, refuses: true })
+      const { page, get } = await at(bench, context, area, `runs/${runId}/repeat?step=book`, ['operator', 'auditor'])
+      const written = (): Locator => page.getByLabel('Why?')
+      const words = 'It takes refunds again'
+      await written().fill(words)
+      await settled(page)
+      const shows = async (): Promise<void> => {
+        await expect(page.getByRole('heading', { level: 1, name: invoiceId, exact: true })).toBeVisible()
+        await expect(main(page).getByText('Repeats', { exact: true })).toBeVisible()
+      }
+      return { page, written, words, button: () => page.getByRole('button', { name: 'Repeat from “Book the refund”' }), shows, count: async () => (await get(`runs/${runId}`)).repeatedBy.length }
+    },
+  },
   'many runs that go on together': {
     route: 'runs.retry_steps',
     hears: /^2 runs go on\.|^No answer came, but they go on\./,

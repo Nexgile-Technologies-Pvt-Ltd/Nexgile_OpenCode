@@ -13,6 +13,19 @@ It is there when the settings name `flows` in [`features`](runtime.md#new-parts-
 | The run again from a step, also one that went well, or with other values, or with the release of today | Repeat it. The old run stays as it is, and both name each other |
 | All of it, as if it had come in new | Start a new run with the same input ([starts](starts.md)). It is other work, with other bookings |
 
+## In the Console
+
+An operator sees this for each step that a run has done ([console](console.md#repeating-a-run-from-a-step)):
+
+- **Beside the picture of a run**, the card "Repeat" with the ways to go on from the chosen step, and below what went into an action the button
+  "Look in the system". Where the area [makes tests of its cases](case-tests.md), the card has a third way: the case goes to Studio with
+  made-up data in the place of people, and the workflow is tried with it there.
+- **In the list of steps**, "Repeat from here" at the end of each line.
+- **Beside two runs**, "Do it again from here", with a switch that keeps the answer of the lookup before the step or asks for it again.
+
+Each of them opens a page that says everything before anybody decides: which results stay, what is done again and how each action of the old run
+stands, the values of the step, the release. Nothing has begun until somebody writes why and presses "Repeat from …".
+
 ## What the new run takes over
 
 Every step that ended in the old run and does not come after the chosen one, also in branches and loops. It has their results, their
@@ -33,7 +46,7 @@ From the chosen step on, everything. Before you decide, the look lists what of i
 old run stands in the ledger.
 
 - **An action** goes out with the key that it had. The [ledger](gateway.md) knows whether it has happened: then the new run gets what came out of
-  it, and nothing is sent. Is nobody sure whether it happened, the Runtime looks into the system first, as always, and asks a person when it
+  it, and nothing is sent. Its record says "had been done already and was not done a second time". Is nobody sure whether it happened, the Runtime looks into the system first, as always, and asks a person when it
   cannot find out. With *other values* under the same key the gateway refuses the action (`key_reused`): what was booked with 480 is not
   corrected by a second booking with 500.
 - **An approval** is asked again. Whoever started one of the runs, or repeats it, cannot give it. A no of the old run holds until somebody says

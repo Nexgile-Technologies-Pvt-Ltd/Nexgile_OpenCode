@@ -59,6 +59,8 @@ export interface Dialect {
   digits?: number
   /** What stands in a query in the place of no value, for a system that takes none beside the text. */
   nothing?: string
+  /** A place counts for every use of the same parameter, so that the database learns its type from any of them. */
+  shares?: true
   /** A list of a query that a person wrote, for a system that has lists. Without it, a list is JSON. */
   list?(items: readonly Scalar[], place: Place): string
 }
@@ -66,6 +68,8 @@ export interface Dialect {
 export interface Made {
   text: string
   values: Value[]
+  /** The text is one that a person wrote, with names in the way that the database reads them by itself. */
+  isWritten?: true
 }
 
 const SIGNS = { less: '<', at_most: '<=', more: '>', at_least: '>=' } as const
@@ -142,7 +146,14 @@ export function queryText(dialect: Dialect, { parts, values: given }: Extract<Qu
     if (number !== null) return dialect.number(number, place)
     return place(value === null ? null : String(value))
   }
-  return { text: parts.map((part) => (typeof part === 'string' ? part : placeOf(given.get(part.parameter) ?? null))).join(''), values }
+  const places = new Map<string, string>()
+  const once = (parameter: string): string => {
+    const known = dialect.shares ? places.get(parameter) : undefined
+    const written = known ?? placeOf(given.get(parameter) ?? null)
+    places.set(parameter, written)
+    return written
+  }
+  return { text: parts.map((part) => (typeof part === 'string' ? part : once(part.parameter))).join(''), values, isWritten: true }
 }
 
 /** Refuses an answer in which nobody knows which column is which. */

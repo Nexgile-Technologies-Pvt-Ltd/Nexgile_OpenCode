@@ -1,6 +1,7 @@
 /** Starting a run (RTM-7): by a person, by a program with an access key, and by an event of another system. docs/agents/starts.md is the page. */
 import { APPS } from '@nexgile/agent-connectors/all'
 import { startIn } from '@nexgile/agent-connectors/calls'
+import { openApp } from '@nexgile/agent-runtime/connectors/app'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type FileBeside, type FileRefused, MOST_AS_BASE64, MOST_OF_A_FILE, MOST_WITH_A_START, USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import { CALLED_FOR } from '@nexgile/agent-runtime/programs'
@@ -256,8 +257,8 @@ async function appsToSee(runtime: Runtime, area: string, starts: readonly StartT
   const { origin, path } = runtime.settings.address
   return ({ everyMs, ...app }: NonNullable<StartToSee['app']>) => {
     const system = Object.hasOwn(APPS, app.app) ? APPS[app.app]! : null
-    const start = system && startIn(system, app)
     const row = rows.find(({ name, kind }) => name === app.connection && kind === 'app')
+    const start = system && startIn(system, app, row ? openApp(row.settings)?.fields : undefined)
     const hasSecret = row ? runtime.appEvents.hasSecret(area, row) : null
     const events = start?.event && hasSecret !== null ? { address: `${origin}${path}/api/v1/connection-events/${area}.${app.connection}`, page: start.event.page, hasSecret } : null
     return { ...app, system: system?.name ?? app.app, what: start?.title ?? null, everySeconds: Math.round(everyMs / 1000), events }

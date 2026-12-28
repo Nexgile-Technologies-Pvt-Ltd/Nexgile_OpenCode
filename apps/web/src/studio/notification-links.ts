@@ -1,12 +1,12 @@
 /**
  * Where Studio's notifications lead (#1580): the page of the release that waits, or that was decided; the agents for which nobody
- * answers (LIB-1); and the members page of a project when somebody let themselves into it (ORG-1), or asks to unlock it (ORG-4); and the note that names
+ * answers (LIB-1); the content rules of the organisation (SAF-1); and the members page of a project when somebody let themselves into it (ORG-1), or asks to unlock it (ORG-4); and the note that names
  * somebody (FLW-8); and the unit that nobody looks after any more (ORG-3). Imported by
  * `notifications/runtime.ts`, so every alert and inbox row has the link before the area ever loaded.
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { matchStudioRoute, studioAgentsPath, studioPath, studioProjectPath, studioUnitsPath } from './paths'
+import { matchStudioRoute, studioAgentsPath, studioContentRulesPath, studioPath, studioProjectPath, studioUnitsPath } from './paths'
 import { placeOf, queryOf } from './release/place'
 
 /** An id that is none leads to the next page above: the project's releases, or Studio. */
@@ -36,6 +36,7 @@ export function studioUnitLink(item: Pick<InboxItem, 'payload'>, org: { slug: st
 
 registerNotificationLink('studio.release.', studioReleaseLink)
 registerNotificationLink('studio.agents.nobody', (_, org) => studioAgentsPath(org.slug, { owner: 'nobody' }))
+registerNotificationLink('studio.rules.', (_, org) => studioContentRulesPath(org.slug))
 registerNotificationLink('studio.access.', studioAccessLink)
 registerNotificationLink('studio.lock.', studioAccessLink)
 registerNotificationLink('studio.note.', studioNoteLink)

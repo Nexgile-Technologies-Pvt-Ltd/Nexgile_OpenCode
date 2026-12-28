@@ -50,12 +50,13 @@ import { madeUpChannels, seenThere, sendEvent } from './made-up-channels.ts'
 import { madeUpBoxes } from './made-up-boxes.ts'
 import { activate } from './orders.ts'
 import { refundsToCompare, runWithRounds } from './pictured-runs.ts'
+import { activeRepairs, sponsorRepairs, startLedgerly } from './repairs.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { longTalk, manyTalks } from './many-talks.ts'
-import { TALK_AREAS, TalkDesk, WORK_AREAS } from './talk-desk.ts'
+import { COUNT_AREAS, TALK_AREAS, TalkDesk, WORK_AREAS } from './talk-desk.ts'
 import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
 import { DELIVERIES, delivery } from './yardly-things.ts'
 import { shipment } from './freight-things.ts'
@@ -135,6 +136,10 @@ BOOKING_AREAS.push(...Object.keys(BOT_AREAS), NO_PAGE_SETS_UP)
 const BOX_AREAS = ['canyon', 'grotto', 'cavern']
 BOOKING_AREAS.push(...BOX_AREAS)
 const boxes = await madeUpBoxes()
+// and those in which runs are repeated (#2071), with the workflow and the finance system of repairs.ts. The buttons are pressed in the first
+const REPEAT_AREAS = ['chisel', 'mallet', 'trowel', 'awl', 'hacksaw']
+BOOKING_AREAS.push(...REPEAT_AREAS)
+const repairBooks = startLedgerly()
 // and those of the pages of scans and photos (#2023). Their buttons are pressed in `darkroom`
 const PHOTO_AREAS = ['darkroom', 'album', 'easel', 'frieze', 'mosaic', 'mural', 'fresco', 'gazette', 'almanac', 'folio', 'ledger']
 // and those of the files with which runs begin (#2022): nobody looks for viruses in the last one
@@ -350,13 +355,13 @@ const WITH_DESK = [...TALK_AREAS, ...WORK_AREAS]
 const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
 if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(WITH_DESK.includes(area) ? ['chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${[...HTTP_AREAS, ...FREIGHT_AREAS].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${servicesIn(id)}${agentsIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${[...HTTP_AREAS, ...FREIGHT_AREAS].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${servicesIn(id)}${agentsIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -555,6 +560,28 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** `refundsToCompare` of pictured-runs.ts: the runs `slow`, `quick` and `broken` of a refund. They are made once in an area. */
   async refundsToCompare({ area }) {
     return drawnOnce(`refunds ${area}`, () => refundsToCompare(program!, installation.owner, area))
+  },
+  /**
+   * A run of the workflow `repair` of repairs.ts in one of REPEAT_AREAS, when it is over or waits for somebody: `{ area, invoiceId, amount, others, asks }`.
+   * `refuses`: the finance system refuses its refund. `release`: the `RepairOptions` of a release that is made the active one before.
+   */
+  async repair({ area, refuses = false, release, invoiceId = `INV-${crypto.randomUUID().slice(0, 8)}`, amount = '40.00', others = [], asks = false }) {
+    await drawnOnce(`repairs ${area}`, async () => {
+      await sponsorRepairs(program!, (await addPerson(program!, 'Sven', { [area]: ['operator'] })).id, area)
+      return { release: await activeRepairs(program!, {}, area) }
+    })
+    if (release) await activeRepairs(program!, release, area)
+    repairBooks.refusesRefunds = refuses
+    const result = await program!.runtime.starts.start({ areaId: area, workflow: 'repair', input: { invoiceId, amount, others, asks }, by: { kind: 'person', id: 'person-1' } })
+    if (result.kind === 'refused') throw new Error(JSON.stringify(result))
+    const { runId } = result
+    await until('the run is over or waits', async () => ['done', 'failed', 'waiting'].includes((await program!.runtime.store.inArea(area, (tx) => getRun(tx, runId)))!.state))
+    repairBooks.refusesRefunds = false
+    return { runId, invoiceId }
+  },
+  /** What the finance system of `repair` was asked to change for an invoice. */
+  async repairsAsked({ invoiceId }) {
+    return repairBooks.asked.filter((one) => one.invoiceId === invoiceId)
   },
   /** `runWithRounds` of pictured-runs.ts: a run whose loop has so many rounds. */
   async runWithRounds(options) {
@@ -1362,6 +1389,7 @@ await installation.drop()
 await service.close()
 await collector.stop(true)
 await bookings.stop()
+await repairBooks.stop()
 await quality.stop()
 await apps.stop()
 await mcp.close()

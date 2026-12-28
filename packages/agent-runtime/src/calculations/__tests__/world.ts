@@ -1,0 +1,127 @@
+/** Runs of an agent that calculates, with the real gateway, the real check of amounts, and programs that run as processes of this machine. */
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { ProcessBoxes } from '../../box/testing/index.ts'
+import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
+import { StoredCameAlong } from '../../files/index.ts'
+import { attemptEvents, Gateway, SaidAmounts, StoredFacts } from '../../gateway/index.ts'
+import { PostgresLedger } from '../../ledger/index.ts'
+import { StoredObservations } from '../../observations/index.ts'
+import { StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
+import { createPolicyDecider } from '../../policy/index.ts'
+import { KEYS, type Outside, RunsWorld } from '../../runs/__tests__/world.ts'
+import type { FileRow } from '../../store/index.ts'
+import { openConnections } from '../../store/testing/index.ts'
+import { StoredRights } from '../../teams/index.ts'
+import { type Reply, type ScriptedAnswer, ScriptedModel } from '../../testing/index.ts'
+import { analystPackage } from './analyst.ts'
+
+export const HUGO = { kind: 'person', id: 'hugo' } as const
+
+export class CalculatingWorld {
+  boxes = new ProcessBoxes()
+  model = new ScriptedModel([])
+  /** What a read of an invoice gives. */
+  invoice: JsonObject = {}
+  readonly refunds: JsonObject[] = []
+  /** What the archive gives with a paper, and what it has got. */
+  paper: CameAlong = { name: 'bills.csv', mediaType: 'text/csv', bytes: new Uint8Array() }
+  readonly papers: Array<{ name: string; type: string; begin: string }> = []
+
+  private constructor(readonly w: RunsWorld) {
+    this.unchecked = { ...w.outside }
+  }
+  /** As a world of runs begins: the checks of the content find nothing. */
+  private readonly unchecked: Outside
+
+  static async open(): Promise<CalculatingWorld> {
+    const world = new CalculatingWorld(await RunsWorld.open())
+    await world.turn(true)
+    world.fresh()
+    return world
+  }
+
+  turn(isOn: boolean) {
+    return this.w.services.code!.turn('finance', isOn, 'For the tests.', HUGO)
+  }
+
+  /** Before each test. */
+  fresh(): void {
+    this.boxes = new ProcessBoxes()
+    this.w.outside = { ...this.unchecked, boxes: this.boxes }
+    this.invoice = { amount: '40.00', status: 'paid' }
+    this.refunds.length = 0
+    this.papers.length = 0
+    this.connect()
+  }
+
+  /** The gateway of one program. */
+  private connect(): void {
+    const { store } = this.w.t
+    const { clock, record, approvals, packageSource: packages } = this.w
+    const { content, stops, files } = this.w.services
+    const observations = new StoredObservations({ store, keys: KEYS })
+    this.w.outside.gateway = new Gateway({
+      packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations,
+      ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
+      saidAmounts: new SaidAmounts({ store, keys: KEYS, observations, files: files! }), connectors: { of: async () => this.shop() }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
+      filesToSend: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), mustBeRead: () => false }), rights: new StoredRights({ store, clock }),
+    })
+  }
+
+  async restart(): Promise<void> {
+    await this.w.restart()
+    this.connect()
+  }
+
+  says(script: ReadonlyArray<ScriptedAnswer | Reply> | Reply): void {
+    this.w.outside.models = this.model = new ScriptedModel(script)
+  }
+
+  async start(pkg: AgentPackage = analystPackage(), input: JsonObject = { invoiceId: 'R-1' }, more: Parameters<RunsWorld['start']>[2] = {}): Promise<string> {
+    await openConnections(this.w.t.store, 'finance', pkg)
+    return this.w.start(pkg, input, more)
+  }
+
+  async run(pkg?: AgentPackage, input?: JsonObject, more?: Parameters<RunsWorld['start']>[2]) {
+    const runId = await this.start(pkg, input, more)
+    return { runId, end: await this.w.over(runId) }
+  }
+
+  /** What the tools have said to the model, in their order. */
+  heard(asked = this.model.requests.at(-1)!): string[] {
+    return asked.messages.flatMap((one) => (one.role === 'tool' ? [one.text.replaceAll('&#34;', '"')] : []))
+  }
+
+  /** What the content checks do in this test, with the real ones. */
+  checks(policy: ContentPolicy = DEFAULT_CONTENT_POLICY): void {
+    const { store } = this.w.t
+    const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => policy })
+    Object.assign(this.w.outside, { content: content.check, reveal: content.reveal, settledTo: content.settledTo })
+  }
+
+  /** The files of a run, those of its programs and those that somebody gave. */
+  async files(runId: string): Promise<Array<Pick<FileRow, 'id' | 'name' | 'type' | 'size'> & { givenAs: string; givenBy: string; step: string | null; requestKey: string | null; newer: string | null; state: string }>> {
+    return await this.w.sql`select id, name, type, size::int as size, given_as as "givenAs", given_by as "givenBy", step, request_key as "requestKey", newer, state from files where run_id = ${runId} order by added_at, name`
+  }
+
+  private shop(): ToolConnector {
+    const done = (output: Json): ToolOutcome => ({ kind: 'done', output, at: this.w.clock.now().toISOString(), version: null, more: false, notes: [] })
+    return {
+      kind: 'http',
+      opens: ({ operation, input }) => (operation.path === '/papers' ? [String(input.paper)] : []),
+      read: async ({ operation, input }) => (operation.path === '/papers' ? { ...done({ note: 'The bills of the year', paper: placeOfFile(0) }), files: [this.paper] } : String(operation.path).includes('refund') ? done({ status: 'booked' }) : done({ invoiceId: input.invoiceId ?? 'R-1', ...this.invoice })),
+      write: async ({ operation, input, files }) => {
+        if (operation.path === '/papers') {
+          for (const file of files?.values() ?? []) this.papers.push({ name: file.name, type: file.mediaType, begin: Buffer.concat(await Array.fromAsync(file.read())).toString('latin1', 0, 4) })
+          return done({ refundId: 'P-1' })
+        }
+        this.refunds.push(input)
+        return done({ refundId: `rf-${this.refunds.length}` })
+      },
+    }
+  }
+}
+
+export const code = (...programs: string[]): ScriptedAnswer => ({ calls: programs.map((program) => ({ name: 'calculate', input: { code: program } })) })
+export const over = (answer: string): string => JSON.stringify({ answer })

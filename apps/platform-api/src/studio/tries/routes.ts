@@ -13,6 +13,7 @@ import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { actorOf } from '../projects/routes.ts'
 import { openProject } from '../projects/service.ts'
 import { addKeptFile, deleteKeptFile, findKept, keptFiles, textOfKept } from './files.ts'
+import { listChats, readChat, sendMessage } from './chats.ts'
 import { inputOfTry, lookAtTry, sayToTry, startTries, stopTry, tryList, type TryEnv } from './service.ts'
 
 /** The page looks once a second at each of up to four tries, in more than one window. */
@@ -24,6 +25,7 @@ const ANSWERS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const FILES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
 const FILES_FLAG = 'studio.gaps.fil'
+const CHAT_FLAG = 'studio.gaps.cht'
 
 const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
 const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
@@ -39,16 +41,30 @@ export function studioTriesHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIES
   const requireFiles = (orgId: string, userId: string, ...given: unknown[]): void => {
     if (given.some((files) => files !== undefined) && !deps.flags.isEnabled(FILES_FLAG, { orgId, userId })) throw new ApiError('feature_disabled', 'A try with files is not open yet.', { details: { flag: FILES_FLAG } })
   }
+  const requireChat = (orgId: string, userId: string): void => {
+    if (!deps.flags.isEnabled(CHAT_FLAG, { orgId, userId })) throw new ApiError('feature_disabled', 'Talking with an agent of a draft is not open yet.', { details: { flag: CHAT_FLAG } })
+  }
   return {
     'studio.tries.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params, query }) => tryList(orgScope(ctx).tx, params.projectId, query.before ?? null) },
     'studio.tries.start': {
       authz: EDIT, rateLimit: STARTS, audit: { none: 'writes studio.runtime.ordered for each try, in the transaction of the change' },
       handle: async (ctx, { params, body }) => {
         const actor = actorOf(ctx)
-        requireFiles(params.orgId, actor.userId, body.files, body.from?.files)
-        return { tries: await startTries(env, orgScope(ctx).tx, actor, params.projectId, body) }
+        if (body.chat) requireChat(params.orgId, actor.userId)
+        requireFiles(params.orgId, actor.userId, body.files, body.from?.files, body.chat?.files)
+        const { chat, ...plain } = body
+        const { tx } = orgScope(ctx)
+        return { tries: await (chat ? sendMessage(env, tx, actor, params.projectId, { ...plain, chat }) : startTries(env, tx, actor, params.projectId, plain)) }
       },
     },
+    'studio.tries.chats': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params, query }) => {
+      requireChat(params.orgId, actorOf(ctx).userId)
+      return listChats(env, orgScope(ctx).tx, params.projectId, query)
+    } },
+    'studio.tries.chat': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => {
+      requireChat(params.orgId, actorOf(ctx).userId)
+      return readChat(env, orgScope(ctx).tx, params.projectId, params.chatId)
+    } },
     'studio.tries.look': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { params, query }) => lookAtTry(env, orgScope(ctx).tx, params.projectId, params.tryId, query.after) },
     'studio.tries.input': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => inputOfTry(env, orgScope(ctx).tx, params.projectId, params.tryId) },
     'studio.tries.say': {

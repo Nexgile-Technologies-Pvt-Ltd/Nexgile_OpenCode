@@ -15,10 +15,12 @@ const ADMINS_ONLY = new Set([
   'studio.signing.setKey', 'studio.signing.update', 'studio.git.connect', 'studio.git.disconnect',
   'studio.runtimes.create', 'studio.runtimes.rename', 'studio.runtimes.delete', 'studio.runtimes.newCode', 'studio.runtimes.takeBack',
   'studio.map.settings', 'studio.map.approve', 'studio.tests.updateSet', 'studio.tests.deleteSet',
+  'studio.contentRules.file', 'studio.contentRules.save', 'studio.contentRules.goBack', 'studio.contentRules.discard', 'studio.contentRules.ask', 'studio.contentRules.withdraw',
+  'studio.contentRules.approve', 'studio.contentRules.refuse', 'studio.contentRules.statement', 'studio.contentRules.sign',
   'studio.store.decide', 'studio.store.withdraw', 'studio.store.bringBack', 'studio.store.delete',
 ])
 /** Reads that a viewer has no use for: only who may change something talks to the assistant. */
-const NOT_FOR_VIEWERS = (id: string) => id.startsWith('studio.assistant.') || id === 'studio.releases.statement'
+const NOT_FOR_VIEWERS = (id: string) => id.startsWith('studio.assistant.') || id === 'studio.releases.statement' || id === 'studio.contentRules.statement' || id === 'studio.contentRules.file'
 
 /** Routes that take a file as it is. */
 const UPLOADS = new Set(['studio.assistant.addDocument', 'studio.documents.read'])
@@ -66,6 +68,14 @@ const BODIES: Record<string, unknown> = {
   'studio.store.use': { from: { ready: 'offer' }, title: 'Should not be there' },
   'studio.store.decide': { decision: 'approve' },
   'studio.store.take': { base: 1, number: 1 },
+  'studio.contentRules.save': { draft: null, newest: null, rules: { models: { names: ['should-not-be-there'] } } },
+  'studio.contentRules.goBack': { to: 1 },
+  'studio.contentRules.discard': { id: NONE, revision: 1 },
+  'studio.contentRules.ask': { id: NONE, revision: 1, words: 'x' },
+  'studio.contentRules.withdraw': { id: NONE, revision: 1 },
+  'studio.contentRules.approve': { id: NONE, revision: 1, words: 'x' },
+  'studio.contentRules.refuse': { id: NONE, revision: 1, words: 'x' },
+  'studio.contentRules.sign': { id: NONE, keyId: NONE },
   'studio.judges.create': { file: { title: 'Should not be there', question: 'x', scale: 'yes_no' } },
   'studio.judges.write': { base: 1, file: { title: 'Should not be there', question: 'x', scale: 'yes_no' } },
   'studio.judges.addAnswers': { answers: [{ name: 'Should not be there', text: 'x' }] },

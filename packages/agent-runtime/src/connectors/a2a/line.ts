@@ -7,7 +7,7 @@ import { bytesOf, readLargeJson, textOf } from '../json.ts'
 import { eventsOf, isObject } from '../mcp/wire.ts'
 import type { FileFetch, Said } from './answer.ts'
 import { MAY_SAY_WHY } from './cards.ts'
-import { type Answer, answerIn, type CallBack, eventIn, isAtWork, type Message, type Sent, Talk, type Task, taskIn, withEvent } from './protocol.ts'
+import { type Answer, answerIn, type CallBack, eventIn, type Message, type Sent, Talk, type Task, taskIn, withEvent } from './protocol.ts'
 import type { A2aSettings } from './settings.ts'
 
 const MOST_BYTES = 10_000_000
@@ -68,9 +68,9 @@ export class Line {
 
   /**
    * One text on a line that stays open. `onTask`: as soon as the number of the task is known. `enough`: nobody listens any more. What came until
-   * then is the answer, also when the line breaks; null when it was nothing.
+   * then is the answer, also when the line breaks; null when it was nothing. `goesOn`: more will come.
    */
-  async tellAndListen(message: Sent, callBack: CallBack | null, { onTask, enough }: { onTask(task: Task): Promise<void>; enough: AbortSignal }): Promise<{ said: Said; isWhole: boolean } | null> {
+  async tellAndListen(message: Sent, callBack: CallBack | null, { onTask, goesOn, enough }: { onTask(task: Task): Promise<void>; goesOn(task: Task): boolean; enough: AbortSignal }): Promise<{ said: Said; isWhole: boolean } | null> {
     let task: Task | null = null
     let answered: Message | null = null
     const { binding } = this.address
@@ -97,9 +97,9 @@ export class Line {
         }
         const before: Task | null = task
         if (event.kind === 'task') task = event.task
-        else task = withEvent(before ?? { id: event.taskId, contextId: event.contextId, state: 'working', said: null, artifacts: [], history: [] }, event)
+        else task = withEvent(before ?? { id: event.taskId, contextId: event.contextId, state: 'working', said: null, mark: null, artifacts: [], history: [] }, event)
         if (before === null) await onTask(task)
-        if (!isAtWork(task.state)) return
+        if (!goesOn(task)) return
         if (enough.aborted) return
       }
     }
@@ -116,7 +116,7 @@ export class Line {
       enough.removeEventListener('abort', stop)
     }
     if (answered) return { said: { message: answered }, isWhole: true }
-    return task === null ? null : { said: { task }, isWhole: !isAtWork((task as Task).state) }
+    return task === null ? null : { said: { task }, isWhole: !goesOn(task) }
   }
 
   readonly file: FileFetch = async (url) => {

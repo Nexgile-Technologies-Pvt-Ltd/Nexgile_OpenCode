@@ -8,7 +8,7 @@ import type { Conversations } from './conversations.ts'
 import type { MessagePart } from './types.ts'
 
 /** Takes in what somebody has sent in a chat program, as if they had handed it in themselves, and gives what an answer has beside its words. */
-export type TakesFiles = Pick<Files, 'begin' | 'receive' | 'drop' | 'get' | 'whole'> & { isOn(areaId: string): boolean }
+export type TakesFiles = Pick<Files, 'begin' | 'receive' | 'drop' | 'named' | 'whole'> & { isOn(areaId: string): boolean }
 
 type Of<Kind extends MessagePart['kind']> = Extract<MessagePart, { kind: Kind }>
 const partsOf = <Kind extends MessagePart['kind']>(parts: readonly MessagePart[], kind: Kind): Array<Of<Kind>> => parts.filter((part): part is Of<Kind> => part.kind === kind)
@@ -60,7 +60,8 @@ export function talksOf({ conversations, files: desk, linkTo }: TalksOptions): T
       const [conversation = '', turn = '', id = ''] = ref.split('/')
       const found = (await conversations.get(areaId, personId, conversation)) && (await conversations.answerTo(areaId, conversation, Number(turn)))
       const part = found && partsOf(found.message.parts, 'file').find((one) => one.id === id)
-      const row = part && desk ? await desk.get(areaId, id, { kind: 'person', id: personId }) : null
+      // it stands in an answer to this person, so they may have it, and an agent has made it
+      const row = part && desk ? await desk.named(areaId, id) : null
       const bytes = row && (await desk!.whole(areaId, row))
       return part && bytes ? { file: { ref, name: part.name, type: part.type, size: part.size, link: linkTo(areaId, conversation) }, bytes } : null
     },

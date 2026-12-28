@@ -11,7 +11,7 @@ import { harmDesk } from '../content-checks/harm/desk.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
 import { answerOf, inputFile, ownErrors, programOf, runCode, takenFrom } from '../code/index.ts'
 import { notPutBack } from '../content-checks/signs.ts'
-import { type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
+import { type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, isBusy, longestBusyMs, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { inputDigest, spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
@@ -109,9 +109,8 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
   let approval: { waiting: string; retries: number } | null = null
   let question: string | null = null
   for (let round = 0, times = 0, busy = 0, busyMs = 0; times <= MOST_APPROVALS; round++) {
-    const mayWait = busyMs < LONGEST_BUSY_MS
-    const pauseMs = busyPauseMs(busy + 1, `${run.scope.runId}/${name.key}`)
-    const act = async (signal: AbortSignal, nth: number): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
+    const pauseAfter = (code?: string): number => busyPauseMs(busy + 1, `${run.scope.runId}/${name.key}`, code)
+    const act = async (signal: AbortSignal, nth: number): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true | string } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }),
@@ -144,9 +143,9 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
           throw new StepProblem(result.code, result.message)
         case 'failed':
           // That a system takes no more calls for now says nothing about this case. It waits, and that is no failed attempt
-          if (result.code === TOO_MANY_CALLS && mayWait) {
-            await journal.stepWaits(run.scope, name, earlier(frame.deadline, later(run.services.clock.now(), pauseMs)))
-            return { busy: true }
+          if (isBusy(result.code) && busyMs < longestBusyMs(result.code)) {
+            await journal.stepWaits(run.scope, name, earlier(frame.deadline, later(run.services.clock.now(), pauseAfter(result.code))))
+            return { busy: result.code }
           }
           throw new StepProblem(result.code, result.message, true)
         case 'unknown':
@@ -161,6 +160,8 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     }
     if ('readAgain' in begun.value) return run.sendBack(work, begun.value)
     if ('busy' in begun.value) {
+      // a run of an older version has kept no code
+      const pauseMs = pauseAfter(begun.value.busy === true ? undefined : begun.value.busy)
       busy++
       busyMs += pauseMs
       await run.ctx.sleepUntil(earlier(frame.deadline, later(run.ctx.now(), pauseMs)))

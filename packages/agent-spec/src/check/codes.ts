@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'mails' | 'questions' | 'scripts'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'mails' | 'questions' | 'scripts' | 'calculations'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -36,6 +36,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   mails: { title: 'Emails, and answers from outside', about: 'An email that says something waits can be read by many people, and whoever answers from outside the company has no account here. [The guide of the answers from outside](outside-answers.md) says what they see.' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
   scripts: { title: 'Scripts', about: 'A script is read before the release, and never run by the check. It runs in a sealed box, and finds there only what [the guide of the box](sealed-box.md) lists.' },
+  calculations: { title: 'Agents that calculate with code', about: 'Nobody has read a program that an agent writes. What it gives is a number of the agent, and no word of a rule or of a system ([Calculate with code](calculate.md)).' },
 }
 
 const codes = <Code extends string>(all: Readonly<Record<Code, CodeInfo>>) => all
@@ -536,6 +537,12 @@ export const CODES = codes({
     group: 'scripts', severity: 'warning',
     says: 'No step uses a script.',
     why: 'A second person has to read every script before a release, and this one for nothing.',
+  },
+
+  ACTS_ON_CALCULATION: {
+    group: 'calculations', severity: 'warning',
+    says: 'An agent calculates with code, and an amount of money for an action can come from there.',
+    why: 'An amount for an action comes from a rule or from a system. When neither of them says it, the action waits for a person every time.',
   },
 })
 export type CheckCode = keyof typeof CODES

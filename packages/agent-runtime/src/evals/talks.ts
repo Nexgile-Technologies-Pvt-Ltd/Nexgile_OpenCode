@@ -52,8 +52,9 @@ export const outputOfTalk = (turns: ReadonlyArray<{ answer: AnswerInRoom }>, whi
 /** What a model that judges the answer to this message sees: everything that was said before it, and nothing behind it. */
 export function toJudge(turns: ReadonlyArray<{ message: SaidInTest; answer: AnswerInRoom }>, index: number): { input: Json; output: Json } {
   const { message, answer } = turns[index]!
-  const before = turns.slice(0, index).flatMap((one) => [{ person: one.message.says }, { agent: one.answer.shown }])
-  return { input: { ...(before.length > 0 && { before }), message: message.says, ...(message.files && { files: message.files.map(({ name, text }) => ({ name, text: text ?? null })) }) }, output: { answer: answer.shown } }
+  const before = turns.slice(0, index).flatMap((one): Json[] => [{ person: one.message.says }, { agent: withoutSigns(one.answer.shown) }])
+  const files = (message.files ?? []).map(({ name, text }): Json => ({ name, text: text ?? null }))
+  return { input: { ...(before.length > 0 && { before }), message: message.says, ...(files.length > 0 && { files }) }, output: { answer: withoutSigns(answer.shown), sources: answer.sources } }
 }
 
 export const nameOf = ({ chat }: PackageTest, index: number, what = 'The message'): string => `${what} ${index + 1}${chat![index]!.says === '' ? '' : ` ("${shortened(chat![index]!.says, SHOWN_MESSAGE)}")`}`

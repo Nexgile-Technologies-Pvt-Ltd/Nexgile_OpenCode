@@ -472,7 +472,7 @@ test('files of an office: what is in each one, what an agent did not get of it, 
   await row(page, 'prices.xlsx').getByRole('link').click()
   await expect(shown(page, 'prices.xlsx')).toContainText('A password is needed to open it, so an agent cannot read it.')
   await row(page, 'later.csv').getByRole('link').click()
-  await expect(shown(page, 'later.csv')).toContainText('This file has no pages to look at here.')
+  await expect(page.getByRole('region', { name: 'The first rows of later.csv' }).getByRole('row')).toHaveText([/Row\s*A\s*B/, /1\s*a\s*b/, /2\s*1\s*2/])
   // the story of the run says it in sentences
   await page.getByRole('link', { name: 'What happened' }).click()
   await expect(page.getByRole('main')).toContainText('A file came with the run, and no agent gets a text of it: opens only with a password.')

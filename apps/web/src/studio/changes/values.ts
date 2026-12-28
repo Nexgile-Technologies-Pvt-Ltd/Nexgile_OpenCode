@@ -142,6 +142,11 @@ export const history: Phrase = (value, say) => {
 }
 /** The question that an agent is asked from time to time. */
 export const question: Phrase = (value) => raw(fieldsOf(value).question)
+/** What a program that an agent writes may take. */
+export const calculates: Phrase = (value, say) => {
+  const { seconds: time, memory_mb: memory } = fieldsOf(value)
+  return has(memory) ? say.t('studio.changes.value.calculatesWithin', { time: seconds(time, say), memory: megabytes(memory, say) }) : say.t('studio.changes.value.calculates', { time: seconds(time, say) })
+}
 /** What an agent keeps, for whom and for how long. */
 export const memory: Phrase = (value, say) => {
   const { about, what, keep } = fieldsOf(value)

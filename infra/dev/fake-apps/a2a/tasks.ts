@@ -81,6 +81,8 @@ export interface TaskSettings {
   call_back_first: boolean
   /** A contextId that the app made up: refused, or taken. The document leaves it to the agent (3.4.1). */
   contexts: 'own' | 'any'
+  /** A task that was answered shows its question until the next step is done, as agents that are made with the kits of the protocol do. */
+  question_stays: boolean
 }
 
 const MOST_CALL_BACKS = 10

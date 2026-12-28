@@ -28,6 +28,8 @@ export interface Manner {
   /** The column holds something of another type from now on. The table is empty. */
   retype(table: string, column: string, type: string): string
   rename(table: string, name: string): string
+  /** The bytes of the longest text, for a system that has no longer ones. */
+  longestText?: number
   /** What becomes of a name without quotes behind "as". */
   bare(name: string): string
   is: {

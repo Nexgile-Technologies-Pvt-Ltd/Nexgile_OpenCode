@@ -3,7 +3,7 @@
  * of it. What was said is encrypted with the key of the case before it comes here.
  */
 import type { Decimal } from '../contracts/json.ts'
-import type { ToolRef } from '../contracts/scope.ts'
+import type { SeenThrough } from '../contracts/scope.ts'
 import { addTalkEvents, holdTurnOfRun, type NewTalkEvent, tellOfConversation } from './conversation-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { AttemptState, JsonObject } from '../contracts/index.ts'
@@ -504,7 +504,7 @@ export interface TurnTool {
   id: string
   /** The key of an action within its run. Null for a read. */
   call: string | null
-  tool: ToolRef
+  tool: SeenThrough
   /** `read`: something was read. The others are the states of an action in the ledger. */
   state: 'read' | AttemptState
   at: Date
@@ -558,7 +558,7 @@ export interface TurnQuestion extends TurnAsked {
 export async function listTurnTools(tx: AreaTx, runIds: readonly string[]): Promise<TurnTool[]> {
   if (runIds.length === 0) return []
   const ids = JSON.stringify(runIds)
-  const rows = await sqlOf(tx)<Omit<TurnTool, 'tool'> & { kind: ToolRef['kind']; name: string }>`
+  const rows = await sqlOf(tx)<Omit<TurnTool, 'tool'> & { kind: SeenThrough['kind']; name: string }>`
     select "runId", id, null as call, kind, name, state, at, null::int as ms, same from (
       select distinct on (run_id, tool, input) run_id as "runId", id, tool_kind as kind, tool as name, 'read' as state, at, array_agg(id) over (partition by run_id, tool, input) as same from observations
       where area_id = ${tx.area} and tool_kind = 'read' and run_id = any(array(select jsonb_array_elements_text(${ids}::text::jsonb))) and position('~' in id) = 0
@@ -572,9 +572,9 @@ export async function listTurnTools(tx: AreaTx, runIds: readonly string[]): Prom
 
 /** What an answer of this conversation has read or done under this number, and its run. Null: there is none. */
 export async function findTurnTool(tx: AreaTx, conversationId: string, id: string): Promise<Pick<TurnTool, 'id' | 'runId' | 'tool'> | null> {
-  const row = one(await sqlOf(tx)<{ runId: string; kind: ToolRef['kind']; name: string }>`
+  const row = one(await sqlOf(tx)<{ runId: string; kind: SeenThrough['kind']; name: string }>`
     select t.run_id as "runId", u.kind, u.name from (
-      select run_id, 'read' as kind, tool as name from observations where area_id = ${tx.area} and id = ${id} and tool_kind = 'read'
+      select run_id, tool_kind as kind, tool as name from observations where area_id = ${tx.area} and id = ${id} and tool_kind in ('read', 'code')
       union all select run_id, 'action', action from action_attempts where area_id = ${tx.area} and id = ${id}) u
     join conversation_turns t on t.area_id = ${tx.area} and t.run_id = u.run_id where t.conversation_id = ${conversationId} limit 1`)
   return row && { id, runId: row.runId, tool: { kind: row.kind, id: row.name } }

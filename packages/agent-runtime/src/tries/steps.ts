@@ -2,7 +2,7 @@
  * How far a try is, step by step, for the person who watches it: made of the rows of its steps and of the events of its record. A helper of an
  * agent has no row. All that is known of it stands in the record, under a key below that of the step: `assess/clerk/1`.
  */
-import type { AgentPackage, ObjectData, Step } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, ObjectData, ScriptLanguage, Step } from '@nexgile/agent-spec/schema'
 import { walkSteps } from '@nexgile/agent-spec/schema'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
 import { TRY_LIMITS as L, TRY_TOLD, type TryAsk, type TryCode, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
@@ -216,14 +216,14 @@ export class TrySteps {
       }
       case 'code.asked': {
         const told = about(event.step)
-        told.code.set(event.requestKey, { key: event.requestKey, language: event.language, state: 'asked', limit: null, refusal: null, limits: null, times: null, output: NOTHING_PRINTED, errors: NOTHING_PRINTED, line: null })
+        told.code.set(event.requestKey, { key: event.requestKey, language: event.language, state: 'asked', limit: null, refusal: null, limits: null, times: null, output: NOTHING_PRINTED, errors: NOTHING_PRINTED, line: null, program: event.writtenBy === 'agent' ? printed(event.program, 'beginning') : null, files: [] })
         keepNewest(told, told.code)
         return
       }
       case 'code.ended': {
         const found = about(event.step).code.get(event.requestKey)
-        const { result: state, limit, refusal, limits, times, output, errors } = event
-        if (found) Object.assign(found, { state, limit, refusal, limits: limits && { seconds: limits.seconds, memoryBytes: limits.memory }, times, output: printed(output, 'beginning'), errors: printed(errors, 'end'), line: this.lineOf(event.step, errors) } satisfies Partial<TryCode>)
+        const { result: state, limit, refusal, limits, times, output, errors, files } = event
+        if (found) Object.assign(found, { state, limit, refusal, limits: limits && { seconds: limits.seconds, memoryBytes: limits.memory }, times, output: printed(output, 'beginning'), errors: printed(errors, 'end'), line: found.program ? errorIn(found.language as ScriptLanguage, errors, found.program.text).line : this.lineOf(event.step, errors), files: found.program ? files.slice(0, L.perStep).map(({ name, bytes }) => ({ name: name.slice(0, 300), bytes })) : [] } satisfies Partial<TryCode>)
         return
       }
       case 'action.asked': {

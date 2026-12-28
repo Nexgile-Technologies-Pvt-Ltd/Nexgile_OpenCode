@@ -14,8 +14,11 @@ export type Place = z.infer<typeof PlaceSchema>
 
 export const stepsOf = (place: Place): Array<string | number> => (typeof place === 'string' ? place.split('.') : place)
 
-/** `text` puts values of the entry into a text: "https://app.example.com/task/{id}". `each` makes a list of objects, `fields` one object. */
-export type Source = Place | { text: string } | { each: Place; fields: Fields } | { fields: Fields }
+/**
+ * `text` puts values of the entry into a text: "https://app.example.com/task/{id}". `each` makes a list of objects, `fields` one object. `time`
+ * writes a time as we do, when the system counts seconds since 1970 or writes the zone without a colon.
+ */
+export type Source = Place | { text: string } | { time: Place } | { each: Place; fields: Fields } | { fields: Fields }
 export type Fields = { [field: string]: Source }
 
 export const FieldsSchema: z.ZodType<Fields> = z.record(
@@ -25,10 +28,11 @@ export const FieldsSchema: z.ZodType<Fields> = z.record(
       [
         PlaceSchema,
         z.strictObject({ text: text({ max: 2_000, lines: 'one' }).refine((value) => /\{[^{}]+\}/.test(value), 'Name at least one value in braces: "https://app.example.com/task/{id}".') }),
+        z.strictObject({ time: PlaceSchema }),
         z.strictObject({ each: PlaceSchema, fields: FieldsSchema }),
         z.strictObject({ fields: FieldsSchema }),
       ],
-      { error: 'Write the way to the value ("due.date"), { text: "https://…/{id}" }, or { each: attendees, fields: { … } } for a list.' },
+      { error: 'Write the way to the value ("due.date"), { text: "https://…/{id}" }, { time: created_at }, or { each: attendees, fields: { … } } for a list.' },
     ),
   ),
 )

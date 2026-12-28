@@ -30,20 +30,28 @@ export const deedOf = ({ t, language }: Texts, { title, amount }: { title: strin
 
 export const toolName = ({ tools }: PackageNames, kind: string, id: string): string => visible(nameIn(tools, `${kind}:${id}`) ?? id)
 
+/** `given by Mia`, `made by a program of the agent "analyst"`. `agentOf`: how an agent is called, where its title is known. */
+export const fromWhom = ({ t }: Pick<Texts, 't'>, { givenBy, madeBy }: Pick<Approval['files'][number], 'givenBy' | 'madeBy'>, agentOf: (id: string) => string = (id) => t('runs.quoted', { text: visible(id) })): string =>
+  madeBy === null ? t('inbox.files.by', { who: visible(givenBy ?? '') || t('inbox.somebody') }) : t('inbox.files.madeBy', { agent: agentOf(madeBy.agent) })
+
+/** What files stand above them: those with which the run began, or also some that an agent has made. */
+export const titleOfFiles = ({ t }: Pick<Texts, 't'>, files: Approval['files']): string => t(files.some(({ madeBy }) => madeBy !== null) ? 'inbox.files.ofCase' : 'inbox.files')
+
 /** `PDF · 1.8 MB · given by Mia · nobody looked for viruses in it`: what a person knows of a file before opening it. */
-export const aboutFile = ({ t, language }: Texts, { type, size, givenBy, lookedBy }: Approval['files'][number]): string =>
+export const aboutFile = ({ t, language }: Texts, { type, size, lookedBy, ...from }: Approval['files'][number], agents: PackageNames['agents'] = {}): string =>
   [
     kindName(t, type),
     sizeOf(language, size),
-    t('inbox.files.by', { who: visible(givenBy ?? '') || t('inbox.somebody') }),
+    fromWhom({ t }, from, (id) => t('runs.quoted', { text: visible(nameIn(agents, id) ?? id) })),
     lookedBy === null ? t('inbox.files.notLooked') : t('inbox.files.clean', { program: visible(lookedBy) }),
   ].join(' · ')
 
-/** `action:book-refund`, `rule:who-approves`, `content-check`, `documents-check`, `taken-back-check`, `company-check`: who wanted that a person looks. */
+/** `action:book-refund`, `rule:who-approves`, `content-check`, `calculation-check`, `documents-check`, `taken-back-check`, `company-check`: who wanted that a person looks. */
 export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): string {
   if (askedBy === 'content-check') return t('inbox.why.content')
   if (askedBy === 'documents-check') return t('inbox.why.documents')
   if (askedBy === 'taken-back-check') return t('inbox.why.takenBack')
+  if (askedBy === 'calculation-check') return t('inbox.why.calculated')
   if (askedBy === 'company-check') return t('inbox.why.company')
   const [kind = '', id = ''] = askedBy.split(/:(.*)/s)
   if (kind === 'action') return t('inbox.why.action', { action: toolName(names, 'action', id) })

@@ -111,6 +111,21 @@ exports[`every event has a sentence in every language en 1`] = `
     File: letter Letter of Ada Example.pdf"
 ,
   
+"file.made: A program of the agent “Letter reader” made a file: Picture, 23 kB. ClamAV found no virus in it.
+    (good)
+    File: Spend of Ada Example.png"
+,
+  
+"file.made: A program of the agent “Letter reader” made a file: Picture, 23 kB. Nobody looked for viruses in it.
+    (good)
+    File: Spend of Ada Example.png
+    In place of: the file with the same name that it made before"
+,
+  
+"code.kept: What this program of the agent “Letter reader” gave is kept, so that a decision can rest on it.
+    (plain)"
+,
+  
 "file.read: The text in a picture was recognised. Words: 245, not sure: 0.
     (plain)"
 ,
@@ -693,6 +708,11 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example · amount 300.00
     Result: Ada Example
     What it used: Said before unknown · Read unknown · Time 0.1 s"
+,
+  
+"action.done: “Refund to the customer” had been done already and was not done a second time. Receipt: R-1.
+    (good)
+    With: customer Ada Example · amount 300.00"
 ,
   
 "action.done: “Invoice” was read.
@@ -1361,6 +1381,21 @@ exports[`every event has a sentence in every language de 1`] = `
     Datei: letter Letter of Ada Example.pdf"
 ,
   
+"file.made: Ein Programm des Agenten „Letter reader“ hat eine Datei erstellt: Bild, 23 kB. ClamAV hat keinen Virus darin gefunden.
+    (good)
+    Datei: Spend of Ada Example.png"
+,
+  
+"file.made: Ein Programm des Agenten „Letter reader“ hat eine Datei erstellt: Bild, 23 kB. Niemand hat darin nach Viren gesucht.
+    (good)
+    Datei: Spend of Ada Example.png
+    Ersetzt: die gleichnamige Datei, die es vorher erstellt hat"
+,
+  
+"code.kept: Was dieses Programm des Agenten „Letter reader“ ergeben hat, wird aufbewahrt, damit eine Entscheidung darauf beruhen kann.
+    (plain)"
+,
+  
 "file.read: Der Text in einem Bild wurde erkannt. Wörter: 245, unsicher: 0.
     (plain)"
 ,
@@ -1943,6 +1978,11 @@ exports[`every event has a sentence in every language de 1`] = `
     Mit: customer Ada Example · amount 300.00
     Ergebnis: Ada Example
     Was es verbraucht hat: Vorher angegeben unbekannt · Gelesen unbekannt · Zeit 0,1 s"
+,
+  
+"action.done: „Refund to the customer“ war schon ausgeführt worden und geschah kein zweites Mal. Beleg: R-1.
+    (good)
+    Mit: customer Ada Example · amount 300.00"
 ,
   
 "action.done: „Invoice“ wurde gelesen.

@@ -1,9 +1,11 @@
 /**
- * The words of a statement, as each warehouse reads them. The three differ in what a quote means, in what a backslash does and in how a value
+ * The words of a statement, as each warehouse reads them. The four differ in what a quote means, in what a backslash does and in how a value
  * beside the text is named, and that is where a client that was written for another database goes wrong. So whatever a warehouse does not know
  * is an error here, and is never passed on.
  */
-export type Vendor = 'snowflake' | 'databricks' | 'bigquery'
+export type Vendor = 'snowflake' | 'databricks' | 'bigquery' | 'redshift'
+/** These read double quotes as those of a name, and two single ones in a text as one of them. */
+const isStandard = (vendor: Vendor): boolean => vendor === 'snowflake' || vendor === 'redshift'
 
 export type Token =
   /** Bytes of BigQuery, `b'\\x00'`, in hexadecimal digits. */
@@ -26,6 +28,7 @@ export class CannotRead extends Error {
 }
 
 const SIGNS = /^(?:<=>|=>|::|<>|!=|<=|>=|\|\||[-+*/%=<>(),.;[\]{}])/
+const PATTERN_SIGNS = /^!?~(?:~\*?)?/
 const NUMBER = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/i
 const WORD = /^[\p{L}_][\p{L}\p{N}_$]*/u
 /** Without quotes only these signs stand in a name. */
@@ -87,11 +90,11 @@ export function tokensOf(statement: string, vendor: Vendor): Token[] {
       continue
     }
     if (text.startsWith('/*')) {
-      // Databricks counts comments in comments, the others end at the first sign that ends one
+      // Databricks and Redshift count comments in comments, the others end at the first sign that ends one
       let [depth, end] = [1, at + 2]
       for (; end < statement.length && depth > 0; end++) {
         if (statement.startsWith('*/', end)) (depth--, end++)
-        else if (vendor === 'databricks' && statement.startsWith('/*', end)) (depth++, end++)
+        else if ((vendor === 'databricks' || vendor === 'redshift') && statement.startsWith('/*', end)) (depth++, end++)
       }
       if (depth > 0) throw new CannotRead('Unclosed comment', '/*', at)
       at = end
@@ -103,11 +106,18 @@ export function tokensOf(statement: string, vendor: Vendor): Token[] {
       push('text', statement.slice(at + 2, end), end + 2 - at)
       continue
     }
-    const [prefix = ''] = vendor === 'snowflake' ? [] : (/^(?:r|b|rb|br)(?=['"])/i.exec(text) ?? [])
+    const [tag] = (vendor === 'redshift' ? /^\$(?:[A-Za-z_]\w*)?\$/ : /^$/).exec(text) ?? []
+    if (tag) {
+      const end = statement.indexOf(tag, at + tag.length)
+      if (end === -1) throw new CannotRead('unterminated dollar-quoted string', tag, at)
+      push('text', statement.slice(at + tag.length, end), end + tag.length - at)
+      continue
+    }
+    const [prefix = ''] = isStandard(vendor) ? [] : (/^(?:r|b|rb|br)(?=['"])/i.exec(text) ?? [])
     const mark = text[prefix.length]!
-    if (mark === "'" || (mark === '"' && vendor !== 'snowflake')) {
+    if (mark === "'" || (mark === '"' && !isStandard(vendor))) {
       const triple = vendor === 'bigquery' && text.startsWith(mark.repeat(3), prefix.length)
-      const { inside, length } = quoted(triple ? mark.repeat(3) : mark, /r/i.test(prefix), at + prefix.length, vendor === 'snowflake')
+      const { inside, length } = quoted(triple ? mark.repeat(3) : mark, /r/i.test(prefix), at + prefix.length, isStandard(vendor))
       if (vendor === 'bigquery' && /b/i.test(prefix)) {
         push('bytes', Buffer.from(inside, 'latin1').toString('hex'), prefix.length + length)
         continue
@@ -122,7 +132,7 @@ export function tokensOf(statement: string, vendor: Vendor): Token[] {
       }
       continue
     }
-    if ((sign === '"' && vendor === 'snowflake') || (sign === '`' && vendor !== 'snowflake')) {
+    if ((sign === '"' && isStandard(vendor)) || (sign === '`' && !isStandard(vendor))) {
       const isDoubled = vendor !== 'bigquery'
       let end = at + 1
       for (; end < statement.length; end++) {
@@ -141,7 +151,7 @@ export function tokensOf(statement: string, vendor: Vendor): Token[] {
       push('place', String(++places), 1)
       continue
     }
-    const [named] = (vendor === 'databricks' ? /^:[A-Za-z_]\w*/ : vendor === 'bigquery' ? /^@[A-Za-z_]\w*/ : /^$/).exec(text) ?? []
+    const [named] = (vendor === 'databricks' ? /^:[A-Za-z_]\w*/ : vendor === 'bigquery' ? /^@[A-Za-z_]\w*/ : vendor === 'redshift' ? /^\$[1-9]\d*/ : /^$/).exec(text) ?? []
     if (named && !(vendor === 'databricks' && statement[at - 1] === ':')) {
       push('place', named.slice(1), named.length)
       continue
@@ -159,7 +169,7 @@ export function tokensOf(statement: string, vendor: Vendor): Token[] {
       continue
     }
     // `struct<a: int>`
-    const [signs] = SIGNS.exec(text) ?? (vendor === 'databricks' && sign === ':' ? [sign] : [])
+    const [signs] = (vendor === 'redshift' ? PATTERN_SIGNS.exec(text) : null) ?? SIGNS.exec(text) ?? (vendor === 'databricks' && sign === ':' ? [sign] : [])
     if (signs === undefined) throw new CannotRead('Illegal input character', [...text][0]!, at)
     push('sign', signs, signs.length)
   }

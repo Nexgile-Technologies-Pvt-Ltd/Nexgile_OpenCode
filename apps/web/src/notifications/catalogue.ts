@@ -31,11 +31,11 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.unit.no_administrator'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), and the one about a unit only where there can be units (ORG-3). */
-export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioOrg?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator'))
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioOrg?: boolean; studioSaf?: boolean } | null | undefined): readonly T[] {
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioSaf === false && type.startsWith('studio.rules.')) && !(space?.studioLib === false && type === 'studio.agents.nobody') && !(space?.studioOrg === false && type === 'studio.unit.no_administrator'))
 }
 
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
@@ -211,6 +211,18 @@ const STUDIO_RELEASE_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['taken_back', 'web.notifications.inbox.studioRelease.takenBack'],
 ])
 
+/** SAF-1 (#2033): who did what with which version of the organisation's content rules. */
+const STUDIO_RULES_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['waits', 'web.notifications.inbox.studioRules.waits'],
+  ['approved', 'web.notifications.inbox.studioRules.approved'],
+  ['refused', 'web.notifications.inbox.studioRules.refused'],
+  ['signed', 'web.notifications.inbox.studioRules.signed'],
+])
+const studioRulesDetail = (what: unknown, { number, actorName }: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail | null => {
+  const key = STUDIO_RULES_KEYS.get(what)
+  return key && typeof number === 'number' ? { key, values: { number, actorName: personName(actorName, somebody) } } : null
+}
+
 const SKILL_VERSION_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['waits', 'web.notifications.inbox.skillVersion.waits'],
   ['approved', 'web.notifications.inbox.skillVersion.approved'],
@@ -314,6 +326,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'studio.note.named': ({ actorName }, { somebody }) => ({ key: 'web.notifications.inbox.noteNamed', values: { actorName: personName(actorName, somebody) } }),
   'studio.release.waits': (payload, words) => studioReleaseDetail('waits', payload, words),
   'studio.release.decided': (payload, words) => studioReleaseDetail(payload.what, payload, words),
+  'studio.rules.waits': (payload, words) => studioRulesDetail('waits', payload, words),
+  'studio.rules.decided': (payload, words) => studioRulesDetail(payload.what, payload, words),
   'studio.agents.nobody': ({ count, personName: name }, { somebody }) => typeof count === 'number' ? { key: 'web.notifications.inbox.agentsOfNobody', values: { count, name: personName(name, somebody) } } : null,
   'studio.unit.no_administrator': ({ personName: name }, { somebody }) => ({ key: 'web.notifications.inbox.unitOfNobody', values: { name: personName(name, somebody) } }),
   'handover.passed_on': (payload, { somebody }) => {

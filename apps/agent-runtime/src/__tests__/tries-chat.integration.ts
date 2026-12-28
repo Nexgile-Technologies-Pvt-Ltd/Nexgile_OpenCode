@@ -12,7 +12,7 @@ import { type StudioLinkAnswer, TRY_TOLD, type TryChat, TryProgress, TryResult, 
 import type { Program } from '../program.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
-import { helpdeskFiles, HelpdeskWorld } from './helpdesk.ts'
+import { helpdeskFiles, HelpdeskWorld, type Says } from './helpdesk.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -183,7 +183,7 @@ describe('a message to the agent of a draft', () => {
   })
 
   test('the person who tries it answers for everybody; what is booked is booked in the system for tests, and the tool says how long it took', async () => {
-    world.script = ({ answers }) => [{ tool: 'get-invoice', input: { invoiceId: 'INV-1' } }, { tool: 'book-refund', input: { invoiceId: 'INV-1', amount: '120.00' } }][answers.length] ?? 'It is booked.'
+    world.script = ({ answers }) => ([{ tool: 'get-invoice', input: { invoiceId: 'INV-1' } }, { tool: 'book-refund', input: { invoiceId: 'INV-1', amount: '120.00' } }] satisfies Says[] as Says[])[answers.length] ?? 'It is booked.'
     const id = say('Please pay INV-1 back.')
     await until('it asks', () => openAsk(id) !== undefined)
     expect(openAsk(id)).toMatchObject({ role: 'employee', about: { kind: 'approval', action: 'book-refund', input: { value: { amount: '120.00' } } } })

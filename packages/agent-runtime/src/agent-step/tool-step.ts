@@ -13,19 +13,20 @@ import {
   type ActionResult,
   approvalSignal,
   busyPauseMs,
+  isBusy,
+  longestBusyMs,
   type DurableContext,
   type Json,
-  LONGEST_BUSY_MS,
   NOBODY_ANSWERED,
   NotNow,
   notNowPauseMs,
   questionSignal,
   type SourceDocument,
   type Stops,
-  TOO_MANY_CALLS,
   workerSignal,
 } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
+import type { AnswerFile } from './calculate-step.ts'
 import { markAsData, shorten } from './data-text.ts'
 import { TOOL_OPTIONS } from './steps.ts'
 
@@ -40,12 +41,12 @@ const pauseWhileAway = (times: number, awayMs: number): number => (awayMs < 3_60
 function longestWaitMs(result: ActionResult): number {
   if (result.kind === 'refused') return result.isSilent ? LONGEST_AWAY_MS : 0
   if (result.kind !== 'failed') return 0
-  return result.code === TOO_MANY_CALLS ? LONGEST_BUSY_MS : NOBODY_ANSWERED.has(result.code) ? LONGEST_AWAY_MS : 0
+  return isBusy(result.code) ? longestBusyMs(result.code) : NOBODY_ANSWERED.has(result.code) ? LONGEST_AWAY_MS : 0
 }
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
-  | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** Of a search for a decision. */ documents?: SourceDocument[]; /** Of a search for a decision that nobody may do for this case (KBS-4): why, without a value of the case. */ notForCase?: string; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string }
+  | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** With `keepsFile`. */ file?: AnswerFile; /** Of a search for a decision. */ documents?: SourceDocument[]; /** Of a search for a decision that nobody may do for this case (KBS-4): why, without a value of the case. */ notForCase?: string; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string }
   | { kind: 'unknown'; attemptId: string; ms: number }
 
 type SavedAct =
@@ -57,7 +58,7 @@ type SavedAct =
   /** What the gateway needs for its checks is away. The model hears nothing of it: without what it wanted to read, it would decide with less. */
   | { kind: 'away'; ms: number }
   /** The same for a system that takes no more calls for now, or that does not answer. */
-  | { kind: 'later'; ms: number }
+  | { kind: 'later'; ms: number; code?: string }
 
 /** Something waits until a person has approved it or has answered a question, or no longer. The same again is told once. */
 export type HearsWaits = (kind: 'approval' | 'question', id: string, state: 'open' | 'over') => Promise<void>
@@ -73,6 +74,8 @@ export interface ToolStepInput {
   keepsDocuments?: boolean
   /** The step needs the answer itself, and not only the text for the model. */
   keepsOutput?: boolean
+  /** The programs of the step get the whole answer as a file, and what this says about it. */
+  keepsFile?: (output: Json) => Promise<AnswerFile>
   /** When the time of the run is over: a person is not waited for any longer. */
   until?: Date | null
   /** Hears when the call begins to wait for a person, and when it no longer does. */
@@ -93,7 +96,7 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
       const isStopped = saved.kind === 'stopped'
       if (saved.kind === 'stopped') await untilContinued(ctx, saved.stopId, key, until)
       else {
-        const pauseMs = saved.kind === 'later' ? busyPauseMs(++later, `${request.scope.runId}/${key}`) : pauseWhileAway(++away, awayMs)
+        const pauseMs = saved.kind === 'later' ? busyPauseMs(++later, `${request.scope.runId}/${key}`, saved.code) : pauseWhileAway(++away, awayMs)
         if (saved.kind === 'later') laterMs += pauseMs
         else awayMs += pauseMs
         const next = new Date(ctx.now().getTime() + pauseMs)
@@ -130,7 +133,7 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
 }
 
 /** `again`: the call was held back here, and the stop may be over. `waitedMs`: for its system. */
-async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
+async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
   const { scope, requestKey, agentId, calledBy } = request
   // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of the agent that asked holds its helper too
   const agents = [agentId, calledBy].flatMap((id) => (typeof id === 'string' ? [{ agentId: id }] : []))
@@ -152,14 +155,14 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       // An earlier try of this call may have sent it, and a gateway that can check nothing does not know that. "Nothing happened" could be wrong
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new (result.isAway ? NotNow : Error)(`[${result.code}] ${result.message}`)
       if (result.kind === 'refused' && result.isAway) return { kind: 'away', ms: 0 }
-      if (waitedMs < longestWaitMs(result)) return { kind: 'later', ms }
+      if (waitedMs < longestWaitMs(result)) return { kind: 'later', ms, ...(result.kind === 'failed' && isBusy(result.code) && { code: result.code }) }
       const stop = result.kind === 'refused' && result.code === 'stopped' ? await holding() : null
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
       if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access' || result.kind === 'needs_worker') return { ...result, ms }
       const receipt = result.kind === 'done' ? result.receipt : null
       const documents = !keepsDocuments ? {} : result.kind === 'done' ? { documents: result.documents ?? [] } : result.code === 'not_for_case' ? { notForCase: result.message } : {}
       const output = !keepsOutput ? {} : result.kind === 'done' ? { output: result.output } : { problem: `${result.message} (${result.code})` }
-      return { kind: 'told', text: tell(result, request), isError: result.kind !== 'done', receipt, ms, ...documents, ...output } satisfies ToolOutcome as unknown as Json
+      return { kind: 'told', text: tell(result, request), isError: result.kind !== 'done', receipt, ms, ...documents, ...output, ...(keepsFile && result.kind === 'done' && { file: await keepsFile(result.output) }) } satisfies ToolOutcome as unknown as Json
     },
     TOOL_OPTIONS,
   )

@@ -25,7 +25,8 @@ export interface AnswerButtonsProps {
 }
 
 export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
-  const { t } = useTexts()
+  const texts = useTexts()
+  const { t } = texts
   const { client, voice } = useConsole()
   /** The line below the thumbs is there. `person`: the person has asked for it, and goes on to write in it. */
   const [asksWhy, setAsksWhy] = useState<'no' | 'thumb' | 'person'>('no')
@@ -75,7 +76,7 @@ export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
     }
   }
   const copy = async (): Promise<void> => {
-    const isDone = await navigator.clipboard.writeText(takenAlong(text, partsOf(answer, 'source'), t('chat.copy.sources'))).then(() => true, () => false)
+    const isDone = await navigator.clipboard.writeText(takenAlong(texts, text, partsOf(answer, 'source'))).then(() => true, () => false)
     setCopied(isDone)
     voice.say(t(isDone ? 'chat.copied' : 'chat.notCopied'))
   }

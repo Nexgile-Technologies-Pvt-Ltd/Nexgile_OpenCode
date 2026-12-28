@@ -681,6 +681,8 @@ test.describe('a work item beside its list', () => {
       const field = one as HTMLInputElement
       return `${one.tagName} ${one.getAttribute('aria-label') ?? field.labels?.[0]?.textContent ?? one.textContent ?? ''}`.trim()
     }))
+    // The tests of its line come after the item itself
+    await expect(page.locator('[data-work-item="SHOP-2"] .item-chip')).toBeVisible()
     const onPage = await names(page.locator('[data-work-item="SHOP-2"]'))
     expect(onPage.length).toBeGreaterThan(5)
     const entries = async (at: Locator | Page) => {

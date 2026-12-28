@@ -155,6 +155,8 @@ Somebody can ask an agent in a thread of a [chat program](channels.md), below wh
 - **They belong to the message.** They are encrypted, shown and deleted with it. The person sees in the Console what the agent has read, folded below their question, and it stands in the file that they take along.
 - `GET /conversations/<id>/messages` gives them as a part `before` of the message. No route takes them from a person: only a channel can hand them over.
 
+An agent that [calculates with code](calculate.md) gives files too: its charts and tables stand below its answer, and belong to the conversation in the same way. Its programs find the files of the messages that it still hears word for word in their folder.
+
 ## Which version answers
 
 A conversation keeps the release with which it began, for `releaseDays` at most. After that, or when the release is retired, the next message is answered by the active one, and that answer has `isNewer: true`. When nobody can talk with the agent any more, the next message is refused in one sentence (`no_such_agent`), and what was said stays.

@@ -1,4 +1,5 @@
 /** What a tool was asked and what it said, behind its line in an answer. */
+import { ProgramSeen } from '../../inbox/pages/ProgramSeen.tsx'
 import { Values } from '../../inbox/pages/Values.tsx'
 import type { Times } from '../../runs/times.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
@@ -12,6 +13,8 @@ export function BehindTool({ area, conversation, id, times }: { area: string; co
   const { data, error } = useAnswer('conversations.tool', { params: { area, conversation, tool: id } })
   if (error) return <ErrorNotice error={error} />
   if (!data) return <Waiting />
+  if (data.tool.kind === 'code')
+    return <div className="mt-2">{data.values === 'shown' ? <ProgramSeen question={data.question} data={data.data} /> : <p className="text-secondary">{t(`chat.tool.values.${data.values}`)}</p>}</div>
   const isAction = data.tool.kind === 'action'
   return (
     <div className="mt-2 space-y-3">

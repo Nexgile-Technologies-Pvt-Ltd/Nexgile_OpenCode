@@ -1,6 +1,6 @@
 /** How a request is made and an answer is read, with the shapes of many systems and with what somebody would try. */
 import { describe, expect, test } from 'bun:test'
-import { addressesOf, BadInput, entryFrom, filled, listIn, nextPage, recordOf, refusalIn, requestOf, valueAt, withCodes, type SeenPage } from '../index.ts'
+import { addressesOf, BadInput, entryFrom, filled, listIn, nextPage, recordOf, refusalIn, requestOf, valueAt, withCodes, withSettings, type SeenPage } from '../index.ts'
 import type { Json } from '../json.ts'
 import type { AppRequest } from '../schema/index.ts'
 
@@ -71,6 +71,13 @@ describe('a request', () => {
     expect(addressesOf({ api: 'https://${settings.site}.example.com/api/', files: 'https://files.example.com' }, { site: 'acme' })).toEqual({ api: 'https://acme.example.com/api', files: 'https://files.example.com' })
     expect(() => addressesOf({ api: 'https://${settings.site}.example.com' }, {})).toThrow(BadInput)
   })
+  test('a description names the site of the company in the links that it makes, and leaves everything else as it is', () => {
+    const part = { fields: { link: { text: 'https://${settings.site}.made-up.test/{id}' }, id: 'id' }, list: ['${settings.site}', 1, null, true], other: '${settings.none} ${run.attempt}' }
+    expect(withSettings(part, { site: 'acme' })).toEqual({ fields: { link: { text: 'https://acme.made-up.test/{id}' }, id: 'id' }, list: ['acme', 1, null, true], other: '${settings.none} ${run.attempt}' })
+    // what stands in a setting is a text, and no reference and no pattern
+    expect(withSettings('a ${settings.site} b', { site: "$& ${settings.site} $1" })).toBe("a $& ${settings.site} $1 b")
+    for (const name of ['constructor', '__proto__', 'toString']) expect(withSettings(`\${settings.${name}}`, {})).toBe(`\${settings.${name}}`)
+  })
   test('two calls are about the same record only when each names it whole', () => {
     expect(recordOf({ record: 'task/{task}' }, { task: 'a' })).toBe(recordOf({ record: 'task/{task}' }, { task: 'a', more: 1 }))
     expect(recordOf({ record: 'x/{a}/{b}' }, { a: 'p/q', b: 'r' })).not.toBe(recordOf({ record: 'x/{a}/{b}' }, { a: 'p', b: 'q/r' }))
@@ -111,6 +118,15 @@ describe('an answer', () => {
     expect(nextPage({ page: 'page', first: 1 }, seen({ page: 3 }))).toEqual({ query: { page: 4 } })
     expect(nextPage({ page: 'page', first: 0 }, seen({ page: 1 }))).toEqual({ query: { page: 1 } })
     expect(nextPage({ skip: 'startAt' }, seen({ had: 6 }))).toEqual({ query: { startAt: 6 } })
+  })
+  test('the word of the system about another page counts, whatever the way to it says', () => {
+    const answer = (more: unknown, end?: unknown) => seen({ answer: { more, end, next: 'c', url: 'https://a.example.com/x?page=2' } as never })
+    const cursor = { cursor: 'next', as: 'after', while: 'more' }
+    expect(nextPage(cursor, answer(true))).toEqual({ query: { after: 'c' } })
+    // a system that names the last page once more would be asked for ever
+    for (const no of [false, null, undefined, 'true', 1]) expect(nextPage(cursor, answer(no))).toBeNull()
+    expect(nextPage({ link: 'url', until: 'end' }, answer(null, false))).toEqual({ link: 'https://a.example.com/x?page=2' })
+    expect(nextPage({ link: 'url', until: 'end' }, answer(null, true))).toBeNull()
   })
   test('says that there is no next page', () => {
     for (const next of [null, '', undefined, { a: 1 }]) expect(nextPage({ cursor: 'next', as: 'cursor' }, seen({ answer: { next } as never }))).toBeNull()

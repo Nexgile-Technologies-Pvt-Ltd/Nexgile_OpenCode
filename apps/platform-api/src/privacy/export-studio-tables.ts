@@ -167,9 +167,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // STU-10: the same. The steps of a try and what was said to it are encrypted, and are in no export
   studio_tries: {
-    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'start_step', 'model', 'from_try', 'from_step', 'ended', 'cost_usd'],
+    columns: ['id', 'org_id', 'project_id', 'group_id', 'start_kind', 'start_id', 'start_step', 'model', 'from_try', 'from_step', 'chat_id', 'chat_turn', 'ended', 'cost_usd'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_tries')<Row>`
-      select id, org_id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step, ended, trim_scale(cost_usd)::text as cost_usd
+      select id, org_id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step, chat_id, chat_turn, ended, trim_scale(cost_usd)::text as cost_usd
       from studio_tries where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
@@ -340,6 +340,17 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_by, written_at from studio_judge_versions
       where org_id = ${tx.orgId} and (${id(after, 'judge_id')}::uuid is null or (judge_id, version) > (${id(after, 'judge_id')}::uuid, ${number(after, 'version')}::int))
       order by judge_id, version limit ${limit}`,
+  },
+  // the rules themselves are encrypted: studio-content-rules.jsonl has them (studio/content-rules/privacy.ts). The signed file says the same once more
+  studio_content_rules: {
+    columns: [
+      'org_id', 'id', 'number', 'state', 'revision', 'back_to', 'written_by', 'changed_by', 'changed_at', 'asked_by', 'asked_at', 'asked_words', 'refused_by', 'refused_at', 'refused_words',
+      'approved_by', 'approved_at', 'approved_words', 'signed_by', 'signed_at', 'signed_with', 'digest', 'file_bytes',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_content_rules')<Row>`
+      select org_id, id, number, state, revision, back_to, to_jsonb(written_by) as written_by, changed_by, changed_at, asked_by, asked_at, asked_words, refused_by, refused_at, refused_words,
+        approved_by, approved_at, approved_words, signed_by, signed_at, signed_with, digest, file_bytes from studio_content_rules
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   // the texts of the answers and the reasons of the judge are encrypted: studio-judge-answers.jsonl has them (studio/judges/privacy.ts)
   studio_judge_answers: {

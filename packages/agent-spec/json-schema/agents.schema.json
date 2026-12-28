@@ -162,6 +162,28 @@
           "additionalProperties": false,
           "description": "What the agent remembers from one case for the next one. It gets the tools \"recall\" and \"remember\" for it."
         },
+        "calculate": {
+          "type": "object",
+          "properties": {
+            "seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 600,
+              "description": "The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why."
+            },
+            "memory_mb": {
+              "type": "integer",
+              "minimum": 64,
+              "maximum": 4096,
+              "description": "The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule."
+            }
+          },
+          "required": [
+            "seconds"
+          ],
+          "additionalProperties": false,
+          "description": "The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool \"calculate\" for it. The files of its input are inside, and charts and tables that a program writes become files of the case."
+        },
         "input": {
           "description": "What a step gives to the agent. Without it, the agent gets only its instructions.",
           "$ref": "#/$defs/ObjectData"

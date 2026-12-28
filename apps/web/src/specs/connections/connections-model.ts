@@ -8,7 +8,7 @@ import { formatDate, formatNumber, lowerCase } from '../../format'
 import { STATUS_KEYS as FEEDBACK_STATUS_KEYS, THEME_STATUS_KEYS } from '../feedback/model'
 import { statusLabel } from '../items/statuses'
 import { feedbackItemPath, knowledgeFilePath, ownDocPath, placeHref, specPartPath, specPath, testCasePath, themePath, workItemPath } from '../paths'
-import { clockOf } from '../clock'
+import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { SOURCE_KIND_KEYS } from '../sources/model'
 import { KIND_ORDER, type MapThing, type MapTie } from './map-layout'
 

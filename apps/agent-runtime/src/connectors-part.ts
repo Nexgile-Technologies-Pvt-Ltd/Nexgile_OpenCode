@@ -7,7 +7,7 @@ import { connectorsOf, type Connectors, type ConnectorsParts, needsNoSecret } fr
 import { A2aSettingsSchema } from '@nexgile/agent-runtime/connectors/a2a'
 import { AppEvents, type AppEventsDeps, appSettingsSchema } from '@nexgile/agent-runtime/connectors/app'
 import { HttpSettingsSchema } from '@nexgile/agent-runtime/connectors/http'
-import { AreaAccess, type ConsentDeps, type ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
+import { AreaAccess, type ConsentDeps, DayLimits, type ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import { McpSettingsSchema, programSigner } from '@nexgile/agent-runtime/connectors/mcp'
 import { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/servicenow'
@@ -24,7 +24,7 @@ import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type ConnectionEvents, connectionEventsSchema } from './event-secrets.ts'
 import { type AreaFeature, hasFeature } from './features.ts'
-import type { Log } from './log.ts'
+import { errorWords, type Log } from './log.ts'
 import type { Environment } from './models-part.ts'
 import { callsAt } from './other-agents-part.ts'
 import type { Settings } from './settings.ts'
@@ -415,7 +415,11 @@ export async function createConnectors({ now, settings, store, network, secrets,
       }
     }
   }
-  return connectorsOf({ store, people, accounts, toolChanged, basesOf, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), others: { worker } })
+  const days = new DayLimits({ store, clock })
+  // the answer of the system counts, also when nobody can write down what it says about the day
+  const told = (area: string, connection: string, work: Promise<void>) => work.catch((err: unknown) => log.warn('day_limit_not_told', { area, connection, ...errorWords(err) }))
+  const dayLimits: ConnectorsParts['dayLimits'] = { usedUp: (area, connection, system) => told(area, connection, days.usedUp(area, connection, system)), works: (area, connection) => told(area, connection, days.works(area, connection)) }
+  return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), others: { worker } })
 }
 
 /** What depends on the features of an area in every place that calls a system: the new parts of MCP (CNX-11, #2019), and which files are read (FIL-3, #2024). */

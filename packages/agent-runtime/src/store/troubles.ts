@@ -61,6 +61,11 @@ export async function hasTrouble(tx: AreaTx, { code, about }: Pick<NewTrouble, '
   return (await sqlOf(tx)`select 1 from troubles where area_id = ${tx.area} and id = ${idOf(code, about)}`).length > 0
 }
 
+/** What is over: this one trouble, or all with a code that began before a time. */
+export async function deleteTrouble(tx: AreaTx, { code, about, before }: Pick<NewTrouble, 'code'> & ({ about: NewTrouble['about']; before?: undefined } | { about?: undefined; before: Date })): Promise<void> {
+  await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and code = ${code} and (${about ? idOf(code, about) : null}::text is null or id = ${about ? idOf(code, about) : null}) and (${before ?? null}::timestamptz is null or first_at < ${before ?? null})`
+}
+
 /** Those that nobody took note of, or also the others; the newest first. */
 export async function listTroubles(tx: AreaTx, page: { withNoted?: boolean; limit?: number } = {}): Promise<TroubleRow[]> {
   const rows = await sqlOf(tx)<Omit<TroubleRow, 'about'> & { about: string }>`

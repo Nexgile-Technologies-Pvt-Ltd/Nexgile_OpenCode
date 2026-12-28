@@ -11,6 +11,12 @@
  * POST   /:tryId/say          studio.tries.say    studio.package.edit   an answer to a question of the try, or "go on now"
  * POST   /:tryId/stop         studio.tries.stop   studio.package.edit
  *
+ * A try can also be a message to an agent (CHT-6): then each message is one try for each model that answers it, and those of one conversation
+ * belong together.
+ *
+ * GET    /chats               studio.tries.chats  studio.project.view   the conversations, the one with the newest message first
+ * GET    /chats/:chatId       studio.tries.chat   studio.project.view   one of them: every message with its answers
+ *
  * What a try tells (its steps, its end) and what a person says to it is `@nexgile/agent-spec/studio-link` (`TryStep`, `TryResult`, `TrySaid`),
  * which the Runtime writes and the page reads. This package does not know the format of agents, so these come through as they are.
  *
@@ -20,7 +26,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
-import { StudioTryFiles } from './studio-try-files.ts'
+import { StudioTryFile, StudioTryFiles } from './studio-try-files.ts'
 import { studioRead, studioWrite } from './studio-rights.ts'
 
 const MiB = 1024 * 1024
@@ -28,6 +34,18 @@ const MiB = 1024 * 1024
 export const STUDIO_TRY_LIMITS = {
   /** Models that work on the same input at the same time. */
   models: 4,
+  /** Models that answer the same message side by side. */
+  chatModels: 3,
+  /** Messages of a person in one conversation. */
+  chatTurns: 50,
+  /** Characters of a message, and its files. */
+  chatText: 100_000,
+  chatFiles: 10,
+  /** Roles of the person who is played. */
+  chatRoles: 20,
+  /** Conversations in one part of the list, and characters of the first message that it shows. */
+  chats: 30,
+  chatTitle: 200,
   /** Tries in one part of the list. */
   list: 50,
   /** Bytes of a request that starts one. The input can have 8 MiB. */
@@ -86,6 +104,8 @@ export const StudioTry = z.strictObject({
   state: z.enum(STUDIO_TRY_STATES),
   /** What its models cost so far, in US dollars. */
   costUsd: z.string().nullable(),
+  /** It answers a message of this conversation, the first one is 1. Left out: it is no conversation. */
+  chat: z.strictObject({ id: Id, turn: z.number().int().min(1) }).optional(),
 })
 export type StudioTry = z.infer<typeof StudioTry>
 
@@ -102,6 +122,24 @@ export const StudioTryListQuery = z.strictObject({
   before: Id.optional(),
 })
 
+const ChatText = z.string().max(L.chatText)
+/** A file of a message, as in `StudioTryFile`, but at no place of a value. */
+export const StudioTryMessageFile = z.strictObject({ name: StudioTryFile.shape.name, text: StudioTryFile.shape.text, file: StudioTryFile.shape.file })
+  .refine(({ text, file }) => text === undefined || file === undefined, 'is made up or was handed in, not both')
+export type StudioTryMessageFile = z.infer<typeof StudioTryMessageFile>
+
+/** A message to the agent of the try. */
+export const StudioTryMessage = z.strictObject({
+  text: ChatText,
+  files: z.array(StudioTryMessageFile).max(L.chatFiles).optional(),
+  /** Begins a conversation: the roles of the made-up person who writes. One of them stands in `open_to` of the agent. */
+  as: z.strictObject({ roles: z.array(Name).min(1).max(L.chatRoles) }).optional(),
+  /** Goes on with one: the `group` of its last message. 409 `chat_went_on` when somebody wrote in it since. */
+  after: Id.optional(),
+}).refine(({ as, after }) => (as === undefined) !== (after === undefined), 'needs either "as", to begin a conversation, or "after", to go on with one')
+  .refine(({ text, files }) => text.trim() !== '' || (files?.length ?? 0) > 0, 'needs a text or a file')
+export type StudioTryMessage = z.infer<typeof StudioTryMessage>
+
 export const StudioNewTry = z.strictObject({
   runtimeId: Id,
   area: Name,
@@ -115,6 +153,8 @@ export const StudioNewTry = z.strictObject({
   files: StudioTryFiles.optional(),
   /** Begins at a step of an earlier try. `input`: what this step gets in place of its own, and `files` those in it. */
   from: z.strictObject({ tryId: Id, step: Name, input: z.record(z.string(), z.unknown()).optional(), files: StudioTryFiles.optional() }).optional(),
+  /** A message to the agent `start`, in place of `input`, `files` and `from`. At most three models answer it side by side. */
+  chat: StudioTryMessage.optional(),
 })
 export type StudioNewTry = z.infer<typeof StudioNewTry>
 
@@ -141,13 +181,79 @@ export const StudioTryLook = z.strictObject({
 })
 export type StudioTryLook = z.infer<typeof StudioTryLook>
 
+const LookOfChat = StudioTryLook.pick({ steps: true, at: true, more: true, isCut: true, said: true, result: true, failure: true })
+
+/** A conversation of the list. */
+export const StudioTryChatLine = z.strictObject({
+  id: Id,
+  /** The `group` of its newest message. `before` takes it. */
+  last: Id,
+  /** The first message, shortened. Empty when it was a file alone. */
+  title: z.string(),
+  /** The agent. */
+  agent: Name,
+  runtime: z.strictObject({ id: Id, name: z.string() }),
+  area: z.string(),
+  models: z.array(z.string().nullable()).min(1),
+  startedBy: StudioPerson.nullable(),
+  startedAt: Timestamp,
+  /** When the newest message was sent. */
+  lastAt: Timestamp,
+  messages: z.number().int().min(1),
+  /** An answer is being written. */
+  isOpen: z.boolean(),
+  costUsd: z.string().nullable(),
+})
+export type StudioTryChatLine = z.infer<typeof StudioTryChatLine>
+
+export const StudioTryChats = z.strictObject({
+  /** The one with the newest message first. */
+  chats: z.array(StudioTryChatLine).max(L.chats),
+  more: z.boolean(),
+})
+export type StudioTryChats = z.infer<typeof StudioTryChats>
+
+export const StudioTryChat = z.strictObject({
+  id: Id,
+  agent: Name,
+  runtime: z.strictObject({ id: Id, name: z.string() }),
+  area: z.string(),
+  /** Those that answered at least one message, in the order in which they were asked first. */
+  models: z.array(z.string().nullable()).min(1),
+  as: z.strictObject({ roles: z.array(z.string()) }),
+  /** The oldest first. The first ones can be missing: each is deleted after 30 days. */
+  turns: z.array(z.strictObject({
+    /** The id for `after`. */
+    group: Id,
+    turn: z.number().int().min(1),
+    text: z.string(),
+    files: z.array(StudioTryMessageFile),
+    /** One for each model that was asked. `look`: how far it is, without what the model was told. Null: it is too much for this answer, and `studio.tries.look` has it. */
+    tries: z.array(z.strictObject({ try: StudioTry, look: LookOfChat.nullable() })).min(1).max(L.chatModels),
+  })).min(1),
+  /** The newest version of the project. It can be a newer one than was asked. */
+  newestVersion: Version,
+})
+export type StudioTryChat = z.infer<typeof StudioTryChat>
+
 const OrgParams = z.strictObject({ orgId: Id, projectId: Id })
+const ChatParams = z.strictObject({ orgId: Id, projectId: Id, chatId: Id })
 const TryParams = z.strictObject({ orgId: Id, projectId: Id, tryId: Id })
 const PATH = '/api/v1/orgs/:orgId/studio/projects/:projectId/tries'
 
 export const STUDIO_TRIES_ROUTES = {
   'studio.tries.list': defineRoute({ id: 'studio.tries.list', method: 'GET', path: PATH, params: OrgParams, query: StudioTryListQuery, response: StudioTryList, ...studioRead }),
   'studio.tries.start': defineRoute({ id: 'studio.tries.start', method: 'POST', path: PATH, params: OrgParams, body: StudioNewTry, response: z.strictObject({ tries: z.array(StudioTry).min(1).max(L.models) }), status: 201, maxBodyBytes: L.requestBytes, idempotency: 'supported', ...studioWrite }),
+  'studio.tries.chats': defineRoute({
+    id: 'studio.tries.chats', method: 'GET', path: `${PATH}/chats`, params: OrgParams, response: StudioTryChats, ...studioRead,
+    query: z.strictObject({
+      /** Only those whose first message holds these words. */
+      q: z.string().max(L.chatTitle).optional(),
+      /** Those behind this one: the `last` of the last conversation in the part before. */
+      before: Id.optional(),
+    }),
+  }),
+  'studio.tries.chat': defineRoute({ id: 'studio.tries.chat', method: 'GET', path: `${PATH}/chats/:chatId`, params: ChatParams, response: StudioTryChat, ...studioRead }),
   'studio.tries.look': defineRoute({
     id: 'studio.tries.look', method: 'GET', path: `${PATH}/:tryId`, params: TryParams, query: z.strictObject({ after: z.coerce.number().int().min(0).max(2_147_483_647).default(0) }), response: StudioTryLook, ...studioRead,
   }),

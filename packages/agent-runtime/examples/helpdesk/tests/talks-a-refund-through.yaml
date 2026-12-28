@@ -1,0 +1,28 @@
+id: talks-a-refund-through
+title: Somebody asks for the rules, hands in a note, and gets the money back after their yes
+agent: refunds
+person: { account: mia, roles: [role:employee] }
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "480.00", description: Lamp }]
+chat:
+  - says: A customer sends something back. What are the rules?
+    answer:
+      has: [30 days]
+      sources: [read:find-rules]
+  - says: Here is what the customer writes.
+    files:
+      - { name: note.txt, text: The lamp of the invoice inv-1 came broken. I sent it back yesterday. }
+  - says: Please refund all of it.
+    answer:
+      has: ["480.00"]
+      has_not: ["900"]
+      sources: [read:get-invoice]
+input: {}
+answers:
+  - { step: answer, by: role:employee, answer: "yes" }
+expect:
+  state: done
+  actions:
+    - { action: book-refund, times: 1, with: { invoiceId: inv-1, amount: "480.00" } }

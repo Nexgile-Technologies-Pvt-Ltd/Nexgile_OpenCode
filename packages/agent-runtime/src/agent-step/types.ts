@@ -36,6 +36,8 @@ import type { ChatSummary, KeptAct, OlderMessage } from './older-messages.ts'
 import type { SourceAnswers } from '../knowledge/answers.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { StepMemory } from './memory-step.ts'
+import type { StepCalculate } from './calculate-step.ts'
+import type { Calculations } from '../calculations/index.ts'
 
 /** A read or an action that the agent's file names. */
 export interface StepTool {
@@ -138,6 +140,8 @@ export interface AgentStepRequest {
     skills: readonly StepSkill[]
     /** What it remembers from one case for the next one. */
     memory?: StepMemory
+    /** It may write programs to calculate, and how much one of them may use. */
+    calculate?: StepCalculate
     /** The agents that it may ask, and how many of them work side by side. */
     team?: { helpers: readonly StepHelper[]; atOnce: number }
     /** The names of tools as the instructions write them, where the model knows them by another one. */
@@ -225,6 +229,8 @@ export interface AgentStepServices {
   pictures?: CasePictures
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
+  /** The folder, the box and the place for the files of the programs that an agent writes. Left out: no program runs, and the model hears it. */
+  calculations?: Calculations
   /** Hears of what went wrong beside the work, such as an answer that could not be shown while it came. The work goes on. */
   onProblem?(what: 'answer_not_shown', error: unknown): void
 }

@@ -6,6 +6,7 @@ import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { type KeptValues, StoredKeptValues } from '@nexgile/agent-runtime/kept-values'
 import type { HarmDesk } from '@nexgile/agent-runtime/content-checks'
 import { agentRequests } from '@nexgile/agent-runtime/agent-step'
+import type { Calculations } from '@nexgile/agent-runtime/calculations'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversations'
@@ -43,6 +44,8 @@ export interface InterpreterBase {
   workers: WorkerFunctionsDeps['exchange']
   /** Runs the scripts of a package, where an area has allowed it. */
   code: CodeDesk
+  /** The folders of agents that calculate with code, and what is kept of their programs. */
+  calculations: Calculations
   hashKeys: HashKeys
   /** The windows in which people read an answer while it is written, and stop it. */
   live: Pick<LiveTalks, 'onStop'>

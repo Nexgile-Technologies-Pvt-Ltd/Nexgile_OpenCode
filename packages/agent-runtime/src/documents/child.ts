@@ -8,6 +8,7 @@
  * - `list` and the type of an archive or an email: the files in it
  * - `inside`, the type and an order: the texts of files in it, one line of JSON for each
  * - `rows`, the type and an order: the rows of a table as data
+ * - `begin`, the type and an order: the first rows of a table, as they are shown
  *
  * The first two take two numbers more: how long the parts are, and how much of one stands in the next one again (KBS-4). An order has them in it.
  */
@@ -16,6 +17,7 @@ import type { ReadableContentType } from '@nexgile/file-readers/file-types'
 import { convert, type Form } from './convert.ts'
 import type { InsideOrder } from './whole/look-inside.ts'
 import type { RowsOrder } from './whole/table.ts'
+import type { TableBeginOrder } from './whole/table-begin.ts'
 
 const [, , form = '', ...others] = process.argv
 const bytes = new Uint8Array(await Bun.stdin.arrayBuffer())
@@ -26,6 +28,9 @@ else if (form === 'inside') for await (const read of (await import('./whole/look
 else if (form === 'rows') {
   const { readRows } = await import('./whole/rows.ts')
   await say(await readRows(bytes, others[0]!, JSON.parse(others[1]!) as RowsOrder))
+} else if (form === 'begin') {
+  const { readTableBegin } = await import('./whole/table-begin.ts')
+  await say(await readTableBegin(bytes, others[0]!, JSON.parse(others[1]!) as TableBeginOrder))
 } else {
   const type = form === 'whole' ? others.shift()! : ''
   const [length, shared] = others.map(Number)

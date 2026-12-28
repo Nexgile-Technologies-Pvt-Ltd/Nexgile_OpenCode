@@ -12,6 +12,10 @@ test('agents for which nobody answers: the list with exactly those', () => {
   expect(linkFor({ type: 'studio.agents.nobody', payload: { personName: 'Kim', count: 2 } } as unknown as InboxItem, ORG)).toBe('/o/acme-dev/studio/agents?owner=nobody')
 })
 
+test('content rules of the organisation: their page', () => {
+  for (const type of ['studio.rules.waits', 'studio.rules.decided']) expect(linkFor({ type, payload: { number: 9, actorName: 'Ada' } } as unknown as InboxItem, ORG)).toBe('/o/acme-dev/studio/content-rules')
+})
+
 test('a unit without an administrator (ORG-3): its page, and an id that is none to all units', () => {
   const to = (unitId: unknown) => linkFor({ type: 'studio.unit.no_administrator', payload: { unitId, name: 'Finance', personName: 'Kim' } } as unknown as InboxItem, ORG)
   expect(to(PROJECT)).toBe(`/o/acme-dev/studio/units/${PROJECT}`)

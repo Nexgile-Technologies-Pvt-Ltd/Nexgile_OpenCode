@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Json, type JsonObject, NotNow, placeOfFile, type ReadUse, type RunScope, type SentFile, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskedBack, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, placeOfFile, type ReadUse, type RunScope, type SentFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import { NoRoom } from '../engine/large.ts'
 import { fieldOf, filePlaces } from '../files/index.ts'
@@ -446,7 +446,7 @@ const atWork = (waitsFor: string, until: string | undefined): Evidence => ({ saw
  * A system that takes no more calls for now has said no to all of them, and nothing about this one: not that the work must not be done, and not
  * that a record is gone. So for whoever asks it is a call that did not arrive, and can be made again.
  */
-const asNotSent = (outcome: ToolOutcome): ToolOutcome => (outcome.kind === 'refused' && outcome.code === TOO_MANY_CALLS ? { ...outcome, kind: 'not_sent' } : outcome)
+const asNotSent = (outcome: ToolOutcome): ToolOutcome => (outcome.kind === 'refused' && isBusy(outcome.code) ? { ...outcome, kind: 'not_sent' } : outcome)
 
 /** With whose access a system is called: the person's own, or the account of the connection. The two never mix. */
 export const personOf = (tool: Pick<PreparedRead, 'connection'>, forPerson: string | null): string | null => (tool.connection.access === 'person' ? forPerson : null)
