@@ -15,17 +15,18 @@ export const kinds = (of: Partial<Record<OldSpecDifferenceKind, number | [open: 
   })
 
 type Numbers = { [N in OldSystemStepName]?: Partial<OldSystemNumbers<N>> | null }
-const DONE: { [N in Exclude<OldSystemStepName, 'publish'>]: OldSystemNumbers<N> } = {
+const DONE: { [N in OldSystemStepName]: OldSystemNumbers<N> } = {
   read: { files: 2_200, programs: 1_900, jobs: 240, lines: 1_812_345, unreadable: 0, truncated: false, languages: [{ language: 'COBOL', files: 1_700, lines: 1_500_000 }, { language: 'Assembly', files: 500, lines: 312_345 }], repositories: { all: 1, read: 1, failed: 0 } },
   sort: { pieces: 48_000, sorted: 48_000, waiting: 0, person: 0, businessShare: 60.6, sortIds: [uid(60)] },
   write: { rules: 8_420, features: 610, runId: uid(70), areas: { all: 40, done: 40, failed: 0 }, toReview: 0, toAccept: 0, firstToAccept: null },
   check: { rules: { withCode: 8_420, agree: 8_102, again: 318, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0 }, runId: uid(71), features: 610, looked: 610, same: 8_102, different: 200, onlyDocument: 100, onlyCode: 18 },
   compare: { planId: uid(80), name: 'Handbook 2009', files: 31, compared: 31, rules: { all: 5_120, looked: 5_120 }, kinds: kinds({ value: 104, condition: 48, period: 23, only_code: 71, only_handbook: 20 }), same: 4_880 },
   experts: { asked: 400, confirmed: 148, waiting: 252, toRead: 0, sample: null },
+  publish: { newest: null },
 }
 export const step = <N extends OldSystemStepName>(name: N, state: OldSystemState = 'done', over: Numbers[N] = {}, reason: OldSystemReason | null = null): OldSystemStep =>
-  ({ step: name, state, reason, numbers: name === 'publish' || over === null ? null : { ...DONE[name as 'read'], ...over } }) as unknown as OldSystemStep
-export const STEPS: OldSystemStep[] = [step('read'), step('sort'), step('write'), step('check'), step('compare'), step('experts', 'going'), step('publish', 'coming')]
+  ({ step: name, state, reason, numbers: over === null ? null : { ...DONE[name], ...over } }) as unknown as OldSystemStep
+export const STEPS: OldSystemStep[] = [step('read'), step('sort'), step('write'), step('check'), step('compare'), step('experts', 'going'), step('publish', 'not_begun')]
 /** The numbers of the rules that were read beside their code (OLD-3), with other ones. */
 export const checked = (over: Partial<NonNullable<OldSystemNumbers<'check'>['rules']>> = {}): Pick<OldSystemNumbers<'check'>, 'rules'> => ({ rules: { ...DONE.check.rules!, ...over } })
 /** The steps with some of them in another state. */

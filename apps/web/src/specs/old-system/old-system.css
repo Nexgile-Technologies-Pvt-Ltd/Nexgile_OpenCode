@@ -31,7 +31,6 @@
 
     &[data-state=needs_you] { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); background: var(--accent-tint); }
     &[data-state=not_begun],
-    &[data-state=coming],
     &[data-state=unavailable] { background: var(--surface-sunken); }
 
     /* The one whose work shows below */

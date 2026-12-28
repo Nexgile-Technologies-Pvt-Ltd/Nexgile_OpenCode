@@ -44,6 +44,7 @@ import { createPlan as createOldSpecPlan } from '../src/specs/old-specs/service.
 import { insertFindings as insertOldSpecFindings, readFiles as readOldSpecFiles, writeFiles as writeOldSpecFiles } from '../src/specs/old-specs/store.ts'
 import { newPieces } from '../src/specs/code-sorts/pieces.ts'
 import { insertSystem, readSystem, setRepositories as setSystemRepositories, writeSystem } from '../src/specs/old-system/store.ts'
+import { insertPublication, takePublication, writeReady } from '../src/specs/old-system-files/store.ts'
 import { hold, insertSample, placesOf as drawnPlacesOf, setGraders } from '../src/specs/rule-samples/store.ts'
 import { insertRepositories as insertSortRepositories, insertSort, readRepository as readSortRepository, readSort, writeFiles as writeSortFiles, writePieces, writeRepository as writeSortRepository, writeSort } from '../src/specs/code-sorts/store.ts'
 import { insertItems as insertRecheckItems, readItems as readRecheckItems, writeItem as writeRecheckItem, writeRecheck } from '../src/specs/feature-rechecks/store.ts'
@@ -1916,6 +1917,35 @@ function oldSystemFixture(make: (p: { projectId: string; systemId: string; conne
       )
       const input = make({ projectId: p.projectId, systemId: system.id, connectionId: p.connectionId! }, ctx)
       return { input, ids: [...p.ids, system.id, system.name], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** OLD-7: an old system of A's project that was published, with a file. */
+function oldSystemFileFixture(make: (p: { projectId: string; systemId: string; publicationId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const requestedBy = ctx.members.A.owner.userId
+      const at = new Date(ctx.world.clock.now)
+      const system = { id: Bun.randomUUIDv7(), projectId: p.projectId, name: 'A secret old system' }
+      const publicationId = Bun.randomUUIDv7()
+      const file = { id: Bun.randomUUIDv7(), form: 'json' as const, name: 'a-secret-old-system.json', bytes: 5, sha256: createHash('sha256').update('hello').digest('hex') }
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await insertSystem(tx, { ...system, createdBy: requestedBy, at })
+          await setSystemRepositories(tx, system, [p.connectionId!], at)
+          const { id: objectId } = await ctx.world.deps.objects.putFromServer({ orgId: ctx.orgA.id, class: 'old_system_file', fileName: file.name, contentType: 'application/json', body: new Response('hello').body!, createdBy: requestedBy, ownerRef: `old_system_publication_file:${file.id}` })
+          const row = await insertPublication(tx, { id: publicationId, projectId: p.projectId, systemId: system.id, rules: 'all', areas: null, forms: ['json'], isWhole: true, requestedBy, createdAt: at, expiresAt: new Date(at.getTime() + 86_400_000) })
+          await takePublication(tx, publicationId)
+          const holds = { rules: 1, all: 1, confirmed: 0, areas: 1, differences: 0, hidden: 0, figure: null }
+          await writeReady(tx, row, { isWhole: true, documentIds: [], fileIds: [], check: 'a'.repeat(64), madeAt: at, holds, changes: null, snapshot: [] }, [{ ...file, objectId }], null, at)
+        },
+        { userId: requestedBy },
+      )
+      const input = make({ projectId: p.projectId, systemId: system.id, publicationId }, ctx)
+      return { input, ids: [...p.ids, system.id, system.name, publicationId, file.name, file.sha256], mixed: underB(ctx, input) }
     },
   }
 }
@@ -5218,6 +5248,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.oldSpecs.decide': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { outcome: 'code', differences: [p.differenceId], reason: 'The code is right.' } })),
   'specs.oldSpecs.ofRule': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, ruleId: p.ruleId } })),
   'specs.oldSpecs.ofFile': oldSpecsFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, fileId: p.fileId } })),
+  'specs.oldSystemFiles.list': oldSystemFileFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, systemId: p.systemId } })),
+  'specs.oldSystemFiles.now': oldSystemFileFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, systemId: p.systemId }, body: {} })),
+  'specs.oldSystemFiles.publish': oldSystemFileFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, systemId: p.systemId }, body: { rules: 'all', areas: null, forms: ['json'] } })),
+  'specs.oldSystemFiles.names': oldSystemFileFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, systemId: p.systemId }, body: { names: true } })),
+  'specs.oldSystemFiles.get': oldSystemFileFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, systemId: p.systemId, publicationId: p.publicationId } })),
+  'specs.oldSystemFiles.changes': oldSystemFileFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, systemId: p.systemId, publicationId: p.publicationId } })),
+  'specs.oldSystemFiles.download': oldSystemFileFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, systemId: p.systemId, publicationId: p.publicationId, form: 'json' } })),
   'specs.oldSystem.get': oldSystemFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.oldSystem.create': oldSystemFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Another one', repositoryIds: [p.connectionId] } })),
   'specs.oldSystem.update': oldSystemFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, systemId: p.systemId }, body: { name: 'A new name' } })),

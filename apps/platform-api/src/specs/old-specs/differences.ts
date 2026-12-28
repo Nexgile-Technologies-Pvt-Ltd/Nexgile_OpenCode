@@ -239,7 +239,7 @@ export function handbookSide(rows: readonly PassageRow[]): OldSpecHandbookSide {
 export const FILE_FROM = (tx: OrgTx) => tx.fragment`coalesce(f.valid_from::timestamptz, v.source_modified_at)`
 
 /** These differences as the reader of the transaction may see them, in their order. */
-export async function shown(tx: OrgTx, projectId: string, differences: readonly Difference[]): Promise<OldSpecDifference[]> {
+export async function shown(tx: OrgTx, projectId: string, differences: readonly Difference[], { todayChars = L.todayChars }: { todayChars?: number } = {}): Promise<OldSpecDifference[]> {
   if (differences.length === 0) return []
   const ids = uuidArray(differences.filter((d) => d.fileIds.length > 0).map((d) => d.id))
   // as the platform: without a word of the old file
@@ -275,7 +275,7 @@ export async function shown(tx: OrgTx, projectId: string, differences: readonly 
       amount: d.fileIds.length > 0 && said.length === 0 ? null : d.amount,
       today: {
         side: d.ruleId ? 'rule' : d.nowSide === 'said' ? 'passage' : d.nowSide,
-        text: text === null ? null : cut(text, L.todayChars),
+        text: text === null ? null : cut(text, todayChars),
         heading: cut(d.kind === 'only_code' ? (rule?.anchor ?? rule?.heading ?? '') : (row?.documentHeading ?? ''), 300) || null,
         ruleId: rule ? d.ruleId : null,
         changed: d.ruleId !== null && !d.nowKeys.includes(rule?.textKey ?? ''),

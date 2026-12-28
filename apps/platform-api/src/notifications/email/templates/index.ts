@@ -680,6 +680,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.standards.exception_requested': (data, ctx) => standardExceptionEmail('exception_requested', data, ctx),
   'specs.standards.exception_decided': (data, ctx) => standardExceptionEmail(data.decision === 'approved' ? 'exception_approved' : 'exception_rejected', data, ctx),
   'specs.standards.exception_ending': (data, ctx) => standardExceptionEmail('exception_ending', data, ctx),
+  'specs.old_system_files.ready': (data, ctx) => oldSystemFilesEmail('ready', data, ctx),
+  'specs.old_system_files.failed': (data, ctx) => oldSystemFilesEmail('failed', data, ctx),
   'specs.document_file.ready': (data, ctx) => documentFileEmail('ready', data, ctx),
   'specs.document_file.failed': (data, ctx) => documentFileEmail('failed', data, ctx),
   'specs.urgent_fix.assigned': (data, ctx) => urgentFixEmail('assigned', data, ctx),
@@ -1232,6 +1234,19 @@ function testRunEmail(data: NotificationPayload<'specs.test_run.assigned'>, ctx:
     heading: subject,
     paragraphs: [{ key: `${P}.specs.test_run.assigned.body`, params }],
     action: { label: { key: `${P}.specs.test_run.action` }, href: testRunPath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** OLD-7: the page of what was published of an old system (never its name). */
+function oldSystemFilesEmail(kind: 'ready' | 'failed', data: NotificationPayload<'specs.old_system_files.ready'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.old_system_files.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.old_system_files.${kind}.body`, params }],
+    action: { label: { key: `${P}.specs.old_system_files.${kind}.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/old-system/publish?system=${enc(data.systemId)}` },
     reason: reason(ctx),
   }
 }

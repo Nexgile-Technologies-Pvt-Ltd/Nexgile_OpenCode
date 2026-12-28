@@ -680,6 +680,7 @@ describe('the registry', () => {
       'specs.ruleSamples.next': 'specs.rule_samples',
       'specs.ruleSamples.grade': 'specs.rule_samples',
       'specs.ruleSamples.rules': 'specs.rule_samples',
+      'specs.oldSystemFiles.publish': 'specs.old_system_files',
       'specs.wordChanges.look': 'specs.word_changes',
       'specs.wordChanges.create': 'specs.word_changes',
       'specs.wordChanges.make': 'specs.word_changes',

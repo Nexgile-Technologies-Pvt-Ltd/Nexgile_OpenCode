@@ -2589,6 +2589,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/rule-samples/routes.ts (ruleSamplesOn, with the switches of the checks) and specs/old-system/read.ts (the step of the experts)',
   },
   {
+    key: 'specs.old_system_files',
+    description:
+      'What an old system does, published as pages, Excel, PDF and JSON (OLD-7). While off, nobody publishes (403 feature_disabled) and one that waits fails. What was published can still be seen and downloaded until its 30 days are over.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.oldSystemFiles.publish'] },
+    enforcedIn: 'the route gate above, specs/old-system-files/work.ts (makePublication: the job) and specs/old-system-files/routes.ts (what the page offers)',
+  },
+  {
     key: 'specs.word_changes',
     description:
       'Change a word everywhere (OLD-6): the words of all rules of a project exchanged at once, or the rules written again another way. While off, nobody looks at what a change would do, makes one or writes it into the documents (403 feature_disabled), no agent starts, and what one at work answers then is not used. A change that is there can be read, stopped and taken back.',

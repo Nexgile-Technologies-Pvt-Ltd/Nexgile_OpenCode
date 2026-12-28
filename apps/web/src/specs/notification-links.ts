@@ -27,6 +27,8 @@
  * - rules to check (RUL-3, `specs.rule_checks.*`): the person's queue, `/o/<slug>/specs/<KEY>/checks`;
  * - rules of a sample to grade (OLD-5, `specs.rule_samples.asked`): the step Experts of the old system, `/o/<slug>/specs/<KEY>/
  *   old-system?system=<id>&step=experts`, or of the project's first one without a usable id;
+ * - the files of a published old system (OLD-7, `specs.old_system_files.*`): the step that gives them, `/o/<slug>/specs/<KEY>/old-system?
+ *   system=<id>&step=publish`, or that of the project's first one without a usable id;
  * - a drop of a parity plan to agree to (RPL-1, `specs.parity.asked`): the plan with what waits, `/o/<slug>/specs/<KEY>/
  *   parity?plan=<id>&show=waiting`, or the project's parity plans without a usable id;
  * - security finding types (IMP-10, `specs.security_finding.*`): the finding, `/o/<slug>/specs/<KEY>/security/<id>`, or
@@ -164,6 +166,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   if (item.type.startsWith('specs.rule_samples.')) {
     const systemId = payloadString(item, 'systemId')
     return `${oldSystemPath(org.slug, key)}?${systemId && isDocumentId(systemId) ? `system=${systemId.toLowerCase()}&` : ''}step=experts`
+  }
+  // OLD-7: the files of an old system are ready, or could not be made
+  if (item.type.startsWith('specs.old_system_files.')) {
+    const systemId = payloadString(item, 'systemId')
+    return `${oldSystemPath(org.slug, key)}?${systemId && isDocumentId(systemId) ? `system=${systemId.toLowerCase()}&` : ''}step=publish`
   }
   // RUL-5: questions that wait for the recipient; one whose questions are all answered, for who asked
   if (item.type === 'specs.expert_interview.done') {

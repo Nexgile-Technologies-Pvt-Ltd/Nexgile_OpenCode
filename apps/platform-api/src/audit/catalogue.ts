@@ -87,7 +87,7 @@ import {
   CODE_SORT_CHANGES,
   CODE_SORT_KINDS,
   CODE_SORT_PAUSES,
-  OLD_SYSTEM_CHANGES, RULE_GRADES, RULE_SAMPLE_CHANGES, WORD_CHANGE_EVENTS, WORD_CHANGE_PAUSES, WORD_TEXT_KINDS,
+  OLD_SYSTEM_CHANGES, OLD_SYSTEM_FILE_RULES, OLD_SYSTEM_FORMS, RULE_GRADES, RULE_SAMPLE_CHANGES, WORD_CHANGE_EVENTS, WORD_CHANGE_PAUSES, WORD_TEXT_KINDS,
   OLD_SPEC_PAUSES,
   RECHECK_CHANGES,
   FORK_CHANGES,
@@ -1900,7 +1900,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'old_system',
     details: z.strictObject({ project_id: Uuid, change: z.enum(OLD_SYSTEM_CHANGES), repositories: Count.optional(), budget_usd: z.number().min(0).optional(), step: z.enum(['sort', 'write', 'check', 'compare']).optional() }),
     description:
-      'An old system of a project, a group of its repositories (OLD-1): somebody named it (`created`), changed its name, its repositories or what it is compared with (`changed`), or took the group away; let its paid steps go on by themselves for at most `budget_usd` from then on (`auto_on`), or no more (`auto_off`); or one of them did, as the person who allowed it (`auto_started`, with what the `step` may cost). The entry holds no name.',
+      'An old system of a project, a group of its repositories (OLD-1): somebody named it (`created`), changed its name, its repositories or what it is compared with (`changed`), or took the group away; let its paid steps go on by themselves for at most `budget_usd` from then on (`auto_on`), or no more (`auto_off`); or one of them did, as the person who allowed it (`auto_started`, with what the `step` may cost); or said that published files name the people who confirmed, graded and decided (`names_shown`), or do not (`names_hidden`, OLD-7). The entry holds no name.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'auto_on', budget_usd: 200 },
   },
   'specs.rule_sample.changed': {
@@ -1909,6 +1909,13 @@ export const AUDIT_ACTIONS = {
     description:
       'A sample of the rules of an old system (OLD-5): somebody had the server draw it (`drawn`, with how many `rules` its goal asks for and how many `people` grade it), said who grades it (`people`) or ended it (`ended`); an expert graded a rule (`graded`, the `answer`, and the `place` of the rule in the draw); or the sample was finished with that grade, because it is `enough` for its goal or `all` rules are graded. `sample`: its number in the project. The entry holds nothing of a rule.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'graded', sample: 1, place: 12, answer: 'right' },
+  },
+  'specs.old_system.published': {
+    targetType: 'old_system_publication',
+    details: z.strictObject({ project_id: Uuid, number: z.int().min(1), forms: z.array(z.enum(OLD_SYSTEM_FORMS)).min(1).max(OLD_SYSTEM_FORMS.length), choice: z.enum(OLD_SYSTEM_FILE_RULES), areas: z.boolean(), rules: Count, confirmed: Count, left_out: Count, names: z.boolean(), bytes: Bytes }),
+    description:
+      'What an old system does was published as files (OLD-7), for the person who asked: in which `forms`; every rule, only what people `confirmed` or only what `differs` from the handbook (`choice`), of all areas or of some (`areas`); how many `rules` are in it and how many of them people confirmed; how many passages of the handbook are left out because the person may not open their files (`left_out`); and whether the files name people (`names`). Never a rule, a name or the name of a file.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', number: 2, forms: ['pages', 'excel', 'pdf', 'json'], choice: 'all', areas: false, rules: 8420, confirmed: 5210, left_out: 0, names: false, bytes: 9_184_213 },
   },
   'specs.word_change.changed': {
     targetType: 'word_change',

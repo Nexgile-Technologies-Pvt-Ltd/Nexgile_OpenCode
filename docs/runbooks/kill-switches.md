@@ -848,6 +848,15 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **Command and back on**: `kill specs.rule_samples`, then `set specs.rule_samples --enabled true`. Grading goes on where it was.
   Guide: [../specs/rule-checks.md](../specs/rule-checks.md#how-sure-can-we-be).
 
+### specs.old_system_files
+
+- **When**: publishing an old system (OLD-7) harms the service or gives out what it should not: its files take the worker's memory or time, or hold
+  something that whoever asked may not read.
+- **What stops**: nobody publishes (403 `feature_disabled`), and one that waits or is being made fails. **What stays**: what was published can be
+  seen and downloaded until its 30 days are over. To stop that as well, delete the rows of `old_system_publication_files`.
+- **Command and back on**: `kill specs.old_system_files`, then `set specs.old_system_files --enabled true`. Guide:
+  [../specs/publish-old-system.md](../specs/publish-old-system.md).
+
 ### specs.word_changes
 
 - **When**: a change of words (OLD-6) misbehaves: words that nobody asked for in documents, agents that cost more than was said, or a look at a

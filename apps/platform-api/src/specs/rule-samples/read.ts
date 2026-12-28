@@ -1,6 +1,6 @@
 /** OLD-5: a sample, its rules and what was said of them, as the page shows them (docs/specs/rule-checks.md). */
 import type { OrgTx } from '@nexgile/db'
-import type { RuleSample, RuleSampleHead, RuleSampleNow, RuleSampleRules, RuleSampleShow, RuleSampleState, RuleToGrade } from '@nexgile/platform-client'
+import type { RuleSample, RuleSampleHead, RuleSampleLayer, RuleSampleNow, RuleSampleRules, RuleSampleShow, RuleSampleState, RuleToGrade } from '@nexgile/platform-client'
 import { figureOf, GRADES_BETWEEN, goalStand, type LayerGrades } from '@nexgile/spec-model/rule-samples'
 import { projectPeople, type SpecsProjectRef } from '../authz.ts'
 import { syncProjectRules } from '../feature-rules.ts'
@@ -8,7 +8,7 @@ import { peopleOf } from '../parity/reads.ts'
 import { mayAnswer } from '../rule-checks/store.ts'
 import { codeKey, decidingLines, rulesWithCode } from '../rule-verdicts/evidence.ts'
 import { uuidArray } from '../work-items/rules.ts'
-import { countGrades, gradersOf, gradesOfRules, layersOfSample, placesOf, sampleRules, type SampleRow } from './store.ts'
+import { countGrades, gradersOf, gradesOfRules, layersOfSample, placesOf, sampleRules, type LayerRow, type SampleRow } from './store.ts'
 import { countingGrade, gradesOf, nobodyKnows, shownFigure, type Grader, type Place } from './turn.ts'
 
 export interface SampleViewer {
@@ -55,6 +55,15 @@ const person = (people: Awaited<ReturnType<typeof peopleOf>>, id: string | null)
   return p ? { id: p.id, name: p.name?.slice(0, 200) ?? null } : null
 }
 
+/** The areas that a sample was drawn from, each with what was graded of it. */
+export function layersJson(layers: readonly LayerRow[], { sample, places }: Pick<SampleNow, 'sample' | 'places'>): RuleSampleLayer[] {
+  const grades = gradesOf(places, layers.map((l) => l.size))
+  return layers.map(({ title, money, size }, i) => {
+    const own = grades[i]!
+    return { title, money, rules: size, size: places.filter((p) => p.place <= sample.size && p.layer === i).length, graded: own.graded, figure: own.graded >= Math.min(GRADES_BETWEEN, size) ? figureOf([own]) : null }
+  })
+}
+
 export async function sampleJson(tx: OrgTx, project: SpecsProjectRef, { sample, places, graders }: SampleNow, viewer: SampleViewer): Promise<RuleSample> {
   const layers = await layersOfSample(tx, sample.id)
   const sizes = layers.map((l) => l.size)
@@ -86,10 +95,7 @@ export async function sampleJson(tx: OrgTx, project: SpecsProjectRef, { sample, 
     unknown: places.filter((p) => nobodyKnows(p, graders)).length,
     stand: head.figure && isOver ? goalStand(head.figure, sample.goal) : null,
     answers: { right: count('right'), nearly: count('nearly'), wrong: count('wrong'), handbook: count('handbook') },
-    layers: layers.map(({ title, money, size }, i) => {
-      const own = grades[i]!
-      return { title, money, rules: size, size: inUse.filter((p) => p.layer === i).length, graded: own.graded, figure: own.graded >= Math.min(GRADES_BETWEEN, size) ? figureOf([own]) : null }
-    }),
+    layers: layersJson(layers, { sample, places }),
     twice: { graded: both.length, agree: both.filter(([a, b]) => (a!.answer === 'right') === (b!.answer === 'right')).length },
     people: listed.map((id) => ({ id, name: names(id)?.name?.slice(0, 200) ?? null, graded: byPerson.get(id) ?? 0, mayGrade: graders.some((g) => g.userId === id) && mayAnswer(everybody.get(id)) })),
     mine: { isAsked: viewer.mayGrade && graders.some((g) => g.userId === viewer.userId), graded: byPerson.get(viewer.userId) ?? 0 },

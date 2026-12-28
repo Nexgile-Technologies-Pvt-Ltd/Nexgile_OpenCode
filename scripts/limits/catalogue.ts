@@ -103,6 +103,7 @@ import {
   RULE_CHECK_LIMITS,
   RULE_SAMPLE_LIMITS,
   WORD_CHANGE_LIMITS,
+  OLD_SYSTEM_FILE_LIMITS,
   RULE_TEST_LIMITS,
   REQUIREMENT_SOURCE_LIMITS,
   SOURCE_QUESTION_LIMITS,
@@ -322,6 +323,7 @@ import { MAX_REACHED_BYTES, MAX_REACHED_FILES } from '../../apps/platform-api/sr
 import { DIAGRAM_LIMITS } from '../../apps/platform-api/src/doc-files/diagrams.ts'
 import { PICTURE_LIMITS } from '../../apps/platform-api/src/doc-files/pictures.ts'
 import { MAKER_LIMITS } from '../../apps/platform-api/src/doc-files/run-maker.ts'
+import { RULES as OLD_SYSTEM_PDF_RULES } from '../../apps/platform-api/src/specs/old-system-files/pdf.ts'
 import { TEMPLATE_LIMITS } from '../../apps/platform-api/src/doc-files/word-template.ts'
 import { ASSET_LIMITS } from '../../apps/platform-api/src/specs/repo-sync/assets.ts'
 import { RUNNING_CHECKS_MAX } from '../../apps/platform-api/src/standards/checks.ts'
@@ -653,6 +655,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.ruleVerdicts.*', 'OLD-3'],
   ['specs.ruleSamples.*', 'OLD-5'],
   ['specs.wordChanges.*', 'OLD-6'],
+  ['specs.oldSystemFiles.*', 'OLD-7'],
   ['specs.productMerges.*', 'RPL-8'],
   ['specs.comparisons.*', 'RPO-16'],
   ['specs.forks.*', 'RPO-15'],
@@ -1223,6 +1226,9 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Decisions of a meeting that are suggested at once', key: 'request', limit: num(MEETING_LIMITS.suggest), window: '—', over: '400 `validation_failed`', owner: 'KNW-4' },
       { what: 'Words changed at once; what a person says about how rules are written', key: 'request', limit: `${num(WORD_CHANGE_LIMITS.words)}; ${num(WORD_CHANGE_LIMITS.writingChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'OLD-6' },
       { what: 'Changes of words under way; changes of a project that are kept', key: 'project', limit: `1; ${num(WORD_CHANGE_LIMITS.changes)}`, window: '—', over: '409 `conflict` (`details.reason`: `other_change`); the oldest that are over go', owner: 'OLD-6' },
+      { what: 'Rules in one publishing of an old system; areas that it names', key: 'request', limit: `${num(OLD_SYSTEM_FILE_LIMITS.rules)}; ${num(OLD_SYSTEM_FILE_LIMITS.areas)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `old_system_file_rules`); 400 `validation_failed`', owner: 'OLD-7' },
+      { what: 'Publishings of an old system that are kept; their files', key: 'system', limit: `${num(OLD_SYSTEM_FILE_LIMITS.publications)}; ${num(OLD_SYSTEM_FILE_LIMITS.keptDays)} days`, window: '—', over: 'the oldest goes; the files are deleted (`specs.old_system_files.sweep`)', owner: 'OLD-7' },
+      { what: 'Making the files of an old system', key: 'publishing', limit: `${duration(MAKER_LIMITS.old_system.timeoutMs / 1000)} and ${num(MAKER_LIMITS.old_system.maxRssMb)} MB of memory, and for each ${num(OLD_SYSTEM_PDF_RULES)} rules of its PDF as for any PDF, in processes of their own, one publishing at a time`, window: '—', over: 'it fails with `too_large`', owner: 'OLD-7' },
       { what: 'The trial of a change of words, before anybody names an amount', key: 'change', limit: `${num(WORD_CHANGE_LIMITS.trial)} texts, US$${num(WORD_CHANGE_LIMITS.trialUsd)}`, window: '—', over: 'the change makes a break (`budget`)', owner: 'OLD-6' },
       { what: 'Questions an interview is sent with', key: 'interview', limit: `${num(EXPERT_INTERVIEW_LIMITS.questions)} and the last one, “What did we not ask?”`, window: '—', over: '400 `validation_failed`; the agent asks no more', owner: 'RUL-5' },
       { what: 'Further questions about an answer', key: 'answer', limit: num(1), window: '—', over: 'none is asked', owner: 'RUL-5' },

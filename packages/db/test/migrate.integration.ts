@@ -594,6 +594,8 @@ describe('bun run db:migrate', () => {
       'vendor_upgrades',
       'waitlist',
       'webhook_deliveries',
+      'old_system_publication_files',
+      'old_system_publications',
       'word_change_jobs',
       'word_change_texts',
       'word_changes',

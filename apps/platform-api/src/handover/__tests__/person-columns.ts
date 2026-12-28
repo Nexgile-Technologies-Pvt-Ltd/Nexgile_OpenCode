@@ -95,6 +95,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'rule_sample_people.added_by',
     'rule_sample_grades.user_id',
     'word_changes.created_by',
+    'old_system_publications.requested_by',
     'word_changes.put_by',
     'word_changes.back_by',
     'old_spec_decisions.decided_by',

@@ -953,6 +953,12 @@
   "rule_samples": {
     "optional": true
   },
+  "old_system_publications": {
+    "optional": true
+  },
+  "old_system_publication_files": {
+    "optional": true
+  },
   "word_changes": {
     "optional": true
   },

@@ -970,6 +970,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.oldSystem.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/old-system/:systemId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-1 |
 | `specs.oldSystem.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-system) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-1 |
 | `specs.oldSystem.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/old-system/:systemId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-1 |
+| `specs.oldSystemFiles.changes` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications/:publicationId/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.download` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications/:publicationId/files/:form) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications/:publicationId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.names` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications/names) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.now` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications/now) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.publish` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-7 |
+| `specs.oldSystemFiles.publish` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-systems/:systemId/publications) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | OLD-7 |
 | `specs.openPoints.changes` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/changes) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.comment` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
@@ -2256,6 +2264,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `agent_chat_attachment` | object | 25 MiB, kept until deleted | — | 413 `payload_too_large` | AGT-4.2 |
 | One object of class `spec_document_file` | object | 500 MiB, kept 7 days | — | 413 `payload_too_large` | SGN-3 |
 | One object of class `word_template` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | SGN-3 |
+| One object of class `old_system_file` | object | 500 MiB, kept 30 days | — | 413 `payload_too_large` | OLD-7 |
 | One object of class `code_import_upload` | object | 128 MiB, kept 1 day | — | 413 `payload_too_large` | DBR-1.2 |
 | One object of class `code_upload` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `code_import_pack` | object | 116 MiB, kept until deleted | — | 413 `payload_too_large` | RPO-17 |
@@ -2317,6 +2326,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Decisions of a meeting that are suggested at once | request | 100 | — | 400 `validation_failed` | KNW-4 |
 | Words changed at once; what a person says about how rules are written | request | 20; 2,000 characters | — | 400 `validation_failed` | OLD-6 |
 | Changes of words under way; changes of a project that are kept | project | 1; 50 | — | 409 `conflict` (`details.reason`: `other_change`); the oldest that are over go | OLD-6 |
+| Rules in one publishing of an old system; areas that it names | request | 100,000; 5,000 | — | 422 `limit_reached` (`details.limit`: `old_system_file_rules`); 400 `validation_failed` | OLD-7 |
+| Publishings of an old system that are kept; their files | system | 100; 30 days | — | the oldest goes; the files are deleted (`specs.old_system_files.sweep`) | OLD-7 |
+| Making the files of an old system | publishing | 5 min and 1,536 MB of memory, and for each 4,000 rules of its PDF as for any PDF, in processes of their own, one publishing at a time | — | it fails with `too_large` | OLD-7 |
 | The trial of a change of words, before anybody names an amount | change | 10 texts, US$1 | — | the change makes a break (`budget`) | OLD-6 |
 | Questions an interview is sent with | interview | 14 and the last one, “What did we not ask?” | — | 400 `validation_failed`; the agent asks no more | RUL-5 |
 | Further questions about an answer | answer | 1 | — | none is asked | RUL-5 |

@@ -14,6 +14,8 @@ import { OLD_SPECS_FLAG } from '../old-specs/events.ts'
 import { OLD_SPECS_FROM_CODE_FLAG } from '../old-specs/rules-kind.ts'
 import { comparisonNumbers } from '../old-specs/service.ts'
 import { readPlan, type PlanRow } from '../old-specs/store.ts'
+import { OLD_SYSTEM_FILES_FLAG } from '../old-system-files/events.ts'
+import { publishedOf } from '../old-system-files/store.ts'
 import { RECOVERY_FLAG, runList } from '../recovery/service.ts'
 import { readActiveRun, readRepositories, readRun, type RunRow } from '../recovery/store.ts'
 import { sumDocuments } from '../recovery/work-store.ts'
@@ -153,7 +155,8 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
     const samples = isOn(RULE_SAMPLES_FLAG) ? await sampleHeads(tx, await samplesOf(tx, projectId, ids, 1)) : []
     return expertsStep({ isOn: isOn(RULE_CHECKS_FLAG), ...(await askedAbout(tx, projectId, new Set(await features()))), sample: samples[0] ?? null })
   })
-  const steps: Steps = { read, sort, write, check, compare, experts, publish: publishStep() }
+  const publish = await one('publish', async () => publishStep({ isOn: isOn(OLD_SYSTEM_FILES_FLAG), ...(await publishedOf(tx, system.id, new Date(env.now()))) }))
+  const steps: Steps = { read, sort, write, check, compare, experts, publish }
   // a project has one run at a time: while one is at work for another system, no check can be planned
   const active = await readActiveRun(tx, projectId)
   const isFree = active === null || active.id === checkRun?.id

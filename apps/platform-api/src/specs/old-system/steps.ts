@@ -224,8 +224,18 @@ export function expertsStep({ isOn, ...numbers }: ExpertsFacts): OldSystemStepOf
   return step(numbers.waiting > 0 ? 'going' : 'done')
 }
 
-/** OLD-7 makes it. */
-export const publishStep = (): OldSystemStepOf<'publish'> => said('publish', null, 'coming')
+export interface PublishFacts {
+  isOn: boolean
+  /** Files are being made. */
+  isMaking: boolean
+  newest: OldSystemNumbers<'publish'>['newest']
+}
+
+export function publishStep({ isOn, isMaking, newest }: PublishFacts): OldSystemStepOf<'publish'> {
+  if (isMaking) return said('publish', { newest }, 'going')
+  if (newest) return said('publish', { newest }, 'done')
+  return said('publish', { newest }, 'not_begun', isOn ? null : 'switched_off')
+}
 
 // ---- what is next ----
 

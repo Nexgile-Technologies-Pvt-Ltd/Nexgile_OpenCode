@@ -24,7 +24,7 @@ describe('the cards', () => {
       'Check : done . 8,102 in line with the code, 318 written again',
       'Compare : done . 266 differ from the handbook',
       'Experts : going on . 148 of 400 asked rules are confirmed',
-      'Publish : coming . coming pages, Excel, JSON',
+      'Publish : not begun . not yet pages, Excel, PDF, JSON',
     ])
     expect([...html.matchAll(/aria-expanded="(\w+)" aria-controls="work"/g)].map((m) => m[1])).toEqual(['false', 'false', 'true', 'false', 'false', 'false', 'false'])
   })
@@ -89,6 +89,15 @@ describe('what is next', () => {
     expect(textOf(show({ steps: steps(step('check', 'needs_you', checked({ person: 2 }), 'rules_to_decide')) }))).toBe('Question: Check waits for you 2 rules wait for somebody to say what is right. Show it')
     expect(textOf(show({ steps: steps(step('check', 'needs_you', checked({ person: 2 }), 'rules_to_decide')) }, { mayStart: false }))).toBe('Check waits for somebody who edits this project.')
   })
+  test('when all is done but publishing: that, also for who may only read, and only with rules and where it is allowed', () => {
+    const done = (...more: Parameters<typeof steps>) => show({ steps: steps(step('experts'), ...more) })
+    const says = 'Question: Next: publish what the system does Everybody can read the rules then, as pages, Excel, PDF or JSON, each with its proof. Show it'
+    expect(textOf(done())).toBe(says)
+    expect(textOf(show({ steps: steps(step('experts')) }, { mayStart: false }))).toBe(says)
+    expect(textOf(done(step('write', 'done', { rules: 0 })))).toBe('Nothing waits to be started.')
+    expect(textOf(done(step('publish', 'not_begun', {}, 'switched_off')))).toBe('Nothing waits to be started.')
+    expect(textOf(done(step('publish', 'going')))).toBe('Publish is going on. You can leave this page.')
+  })
   test('else it is what waits for a person, what goes on, or nothing', () => {
     expect(textOf(show({ steps: steps(step('sort', 'needs_you', { person: 2 }, 'pieces_to_decide')) }))).toBe('Question: Sort waits for you The agents do not agree about 2 pieces of code. Please decide. Show it')
     expect(textOf(show({ steps: steps(step('sort', 'needs_you', { person: 2 }, 'pieces_to_decide')) }, { mayStart: false }))).toBe('Sort waits for somebody who edits this project.')
@@ -99,7 +108,7 @@ describe('what is next', () => {
     expect(link).toContain('href="/o/acme/specs/POL/features/reminders?source=agent"')
     expect(textOf(show(accept, { mayStart: false, acceptHref: '/x' }))).toBe('Write waits for somebody who edits this project.')
     expect(textOf(show({}))).toBe('Experts is going on. You can leave this page.')
-    expect(textOf(show({ steps: steps(step('experts')) }))).toBe('Nothing waits to be started.')
+    expect(textOf(show({ steps: steps(step('experts'), step('publish')) }))).toBe('Nothing waits to be started.')
     expect(textOf(show({ steps: steps(step('experts'), step('check', 'unavailable', null)) }))).toBe('What is next is not known now, because a step cannot be read.')
   })
 })

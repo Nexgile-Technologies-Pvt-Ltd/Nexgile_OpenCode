@@ -226,6 +226,15 @@ describe('specsNotificationLink', () => {
     expect(link('specs.rule_samples.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
   })
 
+  test('OLD-7: the files of a published old system open the page that gives them', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', systemId: '0198F1B0-0000-7000-8000-000000000001', publicationId: '0198f1b0-0000-7000-8000-000000000002' }
+    for (const type of ['specs.old_system_files.ready', 'specs.old_system_files.failed']) {
+      expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/old-system?system=0198f1b0-0000-7000-8000-000000000001&step=publish')
+      expect(link(type, { ...payload, systemId: '1&step=read' })).toBe('/o/acme-dev/specs/NEX/old-system?step=publish')
+      expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
+  })
+
   test('RUL-5: questions open where the person answers them, and what was answered the page of who asked', () => {
     const payload = { projectId: 'p', projectKey: 'NEX', count: 3, interviewId: '0198F1B0-0000-7000-8000-000000000001' }
     expect(link('specs.expert_interview.sent', payload)).toBe('/o/acme-dev/specs/NEX/checks')

@@ -1337,6 +1337,28 @@ stop a run of the kind `check`, too.
 - **Events** `specs.word_change.changed`: ids, counts and codes, never a word. Kill switch `specs.word_changes`. Tests: `word-changes/__tests__/`,
   `packages/spec-model/src/__tests__/word-changes.test.ts`.
 
+**What an old system does, published (OLD-7, `src/specs/old-system-files/`, migration `0506_old_system_files.sql`).** What people read about it:
+[docs/specs/publish-old-system.md](../../docs/specs/publish-old-system.md). All paths are under `/spec-projects/:projectId/old-systems/:systemId/publications`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.oldSystemFiles.list` | `specs.document.read` |
+| `POST …/now` | `specs.oldSystemFiles.now` | `specs.document.read`; counts, stores nothing |
+| `POST …` | `specs.oldSystemFiles.publish` | `specs.document.read` (202); the same choice of the same rights asked for meanwhile is the same one |
+| `PUT …/names` | `specs.oldSystemFiles.names` | `specs.project.manage` |
+| `GET …/:publicationId`, `…/changes` | `specs.oldSystemFiles.get`, `.changes` | `specs.document.read` |
+| `GET …/:publicationId/files/:form` | `specs.oldSystemFiles.download` | `specs.document.read` (302); only for who may open all that is in it |
+
+- **One content, four forms.** `collect.ts` reads everything once, with the rights of the person who asked. `form.ts` is the described form of it, and the
+  JSON file is that. `sheets.ts` and `excel.ts` write the workbook, `pages.ts` the pages, `pdf.ts` the PDF, each pure and from the content alone, in a program
+  of its own (`writer.ts`) so that a large system does not stop the service. `docs/specs/publish-old-system.schema.json` is made from `form.ts`; `files.test.ts` compares them.
+- **The same content is the same file.** `compare.ts` works out the check number of the content and what is different from the publishing before with the same choice. Of
+  that one only digests are kept. A publishing with a known number takes the time of the first one, so that its bytes are the same.
+- **The job** (`work.ts`) writes the files to the object storage, then the rows, in one transaction: a run that stops leaves no file. Files go after 30 days, and with a
+  handbook that they quote (`dropFilesQuoting`, called where knowledge is removed).
+- **Events** `specs.old_system_files.changed`; notifications `specs.old_system_files.ready` and `.failed`. Kill switch `specs.old_system_files`: what is made can still be
+  downloaded. Tests: `old-system-files/__tests__/`.
+
 **An old system on one page, with its seven steps (OLD-1, `src/specs/old-system/`, migration `0435_old_systems.sql`).** What people
 read about it: [docs/specs/old-systems.md](../../docs/specs/old-systems.md). All paths are under `/spec-projects/:projectId/old-system`.
 
