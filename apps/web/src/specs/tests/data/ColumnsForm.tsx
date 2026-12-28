@@ -10,6 +10,7 @@ import { PrimaryButton } from '../../../pages/page-parts'
 import { SPECS_FILTER_SELECT, SPECS_PANEL } from '../../components/specs-styles'
 import { KIND_KEYS as PERSONAL_KEYS } from '../../personal-data/model'
 import { changeRule, firstDecisions, foundIn, kindKey, linkedColumns, RULE_KEYS } from './model'
+import { THUMB } from './parts'
 
 /** A long rule takes a second line on a phone, so its height is its own. */
 const SELECT = `${SPECS_FILTER_SELECT} !h-auto min-h-8 min-w-0 max-w-full py-1 pointer-coarse:min-h-11`
@@ -51,7 +52,7 @@ export function ColumnsForm({ set, busy, onDecide }: ColumnsFormProps) {
         />
       ))}
       <div className="flex flex-wrap items-center gap-3">
-        <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-decide="">{t(busy ? 'specs.tests.data.columns.busy' : 'specs.tests.data.columns.save')}</PrimaryButton>
+        <PrimaryButton className={THUMB} type="submit" disabled={busy} aria-disabled={busy} data-decide="">{t(busy ? 'specs.tests.data.columns.busy' : 'specs.tests.data.columns.save')}</PrimaryButton>
         <p className="min-w-0 flex-1 basis-60 text-label-sm text-secondary">{t('specs.tests.data.columns.after')}</p>
       </div>
     </form>

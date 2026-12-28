@@ -24,10 +24,10 @@ import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useSendOf } from '../../hooks/use-send'
 import { testDataPath, testDataSetPath } from '../../paths'
 import { dataBody, dataProblem, isReal, TEST_DATA_FLAG, type DataProblem } from './model'
-import { RealDataNote } from './parts'
+import { RealDataNote, THUMB } from './parts'
 import { RowsTable, useDataDownload } from './RowsOfSet'
 
-const SMALL = 'h-8 gap-1.5 !px-3 text-label-sm pointer-coarse:min-h-11'
+const SMALL = `h-8 gap-1.5 !px-3 text-label-sm ${THUMB}`
 
 export interface CaseTestDataViewProps {
   data: TestCaseData
@@ -86,7 +86,7 @@ export function CaseTestDataView({ data, at, place, mayChange, busy, problem, on
         </div>
       ))}
       <SpecsProblemNotice problem={problem} />
-      {mayChange && <ShellLink href={testDataPath(at.orgSlug, at.projectKey)} className={`w-fit text-label-sm ${SPECS_LINK}`} data-case-data-more="">{t(items.length === 0 ? 'specs.tests.data.ofCase.choose' : 'specs.tests.data.ofCase.more')}</ShellLink>}
+      {mayChange && <ShellLink href={testDataPath(at.orgSlug, at.projectKey)} className={`flex w-fit items-center text-label-sm ${THUMB} ${SPECS_LINK}`} data-case-data-more="">{t(items.length === 0 ? 'specs.tests.data.ofCase.choose' : 'specs.tests.data.ofCase.more')}</ShellLink>}
     </section>
   )
 }

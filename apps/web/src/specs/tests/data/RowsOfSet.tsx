@@ -16,7 +16,7 @@ import { SPECS_PANEL } from '../../components/specs-styles'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useSendOf } from '../../hooks/use-send'
 import { caseText, dataProblem, readColumns, type DataProblem } from './model'
-import { Chip, type ChipTone } from './parts'
+import { Chip, THUMB, type ChipTone } from './parts'
 
 const PAGE = 50
 const HEAD = 'px-3 py-2 text-start font-medium whitespace-nowrap'
@@ -214,8 +214,8 @@ export function RowsOfSet({ orgId, set, client, table, onTable, chosen, onChosen
         <h2 id={`${id}-title`} className="min-w-0 text-label-lg font-semibold wrap-anywhere">{title}</h2>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {set.seed && <p className="text-label-sm text-secondary" data-seed={set.seed}>{t('specs.tests.data.rows.seed', { seed: set.seed })}</p>}
-          <SecondaryButton className="h-8 gap-1.5 !px-3 text-label-sm pointer-coarse:min-h-11" disabled={files.busy} onClick={() => download('csv')} aria-label={t('specs.tests.data.rows.csvLabel', { table: own.name })} data-download="csv"><Download aria-hidden="true" className="size-4" />{t('specs.tests.data.rows.csv')}</SecondaryButton>
-          <SecondaryButton className="h-8 !px-3 text-label-sm pointer-coarse:min-h-11" disabled={files.busy} onClick={() => download('sql')} aria-label={t('specs.tests.data.rows.sqlLabel')} data-download="sql">{t('specs.tests.data.rows.sql')}</SecondaryButton>
+          <SecondaryButton className={`h-8 gap-1.5 !px-3 text-label-sm ${THUMB}`} disabled={files.busy} onClick={() => download('csv')} aria-label={t('specs.tests.data.rows.csvLabel', { table: own.name })} data-download="csv"><Download aria-hidden="true" className="size-4" />{t('specs.tests.data.rows.csv')}</SecondaryButton>
+          <SecondaryButton className={`h-8 !px-3 text-label-sm ${THUMB}`} disabled={files.busy} onClick={() => download('sql')} aria-label={t('specs.tests.data.rows.sqlLabel')} data-download="sql">{t('specs.tests.data.rows.sql')}</SecondaryButton>
         </div>
       </div>
       <SpecsProblemNotice problem={files.problem} />
@@ -241,8 +241,8 @@ export function RowsOfSet({ orgId, set, client, table, onTable, chosen, onChosen
       {state.status === 'ready' && <RowsTable rows={state.rows} view={shownView} chosen={chosen} onChoose={mayChoose ? choose : null} label={title} idAt={idColumn(set, table)} />}
       {own.rows > PAGE && (
         <nav aria-label={t('specs.tests.data.rows.pages')} className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
-          <SecondaryButton className="h-8 !px-3 text-label-sm pointer-coarse:min-h-11" disabled={from === 0} onClick={() => setFrom(Math.max(0, from - PAGE))} data-rows-before="">{t('specs.tests.data.rows.before')}</SecondaryButton>
-          <SecondaryButton className="h-8 !px-3 text-label-sm pointer-coarse:min-h-11" disabled={last >= own.rows} onClick={() => setFrom(from + PAGE)} data-rows-after="">{t('specs.tests.data.rows.after')}</SecondaryButton>
+          <SecondaryButton className={`h-8 !px-3 text-label-sm ${THUMB}`} disabled={from === 0} onClick={() => setFrom(Math.max(0, from - PAGE))} data-rows-before="">{t('specs.tests.data.rows.before')}</SecondaryButton>
+          <SecondaryButton className={`h-8 !px-3 text-label-sm ${THUMB}`} disabled={last >= own.rows} onClick={() => setFrom(from + PAGE)} data-rows-after="">{t('specs.tests.data.rows.after')}</SecondaryButton>
           <span role="status">{t('specs.tests.data.rows.range', { from: formatNumber(from + 1), to: formatNumber(last), rows: formatNumber(own.rows) })}</span>
         </nav>
       )}
