@@ -29,6 +29,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { dayWords } from '../deputies/model'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useOneAction } from '../hooks/useOneAction'
 import { useUnsaved } from '../hooks/useUnsaved'
 import { localDay } from '../migration/model'
@@ -299,6 +300,7 @@ export interface RequestViewProps {
 /** A request to read: one that was sent, of which nothing is written here any more, or somebody else's draft. */
 export function RequestView({ detail, effect, at, onRetryEffect }: RequestViewProps) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const { dateTime } = useVersionTimes()
   const { request: r } = detail
   const documents = byId(r.documents)
@@ -331,12 +333,12 @@ export function RequestView({ detail, effect, at, onRetryEffect }: RequestViewPr
           <ul className="flex min-w-0 flex-col gap-1.5 text-label-sm">
             {(r.effect?.specs ?? []).filter((s) => s.phases.length > 0 && !r.reopens.some((o) => o.specId === s.id)).map((s) => (
               <li key={s.id} className="min-w-0 wrap-anywhere" data-change-to-reopen={s.slug}>
-                <ShellLink href={specPath(at.orgSlug, at.projectKey, s.slug)} className={LINK}><span dir="auto">{s.title}</span></ShellLink> · {t(accepted ? 'specs.changes.made.toReopen' : 'specs.changes.made.notReopened', { files: phaseFiles(s.phases) })}
+                <ShellLink href={specPath(at.orgSlug, at.projectKey, s.slug)} className={LINK}><span dir="auto">{s.title}</span></ShellLink> · {t(accepted ? 'specs.changes.made.toReopen' : 'specs.changes.made.notReopened', { files: phaseFiles(s.phases, documentName) })}
               </li>
             ))}
             {r.reopens.map((o, i) => (
               <li key={i} className="min-w-0 wrap-anywhere" data-change-reopened={o.slug} data-again={o.approvedAgain}>
-                <ShellLink href={specPath(at.orgSlug, at.projectKey, o.slug)} className={LINK}><span dir="auto">{o.title}</span></ShellLink> · {t('specs.changes.made.reopened', { file: phaseFiles([o.phase]), name: o.by.name ?? unnamed, time: dateTime(o.at) })} {t(o.approvedAgain ? 'specs.changes.made.approvedAgain' : 'specs.changes.made.notYet')}
+                <ShellLink href={specPath(at.orgSlug, at.projectKey, o.slug)} className={LINK}><span dir="auto">{o.title}</span></ShellLink> · {t('specs.changes.made.reopened', { file: phaseFiles([o.phase], documentName), name: o.by.name ?? unnamed, time: dateTime(o.at) })} {t(o.approvedAgain ? 'specs.changes.made.approvedAgain' : 'specs.changes.made.notYet')}
               </li>
             ))}
           </ul>

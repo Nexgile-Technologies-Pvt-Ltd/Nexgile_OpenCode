@@ -383,7 +383,7 @@ describe('the Approve dialog', () => {
     expect(said('none')).toContain('and none is entered yet.')
     expect(said('none')).not.toContain('Your approval completes this phase')
     expect(said('failed')).toContain('a check did not hold or has no values')
-    expect(said('no_checks')).toContain('names no checks that must hold')
+    expect(said('no_checks')).toContain('the requirements name no checks that must hold')
     expect(said('held')).toContain('Every check held in the latest rehearsal.')
     expect(said('held')).toContain('Your approval completes this phase')
     expect(approvalProblem({ status: 409, code: 'rehearsal_missing', details: { reason: 'none' } })).toEqual({ key: 'specs.migration.errors.rehearsalNone' })

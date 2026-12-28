@@ -560,7 +560,7 @@ before the date ([scope.md](scope.md)).
 Give each goal in a product document an ID, such as `GOAL-3`. Then requirements can say which goal they serve, and when a goal
 changes or goes, you see which ones to keep, change or drop ([goals.md](goals.md)).
 
-The project's list shows each spec's type, flow and where it stands, for example "Waiting for requirements.md
+The project's list shows each spec's type, flow and where it stands, for example "Waiting for Requirements
 approval", and you can filter it by type and by phase.
 
 Does an auditor want to know who signed? An approval can ask for a [signature](signatures.md): the approver says what it means and

@@ -312,6 +312,12 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   await showFeatures(editor.page)
   const row = editor.page.locator('[data-spec-row="dark-mode-toggle"]')
   await expect(row.locator('[data-spec-phase]')).toHaveText(waiting)
+  // the filter above the list calls it the same, and finds it by that
+  const phaseFilter = editor.page.locator('[data-filter="phase"]')
+  await expect(phaseFilter.locator('option[value="requirements"]')).toHaveText(waiting)
+  await phaseFilter.selectOption({ label: waiting })
+  await expect(row).toBeVisible()
+  await phaseFilter.selectOption('all')
   await expect(row.locator('[data-spec-type]')).toHaveAttribute('data-spec-type', 'feature')
   await expect(editor.page.locator('[data-spec-list][data-ready]')).toBeVisible()
   await expectSamePage(editor.page)

@@ -25,6 +25,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { AddPointDialog } from '../open-points/AddPointDialog'
 import { pointRights } from '../open-points/model'
@@ -55,11 +56,12 @@ const ACTION_KEYS: Readonly<Record<TopicAction, string>> = {
 
 function TopicPlaces({ topic, at }: { topic: ProjectTopic; at: Place }) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   if (!topic.found || topic.found.places.length === 0) return null
   return (
     <ul className="flex min-w-0 flex-col gap-2">
       {topic.found.places.map((place, i) => {
-        const where = placeOf(place, at, t)
+        const where = placeOf(place, at, t, documentName)
         return (
           <li key={i} className="flex min-w-0 flex-col gap-0.5" data-topic-place={place.isGone ? 'gone' : (place.anchor ?? '')}>
             {where === null ? (

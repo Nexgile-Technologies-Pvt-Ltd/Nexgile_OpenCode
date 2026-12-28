@@ -10,6 +10,7 @@ import { nameWords } from '../approvals/name-words'
 import { ShellLink } from '../components/parts'
 import { demandsHref } from '../demands/model'
 import { shownText } from '../editor/shown-text'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { STATUS_KEYS } from '../items/model'
 import { specPath, testCasePath, workItemPath } from '../paths'
 import { Fact } from '../releases/parts'
@@ -203,6 +204,7 @@ function RequirementLine({ requirement: r }: { requirement: EffectDocument['requ
 /** What a request touches: the requirements by document, the specs it opens again, and what hangs on them. */
 export function EffectView({ effect: e, at, hidden = 0, hrefOf }: EffectViewProps) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const { dateTime } = useVersionTimes()
   const n = e.totals
   const requirements = n.changed + n.added + n.removed
@@ -234,7 +236,7 @@ export function EffectView({ effect: e, at, hidden = 0, hrefOf }: EffectViewProp
           {(s) => (
             <li key={s.id} className="min-w-0" data-effect-spec={s.slug} data-phases={s.phases.join(' ')}>
               <ShellLink href={specPath(at.orgSlug, at.projectKey, s.slug)} className={LINK}><span dir="auto">{s.title}</span></ShellLink>
-              <span className="text-foreground/70"> · {s.because === 'feature' ? t('specs.changes.effect.byFeature') : s.phases.length > 0 ? t('specs.changes.effect.reopens', { files: phaseFiles(s.phases) }) : t('specs.changes.effect.notApproved')}</span>
+              <span className="text-foreground/70"> · {s.because === 'feature' ? t('specs.changes.effect.byFeature') : s.phases.length > 0 ? t('specs.changes.effect.reopens', { files: phaseFiles(s.phases, documentName) }) : t('specs.changes.effect.notApproved')}</span>
             </li>
           )}
         </EffectList>

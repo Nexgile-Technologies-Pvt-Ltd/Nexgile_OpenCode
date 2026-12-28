@@ -45,7 +45,7 @@ import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
-import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
+import { flowWords, phaseChoices, phaseFilterWords, phaseOf, phaseWords, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions } from '../repo/ProjectRepoActions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -155,7 +155,10 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
                 <span className="font-medium">{t('specs.project.filter.phase')}</span>
                 <select value={phase} onChange={event => setPhase(event.target.value as PhaseFilter | 'all')} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="phase">
                   <option value="all">{t('specs.project.filter.all')}</option>
-                  {choices.map(choice => <option key={choice} value={choice}>{t(PHASE_FILTER_KEYS[choice])}</option>)}
+                  {choices.map(choice => {
+                    const words = phaseFilterWords(choice, documentName)
+                    return <option key={choice} value={choice}>{t(words.key, words.values)}</option>
+                  })}
                 </select>
               </label>
               <p className="self-center text-label-sm text-foreground/70" aria-live="polite">{t('specs.project.specs.shown', { count: shown.length, total: snapshot.items.length })}</p>

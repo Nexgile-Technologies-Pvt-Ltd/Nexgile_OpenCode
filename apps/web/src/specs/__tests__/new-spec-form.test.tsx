@@ -78,7 +78,7 @@ describe('NewSpecFields', () => {
   test('a bug shows the Bugfix flow note instead of the picker', () => {
     const html = render(<NewSpecFields values={{ ...NEW_SPEC_DEFAULTS, type: 'bugfix' }} onChange={() => {}} repositories={[]} nameError={null} descriptionError={null} busy={false} />)
     expect(html).toContain('data-bugfix-flow')
-    expect(textOf(html)).toContain('A bug spec starts with bugfix.md, then design.md and tasks.md.')
+    expect(textOf(html)).toContain('A bug spec starts with the bug, then the design and the tasks.')
     expect(textOf(html)).not.toContain(en('specs.flow.requirementsFirst'))
   })
 

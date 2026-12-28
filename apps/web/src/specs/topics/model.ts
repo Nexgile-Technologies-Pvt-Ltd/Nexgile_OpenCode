@@ -4,10 +4,10 @@
  */
 import { TOPIC_LIMITS, TOPIC_STATES, type OwnTopicContent, type ProjectTopic, type TopicPlace, type TopicState } from '@nexgile/platform-client'
 import type { QualitySystem } from '@nexgile/spec-model/quality-catalogue'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { codeOf } from '../../shell/errors'
 import { documentPath } from '../agent/chat/answer-changes'
 import { isDocumentKind, placeHref } from '../paths'
+import { documentFileName, type DocumentName } from '../phase'
 import { placeName, placeOfSource } from '../sources/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -54,11 +54,11 @@ export function actionsOf(topic: Pick<ProjectTopic, 'state' | 'point'>, rights: 
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
-/** "Orders, requirements.md, Criterion 2.1" with the page that opens the document there; null for a document that is gone. */
-export function placeOf(place: TopicPlace, at: { orgSlug: string; projectKey: string }, t: Translate): { name: string; href: string | null } | null {
+/** "Orders, Requirements, Criterion 2.1" with the page that opens the document there; null for a document that is gone. */
+export function placeOf(place: TopicPlace, at: { orgSlug: string; projectKey: string }, t: Translate, documentName: DocumentName = documentFileName): { name: string; href: string | null } | null {
   const doc = place.document
   if (!doc) return null
-  const file = isDocumentKind(doc.kind) ? SPEC_DOC_FILE_NAMES[doc.kind] : null
+  const file = isDocumentKind(doc.kind) ? documentName(doc.kind) : null
   const where = place.anchor ? placeName(placeOfSource({ anchor: place.anchor, anchorText: place.headingPath.at(-1) ?? '' }), t) : null
   const href = documentPath({ documentId: doc.id, kind: doc.kind as never, name: doc.name, specSlug: doc.specSlug }, at)
   return { name: [doc.title, file, where].filter(Boolean).join(', '), href: href && place.anchor ? placeHref(href, place.anchor) : href }

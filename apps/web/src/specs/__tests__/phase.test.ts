@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { describeWorkflow } from '@nexgile/spec-model/flows'
-import { flowWords, phaseChoices, phaseOf, phaseWords, workflowState } from '../phase'
+import { DOCUMENT_NAME_KEYS, flowWords, phaseChoices, phaseFilterWords, phaseOf, phaseWords, workflowState } from '../phase'
 import { en, spec } from './fixtures'
 
 const at = { approvedAt: '2026-12-01T10:00:00.000Z' }
@@ -50,6 +50,27 @@ describe('phase', () => {
     expect(flowWords(spec()).designLevel).toBeNull()
     expect(en(flowWords(spec({ type: 'bugfix' })).flow)).toBe('Bugfix')
     expect(en(flowWords(spec({ workflow: { flow: 'quick' } })).flow)).toBe('Quick Spec')
+  })
+
+  test('a choice of the phase filter says what the list says beside the specs, with the names of the tabs and with the files', () => {
+    const named = (kind: keyof typeof DOCUMENT_NAME_KEYS) => en(DOCUMENT_NAME_KEYS[kind])
+    const specs = [
+      spec(),
+      spec({ type: 'bugfix' }),
+      spec({ workflow: { flow: 'requirements-first', approvals: { requirements: at } } }),
+      spec({ workflow: { flow: 'requirements-first', approvals: { requirements: at, design: at } } }),
+      spec({ workflow: { flow: 'requirements-first', approvals: { requirements: at, design: at, tasks: at } } }),
+      spec({ workflow: { flow: 'quick' } }),
+    ]
+    const said = (words: ReturnType<typeof phaseWords>) => en(words.key, words.values)
+    for (const s of specs) {
+      expect(phaseFilterWords(phaseOf(s), named)).toEqual(phaseWords(s, named))
+      expect(phaseFilterWords(phaseOf(s))).toEqual(phaseWords(s))
+    }
+    expect(phaseChoices(specs).map((choice) => said(phaseFilterWords(choice, named)))).toEqual([
+      'Waiting for Requirements approval', 'Waiting for Design approval', 'Waiting for Tasks approval', 'Waiting for Bugfix approval', 'All phases approved', 'No approval steps',
+    ])
+    expect(said(phaseFilterWords('design'))).toBe('Waiting for design.md approval')
   })
 
   test('the phase filter offers the phases the specs are in, in workflow order', () => {

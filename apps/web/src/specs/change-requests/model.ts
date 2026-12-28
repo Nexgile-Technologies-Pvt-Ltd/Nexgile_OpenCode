@@ -24,10 +24,10 @@ import {
   type UpdateChangeRequestBody,
 } from '@nexgile/platform-client'
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { currencyDigits, formatMoney, typedNumber } from '../../format'
 import { codeOf, detailNumber, detailsOf, detailString, invalidFields, reasonOf } from '../../shell/errors'
 import { DOCUMENT_KIND_KEYS } from '../items/context-model'
+import { documentFileName, type DocumentName } from '../phase'
 import { placeName } from '../sources/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -92,8 +92,8 @@ export function anchorName(anchor: string, title: string | null, t: Translate): 
   return placeName({ id: anchor, kind, text: kind === 'heading' ? (title ?? id.slice(1)) : '', ...(nth > 1 ? { repeated: true } : {}) }, t)
 }
 
-/** The files a request opens again of a spec: "requirements.md, design.md". */
-export const phaseFiles = (phases: readonly SpecPhase[]): string => phases.map((p) => SPEC_DOC_FILE_NAMES[p]).join(', ')
+/** The documents a request opens again of a spec: "Requirements, Design", or their files on the screens of before. */
+export const phaseFiles = (phases: readonly SpecPhase[], documentName: DocumentName = documentFileName): string => phases.map(documentName).join(', ')
 
 /** The amount as its currency writes it. */
 export const costWords = (cost: ChangeCost, locale?: string): string => formatMoney(cost.amount * 10 ** currencyDigits(cost.currency), cost.currency, locale ? { locale } : {})

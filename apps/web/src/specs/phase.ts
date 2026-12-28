@@ -60,10 +60,7 @@ export function phaseOf(spec: Pick<Spec, 'workflow'>): PhaseFilter {
 
 /** The phase's words: "Waiting for requirements.md approval", "All phases approved", "No approval steps". */
 export function phaseWords(spec: Pick<Spec, 'workflow'>, documentName: DocumentName = documentFileName): Words {
-  const phase = phaseOf(spec)
-  if (phase === 'noGates') return { key: 'specs.project.noGates' }
-  if (phase === 'allApproved') return { key: 'specs.project.allApproved' }
-  return { key: 'specs.project.phaseWaiting', values: { file: documentName(phase) } }
+  return phaseFilterWords(phaseOf(spec), documentName)
 }
 
 /** The flow's words, with the design level for Design-First ("Design-First (High-Level Design)"). */
@@ -82,11 +79,9 @@ export function phaseChoices(specs: readonly Pick<Spec, 'workflow'>[]): PhaseFil
   return order.filter(choice => seen.has(choice))
 }
 
-export const PHASE_FILTER_KEYS: Record<PhaseFilter, string> = {
-  requirements: 'specs.project.filter.phaseRequirements',
-  bugfix: 'specs.project.filter.phaseBugfix',
-  design: 'specs.project.filter.phaseDesign',
-  tasks: 'specs.project.filter.phaseTasks',
-  allApproved: 'specs.project.allApproved',
-  noGates: 'specs.project.noGates',
+/** A choice of the phase filter, in the words that the list says beside each spec (`phaseWords`). */
+export function phaseFilterWords(choice: PhaseFilter, documentName: DocumentName = documentFileName): Words {
+  if (choice === 'noGates') return { key: 'specs.project.noGates' }
+  if (choice === 'allApproved') return { key: 'specs.project.allApproved' }
+  return { key: 'specs.project.phaseWaiting', values: { file: documentName(choice) } }
 }
