@@ -6,6 +6,8 @@
  *    activity row's `data`), so a change, its activity row and its audit row commit or roll back together;
  * 3. sends `NOTIFY spec_activity, '<project_id>:<id>'` (delivered when the change commits), which wakes the open
  *    event streams of the project (SPC-02 step 11, `collab/events.ts`).
+ * What is not part of the project's feed, such as a knowledge file's new name, has an audit row only: `tellKnowledgeChanged`
+ * wakes the streams for it, so another person's open Knowledge page follows at once.
  * Event data are ids, codes and counts (the catalogue's schema for the verb); never a name, title or document text.
  * The project's feed (`specs.activity.list`, newest first) reads the rows back.
  *
@@ -30,6 +32,8 @@ import { projectResource, READS } from './http.ts'
 
 /** The notification of a new activity row: `<project_id>:<id>` (SPC-02's event stream listens). */
 export const SPECS_ACTIVITY_CHANNEL = 'spec_activity'
+/** What stands in place of the row's id when a knowledge file of the project changed and no activity row says so. */
+export const KNOWLEDGE_CHANGED = 'knowledge'
 
 /** Every specs verb is an audit action of the catalogue (src/audit/catalogue.ts). */
 export type SpecsVerb = Extract<AuditAction, `specs.${string}`>
@@ -122,6 +126,17 @@ export interface SpecsEventContext {
   audit: AuditSink
   /** Called once per subscriber job enqueued (`specs_activity_jobs_enqueued_total{subscriber}`). */
   onActivityJob?: (subscriber: string) => void
+}
+
+/**
+ * Tells the project's open pages, once `tx` commits, that a knowledge file of it was changed by a change without an activity
+ * row (renamed, deleted, trusted, withdrawn, …). It names no file, so nobody learns of one they cannot open. Many changes
+ * of one transaction are told once. The organisation's own files (`projectId` null) have no stream: their pages read again
+ * by themselves.
+ */
+export async function tellKnowledgeChanged(tx: OrgTx, projectId: string | null): Promise<void> {
+  if (projectId === null) return
+  await tx.named('specs.activity.knowledge_changed')`select pg_notify(${SPECS_ACTIVITY_CHANNEL}, ${`${projectId}:${KNOWLEDGE_CHANGED}`})`
 }
 
 /**

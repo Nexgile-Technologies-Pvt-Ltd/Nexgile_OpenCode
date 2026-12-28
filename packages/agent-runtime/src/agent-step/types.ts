@@ -47,6 +47,8 @@ export interface StepTool {
   input: JsonObject
   /** For a read of documents: what they are for, and the connection as the package names it. */
   documents?: { use: DocumentUse; connection: string }
+  /** For a read by an agent of another platform: the agent may answer what that one asks back, in the field `ANSWERS_QUESTION`. */
+  answersQuestions?: true
   /** As people call it. */
   title?: string
 }

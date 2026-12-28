@@ -1,0 +1,7 @@
+# Skills as whole folders: docs/agents/skills.md
+format: nexgile.agents/v1
+name: claims
+version: "1.0.0"
+title: Answers to claims
+description: Writes the answer to a customer who got damaged goods, as the handbook of the service team says.
+owner: role:service-lead

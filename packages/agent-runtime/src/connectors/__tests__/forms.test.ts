@@ -16,7 +16,7 @@ const formsOf = (kind: ConnectionForm['kind']): ConnectionForm[] => connectionFo
 const httpForm = (): ConnectionForm => formsOf('http')[0]!
 
 const FILLED: Record<string, unknown> = {
-  url: 'https://ledger.example.com/api', ca: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----', openapi: '/openapi.json', header: 'X-Key', token_url: 'https://login.example.com/token', authorize_url: 'https://login.example.com/authorize',
+  url: 'https://ledger.example.com/api', ca: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----', openapi: '/openapi.json', test_path: '/invoices?limit=1', header: 'X-Key', token_url: 'https://login.example.com/token', authorize_url: 'https://login.example.com/authorize',
   service: 'execute-api', region: 'eu-central-1', role: 'arn:aws:iam::123456789012:role/agents', external_id: 'from-the-owner', sts_url: 'https://sts.eu-central-1.amazonaws.com', over: '{body}', value: 'sha256={signature}', headers: { 'X-Time': '{time}' }, claims: { scope: 'orders' },
 }
 const valueOf = ({ name, type, choices, least, fields }: FormField): unknown =>
@@ -47,7 +47,7 @@ test('the machine of the Runtime is no choice of a page', () => {
 
 test('a field with fields of its own, one with names and values, and one that is there or not', () => {
   const { fields, signIn } = httpForm()
-  expect(fields.map(({ name, type }) => `${name} ${type}`)).toEqual(['url text', 'client_certificate yes', 'tls choice', 'ca long_text', 'openapi text', 'at_once number', 'per_second number'])
+  expect(fields.map(({ name, type }) => `${name} ${type}`)).toEqual(['url text', 'client_certificate yes', 'tls choice', 'ca long_text', 'openapi text', 'test_path text', 'at_once number', 'per_second number'])
   const signed = signIn.find(({ way }) => way === 'oauth')!.fields.find(({ name }) => name === 'signed')!
   expect(signed).toMatchObject({ type: 'group', isRequired: false })
   expect(signed.fields!.map(({ name, type }) => `${name} ${type}`)).toEqual(['algorithm choice', 'key_id text', 'issuer text', 'subject text', 'audience text', 'seconds number', 'claims words', 'certificate_as choice', 'as choice'])
@@ -151,7 +151,8 @@ describe('a form that is filled in is right', () => {
         const settings: Record<string, unknown> = { system: form.system!.id, ...some(form, values, way, true) }
         expect([form.system!.id, way.way, settingsProblem(settings)]).toEqual([form.system!.id, way.way, null])
         expect(settings.sign_in).toBe(way.isUsual ? undefined : way.way)
-        expect(partsOfKind('sql', settings)[0]!.name).toBe(FIRST_PART[way.way] ?? way.way)
+        // the machine of the Runtime has its account by itself, and nothing is stored
+        expect(partsOfKind('sql', settings).map(({ name }) => name)[0] ?? 'machine').toBe(FIRST_PART[way.way] ?? way.way)
       }
     }
   })

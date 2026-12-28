@@ -10,8 +10,8 @@ export async function readable<T>(connection: string, asked: Promise<T>): Promis
     return await asked
   } catch (error) {
     if (error instanceof CallFailure) throw error
-    const { code, mayPass } = whyNoSettings(error)
-    throw new CallFailure('not_sent', code, `The settings or the secret of the connection "${connection}" cannot be read at the moment.`, mayPass)
+    const { code, message, mayPass } = whyNoSettings(error, connection)
+    throw new CallFailure('not_sent', code, message, mayPass)
   }
 }
 
@@ -26,10 +26,12 @@ export function usableSecret(secret: string | null, system: string): string {
 export async function cleaned(outcome: ToolOutcome, secrets: readonly string[]): Promise<ToolOutcome> {
   if (secrets.length === 0) return outcome
   const words = secretCleaner(secrets)
-  if (outcome.kind !== 'done') return { ...outcome, message: words(outcome.message) }
   const turns = new Turns()
+  const { exchange } = outcome
+  const said = exchange && { exchange: (await inTurns(valueCleaned(exchange as unknown as Json, words), turns)) as unknown as typeof exchange }
+  if (outcome.kind !== 'done') return { ...outcome, ...said, message: words(outcome.message) }
   const output = await inTurns(valueCleaned(outcome.output, words), turns)
-  return { ...outcome, output, ...(outcome.documents && { documents: (await inTurns(valueCleaned(outcome.documents as unknown as Json, words), turns)) as unknown as FoundDocument[] }) }
+  return { ...outcome, ...said, output, ...(outcome.documents && { documents: (await inTurns(valueCleaned(outcome.documents as unknown as Json, words), turns)) as unknown as FoundDocument[] }) }
 }
 
 /** The two ways to sign in never mix: a person's own account, or one that belongs to the connection. */

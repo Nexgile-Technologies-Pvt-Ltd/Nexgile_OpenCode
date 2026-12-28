@@ -1,6 +1,6 @@
 /** The changes that somebody makes in the code editor (STU-6), and how they become a version while other people save too. */
 import { describe, expect, test } from 'bun:test'
-import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { isNoText, type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
 import type { StudioSave, StudioSaveConflict } from '@nexgile/platform-client'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../../shell/__tests__/fake-fetch'
 import { reasonOf } from '../../../shell/errors'
@@ -480,5 +480,49 @@ describe('what stays in the browser', () => {
     store.keepNow()
     await Bun.sleep(0)
     expect(now().keeps).toBe(true)
+  })
+})
+
+describe('a file that is no text (LIB-2)', () => {
+  const [TEXT, PAPER] = ['skills/letters/SKILL.md', 'skills/letters/assets/paper.png']
+  const picture = (sign: number): Uint8Array => Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0, 0xff, sign])
+  const [first, second, third] = [1, 2, 3].map((sign) => wordsOf(picture(sign))) as [string, string, string]
+  const files = { [TEXT]: '---\nname: letters\n---\n', [PAPER]: first }
+  const open = (options: Parameters<typeof setUp>[0] = {}) => {
+    const all = setUp({ ...options, files: { [TEXT]: files[TEXT]! } })
+    all.store.follow({ version: 2, files: new Map([...bytes({ [TEXT]: files[TEXT]! }), [PAPER, picture(1)]]) })
+    return all
+  }
+
+  test('it is listed below its skill, and says its bytes behind a mark', () => {
+    const { now } = open()
+    expect(isNoText(textOf(now().files, PAPER)!)).toBe(true)
+    expect(groupsOf(now().base.files, now().changes)).toEqual([{ name: 'skills', files: [{ path: TEXT, name: 'letters', mark: null }, { path: PAPER, name: 'letters/assets/paper.png', mark: null }] }])
+  })
+
+  test('another picture is a change, the same one is none, and a save sends its bytes', async () => {
+    const { store, saves, now } = open({ save: () => saved(3) })
+    store.change(PAPER, second)
+    expect(now().files.get(PAPER)).toEqual(picture(2))
+    store.change(PAPER, first)
+    expect(now().changes.size).toBe(0)
+    store.change(PAPER, second)
+    store.change('skills/letters/references/tone.md', 'Be kind.')
+    expect(await store.save('Another paper')).toBe(true)
+    expect(saves[0]!.body.files).toEqual([{ path: PAPER, content: second }, { path: 'skills/letters/references/tone.md', content: 'Be kind.' }])
+    expect(now().base.files.get(PAPER)).toEqual(picture(2))
+  })
+
+  test('two people put another picture there: one of them is taken as a whole, and nothing is joined inside it', async () => {
+    const theirs = { ...files, [PAPER]: third }
+    for (const takeTheirs of [true, false]) {
+      const refused = errorAnswer(409, 'conflict', { reason: 'same_place_changed', base: 2, currentVersion: 3, conflicts: [], total: 1 } satisfies StudioSaveConflict)
+      const { store, now } = open({ packages: { 3: theirs }, save: ({ base }) => (base === 2 ? refused : saved(4)) })
+      store.change(PAPER, second)
+      await store.save('')
+      expect(now().toDecide.get(PAPER)).toEqual({ kind: 'file', theirs: third })
+      store.decide(PAPER, takeTheirs)
+      expect([now().toDecide.size, textOf(now().files, PAPER)]).toEqual([0, takeTheirs ? third : second])
+    }
   })
 })

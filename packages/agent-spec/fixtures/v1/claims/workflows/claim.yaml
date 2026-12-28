@@ -1,0 +1,27 @@
+id: claim
+title: Answer a claim
+description: One letter for one claim. A person sends it.
+time_zone: Europe/Berlin
+case: { key: "${input.number}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    number: { type: string, minLength: 1, maxLength: 40, title: Number of the claim }
+    received: { type: string, format: date, title: Day on which it came }
+    claim: { type: string, maxLength: 4000, title: What the customer wrote }
+  required: [number, received, claim]
+output: { answer_by: "${steps.write.output.answer_by}" }
+deadline: 1d
+steps:
+  - id: write
+    title: Write the letter
+    kind: agent
+    agent: claim-writer
+    with: { received: "${input.received}", claim: "${input.claim}" }
+  - id: written
+    title: The letter is there
+    kind: end
+    result: written
+    message: Send it until ${steps.write.output.answer_by}.

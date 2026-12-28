@@ -1,0 +1,96 @@
+/** `connections/a2a/<name>`: one agent of another platform that is saved. Administrators change it here; everybody else sees what holds, and what its card says now. */
+import { type ReactNode, useEffect, useState } from 'react'
+import { ReadPage, SavedPage, Shown } from '../../http-services/pages/SavedPage.tsx'
+import { CertificateLine } from '../../http-services/pages/Secret.tsx'
+import { SettingsShown } from '../../http-services/pages/Settings.tsx'
+import type { Held } from '../../http-services/pages/use-edit.tsx'
+import { type AreaOfMe, type ConsolePageProps, maySee } from '../../pages/index.ts'
+import { type Shown as Asked, useAnswer, useTexts } from '../../state/console.tsx'
+import { KnownPart } from '../../ui/Page.tsx'
+import { agentsPath } from '../address.ts'
+import { useLook } from '../use-look.ts'
+import { type Agents, formOfAgents, hiddenOf, problemWords, skillsOf } from '../words.ts'
+import { AgentCard, Asking, SkillList, Unreadable } from './AgentCard.tsx'
+import { AgentForm } from './AgentForm.tsx'
+import { ForPackage } from './ForPackage.tsx'
+
+type Props = Pick<ConsolePageProps, 'area' | 'me'> & { name: string; all: Asked<Agents>; above: ReactNode }
+
+export function SavedAgent({ area, me, name, all, above }: Props) {
+  const known = useAnswer('other_agents.get', { params: { area: area.id, connection: name } })
+  return (
+    <SavedPage area={area} me={me} name={name} known={known} above={above} list={agentsPath(area.id)}>
+      {(data, now) =>
+        data.from === 'page' ? (
+          <KnownPart known={all} isSecond>
+            {all.data && (
+              <AgentForm {...now} form={formOfAgents(all.data)} hosts={all.data.hosts} held={data}>
+                <CertificateLine {...data} />
+              </AgentForm>
+            )}
+          </KnownPart>
+        ) : (
+          <WhatHolds area={area} name={name} data={data} />
+        )
+      }
+    </SavedPage>
+  )
+}
+
+export function ReadAgent({ area, name, above }: Props) {
+  const known = useAnswer('other_agents.get', { params: { area: area.id, connection: name } })
+  return (
+    <ReadPage area={area} name={name} known={known} above={above}>
+      {(data) => <WhatHolds area={area} name={name} data={data} />}
+    </ReadPage>
+  )
+}
+
+function WhatHolds({ area, name, data }: { area: AreaOfMe; name: string; data: Held }) {
+  const { t } = useTexts()
+  const { skills: _, hide: __, ...settings } = data.settings
+  const hidden = hiddenOf(data.settings)
+  const mayLook = maySee({ needs: 'other_agents.look_again' }, area.roles)
+  return (
+    <Shown area={area} data={data}>
+      {mayLook ? <CardNow area={area.id} name={name} data={data} /> : <div className="rounded-lg border bg-paper p-4"><SkillList card={null} chosen={skillsOf(data.settings)} /></div>}
+      <section className="rounded-lg border bg-paper p-4" aria-labelledby="told">
+        <h2 id="told" className="mb-3 text-title">
+          {t('a2a.told')}
+        </h2>
+        {hidden.length === 0 ? (
+          <p>{t('a2a.told.same')}</p>
+        ) : (
+          <>
+            <p>{t('a2a.told.hidden')}</p>
+            <ul className="mt-1 list-disc ps-5">
+              {hidden.map((one) => (
+                <li key={one}>{t(`content.kind.${one as 'name'}`)}</li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+      <SettingsShown held={{ settings, test: data.test }} />
+    </Shown>
+  )
+}
+
+/** Whoever builds a package needs what the card says, and the file for one of its skills. */
+function CardNow({ area, name, data }: { area: string; name: string; data: Held }) {
+  const { t } = useTexts()
+  const { look: { isAsking, seen, failed }, lookAgain } = useLook(area)
+  const [forWhat, setForWhat] = useState<string | null>(null)
+  const [url, chosen] = [String(data.settings.url), skillsOf(data.settings)]
+  useEffect(() => void lookAgain(name, url), [name, url, data.change])
+  const { card = null, problem = null } = seen?.looked ?? {}
+  return (
+    <>
+      {isAsking && card === null && <Asking />}
+      {failed && <Unreadable title={t('a2a.look.lost')} message={failed.error?.message ?? ''} />}
+      {problem && <Unreadable title={t(problemWords(problem.code))} message={problem.message} />}
+      {card ? <AgentCard card={card} chosen={chosen} onPackage={setForWhat} /> : <div className="rounded-lg border bg-paper p-4"><SkillList card={null} chosen={chosen} /></div>}
+      {forWhat !== null && <ForPackage area={area} connection={name} skill={forWhat} close={() => setForWhat(null)} />}
+    </>
+  )
+}

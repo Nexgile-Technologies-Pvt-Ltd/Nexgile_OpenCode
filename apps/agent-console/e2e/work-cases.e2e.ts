@@ -193,6 +193,8 @@ test('an administrator gives these pages a name, a colour and a sign, and employ
     await expect(mia.getByRole('banner')).toContainText('Acme <b>helps</b>', { timeout: 1000 })
   }).toPass({ timeout: 10_000 })
   await expect(mia.getByRole('banner').locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/)
+  // the colour of the company is that of the page, and not only of the picture before it was saved
+  await expect.poll(() => mia.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent-raw').trim().toLowerCase())).toBe('#ffd400')
   await expect(main(mia)).toContainText('Fragen Sie hier nach einem: it-help@acme.test')
   // yellow can be read too: what has words on it gets dark ones
   for (const colorScheme of ['dark', 'light'] as const) {

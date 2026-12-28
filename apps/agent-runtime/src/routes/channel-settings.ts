@@ -5,6 +5,7 @@
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { z } from 'zod'
+import { eventsAddress } from '../channel-programs.ts'
 import { hasFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, reason, Time } from '../http/fields.ts'
@@ -60,6 +61,10 @@ export const channelSettingRoutes = [
       /** People sign in here with a service that the chat program knows them by. Else they show who they are with a link. */
       canKnowPeople: z.boolean(),
       hasAppFile: z.boolean(),
+      /** Opens the chat program with this file filled in. Null: it has no such page, or nobody has set it up here. */
+      appLink: z.string().nullable(),
+      /** What the app may do there, in the words of the chat program. Empty: it has none that somebody would have to agree to. */
+      rights: z.array(z.string()),
       /** Those that can answer there. */
       agents: z.array(z.object({ id: z.string(), title: z.string() })),
       /** Administrators can change it here: the part `settings` is on, and the settings file does not name it. */
@@ -70,10 +75,9 @@ export const channelSettingRoutes = [
       assertOn(runtime, area)
       const [found, agents] = await Promise.all([runtime.savedChannels.get(area, channel), runtime.channels.agentsIn(area)])
       if (!found) throw noProgram()
-      const { origin, path } = runtime.settings.address
       return {
         ...found, channel, agents: agents.map(({ id, title }) => ({ id, title })),
-        address: `${origin}${path}/api/v1/channels/${channel}/${area}`,
+        address: eventsAddress(runtime.settings.address, area, channel),
         canChange: found.from !== 'file' && hasFeature(runtime.settings, area, 'settings'),
         timeZone: runtime.settings.areas.find(({ id }) => id === area)!.timeZone,
       }
@@ -158,7 +162,7 @@ export const channelSettingRoutes = [
     summary: 'The file that the administrator of the chat program installs there, with the name and the colour of the bot and the address of this Runtime. There is no secret in it.',
     params,
     errors: ['not_found'],
-    answer: { own: 'The file. For Microsoft Teams, a ZIP file with the manifest of the app and its pictures' },
+    answer: { own: 'The file. For Microsoft Teams, a ZIP file with the manifest of the app and its pictures. For Slack, the manifest in JSON' },
     async handle({ runtime, area, params: { channel } }) {
       assertOn(runtime, area)
       const file = await runtime.savedChannels.appFile(area, channel)

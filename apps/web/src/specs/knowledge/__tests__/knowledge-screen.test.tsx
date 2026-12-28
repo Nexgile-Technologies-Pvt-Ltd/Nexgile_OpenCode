@@ -9,6 +9,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { placeOf } from '../../components/SpecsPageBoundary'
 import { fileFact, fileState, kindWords } from '../file-facts'
 import { placesFor } from '../folders-model'
+import { AboutKnowledge } from '../KnowledgeMiddle'
 import { KnowledgeStrip, percentOf, type KnowledgeStripProps } from '../KnowledgeStrip'
 import { kindIcon, knowledgeLook, NEEDS, sourceSaid } from '../tree-look'
 import type { KnowledgeRow } from '../tree-model'
@@ -139,6 +140,21 @@ describe('what one just added', () => {
     expect([seen[0], seen.at(-1)]).toEqual([0, 100])
     // the last group is smaller
     expect(percentOf({ phase: 'sending', percent: 100, group: { done: 40, all: 45 } } as never)).toBe(100)
+  })
+})
+
+describe('beside the list', () => {
+  const about = (canAdd: { recordings: boolean } | null, folder?: Partial<KnowledgeFolder>) => textOf(render(<AboutKnowledge folder={folder as KnowledgeFolder | undefined} canAdd={canAdd} />))
+  test('who may add files reads which kinds are taken, recordings only where they are written down', () => {
+    expect(about({ recordings: false })).toContain(`${en('specs.knowledge.add.title')} ${en('specs.knowledge.add.types')}`)
+    expect(about({ recordings: false })).not.toContain(en('specs.knowledge.recordings.add'))
+    expect(about({ recordings: true })).toContain(`${en('specs.knowledge.add.types')} ${en('specs.knowledge.recordings.add')}`)
+    expect(about(null)).not.toContain(en('specs.knowledge.add.title'))
+    expect(about(null)).toContain(en('specs.knowledge.intro'))
+  })
+  test('a folder says how much is in it', () => {
+    expect(about(null, { id: 'x', name: 'Ours', fileCount: 1, folderCount: 2 })).toContain('1 file')
+    expect(about(null, { id: 'x', name: 'Ours', fileCount: 1, folderCount: 2 })).toContain('2 folders')
   })
 })
 

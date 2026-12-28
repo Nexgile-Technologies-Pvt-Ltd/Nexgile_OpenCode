@@ -204,6 +204,7 @@ export function createSlack(around: Around): AppService {
   let statuses: Map<string, string>
   let problems: string[]
   let outsideEmail: string | null
+  let languages: Map<string, string>
   const sockets = new Set<{ send(text: string): void; close(): void; cut(): void }>()
   const tickets = new Set<string>()
   const waiting = new Map<string, (answer: SentAnswer) => void>()
@@ -225,6 +226,7 @@ export function createSlack(around: Around): AppService {
     statuses = new Map()
     problems = []
     outsideEmail = null
+    languages = new Map()
     for (const socket of sockets) socket.close()
     sockets.clear()
     tickets.clear()
@@ -279,6 +281,13 @@ export function createSlack(around: Around): AppService {
     } catch {
       return Symbol('not JSON')
     }
+  }
+  /** "Only messages after this Unix timestamp", and before the other one. Both are left out themselves, as long as `inclusive` is not asked for. */
+  const rangeOf = (args: Args): [number, number] => {
+    const [oldest, latest] = [args.oldest === undefined ? 0 : Number(args.oldest), args.latest === undefined ? Infinity : Number(args.latest)]
+    if (Number.isNaN(oldest)) throw new No('invalid_ts_oldest')
+    if (Number.isNaN(latest)) throw new No('invalid_ts_latest')
+    return [oldest, latest]
   }
   const pageOf = <T>(all: readonly T[], args: Args, usual: number, call: AppCall): { page: T[]; next: string } => {
     const asked = args.limit === undefined ? usual : Number(args.limit)
@@ -592,9 +601,7 @@ export function createSlack(around: Around): AppService {
       run(args, call) {
         const channel = seen(args.channel)
         if (!channel.members.has(BOT.user)) throw new No('not_in_channel')
-        const [oldest, latest] = [args.oldest === undefined ? 0 : Number(args.oldest), args.latest === undefined ? Infinity : Number(args.latest)]
-        if (Number.isNaN(oldest)) throw new No('invalid_ts_oldest')
-        if (Number.isNaN(latest)) throw new No('invalid_ts_latest')
+        const [oldest, latest] = rangeOf(args)
         const all = channel.messages.filter(m => !m.deleted && m.only === null && (m.thread === null || m.thread === m.ts) && Number(m.ts) > oldest && Number(m.ts) < latest).reverse()
         const { page, next } = pageOf(all, args, 100, call)
         return { messages: page.map(m => messageShown(m, channel)), has_more: next !== '', pin_count: 0, response_metadata: { next_cursor: next } }
@@ -607,7 +614,9 @@ export function createSlack(around: Around): AppService {
         if (!channel.members.has(BOT.user)) throw new No('not_in_channel')
         const parent = messageIn(channel, args.ts)
         if (!parent) throw new No('thread_not_found')
-        const all = [parent, ...channel.messages.filter(m => m.thread === parent.ts && m !== parent && !m.deleted && m.only === null)]
+        const [oldest, latest] = rangeOf(args)
+        // The message with which the thread begins comes with every page, whatever the times are
+        const all = [parent, ...channel.messages.filter(m => m.thread === parent.ts && m !== parent && !m.deleted && m.only === null && Number(m.ts) > oldest && Number(m.ts) < latest)]
         const { page, next } = pageOf(all, args, 1000, call)
         return { messages: page.map(m => messageShown(m, channel)), has_more: next !== '', ...(next === '' ? {} : { response_metadata: { next_cursor: next } }) }
       },
@@ -618,7 +627,8 @@ export function createSlack(around: Around): AppService {
         if (args.user === BOT.user) return { user: { id: BOT.user, team_id: TEAM.id, name: 'nexgile_agents', real_name: DEV_SLACK_APP.name, is_bot: true, deleted: false, profile: { real_name: DEV_SLACK_APP.name, bot_id: BOT.bot, api_app_id: DEV_SLACK_APP.appId } } }
         const person = userOf(String(args.user))
         if (!person) throw new No('user_not_found')
-        return { user: shown(person) }
+        // "Set this to true to receive the locale for this user"
+        return { user: { ...shown(person), ...(String(args.include_locale) === 'true' ? { locale: languages.get(slackUser(person)) ?? 'en-US' } : {}) } }
       },
     },
     'users.list': {
@@ -657,11 +667,17 @@ export function createSlack(around: Around): AppService {
         if (found.some(f => !f || f.shared)) throw new No('file_not_found')
         // Nothing was sent to its address, or not as much as was said
         if (found.some(f => f!.bytes === null)) throw new No('file_update_failed')
+        const blocks = args.blocks === undefined ? null : list(args.blocks)
+        if (blocks !== null) {
+          // "If the initial_comment field is provided, the blocks field is ignored"
+          const problem = Array.isArray(blocks) ? blocksProblem(blocks) : 'must provide an array [json-pointer:/blocks]'
+          if (problem !== null) throw new No('invalid_blocks', { errors: [problem] })
+        }
         const targets = args.channels === undefined ? (args.channel_id === undefined ? [] : [args.channel_id]) : String(args.channels).split(',')
         const to = targets.map(toWrite)
         for (const file of found) file!.shared = true
         for (const channel of to) {
-          const message = add(channel, { user: BOT.user, bot: true, text: String(args.initial_comment ?? ''), files: found.map(f => f!.id), thread: threadOf(channel, args.thread_ts) })
+          const message = add(channel, { user: BOT.user, bot: true, text: String(args.initial_comment ?? ''), blocks: Array.isArray(blocks) && args.initial_comment === undefined ? withIds(blocks) : null, files: found.map(f => f!.id), thread: threadOf(channel, args.thread_ts) })
           echo(channel, { ...messageShown(message, channel), subtype: 'file_share' })
         }
         return { files: found.map((f, i) => ({ id: f!.id, title: (asked[i] as { title?: string }).title ?? f!.name })) }
@@ -935,6 +951,32 @@ export function createSlack(around: Around): AppService {
     return { channel: channel.id, ts: message.ts, ...outcome(answers[0] ?? null) }
   }
 
+  const mine = (input: Input): { person: Person; channel: Channel; message: Message } => {
+    const person = personOf(input.person)
+    const channel = place(input, person)
+    const message = messageIn(channel, textIn(input, 'ts'))
+    if (!message || message.user !== slackUser(person)) throw new BadCommand(`${person.name} has no message ${String(input.ts)} here`)
+    return { person, channel, message }
+  }
+  /** https://docs.slack.dev/reference/events/message/message_changed */
+  async function edit(input: Input): Promise<unknown> {
+    onlyFields(input, 'person', 'channel', 'ts', 'text')
+    const { channel, message } = mine(input)
+    const before = messageShown(message, channel)
+    Object.assign(message, { text: escaped(textIn(input, 'text')), edited: stamp() })
+    const ts = stamp()
+    return outcome((await event(kindOfMessage(channel), { type: 'message', subtype: 'message_changed', message: messageShown(message, channel), previous_message: before, channel: channel.id, hidden: true, ts, event_ts: ts, channel_type: channel.type }, channel.shared)) ?? null)
+  }
+  /** https://docs.slack.dev/reference/events/message/message_deleted */
+  async function remove(input: Input): Promise<unknown> {
+    onlyFields(input, 'person', 'channel', 'ts')
+    const { channel, message } = mine(input)
+    const before = messageShown(message, channel)
+    message.deleted = true
+    const ts = stamp()
+    return outcome((await event(kindOfMessage(channel), { type: 'message', subtype: 'message_deleted', previous_message: before, channel: channel.id, hidden: true, deleted_ts: message.ts, ts, event_ts: ts, channel_type: channel.type }, channel.shared)) ?? null)
+  }
+
   async function press(input: Input): Promise<unknown> {
     onlyFields(input, 'person', 'channel', 'ts', 'action_id', 'value')
     const person = personOf(input.person)
@@ -1091,6 +1133,15 @@ export function createSlack(around: Around): AppService {
       say: { takes: '{ person, text, channel?, thread_ts?, files?, mention? } a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out). otto is from another company, which shares the channel with-northwind', run: say },
       press: { takes: '{ person, action_id, channel?, ts?, value? } a person presses a button of a message, or of the Home tab when ts is left out', run: press },
       command: { takes: '{ person, command, text?, channel? } a person writes a slash command', run: command },
+      edit: { takes: '{ person, ts, text, channel? } a person changes a message of their own', run: edit },
+      remove: { takes: '{ person, ts, channel? } a person deletes a message of their own', run: remove },
+      language: {
+        takes: '{ person, locale } the language in which a person uses Slack, such as de-DE',
+        run(input) {
+          onlyFields(input, 'person', 'locale')
+          languages.set(slackUser(personOf(input.person)), textIn(input, 'locale'))
+        },
+      },
       open_home: {
         takes: '{ person } a person opens the Home tab of the app',
         async run(input) {
@@ -1120,10 +1171,21 @@ export function createSlack(around: Around): AppService {
         },
       },
       refresh_sockets: {
-        takes: '{ cut? } Slack asks the app to open its sockets anew, as it does every few hours; with cut: true the sockets break without a word',
+        takes: '{ cut?, warn_ms? } Slack asks the app to open its sockets anew, as it does every few hours, with a warning so many milliseconds before when warn_ms is there; with cut: true the sockets break without a word',
         run(input) {
-          onlyFields(input, 'cut')
+          onlyFields(input, 'cut', 'warn_ms')
           const count = sockets.size
+          // "You may receive a warning about 10 seconds before the disconnect"
+          if (input.warn_ms !== undefined) {
+            const all = [...sockets]
+            const say = (reason: string) => all.forEach((socket) => socket.send(JSON.stringify({ type: 'disconnect', reason, debug_info: { host: 'made-up' } })))
+            say('warning')
+            setTimeout(() => {
+              say('refresh_requested')
+              for (const socket of all) socket.close()
+            }, Number(input.warn_ms)).unref()
+            return { asked: count }
+          }
           for (const socket of [...sockets]) {
             if (input.cut === true) {
               sockets.delete(socket)

@@ -48,7 +48,9 @@ curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/document
 
 - A file that nobody can read holds up nothing: it is listed under `…/unreadable` with the reason in plain words (a password, an empty file, only pictures, damaged, too large, a virus), and all the others come. It leaves the list when it comes again, or when a change takes it out.
 - One person or key can have 2,000 files on their way into bases at one moment, which is ten changes of 200. Whoever sends more gets 429 with `retry-after` and sends the same again.
-- A long file can come in parts: `POST …/files` begins it, `PATCH …/files/<number>` goes on where the last bytes ended.
+- A long file can come in parts: `POST …/files` begins it, `PATCH …/files/<number>` goes on where the last bytes ended, and `DELETE …/files/<number>` throws it away while no change has named it.
+- **Look for documents** with `GET …/documents`: `search` finds a part of the title or of the name, `kind` the files of one kind (`pdf`, `word`, `text`), and `only` those of which something could not be read (`in_part`) or that not everybody may read (`own_readers`). `count` says how many fit, on this page and on all others.
+- **Take out all that a look finds**, however many they are: `"removeAll": { "search": "2025/" }` in place of the names. Send as `seen` the version that you have looked at. When one of these documents is another one by now, nothing is changed and you hear it (409).
 
 All routes stand in the [description of the interface](runtime-openapi.json) under `knowledge_bases.`.
 
@@ -158,6 +160,7 @@ Each change makes the next version of the base, `1`, `2`, `3` and so on. The ans
 
 - **A run keeps its version.** What a search finds is that of the version that answered when the run began, so that an agent never reads two rules in one case.
 - An old version can be opened as long as the base keeps it: `keepDays`, 365 days when nobody says otherwise. The address of each document in the record leads to the text as it was then, `…/knowledge-bases/refund-rules/document?name=refund-rules&version=3`, for whoever may read it today.
+- **What is different:** `GET …/compare?from=2&to=3` names the documents that came, those that were changed, and those that went. For whoever brings documents.
 - **Go back:** `POST …/back` with the number of an older version makes its documents the next version. Nothing is deleted by it.
 - Two people can bring documents at the same moment. Each change makes its own version, and none undoes what the other brought.
 
@@ -233,7 +236,7 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | Where | What |
 | --- | --- |
 | `packages/agent-runtime/migrations/0092_knowledge_bases.sql` | The tables ([database.md](database.md#tables)) |
-| `packages/agent-runtime/src/store/knowledge-bases.ts` | Every query. A base is a shelf of the search, and version N of it is edition N of the shelf ([search.md](search.md#for-developers)) |
+| `packages/agent-runtime/src/store/knowledge-bases.ts`, `knowledge-lists.ts`, `knowledge-settings.ts` | Every query. A base is a shelf of the search, and version N of it is edition N of the shelf ([search.md](search.md#for-developers)) |
 | `packages/agent-runtime/migrations/0107_how_bases_search.sql` | The settings, the fields of a document, and the new index beside the one that answers |
 | `packages/agent-runtime/src/knowledge-bases` | `bases.ts`: what people and programs may do. `searching.ts`: the settings, and a search of a person. `ask.ts`: one question as the settings say it, the same for agents and people. `drafts.ts`: a drafted answer and its money. `rebuild.ts`: a new index. `keeper.ts`: reads what was brought, each file in a process of its own, and makes the version. `rights.ts`: who may what. `owners.ts`: the emails. `users.ts`: which agents search in it. `fill.ts`: a base for a test |
 | `packages/agent-runtime/src/connectors/knowledge` | How the gateway searches in a base, and `stand-in.ts` for a try of a draft |

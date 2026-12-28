@@ -54,7 +54,7 @@ export function buildReadSentencesPrompt(input: { pairs: readonly WordPair[]; ru
     '',
     'For each sentence:',
     '',
-    '1. Look at the new words and at what has to agree with them: the article, the pronoun, the ending of an adjective or a verb, one or many, a small word that is joined to them.',
+    '1. Look at the new words and at what has to agree with them: the article, every pronoun that stands for one of them, also further on in the sentence (German: "der Kunde … seine", "die Person … ihre"), the ending of an adjective or a verb, one or many, a small word that is joined to them.',
     '2. When everything agrees, `right` is null.',
     '3. When something does not agree, `right` is the whole sentence with that put in order, and nothing else. Keep the new words. Keep every other word, number, name, sign and capital letter as it is, also what you would say otherwise. Never make a sentence shorter, clearer or nicer.',
     '',

@@ -378,6 +378,12 @@ async function textsJson(tx: OrgTx, texts: readonly TextRow[]): Promise<WordChan
       : (await tx.named('specs.word_changes.document_names')<{ id: string; name: string | null }>`
           select id, name from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and deleted_at is null and retired_at is null`).map((d) => [d.id, d.name]),
   )
+  const caseIds = texts.flatMap((t) => t.caseId ?? [])
+  const numbers = new Map(
+    caseIds.length === 0
+      ? []
+      : (await tx.named('specs.word_changes.case_numbers')<{ id: string; number: number }>`select id, number from test_cases where org_id = ${tx.orgId} and id = any(${uuidArray(caseIds)}::uuid[]) and deleted_at is null`).map((c) => [c.id, c.number]),
+  )
   return texts.map((t) => ({
     id: t.id,
     kind: t.kind,
@@ -390,6 +396,7 @@ async function textsJson(tx: OrgTx, texts: readonly TextRow[]): Promise<WordChan
     documentId: t.documentId !== null && names.has(t.documentId) ? t.documentId : null,
     documentName: (t.documentId !== null && names.get(t.documentId)) || null,
     caseId: t.caseId,
+    caseNumber: (t.caseId !== null && numbers.get(t.caseId)) || null,
     ref: t.ref,
     heading: t.heading,
     ...sidesOf(t),

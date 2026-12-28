@@ -917,6 +917,10 @@ const MATRIX: Record<string, RouteCase> = {
   // RUL-6: a second look at the code of a feature (no repository is connected here, which who may start one is told; the rest: second-look/__tests__/second-look.integration.ts)
   // RVW-6: is this comment right? Nothing is asked about a comment that is not there (the rest: src/specs/comment-checks/__tests__)
   'specs.commentChecks.ask': { action: 'document.comment', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/ask-agent`, { threadIds: [crypto.randomUUID()] }) },
+  // PGE-6: "Not now" is each reader's own answer; of an alert that is not there nobody can be told (the rest: src/specs/page-alerts/__tests__)
+  'specs.alerts.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/alerts`) },
+  'specs.alerts.answer': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.designId}/alerts/flags`, { answer: 'later' }) },
+  'specs.alerts.tell': { action: 'document.read', ok: 409, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/alerts/untested/tell`) },
   // RVW-5: without a walk there is nothing to answer, skip or ask about (src/specs/review-walk/__tests__)
   'specs.reviewWalk.get': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/review-walk`) },
   'specs.reviewWalk.start': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk`, { write: 'none' }) },
@@ -1200,6 +1204,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.workItems.pullRequests': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/pull-requests`) },
   // SPC-11: the views (a shared view is changed by its owner and the project's admins: `project.manage` here)
   'specs.workItems.groups': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/groups?groupBy=status`) },
+  'specs.workItems.next': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/next`) },
   'specs.workItems.export': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/export.csv?columns=key,title`) },
   'specs.workItems.bulk': {
     action: 'workItem.write',
@@ -1661,7 +1666,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { SPECS_DRAWING_ROUTES, SPECS_FEEDBACK_MAIL_ROUTES, SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_FEEDBACK_ALARM_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_RULE_SAMPLE_ROUTES, SPECS_WORD_CHANGE_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_LINE_TEST_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
+    const { SPECS_DRAWING_ROUTES, SPECS_FEEDBACK_MAIL_ROUTES, SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_FEEDBACK_ALARM_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_RULE_SAMPLE_ROUTES, SPECS_WORD_CHANGE_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_RESULT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_LINE_TEST_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1695,6 +1700,8 @@ describe('the permission matrix over HTTP', () => {
             // DRD-14: a recording and who speaks in it, with their own (src/knowledge/__tests__/knowledge-recordings.integration.ts)
             !id.startsWith('specs.knowledge.speakers.') &&
             !id.startsWith('specs.knowledge.recording.') &&
+            // BTN-3: the address that messages are forwarded to, with its own (src/feedback/mail/__tests__/feedback-mail.integration.ts)
+            !id.startsWith('specs.feedbackMail.') &&
             // KNW-3: a person's private area, with their own (src/specs/private-areas/__tests__/publish.integration.ts)
             !id.startsWith('specs.knowledge.private.') &&
             // KNW-2: pages inside pages, with their own (src/knowledge/tree/__tests__/tree.integration.ts)
@@ -1827,6 +1834,8 @@ describe('the permission matrix over HTTP', () => {
             // RPL-6's have their own role test, with an API token's import (parity-runs.integration.ts)
             !(id in SPECS_PARITY_RUN_ROUTES) &&
             !(id in SPECS_MEASUREMENT_ROUTES) &&
+            // SHL-5's have their own role test (src/specs/results/__tests__/results.integration.ts)
+            !(id in SPECS_RESULT_ROUTES) &&
             // SGN-6's have their own role test, over two projects (shared-requirements.integration.ts)
             !(id in SPECS_SHARED_REQUIREMENT_ROUTES) &&
             // IMP-9's have their own role test (platform-upgrades.integration.ts)

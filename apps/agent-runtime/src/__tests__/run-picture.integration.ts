@@ -79,9 +79,9 @@ describe('what went into a step', () => {
   })
 
   test('is what it was given, by its key, and nothing for a step that has not begun', async () => {
-    expect((await get(`${run}/step-input?step=book`)).body).toEqual({ values: 'shown', input: { invoiceId: 'INV-7', amount: '40.00' } })
-    expect((await get(`${run}/step-input?step=pay%2F2`)).body).toEqual({ values: 'shown', input: { item: 'second' } })
-    for (const key of ['none', 'pay/1', 'nobody', "x' or 1=1 --"]) expect((await get(`${run}/step-input?step=${encodeURIComponent(key)}`)).body).toEqual({ values: 'shown', input: null })
+    expect((await get(`${run}/step-input?step=book`)).body).toEqual({ values: 'shown', taken: null, input: { invoiceId: 'INV-7', amount: '40.00' } })
+    expect((await get(`${run}/step-input?step=pay%2F2`)).body).toEqual({ values: 'shown', taken: null, input: { item: 'second' } })
+    for (const key of ['none', 'pay/1', 'nobody', "x' or 1=1 --"]) expect((await get(`${run}/step-input?step=${encodeURIComponent(key)}`)).body).toEqual({ values: 'shown', taken: null, input: null })
     expect((await get(`${run}/step-input`)).status).toBe(400)
   })
 
@@ -105,7 +105,7 @@ describe('what went into a step', () => {
     const { store, clock, settings } = program.runtime
     const { caseId } = (await inStore((tx) => getRun(tx, other)))!
     await deletePersonalData({ store, clock, keys: settings.encryptionKeys, engine: { forget: () => Promise.resolve(true) } }, 'finance', caseId, { actor: { kind: 'system' }, reason: 'asked for' })
-    expect((await get(`${other}/step-input?step=book`)).body).toEqual({ values: 'deleted', input: null })
+    expect((await get(`${other}/step-input?step=book`)).body).toEqual({ values: 'deleted', taken: null, input: null })
     expect((await get(`${other}/picture`)).status).toBe(200)
   })
 })

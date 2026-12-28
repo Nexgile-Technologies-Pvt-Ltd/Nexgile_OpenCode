@@ -25,8 +25,8 @@ export const code = (o: Partial<DifferencePlace> = {}): DifferencePlace => ({
   ...o,
 })
 
-export const ALL = { codeWrong: true, textWrong: true, notADifference: true, ask: true, handOver: true, reopen: false, again: false, takeTests: false }
-export const NOTHING = { codeWrong: false, textWrong: false, notADifference: false, ask: false, handOver: false, reopen: false, again: false, takeTests: false }
+export const ALL = { codeWrong: true, textWrong: true, notADifference: true, mustStay: true, ask: true, handOver: true, reopen: false, again: false, takeTests: false }
+export const NOTHING = { codeWrong: false, textWrong: false, notADifference: false, mustStay: false, ask: false, handOver: false, reopen: false, again: false, takeTests: false }
 
 /** What the answers would do for the reader: the bug is Mia's, a test is drafted, and the reader may start Cowork. */
 export const plan = (o: Partial<DifferencePlan> = {}): DifferencePlan => ({ assignee: person(5, 'Mia Member'), test: 'draft', item: null, start: 'may', suggests: true, ask: OLIVIA, ...o })

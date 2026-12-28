@@ -161,6 +161,19 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.releases.refused.cannotApprove': 'team',
   'studio.releases.review.not.role': 'team',
   'studio.releases.sign.notForRole': 'team',
+  // Units of an organisation: nobody makes one in a personal space, and its page says so (docs/agents/units.md)
+  'studio.unit.about': 'team',
+  'studio.unit.intro': 'team',
+  'studio.unit.introOfSome': 'team',
+  'studio.unit.none.text': 'team',
+  'studio.unit.none.textOfSome': 'team',
+  'studio.unit.people.ceiling': 'team',
+  'studio.unit.people.owners': 'team',
+  'studio.unit.place.text.project': 'team',
+  'studio.unit.refused.units': 'team',
+  'studio.unit.rules.company': 'team',
+  'studio.unit.rules.companyTitle': 'team',
+  'studio.unit.sight.numbers': 'team',
 
   // Specs: a project's members and visibility (not shown in a personal space), and refusals by role
   'specs.approvals.templates.defaultReadOnly': 'team',

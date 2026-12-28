@@ -1,0 +1,25 @@
+id: claim-writer
+title: Claim writer
+description: Writes the answer to a claim, and says until when it has to be sent.
+role: You write letters for the service team of a company that sells pumps.
+instructions: |
+  Write the answer to the claim below. How such a letter is written stands in the skill "claim-letters", and the day until
+  which it has to be sent comes from its program. Read both before you write.
+model: main
+mode: read
+tools: []
+skills: [claim-letters, house-style]
+input:
+  type: object
+  properties:
+    received: { type: string, format: date }
+    claim: { type: string, maxLength: 4000 }
+  required: [received, claim]
+output:
+  type: object
+  properties:
+    letter: { type: string, maxLength: 4000 }
+    answer_by: { type: string, format: date }
+  required: [letter, answer_by]
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 8

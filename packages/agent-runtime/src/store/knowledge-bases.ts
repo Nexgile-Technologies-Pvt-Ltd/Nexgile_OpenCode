@@ -10,6 +10,7 @@
 import type { ConditionKind, SearchWay } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { documentColumns, type RawDocument, toDocument, words } from './knowledge-rows.ts'
 import { saveableJson } from './saveable.ts'
 import { cutName, deleteDocuments, takeShelf } from './search.ts'
 
@@ -107,8 +108,6 @@ const toBase = ({ editors, searchers, agents, madeAs, maker, settings, ...row }:
 const baseColumns = (tx: AreaTx) => partOf(tx)`
   b.id, b.title, b.about, b.owner, to_jsonb(b.editors)::text as editors, to_jsonb(b.searchers)::text as searchers, to_jsonb(b.agents)::text as agents, b.needs_approval as "needsApproval", b.for_tests as "forTests",
   b.keep_days as "keepDays", b.shelf_id::text as shelf, b.starts_after as "startsAfter", b.latest, b.in_use as "inUse", b.made_as as "madeAs", b.made_by as maker, b.made_at as "madeAt", b.changed_at as "changedAt", b.told, b.settings::text as settings`
-/** A list of words as an array of PostgreSQL. */
-const words = (tx: AreaTx, list: readonly string[]) => partOf(tx)`array(select jsonb_array_elements_text(${JSON.stringify(list)}::text::jsonb))`
 const ids = (tx: AreaTx, list: readonly string[]) => partOf(tx)`array(select jsonb_array_elements_text(${JSON.stringify(list)}::text::jsonb)::uuid)`
 
 export type BaseSettings = Pick<BaseRow, 'title' | 'about' | 'owner' | 'editors' | 'searchers' | 'agents' | 'needsApproval' | 'forTests' | 'keepDays'>
@@ -452,9 +451,8 @@ export async function addChange(tx: AreaTx, base: string, madeBy: MadeBy, items:
       where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(files)}::text::jsonb)) and run_id is null and base_id is null and state in ('waiting', 'ready') returning id`
     if (taken.length !== files.length) return null
   }
-  const next = one(await sql<{ number: number }>`update knowledge_bases set changes = changes + 1 where area_id = ${tx.area} and id = ${base} returning changes as number`)
-  if (!next) return null
-  await sql`insert into knowledge_changes (area_id, base_id, number, made_as, made_by, made_at) values (${tx.area}, ${base}, ${next.number}, ${madeBy.kind}, ${madeBy.id}, ${at})`
+  const number = await beginChange(tx, base, madeBy, at)
+  if (number === null) return null
   const rows = items.map((item) => {
     const row = { id: Bun.randomUUIDv7(), name: item.name, what: item.what, state: item.what === 'put' ? 'waiting' : 'remove' }
     if (item.what === 'remove') return row
@@ -463,8 +461,17 @@ export async function addChange(tx: AreaTx, base: string, madeBy: MadeBy, items:
   })
   await sql`
     insert into knowledge_items (area_id, id, base_id, change, name, what, title, address, changed_on, source, readers, says_readers, file_id, state, beside, added_at, fields)
-    select ${tx.area}, r.id, ${base}, ${next.number}, r.name, r.what, r.title, r.address, r.changed, r.source, case when jsonb_typeof(r.readers) = 'array' then array(select jsonb_array_elements_text(r.readers)) end, coalesce(r.says, false), r.file, r.state, ${items.length}, ${at}, r.fields
+    select ${tx.area}, r.id, ${base}, ${number}, r.name, r.what, r.title, r.address, r.changed, r.source, case when jsonb_typeof(r.readers) = 'array' then array(select jsonb_array_elements_text(r.readers)) end, coalesce(r.says, false), r.file, r.state, ${items.length}, ${at}, r.fields
     from jsonb_to_recordset(${saveableJson(rows)}::text::jsonb) as r (fields jsonb, id uuid, name text, what text, state text, title text, address text, source text, file text, changed timestamptz, says boolean, readers jsonb)`
+  return number
+}
+
+/** The number of the next change. Null: there is no such base. */
+export async function beginChange(tx: AreaTx, base: string, madeBy: MadeBy, at: Date): Promise<number | null> {
+  const sql = sqlOf(tx)
+  const next = one(await sql<{ number: number }>`update knowledge_bases set changes = changes + 1 where area_id = ${tx.area} and id = ${base} returning changes as number`)
+  if (!next) return null
+  await sql`insert into knowledge_changes (area_id, base_id, number, made_as, made_by, made_at) values (${tx.area}, ${base}, ${next.number}, ${madeBy.kind}, ${madeBy.id}, ${at})`
   return next.number
 }
 
@@ -546,10 +553,11 @@ async function nextToFinish(tx: AreaTx, base: string): Promise<RawChange | null>
   return one(await sqlOf(tx)<RawChange>`
     select ${changeColumns(tx)} from knowledge_changes c where c.area_id = ${tx.area} and c.base_id = ${base} and c.ended_at is null
       and not exists (select 1 from knowledge_items i where i.area_id = c.area_id and i.base_id = c.base_id and i.change = c.number and i.state = 'waiting')
+      -- from each document of the older ones by the index of the names: right after thousands came, PostgreSQL would compare all with all
       and not exists (
-        select 1 from knowledge_items i join knowledge_items o on o.area_id = i.area_id and o.base_id = i.base_id and o.name = i.name and o.change < i.change
-          join knowledge_changes b on b.area_id = o.area_id and b.base_id = o.base_id and b.number = o.change and b.ended_at is null
-        where i.area_id = c.area_id and i.base_id = c.base_id and i.change = c.number)
+        select 1 from knowledge_changes b cross join lateral (select o.name from knowledge_items o where o.area_id = b.area_id and o.base_id = b.base_id and o.change = b.number offset 0) o
+          cross join lateral (select 1 from knowledge_items i where i.area_id = b.area_id and i.base_id = b.base_id and i.name = o.name and i.change = c.number limit 1) i
+        where b.area_id = c.area_id and b.base_id = c.base_id and b.number < c.number and b.ended_at is null)
     order by c.number limit 1`)
 }
 
@@ -623,9 +631,13 @@ export async function finishChange(tx: AreaTx, base: BaseRow, at: Date): Promise
     update knowledge_changes set ended_at = ${at}, version = ${version?.number ?? null}, put = ${items.filter(({ state }) => state !== 'remove').length}, unreadable = ${items.filter(({ state }) => state === 'unreadable').length},
       same = ${same.length}, removed = ${version?.removed ?? 0}
     where area_id = ${tx.area} and base_id = ${base.id} and number = ${change.number}`
-  // one that nobody could read stands in the list until it comes again or is taken out
+  // one that nobody could read stands in the list until it comes again or is taken out. The older ones are found by the index of the names, one after another
   await sql`
-    delete from knowledge_items where area_id = ${tx.area} and base_id = ${base.id} and name = any(${words(tx, items.map(({ name }) => name))}) and (change < ${change.number} or (change = ${change.number} and state <> 'unreadable'))`
+    delete from knowledge_items where area_id = ${tx.area} and id = any(array(
+      select o.id from knowledge_items i
+        cross join lateral (select o.id from knowledge_items o where o.area_id = i.area_id and o.base_id = i.base_id and o.name = i.name and o.change < i.change offset 0) o
+      where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.change = ${change.number}))`
+  await sql`delete from knowledge_items where area_id = ${tx.area} and base_id = ${base.id} and change = ${change.number} and state <> 'unreadable'`
   await forgetFiles(tx, base, same)
   return { change: (await getChange(tx, base.id, change.number))!, version }
 }
@@ -681,6 +693,10 @@ export interface AboutBaseDocument extends JsonObject {
   /** The version of the base in which this text came. */
   version: string
   notes: string[]
+  /** The same in codes, for people in their own language (`NoteCode`). Null: it was read before there were any, or its area reads files in the simple way. */
+  noticed: Array<{ code: string; count: number }> | null
+  /** Something of its file is not in its text. */
+  isInPart: boolean
   /** The number of its file. Null: it came without one. */
   file: string | null
   type: string
@@ -701,28 +717,6 @@ export interface BaseDocumentRow {
   words: number
   /** `role:hr`, `person:<id>`. Null: whoever may search in the base. */
   readers: string[] | null
-}
-/** One from before documents had fields has none. */
-export const aboutFrom = (json: string): AboutBaseDocument => ({ fields: {}, set: {}, ...(JSON.parse(json) as object) }) as AboutBaseDocument
-type RawDocument = Omit<BaseDocumentRow, 'about' | 'readers'> & { about: string; readers: string | null }
-const toDocument = ({ about, readers, ...row }: RawDocument): BaseDocumentRow => ({ ...row, about: aboutFrom(about), readers: readers === null ? null : (JSON.parse(readers) as string[]) })
-const documentColumns = (tx: AreaTx) => partOf(tx)`d.id::text as id, d.name, d.title, d.about::text as about, d.parts, d.words, to_jsonb(d.readers)::text as readers`
-
-/**
- * The documents of a version, by their names. `reader`: what the reader is, such as `role:hr`; only those that they may read. `words`: a part of
- * the title or of the name.
- */
-export async function listBaseDocuments(
-  tx: AreaTx,
-  shelf: string,
-  { edition, reader = null, words: some = null, after = null, limit }: { edition: number; reader?: readonly string[] | null; words?: string | null; after?: string | null; limit?: number },
-): Promise<BaseDocumentRow[]> {
-  const like = some === null ? null : `%${some.replace(/[\\%_]/g, '\\$&')}%`
-  return all(await sqlOf(tx)<RawDocument>`
-    select ${documentColumns(tx)} from search_documents d
-    where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.editions @> ${edition}::int and (${after}::text is null or d.name > ${after}::text)
-      and (${like}::text is null or d.title ilike ${like} or d.name ilike ${like}) and (${reader === null} or d.readers is null or d.readers && ${words(tx, reader ?? [])})
-    order by d.name limit ${pageSize(limit, 200, 50)}`).map(toDocument)
 }
 
 /** One document as it is in a version. Null: it is not there, or this reader may not read it. */

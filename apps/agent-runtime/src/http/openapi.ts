@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { HTTP_ERRORS, type HttpErrorCode } from './errors.ts'
 import { BudgetStop } from './fields.ts'
-import type { Route, Who } from './routes.ts'
+import { featuresOf, type Route, type Who } from './routes.ts'
 
 type JsonSchema = Record<string, unknown>
 
@@ -44,7 +44,8 @@ function parameters(schema: z.ZodType | undefined, place: 'path' | 'query', name
 }
 
 /** What stands beside the rights for a route of a part that is off at first. */
-const switchWords = (feature: string | undefined): string => (feature === undefined ? '' : ` Only where the area has "${feature}" under its features; else there is nothing at this address (404).`)
+const switchWords = (features: readonly string[]): string =>
+  features.length === 0 ? '' : ` Only where the area has ${features.map((feature) => `"${feature}"`).join(' or ')} under its features; else there is nothing at this address (404).`
 
 const whoWords = (who: Who): string => {
   if (who.kind === 'anyone') return `Needs no sign-in: ${who.why}.`
@@ -92,7 +93,7 @@ export function openApi(routes: readonly Route[]): JsonSchema {
     ;(paths[path.replace(/:([A-Za-z]+)/g, '{$1}')] ??= {})[method.toLowerCase()] = {
       operationId: id,
       summary,
-      description: `${whoWords(who)}${switchWords(route.feature)}`,
+      description: `${whoWords(who)}${switchWords(featuresOf(route))}`,
       ...(both.length > 0 ? { parameters: both } : {}),
       ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(body, 'input'), ...shown(example?.body) } } } } : {}),
       ...(file ? { requestBody: { required: true, description: `At most ${file.max} bytes.`, content: Object.fromEntries([file.type].flat().map((type) => [type, {}])) } } : {}),

@@ -6,7 +6,8 @@ import draft06 from 'ajv/lib/refs/json-schema-draft-06.json'
 import { describe, expect, test } from 'bun:test'
 import { cardProblem } from '../../../../../../infra/dev/fake-apps.ts'
 import type { Message } from '../../channel.ts'
-import { type Card, type CardElement, cardOf, piecesOf, plainText } from '../cards.ts'
+import { plainText } from '../../markdown.ts'
+import { type Card, type CardElement, cardOf, cardTexts } from '../cards.ts'
 // https://adaptivecards.io/schemas/adaptive-card.json, as it was on 28 December 2026 (MIT, Microsoft)
 import published from './adaptive-card.schema.json'
 
@@ -105,13 +106,13 @@ describe('a long answer', () => {
 
   test('is cut between its thoughts, and nothing is lost', () => {
     const text = Array.from({ length: 60 }, (_, i) => `## Part ${i}\n\n${words(150, `w${i}x`)}.`).join('\n\n')
-    const pieces = piecesOf(text, [])
+    const pieces = cardTexts(text, [])
     expect(pieces.length).toBeGreaterThan(2)
     expect(whole(pieces)).toEqual(shown(cardOf({ text }).body))
     for (const piece of pieces) {
       expect(JSON.stringify(cardOf({ text: piece })).length).toBeLessThan(30_000)
       // a piece of its own is not cut again
-      expect(piecesOf(piece, [])).toEqual([piece])
+      expect(cardTexts(piece, [])).toEqual([piece])
       // a heading goes with what stands below it
       expect(cardOf({ text: piece }).body.at(-1)!.type).toBe('RichTextBlock')
     }
@@ -119,25 +120,25 @@ describe('a long answer', () => {
 
   test('code, tables and lists go on in the next one as what they are', () => {
     const code = Array.from({ length: 900 }, (_, i) => `  line ${i}`)
-    expect(whole(piecesOf(`Look:\n\n\`\`\`\n${code.join('\n')}\n\`\`\``, []))).toEqual(['Look:', ...code.map((line) => `| \`${line.replace(/^ +/, '\u00a0\u00a0')}\``)])
+    expect(whole(cardTexts(`Look:\n\n\`\`\`\n${code.join('\n')}\n\`\`\``, []))).toEqual(['Look:', ...code.map((line) => `| \`${line.replace(/^ +/, '\u00a0\u00a0')}\``)])
     const rows = Array.from({ length: 400 }, (_, i) => `| inv-${i} | ${i} |`)
-    const tables = piecesOf(`| Invoice | Amount |\n|---|---|\n${rows.join('\n')}`, [])
+    const tables = cardTexts(`| Invoice | Amount |\n|---|---|\n${rows.join('\n')}`, [])
     expect(tables.length).toBeGreaterThan(2)
     for (const piece of tables) expect(shown(cardOf({ text: piece }).body)[0]).toBe('**Invoice** | **Amount**')
     expect(whole(tables).filter((line) => line.startsWith('inv-'))).toHaveLength(400)
-    const items = piecesOf(Array.from({ length: 400 }, (_, i) => `1. item ${i}`).join('\n'), [])
+    const items = cardTexts(Array.from({ length: 400 }, (_, i) => `1. item ${i}`).join('\n'), [])
     expect(whole(items)).toEqual(Array.from({ length: 400 }, (_, i) => `${i + 1}. item ${i}`))
   })
 
   test('one word of 100,000 letters, and one paragraph of 20,000 words', () => {
     const emoji = '👩🏽'.repeat(20_000)
-    expect(whole(piecesOf(emoji, [])).join('')).toBe(emoji)
+    expect(whole(cardTexts(emoji, [])).join('')).toBe(emoji)
     const long = words(20_000)
-    expect(whole(piecesOf(long, [])).join(' ')).toBe(long)
+    expect(whole(cardTexts(long, [])).join(' ')).toBe(long)
   })
 
   test('an address that is named at its end holds in each piece', () => {
-    const pieces = piecesOf(`${Array.from({ length: 40 }, (_, i) => `See [rule ${i}][r]. ${words(120)}`).join('\n\n')}\n\n[r]: https://acme.test/rules`, [])
+    const pieces = cardTexts(`${Array.from({ length: 40 }, (_, i) => `See [rule ${i}][r]. ${words(120)}`).join('\n\n')}\n\n[r]: https://acme.test/rules`, [])
     expect(pieces.length).toBeGreaterThan(1)
     expect(whole(pieces).filter((line) => line.includes('<https://acme.test/rules>'))).toHaveLength(40)
   })
@@ -153,7 +154,7 @@ test('the checker of the card format takes every card: all guides of this reposi
   const sources = [{ title: 'A <b> & *c*', link: 'https://acme.test/1' }, { title: '', link: 'nowhere' }]
   let cards = 0
   for (const text of [...guides, ...made]) {
-    for (const piece of piecesOf(text, sources)) {
+    for (const piece of cardTexts(text, sources)) {
       cards += 1
       const problem = problemOf(cardOf({ text: piece, agent: 'Help *desk*', sources, buttons: [{ label: 'Stop', choice: 'stop:1' }] }))
       if (problem !== null) expect([piece.slice(0, 400), problem]).toEqual([])

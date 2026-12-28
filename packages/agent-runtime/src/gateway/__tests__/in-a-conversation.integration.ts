@@ -21,6 +21,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'many-reads': () => import('./many-reads.integration.ts'),
   'not-connected': () => import('./not-connected.integration.ts'),
   'not-opened': () => import('./not-opened.integration.ts'),
+  'other-agents': () => import('./other-agents.integration.ts'),
   'own-documents': () => import('./own-documents.integration.ts'),
   'person-access': () => import('./person-access.integration.ts'),
   'rows-read': () => import('./rows-read.integration.ts'),

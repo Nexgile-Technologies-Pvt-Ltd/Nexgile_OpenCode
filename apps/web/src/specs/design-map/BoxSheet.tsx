@@ -23,6 +23,7 @@ import { SideSheet, type SheetContent } from '../components/SideSheet'
 import { openSheet, type SheetRef } from '../components/sheet-address'
 import { useDocumentLinks } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { MarkButton } from '../do-not-touch/MarkButton'
 import { MarksBlock } from '../do-not-touch/MarksBlock'
 import { designComponentPath, differencePath, workItemPath } from '../paths'
 import { boxSheet, type BoxTab } from './map-address'
@@ -135,6 +136,8 @@ export function BoxText({ org, at, system, documents }: { org: CurrentOrg; at: {
   )
 }
 
+/** A folder waits for the name of a file in it: what is marked are files. */
+const fileToName = (path: string): string => (/(?:^|\/)[a-z0-9_-]+$/.test(path) ? `${path}/` : path)
 const placeText = ({ repository, path }: DesignMapBox['code'][number]): string => (path === '' ? (repository ?? '/') : path)
 /** Where it is in the code, and which of these places are not there. */
 function Code({ org, project, client, box }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; box: DesignMapBox }) {
@@ -151,6 +154,7 @@ function Code({ org, project, client, box }: { org: CurrentOrg; project: SpecPro
             {known?.url ? <a href={known.url} target="_blank" rel="noopener noreferrer nofollow" dir="ltr" className="self-start font-mono underline underline-offset-2 wrap-anywhere pointer-coarse:py-3" data-box-place-open="">{words}</a> : <code dir="ltr" className="self-start font-mono wrap-anywhere">{words}</code>}
             {place.repository && <span className="text-muted-foreground wrap-anywhere">{place.repository}</span>}
             {known?.isMissing && <span className="map-row-state" data-state="differs">{t('specs.designMap.box.notThere')}</span>}
+            {!known?.isMissing && place.path !== '' && <MarkButton place={{ path: fileToName(place.path), ...(place.repository ? { repository: place.repository } : {}) }} named />}
           </li>
         )
       })}

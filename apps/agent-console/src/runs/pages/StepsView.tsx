@@ -7,7 +7,7 @@ import type { Times } from '../times.ts'
 import { Dot } from './StateMark.tsx'
 import { LongRows } from './LongRows.tsx'
 
-const TONES: Record<StepLine['state'], Tone> = { open: 'waiting', done: 'good', failed: 'bad', skipped: 'plain', canceled: 'plain', back: 'plain' }
+const TONES: Record<StepLine['state'], Tone> = { open: 'waiting', done: 'good', failed: 'bad', skipped: 'plain', canceled: 'plain', back: 'plain', taken: 'good' }
 /** Tailwind sees whole names only. Deeper ones stand below each other. */
 const DEPTHS = ['', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20'] as const
 export const indentOf = (depth: number): string => DEPTHS[Math.min(depth, DEPTHS.length - 1)]!

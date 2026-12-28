@@ -312,6 +312,8 @@ export const Difference = z.strictObject({
     codeWrong: z.boolean(),
     textWrong: z.boolean(),
     notADifference: z.boolean(),
+    /** MAP-5: with "it is not a difference" also that the code must stay as it is (`mustStay`): it has code that is still there and that the reader may open. False in a list. */
+    mustStay: z.boolean(),
     ask: z.boolean(),
     handOver: z.boolean(),
     reopen: z.boolean(),

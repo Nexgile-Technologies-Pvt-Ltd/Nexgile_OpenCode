@@ -13,6 +13,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { openFile, panel, row, searchFor } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
@@ -37,8 +38,6 @@ const REQUIREMENTS = [
   '3. WHEN a refund is paid THE SYSTEM SHALL pay the shipping back too.', '',
 ].join('\n')
 
-const panel = (page: Page) => page.locator('[data-knowledge-panel]')
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
 const entries = (page: Page) => page.locator('[data-check-source]')
 const entry = (page: Page, criterion: string) => entries(page).filter({ has: page.locator('[data-check-place]', { hasText: `Criterion ${criterion}` }) })
 const action = (item: Locator, name: string) => item.locator(`[data-check-action="${name}"]`)
@@ -82,7 +81,7 @@ test('marked as withdrawn with a note by keyboard, last in the search, a reader 
   await openShown(page, team, path, panel(page))
 
   await test.step('the form: the first reason has the focus, Escape gives it back, over 500 characters cannot be saved', async () => {
-    const open = row(page, OLD).locator('[data-knowledge-withdraw="open"]')
+    const open = (await openFile(page, OLD)).locator('[data-knowledge-withdraw="open"]')
     await expect(open).toHaveAccessibleName(`Mark as withdrawn: ${OLD}`)
     await press(open)
     const form = row(page, OLD).locator('[data-knowledge-withdraw-form]')
@@ -114,15 +113,13 @@ test('marked as withdrawn with a note by keyboard, last in the search, a reader 
     await expect(mark(page)).toContainText('It no longer applies.')
     await expect(mark(page).locator('[data-knowledge-withdrawn-by]')).toHaveText(/^Marked by .+\.$/)
     await expect(mark(page).locator('[data-knowledge-withdrawn-note]')).toHaveText(NOTE)
-    await expect(row(page, NEW).locator('[data-knowledge-withdrawn]')).toHaveCount(0)
     await expectNoSeriousViolations(page)
     await narrow(page)
+    await expect((await openFile(page, NEW)).locator('[data-knowledge-withdrawn]')).toHaveCount(0)
   })
 
   await test.step('the search shows it after the file that counts, with the badge', async () => {
-    await page.locator('[data-knowledge-search]').fill('gift refunded giver')
-    await page.keyboard.press('Enter')
-    const hits = page.locator('[data-knowledge-hit]')
+    const hits = await searchFor(page, 'gift refunded giver')
     await expect(hits).toHaveCount(2)
     await expect(hits.first()).toContainText(NEW)
     await expect(hits.first().locator('[data-knowledge-withdrawn]')).toHaveCount(0)
@@ -134,12 +131,14 @@ test('marked as withdrawn with a note by keyboard, last in the search, a reader 
   await test.step('somebody who only reads sees the same and has no button', async () => {
     const reader = team.people[VIEWER]!.page
     await openShown(reader, team, path, panel(reader))
+    await openFile(reader, OLD)
     await expect(mark(reader)).toContainText('It no longer applies.')
     await expect(reader.locator('[data-knowledge-withdraw]')).toHaveCount(0)
   })
 
   await test.step('it counts again with one press, and stays so after a reload', async () => {
     await openShown(page, team, path, panel(page))
+    await openFile(page, OLD)
     await press(row(page, OLD).locator('[data-knowledge-withdraw="undo"]'))
     await expect(row(page, OLD).locator('[data-knowledge-withdraw="open"]')).toBeFocused()
     await expect(mark(page)).toHaveCount(0)

@@ -1,6 +1,6 @@
 /**
- * How the files of a package are colored and indented: YAML, a head of YAML with Markdown below it (skills), the policies in Cedar, and
- * scripts in Python and JavaScript.
+ * How the files of a package are colored and indented: YAML, a head of YAML with Markdown below it (skills), the policies in Cedar, scripts
+ * in Python and JavaScript, and what a skill has beside its text.
  * The colors are the text colors of the app, so they can be read on its surfaces in light and dark.
  */
 import { defineLanguageFacet, HighlightStyle, indentUnit, Language, LanguageSupport, StreamLanguage, syntaxHighlighting } from '@codemirror/language'
@@ -49,17 +49,26 @@ const TEXTS: Readonly<Record<string, () => Extension>> = {
   javascript: () => new LanguageSupport(javascriptLanguage),
 }
 
+/** A file of a skill has the language that its ending says, if it is one of a package. */
+const ENDINGS: ReadonlyArray<readonly [RegExp, () => Extension]> = [
+  [/\.(?:md|markdown)$/i, () => new LanguageSupport(markdown)],
+  [/\.(?:ya?ml|json)$/i, () => yaml()],
+  [/\.pyi?$/i, () => new LanguageSupport(pythonLanguage)],
+  [/\.[cm]?[jt]s$/i, () => new LanguageSupport(javascriptLanguage)],
+]
+
 /** The language of a file by its path. A file that no package knows has none. */
 export function languageOf(path: string): Extension {
   const part = partOfPath(path)
   if (!part) return []
   const { format } = PACKAGE_PARTS[part.part]
+  if (format === 'file') return ENDINGS.find(([ending]) => ending.test(path))?.[1]() ?? []
   return format === 'text' ? TEXTS[part.part]?.() ?? [] : FORMATS[format]()
 }
 
 /** How far a line goes in: four signs in Python, as everybody writes it, and two everywhere else. */
 export function indentOf(path: string): Extension {
-  const wide = partOfPath(path)?.part === 'python' ? 4 : 2
+  const wide = path.endsWith('.py') ? 4 : 2
   return [EditorState.tabSize.of(wide), indentUnit.of(' '.repeat(wide))]
 }
 

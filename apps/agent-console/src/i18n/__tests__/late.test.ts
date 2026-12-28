@@ -35,8 +35,10 @@ const lateIn = (files: Iterable<string>): string[] => [...files].flatMap((file) 
 const start = broughtBy(join(SRC, 'main.tsx'))
 /** `'budgets', 'keys'`, as they stand behind the import. */
 const listed = (names: string | undefined): string[] => [...(names ?? '').matchAll(/'([\w.]+)'/g)].map(([, name]) => name!)
+/** It names the texts that it puts others in the place of. Whoever shows such a text brings it. */
+const WORDS = join(SRC, 'work/words.ts')
 /** The beginnings that a file and what it brings along name, each once. What a start has anyway names none. */
-const beginningsOf = (file: string): string[] => [...new Set(lateIn([...broughtBy(file)].filter((one) => !start.has(one))).map((one) => lateOf(one.split(': ')[1]!)!))].sort()
+const beginningsOf = (file: string): string[] => [...new Set(lateIn([...broughtBy(file)].filter((one) => !start.has(one) && one !== WORDS)).map((one) => lateOf(one.split(': ')[1]!)!))].sort()
 const pages = [...codeOf(PAGES).matchAll(/path: '([^']+)'.*load: async \(\) => \(await (?:withLateTexts\()?import\('([^']+)'\)(,[^)]*)?\)/g)].map(([, path, file, names]) => ({ path: path!, brings: listed(names), file: join(SRC, 'pages', file!) }))
 
 test('a start names no late text', () => {

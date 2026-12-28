@@ -16,6 +16,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { openSource, panel, searchFor, sharedSources } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -86,11 +87,8 @@ async function startForAll(page: Page, space: Space): Promise<void> {
 
 /** The texts that a search on the knowledge page finds, each with the connection it says it came through. */
 async function found(page: Page, team: SpecsTeam, word: string): Promise<Array<{ text: boolean; connection: string }>> {
-  await reloadShown(page, team, page.locator('[data-knowledge-search]'))
-  await page.locator('[data-knowledge-search]').fill(word)
-  await page.locator('[data-knowledge-search-submit]').click()
-  const hits = page.locator('[data-knowledge-hit]')
-  await expect(hits.first().or(page.locator('[data-knowledge-no-hits]')).first()).toBeVisible()
+  await reloadShown(page, team, panel(page))
+  const hits = await searchFor(page, word)
   const out: Array<{ text: boolean; connection: string }> = []
   for (const hit of await hits.all()) {
     out.push({ text: (await hit.innerText()).includes(word), connection: (await hit.locator('[data-knowledge-hit-connection]').innerText()).trim() })
@@ -142,23 +140,23 @@ test('one library for two of three projects: each finds it, the third learns not
   const client = clientOf(team)
   const hitsIn = async (projectId: string) => (await client.call('specs.knowledge.search', { params: { orgId: team.orgId, projectId }, query: { q: word } })).hits
   await expect.poll(async () => (await hitsIn(shp.id)).length, { timeout: 60_000 }).toBe(2)
-  await openShown(inShop, team, projectPage(team, 'SHP'), sharedPart(inShop))
-  await openShown(inSorting, team, projectPage(team, 'SRT'), sharedPart(inSorting))
+  await openShown(inShop, team, projectPage(team, 'SHP'), panel(inShop))
+  await openShown(inSorting, team, projectPage(team, 'SRT'), panel(inSorting))
   const both = await found(inShop, team, word)
   expect(both.map((h) => h.text)).toEqual([true, true])
   expect(both[0]!.connection).toContain('North')
   expect(both[1]!.connection).toContain('South')
   expect((await found(inSorting, team, word)).map((h) => h.connection.includes('North'))).toEqual([true])
-  const shared = sharedPart(inShop).locator('[data-knowledge-shared-source]')
-  await expect(shared).toHaveCount(2)
-  await shared.filter({ hasText: north.name }).locator('[data-knowledge-shared-toggle]').click()
-  await expect(shared.filter({ hasText: north.name }).locator('[data-knowledge-shared-file]')).toHaveText([/Travel policy/])
+  await expect(await sharedSources(inShop)).toHaveCount(2)
+  const shared = await openSource(inShop, team, projectPage(team, 'SHP'), north.name)
+  await shared.locator('[data-knowledge-shared-toggle]').click()
+  await expect(shared.locator('[data-knowledge-shared-file]')).toHaveText([/Travel policy/])
   await expectNoSeriousViolations(inShop)
 
   // The third project: nothing on the page, nothing found, and no file at its address
   const file = (await hitsIn(srt.id))[0]!
-  await openShown(inThird, team, projectPage(team, 'THR'), inThird.locator('[data-knowledge-search]'))
-  await expect(inThird.locator('[data-knowledge-shared-source]')).toHaveCount(0)
+  await openShown(inThird, team, projectPage(team, 'THR'), panel(inThird))
+  await expect(await sharedSources(inThird)).toHaveCount(0)
   expect(await found(inThird, team, word)).toEqual([])
   for (const name of [north.name, south.name, 'Travel policy']) await expect(inThird.getByText(name)).toHaveCount(0)
   expect((await inThird.request.get(`/api/v1/orgs/${team.orgId}/knowledge/${file.fileId}`)).status()).toBe(404)
@@ -190,7 +188,7 @@ test('one library for two of three projects: each finds it, the third learns not
   await expect(rowOf(admin, north).locator('[data-knowledge-shared-with="1"]')).toBeVisible()
   expect(await found(inSorting, team, word)).toEqual([])
   expect((await inSorting.request.get(`/api/v1/orgs/${team.orgId}/knowledge/${file.fileId}`)).status()).toBe(404)
-  await expect(inSorting.locator('[data-knowledge-shared-source]')).toHaveCount(0)
+  await expect(await sharedSources(inSorting)).toHaveCount(0)
   expect(await found(inShop, team, word)).toHaveLength(2)
 
   await openShown(inSorting, team, items[1]!, inSorting.locator('[data-context-not-shared]'))
@@ -241,8 +239,9 @@ test('the Admin of a project asks for documents, and the Owner reads it and shar
   await expect(asked).toHaveCount(0)
   await expect(rowOf(page, space).locator('[data-knowledge-shared-with="1"]')).toBeVisible()
   await expect(async () => expect(await found(lead, team, word)).toHaveLength(1)).toPass({ timeout: 60_000 })
+  await openShown(lead, team, projectPage(team, 'SHP'), sharedPart(lead))
   await expect(lead.locator('[data-knowledge-ask-note]')).toHaveCount(0)
-  await expect(sharedPart(lead).locator('[data-knowledge-shared-source]')).toContainText(space.name)
+  await expect(await sharedSources(lead)).toContainText(space.name)
 
   // A project that somebody archives while it is being ticked: refused in words, not ticked any more, and the rest stays
   const short = await createProject(team, { name: 'Short', key: 'SRT' })

@@ -5,7 +5,7 @@ import { join, relative } from 'node:path'
 import { forEachDiagnostic } from '@codemirror/lint'
 import { EditorState } from '@codemirror/state'
 import { NO_APPS } from '@nexgile/agent-spec/apps'
-import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { bytesOfWords, type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
 import { answerFor, MOST_ANSWERED, type CheckAnswer } from '../checking'
 import type { Changes } from '../code-store'
 import { appsOf } from '../../project/apps'
@@ -230,6 +230,20 @@ describe('keys and passwords before a save', () => {
   test('without the check, a key is found by its look', () => {
     expect(secretsToSave(code({ 'b.yaml': `two: 2\nkey: ${KEY}\n` }), null)).toEqual([{ file: 'b.yaml', line: 2 }])
     expect(secretsToSave(code({ 'b.yaml': 'two: 2\n' }), null)).toEqual([])
+  })
+  test('in a file that is no text it has no line, and is asked about once', () => {
+    const picture = (more: string) => wordsOf(Uint8Array.from([0x89, 0x50, 0xff, 0, ...encoder.encode(more), 0]))
+    const now = (words: string, before?: string) => {
+      const files = new Map([[PAPER, bytesOfWords(words)]])
+      return { base: { version: 1, files: new Map(before === undefined ? [] : [[PAPER, bytesOfWords(before)]]) }, files, changes: new Map([[PAPER, words]]) as Changes }
+    }
+    const PAPER = 'skills/letters/assets/paper.png'
+    expect(secretsToSave(now(picture(KEY)), null)).toEqual([{ file: PAPER, line: 1 }])
+    expect(secretsToSave(now(picture(KEY)), [found(PAPER)])).toEqual([{ file: PAPER, line: 1 }])
+    expect(secretsToSave(now(picture('')), null)).toEqual([])
+    expect(secretsToSave(now(picture('')), [])).toEqual([])
+    // the version has a key in this file already
+    expect(secretsToSave(now(picture(`${KEY}x`), picture(KEY)), [found(PAPER)])).toEqual([])
   })
 })
 

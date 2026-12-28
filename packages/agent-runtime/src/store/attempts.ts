@@ -49,6 +49,8 @@ export interface AttemptRow {
   note: JsonObject
   contradiction: Json
   notedBy: string | null
+  /** The turn of the task of another agent for which it waits, or null. */
+  waitsFor: string | null
 }
 
 interface Raw {
@@ -87,6 +89,7 @@ interface Raw {
   note: string
   contradiction: string | null
   noted_by: string | null
+  waits_for: string | null
 }
 
 /**
@@ -96,7 +99,7 @@ interface Raw {
 const columns = (tx: AreaTx) => partOf(tx)`
   id, run_id, case_id, release_digest, request_key, action, key, key_fields, input::text as input, input_digest, input_canonical, input_size, is_repeatable, state, sends,
   output::text as output, output_digest, output_size, notes, error::text as error, settled_by, proof::text as proof, claimed_at, changed_at, sent_at, answer_by, late_ms, looks, looked_at,
-  look_at, answered_at, undoes, note::text as note, contradiction::text as contradiction, noted_by`
+  look_at, answered_at, undoes, note::text as note, contradiction::text as contradiction, noted_by, waits_for`
 
 const parsed = <T>(text: string | null): T | null => (text === null ? null : (JSON.parse(text) as T))
 
@@ -132,6 +135,7 @@ const toAttempt = (r: Raw): AttemptRow => ({
   note: JSON.parse(r.note) as JsonObject,
   contradiction: parsed(r.contradiction),
   notedBy: r.noted_by,
+  waitsFor: r.waits_for,
 })
 
 const attemptOf = (rows: readonly Raw[]): AttemptRow | null => {
@@ -283,7 +287,7 @@ export async function markAttemptSent(tx: AreaTx, id: string, times: { at: Date;
   return attemptOf(
     await sqlOf(tx)<Raw>`
       update action_attempts
-      set state = 'sent', sends = sends + 1, sent_at = coalesce(sent_at, ${times.at}), answer_by = ${times.answerBy}, late_ms = ${times.lateMs}, looks = 0, looked_at = null, look_at = ${times.answerBy}, changed_at = ${times.at}
+      set state = 'sent', sends = sends + 1, sent_at = coalesce(sent_at, ${times.at}), answer_by = ${times.answerBy}, late_ms = ${times.lateMs}, looks = 0, looked_at = null, look_at = ${times.answerBy}, waits_for = null, changed_at = ${times.at}
       where area_id = ${tx.area} and id = ${id}
       returning ${columns(tx)}`,
   )
@@ -293,10 +297,28 @@ export async function markAttemptSent(tx: AreaTx, id: string, times: { at: Date;
 export async function markAttemptLooked(tx: AreaTx, id: string, set: { answerBy: Date | null; keyIsSent: boolean; looks: number; lookedAt: Date | null; lookAt: Date | null }): Promise<AttemptRow | null> {
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      update action_attempts set answer_by = ${set.answerBy}, is_repeatable = ${set.keyIsSent}, looks = ${set.looks}, looked_at = ${set.lookedAt}, look_at = ${set.lookAt}
+      update action_attempts set answer_by = ${set.answerBy}, is_repeatable = ${set.keyIsSent}, looks = ${set.looks}, looked_at = ${set.lookedAt}, look_at = ${set.lookAt}, waits_for = null
       where area_id = ${tx.area} and id = ${id}
       returning ${columns(tx)}`,
   )
+}
+
+/**
+ * An agent of another platform works on it (OPN-3), at the latest until `until`. Nothing is sent again and nobody looks before its task goes on
+ * (`attemptGoesOn`).
+ */
+export async function markAttemptWaits(tx: AreaTx, id: string, { waitsFor, until }: { waitsFor: string; until: Date }): Promise<AttemptRow | null> {
+  return attemptOf(
+    await sqlOf(tx)<Raw>`
+      update action_attempts set waits_for = ${waitsFor}, answer_by = ${until}, look_at = ${until}, is_repeatable = false, looks = 0, looked_at = null
+      where area_id = ${tx.area} and id = ${id} and state = 'sent'
+      returning ${columns(tx)}`,
+  )
+}
+
+/** The task for which this action waited has gone on: somebody can look now what became of it. */
+export async function attemptGoesOn(tx: AreaTx, id: string, waitsFor: string, at: Date): Promise<void> {
+  await sqlOf(tx)`update action_attempts set waits_for = null, answer_by = ${at}, look_at = ${at} where area_id = ${tx.area} and id = ${id} and waits_for = ${waitsFor} and state = 'sent'`
 }
 
 /** The system said that it did it. Its answer is kept until a look shows it. */
@@ -304,7 +326,7 @@ export async function markAttemptAnswered(tx: AreaTx, attempt: { id: string; run
   const output = toColumns(set.output, `runs/${attempt.runId}`)
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      update action_attempts set answered_at = ${set.at}, answer_by = ${set.at}, look_at = ${set.at}, output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
+      update action_attempts set answered_at = ${set.at}, answer_by = ${set.at}, look_at = ${set.at}, waits_for = null, output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
         notes = ${JSON.stringify(set.notes ?? [])}::text::jsonb, error = ${set.problem ? JSON.stringify(set.problem) : null}::text::jsonb
       where area_id = ${tx.area} and id = ${attempt.id}
       returning ${columns(tx)}`,
@@ -327,7 +349,7 @@ export async function endAttempt(tx: AreaTx, attempt: { id: string; runId: strin
   return attemptOf(
     await sqlOf(tx)<Raw>`
       update action_attempts
-      set state = ${end.state}, settled_by = ${end.settledBy}, changed_at = ${end.at}, ended_at = ${end.state === 'unknown' ? null : end.at}, looks = 0, look_at = ${end.lookAt},
+      set state = ${end.state}, settled_by = ${end.settledBy}, changed_at = ${end.at}, ended_at = ${end.state === 'unknown' ? null : end.at}, looks = 0, look_at = ${end.lookAt}, waits_for = null,
         output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
         notes = ${JSON.stringify(end.notes ?? [])}::text::jsonb, error = ${end.problem ? JSON.stringify(end.problem) : null}::text::jsonb, proof = ${end.said ? JSON.stringify(end.said) : null}::text::jsonb
       where area_id = ${tx.area} and id = ${attempt.id}
@@ -354,17 +376,23 @@ export async function noteAttempt(tx: AreaTx, id: string, by: string, at: Date):
   )
 }
 
-/** `run`: all of one run, however they ended. `open`: not over. `due`: a look is due at `at`. `never_sent`: claimed before `at`. `loud`: nobody took note of it. The oldest first. */
-export type AttemptList = { list: 'run'; runId: string } | { list: 'open' } | { list: 'unknown' } | { list: 'loud' } | { list: 'due'; at: Date } | { list: 'never_sent'; at: Date }
+/** `run`: all of one run, however they ended. `runs`: the same of several. `open`: not over. `due`: a look is due at `at`. `never_sent`: claimed before `at`. `loud`: nobody took note of it. The oldest first. */
+export type AttemptList = { list: 'run'; runId: string } | { list: 'runs'; runIds: readonly string[] } | { list: 'open' } | { list: 'unknown' } | { list: 'loud' } | { list: 'due'; at: Date } | { list: 'never_sent'; at: Date }
 
 export async function listAttempts(tx: AreaTx, which: AttemptList, limit?: number): Promise<AttemptRow[]> {
   const sql = sqlOf(tx)
-  const most = limit === undefined && (which.list === 'open' || which.list === 'run') ? null : pageSize(limit, 1000, 100)
+  const most = limit === undefined && (which.list === 'open' || which.list === 'run' || which.list === 'runs') ? null : pageSize(limit, 1000, 100)
   if (which.list === 'run') {
     const ofRun = await sql<Raw>`
       select ${columns(tx)}
       from action_attempts where area_id = ${tx.area} and run_id = ${which.runId} order by claimed_at, id limit ${most}`
     return ofRun.map(toAttempt)
+  }
+  if (which.list === 'runs') {
+    const ofRuns = await sql<Raw>`
+      select ${columns(tx)}
+      from action_attempts where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(which.runIds)}::text::jsonb))) order by claimed_at, id limit ${most}`
+    return ofRuns.map(toAttempt)
   }
   const rows =
     which.list === 'open'

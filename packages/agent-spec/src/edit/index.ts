@@ -10,12 +10,13 @@
  * A package may be half-written: a command changes its place and nothing else, with the writer of PKG-2, and every comment and every field
  * that this version does not know stays. Whether the package is right is said by the check (`../check`).
  */
+import { bytesOfWords } from '../files/bytes.ts'
 import { same } from '../files/edit.ts'
 import { lookAt } from '../files/look.ts'
 import { unreadableBecause } from '../files/one-file.ts'
 import type { PackageFiles } from '../files/read.ts'
 import { writeFile } from '../files/write.ts'
-import { PACKAGE_PARTS, filePath, partOfPath, type PartName } from '../schema/package.ts'
+import { filePath, partOfPath, type PartName } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
 import type { StepKind } from '../schema/step-kinds.ts'
 import type { StepPath } from '../schema/workflows.ts'
@@ -29,7 +30,7 @@ import { isFields, type Fields, type StepAt } from './raw.ts'
 import { alreadyTooEarly } from './references.ts'
 import { withRuleNames } from './rule-names.ts'
 import { addStep, copyStep, find, moveStep, putCopy, removeStep, renameStep, type Where } from './steps.ts'
-import { addThing, removeThing, renameThing, type NewValues } from './things.ts'
+import { addThing, isWhole, removeThing, renameThing, type NewValues } from './things.ts'
 
 export { rightOf, type Right, type Who } from './allow.ts'
 export { CLIP_FORMAT, clipOf, readClip, stepsInClip, type Clip, type Pasted } from './clip.ts'
@@ -177,7 +178,7 @@ function fieldSet(files: PackageFiles, { file, step, path, value }: Extract<Comm
   if (path.length === 0) {
     // The connections, the models and the head are there once, so the first one that is written makes the file
     if (!files.has(file) && id !== undefined) throw new EditError('not_there', `This package has no file "${file}" any more.`)
-    return { values: new Map([[file, next ?? (PACKAGE_PARTS[part].format === 'text' ? '' : {})]]) }
+    return { values: new Map([[file, next ?? (isWhole(part) ? '' : {})]]) }
   }
   if (step !== undefined) {
     const workflow = open(files, file)
@@ -223,7 +224,7 @@ function written(files: PackageFiles, values: NewValues): { files: PackageFiles;
     if (before !== null && same(lookAt(files, path)?.value, value)) continue
     const after = textOf(part, id, value, source === undefined ? undefined : wholeText(files, source)!)
     if (after === before) continue
-    next.set(path, new TextEncoder().encode(after))
+    next.set(path, bytesOfWords(after))
     change.set(path, { before, after })
   }
   return { files: next, change }

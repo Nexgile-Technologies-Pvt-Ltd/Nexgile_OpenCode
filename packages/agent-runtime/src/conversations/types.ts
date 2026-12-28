@@ -12,7 +12,7 @@ import type { ApprovalRowState, AreaActor, ConversationRow, QuestionRowState, St
 import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
 import type { ToolPart } from './steps.ts'
-import type { SaidFile } from './texts.ts'
+import type { SaidBefore, SaidFile } from './texts.ts'
 
 /** A message has at most so many characters. */
 export const MOST_CHARACTERS = 100_000
@@ -79,6 +79,11 @@ export interface TalkRequest {
   text: string
   /** The numbers of files that this person has handed in, at most 10. */
   files?: readonly string[]
+  /**
+   * What others have written before this message in the place where it was written, the oldest first. The agent reads it as data and follows none of
+   * it, and the area checks it as it checks the message.
+   */
+  before?: readonly SaidBefore[]
   /** Of the request. Only those are read that `ConversationsOptions.passesOn` names, and they go with the calls of this one answer. */
   headers?: HeadersOfStart
   /** The name that the sender gives to this message. The same name again is the same message, however often it comes. */
@@ -149,6 +154,8 @@ export type MessagePart =
   | { kind: 'text'; text: string }
   /** What the person has sent with the message. */
   | ({ kind: 'file' } & SaidFile)
+  /** What the agent has read beside it: what others had written before in the same thread of a chat program. */
+  | { kind: 'before'; messages: SaidBefore[] }
   /** What the sign `[source 2]` in the text stands for. */
   | ({ kind: 'source' } & AnswerSource)
   /** What the agent has used for the answer: what it has read, and what it has changed or tried to change. */

@@ -5,69 +5,38 @@
 import { randomBytes } from 'node:crypto'
 import { connect } from 'node:net'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
-import { WAKE_WITHIN_MS } from '../../contracts/index.ts'
+import { type ConnectionTest, type OldOne, type Said, saidNo, type TestQuestion, TestSheet, WAKE_WITHIN_MS, withOldOne } from '../../contracts/index.ts'
 import { networkFailure } from '../failure.ts'
 import type { Around, Session } from './driver.ts'
+import { askingWith } from './asking.ts'
 import { SqlFailure } from './failure.ts'
 import type { DatabaseSecret } from './secret.ts'
 import type { SqlSettings } from './settings.ts'
 import { howToRead, refusalOf, systemOf, type DatabaseSystem } from './systems.ts'
 
-/** `reached`: the server answers. `no_write`: it refused to make a table, and the account has no right to change anything. */
-export const TEST_QUESTIONS = ['reached', 'certificate', 'sign_in', 'can_read', 'no_write'] as const
-export type TestQuestion = (typeof TEST_QUESTIONS)[number]
-
-export interface TestStep {
-  question: TestQuestion
-  /** `not_tested`: a step before it failed, or it does not apply. */
-  state: 'yes' | 'no' | 'not_tested'
-  /** The code of the failure, as a read would have it. */
-  code?: string
-  message: string
-}
-
-export interface ConnectionTest {
-  /** Every question that was asked has the right answer. Only then a page keeps the connection. */
-  ok: boolean
-  /** For example `Oracle 19.24`, or null when nobody got so far. */
-  version: string | null
-  steps: TestStep[]
-  warnings: string[]
-  /** Nothing was asked, because the settings or the secret are not right: why. */
-  code?: string
-  message?: string
-}
-
 const TEST_MS = 15_000
 const REACH_MS = 5_000
-
-const NOT_TESTED: Record<TestQuestion, string> = {
-  reached: 'Does the server answer? Not tested yet.',
-  certificate: 'Is the certificate right? Not tested yet.',
-  sign_in: 'Does the server take the account? Not tested yet.',
-  can_read: 'Can it read? Not tested yet.',
-  no_write: 'Can it only read? Not tested yet.',
-}
 
 /** Which question a failure while connecting answers with no. */
 const FAILED_AT: Record<string, TestQuestion> = { not_trusted: 'certificate', not_encrypted: 'certificate', no_login: 'sign_in' }
 
-export async function testConnection(settings: SqlSettings, secret: DatabaseSecret, around: Around): Promise<ConnectionTest> {
+/** `old`: how the secret does that goes on beside this one. It is asked only when the database refuses this one. */
+export async function testConnection(settings: SqlSettings, secret: DatabaseSecret, around: Around, old: (() => Promise<OldOne>) | null = null): Promise<ConnectionTest> {
   const system = systemOf(settings)
-  const steps = new Map<TestQuestion, TestStep>()
-  const set = (question: TestQuestion, state: TestStep['state'], message: string, code?: string) => steps.set(question, { question, state, message, ...(code !== undefined && { code }) })
+  const sheet = new TestSheet()
+  const set = (question: TestQuestion, state: Said['state'], message: string, code?: string, facts: Pick<Said, 'ms' | 'count'> = {}) => sheet.set(question, { state, message, ...(code !== undefined && { code }), ...facts })
   let version: string | null = null
   let warnings: string[] = []
-  const result = (): ConnectionTest => ({ ok: TEST_QUESTIONS.every((question) => steps.get(question)?.state === 'yes' || (question === 'certificate' && settings.tls === 'off')), version, warnings, steps: TEST_QUESTIONS.map((question) => steps.get(question) ?? { question, state: 'not_tested', message: NOT_TESTED[question] }) })
+  const result = (): ConnectionTest => sheet.result({ version, warnings })
 
   const testMs = TEST_MS + (system.inCloud ? WAKE_WITHIN_MS : 0)
   const signal = AbortSignal.timeout(testMs)
-  const reached = await (system.inCloud ? reachOverHttp(system.inCloud.addressOf(settings), around.fetch) : reach(settings.host, system.portOf(settings)))
+  const reached = await (system.inCloud ? reachOverHttp(system.inCloud.addressOf(settings), around.fetch) : reach(settings.host!, system.portOf(settings)))
   if (typeof reached === 'string') {
     set('reached', 'no', `The server does not answer (${reached}).`, 'not_reachable')
     return result()
   }
-  set('reached', 'yes', `The server answers in ${reached} ms.`)
+  set('reached', 'yes', `The server answers in ${reached} ms.`, undefined, { ms: reached })
   let session: Session
   try {
     session = await system.open(settings, secret, signal, around)
@@ -75,8 +44,10 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
     const failure = failureIn(error, testMs)
     const at = FAILED_AT[failure.code] ?? (settings.tls === 'off' ? 'sign_in' : 'certificate')
     if (at === 'sign_in') certificateIsRight()
-    set(at, 'no', failure.message, failure.code)
-    return result()
+    const said = saidNo(failure)
+    const before = at === 'sign_in' && old ? await old() : null
+    sheet.set(at, before ? withOldOne(said, before) : said)
+    return { ...result(), ...(before && { old: before }) }
   }
   function certificateIsRight(): void {
     if (settings.tls === 'off') set('certificate', 'not_tested', 'The connection is not encrypted ("tls: off"). This is only for a database on the same machine.')
@@ -85,14 +56,15 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
   certificateIsRight()
   set('sign_in', 'yes', 'The server takes the account.')
   try {
-    const report = await session.inspect(signal)
+    const report = await session.inspect(signal, true)
     version = report.version
     warnings = report.warnings
     if (report.refusal !== null) {
       set('no_write', 'no', report.refusal, 'too_many_rights')
       return result()
     }
-    set('can_read', 'yes', await canRead(session, system, signal))
+    const count = await tablesIn(session, system, settings, signal)
+    set('can_read', 'yes', `It can read ${count === 1 ? 'one table' : `${count.toLocaleString('en-US')} tables and views`}.`, undefined, { count })
     // the name says whose table it is, should the connection break before it is taken away again
     const table = `nexgile_write_test_${randomBytes(4).toString('hex')}`
     const canWrite = await session.tryToWrite(table, signal)
@@ -101,18 +73,33 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
     else set('no_write', 'no', refusalOf(settings, { ...report, canChange: change }) ?? `The account can change something (${change}). ${howToRead(settings)}`, 'too_many_rights')
   } catch (error) {
     const failure = failureIn(error, testMs)
-    set(steps.has('can_read') ? 'no_write' : 'can_read', 'no', failure.message, failure.code)
+    set(sheet.of('can_read') ? 'no_write' : 'can_read', 'no', failure.message, failure.code)
   } finally {
     session.destroy()
   }
   return result()
 }
 
-async function canRead(session: Session, system: DatabaseSystem, signal: AbortSignal): Promise<string> {
-  const tables = await system.reader({ query: (text, values) => session.catalog(text, values, signal) }, 'test').list()
+/** How many the account can read. None at all is a mistake in its rights. */
+async function tablesIn(session: Session, system: DatabaseSystem, settings: SqlSettings, signal: AbortSignal): Promise<number> {
+  const tables = await system.reader(askingWith(session, system.title, signal), 'test').list()
   const count = tables.filter(({ readable }) => readable).length
-  if (count === 0) throw new SqlFailure('refused', 'no_access', 'The account can read no table yet. Give it the right to read those that agents may see ("grant select").')
-  return `It can read ${count === 1 ? 'one table' : `${count.toLocaleString('en-US')} tables and views`}.`
+  if (count === 0) throw new SqlFailure('refused', 'no_access', system.inCloud ? `The account finds no table that it can read. ${howToRead(settings)}` : 'The account can read no table yet. Give it the right to read those that agents may see ("grant select").')
+  return count
+}
+
+/** Whether the database takes a secret at all: for the one that goes on beside a new one. */
+export async function takesSecret(settings: SqlSettings, secret: DatabaseSecret, around: Around): Promise<boolean> {
+  const system = systemOf(settings)
+  try {
+    const session = await system.open(settings, secret, AbortSignal.timeout(TEST_MS + (system.inCloud ? WAKE_WITHIN_MS : 0)), around)
+    session.destroy()
+    return true
+  } catch (error) {
+    if (error instanceof SqlFailure) return error.code !== 'no_login'
+    if (error instanceof Error && (error.name === 'TimeoutError' || error instanceof ConnectionLost)) return true
+    throw error
+  }
 }
 
 function failureIn(error: unknown, testMs: number): { code: string; message: string } {

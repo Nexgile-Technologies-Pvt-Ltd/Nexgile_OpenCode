@@ -536,7 +536,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       forms: Array<{
-        kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
+        kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker" | "a2a"
         system: {
           id: string
           title: string
@@ -660,13 +660,13 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
       settings: Record<string, unknown>
       secret: Record<string, string> | null
       secretEndsAt?: string | null
       test: boolean
       replaces: number | null
       reason: string
+      kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
     }
     answer: {
       state: "changed" | "waits"
@@ -675,7 +675,7 @@ export interface ApiRoutes {
       secret: "kept" | "missing" | "none"
     }
   }
-  /** Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse. Asks a system of the catalogue whose account this is and what it may do, which changes nothing there. */
+  /** Tests a connection, question by question: does the system answer, is its certificate right, does it take the account, can the account read, and can it only read. The secret that the connection has now is tried alone; when it is refused, so is the one that goes on beside it. It changes nothing: of a database it asks for a new table, which the database has to refuse. Where each person has an account of their own, the one of whoever asks is tried. */
   'connections.test': {
     params: {
       area: string
@@ -691,10 +691,16 @@ export interface ApiRoutes {
         state: "yes" | "no" | "not_tested"
         code?: string
         message: string
+        ms?: number
+        count?: number
       }>
       warnings: Array<string>
       code?: string
       message?: string
+      old?: {
+        works: boolean
+        until: string | null
+      }
       ready?: {
         app: string
         system: string
@@ -1104,6 +1110,309 @@ export interface ApiRoutes {
       secret: "kept" | "missing" | "none"
     }
   }
+  /** The connections of the area to agents of other platforms, and what a page asks for a further one. */
+  'other_agents.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      agents: Array<{
+        name: string
+        address: string
+        way: string
+        from: "file" | "page"
+        needsSecret: boolean
+        pausedAt: string | null
+        reads: number
+        changes: number
+        test: boolean
+      }>
+      canSave: boolean
+      hosts: Array<string>
+      form: {
+        forms: Array<{
+          kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker" | "a2a"
+          system: {
+            id: string
+            title: string
+            port: number
+          } | null
+          fields: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+            fields?: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+            }>
+          }>
+          account: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+            fields?: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+            }>
+          }>
+          signIn: Array<{
+            way: string
+            isOne: boolean
+            isUsual: boolean
+            fields: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+              fields?: Array<{
+                name: string
+                type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                isRequired: boolean
+                choices?: Array<string>
+                least?: number
+                most?: number
+                longest?: number
+                usual?: string | number
+              }>
+            }>
+          }>
+        }>
+        entra: {
+          token_url: string
+          signed: {
+            as: string
+            algorithm: string
+            certificate_as: string
+          }
+        }
+      }
+    }
+  }
+  /** Reads the card of an agent that nobody has saved. A host alone is enough: the protocol says where the card lies. A secret is used for this question alone. Nothing is saved, and the agent gets no task. */
+  'other_agents.look': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      address: string
+      signIn: {
+        settings: Record<string, unknown>
+        secret: Record<string, string>
+      } | null
+    }
+    answer: {
+      address: string
+      card: {
+        name: string
+        version: string
+        description: string | null
+        provider: {
+          name: string
+          url: string | null
+        } | null
+        documentation: string | null
+        signature: "right" | "none" | "unknown"
+        worksAt: string | null
+        speaks: string | null
+        needs: Array<string>
+        canCallBack: boolean
+        hasMore: boolean
+        signIns: Array<{
+          way: "none" | "bearer" | "basic" | "certificate"
+        } | {
+          way: "header"
+          header: string
+        } | {
+          way: "program"
+          tokenUrl: string
+          scopes: Array<string>
+        } | {
+          way: "other"
+          name: string
+        }>
+        skills: Array<{
+          id: string
+          name: string
+          description: string | null
+          tags: Array<string>
+          examples: Array<string>
+          takes: Array<string>
+          gives: Array<string>
+          hasOrders: boolean
+          problem: string | null
+        }>
+      } | null
+      problem: {
+        code: string
+        message: string
+      } | null
+    }
+  }
+  /** What the settings say about the connection to an agent of another platform. No secret is in the answer. */
+  'other_agents.get': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      kind: string
+      from: "file" | "page"
+      change: number | null
+      settings: Record<string, unknown>
+      test: boolean
+      parts: Array<{
+        name: string
+        isRequired: boolean
+        isLong: boolean
+      }>
+      secret: "kept" | "missing" | "none" | "elsewhere"
+      missing: Array<string>
+      certificate: {
+        name: string | null
+        issuer: string | null
+        from: string
+        until: string
+      } | null
+      certificateProblem: string | null
+      endsAt: string | null
+      oldUntil: string | null
+      mayGoOn: boolean
+      timeZone: string
+    }
+  }
+  /** Saves the connection to an agent of another platform, a new one or another version of one that a page has saved, and its secret. It is a change of the setting `connections.<name>` with its rules: another address, another way to sign in, or something that the settings hid or wanted until now needs a second administrator. */
+  'other_agents.save': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secret: Record<string, string> | null
+      secretEndsAt?: string | null
+      test: boolean
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+      secret: "kept" | "missing" | "none"
+    }
+  }
+  /** Reads the card of an agent of a connection as it is now. */
+  'other_agents.look_again': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      address: string
+      card: {
+        name: string
+        version: string
+        description: string | null
+        provider: {
+          name: string
+          url: string | null
+        } | null
+        documentation: string | null
+        signature: "right" | "none" | "unknown"
+        worksAt: string | null
+        speaks: string | null
+        needs: Array<string>
+        canCallBack: boolean
+        hasMore: boolean
+        signIns: Array<{
+          way: "none" | "bearer" | "basic" | "certificate"
+        } | {
+          way: "header"
+          header: string
+        } | {
+          way: "program"
+          tokenUrl: string
+          scopes: Array<string>
+        } | {
+          way: "other"
+          name: string
+        }>
+        skills: Array<{
+          id: string
+          name: string
+          description: string | null
+          tags: Array<string>
+          examples: Array<string>
+          takes: Array<string>
+          gives: Array<string>
+          hasOrders: boolean
+          problem: string | null
+        }>
+      } | null
+      problem: {
+        code: string
+        message: string
+      } | null
+    }
+  }
+  /** One skill of the agent as a file of a package, a draft with its place in the first line and the digest of what the card says now. */
+  'other_agents.for_package': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      skill: string
+    }
+    answer: {
+      text: string | null
+      problem: string | null
+    }
+  }
+  /** An agent of another platform tells that a task of ours has gone on. The Runtime then asks that agent at once how the task stands: what stands in the call itself is not read. */
+  'other_agents.called': {
+    params: {
+      address: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** The business systems that agents use with the account of the person they work for, and whether you have connected yours. */
   'my_connections.list': {
     params: {
@@ -1392,6 +1701,8 @@ export interface ApiRoutes {
       reach: "seen" | "open" | "not_encrypted" | "inside" | "unknown"
       canKnowPeople: boolean
       hasAppFile: boolean
+      appLink: string | null
+      rights: Array<string>
       agents: Array<{
         id: string
         title: string
@@ -3276,13 +3587,132 @@ export interface ApiRoutes {
     answer: {
       results: Array<{
         id: string
-        outcome: "goes_on" | "not_failed" | "run_inside" | "overdue" | "data_deleted" | "one_by_one" | "result_unknown" | "no_such_run" | "not_tried"
+        outcome: "goes_on" | "not_failed" | "run_inside" | "overdue" | "data_deleted" | "one_by_one" | "result_unknown" | "no_such_run" | "repeated" | "not_tried"
         after: {
           id: string
           workflow: string
           state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
         } | null
       }>
+    }
+  }
+  /** What would happen when this run is repeated from one of its steps: which results the new run takes over, what it does again one by one with what the run before has done there, and with which release. Nothing is changed. */
+  'runs.repeat_look': {
+    params: {
+      area: string
+      run: string
+    }
+    query: {
+      step: string
+    }
+    body: undefined
+    answer: {
+      run: {
+        id: string
+        caseKey: string
+        subject: string | null
+        package: string
+        workflow: string
+      }
+      from: Array<string>
+      begins: {
+        step: string
+        title: string
+        kind: string
+      }
+      isEarlier: boolean
+      whyNot: {
+        reason: "run_open" | "repeat_open" | "not_repeatable" | "done_anew" | "begins_unknown" | "data_deleted" | "release_retired" | "release_revoked" | "release_unusable" | "steps_differ" | "input_differs" | "in_their_name" | "release_changed" | "no_values" | "input_wrong" | "content_refused" | "other_input" | "budget_over" | "no_such_run" | "no_such_step"
+        message: string
+        runId?: string
+        step?: string
+      } | null
+      releases: Array<{
+        digest: string
+        version: string
+        isSame: boolean
+        whyNot: {
+          reason: "run_open" | "repeat_open" | "not_repeatable" | "done_anew" | "begins_unknown" | "data_deleted" | "release_retired" | "release_revoked" | "release_unusable" | "steps_differ" | "input_differs" | "in_their_name" | "release_changed" | "no_values" | "input_wrong" | "content_refused" | "other_input" | "budget_over" | "no_such_run" | "no_such_step"
+          message: string
+          runId?: string
+          step?: string
+        } | null
+      }>
+      taken: Array<{
+        inside: Array<string>
+        step: string
+        title: string
+        kind: string
+        key: string
+        result: "done" | "failed" | "skipped"
+      }>
+      takenCount: number
+      again: Array<{
+        inside: Array<string>
+        step: string
+        title: string
+        kind: string
+        before: "waiting" | "running" | "done" | "failed" | "skipped" | "canceled" | null
+        places: number
+        asks: boolean
+        actions: Array<{
+          id: string
+          action: string
+          title: string
+          state: "claimed" | "sent" | "done" | "failed" | "unknown" | "taken_back"
+          at: string
+          canLook: boolean
+        }>
+        hasMore: boolean
+      }>
+      values: {
+        form: Record<string, unknown> | null
+        input: Record<string, unknown> | null
+        whyNot: "in_their_name" | "no_values" | null
+      }
+    }
+  }
+  /** Repeats a run from one of its steps, as a new run in the same case. It takes over the results of the steps before. An action whose key was used is not done a second time, and people are asked again. The name, the reason and changed values stand in the record of both runs. With the header Idempotency-Key, the same request can be sent again. */
+  'runs.repeat': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      step: string
+      release?: string
+      reason: string
+      input?: Record<string, unknown>
+    }
+    answer: {
+      runId: string
+      isNew: boolean
+      waitsFor?: {
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        package?: string
+        agent?: string
+        unit?: string | null
+        per: "day" | "week" | "month"
+        until: string
+        isHeld: boolean
+        message: string
+      }
+    }
+  }
+  /** Asks the business system how it stands with an action now: whether it shows there. What the look finds goes into the ledger, as after the looks that the Runtime does by itself. */
+  'actions.look': {
+    params: {
+      area: string
+      action: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      saw: "happened" | "not_happened" | "unclear"
+      times: number | null
+      system: string
+      at: string
     }
   }
   /** What somebody has to repair in this area beside its runs, the newest first, 100 at most. */
@@ -3962,6 +4392,7 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
+      timeZone: string
       bases: Array<{
         id: string
         title: string
@@ -4108,6 +4539,7 @@ export interface ApiRoutes {
       }
       madeAt: string
       changedAt: string
+      timeZone: string
     }
   }
   /** Changes the name, the roles, the packages or the rules of a knowledge base. For its owner and an administrator; only an administrator gives it another owner. The record of the area has what was before and after. */
@@ -4178,6 +4610,24 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** What somebody chooses from when they make a knowledge base or say who may do what with it: the roles of the area, with the number of people who have each, and the packages. For an administrator, a builder, and the owner of a base. */
+  'knowledge_bases.choices': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      roles: Array<{
+        role: string
+        people: number
+      }>
+      packages: Array<{
+        name: string
+        title: string
+      }>
+    }
+  }
   /** The documents of a version by their names: all of them for whoever changes documents, and for others those that they may read. */
   'knowledge_bases.documents': {
     params: {
@@ -4187,12 +4637,15 @@ export interface ApiRoutes {
     query: {
       version?: number
       search?: string
+      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      only?: "in_part" | "own_readers"
       after?: string
       limit?: number
     }
     body: undefined
     answer: {
       version: number
+      count: number
       documents: Array<{
         name: string
         title: string
@@ -4204,6 +4657,11 @@ export interface ApiRoutes {
         parts: number
         words: number
         notes: Array<string>
+        noticed: Array<{
+          code: string
+          count: number
+        }> | null
+        isInPart: boolean
         readers?: Array<string> | null
         fields: Record<string, Array<string>>
         said: Array<string>
@@ -4270,6 +4728,11 @@ export interface ApiRoutes {
       parts: number
       words: number
       notes: Array<string>
+      noticed: Array<{
+        code: string
+        count: number
+      }> | null
+      isInPart: boolean
       readers?: Array<string> | null
       fields: Record<string, Array<string>>
       said: Array<string>
@@ -4422,6 +4885,17 @@ export interface ApiRoutes {
       hasPictures: boolean
     }
   }
+  /** Deletes a file that the caller has handed in for a change and that no change names yet. One that nobody deletes goes by itself after a day. */
+  'knowledge_bases.drop_file': {
+    params: {
+      area: string
+      base: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** Brings documents and takes others out, up to 200 of them. All of it answers in one step, as the next version, when everything is read. What nobody can read is named under `knowledge_bases.unreadable`, and all the others come. For the owner, the editors and an administrator. */
   'knowledge_bases.change': {
     params: {
@@ -4443,6 +4917,12 @@ export interface ApiRoutes {
         fields?: Record<string, string | number | boolean | Array<string | number | boolean>>
       }>
       remove?: Array<string>
+      removeAll?: {
+        search?: string
+        kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+        only?: "in_part" | "own_readers"
+      }
+      seen?: number
     }
     answer: {
       number: number
@@ -4605,6 +5085,32 @@ export interface ApiRoutes {
           shared: number
         } | null
       }>
+    }
+  }
+  /** Which documents one version has other than another one: those that came, those that were changed, and those that went. A document that was only cut into other parts is the same. For whoever changes documents. */
+  'knowledge_bases.compare': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      from: number | "0"
+      to: number
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      added: number
+      changed: number
+      removed: number
+      documents: Array<{
+        name: string
+        title: string
+        what: "added" | "changed" | "removed"
+        isOtherText: boolean
+      }>
+      next: string | null
     }
   }
   /** From now on this version answers, and agents may decide by it until the last day. For the owner of the base, who has read what is new in it. */
@@ -5986,7 +6492,7 @@ export interface ApiRoutes {
       why: string
     }
   }
-  /** The reads and actions whose tool or prompt is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one. */
+  /** The reads and actions whose tool, prompt or skill is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one. */
   'tools.list_changes': {
     params: {
       area: string
@@ -6002,7 +6508,7 @@ export interface ApiRoutes {
         }
         what: "changed" | "gone" | "twice" | "unusable"
         connection: string
-        thing: "tool" | "prompt"
+        thing: "tool" | "prompt" | "skill"
         tool: string
         owner: string
         seenAt: string
@@ -6011,7 +6517,7 @@ export interface ApiRoutes {
       more: boolean
     }
   }
-  /** What the server said about the approved tool or prompt, and what it says now. */
+  /** What the server, or the card of the other agent, said about the approved tool, prompt or skill, and what it says now. */
   'tools.get_change': {
     params: {
       area: string
@@ -6029,7 +6535,7 @@ export interface ApiRoutes {
       }
       what: "changed" | "gone" | "twice" | "unusable"
       connection: string
-      thing: "tool" | "prompt"
+      thing: "tool" | "prompt" | "skill"
       tool: string
       owner: string
       seenAt: string
@@ -6051,7 +6557,7 @@ export interface ApiRoutes {
       digest: string | null
     }
   }
-  /** The owner of the read or the action takes the new tool or prompt. From then on it is used again. The record of the area names the person. */
+  /** The owner of the read or the action takes the new tool, prompt or skill. From then on it is used again. The record of the area names the person. */
   'tools.confirm_change': {
     params: {
       area: string
@@ -6851,6 +7357,13 @@ export interface ApiRoutes {
           type: string
           size: number
         } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
+        } | {
           kind: "source"
           number: number
           title: string
@@ -6942,6 +7455,13 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+        } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
         } | {
           kind: "source"
           number: number
@@ -7340,6 +7860,13 @@ export interface ApiRoutes {
           type: string
           size: number
         } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
+        } | {
           kind: "source"
           number: number
           title: string
@@ -7431,6 +7958,13 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+        } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
         } | {
           kind: "source"
           number: number
@@ -7634,6 +8168,13 @@ export interface ApiRoutes {
           type: string
           size: number
         } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
+        } | {
           kind: "source"
           number: number
           title: string
@@ -7725,6 +8266,13 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+        } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
         } | {
           kind: "source"
           number: number
@@ -7953,7 +8501,7 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question" | "event" | "time" | "worker"
+          about: "approval" | "question" | "event" | "time" | "worker" | "agent"
           id: string
           role: string | null
           people: Array<string>
@@ -8011,7 +8559,7 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question" | "event" | "time" | "worker"
+        about: "approval" | "question" | "event" | "time" | "worker" | "agent"
         id: string
         role: string | null
         people: Array<string>
@@ -8049,6 +8597,16 @@ export interface ApiRoutes {
           state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
         } | null
       } | null
+      repeats: {
+        run: string
+        from: Array<string> | null
+      } | null
+      repeatedBy: Array<{
+        id: string
+        state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+        createdAt: string
+        by: string | null
+      }>
       isSettled: boolean
       events: number
       lastEventAt: string | null
@@ -8468,7 +9026,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** What a step of a run was given, the last time that it began. `step` is its key in the run, such as `book/2` for the second item. */
+  /** What a step of a run was given, the last time that it began. `step` is its key in the run, such as `book/2` for the second item. Of a step that a repeat has taken over: what the run before gave it, and what came out. */
   'runs.step_input': {
     params: {
       area: string
@@ -8481,6 +9039,10 @@ export interface ApiRoutes {
     answer: {
       input: unknown
       values: "shown" | "hidden" | "other_person" | "conversation" | "deleted"
+      taken: {
+        run: string
+        output: unknown
+      } | null
     }
   }
   /** One action by its receipt: what was sent and answered, whether it can be taken back and with which values, and who has done so already. */
@@ -11195,6 +11757,13 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'mcp_servers.look_again': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/look', roles: ['builder', 'administrator'] },
   'mcp_servers.for_package': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/for-package', roles: ['builder', 'administrator'] },
   'mcp_servers.save': { method: 'PUT', path: '/api/v1/areas/{area}/mcp-servers/{connection}', roles: ['administrator'] },
+  'other_agents.list': { method: 'GET', path: '/api/v1/areas/{area}/other-agents', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'other_agents.look': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/look', roles: ['administrator'] },
+  'other_agents.get': { method: 'GET', path: '/api/v1/areas/{area}/other-agents/{connection}', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'other_agents.save': { method: 'PUT', path: '/api/v1/areas/{area}/other-agents/{connection}', roles: ['administrator'] },
+  'other_agents.look_again': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/{connection}/look', roles: ['builder', 'administrator'] },
+  'other_agents.for_package': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/{connection}/for-package', roles: ['builder', 'administrator'] },
+  'other_agents.called': { method: 'POST', path: '/api/v1/agent-calls/{address}', roles: null },
   'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },
   'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },
   'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },
@@ -11261,6 +11830,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'runs.retry_step': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/retry-step', roles: ['operator'] },
   'runs.failed': { method: 'GET', path: '/api/v1/areas/{area}/runs/failed', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'runs.retry_steps': { method: 'POST', path: '/api/v1/areas/{area}/runs/retry-steps', roles: ['operator'] },
+  'runs.repeat_look': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/repeat', roles: ['operator'] },
+  'runs.repeat': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/repeat', roles: ['operator'] },
+  'actions.look': { method: 'POST', path: '/api/v1/areas/{area}/actions/{action}/look', roles: ['operator'] },
   'troubles.list': { method: 'GET', path: '/api/v1/areas/{area}/troubles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'troubles.note': { method: 'POST', path: '/api/v1/areas/{area}/troubles/{trouble}/note', roles: ['operator'] },
   'stops.list': { method: 'GET', path: '/api/v1/areas/{area}/stops', roles: ['*'] },
@@ -11287,6 +11859,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'knowledge_bases.get': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
   'knowledge_bases.set': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
   'knowledge_bases.delete': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
+  'knowledge_bases.choices': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-base-choices', roles: ['*'] },
   'knowledge_bases.documents': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/documents', roles: ['*'] },
   'knowledge_bases.put_document': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/documents', roles: ['*'], file: 'application/octet-stream' },
   'knowledge_bases.document': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document', roles: ['*'] },
@@ -11295,11 +11868,13 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'knowledge_bases.set_readers': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document/readers', roles: ['*'] },
   'knowledge_bases.begin_file': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files', roles: ['*'], file: 'application/octet-stream' },
   'knowledge_bases.go_on_with_file': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files/{file}', roles: ['*'], file: 'application/octet-stream' },
+  'knowledge_bases.drop_file': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files/{file}', roles: ['*'] },
   'knowledge_bases.change': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes', roles: ['*'] },
   'knowledge_bases.changes': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes', roles: ['*'] },
   'knowledge_bases.get_change': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes/{change}', roles: ['*'] },
   'knowledge_bases.unreadable': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/unreadable', roles: ['*'] },
   'knowledge_bases.versions': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/versions', roles: ['*'] },
+  'knowledge_bases.compare': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/compare', roles: ['*'] },
   'knowledge_bases.approve': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/approve', roles: ['*'] },
   'knowledge_bases.refuse': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/refuse', roles: ['*'] },
   'knowledge_bases.withdraw': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/withdraw', roles: ['*'] },

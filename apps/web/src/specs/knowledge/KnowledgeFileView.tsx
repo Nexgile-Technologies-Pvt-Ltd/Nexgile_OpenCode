@@ -3,7 +3,7 @@
  * about it, and then what it says: its text, its pages, or the recording with what was said. A note is written here. What else is known
  * of the file stands under **About this file** in the tab Connections, with everything that people say of it, and its versions in History.
  */
-import { lazy, Suspense, useEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleHelp, Download, ExternalLink, FolderInput, ImageIcon, Pencil, RotateCw, Scale, TextCursorInput, Trash2 } from 'lucide-react'
 import type { KnowledgeFileDetail, KnowledgeFolder } from '@nexgile/platform-client'
@@ -29,10 +29,11 @@ import { FileReadersLine } from './FileReaders'
 import { DescriptionForm, FileSaid, FileTrouble, FileVersions, RecordingOf, type FileRowProps } from './FileRow'
 import { FileSource } from './FileSource'
 import { folderPath } from './folders-model'
-import { FileContent } from './KnowledgeFilePage'
+import { FileContent, type FileTextProps } from './KnowledgeFilePage'
 import { KnowledgePreview, previewOffered, type KnowledgePreviewClient } from './KnowledgePreview'
 import { canRetry, isImageFile, knowledgeDownloadPath, knowledgeProblem, originalHref, stillWorking } from './model'
 import { canRename } from './name-model'
+import { OpenAtSource } from './OpenAtSource'
 import { hasSpeakers } from './recordings-model'
 import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
 import type { FileActionProps } from './useFileActions'
@@ -158,6 +159,9 @@ function FileView(p: KnowledgeFileViewProps) {
     asked.current = file.id
     onOpen?.()
   }, [isOldNote, file.id, onOpen])
+  /** Whether the file is shown as it looks, too. The next file begins without: `useOpenFile` never shows one under the address of another. */
+  const [isOpen, setOpen] = useState(false)
+  const looking = { isOpen, toggle: () => setOpen((now) => !now) }
   const canListen = file.recording?.isKept === true && hasSpeakers(file)
   return (
     <>
@@ -170,14 +174,14 @@ function FileView(p: KnowledgeFileViewProps) {
         {stillWorking([file]) && <LoadingStatus data-knowledge-file-reading="">{t(file.status === 'uploading' ? 'specs.knowledge.page.arriving' : 'specs.knowledge.page.reading')}</LoadingStatus>}
         {canListen && <audio controls preload="metadata" src={recordingPath(actions.orgId, file.id)} aria-label={t('specs.knowledge.page.listen', { name: file.name })} className="w-full" data-knowledge-player="" />}
         {(file.status === 'ready' || place.version !== null) && (
-          <FileBody key={`${file.id}:${file.currentVersion}:${file.language ?? ''}:${place.version ?? ''}:${place.passage ?? ''}`} detail={detail} place={place} projectKey={p.projectKey} client={client} actions={actions} />
+          <FileBody key={`${file.id}:${file.currentVersion}:${file.language ?? ''}:${place.version ?? ''}:${place.passage ?? ''}`} detail={detail} place={place} projectKey={p.projectKey} client={client} actions={actions} looking={looking} />
         )}
       </div>
     </>
   )
 }
 
-function FileBody({ detail, place, projectKey, client, actions }: Pick<KnowledgeFileViewProps, 'detail' | 'place' | 'projectKey' | 'client' | 'actions'>) {
+function FileBody({ detail, place, projectKey, client, actions, looking }: Pick<KnowledgeFileViewProps, 'detail' | 'place' | 'projectKey' | 'client' | 'actions'> & Required<Pick<FileTextProps, 'looking'>>) {
   const { t } = useTranslation()
   const { file } = detail
   const isOn = useFlag(KNOWLEDGE_PASSAGES_FLAG, actions.orgId)
@@ -189,7 +193,7 @@ function FileBody({ detail, place, projectKey, client, actions }: Pick<Knowledge
   if (!isOn) return previewOffered(file) ? <KnowledgePreview orgId={actions.orgId} client={client} file={file} downloadHref={knowledgeDownloadPath(actions.orgId, file.id, file.currentVersion)} locale={actions.locale} {...look} /> : <p className="text-label-sm text-foreground/70">{t('specs.knowledge.page.noText')}</p>
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.knowledge.file.opening')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void read.reload()} />
-  return <FileContent detail={detail} text={state.text} read={read} projectKey={projectKey} passageId={place.passage ?? null} asked={place.version ?? null} client={client} look={look} />
+  return <FileContent detail={detail} text={state.text} read={read} projectKey={projectKey} passageId={place.passage ?? null} asked={place.version ?? null} client={client} look={look} looking={looking} />
 }
 
 /** What can be done with a file, in the menu that the editor of a note has: before what the editor has there itself. */
@@ -202,7 +206,9 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
   const { detail, actions, client, documentId } = p
   const { file } = detail
   const { note, load } = useKnowledgeNote(client, actions.orgId, documentId)
-  const { menu, ...bar } = useFileBar(p)
+  const { menu, ...its } = useFileBar(p)
+  const menuOpen = useRef(false)
+  const bar = { ...its, menuOpen }
   const row: FileRowProps = { ...actions, file, expanded: true, versions: detail.versions, onToggleVersions: NOTHING }
   const page = useRef<HTMLDivElement>(null)
   useOpenAtText(page, note.status === 'ready' ? documentId : null)
@@ -251,6 +257,7 @@ function AboutFile({ detail, actions, folders, row }: KnowledgeFileViewProps & {
       </dl>
       <div className="flex min-w-0 flex-col gap-2 empty:hidden">
         <FileSource name={file.name} source={file.source} withdrawn={file.withdrawn !== null} canManage={actions.canManage} locale={locale} openedElsewhere={file.atSource !== undefined} />
+        <OpenAtSource file={file} className="inline-flex items-center gap-1 self-start rounded-sm underline underline-offset-2" />
         {actions.loadReaders && <FileReadersLine key={`readers:${file.id}`} file={file} load={actions.loadReaders} />}
         {actions.loadAttached && actions.onShowFile && <AttachedFiles key={`attached:${file.id}`} file={file} load={actions.loadAttached} onShow={actions.onShowFile} />}
       </div>

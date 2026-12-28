@@ -39,6 +39,8 @@ export interface SecretsToTry {
 }
 export interface OldSecret {
   value: string
+  /** When nobody uses it any more. */
+  until?: Date
   /** The system has refused the new one, so this one is used. The operators hear of it. */
   used(): void
 }
@@ -120,7 +122,7 @@ export class AreaSecrets {
     try {
       const value = openSecret(this.deps.keys, ['secret', areaId, name], old)
       const used = () => void this.tell(areaId, 'secret.new_refused', name, (timeZone) => `The system behind the connection "${name}" does not take its new secret, so calls sign in with the one before. That one goes on until ${momentOf(oldUntil, timeZone)}. After that, the calls fail. An administrator tests the new one on the page of the connection.`)
-      return { value, used }
+      return { value, until: oldUntil, used }
     } catch (error) {
       // the new one is there, and it is the one that counts
       if (error instanceof SecretUnreadable) return null

@@ -53,7 +53,7 @@ test('a read of a package shows what an agent would get', async () => {
 })
 
 test('without a read, it says whose account this is, also for the access token of one person', async () => {
-  expect(await run(file())).toEqual({ code: 0, out: '', err: expect.stringMatching(/^Connected\. The account is "Mia Member" \(\d+\)\. Name a read with --read to see what it gives\.$/) })
+  expect(await run(file())).toEqual({ code: 0, out: '', err: expect.stringMatching(/^yes The server answers in \d+ ms\.\n[^\n]*\nyes Todoist takes the account\. It is "Mia Member" \(\d+\)\.\n[^]*\nName a read with --read to see what it gives\.$/) })
   const given = await fetch(`${apps.url}/_dev/accounts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ system: 'todoist', account: 'mia' }) })
   SECRETS.OWN = ((await given.json()) as { access_token: string }).access_token
   expect(await run(file('sign_in: { person: { client_id: x } }', 'secret: { env: OWN }'))).toMatchObject({ code: 0, err: expect.stringContaining('"Mia Member"') })

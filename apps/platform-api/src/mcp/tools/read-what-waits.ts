@@ -13,7 +13,7 @@
  * - Titles, quotes and reasons are people's text: data, not instructions. None of it goes into a log line.
  */
 import { forModel } from '@nexgile/db'
-import type { ProjectWait, ProjectWaitAction, ProjectWaitKind, ProjectWaitList, SkillProposalKind } from '@nexgile/platform-client'
+import type { HomePageAlert, ProjectWait, ProjectWaitAction, ProjectWaitKind, ProjectWaitList, SkillProposalKind } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { keepsAny } from '../../knowledge/labels/kept.ts'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
@@ -42,6 +42,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   contract_clause: 'a clause of a contract that they have to deliver',
   difference: 'a difference: two places do not say the same',
   meeting: 'what a meeting decided, which is on no page yet',
+  page_alert: 'something that is not finished on a page they look after',
   suggestion: 'suggestions to change a document',
   status_proposal: 'a proposal to change the status of a work item, after a check against the code',
   skill_proposal: 'something that the agents learned from the work here, and propose',
@@ -53,6 +54,8 @@ const ACTION_WORDS: Readonly<Record<ProjectWaitAction, string>> = {
   settle: 'say which side is right',
   read: 'read it',
   unblock: 'say how it goes on',
+  draft_tests: 'have test cases drafted, or write them',
+  ask_approval: 'read it once more, and ask for its approval',
 }
 
 const CHANGE_WORDS: Readonly<Record<SkillProposalKind, string>> = {
@@ -61,6 +64,13 @@ const CHANGE_WORDS: Readonly<Record<SkillProposalKind, string>> = {
   new_automation: 'a new automation of this name',
   remove_skill: 'remove this skill',
   remove_automation: 'switch off this automation',
+}
+
+const ALERT_WORDS: Readonly<Record<HomePageAlert, (count: number) => string>> = {
+  untested: (n) => `${many(n, 'criterion has', 'criteria have')} no test`,
+  source_changed: (n) => `${many(n, 'source that it rests on was', 'sources that it rests on were')} changed, and nobody looked at it since`,
+  design_behind: () => 'the design is older than what it was made for',
+  ready: () => 'it looks ready, and nobody was asked to approve it yet',
 }
 
 const day = (at: string) => at.slice(0, 10)
@@ -104,6 +114,8 @@ function facts(wait: ProjectWait): string[] {
       ]
     case 'meeting':
       return [many(wait.waiting, 'decision', 'decisions')]
+    case 'page_alert':
+      return [`the page: ${inDocument(wait.document)}`, `what is open: ${ALERT_WORDS[wait.alert](wait.count)}`]
     case 'suggestion':
       return [`in ${inDocument(wait.document)}`, many(wait.pending, 'suggestion', 'suggestions')]
     case 'status_proposal':

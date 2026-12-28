@@ -88,6 +88,13 @@ const ROUTES = [
   'specs.comments.setKind',
   'specs.comments.counts',
   'specs.comments.markRead',
+  // RVW-4: the change that a finding of one of these documents offers; in another document only where they may suggest too
+  'specs.offers.take',
+  'specs.offers.takeBack',
+  // PGE-6: what is open on one of these documents; a question that may quote another page, and who was told, are left out
+  'specs.alerts.get',
+  'specs.alerts.answer',
+  'specs.alerts.tell',
   // a Word file of one of these documents that came back
   'specs.returnedFiles.read',
   'specs.returnedFiles.add',
@@ -119,6 +126,8 @@ const ROUTES = [
   // work items
   'specs.workItems.list',
   'specs.workItems.groups',
+  // CWK-8: out of the items of their parts
+  'specs.workItems.next',
   'specs.workItems.plan',
   'specs.workItems.epics',
   'specs.workItems.export',

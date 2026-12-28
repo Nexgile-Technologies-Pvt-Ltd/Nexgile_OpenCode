@@ -15,7 +15,7 @@ import { type ActionDescription, type AppAnswer, type AppDescription, type AppRe
 import { APPS } from '@nexgile/agent-connectors/all'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, IdSchema, KeySentAsSchema, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
-import type { AppEntry, AskedForStart, AskForStart, FoundWrite, Json, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import type { AppEntry, AskedForStart, AskForStart, ConnectionTest, FoundWrite, Json, JsonObject, TestAsked, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 import { valueIn } from '../http/answer.ts'
 import { checked, type HttpRequest } from '../http/request.ts'
@@ -25,6 +25,7 @@ import { entriesIn, entryIn, outputFrom, refusedBehind, type Run, versionIn } fr
 import { boundProblem } from './bounds.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
 import { actionIn, type Apps, type OpenApp, openAppSchema } from './settings.ts'
+import { testApp } from './test.ts'
 import { uuidOf, valuesOf } from './values.ts'
 
 /** A list that never ends would keep a run for nothing. */
@@ -58,8 +59,11 @@ export type AppAccount =
 export interface AppConnector extends ToolConnector {
   /** What has happened since a time, for a start of the kind `app`. It changes nothing. */
   happened(ask: AskForStart, signal?: AbortSignal): Promise<AskedForStart>
-  /** The test of a connection: it asks the system whose account this is, and changes nothing. */
-  account(areaId: string, connection: string, forPerson: string | null, signal?: AbortSignal): Promise<AppAccount>
+  /** Asks the system whose account this is, and changes nothing. */
+  account(areaId: string, connection: string, forPerson: string | null, signal?: AbortSignal, withinMs?: number): Promise<AppAccount>
+  /** The same for the page of an administrator, question by question. */
+  tested(asked: TestAsked): Promise<{ test: ConnectionTest; account: AppAccount }>
+  test: ToolConnector['test'] & {}
 }
 
 type System = OpenSystem<OpenApp>
@@ -273,8 +277,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, ...opti
       return found!
     },
 
-    async account(areaId, connection, forPerson, signal): Promise<AppAccount> {
-      const outcome = await way.run('read', { areaId, connection, forPerson, timeoutMs: ACCOUNT_MS }, async (system) => {
+    async account(areaId, connection, forPerson, signal, withinMs = ACCOUNT_MS): Promise<AppAccount> {
+      const outcome = await way.run('read', { areaId, connection, forPerson, timeoutMs: withinMs }, async (system) => {
         const { app } = system.settings
         const { value, at } = await asked(system, app.account.request, {}, {}, undefined, { isRead: true })
         const [name, id] = [valueAt(value, app.account.name), valueAt(value, app.account.id)]
@@ -284,6 +288,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, ...opti
       }, signal)
       return outcome.kind === 'done' ? { ok: true, ...(outcome.output as { name: string; id: string; granted: string | null }) } : { ok: false, code: outcome.code, message: outcome.message }
     },
+    tested: (one) => testApp({ apps, functions, ...options }, one),
+    test: async (one) => (await testApp({ apps, functions, ...options }, one)).test,
   }
 }
 

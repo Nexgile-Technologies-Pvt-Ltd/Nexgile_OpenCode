@@ -21,6 +21,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { expectStatus, listed, openFile, panel, searchFor } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -36,8 +37,6 @@ const FLAG = 'specs.knowledge_recordings'
 const words = (key: string, values?: Record<string, string | number>) => en(`specs.knowledge.recordings.${key}`, values)
 const knowledgePath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/knowledge`
 const settingsPath = (orgSlug: string) => `/o/${encodeURIComponent(orgSlug)}/settings/knowledge`
-const panel = (page: Page) => page.locator('[data-knowledge-panel]')
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]', { hasText: name }) })
 const question = (page: Page) => page.locator('dialog[data-settings-dialog="recordings-agreed"]')
 const speakers = (page: Page) => page.locator('dialog[data-settings-dialog="speakers"]')
 const noWiderThanScreen = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
@@ -60,12 +59,7 @@ async function teamOf(browser: Parameters<Parameters<typeof test>[2]>[0]['browse
 }
 
 async function hits(page: Page, query: string) {
-  await panel(page).locator('[data-knowledge-search]').fill(query)
-  const answered = page.waitForResponse((r) => r.url().includes('/knowledge/search?'))
-  await panel(page).locator('[data-knowledge-search-submit]').click()
-  await answered
-  await expect(panel(page).locator('[data-knowledge-hits], [data-knowledge-no-hits]').first()).toBeVisible()
-  return panel(page).locator('[data-knowledge-hit]')
+  return searchFor(page, query)
 }
 
 async function agree(page: Page) {
@@ -115,8 +109,8 @@ test('no recording is uploaded while recordings are off, nor without the word th
   await editor.keyboard.press('Escape')
   await expect(question(editor)).toHaveCount(0)
   expect(uploads).toEqual([])
-  await expect(row(editor, 'kickoff.mp3')).toHaveCount(0)
-  await expect(row(editor, 'agenda.md')).toHaveCount(0)
+  await expect(listed(editor, 'kickoff.mp3')).toHaveCount(0)
+  await expect(listed(editor, 'agenda.md')).toHaveCount(0)
 
   // the server asks for the word itself, where it could write a recording down
   const without = clientOf(team, team.people[EDITOR]!).call('specs.knowledge.project.upload', {
@@ -130,7 +124,7 @@ test('no recording is uploaded while recordings are off, nor without the word th
   team.people[EDITOR]!.consoleGuard.allow(/415/)
   await agree(editor)
   await expect(panel(editor).getByText(words('errors.notHere'))).toBeVisible()
-  await expect(row(editor, 'kickoff.mp3')).toHaveCount(0)
+  await expect(listed(editor, 'kickoff.mp3')).toHaveCount(0)
 })
 
 test('a recording is written down with who speaks and when, then it is deleted; its speakers get their names', async ({ browser, specsTeam }) => {
@@ -141,7 +135,7 @@ test('a recording is written down with who speaks and when, then it is deleted; 
   await openShown(editor, team, path, panel(editor))
   await pick(editor, recording('kickoff.mp3'))
   await agree(editor)
-  const file = row(editor, 'kickoff.mp3')
+  const file = await openFile(editor, 'kickoff.mp3')
   await expect(file.locator('[data-knowledge-status]')).toContainText(/Waiting to be written down|Written down: 0 of 1 min/)
   await expect(file.locator('[data-knowledge-recording="waiting"]')).toContainText('Eddie Editor said that everyone in the recording agreed')
   await expect(file.locator('[data-knowledge-recording]')).toContainText(words('closed_other', { count: 7 }))
@@ -151,7 +145,7 @@ test('a recording is written down with who speaks and when, then it is deleted; 
   const waiting = await orgFile()
   if (waiting.status === 'processing') expect((await viewer.request.get(`/api/v1/orgs/${team.orgId}/knowledge/${waiting.id}/recording`)).status()).toBe(404)
 
-  await expect(file).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: WRITTEN_MS })
+  await expectStatus(editor, 'kickoff.mp3', 'ready', WRITTEN_MS)
   await expect(file.locator('[data-knowledge-recording="written"]')).toContainText(words('deleted'))
   await expect(file.locator('[data-knowledge-reading-note]')).toContainText(en('specs.knowledge.reading.transcribed'))
   await expect(file.locator('[data-knowledge-recording-download]')).toHaveCount(0)
@@ -159,6 +153,8 @@ test('a recording is written down with who speaks and when, then it is deleted; 
   const found = await hits(editor, 'parcel delivered')
   await expect(found.first()).toContainText('00:00:0')
   await expect(found.first()).toContainText('Speaker 2')
+
+  await openFile(editor, 'kickoff.mp3')
 
   // named with the keyboard, on a phone's width; two speakers may be one person, and nothing typed changes nothing
   await editor.setViewportSize({ width: 320, height: 720 })
@@ -176,7 +172,7 @@ test('a recording is written down with who speaks and when, then it is deleted; 
   await expectNoSeriousViolations(editor)
   const second = await editor.context().newPage()
   await openShown(second, team, path, panel(second))
-  await row(second, 'kickoff.mp3').locator('[data-knowledge-speakers]').click()
+  await (await openFile(second, 'kickoff.mp3')).locator('[data-knowledge-speakers]').click()
   await speakers(second).locator('[data-speaker="Speaker 1"] input').fill('Berta')
   await speakers(editor).locator('[data-speaker="Speaker 1"] input').fill('Zoë Šimková')
   await speakers(editor).locator('[data-speaker="Speaker 2"] input').fill('田中 花子')
@@ -188,7 +184,7 @@ test('a recording is written down with who speaks and when, then it is deleted; 
   await expect(speakers(second)).toContainText(words('speakers.changed'), { timeout: 30_000 })
   await expect(speakers(second).locator('[data-speaker]').first()).toHaveAttribute('data-speaker', 'Zoë Šimková')
   await second.close()
-  await expect(file).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: 60_000 })
+  await expectStatus(editor, 'kickoff.mp3', 'ready')
   await noWiderThanScreen(editor)
   await editor.setViewportSize({ width: 1280, height: 800 })
   await expect(async () => {
@@ -199,7 +195,7 @@ test('a recording is written down with who speaks and when, then it is deleted; 
 
   // a Viewer reads the same, and changes nothing
   await openShown(viewer, team, path, panel(viewer))
-  const theirs = row(viewer, 'kickoff.mp3')
+  const theirs = await openFile(viewer, 'kickoff.mp3')
   await expect(theirs.locator('[data-knowledge-recording="written"]')).toContainText('Eddie Editor said that everyone in the recording agreed')
   await expect(theirs.locator('[data-knowledge-speakers], [data-knowledge-recording-delete]')).toHaveCount(0)
   await expectNoSeriousViolations(viewer)
@@ -226,12 +222,12 @@ test('the organisation keeps its recordings: a Viewer downloads one, an Editor d
   await pick(editor, recording('kickoff.mp3'))
   await expect(question(editor).locator('[data-recordings-keeps="true"]')).toHaveText(words('agree.keeps'))
   await agree(editor)
-  const file = row(editor, 'kickoff.mp3')
-  await expect(file).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: WRITTEN_MS })
+  const file = await openFile(editor, 'kickoff.mp3')
+  await expectStatus(editor, 'kickoff.mp3', 'ready', WRITTEN_MS)
   await expect(file.locator('[data-knowledge-recording]')).toContainText(words('kept'))
 
   await openShown(viewer, team, path, panel(viewer))
-  const theirs = row(viewer, 'kickoff.mp3')
+  const theirs = await openFile(viewer, 'kickoff.mp3')
   await expect(theirs.locator('[data-knowledge-recording-delete]')).toHaveCount(0)
   const started = viewer.waitForEvent('download')
   await theirs.locator('[data-knowledge-recording-download]').click()
@@ -244,7 +240,7 @@ test('the organisation keeps its recordings: a Viewer downloads one, an Editor d
   await expectNoSeriousViolations(editor)
   await file.locator('[data-knowledge-recording-delete-confirm]').click()
   await expect(file.locator('[data-knowledge-recording]')).toContainText(words('deleted'))
-  await expect(file).toHaveAttribute('data-knowledge-file-status', 'ready')
+  await expectStatus(editor, 'kickoff.mp3', 'ready')
   await expect(file.locator('[data-knowledge-recording-delete]')).toHaveCount(0)
   await expect((await hits(editor, 'parcel delivered')).first()).toContainText('Speaker 2')
   // the page of the Viewer is older: its link says that the recording is gone
@@ -258,8 +254,7 @@ test("a transcript that Teams wrote is read at once, with recordings off, and it
   await openShown(page, team, knowledgePath(team.orgSlug, project.key), panel(page))
   await pick(page, { name: 'kickoff.vtt', mimeType: '', buffer: TEAMS })
   await expect(question(page)).toHaveCount(0)
-  const file = row(page, 'kickoff.vtt')
-  await expect(file).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: 60_000 })
+  const file = await expectStatus(page, 'kickoff.vtt', 'ready')
   await expect(file.locator('[data-knowledge-recording]')).toHaveCount(0)
   const found = await hits(page, 'deposit scaffold')
   await expect(found.first()).toContainText('00:12:3')

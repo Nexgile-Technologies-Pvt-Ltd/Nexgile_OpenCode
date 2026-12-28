@@ -378,7 +378,8 @@ test('up to four models side by side, each with its time and its cost', async ({
   await expect(column(page, orders[2]!.id).getByRole('heading', { level: 2 })).toHaveText('large: deep-3')
   await expect(column(page, orders[2]!.id).locator('[data-try-cost]')).toHaveText('$0.003')
   await expect(column(page, orders[1]!.id)).toHaveAttribute('data-try-state', 'running')
-  await expect(column(page, orders[3]!.id)).toHaveAttribute('data-try-state', 'done')
+  // each column asks for itself, so each arrives at a time of its own
+  for (const index of [0, 2, 3]) await expect(column(page, orders[index]!.id)).toHaveAttribute('data-try-state', 'done')
   await expect(page.locator('[data-proves-nothing]')).toContainText('One try with each model proves nothing.')
   // only the one that runs can be stopped, and the others stay
   await page.locator('[data-stop-try]').click()

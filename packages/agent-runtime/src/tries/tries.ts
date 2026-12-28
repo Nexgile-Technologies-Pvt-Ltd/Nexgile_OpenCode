@@ -14,7 +14,7 @@ import { type BudgetDesk, OverBudget, toldOf } from '../budgets/index.ts'
 import { saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
-import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, lookAtEvent, PROGRAM, type RunStart } from '../interpreter/index.ts'
+import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, inputOf, lookAtEvent, PROGRAM, type RunStart } from '../interpreter/index.ts'
 import { type AnswerProblem, type PostgresQuestions, TESTERS } from '../people/index.ts'
 import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
 import { connectionsOf, problemsInArchive, sayProblem } from '../releases/index.ts'
@@ -364,26 +364,6 @@ export class Tries {
 
 const nameOf = (start: TryOrder['start']): string =>
   'agent' in start ? `agent "${start.agent}"` : 'step' in start ? `step with code "${start.step.step}" in the workflow "${start.step.workflow}"` : `workflow "${start.workflow}"`
-
-/** What a step gets with `with`, or null for one that has no such input. */
-function inputOf(pkg: AgentPackage, step: Step): ObjectData | null {
-  switch (step.kind) {
-    case 'agent':
-      return pkg.agents[step.agent]?.input ?? NOTHING
-    case 'read':
-      return pkg.reads[step.read]?.input ?? null
-    case 'action':
-      return pkg.actions[step.action]?.input ?? null
-    case 'rule':
-      return pkg.rules[step.rule]?.input ?? null
-    case 'workflow':
-      return pkg.workflows[step.workflow]?.input ?? null
-    case 'script':
-      return step.input ?? NOTHING
-    default:
-      return null
-  }
-}
 
 type Checked = (value: unknown, files: readonly StudioLinkFile[] | undefined, form: ObjectData, what: string) => Promise<Pick<RunStart, 'content'> & { input: JsonObject }>
 

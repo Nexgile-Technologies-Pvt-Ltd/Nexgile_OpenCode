@@ -316,9 +316,8 @@ export class Consents {
     try {
       secrets = await this.deps.secretOf(areaId, row.secret)
     } catch (error) {
-      // why stays out of the message: it can name where the secret is
-      const { code, mayPass } = whyNoSettings(error)
-      throw new CallFailure('not_sent', code, `The secret of the connection "${row.name}" cannot be read at the moment.`, mayPass)
+      const { code, message, mayPass } = whyNoSettings(error, row.name, 'The secret')
+      throw new CallFailure('not_sent', code, message, mayPass)
     }
     const withOne = (secret: string): Asking => {
       if (row.settings.client_certificate !== true) return { secret, fetch }

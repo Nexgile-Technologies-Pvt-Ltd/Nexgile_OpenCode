@@ -1,4 +1,22 @@
 /* "Do not touch" (MAP-5): the block where a piece of the design is read */
+.mark-button {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: .375rem;
+  border-radius: .25rem;
+  color: var(--accent-text);
+  font-size: var(--fs-label-sm);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+
+  & > svg { width: 1rem; height: 1rem; flex: none; }
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+  @media (pointer: coarse) { & { min-height: 2.75rem; } }
+}
+
 .mark-sign { width: 1.125rem; height: 1.125rem; flex: none; color: var(--destructive-text); }
 
 .marks-block {

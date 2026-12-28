@@ -1,5 +1,6 @@
 /** The small company of `systems-world.ts` in a made-up warehouse (infra/dev/fake-warehouses), as an administrator would prepare it. */
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
+import { startBigQuery, type FakeBigQuery } from '../../../../../../infra/dev/fake-warehouses/bigquery.ts'
 import { startDatabricks, type FakeDatabricks } from '../../../../../../infra/dev/fake-warehouses/databricks.ts'
 import { startSnowflake, type FakeSnowflake } from '../../../../../../infra/dev/fake-warehouses/snowflake.ts'
 import type { JsonObject } from '../../../contracts/index.ts'
@@ -72,6 +73,27 @@ export const databricksManner: Manner = {
   is: { emptyNothing: false, strictAboutCapitals: true, dayWithTime: false },
 }
 
+const escaped = (text: string): string => `'${text.replace(/[\\'\n]/g, (sign) => (sign === '\n' ? '\\n' : `\\${sign}`))}'`
+export const bigqueryManner: Manner = {
+  q: (name) => `\`${name.replace(/[\\`]/g, '\\$&')}\``,
+  t: (table) => table.split('.').map((part) => bigqueryManner.q(part)).join('.'),
+  types: {
+    text: 'string(100)', short: 'string(5)', amount: 'bignumeric(38, 2)', net: 'numeric(10, 2)', word: 'string(10)', wide: 'string(10)', int: 'int64', big: 'int64', yes: 'bool', day: 'date', local: 'datetime', moment: 'timestamp', float: 'float64', long: 'string', photo: 'bytes',
+  },
+  value: (type, text) => (type === 'day' ? `date '${text}'` : type === 'local' ? `datetime '${text}'` : type === 'moment' ? `timestamp '${text}'` : escaped(text)),
+  yes: String,
+  dual: '',
+  insertMany: (table, columns, rows) => `insert into ${bigqueryManner.t(table)} (${columns.map(bigqueryManner.q).join(', ')}) values ${rows.map((row) => `(${row})`).join(', ')}`,
+  key: ' primary key not enforced',
+  // it lets no " and no . into the name of a column
+  odd: "Odd 'name' & x",
+  itemsOf: (parameter) => `select item from unnest(${parameter}) as item`,
+  retype: (table, column, type) => `alter table ${bigqueryManner.t(table)} drop column ${bigqueryManner.q(column)}; alter table ${bigqueryManner.t(table)} add column ${bigqueryManner.q(column)} ${type}`,
+  rename: (table, name) => `alter table ${bigqueryManner.t(table)} rename to ${bigqueryManner.q(name)}`,
+  bare: (name) => name,
+  is: { emptyNothing: false, strictAboutCapitals: true, dayWithTime: false },
+}
+
 /** The pair of keys of one account: the public one as "create user" takes it. */
 export function pairOfKeys(): { secret: string; body: string } {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } })
@@ -92,13 +114,16 @@ interface Way<Of extends Fake> {
   tablesLike(begin: string): string
   /** The place of a value of `fake.run`, counted from 1. */
   place?(at: number): string
+  /** A file with two bytes. */
+  bytes?: string
+  secretAt?(address: string, secret: string): string
   administrator(): Promise<SqlConnection>
   /** A new account, made with the statements that the product tells an administrator to run. */
   madeAsSaid(): Promise<SqlConnection>
   wrongSecret: string
 }
 
-async function openShop<Of extends Fake>({ fake, manner, settings: base, login, grant, makeSchema, dropSchema, tablesLike, administrator, madeAsSaid, wrongSecret, place = () => '?' }: Way<Of>): Promise<WarehouseShop<Of>> {
+async function openShop<Of extends Fake>({ fake, manner, settings: base, login, grant, makeSchema, dropSchema, tablesLike, administrator, madeAsSaid, wrongSecret, secretAt, place = () => '?', bytes = "x'00ff'" }: Way<Of>): Promise<WarehouseShop<Of>> {
   const { q, t, types, yes } = manner
   const schemas: string[] = []
   const make = async (name: string) => {
@@ -107,7 +132,7 @@ async function openShop<Of extends Fake>({ fake, manner, settings: base, login, 
   }
   await make('shop')
   const { connect, who, user, secret } = await login('reader')
-  const settings = connect.settings as unknown as SqlSettings
+  const settings = connect.settings as unknown as SystemShop['settings']
   const columns: Array<[string, keyof Manner['types'], string?]> = [
     ['order_no', 'text', ` not null${manner.key}`], ['code', 'text'], ['buyer_mail', 'text', ' not null'], ['country', 'short'], ['amount', 'amount'], ['price', 'amount'], ['weight', 'float'], ['placed_at', 'moment'], ['shipped_at', 'local'], ['due', 'day'],
     ['open', 'yes'], ['lines', 'int'], ['big', 'big'], ['photo', 'photo'], ['note', 'long'], [manner.odd, 'text'], ['salary', 'amount'],
@@ -135,7 +160,7 @@ async function openShop<Of extends Fake>({ fake, manner, settings: base, login, 
     run: (text, values) => fake.run(text, values),
     insert(table, row, file) {
       const names = Object.keys(row)
-      return fake.run(`insert into ${t(table)} (${[...names, ...(file === undefined ? [] : [file])].map(q).join(', ')}) values (${[...names.map((_, at) => place(at + 1)), ...(file === undefined ? [] : ["x'00ff'"])].join(', ')})`, Object.values(row))
+      return fake.run(`insert into ${t(table)} (${[...names, ...(file === undefined ? [] : [file])].map(q).join(', ')}) values (${[...names.map((_, at) => place(at + 1)), ...(file === undefined ? [] : [bytes])].join(', ')})`, Object.values(row))
     },
     tablesLike: async (begin) => Number(Object.values((await fake.run(tablesLike(begin)))[0]!)[0]),
     administrator: await administrator(),
@@ -143,6 +168,7 @@ async function openShop<Of extends Fake>({ fake, manner, settings: base, login, 
     wrongSecret,
     reader: user,
     secret,
+    ...(secretAt && { secretAt: (address: string) => secretAt(address, secret) }),
     settings,
     connections,
     connector,
@@ -240,6 +266,53 @@ export async function openDatabricksShop(fake: FakeDatabricks): Promise<Warehous
   })
 }
 
+/** A BigQuery whose tables stand in the data set "shop". Each shop has service accounts of its own. */
+export async function openBigQueryShop(fake: FakeBigQuery): Promise<WarehouseShop<FakeBigQuery>> {
+  const address = new URL(fake.url)
+  const settings: JsonObject = { system: 'bigquery', project: fake.project, dataset: 'shop', location: fake.location, host: address.hostname, port: Number(address.port), tls: 'off', sign_in: 'key', most_seconds: 5 }
+  const { t } = bigqueryManner
+  let reader = ''
+  /** With a role on a table alone nobody hears which tables there are. */
+  const looksInto = (schema: string) => fake.run(`grant \`roles/bigquery.metadataViewer\` on schema ${schema} to "serviceAccount:${reader}"`)
+  const login = async (name: string) => {
+    const email = `${name}-${randomBytes(6).toString('hex')}@${fake.project}.iam.gserviceaccount.com`
+    await fake.run(`create service account \`${email}\``)
+    if (name === 'reader') {
+      reader = email
+      await looksInto('shop')
+    }
+    const secret = JSON.stringify(fake.keyOf(email))
+    return { user: email, who: email, secret, connect: { settings, password: secret }, change: () => Promise.resolve(JSON.stringify(fake.keyOf(email, true))) }
+  }
+  const wrong = await login('gone')
+  await wrong.change()
+  return await openShop({
+    fake, manner: bigqueryManner, settings, login,
+    // the file of the key names the address that gives the token
+    secretAt: (address, secret) => JSON.stringify({ ...(JSON.parse(secret) as object), token_uri: `${address}/_sign-in/token` }),
+    place: (at) => `@p${at}`,
+    bytes: "b'\\x00\\xff'",
+    grant: (table, right, who) => fake.run(`grant \`roles/bigquery.${/^select$/i.test(right) ? 'dataViewer' : 'dataEditor'}\` on table ${t(table)} to "serviceAccount:${who}"`),
+    async makeSchema(name) {
+      await fake.run(`create schema ${bigqueryManner.q(name)}`)
+      if (reader !== '') await looksInto(name)
+    },
+    dropSchema: (name) => fake.run(`drop schema ${bigqueryManner.q(name)} cascade`),
+    tablesLike: (begin) => `select count(*) as n from shop.INFORMATION_SCHEMA.TABLES where starts_with(table_name, '${begin}')`,
+    async administrator() {
+      const { connect, who } = await login('admin')
+      await fake.run(`grant \`roles/bigquery.dataOwner\` on schema shop to "serviceAccount:${who}"`)
+      return connect
+    },
+    async madeAsSaid() {
+      const name = `said-${randomBytes(6).toString('hex')}`
+      await fake.run(statementsFor(settings).replaceAll('nexgile-reader', name).replace('and in BigQuery: ', ''))
+      return { settings, password: JSON.stringify(fake.keyOf(`${name}@${fake.project}.iam.gserviceaccount.com`)) }
+    },
+    wrongSecret: wrong.secret,
+  })
+}
+
 /** What a draft and the checks of the map ask a warehouse with, and beside it the way for a question of a test. */
 export function openedOver({ settings: own, password }: SqlConnection): OpenedDatabase {
   const settings = SqlSettingsSchema.parse(own)
@@ -253,4 +326,5 @@ export function openedOver({ settings: own, password }: SqlConnection): OpenedDa
 export const startWarehouse = {
   snowflake: () => startSnowflake({ url: storeUrl() }),
   databricks: () => startDatabricks({ url: storeUrl() }),
+  bigquery: () => startBigQuery({ url: storeUrl() }),
 }

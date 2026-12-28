@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
-import { NetworkProblem, openNetwork, type Network } from '@nexgile/agent-runtime/http'
+import { NetworkProblem, openNetwork, type Network, type OpenNetwork } from '@nexgile/agent-runtime/http'
 import { askOne, type AzureTokens, connectionsIn, type ConnectionSettings, createModelClient, localSecrets, type ModelClientParts, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -15,7 +15,7 @@ import { SettingsError, type Settings } from './settings.ts'
 export type Environment = Record<string, string | undefined>
 
 /** Before anything of the program calls the outside: it sets the proxy and the certificates for the whole process. */
-export async function openOutside({ network, folder }: Pick<Settings, 'network' | 'folder'>, env: Environment): Promise<Network> {
+export async function openOutside({ network, folder }: Pick<Settings, 'network' | 'folder'>, env: Environment): Promise<OpenNetwork> {
   const secrets = localSecrets(env, folder)
   try {
     return await openNetwork({ settings: network, secret: (place) => secrets.read(place), readFile: (path) => readFile(resolve(folder, path), 'utf8'), env })

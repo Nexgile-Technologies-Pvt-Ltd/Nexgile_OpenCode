@@ -298,6 +298,8 @@ test('each answer takes long: the page says that it waits, and a page that canno
 })
 
 test('pages that nobody could read, an empty one, and a PDF of which only the first page has a text', async ({ context, bench }) => {
+  // the pages are really read, while other tests want the same processors
+  test.slow()
   const { page, run, files } = await open(bench, context, {
     area: 'mural',
     files: [

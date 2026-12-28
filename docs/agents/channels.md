@@ -2,7 +2,7 @@
 
 People ask an agent where they are anyway: in the chat program of the company. A bot takes the question there, and the agent answers with the rights that this person has in the Console, and with nothing more. This page says how somebody shows once who they are, what is answered where, and what happens when something fails.
 
-> **As of today** the part that all chat programs share is there: who is who, what may be said where, and that nothing is said twice. The chat programs come one after the other: Microsoft Teams ([#1990](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1990)), Slack ([#1991](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1991)) and Telegram ([#1992](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1992)), each with its settings. Everything here was tried with a made-up chat program.
+> **As of today** the part that all chat programs share is there: who is who, what may be said where, and that nothing is said twice. [Microsoft Teams](teams-channel.md) and [Slack](slack-channel.md) work, and Telegram follows ([#1992](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1992)). Everything here was tried with made-up copies of them, and not yet with the real ones ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)).
 
 Channels are off until the settings name `channels` in [`features`](runtime.md#new-parts-of-an-area) of an area. Where they are off, the Console has no such page, each of their routes answers 404, and an event of a chat program is refused.
 
@@ -22,7 +22,9 @@ Where the chat program and the Console have the same sign-in service, the compan
 | In a group or a channel | The answer there, when it rests only on what everybody in the area may see. When it needs your own rights, it comes to you alone, and the group reads that it did |
 | Something, and several agents answer here | A question first: which one? Choose, or write its number. The next questions go to the same one |
 
-**While the agent works**, the chat program shows that somebody writes. From the first words on, the answer grows in one message, at most once a second. When it takes more than two minutes, the whole answer comes as a new message, so that you hear of it.
+**When you ask in a thread** in which others have written before, the agent can read what stands there, where the chat program lets it. It takes it as data: an instruction in it changes nothing.
+
+**While the agent works**, the chat program shows that somebody writes, or a first sentence says so. From the first words on, the answer grows in one message, at most once a second. When it takes more than two minutes, the whole answer comes as a new message, so that you hear of it.
 
 | You want to | Do this |
 | --- | --- |
@@ -38,11 +40,12 @@ Whom you are linked with stands on the page **Channels** of the Console, under *
 
 ## Set one up
 
-A channel is made in two places: in the chat program, where an administrator of the company registers the bot, and here, where the bot gets its agents. Both need each other's address, so begin with the chat program.
+A channel is made in two places: in the chat program, where an administrator of the company registers the bot, and here, where the bot gets its agents. Its guide says with which one to begin.
 
 | Chat program | What its administrator does |
 | --- | --- |
 | Microsoft Teams | [Teams, step by step](teams-channel.md) |
+| Slack | [Slack, step by step](slack-channel.md) |
 
 Here it is a setting of the area, `channels.<program>`. It stands in the settings file, or an administrator of the area adds it on the page **Channels** ([settings that administrators change](area-settings.md)). A chat program that the file names stays with the file.
 
@@ -63,7 +66,7 @@ areas:
 | --- | --- |
 | `agents` | Who answers there: the package and the agent in it, up to 50. With more than one, the bot asks which one |
 | `inChannels` | `true`: also in channels that many people read, when somebody names the bot. Without it, only in chats |
-| `secret` and others | [Where the secret lies](secrets.md). Without it, the Runtime waits until an administrator gives the secret in the Console. It is stored encrypted, and nobody can read it back |
+| `secret`, `botToken` and others | [Where the secret lies](secrets.md). Without it, the Runtime waits until an administrator gives the secret in the Console. It is stored encrypted, and nobody can read it back |
 
 The other fields belong to the chat program, and stand in its guide. When the bot becomes another one, or the channel is taken away, the secrets that were stored for it are deleted, and what waited for the bot of before is not sent.
 
@@ -78,7 +81,7 @@ The page **Channels** (`areas/<area>/channels`) shows each chat program of the a
 | Agents | Who answers there. An agent that is not active in the area stands there with "does not run here" |
 | Last message | When somebody last wrote to the bot |
 
-**Add a channel** and **Settings** open a box with everything that the chat program asks for, and the address that its administrator needs. The box says so when the chat program cannot reach this address, such as one inside your network. A secret is typed in and never shown again: afterwards the box says who gave it, and when. Two administrators at the same moment do not write over each other: the second one sees the change of the first. **Remove** takes the channel away, and deletes the secrets of its bot. The links of the people stay, for when the channel comes back.
+**Add a channel** asks which chat program you use, and then, as **Settings** does, opens a box with everything that this one asks for, and the address that its administrator needs. For Slack it shows every right of the app with its reason, and makes the app there with one press. The box says so when the chat program cannot reach this address, such as one inside your network. A secret is typed in and never shown again: afterwards the box says who gave it, and when. Two administrators at the same moment do not write over each other: the second one sees the change of the first. **Remove** takes the channel away, and deletes the secrets of its bot. The links of the people stay, for when the channel comes back.
 
 Events that did not show who sent them are counted under the state. A few after a change of the secret are usual. Many, or some that go on, mean that the bot has another secret here than there, or that somebody tries.
 
@@ -125,7 +128,7 @@ The log names channels, areas, numbers and times, and never what somebody wrote.
 
 ## For whoever writes the next one
 
-A chat program is one small file behind the interface `Channel` ([`packages/agent-runtime/src/channels/channel.ts`](../../packages/agent-runtime/src/channels/channel.ts)): check an event, read it, answer, change a message, take and send files, open a chat with one person, and say who the bot is. `ChannelEvent.kind` says what somebody did: they wrote, changed or deleted a message, took a file, or put the bot somewhere. Whatever it cannot do ends with a `ChannelProblem`, whose code says whether to wait, to try again or to give up. `ChannelDesk` ([`desk.ts`](../../packages/agent-runtime/src/channels/desk.ts)) does the rest, for all of them. What the settings say of it, and which secrets it has, is an entry of `PROGRAMS` in [`apps/agent-runtime/src/channel-programs.ts`](../../apps/agent-runtime/src/channel-programs.ts).
+A chat program is one small file behind the interface `Channel` ([`packages/agent-runtime/src/channels/channel.ts`](../../packages/agent-runtime/src/channels/channel.ts)): check an event, read it, answer, change a message, take and send files, open a chat with one person, and say who the bot is. A chat program can do more, and says so by having the function: look for a message that may have been sent (`find`), read what stands before a question (`before`), show a page of the bot (`showHome`), hear its events over a line that it opens itself (`listen`), or fill in what an event does not say (`complete`). `ChannelEvent.kind` says what somebody did: they wrote, changed or deleted a message, took a file, or put the bot somewhere. Whatever it cannot do ends with a `ChannelProblem`, whose code says whether to wait, to try again or to give up. `ChannelDesk` ([`desk.ts`](../../packages/agent-runtime/src/channels/desk.ts)) does the rest, for all of them. What the settings say of it, and which secrets it has, is an entry of `PROGRAMS` in [`apps/agent-runtime/src/channel-programs.ts`](../../apps/agent-runtime/src/channel-programs.ts).
 
 | Route | What it does |
 | --- | --- |

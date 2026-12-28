@@ -1,0 +1,13 @@
+id: shipment
+title: Shipment
+description: A parcel that the freight company brings.
+key: [number]
+fields:
+  number: { type: string, title: Number of the shipment }
+  status: { type: string }
+  place: { type: string, title: Where it is }
+  day: { type: string, format: date, title: Day of the delivery }
+state: approved
+source: { kind: service, ref: freight, place: find-shipment }
+owner: role:shipping-lead
+valid: { from: 2026-01-01, until: null }

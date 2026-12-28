@@ -53,6 +53,7 @@ describe('writeToolsCalled', () => {
     for (const name of SPECS_MCP_WRITE_TOOLS) expect(writeToolsCalled(call(name), 'c')).toEqual(SPECS_MCP_CHAT_ONLY_TOOLS.includes(name) || SPECS_MCP_AGENT_ONLY_TOOLS.includes(name) ? [] : [name])
     expect(SPECS_MCP_WRITE_TOOLS).toEqual([
       'read_ticket_file',
+      'start_next_work_item',
       'update_work_item_status',
       'link_pull_request',
       'add_comment',

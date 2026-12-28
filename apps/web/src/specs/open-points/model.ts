@@ -120,6 +120,10 @@ export function today(now: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+/** What is wrong with the day until which something stays, or by which it is settled: it is over, or further away than the platform takes. */
+export const dueFault = (day: string, now: number): 'specs.openPoints.add.dueOver' | 'specs.openPoints.add.dueFar' | null =>
+  day === '' ? null : day < today(now) ? 'specs.openPoints.add.dueOver' : day > today(now + (L.dueDays - 1) * 86_400_000) ? 'specs.openPoints.add.dueFar' : null
+
 /** Whether a point that is still open should have been decided by now. */
 export const isOverdue = (p: Pick<OpenPoint, 'state' | 'dueOn'>, now: number): boolean => p.dueOn !== null && (p.state === 'open' || p.state === 'proposed') && p.dueOn < today(now)
 
@@ -282,7 +286,8 @@ export function checkPoint(values: PointValues, now: number): PointFaults {
     if (!values.assumed.trim()) faults.assumed = { key: 'specs.openPoints.assumption.assumedMissing' }
     for (const field of ASSUMPTION_FIELDS) if (length(values[field]) > L.assumptionChars) faults[field] = { key: 'specs.sources.add.tooLong', values: { max: L.assumptionChars } }
   }
-  if (values.dueOn && (!DAY.test(values.dueOn) || values.dueOn < today(now))) faults.dueOn = { key: 'specs.openPoints.add.dueOver' }
+  const due = values.dueOn && !DAY.test(values.dueOn) ? 'specs.openPoints.add.dueOver' : dueFault(values.dueOn, now)
+  if (due) faults.dueOn = { key: due }
   if (assumption) return faults
   values.sides.forEach((side, i) => {
     const wrong: SideFaults = { ...checkTarget(side.target) }

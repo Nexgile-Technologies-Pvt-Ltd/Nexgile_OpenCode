@@ -136,6 +136,7 @@ import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
 import { registerKindsFromLabelsJob } from './specs/comment-kinds.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
 import { registerDocumentFactsJob, startDocumentFacts } from './specs/document-facts.ts'
+import { registerReleaseCriteriaJob } from './specs/results/release-criteria.ts'
 import { startSearchIndex } from './specs/search/index.ts'
 import { registerSearchJobs, startSearchChunksGauge } from './specs/search/jobs.ts'
 import { handOnAgentJobs, registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
@@ -270,6 +271,7 @@ import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closePackageReading } from './studio/reading/index.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioRegistryLeavers } from './studio/registry/leavers.ts'
+import { registerStudioUnitLeavers } from './studio/units/alone.ts'
 import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
@@ -570,6 +572,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // LIB-1: nobody answers any more for the agents of somebody who is no member, and the Owners and Admins hear so
   const removeLeavers = once(() => registerStudioRegistryLeavers({ notifier: deps.notifier, enabled: studioRegistryOn }))
   deps.lifecycle.onShutdown('studio.registry.leavers', async () => removeLeavers())
+  // ORG-3: nobody looks after a unit any more, and those of the unit above hear so
+  const studioUnitsOn = (orgId: string): boolean => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.org', { orgId })
+  const removeUnitLeavers = once(() => registerStudioUnitLeavers({ notifier: deps.notifier, enabled: studioUnitsOn }))
+  deps.lifecycle.onShutdown('studio.units.leavers', async () => removeUnitLeavers())
   // CAG-2: a new organisation's Skills Library gets the skills Nexgile ships (the job runs where workers do)
   const removeSeedHook = once(() => registerBuiltinSeedHook())
   deps.lifecycle.onShutdown('skills_library.seed_hook', async () => removeSeedHook())
@@ -1278,6 +1284,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.release_fixes.pushes', async () => removeReleaseFixPushes())
     // SHL-2: the facts of documents that no revision told yet, every 10 minutes
     registerDocumentFactsJob(registry)
+    // SHL-5: how many criteria of a release had a passed test, for the releases that nobody asked about yet
+    registerReleaseCriteriaJob(registry)
     // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
     registerSearchJobs(registry)
     // LNG-2: a knowledge file read again in the language a person chose, and the passages indexed before LNG-2

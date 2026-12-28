@@ -23,7 +23,7 @@ import { NotTaken } from './NotTaken.tsx'
 import { ToolLines } from './ToolLines.tsx'
 
 /** Loaded with the first thing that somebody is asked: most answers ask nothing. */
-const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat')).AskedCard }
+const CARD = { path: 'chat/card', load: async () => (await withLateTexts(import('./AskedCard.tsx'), 'chat', 'documents')).AskedCard }
 
 export interface TalkEntryProps {
   entry: Entry
@@ -51,6 +51,7 @@ function Said({ message, place, times }: Pick<TalkEntryProps, 'place' | 'times'>
   const { address } = useConsole()
   const text = textOf(message)
   const files = partsOf(message, 'file')
+  const before = partsOf(message, 'before')[0]?.messages ?? []
   return (
     <article aria-label={t('chat.you.at', { at: times.moment(message.at) })} className="ms-auto w-fit max-w-[85%] min-w-0 rounded-2xl bg-accent-tint px-4 py-2.5">
       {message.isReadable ? <p dir="auto" className="break-words whitespace-pre-wrap">{visible(text)}</p> : <p className="text-secondary">{t('chat.notReadable')}</p>}
@@ -62,6 +63,23 @@ function Said({ message, place, times }: Pick<TalkEntryProps, 'place' | 'times'>
             </li>
           ))}
         </ul>
+      )}
+      {before.length > 0 && (
+        <details className="mt-2 text-label">
+          <summary className="min-h-6 text-secondary pointer-coarse:min-h-11">{t('chat.before', { count: before.length })}</summary>
+          <ul className="mt-1 max-h-64 space-y-2 overflow-y-auto" tabIndex={0} aria-label={t('chat.before', { count: before.length })}>
+            {before.map(({ by, at, text: words }, index) => (
+              <li key={index} className="min-w-0">
+                <p className="text-secondary">
+                  <bdi>{visible(by)}</bdi> · {times.moment(at)}
+                </p>
+                <p dir="auto" className="break-words whitespace-pre-wrap">
+                  {visible(words)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       <p className="mt-1 text-end text-label text-secondary">{times.time(message.at)}</p>
     </article>

@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import { MOST_FILE_BYTES, type NotTaken } from '@nexgile/agent-spec/as-file'
 import { MOST_BPMN_BYTES, type BpmnFlow, type BpmnLeft, type BpmnNote, type BpmnRead } from '@nexgile/agent-spec/bpmn'
 import { edit, idFrom, type Command } from '@nexgile/agent-spec/edit'
-import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
 import { filePath, PACKAGE_LIMITS, partOfPath, type Json } from '@nexgile/agent-spec/schema'
 import type { StudioSave } from '@nexgile/platform-client'
 import { formatBytes, formatList, formatNumber } from '../../format'
@@ -86,11 +86,9 @@ export function titled(files: PackageFiles, title: string): PackageFiles {
   return done.ok ? done.files : files
 }
 
-/** The text of a file with everything in it, also the sign at its beginning that some programs write (BOM): out and in again is the same. */
-const decoder = () => new TextDecoder('utf-8', { ignoreBOM: true })
+/** Every file with everything in it, also a picture and the sign at the beginning that some programs write (BOM): out and in again is the same. */
 export function textsOf(files: PackageFiles, paths: Iterable<string> = files.keys()): Array<{ path: string; content: string }> {
-  const text = decoder()
-  return [...paths].map((path) => ({ path, content: text.decode(files.get(path)) }))
+  return [...paths].map((path) => ({ path, content: wordsOf(files.get(path)!) }))
 }
 
 export const saysTheSame = ({ added, changed, deleted }: Pick<Judged, 'added' | 'changed' | 'deleted'>): boolean => added.length + changed.length + deleted.length === 0

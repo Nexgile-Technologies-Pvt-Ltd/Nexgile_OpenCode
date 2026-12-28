@@ -17,7 +17,7 @@ import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from '.
 import { findMore, MORE_SHAPES } from './find-more.ts'
 import type { ContentHit } from './kinds.ts'
 import { atOnce } from '../clock/index.ts'
-import { eachMatch, isLong, readingOf, type Reading, type Rest } from './reading.ts'
+import { eachMatch, isLong, readingOf, type Reading, type Rest } from '@nexgile/agent-spec/orders'
 
 /** Characters before a value in which a word may say what it is. */
 const CONTEXT_CHARS = 60

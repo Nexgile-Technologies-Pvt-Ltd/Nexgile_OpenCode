@@ -3,6 +3,8 @@ import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import type { HarmDesk, HidesInName } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
+import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { AppAsker, type AppAskerOptions, AppEventDoor, type AppEventDoorOptions, EventDoor, type EventDoorOptions, Schedules, type SchedulesOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
 import { type ConnectionsNow, headersPassedOn } from './connectors-part.ts'
@@ -16,6 +18,7 @@ export interface StartsBase {
   settings: Pick<Settings, 'areas' | 'development' | 'encryptionKeys'>
   connectionsNow: ConnectionsNow
   store: Store
+  record: StoredRunRecord
   releases: StartsOptions['releases']
   content: ContentChecks
   hidesInName: HidesInName
@@ -38,7 +41,7 @@ export interface StartsBase {
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, connectionsNow, store, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; line: StartLine; eventDoor: EventDoor; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps, asks, budgets, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; repeats: Repeats; line: StartLine; eventDoor: EventDoor; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
   const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
@@ -67,6 +70,7 @@ export function createStarts({ settings, connectionsNow, store, releases, conten
   const appAsker = new AppAsker({ store, clock, starts, stops, happened: apps.happened, lookAtAccount: apps.lookAtAccount, ...(apps.whyNotApp && { whyNotApp: apps.whyNotApp }), log })
   return {
     starts,
+    repeats: new Repeats({ store, record, releases, content, clock, budgets, isTest, ...line }),
     appAsker,
     appEventDoor: new AppEventDoor({ store, clock, starts, asker: appAsker, read: apps.read }),
     line,

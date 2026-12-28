@@ -8,18 +8,18 @@
  * The notes of people (`notes/`) are not in it: no release has them, so writing one gives no other digest (FLW-8).
  */
 import { pathProblem, samePaths, type FileProblem, type PackageFiles } from '../files/index.ts'
-import { idProblem, isNotePath, PACKAGE_LIMITS, partOfPath, withoutNotes } from '../schema/index.ts'
+import { idProblemOf, isNotePath, PACKAGE_LIMITS, partOfPath, withoutNotes } from '../schema/index.ts'
 import { bytesOf, compareBytes, sha256 } from './bytes.ts'
 
 /**
- * What is wrong with the path of a file in a release, or null. An id has only small letters a to z, digits and hyphens, so no path has
- * an umlaut, which macOS and Linux write with different bytes.
+ * What is wrong with the path of a file in a release, or null. An id has only small letters a to z, digits and hyphens. The file of a
+ * skill can have an umlaut, and then in one form only: macOS and Linux write it with different bytes.
  */
 export function releasePathProblem(path: string): string | null {
   const problem = pathProblem(path)
   if (problem) return problem
-  const id = partOfPath(path)?.id
-  return id === undefined ? null : idProblem(id)
+  const { part, id } = partOfPath(path) ?? {}
+  return part === undefined || id === undefined ? null : idProblemOf(part, id)
 }
 
 /** What makes these files no package that can be packed: too many, too large, or a path that is not the same everywhere. */

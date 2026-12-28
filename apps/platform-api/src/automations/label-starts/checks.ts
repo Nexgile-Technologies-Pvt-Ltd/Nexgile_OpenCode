@@ -15,7 +15,8 @@ import { activeRunOfItem } from '../../handoff/store.ts'
 import { projectRepositories, runnableWorkspaces, usualRepository } from '../../handoff/workspaces.ts'
 import { partRoleOn } from '../../specs/areas/reach.ts'
 import { effectiveAccess, findLiveProject } from '../../specs/authz.ts'
-import { criteriaOfItem, specInfo, subItemsOf, type WorkItemRow } from '../../specs/work-items/records.ts'
+import type { WorkItemRow } from '../../specs/work-items/records.ts'
+import { saysWhenDone } from '../../specs/work-items/when-done.ts'
 import { startOfUtcDay, startOfUtcMonth } from '../rules.ts'
 import type { AutomationsEnv } from '../service.ts'
 import { automationMonthSpend, countAutomationRunsSince, countOrgRunsSince, readOrgPause, type AutomationRow } from '../store.ts'
@@ -51,19 +52,6 @@ export async function mayStart(tx: OrgTx, trigger: Pick<LabelTrigger, 'startedBy
 // ── what is missing ───────────────────────────────────────────────────────────
 
 export type Missing = NonNullable<StartDetails['missing']>
-
-/** Whether anything says when the item is done: a line of its own, a criterion of its spec, or one of its open sub-items'. */
-async function saysWhenDone(tx: OrgTx, item: WorkItemRow): Promise<{ said: boolean; levels: number }> {
-  const spec = item.specId ? await specInfo(tx, item.specId) : null
-  const subItems = await subItemsOf(tx, spec, item)
-  const some = (of: { acceptance: readonly string[]; criteria: ReadonlyArray<{ text: string | null }> }) => of.acceptance.some((line) => line.trim() !== '') || of.criteria.some((c) => c.text)
-  const said = some({ acceptance: item.acceptance, criteria: await criteriaOfItem(tx, spec, item) }) || subItems.some((sub) => sub.status !== 'done' && some(sub))
-  if (subItems.length === 0) return { said, levels: 0 }
-  const [deep] = await tx.named('label_starts.levels')<{ n: number }>`
-    select count(*)::int as n from work_items c join work_items d on d.org_id = c.org_id and d.parent_id = c.id and d.status <> 'canceled'
-    where c.org_id = ${tx.orgId} and c.parent_id = ${item.id} and c.status <> 'canceled'`
-  return { said, levels: deep && deep.n > 0 ? 2 : 1 }
-}
 
 /** What the item lacks before an agent builds it, everything at once, so that it is said once. `runAs`: whose workspace it runs in. */
 export async function missingOf(tx: OrgTx, item: WorkItemRow, runAs: string | null): Promise<Missing> {

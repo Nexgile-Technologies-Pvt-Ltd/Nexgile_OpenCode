@@ -3,10 +3,10 @@
  * a case finds what says the same in other words. Behind the switch `knowledge`: with it off, nothing of all this is there.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { type ContentPolicy, DEFAULT_CONTENT_POLICY, type MeaningFinder, MeaningsAway, processMeaningFinder } from '@nexgile/agent-runtime/content-checks'
+import { type ContentPolicy, DEFAULT_CONTENT_POLICY, type MeaningFinder, MeaningsAway, parseContentPolicy, processMeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
-import { COMPANY_SECRET, companyServer, handbookFiles, HANDBOOK, type HandbookOptions, type MadeUpVectorModel, madeUpModels, madeUpVectorModel, startEmbeddingVendors } from '@nexgile/agent-runtime/testing'
+import { COMPANY_SECRET, companyServer, handbookFiles, HANDBOOK, type HandbookOptions, MadeUpHarms, type MadeUpVectorModel, madeUpModels, madeUpVectorModel, startEmbeddingVendors } from '@nexgile/agent-runtime/testing'
 import { listTroubles } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
@@ -191,6 +191,20 @@ describe('with the switch on', () => {
     why = null
     await until('it goes on by itself', () => program!.runtime.search.indexer.untilReady('finance', next.digest, 1_000))
     expect(JSON.stringify(vendor.calls)).not.toMatch(/Hollerbach|Magdalena/)
+  })
+
+  test("a text that can hurt somebody goes to no vendor's model where a person would have to allow it, because nobody is asked about a search: it is found by its words", async () => {
+    const documents = { calm: '---\nid: calm\ntitle: Whom to ask\n---\n\n# Whom to ask\n\nThe finance team answers every question about a refund.\n', letter: '---\nid: letter\ntitle: A letter\n---\n\n# A letter\n\nSomebody wrote to the depot: <threats high>.\n' }
+    const vendor = madeUpVectorModel({ name: 'vendor@3:384', isHere: false })
+    await startWith(['knowledge'], vendor, { meanings: new MadeUpHarms(), content: parseContentPolicy({ harm: { places: { to_model: { threats: 'ask', hate: 'note' } } } }) })
+    const { id, digest } = await installed({ documents })
+    await isRead(digest)
+    expect(await activate(id)).toMatchObject({ status: 200 })
+    expect((await ask('Who knows about money back, you <hate low>?')).found[0]).toMatchObject({ title: 'Whom to ask' })
+    expect((await ask('depot <threats high>')).found[0]).toMatchObject({ title: 'A letter' })
+    expect(JSON.stringify(vendor.calls)).toContain('finance team')
+    expect(JSON.stringify([vendor.calls, vendor.questions])).not.toContain('<threats')
+    expect(vendor.questions).toEqual([expect.stringContaining('money back')])
   })
 
   test("a server of the company looks at what goes to a vendor's model too: what it hides or stops does not go there, and while it is away nothing does", async () => {

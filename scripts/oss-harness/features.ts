@@ -145,7 +145,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'specs/pull-requests', 'specs/drift-checks', 'specs/releases', 'specs/release-fixes', 'specs/urgent-fixes', 'specs/scope', 'specs/impact', 'specs/connections', 'specs/overlaps',
     ],
     routes: [
-      'specs.workItems', 'specs.workItemStatuses', 'specs.statusProposals', 'specs.views', 'specs.trackers', 'specs.trackerSync', 'specs.trackerSending', 'specs.cloudRuns', 'specs.drift', 'specs.differences',
+      'specs.workItems', 'specs.workItemStatuses', 'specs.statusProposals', 'specs.views', 'specs.trackers', 'specs.trackerSync', 'specs.trackerSending', 'specs.cloudRuns', 'specs.drift', 'specs.differences', 'specs.alerts',
       'specs.releases', 'specs.releaseFixes', 'specs.urgentFixes', 'specs.scope', 'specs.impact', 'specs.overlaps',
     ],
     channels: ['prWatch', 'review'],
@@ -159,7 +159,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     ],
     routes: [
       'specs.recovery', 'specs.codeSorts', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.ruleSamples', 'specs.wordChanges', 'specs.features', 'specs.featureDesigns', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
-      'specs.measurements', 'specs.quality', 'specs.openPoints',
+      'specs.measurements', 'specs.results', 'specs.quality', 'specs.openPoints',
     ],
     channels: [],
   },

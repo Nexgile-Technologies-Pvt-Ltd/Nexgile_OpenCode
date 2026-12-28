@@ -9,7 +9,7 @@
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { DEMAND_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, HOME_PAGE_ALERTS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type HomePageAlert, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
 import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
@@ -22,6 +22,8 @@ import { deputiesNow, standsInFor, type DeputiesAt } from '../deputies/store.ts'
 import { expertInterviewsOn } from '../expert-interviews/env.ts'
 import { callsToDecide, clausesToDeliver, DOCUMENT_COLUMNS, expertQuestionsFor, iso, openApprovals, proposalsToDecide } from '../home-lists.ts'
 import { pointDocuments } from '../open-points/store.ts'
+import { answersOf, notHidden } from '../page-alerts/answers.ts'
+import { alertsReader, findAlerts, type AlertsReader } from '../page-alerts/read.ts'
 import { questionSetsOn } from '../question-sets/flag.ts'
 import { MEETING_POINTS_FLAG } from '../meetings/store.ts'
 import { ruleChecksOn } from '../rule-checks/service.ts'
@@ -30,11 +32,21 @@ import { mayAccept, seenJson } from '../skill-learning/proposals.ts'
 import type { Counted as SeenCounts } from '../skill-learning/rules.ts'
 import { dayOf, URGENT_FIXES_FLAG } from '../urgent-fixes/store.ts'
 import { waitingThreads } from '../waiting-threads.ts'
+import { ownerOf } from '../source-changes/rows.ts'
 import { uuidArray } from '../work-items/rules.ts'
-import { inOrder, weighed } from './order.ts'
+import { inOrder, weighed, weighedAlert } from './order.ts'
 import { cut, firstLine } from './words.ts'
 
 const DAY_MS = 86_400_000
+
+/** Pages of one person that are looked at for alerts, the last written first. */
+const PAGES_MOST = 500
+const isHomeAlert = (kind: PageAlertKind): kind is HomePageAlert => (HOME_PAGE_ALERTS as readonly PageAlertKind[]).includes(kind)
+/** One id for an alert of a page, as `ProjectWaitId` and `spec_put_offs` want it: a UUID that is made of these two (version 8, RFC 9562). */
+export function alertIdOf(documentId: string, kind: PageAlertKind): string {
+  const hex = new Bun.CryptoHasher('sha256').update(`${documentId}:${kind}`).digest('hex')
+  return [hex.slice(0, 8), hex.slice(8, 12), `8${hex.slice(13, 16)}`, `a${hex.slice(17, 20)}`, hex.slice(20, 32)].join('-')
+}
 
 /** Who asks, and what is offered to them. */
 export interface WaitReader {
@@ -47,9 +59,12 @@ export interface WaitReader {
   now: Date
   /** The kinds that are switched on for them. */
   offers: ReadonlySet<ProjectWaitKind>
+  /** The same for the alerts of their pages. */
+  alerts: AlertsReader
+  logger: Pick<Logger, 'warn'>
 }
 
-export function waitReader(deps: Pick<AppDeps, 'flags' | 'now'>, orgId: string, who: { userId: string; role: SpecsRole; allowed: ReadonlySet<SpecsAction>; seesNoCode: boolean }): WaitReader {
+export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgId: string, who: { userId: string; role: SpecsRole; allowed: ReadonlySet<SpecsAction>; seesNoCode: boolean }): WaitReader {
   const at = { orgId, userId: who.userId }
   const may = (action: SpecsAction) => who.allowed.has(action)
   const offered: Record<ProjectWaitKind, boolean> = {
@@ -65,12 +80,21 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now'>, orgId: string, 
     contract_clause: contractScopeOn(deps.flags, orgId, who.userId),
     difference: deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
     meeting: deps.flags.isEnabled(MEETING_POINTS_FLAG, at),
+    // who may write it; the others tell who looks after the page, and that is this person
+    page_alert: may('document.edit') && !who.seesNoCode,
     suggestion: may('suggestion.decide'),
     status_proposal: may('workItem.write'),
     // what people said in chats and comments of the whole project, as its page: nothing for a guest, or for somebody with a part of it
     skill_proposal: may('document.edit') && !who.seesNoCode,
   }
-  return { ...who, deputies: deputiesNow(deps, orgId), now: new Date(deps.now()), offers: new Set(PROJECT_WAIT_KINDS.filter((kind) => offered[kind])) }
+  return {
+    ...who,
+    deputies: deputiesNow(deps, orgId),
+    now: new Date(deps.now()),
+    offers: new Set(PROJECT_WAIT_KINDS.filter((kind) => offered[kind])),
+    alerts: alertsReader(deps, orgId, { userId: who.userId, seesPart: who.seesNoCode }),
+    logger: deps.logger,
+  }
 }
 
 interface Question {
@@ -364,7 +388,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
         (select left(u.display_name, 200) from users u where u.id = d.asked_by) as "askedBy", count(*) over ()::int as total
       from drift_differences d
       where d.org_id = ${tx.orgId} and d.project_id = ${project.id} and d.state in ('open', 'asked') and ${asked(q, tx.fragment`d.id`)} and ${waitsForSql(tx, people)} and ${waitsSql(tx, project.id)}
-      order by d.since, d.id
+      order by not 'code' = any(d.sides), d.since, d.id
       limit ${q.limit}`
     if (rows.length === 0) return NOTHING
     const places = await placesOf(tx, rows.map((r) => r.id))
@@ -424,6 +448,48 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       fileId: r.fileId,
       waiting: r.waiting,
     }))
+  },
+
+  /**
+   * What is not finished on the pages that the person looks after (PGE-6), read as the cards beside each page are, and without those that
+   * somebody hid there. The id is made of the page and the kind: it is the same alert each time it is read.
+   */
+  async page_alert(q) {
+    const { tx, project, reader } = q
+    const own = await tx.named('specs.home.waits.pages')<{ id: string }>`
+      select d.id from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+      where d.org_id = ${tx.orgId} and d.project_id = ${project.id} and d.deleted_at is null and d.retired_at is null and d.code_release_id is null and (d.spec_id is null or s.deleted_at is null)
+        and d.kind in ('requirements', 'bugfix', 'design', 'tasks', 'feature', 'system_design', 'product') and ${ownerOf(tx)} = ${reader.userId}::uuid
+      order by d.updated_at desc, d.id limit ${PAGES_MOST}`
+    const ids = own.map((r) => r.id)
+    const { items, missing } = await findAlerts({ logger: reader.logger }, tx, project.id, ids, reader.alerts, new Set(HOME_PAGE_ALERTS))
+    if (missing.length > 0) throw new Error(`page alerts: ${missing.join()} could not be read`)
+    const open = notHidden(items, await answersOf(tx, [...new Set(items.map((a) => a.documentId))], reader.userId), reader.now)
+    const asks = open.flatMap((alert) => (isHomeAlert(alert.kind) ? [{ ...alert, alert: alert.kind, id: alertIdOf(alert.documentId, alert.kind) }] : [])).filter((a) => isAsked(q, a.id))
+    if (asks.length === 0) return NOTHING
+    const documents = await pointDocuments(tx, asks.map((a) => a.documentId))
+    return foundAll(
+      q,
+      asks.flatMap((a) => {
+        const d = documents.get(a.documentId)
+        if (!d) return []
+        return [
+          {
+            id: `page_alert:${a.id}`,
+            kind: 'page_alert' as const,
+            ...weighedAlert(a.alert),
+            title: null,
+            person: null,
+            byAgent: false,
+            since: iso(new Date(a.since)),
+            dueOn: null,
+            alert: a.alert,
+            document: { documentId: d.id, specId: d.specId, specSlug: d.specSlug, specName: d.specTitle === null ? null : cut(d.specTitle, 200), kind: d.kind as DocumentRow['kind'], name: d.name, title: cut(d.title, 200) },
+            count: a.causes.length,
+          },
+        ]
+      }),
+    )
   },
 
   /** A document each, as the page goes through its suggestions one after the other. */

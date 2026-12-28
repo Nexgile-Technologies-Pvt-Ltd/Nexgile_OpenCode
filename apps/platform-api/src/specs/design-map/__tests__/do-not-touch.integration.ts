@@ -258,6 +258,24 @@ describe('ten marks', () => {
   })
 })
 
+test('marked at a passage of a design without a file: it stands in that design and at its box, until somebody says that it is no more', async () => {
+  const s = await aShop()
+  const { id: other } = await x.document(s.p, { kind: 'steering', name: 'house-rules', title: 'House rules' })
+  const link = (documentId: string) => ({ code: undefined, links: [{ documentId }], evenIfThere: true })
+  const res = await mark(s.p, bodyOf('', link(s.ids['payment-gateway']!)))
+  expect([res.status, res.body?.error ?? null]).toEqual([201, null])
+  const { point } = OpenPointDetail.parse(res.body)
+  expect((await mark(s.p, bodyOf('', link(other)))).status).toBe(201)
+  const map = await mapOf(s.p)
+  expect(map.marks.map((m) => [m.number, m.boxes.map((id) => map.boxes.find((b) => b.id === id)!.name)])).toEqual([[point.number, ['Payment gateway']]])
+  expect(await beside(s.p, `documentId=${s.ids['payment-gateway']}`)).toMatchObject([{ number: point.number, isOfDocument: true, components: [], places: [], hasHiddenPlaces: false }])
+  expect(await beside(s.p, `documentId=${s.ids['checkout-service']}`)).toEqual([])
+  expect(await beside(s.p, `documentId=${s.ids['whole-system']}`)).toEqual([])
+  await decide(s.p, point, { outcome: 'reopened', reason: 'Look again' })
+  await decide(s.p, (await detail(s.p, point.number)).point, { outcome: 'dismissed', reason: 'Nobody counts on it' })
+  expect((await mapOf(s.p)).marks).toEqual([])
+})
+
 // ── marking ─────────────────────────────────────────────────────────────────
 
 describe('"Mark as do not touch"', () => {

@@ -3,7 +3,7 @@ import type { RunEventView } from '../types.ts'
 
 /** One press of "forward" goes to the next of these. */
 const STEPS: ReadonlySet<string> = new Set([
-  'run.started', 'step.started', 'step.finished', 'step.retried', 'action.refused', 'action.failed', 'action.unknown', 'approval.asked', 'approval.decided', 'question.asked', 'question.answered', 'run.stopped', 'run.continued', 'run.finished', 'newer',
+  'run.started', 'step.started', 'step.finished', 'steps.taken', 'step.retried', 'action.refused', 'action.failed', 'action.unknown', 'approval.asked', 'approval.decided', 'question.asked', 'question.answered', 'run.stopped', 'run.continued', 'run.finished', 'newer',
 ])
 /** Nobody wants to look at a picture for three days on which nothing happens. */
 export const LONGEST_MS = 2_000

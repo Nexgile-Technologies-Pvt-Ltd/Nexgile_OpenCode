@@ -20,7 +20,7 @@ import { SPECS_PANEL } from '../components/specs-styles'
 import { PageLink } from '../components/PageLink'
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Archive, CalendarClock, ChevronRight, ClipboardCheck, Clock, FileText, FolderOpen, Gauge, GitCompare, Library, ListChecks, ListTodo, Plug, RotateCcw, Scale, Plus } from 'lucide-react'
+import { Archive, CalendarClock, ChartLine, ChevronRight, ClipboardCheck, Clock, FileText, FolderOpen, Gauge, GitCompare, Library, ListChecks, ListTodo, Plug, RotateCcw, Scale, Plus } from 'lucide-react'
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -34,10 +34,11 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SwitchedOffBadge } from '../components/SwitchedOff'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { sortProjects, useArchivedProjects, useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { clearHomeNotice, peekHomeNotice } from '../home-notice'
-import { compareSystemsPath, connectAgentPath, myWorkPath, newProjectPath, orgControlsPath, orgQualityPath, orgTopicsPath, projectPath, skillsLibraryPath, standardsPath } from '../paths'
+import { compareSystemsPath, connectAgentPath, myWorkPath, newProjectPath, orgControlsPath, orgQualityPath, orgResultsPath, orgTopicsPath, projectPath, skillsLibraryPath, standardsPath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { ProgrammesBlock } from '../programmes/ProgrammesBlock'
@@ -141,6 +142,8 @@ export interface SpecsHomeViewProps {
   controlsOn?: boolean
   /** RPO-16: whether systems can be compared here. */
   compareOn?: boolean
+  /** SHL-5: a page of the new screens. */
+  resultsOn?: boolean
 }
 
 const PROJECT_COLUMNS = 'md:grid-cols-[minmax(0,1fr)_minmax(6rem,12%)_minmax(7rem,14%)_minmax(10rem,18%)_1rem] md:gap-x-4 md:px-5'
@@ -188,7 +191,7 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared, controlsOn = false, compareOn = false }: SpecsHomeViewProps) {
+export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared, controlsOn = false, compareOn = false, resultsOn = false }: SpecsHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const projects = sortProjects(snapshot.items)
@@ -255,6 +258,7 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
       )}
       <nav aria-label={t('specs.project.home.title')} className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none xl:grid-rows-2">
         <PageLink href={myWorkPath(orgSlug)} icon={ListTodo} color="accent" label={t('specs.views.myWork.title')} description={t('specs.project.home.pages.myWork')} data-my-work-link="" />
+        {resultsOn && <PageLink href={orgResultsPath(orgSlug)} icon={ChartLine} color="info" label={t('specs.results.title')} description={t('specs.project.home.pages.results')} data-org-results-link="" />}
         <PageLink href={connectAgentPath(orgSlug)} icon={Plug} color="neutral" label={t('specs.connectAgent.title')} description={t('specs.project.home.pages.connect')} data-connect-agent-link="" />
         <PageLink href={skillsLibraryPath(orgSlug)} icon={Library} color="success" label={t('specs.skillsLibrary.title')} description={t('specs.project.home.pages.skills')} data-skills-library-link="" />
         <PageLink href={standardsPath(orgSlug)} icon={Scale} color="info" label={t('specs.standards.title')} description={t('specs.project.home.pages.standards')} data-standards-link="" />
@@ -280,6 +284,7 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
   const { snapshot, store } = useSpecsProjects(orgId, client)
   const controlsOn = useFlag('specs.controls', orgId)
   const compareOn = useFlag('specs.compare_systems', orgId)
+  const resultsOn = useNewScreens()
   const archived = useArchivedProjects(orgId, client)
   const [notice, setNotice] = useState<string | null>(() => peekHomeNotice(orgId))
   const [restoringId, setRestoringId] = useState<string | null>(null)
@@ -349,6 +354,7 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
       programmes={<ProgrammesBlock orgId={orgId} orgSlug={orgSlug} mayCreate={mayCreate} {...(client ? { client } : {})} />}
       controlsOn={controlsOn}
       compareOn={compareOn}
+      resultsOn={resultsOn}
       shared={<SharedWithMe orgId={orgId} orgSlug={orgSlug} {...(client ? { client } : {})} />}
     />
   )

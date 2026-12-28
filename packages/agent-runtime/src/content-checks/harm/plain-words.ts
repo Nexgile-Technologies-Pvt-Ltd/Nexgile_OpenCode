@@ -10,6 +10,8 @@ export interface PlainWord {
   text: string
   /** Written in capitals, disguised, or neither. */
   look: '' | 'C' | 'D'
+  /** As it was written, or what is behind the disguise. A word that was cut in two has all of it in its first part. */
+  written: string
 }
 
 const MARKS = /\p{M}/gu
@@ -75,7 +77,7 @@ function parted(letters: string): string[] | null {
 
 export function plainWordsOf(sentence: string): PlainWord[] {
   const words: PlainWord[] = []
-  const add = (text: string, look: PlainWord['look']) => words.push({ text, look })
+  const add = (text: string, look: PlainWord['look'], written = text) => words.push({ text, look, written })
   const addSign = (sign: string) => {
     const same = SAME_SIGN[sign] ?? sign
     if (SAYS.test(same)) add(same, '')
@@ -87,7 +89,7 @@ export function plainWordsOf(sentence: string): PlainWord[] {
         const isLatin = !/[^\x00-\x7F]/.test(plain)
         const read = isLatin && !/(.)\1\1/.test(plain) && !plain.includes('-') ? null : behind(token)
         if (read) add(read, 'D')
-        else for (const one of plain.split('-')) if (one !== '') add(one, token.length > 2 && token === token.toUpperCase() && token !== token.toLowerCase() ? 'C' : '')
+        else for (const [i, one] of plain.split('-').filter((part) => part !== '').entries()) add(one, token.length > 2 && token === token.toUpperCase() && token !== token.toLowerCase() ? 'C' : '', i === 0 ? token : '')
         continue
       }
       const bare = token.replace(EDGES, '')
@@ -98,8 +100,8 @@ export function plainWordsOf(sentence: string): PlainWord[] {
       const read = /\p{L}/u.test(token) ? (behind(token) ?? behind(bare)) : null
       const front = token.slice(0, token.indexOf(bare))
       if (read === null && front !== '') addSign(front[0]!)
-      if (read !== null) add(read, JUST_LETTERS.test(bare) && plainWord(bare) === read ? (bare === bare.toUpperCase() ? 'C' : '') : 'D')
-      else for (const one of plainWord(bare).split(/[^\p{L}\p{N}]+/u)) if (one !== '') add(/^\p{N}+$/u.test(one) ? '0' : one, '')
+      if (read !== null) add(read, JUST_LETTERS.test(bare) && plainWord(bare) === read ? (bare === bare.toUpperCase() ? 'C' : '') : 'D', JUST_LETTERS.test(bare) ? bare : read)
+      else for (const [i, one] of plainWord(bare).split(/[^\p{L}\p{N}]+/u).filter((part) => part !== '').entries()) add(/^\p{N}+$/u.test(one) ? '0' : one, '', i === 0 ? bare : '')
       const back = token.slice(token.indexOf(bare) + bare.length).replace(/[^!.]/g, '')
       if (back !== '') add(back[0]!, '')
     }
@@ -116,3 +118,7 @@ export function plainWordsOf(sentence: string): PlainWord[] {
   eachToken(sentence.slice(at))
   return words
 }
+
+/** The sentence for a model that reads whole words: what was disguised is plain, and nothing is in capitals only because somebody shouts. */
+export const writtenOf = (words: readonly PlainWord[]): string =>
+  words.flatMap(({ written, look }) => (written === '' ? [] : [look === 'C' ? written.toLowerCase() : written])).join(' ').normalize('NFKC')

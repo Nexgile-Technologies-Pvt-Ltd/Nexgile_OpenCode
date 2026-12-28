@@ -60,6 +60,8 @@ test('files that need somebody: one sign, the reason on their page, what to do, 
     await expect(page.locator('[data-bar-part="state"]')).toHaveText('Could not be read')
     await expect(fileOf(page).locator('[data-knowledge-reason]')).toContainText('Failed: the file could not be converted to text.')
     await barAction(page, 'Read it again')
+    // it says the same before and after, so what is looked at first is that it is being read
+    await expect.poll(() => fileOf(page).getAttribute('data-knowledge-file-status'), { intervals: [50] }).toBe('processing')
     await expect(fileOf(page)).toHaveAttribute('data-knowledge-file-status', 'failed', { timeout: READ_MS })
     await expect(signOf(page, 'broken.pdf')).toHaveAttribute('title', 'Could not be read')
     await openRowMenu(page, 'broken.pdf')
@@ -248,6 +250,24 @@ test('on a phone the list comes first and a file is a page; nothing is cut at 39
     await noWiderThanScreen(page)
   })
 
+  await test.step('who reads in the middle and makes the words as large as they go stays there', async () => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await openShown(page, team, shop.path, page.locator('.document-tree'))
+    const link = page.locator('[data-knowledge-home]').locator('a, button').first()
+    await link.focus()
+    await page.setViewportSize({ width: 320, height: 200 })
+    await expect(page.locator('[data-document-frame][data-phone]')).toBeVisible()
+    await expect(link).toBeFocused()
+    await expect(page.locator('.document-tree')).toBeHidden()
+    // where the focus stands in the list, it is the list that stays
+    await page.setViewportSize({ width: 1280, height: 800 })
+    const row = rowOf(page, 'Short.md')
+    await row.focus()
+    await page.setViewportSize({ width: 320, height: 200 })
+    await expect(page.locator('[data-document-frame][data-phone]')).toBeVisible()
+    await expect(row).toBeFocused()
+  })
+
   await test.step('dark, and as large as 200 % on a screen of 1440 pixels', async () => {
     for (const [width, height] of [[720, 450], [1280, 800], [1440, 900]] as const) {
       await page.setViewportSize({ width, height })
@@ -316,6 +336,95 @@ test('slow answers: a press counts once, a waiting state is shown, and a reload 
     await expect(homeOf(page)).toBeVisible()
     expect(sent.filter((one) => one.startsWith('DELETE'))).toHaveLength(1)
   })
+})
+
+test('what one person changes, another one sees without loading the page again', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const shop = await knowledgeShop(team, { [VIEWER]: 'viewer' })
+  const viewer = team.people[VIEWER]!.page
+  await start(viewer, team, shop)
+  await expect(homeOf(viewer)).toContainText('Give the agent something to read')
+  await start(page, team, shop)
+  await viewer.evaluate(() => {
+    document.body.dataset.e2eSame = 'yes'
+  })
+
+  await test.step('a folder and a file in it', async () => {
+    await page.locator('[data-tree-add-button]').click()
+    await page.locator('[data-tree-add="folder"]').click()
+    await giveName(page, 'Interviews')
+    await expectLines(viewer, ['Ours', '  Interviews'])
+    await rowOf(viewer, 'Interviews').getByRole('link').click()
+    await expect(folderPageOf(viewer)).toContainText('Nothing is in this folder yet')
+    await addFiles(page, [md('Carpenter.md', 'The saw comes back within 14 days.')])
+    await expectLines(viewer, ['Ours', '  Interviews', '    Carpenter.md'])
+    await expect(folderPageOf(viewer).getByText('Carpenter.md', { exact: true })).toBeVisible()
+  })
+  await test.step('another text and another name of the file that is open', async () => {
+    await rowOf(viewer, 'Carpenter.md').getByRole('link').click()
+    await expect(fileOf(viewer)).toContainText('within 14 days')
+    await addFiles(page, [md('Carpenter.md', 'The saw comes back within 30 days.')])
+    await expect(fileOf(viewer)).toContainText('within 30 days')
+    await rowAction(page, 'Carpenter.md', 'Rename')
+    await giveName(page, 'Joiner.md')
+    await expect(barTitle(viewer)).toHaveText('Joiner.md')
+    await expectLines(viewer, ['Ours', '  Interviews', '    Joiner.md'])
+  })
+  await test.step('it is moved, and deleted under their eyes', async () => {
+    await rowAction(page, 'Joiner.md', 'Move…')
+    await dialogOf(page, 'knowledge-move').getByText('The top level', { exact: true }).click()
+    await page.locator('[data-knowledge-move-save]').click()
+    await expect.poll(() => linesOf(viewer)).toEqual(['Ours', '  Interviews', '  Joiner.md'])
+    await rowAction(page, 'Joiner.md', 'Delete')
+    await page.locator('[data-knowledge-delete-confirm]').click()
+    team.people[VIEWER]!.consoleGuard.allow(/status of 404/)
+    await expect(viewer.locator('[data-knowledge-file-gone]')).toBeVisible()
+    await expectLines(viewer, ['Ours', '  Interviews'])
+    await expectNoSeriousViolations(viewer)
+    await viewer.locator('[data-knowledge-file-gone]').getByRole('link').click()
+    await expect(homeOf(viewer)).toBeVisible()
+  })
+  expect(await viewer.evaluate(() => document.body.dataset.e2eSame), 'the page was never loaded again').toBe('yes')
+})
+
+test('somebody with a part of the project has a list of the files that are linked to their part, and no other', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const shop = await knowledgeShop(team)
+  const client = clientOf(team)
+  await start(page, team, shop)
+  await addFiles(page, [md('Parcels.md', 'A parcel that is refused twice goes back.'), md('Prices.md', 'A discount of 12 % is given to nobody.')])
+  const feature = await client.call('specs.projectDocs.create', { params: shop.params, body: { kind: 'feature', title: 'Shipping', name: 'shipping' } })
+  const spec = await client.call('specs.specs.create', { params: shop.params, body: { name: 'Refused parcels', type: 'feature', flow: 'requirements-first', features: [feature.id] } })
+  const documentId = spec.documents.find((document) => document.kind === 'requirements')!.id
+  const parcels = (await shop.files()).find((file) => file.name === 'Parcels.md')!
+  await client.call('specs.knowledge.links.document.create', { params: { orgId: team.orgId, documentId }, body: { fileId: parcels.id } }, { idempotencyKey: randomUUID() })
+  const supplier = team.people[EDITOR]!
+  await client.call('specs.areas.put', { params: { ...shop.params, userId: supplier.userId }, body: { role: 'editor', documentIds: [feature.id] } })
+
+  const their = supplier.page
+  supplier.consoleGuard.allow(/status of 404/)
+  await start(their, team, shop)
+  await expect(their.locator('[data-knowledge-list]')).toBeVisible()
+  await expectLines(their, ['Parcels.md'])
+  await expect(their.locator('[data-tree-add-button], [data-knowledge-file-input]')).toHaveCount(0)
+  await expect(homeOf(their)).not.toContainText('Prices')
+  await expectNoSeriousViolations(their)
+  await rowOf(their, 'Parcels.md').getByRole('link').click()
+  await expect(fileOf(their)).toContainText('refused twice')
+  await their.locator('[data-bar-part="menu"]').click()
+  expect(await menuOf(their)).toEqual(['About this file'])
+  await their.keyboard.press('Escape')
+  // the search and the address of the other file say nothing of it
+  await their.locator('[data-tree-filter-button]').click()
+  await their.locator('[data-tree-search]').fill('discount')
+  await expect(their.locator('[data-knowledge-search-page="done"]')).toBeVisible()
+  await expect(their.locator('[data-knowledge-hit]')).toHaveCount(0)
+  await expectLines(their, [])
+  const prices = (await shop.files()).find((file) => file.name === 'Prices.md')!
+  await openShown(their, team, `${shop.path}/${prices.id}`, their.locator('[data-knowledge-file-gone]'))
+  await expect(their.getByRole('main')).not.toContainText('Prices.md')
 })
 
 test('300 files at once, dropped on a folder: how far it is, the tree stays quick, and what was left out is named', async ({ page, browser, specsTeam }) => {

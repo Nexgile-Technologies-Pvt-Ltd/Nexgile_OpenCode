@@ -1,0 +1,114 @@
+{{- if .Values.office.enabled }}
+{{- $name := printf "%s-office" (include "agents.name" .) }}
+{{- $office := .Values.office }}
+{{- if not (regexMatch "(?m)^office:" (include "agents.settings" .)) }}
+{{- fail (printf "office.enabled is true, and the settings of the Runtime do not name the service, so nobody would use it. Write into them: office: { address: \"http://%s:4170\", requireTls: false, key: … }" $name) }}
+{{- end }}
+{{- $settings := dict "listen" "0.0.0.0:4170" "atOnce" $office.atOnce "key" (dict "file" "/run/secrets/office/key") | toYaml }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+data:
+  office.yaml: |
+    {{- $settings | nindent 4 }}
+---
+# LibreOffice opens the files here. A file can be made to take such a large program over, so this one has no secret but the key that the Runtime
+# sends, no right in the cluster and no way to anywhere
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+spec:
+  replicas: {{ $office.replicas }}
+  strategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+  selector:
+    matchLabels:
+      {{- include "agents.selector" . | nindent 6 }}
+      app.kubernetes.io/component: office
+  template:
+    metadata:
+      labels:
+        {{- include "agents.selector" . | nindent 8 }}
+        app.kubernetes.io/component: office
+      annotations:
+        # other settings, other pods
+        checksum/settings: {{ $settings | sha256sum }}
+    spec:
+      {{- include "agents.pod" . | nindent 6 }}
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: office
+          image: {{ include "agents.officeImage" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          terminationMessagePolicy: FallbackToLogsOnError
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          args: [office, serve]
+          ports: [{ name: office, containerPort: 4170 }]
+          startupProbe:
+            httpGet: { path: /health/live, port: office }
+            periodSeconds: 1
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health/live, port: office }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /health/live, port: office }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources: {{- toYaml $office.resources | nindent 12 }}
+          volumeMounts:
+            - { name: temporary, mountPath: /tmp }
+            - { name: settings, mountPath: /etc/nexgile-agents, readOnly: true }
+            - { name: key, mountPath: /run/secrets/office, readOnly: true }
+      volumes:
+        # each file has a folder in it while it is opened
+        - { name: temporary, emptyDir: { sizeLimit: 2Gi } }
+        - name: settings
+          configMap: { name: {{ $name }} }
+        - name: key
+          secret:
+            secretName: {{ required "office.keySecret.name is missing: the Secret with the key that the Runtime sends to the service for files of old Office programs." $office.keySecret.name }}
+            defaultMode: 0440
+            items: [{ key: {{ $office.keySecret.key }}, path: key }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "agents.selector" . | nindent 4 }}
+    app.kubernetes.io/component: office
+  ports: [{ name: office, port: 4170, targetPort: office }]
+{{- if .Values.network.enabled }}
+---
+# Only the Runtime asks the service, and the service reaches nothing, not even the name service
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "agents.selector" . | nindent 6 }}
+      app.kubernetes.io/component: office
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ protocol: TCP, port: office }]
+      from:
+        - podSelector:
+            matchLabels:
+              {{- include "agents.selector" . | nindent 14 }}
+              app.kubernetes.io/component: runtime
+{{- end }}
+{{- end }}

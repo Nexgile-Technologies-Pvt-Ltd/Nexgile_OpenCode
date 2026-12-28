@@ -1,0 +1,29 @@
+/** The agents of other platforms of an area: all of them, one of them (`connections/a2a/<name>`), or the form for a further one (`connections/new-a2a`). */
+import type { ReactNode } from 'react'
+import { mayConnect } from '../../http-services/address.ts'
+import type { ConsolePageProps } from '../../pages/index.ts'
+import { useAnswer, useTexts } from '../../state/console.tsx'
+import { Link } from '../../ui/Link.tsx'
+import { agentsPath } from '../address.ts'
+import { AddAgent } from './AddAgent.tsx'
+import { AgentList } from './AgentList.tsx'
+import { ReadAgent, SavedAgent } from './AgentPage.tsx'
+
+/** `lists`: the way to the other lists of this page. */
+export function OtherAgents({ area, me, rest: [part, name], lists }: ConsolePageProps & { lists?: ReactNode }) {
+  const known = useAnswer('other_agents.list', { params: { area: area.id } })
+  if (part === undefined) return <AgentList area={area} known={known} above={lists} />
+  const back = <Back area={area.id} />
+  if (part === 'new-a2a' || name === undefined) return <AddAgent area={area} me={me} known={known} above={back} />
+  const one = { area, me, name, all: known, above: back }
+  return mayConnect(area, 'other_agents.save') ? <SavedAgent key={name} {...one} /> : <ReadAgent key={name} {...one} />
+}
+
+function Back({ area }: { area: string }) {
+  const { t } = useTexts()
+  return (
+    <Link to={agentsPath(area)} className="mb-2 inline-flex min-h-8 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
+      {t('a2a.agents')}
+    </Link>
+  )
+}

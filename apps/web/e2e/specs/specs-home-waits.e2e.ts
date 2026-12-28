@@ -1,7 +1,7 @@
 /**
  * SHL-3 (#1873): "Waits for you" on a project's home, on the local stack.
  *
- * - One of each of the 14 kinds: the button of the first line is pressed again and again. Each opens the place where the thing is
+ * - One of each of the 15 kinds: the button of the first line is pressed again and again. Each opens the place where the thing is
  *   done with one press, the thing is done there, and coming back its line is gone, without a reload, until nothing waits.
  * - In real documents: the open comment, the two sides of a difference, the suggestion and the approval stand in view, two of them in
  *   the same document.
@@ -19,6 +19,7 @@ import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { basketDifference, basketShop, found, marksOn, QUESTION, REQUIREMENT } from './support/differences.ts'
+import { alertCard, putAside } from './support/page-alerts.ts'
 import { seedDocuments } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { makeWaits, type MakeWait } from './support/waits.ts'
@@ -164,6 +165,11 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       await expect(page.locator('[data-difference-result]')).toBeVisible()
     },
   },
+  page_alert: {
+    // PGE-6: the page with the card of what is not finished
+    opens: (page) => alertCard(page, 'untested'),
+    does: (page) => putAside(page, 'untested', 'not_a_problem'),
+  },
   status_proposal: {
     opens: (page) => page.locator('[data-proposal-reject]'),
     async does(page) {
@@ -189,7 +195,7 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'status_proposal', 'skill_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'page_alert', 'status_proposal', 'skill_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
 test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
@@ -200,9 +206,11 @@ test('one of each kind: the first button of the home opens the exact place, the 
   await makeWaits(o, [['oneOfEach', { specId: real.spec.id, requirements: real.requirements, design: real.design }]])
   await suggestHourly(team, real.design)
   const { items } = await clientOf(team).call('specs.specs.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })
-  const pay = items.find((s) => s.title === 'Pay by card')!
-  const asked = await clientOf(team).call('specs.specs.get', { params: { orgId: team.orgId, specId: pay.id } })
-  await seedDocuments(team, [{ document: asked.documents.find((d) => d.kind === 'requirements')!.id, markdown: '# Requirements Document\n\n## Requirements\n\n### Requirement 1: Pay\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL take a card\n' }])
+  const texts = await Promise.all(([['Pay by card', 'take a card'], ['Count the stock', 'count what is in stock']] as const).map(async ([title, does]) => {
+    const { documents } = await clientOf(team).call('specs.specs.get', { params: { orgId: team.orgId, specId: items.find((s) => s.title === title)!.id } })
+    return { document: documents.find((d) => d.kind === 'requirements')!.id, markdown: `# Requirements Document\n\n## Requirements\n\n### Requirement 1: ${title}\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL ${does}\n` }
+  }))
+  await seedDocuments(team, texts)
 
   await openShown(page, team, url, read(page, IN_ORDER.length))
   await mark(page)

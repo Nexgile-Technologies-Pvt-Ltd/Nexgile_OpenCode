@@ -8,7 +8,7 @@ import { ContentRules } from './ContentRules.tsx'
 import type { ConsolePageProps, Feature } from './index.ts'
 
 /** With what an administrator writes in it, for an area whose agents talk with employees. */
-const LOOK = { path: 'overview/look', load: async () => (await withLateTexts(import('./WorkLook.tsx'), 'look')).WorkLook }
+const LOOK = { path: 'overview/look', load: async () => (await withLateTexts(import('./WorkLook.tsx'), 'content.change', 'look')).WorkLook }
 
 const ROLES: Record<string, { name: TextKey; does: TextKey }> = {
   builder: { name: 'role.builder', does: 'role.builder.does' },

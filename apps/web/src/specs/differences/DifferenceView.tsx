@@ -18,9 +18,10 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type R
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, CircleCheck, Clock, RotateCcw, Sparkles, User, UserPlus, Users } from 'lucide-react'
 import type { DecideDifferenceBody, Difference, WorkItemDetail } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { browserTimeZone, formatDate, formatDateTime, formatList, formatNumber, startSentence } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { reasonOf } from '../../shell/errors'
+import { codeOf, reasonOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -29,10 +30,13 @@ import { documentPath } from '../agent/chat/answer-changes'
 import { guestMayAsk, useAgentReadiness } from '../agent/readiness'
 import { ShellLink } from '../components/parts'
 import { SPECS_AREA, SPECS_LABEL, SPECS_LINK, SPECS_LINK_ACTION } from '../components/specs-styles'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { RunInCloudDialog } from '../items/RunInCloudDialog'
 import { runWords, STATUS_KEYS } from '../items/model'
-import { differencePath, projectPath, testCasePath, workItemPath } from '../paths'
+import { pointProblem, type PointProblem } from '../open-points/model'
+import { PointProblemNotice } from '../open-points/parts'
+import { differencePath, openPointPath, projectPath, testCasePath, workItemPath } from '../paths'
 import { useProjectPeople } from '../project-people'
 import { specsProblem } from '../specs-errors'
 import { askAboutDifference } from './ask-agent'
@@ -41,6 +45,7 @@ import { Changes } from './Changes'
 import { againWords, coworkOf, followsOf, problemKey, sidesToAsk, type Sentence } from './follows'
 import { answersOf, opinionSide, rightOf, sideName, type AnswerView, type Words } from './model'
 import { PersonForm, PRESS, Spinner, WORDS_MAX } from './PersonForm'
+import { bodyOfStays, faultsOfStays, NOT_SAID, StaysFields, type MustStay } from './MustStay'
 import { SIDE_ICONS, SideCards } from './SideCards'
 
 export interface DifferenceViewProps {
@@ -75,7 +80,7 @@ export function DifferenceView(props: DifferenceViewProps) {
   const params = { orgId: org.orgId, projectId: project.id, number: d.number }
   const [doing, setDoing] = useState<string | null>(null)
   const isBusy = useRef(false)
-  const [notice, setNotice] = useState<Words | null>(null)
+  const [notice, setNotice] = useState<(Words & Pick<PointProblem, 'exists'>) | null>(null)
   const [until, setUntil] = useState<string | null>(null)
   const [cowork, setCowork] = useState<Cowork>(null)
   const result = useRef<HTMLHeadingElement>(null)
@@ -98,10 +103,11 @@ export function DifferenceView(props: DifferenceViewProps) {
       } catch (error) {
         const reason = reasonOf(error)
         const lost = reason === 'decided' || reason === 'changed' || reason === 'gone' ? reason : null
-        const problem = specsProblem(error)
+        // MAP-5: what the same code is known for already may say the opposite
+        const problem = codeOf(error) === 'open_point_exists' ? pointProblem(error) : specsProblem(error)
         // read first, so that the words stand beside what they are about
         if (lost || problem.gone || problem.notAllowed) await reload()
-        if (!problem.silent) setNotice(lost ? { key: `specs.differences.lost.${lost}` } : problem)
+        if (!('silent' in problem) || !problem.silent) setNotice(lost ? { key: `specs.differences.lost.${lost}` } : problem)
         return false
       } finally {
         isBusy.current = false
@@ -145,7 +151,8 @@ export function DifferenceView(props: DifferenceViewProps) {
   return (
     <div className="flex min-w-0 flex-col gap-5" data-difference={d.number} data-difference-state={d.state} data-difference-version={d.version}>
       <SideCards difference={d} isInside={isInside} />
-      {notice && (
+      {notice?.exists !== undefined && <PointProblemNotice about="oddity" problem={{ ...notice, exists: notice.exists }} at={{ orgSlug: org.slug, projectKey: project.key }} />}
+      {notice && notice.exists === undefined && (
         <p role="alert" className="rounded-lg border border-info/50 bg-info-tint px-3 py-2.5 text-label-sm wrap-anywhere" data-difference-notice={notice.key}>
           {t(notice.key, notice.values)}
         </p>
@@ -184,7 +191,7 @@ export function DifferenceView(props: DifferenceViewProps) {
           project={project}
           doing={doing}
           until={until}
-          onNot={(reason) => decide('not', { answer: 'not_a_difference', reason })}
+          onNot={(reason, mustStay) => decide('not', { answer: 'not_a_difference', reason, ...(mustStay ? { mustStay } : {}) })}
           onHandOver={(userId, words) => run('handOver', () => client.call('specs.differences.handOver', { params, body: { userId, ...(words ? { words } : {}) } }), 'ask')}
           onLater={d.waitsForMe || until ? (isOff) => void putOff(isOff) : null}
         />
@@ -409,11 +416,15 @@ function Opinion({ d, t, client, org, project }: { d: Difference; t: T } & Pick<
 
 type Way = 'not' | 'handOver'
 
-function OtherWays({ d, t, client, org, project, doing, until, onNot, onHandOver, onLater }: { d: Difference; t: T; doing: string | null; until: string | null; onNot(reason: string): Promise<boolean>; onHandOver(userId: string, words: string): Promise<boolean>; onLater: ((isOff: boolean) => void) | null } & Pick<DifferenceViewProps, 'client' | 'org' | 'project'>) {
+function OtherWays({ d, t, client, org, project, doing, until, onNot, onHandOver, onLater }: { d: Difference; t: T; doing: string | null; until: string | null; onNot(reason: string, mustStay: MustStay | null): Promise<boolean>; onHandOver(userId: string, words: string): Promise<boolean>; onLater: ((isOff: boolean) => void) | null } & Pick<DifferenceViewProps, 'client' | 'org' | 'project'>) {
   const id = useId()
   const [open, setOpen] = useState<Way | null>(null)
   const [reason, setReason] = useState('')
   const [isTried, setTried] = useState(false)
+  const maySayStays = useNewScreens() && d.may.mustStay
+  const [stays, setStays] = useState(NOT_SAID)
+  const mustStay = maySayStays && stays.is
+  const staysFaults = mustStay ? faultsOfStays(stays, t) : null
   const field = useRef<HTMLTextAreaElement>(null)
   const form = useRef<HTMLFormElement>(null)
   const buttons = useRef<HTMLDivElement>(null)
@@ -438,7 +449,8 @@ function OtherWays({ d, t, client, org, project, doing, until, onNot, onHandOver
           event.preventDefault()
           setTried(true)
           if (reason.trim() === '') return field.current?.focus()
-          if (doing === null) void onNot(reason.trim())
+          if (staysFaults) return focusSoon(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]'))
+          if (doing === null) void onNot(reason.trim(), mustStay ? bodyOfStays(stays) : null)
         }}
         onKeyDown={(event) => event.key === 'Escape' && (event.preventDefault(), event.stopPropagation(), setOpen(null))}
         data-difference-not=""
@@ -447,10 +459,11 @@ function OtherWays({ d, t, client, org, project, doing, until, onNot, onHandOver
         <textarea ref={field} id={`${id}-reason`} rows={2} maxLength={WORDS_MAX} value={reason} readOnly={doing !== null} onChange={(event) => setReason(event.target.value)} aria-invalid={isMissing || undefined} aria-describedby={`${id}-hint${isMissing ? ` ${id}-missing` : ''}`} className={SPECS_AREA} data-difference-reason="" />
         {isMissing && <p id={`${id}-missing`} role="alert" className="text-label-sm text-destructive">{t('specs.differences.not.missing')}</p>}
         <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.differences.not.hint')}</p>
+        {maySayStays && <StaysFields stays={stays} faults={isTried ? staysFaults : null} isLocked={doing !== null} t={t} onChange={(next) => setStays((now) => ({ ...now, ...next }))} />}
         <div className="flex min-w-0 flex-wrap gap-2">
           <PrimaryButton type="submit" className={PRESS} disabled={doing !== null} aria-busy={doing === 'not' || undefined} data-difference-not-send="">
             {doing === 'not' && <Spinner />}
-            {t('specs.differences.not.send')}
+            {t(mustStay ? 'specs.differences.not.mustStaySend' : 'specs.differences.not.send')}
           </PrimaryButton>
           <SecondaryButton className={PRESS} disabled={doing !== null} onClick={() => setOpen(null)} data-difference-cancel="">{t('specs.differences.cancel')}</SecondaryButton>
         </div>
@@ -651,6 +664,7 @@ export function resultWords(d: Difference, me: string | null, place: { orgSlug: 
     }
   }
   if (decision?.reason) lines.push(<blockquote dir="auto" className="border-s-2 border-border ps-2 whitespace-pre-line text-foreground/80">{decision.reason}</blockquote>)
+  if (d.mustStay) lines.push(<span data-difference-must-stay={d.mustStay.number}>{t('specs.differences.not.mustStayKept')} {link(openPointPath(place.orgSlug, place.projectKey, d.mustStay.number), d.mustStay.title)}</span>)
   if (d.item) {
     const isClosed = d.item.status === 'done' || d.item.status === 'canceled'
     const status = STATUS_KEYS[d.item.status as keyof typeof STATUS_KEYS]

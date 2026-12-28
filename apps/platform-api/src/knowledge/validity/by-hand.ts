@@ -2,6 +2,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeFile, KnowledgeValidityBody } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import { tellKnowledgeChanged } from '../../specs/activity.ts'
 import { changeAuditActor, fileJson, lockKnowledge, requireFile, type KnowledgeActor } from '../files.ts'
 
 /** What a person says of a file whose place they may change (`knowledge.manage`, asked by the route); null: the source's days count again. */
@@ -32,6 +33,7 @@ export async function setValidity(tx: OrgTx, audit: AuditSink, actor: KnowledgeA
       },
       tx,
     )
+    await tellKnowledgeChanged(tx, changed.projectId)
   }
   return fileJson(await requireFile(tx, fileId))
 }

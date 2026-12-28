@@ -192,7 +192,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current={newScreens ? 'home' : 'specs'}>
       {newScreens && project.description && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
-      {newScreens && <StagesRow stages={stages} place={place} retrying={recounting} onRetry={recount} />}
+      {newScreens && <StagesRow stages={stages} place={place} retrying={recounting} onRetry={recount} hasResults={project.kind !== 'programme' && !seesLess(project)} />}
       {showsWaits && (
         <div className="@container">
           <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">

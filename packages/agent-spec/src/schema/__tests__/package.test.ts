@@ -16,7 +16,7 @@ const problemsOf = (value: AgentPackage) => {
 
 describe('the example packages', () => {
   test('each one is valid', () => {
-    expect(fixtureNames.sort()).toEqual(['bulk-order', 'complaints', 'credit', 'deliveries', 'everything', 'freight', 'helpdesk', 'judges', 'knowledge', 'letters', 'notes', 'offer', 'orders', 'refund', 'region', 'sales', 'servers', 'smallest', 'tasks'])
+    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'credit', 'deliveries', 'everything', 'freight', 'helpdesk', 'judges', 'knowledge', 'letters', 'notes', 'offer', 'orders', 'parcels', 'refund', 'region', 'sales', 'servers', 'smallest', 'tasks'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
   })
 
@@ -86,13 +86,13 @@ test('every text and every list has a maximum', () => {
   const huge = 'a'.repeat(Math.max(L.skillText, L.documentBody) + 1)
   const open: string[] = []
   const walk = (value: unknown, path: (string | number)[], refused: (path: (string | number)[], other: unknown) => boolean) => {
-    if (typeof value === 'string' && !refused(path, huge)) open.push(path.join('.'))
+    if (typeof value === 'string' && !refused(path, path.length === 0 ? 'a'.repeat(L.skillFileText + 1) : huge)) open.push(path.join('.'))
     if (Array.isArray(value) && !refused(path, Array.from({ length: L.rows * 10 + 1 }, () => value[0] ?? 'a'))) open.push(`${path.join('.')} (list)`)
     if (typeof value === 'object' && value !== null) for (const [key, item] of Object.entries(value)) walk(item, [...path, Array.isArray(value) ? Number(key) : key], refused)
   }
   for (const part of PART_NAMES) {
     const { schema, after } = PACKAGE_PARTS[part]
-    for (const value of ['everything', 'credit', 'judges', 'letters', 'orders', 'region', 'sales', 'freight', 'deliveries'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
+    for (const value of ['everything', 'credit', 'judges', 'letters', 'orders', 'region', 'sales', 'freight', 'deliveries', 'claims'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
       walk(value, [], (path, other) => {
         if (path.length === 0) return !readPart(schema, other).ok
         const copy = structuredClone(value) as Record<string | number, unknown>
@@ -140,7 +140,7 @@ describe('a package as a whole', () => {
 describe('paths', () => {
   test('each path leads to its part and back', () => {
     for (const part of PART_NAMES) {
-      const id = PACKAGE_PARTS[part].after === undefined ? undefined : 'some-id'
+      const id = PACKAGE_PARTS[part].after === undefined ? undefined : part === 'skillFiles' ? 'some-id/scripts/a.py' : 'some-id'
       expect(partOfPath(filePath(part, id))).toEqual(id === undefined ? { part } : { part, id })
     }
     expect(filePath('actions', 'book-refund')).toBe('ontology/actions/book-refund.yaml')
@@ -148,13 +148,13 @@ describe('paths', () => {
   })
 
   test('other paths lead nowhere', () => {
-    for (const path of ['', 'README.md', 'agents/a.yml', 'agents/.yaml', 'agents/a/b.yaml', 'agents', 'Agents/a.yaml', 'ontology/a.yaml', 'skills/a/other.md', 'skills/SKILL.md', '/agents/a.yaml', './agents/a.yaml', 'agent-package.yaml/x', 'constructor']) expect([path, partOfPath(path)]).toEqual([path, null])
+    for (const path of ['', 'README.md', 'agents/a.yml', 'agents/.yaml', 'agents/a/b.yaml', 'agents', 'Agents/a.yaml', 'ontology/a.yaml', 'skills/a', 'skills/a/', 'skills/a/skill.md', 'skills/SKILL.md', '/agents/a.yaml', './agents/a.yaml', 'agent-package.yaml/x', 'constructor']) expect([path, partOfPath(path)]).toEqual([path, null])
     // The id is checked apart, so that the message can say what is wrong with it.
     expect(partOfPath('agents/__proto__.yaml')).toEqual({ part: 'agents', id: '__proto__' })
   })
 })
 
 test('the list of parts names the kinds of the type', () => {
-  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, numbers: true, policies: true, python: true, javascript: true, connections: true, models: true, skills: true, documents: true, facts: true, tests: true, judges: true, notes: true }
+  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, numbers: true, policies: true, python: true, javascript: true, connections: true, models: true, skills: true, skillFiles: true, documents: true, facts: true, tests: true, judges: true, notes: true }
   expect(PART_NAMES).toEqual(Object.keys(names) as PartName[])
 })

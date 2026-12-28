@@ -1,5 +1,5 @@
 /** Browser fixture of ../page-bar.browser.test.ts: one page bar in a box whose width and contents the test sets. */
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
@@ -25,6 +25,8 @@ interface Shown {
   many: number
   /** The page's own heading stands in its text, not in the bar. */
   namedInText: boolean
+  /** Another number is another bar in the place of this one. */
+  bar: number
 }
 
 const page = window as unknown as PageBarPage
@@ -34,12 +36,15 @@ const run = (name: string) => () => void page.ran.push(name)
 setupI18n([initReactI18next])
 
 function Fixture() {
-  const [shown, setShown] = useState<Shown>({ width: 1200, title: 'Checkout with saved cards', state: 'Draft', fact: 'Version 3, changed two days ago', people: 2, buttons: 2, hasMenu: true, many: 0, namedInText: false })
+  const [shown, setShown] = useState<Shown>({ width: 1200, title: 'Checkout with saved cards', state: 'Draft', fact: 'Version 3, changed two days ago', people: 2, buttons: 2, hasMenu: true, many: 0, namedInText: false, bar: 1 })
+  const menuOpen = useRef(false)
   page.set = next => flushSync(() => setShown(before => ({ ...before, ...next })))
   return (
     <div id="box" style={{ width: shown.width }}>
       {shown.namedInText && <h1 tabIndex={-1} data-names-page="">Checkout</h1>}
       <PageBar
+        key={shown.bar}
+        menuOpen={menuOpen}
         title={shown.title}
         isHeading={!shown.namedInText}
         state={shown.state ? { label: shown.state } : null}

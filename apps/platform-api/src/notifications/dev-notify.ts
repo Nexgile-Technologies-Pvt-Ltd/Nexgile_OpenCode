@@ -121,6 +121,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.phase.sent_back':
     case 'specs.phase.approval_outdated':
       return { projectKey: 'NEX', specSlug: 'demo', documentKind: 'requirements', documentId: crypto.randomUUID(), actorName: 'A development owner', stepName: 'Security' }
+    case 'specs.alert.told':
+      return { projectKey: 'NEX', specSlug: 'demo', documentKind: 'requirements', documentId: crypto.randomUUID(), kind: 'untested', count: 2, actorName: 'A development owner' }
     // a spec project the person may view is needed for them to get these: pass its id with --data '{"projectId":"…"}'
     case 'specs.work_item.assigned':
     case 'specs.work_item.unassigned':
@@ -282,6 +284,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), releaseId: crypto.randomUUID(), name: 'Refunds', version: '1.4.0', actorName: 'A development owner', ...(type === 'studio.release.decided' ? { what: 'approved' } : {}) }
     case 'studio.agents.nobody':
       return { personName: 'Kim Example', count: 4 }
+    case 'studio.unit.no_administrator':
+      return { unitId: crypto.randomUUID(), name: 'Finance', personName: 'Kim Example' }
     case 'studio.lock.asked':
     case 'studio.lock.ended':
       return { projectId: crypto.randomUUID(), name: 'Refunds', actorName: 'A development editor', part: 'project' }

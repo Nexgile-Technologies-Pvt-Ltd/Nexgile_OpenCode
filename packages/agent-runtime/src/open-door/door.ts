@@ -12,7 +12,7 @@ import { parseExpression } from '@nexgile/agent-spec/expr'
 import { jsonSchemaOf, whyNotInUse, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import { toolNames } from '../agent-step/index.ts'
 import type { HidesInName } from '../content-checks/index.ts'
-import type { ActionGateway, ActionResult, ApprovalState, Clock, Json, JsonObject, RunScope, ToolRef } from '../contracts/index.ts'
+import { type ActionGateway, type ActionResult, type ApprovalState, AT_WORK, type Clock, type Json, type JsonObject, type RunScope, type ToolRef } from '../contracts/index.ts'
 import { holdsByActive } from '../gateway/index.ts'
 import { inputDigest, spelled } from '../ledger/key.ts'
 
@@ -240,8 +240,8 @@ export class OpenDoor {
     const requestKey = (isRepeatable ? await this.parts.runs.asked(run.scope, [newest, ...earlier]) : null) ?? newest
     const result = await this.parts.gateway.act({ scope: run.scope, requestKey, tool: tool.ref, input: call.input, agentId: agent.agentId, accessKey: agent.keyId, forPerson: null, observationIds: [...run.observationIds] }, signal)
     if (result.kind === 'done' && tool.ref.kind === 'read') await this.parts.runs.saw(run.scope, result.receipt)
-    // a call without a case is over with its answer, unless a person still has to decide about it
-    if (run.isOfOneCall && result.kind !== 'waiting' && result.kind !== 'needs_access') await this.parts.runs.close(run.scope)
+    // a call without a case is over with its answer, unless a person still has to decide about it, or an agent of another platform works on it
+    if (run.isOfOneCall && result.kind !== 'waiting' && result.kind !== 'needs_access' && !isWithOther(result)) await this.parts.runs.close(run.scope)
     return answerOf(result)
   }
 
@@ -357,6 +357,8 @@ function namesTheRun(part: string): boolean {
   return false
 }
 
+const isWithOther = (result: ActionResult): boolean => result.kind === 'needs_worker' && result.isAtWork === true
+
 function answerOf(result: ActionResult): DoorAnswer {
   switch (result.kind) {
     case 'done':
@@ -373,6 +375,7 @@ function answerOf(result: ActionResult): DoorAnswer {
     case 'failed':
       return { state: 'failed', code: result.code, message: result.message }
     case 'needs_worker':
+      if (result.isAtWork) return { state: 'not_known_yet', code: AT_WORK, message: 'An agent of another platform has taken this, and is not done yet. Only the same call again says how it stands: it is done at most once.' }
       return { state: 'failed', code: 'no_worker', message: 'The program of the customer that does this is not there now. This call did nothing. Ask again later with the same input.' }
     case 'unknown':
       return { state: 'unknown', message: 'Nobody can say yet whether this happened. A person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended: nothing is sent a second time.' }

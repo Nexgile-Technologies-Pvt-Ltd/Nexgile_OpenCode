@@ -62,6 +62,12 @@ describe('what can be tried, and where', () => {
     expect(ready.map(({ runtime, area }) => [runtime, area])).toEqual([['Berlin', 'try-out'], ['Berlin', 'try-two']])
     expect(notReady.map(({ runtime, why }) => [runtime.name, why])).toEqual([['Old', 'takes_no_tries'], ['Real', 'no_test_area'], ['Away', 'silent'], ['New', 'waiting'], ['Gone', 'taken_back']])
   })
+  test('a Runtime of another unit is no place for this project, and says why', () => {
+    const [ours_, theirs] = [runtime(), runtime({ name: 'Asia' })]
+    const { ready, notReady } = areasFor({ ours: ours(), runtimes: [theirs, ours_] }, (one) => one === theirs)
+    expect(ready.map(({ runtime }) => runtime)).toEqual(['Berlin', 'Test Runtime'])
+    expect(notReady.map(({ runtime, why }) => [runtime.name, why])).toEqual([['Asia', 'other_unit']])
+  })
   test('the test Runtime of Nexgile is the last place; out of use it is worth a word only to somebody who has nothing else', () => {
     const places = (more: Parameters<typeof areasFor>[0]) => { const { ready, notReady } = areasFor(more); return [ready.map(({ runtime, isOurs }) => [runtime, isOurs]), notReady.map(({ runtime, why }) => [runtime.name, why])] }
     const old = runtime({ name: 'Old', takes: ['releases'] })

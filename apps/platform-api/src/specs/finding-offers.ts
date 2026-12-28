@@ -13,7 +13,7 @@
  * - Accepting at once is a decision like any other: by the right on the document that changes, all of one document together, and never on
  *   an approved document, which it would open again.
  */
-import type { OrgTx } from '@nexgile/db'
+import { wholeProject, type OrgTx } from '@nexgile/db'
 import type { CommentOffer, CommentSource, OfferReason, OfferSide, SPECS_OFFER_ROUTES, SuggestionSourceRef, TakeBackReason, TakenBack, TakenOffer } from '@nexgile/platform-client'
 import type { SpecAnchor } from '@nexgile/spec-editor'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -88,11 +88,15 @@ async function holdFinding(tx: OrgTx, documentId: string, threadId: string, side
   return rows[0] ?? null
 }
 
+/** Also one in a document that is outside the person's part of the project: a finding has one change that waits, whoever asks. */
 async function waitingFor(tx: OrgTx, threadId: string): Promise<WaitingRow | null> {
-  const rows = await tx.named('specs.offers.waiting')<WaitingRow>`
-    select id, document_id as "documentId", source_ref->>'offer' as side, source_ref->>'answerTo' as "answerTo", source_ref->>'answer' as answer from spec_suggestions
-    where org_id = ${tx.orgId} and answers_thread_id = ${threadId} and status = 'pending'
-    order by created_at desc, id desc limit 1`
+  const rows = await wholeProject(
+    tx,
+    () => tx.named('specs.offers.waiting')<WaitingRow>`
+      select id, document_id as "documentId", source_ref->>'offer' as side, source_ref->>'answerTo' as "answerTo", source_ref->>'answer' as answer from spec_suggestions
+      where org_id = ${tx.orgId} and answers_thread_id = ${threadId} and status = 'pending'
+      order by created_at desc, id desc limit 1`,
+  )
   return rows[0] ?? null
 }
 

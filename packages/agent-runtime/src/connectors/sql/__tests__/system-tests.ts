@@ -198,8 +198,10 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
         const after = await seen()
         await shop.run(`drop table ${shop.t('shop.bills')}`)
         const whole = { ok: true, evidence: { missing: [{ place: 'shop.bills', isWhole: true }], facts: {} } }
-        expect({ hidden, before, after, gone: await seen() }).toMatchObject({
-          hidden: whole,
+        // some systems say to such an account that the table is there
+        if (hidden.ok) expect(hidden).toMatchObject(whole)
+        else expect(hidden.why).toBe('The account of the connection may not read the table "shop.bills".')
+        expect({ before, after, gone: await seen() }).toMatchObject({
           before: { ok: true, evidence: { missing: [], wrong: [], facts: { 'shop.bills.total': { sort: 'decimal' }, 'shop.bills.day': { sort: shop.is.dayWithTime ? 'date-time' : 'date' } } } },
           after: { ok: true, evidence: { missing: [{ place: 'shop.bills.total', isWhole: false }], wrong: [], facts: { 'shop.bills': { names: { sum: 'decimal' } }, 'shop.bills.day': { sort: 'text' } } } },
           gone: whole,
@@ -482,13 +484,13 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
           await shop.grant('shop.countries', 'select', who)
           for (const right of given) await shop.run(right.replaceAll('$user', who))
           shop.connections[name] = connect
-          const outcome = await read(query(`select 1 as id${shop.dual}`), {}, { ...NATURAL, connection: name })
+          const outcome = await read(query(`select count(*) as id from ${shop.t('shop.countries')}`), {}, { ...NATURAL, connection: name })
           if (says === 'done') expect({ name, code: codeOf(outcome) }).toEqual({ name, code: 'done' })
           else {
             expect({ name, code: codeOf(outcome) }).toEqual({ name, code: 'refused too_many_rights' })
             expect({ name, message: outcome.kind === 'refused' && outcome.message }).toEqual({ name, message: expect.stringContaining(says) as unknown as string })
             expect({ name, message: outcome.kind === 'refused' && outcome.message }).toEqual({ name, message: expect.stringMatching(howToRead) as unknown as string })
-            const tested = await shop.connector.test('sales', name)
+            const tested = await shop.connector.test({ areaId: 'sales', connection: name })
             expect({ name, ok: tested.ok, last: tested.steps.at(-1) }).toMatchObject({ name, ok: false, last: { question: 'no_write', state: 'no', code: 'too_many_rights' } })
           }
         }
@@ -498,13 +500,13 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
       }, 60_000)
 
       test('the test of a connection asks one question after the other, and leaves nothing behind', async () => {
-        expect(await shop.connector.test('sales', 'warehouse')).toMatchObject({
+        expect(await shop.connector.test({ areaId: 'sales', connection: 'warehouse' })).toMatchObject({
           ok: true, version: expect.stringMatching(version),
           steps: [{ question: 'reached', state: 'yes' }, { question: 'certificate', state: 'not_tested' }, { question: 'sign_in', state: 'yes' }, { question: 'can_read', state: 'yes' }, { question: 'no_write', state: 'yes', message: 'It can only read. The server refused to make a table.' }],
         })
         const of = async (settings: JsonObject, password = shop.secret) => {
           shop.connections.tested = { settings: { ...shop.settings, ...settings }, password }
-          const { ok, steps } = await shop.connector.test('sales', 'tested')
+          const { ok, steps } = await shop.connector.test({ areaId: 'sales', connection: 'tested' })
           expect(JSON.stringify(steps)).not.toContain(password)
           return { ok, steps: steps.map(({ state }) => state).join(' '), code: steps.find(({ state }) => state === 'no')?.code }
         }
@@ -692,7 +694,7 @@ export function systemTests({ system, start, howToRead, readsNothing, missingIs,
     })
 
     describe('an encrypted connection', () => {
-      encryptionTests(system, () => started.server, () => shop, async (settings, password = shop.secret) => {
+      encryptionTests(system, () => started.server, () => shop, async (settings, password = shop.secretAt?.(`https://${String(settings.host)}:${String(settings.port)}`) ?? shop.secret) => {
         shop.connections.encrypted = { settings: JSON.parse(JSON.stringify({ ...shop.settings, ...settings })) as JsonObject, password }
         return await read(BY_ID, { id: 'r-1' }, { connection: 'encrypted' })
       })

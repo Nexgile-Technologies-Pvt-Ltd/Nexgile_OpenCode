@@ -6,6 +6,7 @@ import type { StudioRuntime } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
+import { Belongs, mayOnThing } from '../units/Belongs'
 import type { RuntimeAction } from './dialogs'
 import { NUMBER_DAYS, Numbers } from './Numbers'
 import { clockLine, stateLine, STATES, takesWords, troubleLines } from './runtime-words'
@@ -36,12 +37,14 @@ export interface RuntimeCardProps {
   runtime: StudioRuntime
   client: StudioClient
   orgId: string
+  /** Whether their role manages Runtimes. For one of a unit, their place in the unit counts too. */
   mayManage: boolean
   now: number
   onAction(action: RuntimeAction): void
+  onPlaced(): void
 }
 
-export function RuntimeCard({ runtime, client, orgId, mayManage, now, onAction }: RuntimeCardProps) {
+export function RuntimeCard({ runtime, client, orgId, mayManage: roleManages, now, onAction, onPlaced }: RuntimeCardProps) {
   const { t } = useTranslation()
   const [showsNumbers, setShowsNumbers] = useState(false)
   const { id, name, state, version, codeExpiresAt, pairedAt, clockBehindMs, health, areas, takes } = runtime
@@ -49,6 +52,7 @@ export function RuntimeCard({ runtime, client, orgId, mayManage, now, onAction }
   const troubles = troubleLines(t, health?.troubles ?? [])
   const hasSaidMore = version !== null
   const isPaired = pairedAt !== null
+  const mayManage = roleManages && mayOnThing(runtime, 'manage')
   return (
     <li className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1" data-runtime={id} data-state={state}>
       <div className="flex min-w-0 items-start gap-3">
@@ -64,6 +68,7 @@ export function RuntimeCard({ runtime, client, orgId, mayManage, now, onAction }
         </div>
       </div>
 
+      <Belongs client={client} what="runtime" id={id} name={name} unit={runtime.unit} mayPlace={mayManage} onPlaced={onPlaced} />
       {state === 'connected' && health && !health.ready && <Notice>{health.parts.length > 0 ? t('studio.runtimes.health.parts', { parts: formatList(health.parts) }) : t('studio.runtimes.health.stopping')}</Notice>}
       {clock && <Notice><span data-runtime-clock="">{clock} {t('studio.runtimes.clock.why')}</span></Notice>}
       {troubles.length > 0 && (

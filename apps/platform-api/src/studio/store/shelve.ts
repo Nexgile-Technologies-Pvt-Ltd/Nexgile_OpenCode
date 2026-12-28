@@ -7,7 +7,7 @@ import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { type KnownPerson, privatePlaces, type StoreSummary, summaryOf, withoutApprovals } from '@nexgile/agent-spec/app-store'
 import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
-import { readPackage } from '@nexgile/agent-spec/files'
+import { bytesOfWords, readPackage, wordsOf } from '@nexgile/agent-spec/files'
 import { STUDIO_STORE_LIMITS as L, type StudioStoreRefusal } from '@nexgile/platform-client'
 import type { Texts } from '../reading/tasks.ts'
 
@@ -18,11 +18,8 @@ export interface ShelveTask {
 }
 export type Shelved = { ok: true; files: Texts; summary: StoreSummary } | { ok: false; refusal: StudioStoreRefusal }
 
-const encoder = new TextEncoder()
-const decoder = new TextDecoder()
-
 export function shelve({ files, people }: ShelveTask): Shelved {
-  const bytes = withoutApprovals(new Map(files.map(([path, content]) => [path, encoder.encode(content)])))
+  const bytes = withoutApprovals(new Map(files.map(([path, content]) => [path, bytesOfWords(content)])))
   // an entry that nobody approved yet is approved in the project of whoever begins with it
   const errors = checkPackage(bytes, { cedar, apps: ALL_FACTS, most: Infinity }).findings.filter(({ severity, code }) => severity === 'error' && !WAITS_FOR_A_PERSON.has(code))
   const read = readPackage(bytes)
@@ -32,5 +29,5 @@ export function shelve({ files, people }: ShelveTask): Shelved {
   }
   const { places, rest } = privatePlaces(bytes, people)
   if (places.length > 0) return { ok: false, refusal: { reason: 'private', places: places.slice(0, L.places), total: places.length + rest } }
-  return { ok: true, files: [...bytes].map(([path, content]): [string, string] => [path, decoder.decode(content)]).sort(([a], [b]) => (a < b ? -1 : 1)), summary: summaryOf(read.package.model) }
+  return { ok: true, files: [...bytes].map(([path, content]): [string, string] => [path, wordsOf(content)]).sort(([a], [b]) => (a < b ? -1 : 1)), summary: summaryOf(read.package.model) }
 }

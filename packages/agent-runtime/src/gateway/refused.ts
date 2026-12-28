@@ -44,11 +44,14 @@ export class SystemAsks extends Error {
   }
 }
 
-/** No action worker is there, or free, that can do it. That is no refusal: the run waits for one. */
+/** No action worker is there, or free, that can do it. That is no refusal: the run waits for one. `isAtWork`: an agent of another platform is at work, and the run waits for its end. */
 export class WorkerMissing extends Error {
   override readonly name = 'WorkerMissing'
-  constructor(readonly waitId: string) {
-    super('No action worker is there that can do it')
+  constructor(
+    readonly waitId: string,
+    readonly isAtWork = false,
+  ) {
+    super(isAtWork ? 'The other agent is not done yet' : 'No action worker is there that can do it')
   }
 }
 

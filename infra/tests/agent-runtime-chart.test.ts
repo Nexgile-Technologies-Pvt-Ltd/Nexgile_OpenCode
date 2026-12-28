@@ -9,18 +9,22 @@
  *
  * With gVisor in the cluster (sh infra/agent-runtime/kind/gvisor.sh agents) and the image nexgile/agent-box:dev, programs run there in sealed boxes, too.
  *
+ * With the image nexgile/agent-office:dev, a file of an old Office program is read there, too.
+ *
  * The network of kind enforces no rules where the kernel has no NFT_QUEUE, and one test fails then. infra/agent-runtime/kind/cluster.yaml
  * says how to run it with another network.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { FORM_LIMITS } from '../../packages/agent-runtime/src/people/form.ts'
+import { parseOfficeSettings } from '../../apps/agent-runtime/src/office-settings.ts'
 import { parseBoxesSettings } from '../../apps/agent-runtime/src/boxes-settings.ts'
 import { generateKeys } from '../../packages/agent-spec/src/release/index.ts'
+import { missingFor } from '../agent-runtime/compose/files.ts'
 import { DEV_LEDGERLY } from '../dev/fake-business.ts'
 import { ROOT } from '../image-rules.ts'
 
@@ -33,6 +37,8 @@ const CLUSTER = process.env.NEXGILE_KIND_TESTS ?? ''
 const IMAGE = process.env.NEXGILE_IMAGE_AGENT_RUNTIME || 'nexgile/agent-runtime:dev'
 
 const BOX_IMAGE = process.env.NEXGILE_IMAGE_AGENT_BOX || 'nexgile/agent-box:dev'
+const OFFICE_IMAGE = process.env.NEXGILE_IMAGE_AGENT_OFFICE || 'nexgile/agent-office:dev'
+const hasOfficeImage = CLUSTER !== '' && spawnSync('docker', ['image', 'inspect', OFFICE_IMAGE]).status === 0
 const hasGvisor = CLUSTER !== '' && spawnSync('kubectl', ['--context', `kind-${CLUSTER}`, 'get', 'runtimeclass', 'gvisor']).status === 0
 
 interface Result { status: number | null; stdout: string; stderr: string }
@@ -50,6 +56,9 @@ interface Resource {
   spec?: any
   data?: Record<string, string>
 }
+
+/** What the made-up company in the cluster needs beside the image of the Runtime. */
+const COMPANY = ['infra/dev', 'infra/agent-runtime', 'packages/server-core/src/account/__tests__', 'packages/server-core/src/office/x509.ts', 'packages/ui/src/styles', 'packages/agent-runtime/examples', 'apps/agent-runtime/src/__tests__/browser.ts']
 
 const folder = mkdtempSync(join(tmpdir(), 'agent-runtime-chart-'))
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
@@ -73,11 +82,19 @@ function render(more: object, args = ['--set-file', `settings=${SETTINGS}`]): { 
 const BOXES = { enabled: true, image: { repository: 'registry.acme.test/nexgile/agent-box', digest: `sha256:${'1'.repeat(64)}` }, keySecret: { name: 'agents-files' } }
 const WITH_BOXES = join(folder, 'with-boxes.yaml')
 writeFileSync(WITH_BOXES, `${readFileSync(SETTINGS, 'utf8')}boxes: { address: "http://agents-boxes:4160", requireTls: false, key: { file: /run/secrets/agents/boxes-key } }\n`)
+/** What an installation adds for files of old Office programs. */
+const OFFICE = { enabled: true, image: { repository: 'registry.acme.test/nexgile/agent-office', digest: `sha256:${'2'.repeat(64)}` }, keySecret: { name: 'agents-files' } }
+const WITH_OFFICE = join(folder, 'with-office.yaml')
+writeFileSync(WITH_OFFICE, `${readFileSync(SETTINGS, 'utf8')}office: { address: "http://agents-office:4170", requireTls: false, key: { file: /run/secrets/agents/office-key } }\n`)
 const find = (resources: Resource[], kind: string, name = 'agents'): Resource => {
   const found = resources.find((one) => one.kind === kind && one.metadata.name === name)
   if (!found) throw new Error(`There is no ${kind} ${name}.`)
   return found
 }
+
+test('the image of the made-up company has every file that its programs load', () => {
+  expect(missingFor(readdirSync(join(HERE, 'kind')).filter((file) => file.endsWith('.ts')).map((file) => `infra/agent-runtime/kind/${file}`), COMPANY)).toEqual([])
+})
 
 describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () => {
   test('every pod runs without rights, with a file system that is only read, and with limits', () => {
@@ -245,6 +262,49 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     expect(render({ ...LEAST, boxes: { ...BOXES, namespace: { name: 'elsewhere', create: false } } }, ['--set-file', `settings=${WITH_BOXES}`]).resources.map(({ kind }) => kind)).not.toContain('Namespace')
   })
 
+  test('the service for files of old Office programs is off, and then nothing of it is there', () => {
+    expect(render(LEAST).resources.map((one) => JSON.stringify(one)).filter((text) => /office/i.test(text))).toEqual([])
+    expect(render(LEAST, ['--set-file', `settings=${WITH_OFFICE}`]).resources.map(({ metadata }) => metadata.name)).not.toContain('agents-office')
+  })
+
+  test('with it: a service that has its own key and no other secret, that only the Runtime reaches, and that reaches nothing', () => {
+    const { resources, problem } = render({ ...LEAST, image: { ...LEAST.image, pullSecrets: ['registry'] }, secrets: { env: ['agents'], files: [{ secret: 'agents-files', path: '/run/secrets/agents' }] }, office: { ...OFFICE, atOnce: 4, replicas: 2 } }, ['--set-file', `settings=${WITH_OFFICE}`])
+    expect(problem).toBe('')
+    const { spec } = find(resources, 'Deployment', 'agents-office')
+    const pod = spec.template.spec
+    expect(spec.replicas).toBe(2)
+    expect(pod).toMatchObject({ automountServiceAccountToken: false, imagePullSecrets: [{ name: 'registry' }], securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: 'RuntimeDefault' } } })
+    expect(pod.containers).toHaveLength(1)
+    const [container] = pod.containers
+    expect(container).toMatchObject({ image: `${OFFICE.image.repository}@${OFFICE.image.digest}`, args: ['office', 'serve'], securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] } } })
+    expect(container.resources.limits.memory).toBeString()
+    // the key alone: neither the variables nor the files of the Runtime
+    expect([container.env, container.envFrom]).toEqual([undefined, undefined])
+    expect(pod.volumes).toEqual([{ name: 'temporary', emptyDir: { sizeLimit: '2Gi' } }, { name: 'settings', configMap: { name: 'agents-office' } }, { name: 'key', secret: { secretName: 'agents-files', defaultMode: expect.any(Number), items: [{ key: 'office-key', path: 'key' }] } }])
+
+    const component = (one: string) => ({ podSelector: { matchLabels: { 'app.kubernetes.io/name': 'nexgile-agents', 'app.kubernetes.io/instance': 'agents', 'app.kubernetes.io/component': one } } })
+    expect(find(resources, 'NetworkPolicy', 'agents-office').spec).toEqual({ ...component('office'), policyTypes: ['Ingress', 'Egress'], ingress: [{ ports: [{ protocol: 'TCP', port: 'office' }], from: [component('runtime')] }] })
+    expect(find(resources, 'NetworkPolicy').spec.egress.at(-1)).toEqual({ to: [component('office')], ports: [{ protocol: 'TCP', port: 4170 }] })
+    // the service is in front of its own pods, and the Runtime's in front of the Runtime's
+    expect(find(resources, 'Service', 'agents-office').spec).toEqual({ selector: component('office').podSelector.matchLabels, ports: [{ name: 'office', port: 4170, targetPort: 'office' }] })
+    expect(find(resources, 'Service').spec.selector['app.kubernetes.io/component']).toBe('runtime')
+
+    // the program reads the settings that the chart writes for it
+    const read = parseOfficeSettings(find(resources, 'ConfigMap', 'agents-office').data!['office.yaml']!.replace('/run/secrets/office/key', join(folder, 'boxes-key')), { file: 'office.yaml', folder, env: {} })
+    expect(read).toMatchObject({ listen: { host: '0.0.0.0', port: 4170 }, atOnce: 4 })
+  })
+
+  test('files of old Office programs: what is missing', () => {
+    const problem = (office: object, settings = WITH_OFFICE) => render({ ...LEAST, office: { ...OFFICE, ...office } }, ['--set-file', `settings=${settings}`]).problem
+    expect(problem({})).toBe('')
+    expect(problem({ image: {} })).toContain('office.image.repository is missing')
+    expect(problem({ image: { repository: 'r' } })).toContain('office.image.digest is missing')
+    expect(problem({ keySecret: {} })).toContain('office.keySecret.name is missing')
+    expect(problem({}, SETTINGS)).toContain('the settings of the Runtime do not name the service')
+    expect(problem({ atOnce: 33 })).toContain('atOnce')
+    expect(problem({ port: 1 })).toContain('port')
+  })
+
   test('says what is missing, and does not take a word that it does not know', () => {
     expect(render({ ...LEAST, image: {} }).problem).toContain('image.repository is missing')
     expect(render({ ...LEAST, image: { repository: 'r' } }).problem).toContain('image.digest is missing')
@@ -291,7 +351,7 @@ describe.skipIf(CLUSTER === '')(`in the cluster "${CLUSTER}" of kind (NEXGILE_KI
 
     // the images, under the names of the company's own registry: what a machine of the cluster does not have, it could not get
     const context = join(folder, 'company')
-    for (const path of ['infra/dev', 'infra/agent-runtime', 'packages/server-core/src/account/__tests__', 'packages/ui/src/styles', 'packages/agent-runtime/examples', 'apps/agent-runtime/src/__tests__/browser.ts']) {
+    for (const path of COMPANY) {
       mkdirSync(dirname(join(context, path)), { recursive: true })
       cpSync(join(ROOT, path), join(context, path), { recursive: true })
     }
@@ -300,7 +360,7 @@ describe.skipIf(CLUSTER === '')(`in the cluster "${CLUSTER}" of kind (NEXGILE_KI
     const build = (name: string, from: string, input?: string) => must('docker', ['build', '--quiet', '--provenance=false', '--tag', `registry.acme.test/${name}:test`, from], input)
     build('company', context)
     const image = (file: string, what: RegExp) => what.exec(readFileSync(join(ROOT, file), 'utf8'))![0]
-    const others = { postgres: image('infra/agent-runtime/compose.yaml', /postgres:16@sha256:[0-9a-f]{64}/), seaweedfs: image('infra/compose.yaml', /chrislusf\/seaweedfs:\S+@sha256:[0-9a-f]{64}/), 'nexgile/agent-runtime': IMAGE, ...(hasGvisor && { 'nexgile/agent-box': BOX_IMAGE }) }
+    const others = { postgres: image('infra/agent-runtime/compose.yaml', /postgres:16@sha256:[0-9a-f]{64}/), seaweedfs: image('infra/compose.yaml', /chrislusf\/seaweedfs:\S+@sha256:[0-9a-f]{64}/), 'nexgile/agent-runtime': IMAGE, ...(hasGvisor && { 'nexgile/agent-box': BOX_IMAGE }), ...(hasOfficeImage && { 'nexgile/agent-office': OFFICE_IMAGE }) }
     for (const [name, from] of Object.entries(others)) build(name, '-', `FROM ${from}\n`)
     must('kind', ['load', 'docker-image', '--name', CLUSTER, ...['company', ...Object.keys(others)].map((one) => `registry.acme.test/${one}:test`)])
 
@@ -323,7 +383,7 @@ describe.skipIf(CLUSTER === '')(`in the cluster "${CLUSTER}" of kind (NEXGILE_KI
     secret('acme', 'company', { 'sign-in-secret': secrets.signIn, 'release.key': release.private_key })
     secret('agents', 'agents-owner', { url: url('owner') })
     secret('agents', 'agents-env', { DATABASE_URL: url('program'), ENCRYPTION_KEY: secrets.key, SIGN_IN_SECRET: secrets.signIn, S3_ACCESS_KEY_ID: 'agents', S3_SECRET_ACCESS_KEY: secrets.s3 })
-    secret('agents', 'agents-files', { 'release.pub': release.public_key, 'ledgerly-key': DEV_LEDGERLY.apiKeys.clerk, 'boxes-key': randomBytes(32).toString('hex') })
+    secret('agents', 'agents-files', { 'release.pub': release.public_key, 'ledgerly-key': DEV_LEDGERLY.apiKeys.clerk, 'boxes-key': randomBytes(32).toString('hex'), 'office-key': randomBytes(32).toString('hex') })
     mustKubectl(['-n', 'agents', 'create', 'configmap', 'authorities', `--from-file=ca.pem=${at('ca.pem')}`])
     writeFileSync(at('closed.sh'), `printf 'local all all trust\\nhostssl all all all scram-sha-256\\n' > "$PGDATA/pg_hba.conf"\n`)
     mustKubectl(['-n', 'acme', 'create', 'configmap', 'database', `--from-file=1.sh=${join(HERE, 'compose/logins.sh')}`, `--from-file=2.sh=${at('closed.sh')}`])
@@ -407,6 +467,22 @@ describe.skipIf(CLUSTER === '')(`in the cluster "${CLUSTER}" of kind (NEXGILE_KI
     for (const end = Date.now() + 40_000; names().some((name) => before.includes(name)) && Date.now() < end; ) await Bun.sleep(500)
     expect(names().filter((name) => before.includes(name))).toEqual([])
   }, 300_000)
+
+  test.skipIf(!hasOfficeImage)('a file of an old Office program is read by a service that only the Runtime reaches, and that reaches nothing', () => {
+    const office = { enabled: true, image: { repository: 'registry.acme.test/nexgile/agent-office', tag: 'test' }, keySecret: { name: 'agents-files' } }
+    expect(install({ office }, WITH_OFFICE).stderr).toBe('')
+    const inside = (command: string, input?: Uint8Array) => spawnSync('kubectl', ['--context', `kind-${CLUSTER}`, '-n', 'agents', 'exec', '-i', 'deployment/agents', '--', 'sh', '-c', command], { encoding: 'utf8', input })
+    expect(inside('nexgile-agent-runtime office state').stdout).toContain('The service for files of old Office programs works.')
+    const old = readFileSync(join(ROOT, 'packages/file-readers/src/__tests__/fixtures/old-office/terms.doc'))
+    expect(inside('cat > /tmp/terms.doc && nexgile-agent-runtime office try /tmp/terms.doc', old)).toMatchObject({ status: 0, stdout: expect.stringContaining('Refunds within 30 days of the purchase.') })
+
+    const reach = (namespace: string, from: string, address: string) =>
+      kubectl('-n', namespace, 'exec', `deployment/${from}`, '--', 'bun', '--no-env-file', '--config=/app/program.toml', '-e', `fetch(${JSON.stringify(address)}, { signal: AbortSignal.timeout(3000), tls: { rejectUnauthorized: false } }).then(() => console.log('answer'), () => console.log('closed'))`).stdout.trim()
+    const [service, model] = ['http://agents-office.agents.svc.cluster.local:4170/health/live', 'https://company.acme.svc.cluster.local:8453/v1']
+    expect([reach('agents', 'agents', service), reach('acme', 'company', service), reach('agents', 'agents-office', model)]).toEqual(['answer', 'closed', 'closed'])
+    // the Runtime's own secrets are not there
+    expect(kubectl('-n', 'agents', 'exec', 'deployment/agents-office', '--', 'sh', '-c', 'env | cut -d= -f1; ls /run/secrets').stdout).not.toMatch(/DATABASE|ENCRYPTION|SECRET|S3|agents/)
+  }, 200_000)
 
   test('a replica that is killed under load: no run is lost, no refund is booked twice, and nobody waits longer than 10 seconds', async () => {
     const [killed] = runtimes()

@@ -9,12 +9,14 @@ import { agentRequests } from '@nexgile/agent-runtime/agent-step'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversations'
+import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { type CasePicturesOptions, type PicturesOfCases, StoredCaseFiles, StoredCasePictures } from '@nexgile/agent-runtime/people'
 import type { RuntimeKeys, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { StoredRepeatSupport, type RepeatSupportOptions } from '@nexgile/agent-runtime/repeats'
 import { StoredSourceAnswers } from '@nexgile/agent-runtime/knowledge'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -35,7 +37,7 @@ export interface InterpreterBase {
   harm: HarmDesk
   models: ModelClient
   stops: Stops
-  releases: Releases & RulesInUseParts['releases']
+  releases: Releases & RulesInUseParts['releases'] & RepeatSupportOptions['releases']
   /** For the functions of the customer, and for the rules that decide. */
   facts: WorkerFunctionsDeps['facts'] & RulesInUseParts['facts']
   workers: WorkerFunctionsDeps['exchange']
@@ -45,7 +47,7 @@ export interface InterpreterBase {
   /** The windows in which people read an answer while it is written, and stop it. */
   live: Pick<LiveTalks, 'onStop'>
   /** Who reads the text of scans and photos, and shows them to models that can see. */
-  files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'papers' | 'shower' | 'shownToModels'>
+  files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'papers' | 'shower' | 'shownToModels'> & { office: OpensOldFiles | null }
   clock: Clock
   log: Log
   /** What stands around the calls of functions, the runs that a step starts and what is kept between runs, such as a recording. */
@@ -67,7 +69,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
   const { pages, papers, shower, shownToModels } = base.files
-  const files = new StoredCaseFiles({ store, keys: base.settings.encryptionKeys, pictures: base.files })
+  const files = new StoredCaseFiles({ store, keys: base.settings.encryptionKeys, pictures: base.files, reader: createDocumentReader({ office: base.files.office }) })
   const kept = new StoredKeptValues({ store, clock, content: base.content, keys: base.settings.encryptionKeys })
   const cancel: Workflows['cancel'] = (request) => cancelRun({ engine, journal, approvals, runs }, request)
   const services: InterpreterServices = {
@@ -85,6 +87,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel }),
     journal, events, runs: base.around?.runs?.(runs) ?? runs,
     tries: new StoredTrySupport({ store, clock, releases, content: base.content }),
+    repeats: new StoredRepeatSupport({ store, record, releases }),
     onProblem: (what, error) => base.log.warn(what, errorWords(error)),
   }
   registerInterpreter(engine, services)

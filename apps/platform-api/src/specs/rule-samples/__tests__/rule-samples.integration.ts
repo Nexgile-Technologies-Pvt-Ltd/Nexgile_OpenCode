@@ -20,6 +20,7 @@ import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { ruleChecksEnv, startRuleChecks } from '../../rule-checks/service.ts'
+import { checksOfRules, propose } from '../../rule-checks/store.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { drawFrom, rulesToDraw } from '../draw.ts'
@@ -445,6 +446,22 @@ describe('grading together', () => {
     await grade(s, id, P.ben, same!.id, { answer: 'right' })
     const late = await grade(s, id, P.anna, given!.id, { answer: 'wrong' })
     expect(late.sample).toMatchObject({ graded: 1, answers: { right: 1, wrong: 0 }, twice: { graded: 1, agree: 0 } })
+    // who answered first is still the one who counts after another answer of theirs
+    const changedMind = await grade(s, id, P.ben, same!.id, { answer: 'wrong' })
+    expect(changedMind.sample).toMatchObject({ graded: 1, answers: { right: 0, wrong: 1 }, twice: { graded: 1, agree: 1 } })
+    expect((await grade(s, id, P.anna, given!.id, { answer: 'right' })).sample).toMatchObject({ graded: 1, answers: { right: 0, wrong: 1 }, twice: { graded: 1, agree: 0 } })
+    // two that both say it is not right agree, whatever they say is wrong with it
+    expect((await grade(s, id, P.anna, given!.id, { answer: 'nearly', right: `${given!.text} Not on a holiday.` })).sample).toMatchObject({ graded: 1, twice: { graded: 1, agree: 1 } })
+  })
+
+  test('who draws sees all answers, but not while they grade: the second one is not led by the first', async () => {
+    const s = await invoices(20, 0)
+    const { id } = await drawn(s, [P.anna, P.editor])
+    const first = (await gradeAll(s, id, P.anna, undefined, 19)).graded.map((r) => r.id)
+    const { graded } = await gradeAll(s, id, P.editor)
+    const second = graded.filter((r) => first.includes(r.id)).map((r) => r.id)
+    expect([second.length > 0, graded.flatMap((r) => r.answers)]).toEqual([true, []])
+    expect((await rules(s, id, 'all')).items.find((r) => r.id === second[0])!.answers).toHaveLength(2)
   })
 
   test('the same answer twice is one answer, also when it was the last one', async () => {
@@ -481,6 +498,8 @@ describe('what a grade does in the project', () => {
     const s = await invoices(2, 0)
     const { id } = await drawn(s, [P.anna])
     const { next: rule } = await next(s, id, P.anna)
+    // the words that it has already are no correction
+    for (const same of [rule!.text, ` ${rule!.text.toUpperCase()} `]) expect((await say(s, id, P.anna, rule!.id, { answer: 'nearly', right: same })).status).toBe(400)
     const right = rule!.text.replace('a month', 'a year')
     const done = await grade(s, id, P.anna, rule!.id, { answer: 'nearly', right })
     expect(done.effect).toBe('suggested')
@@ -557,6 +576,21 @@ describe('what a grade does in the project', () => {
     expect((await grade(s, id, P.cleo, (await next(s, id, P.cleo)).next!.id, { answer: 'right' })).sample).toMatchObject({ state: 'all', graded: 1, unknown: 0 })
   })
 
+  test('other words that an agent proposes for the rule wait for an answer of their own: a grade does not take them away', async () => {
+    const s = await invoices(1, 0)
+    const { id } = await drawn(s, [P.anna])
+    const { next: rule } = await next(s, id, P.anna)
+    const made = await w.call(P.editor, 'POST', `${org()}/documents/${rule!.feature!.id}/suggestions`, { kind: 'replace', anchor: { quote: { exact: 'a month' } }, text: 'a week' })
+    expect([made.status, made.body.error]).toEqual([201, undefined])
+    await w.t.db.withOrg(A, (tx) => propose(tx, [{ ruleId: rule!.ruleId!, personId: P.anna.userId, suggestionId: made.body.id, text: rule!.text.replace('a month', 'a week'), why: 'The code says a week.' }], P.editor.userId, new Date(w.clock.now)), { userId: P.editor.userId })
+    const waits = async () => w.t.db.withOrg(A, (tx) => checksOfRules(tx, [rule!.ruleId!]), { userId: P.anna.userId })
+    const before = await waits()
+    expect(before.map((c) => [c.expertId, c.state, c.proposal?.suggestionId])).toEqual([[P.anna.userId, 'waiting', made.body.id]])
+    const done = await grade(s, id, P.anna, rule!.id, { answer: 'right' })
+    expect([done.effect, done.sample.graded, done.sample.answers.right]).toEqual(['none', 1, 1])
+    expect(await waits()).toEqual(before)
+  })
+
   test('a rule with other words by now is graded as it was drawn, and nothing happens in the document', async () => {
     const s = await invoices(3, 0)
     const { id } = await drawn(s, [P.anna])
@@ -584,6 +618,28 @@ describe('what a grade does in the project', () => {
     expect(answered(await draw(s, [P.anna]))).toEqual([409, 'conflict', 'no_rules'])
   })
 
+  test('when the words change in the moment between the grade and what it does, the grade stands and nothing else happens', async () => {
+    const s = await invoices(2, 0)
+    const { id } = await drawn(s, [P.anna])
+    const { next: rule } = await next(s, id, P.anna)
+    const f = s.features[0]!
+    const db: typeof w.t.db = Object.create(w.t.db, {
+      withOrg: {
+        value: async (...args: Parameters<typeof w.t.db.withOrg>) => {
+          const result = await w.t.db.withOrg(...args)
+          if (args[2]?.name !== 'specs.rule_samples.check') return result
+          await write(f.id, markdown({ ...f, texts: f.texts.map((t) => (t === rule!.text ? t.replace('pays', 'gets') : t)) }))
+          await until(() => markdownOf(f.id), (m) => m.includes('gets'))
+          return result
+        },
+      },
+    })
+    const res = await w.app({ deps: { db } }).call(P.anna, 'POST', `${base(s)}/${id}/rules/${rule!.id}/grade`, { answer: 'right' })
+    expect([res.status, res.body.error]).toEqual([200, undefined])
+    expect(GradedRule.parse(res.body)).toMatchObject({ effect: 'none', point: null, sample: { graded: 1, answers: { right: 1 } } })
+    expect((await ruleOf(rule!)).certainty!.state).not.toBe('confirmed')
+  })
+
   test('other code under the same words is said, and the answer still counts', async () => {
     const s = await invoices(2, 0)
     const { id } = await drawn(s, [P.anna])
@@ -598,8 +654,11 @@ describe('what a grade does in the project', () => {
     const f = s.features[0]!
     expect((await w.call(P.editor, 'POST', `${org()}/spec-projects/${s.id}/rule-checks`, { areas: [{ documentId: f.id, personIds: ids(P.ben, P.cleo) }], needed: 2 })).status).toBe(200)
     const { id } = await drawn(s, [P.anna])
-    const done = await grade(s, id, P.anna, (await next(s, id, P.anna)).next!.id, { answer: 'right' })
+    const { next: rule } = await next(s, id, P.anna)
+    const done = await grade(s, id, P.anna, rule!.id, { answer: 'right' })
     expect([done.effect, done.sample.graded]).toEqual(['marked', 1])
+    const checks = await w.t.db.withOrg(A, (tx) => checksOfRules(tx, [rule!.ruleId!]), { userId: P.anna.userId })
+    expect(checks.map((c) => [c.expertId, c.needed])).toEqual(expect.arrayContaining(ids(P.anna, P.ben, P.cleo).map((id) => [id, 2])))
   })
 })
 
@@ -612,11 +671,15 @@ describe('how sure', () => {
     expect(firstSize).toBeWithin(90, 180)
     const early = await gradeAll(s, id, P.anna, undefined, 19)
     expect([early.last.sample.graded, early.last.sample.figure]).toEqual([19, null])
+    // nor does any area say one of its own, though some of its rules are graded
+    expect(early.last.sample.layers.filter((l) => l.graded > 0).map((l) => l.figure)).toEqual(early.last.sample.layers.flatMap((l) => (l.graded > 0 ? [null] : [])))
     // a third of the next ones is wrong: many more are needed
     const bad = await gradeAll(s, id, P.anna, (_, i) => (i % 3 === 0 ? { answer: 'wrong' } : { answer: 'right' }), 21)
     expect(bad.last.sample.graded).toBe(40)
     expect(bad.last.sample.figure!.share).toBeWithin(0.7, 0.95)
     expect(bad.last.sample.figure!.from).toBeLessThan(bad.last.sample.figure!.share)
+    expect(bad.last.sample.layers.map((l) => l.figure !== null)).toEqual(bad.last.sample.layers.map((l) => l.graded >= 20))
+    expect(bad.last.sample.layers.some((l) => l.figure !== null)).toBe(true)
     expect(bad.last.sample.size).toBeGreaterThan(firstSize)
     expect(bad.last.sample.stand).toBeNull()
     expect(await experts(s)).toMatchObject({ state: 'going', numbers: { sample: { id, graded: 40, size: bad.last.sample.size, figure: bad.last.sample.figure } } })
@@ -629,8 +692,26 @@ describe('how sure', () => {
     // the lists say the same as the figure
     expect((await rules(s, id, 'not_right')).total).toBe(7)
     expect((await rules(s, id, 'all', P.editor, '&limit=50')).total).toBe(sample.graded)
+    // page after page each rule comes once
+    const places: number[] = []
+    for (let cursor: number | null = 0; cursor !== null; ) {
+      const page = await rules(s, id, 'all', P.editor, `&limit=40${cursor === 0 ? '' : `&cursor=${cursor}`}`)
+      places.push(...page.items.map((r) => r.place))
+      cursor = page.nextCursor
+    }
+    expect(places).toEqual([...new Set(places)].sort((x, y) => x - y))
+    expect(places).toHaveLength(sample.graded)
     expect(await experts(s)).toMatchObject({ state: sample.stand === 'missed' ? 'needs_you' : expect.any(String), numbers: { sample: { state: sample.state } } })
     expect(answered(await say(s, id, P.anna, all.graded[0]!.id, { answer: 'wrong' }))).toEqual([409, 'conflict', 'sample_ended'])
+  })
+
+  test('it says that most of the next rules are where money moves, when they are', async () => {
+    for (const [moneyRules, plainRules, isMoney] of [[200, 40, true], [20, 220, false]] as const) {
+      const s = await invoices(moneyRules, plainRules)
+      const { id } = await drawn(s, [P.anna])
+      const { last } = await gradeAll(s, id, P.anna, (_, i) => (i % 3 === 0 ? { answer: 'wrong' } : { answer: 'right' }), 30)
+      expect([moneyRules, last.sample.more > 0, last.sample.moreOfMoney]).toEqual([moneyRules, true, isMoney])
+    }
   })
 
   test('when enough are right it ends at the number it began with, and what nobody looked at was never part of it', async () => {
@@ -729,6 +810,18 @@ describe('who may what', () => {
     await changed(s, id, { personIds: ids(P.anna, P.ben) })
     expect(await count()).toBe(before)
     for (const wrong of [{}, { personIds: [] }, { personIds: ids(P.viewer) }, { end: false }, { end: true, personIds: ids(P.anna) }]) expect((await change(s, id, wrong)).status).toBe(400)
+  })
+
+  test('the only one who could know the last rule is taken out: the sample goes on or ends at once, it does not stand still', async () => {
+    const s = await invoices(60, 60)
+    const { id } = await drawn(s, [P.anna, P.ben], { goal: { share: 0.9, within: 0.1 } })
+    const { last } = await gradeAll(s, id, P.anna, (_, i) => ({ answer: i === 0 ? 'unknown' : 'right' }))
+    // Ben may know it
+    expect([last.sample.state, last.sample.graded, last.sample.unknown, last.waits]).toEqual(['open', last.sample.size - 1, 0, 'unknown'])
+    const now = await changed(s, id, { personIds: ids(P.anna) })
+    expect([now.graded, now.unknown]).toEqual([last.sample.graded, 1])
+    if (now.state === 'open') expect((await next(s, id, P.anna)).next).not.toBeNull()
+    else expect(now.state).toBe('enough')
   })
 
   test('who may not suggest any more grades no more, and the sample says so', async () => {

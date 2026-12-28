@@ -81,7 +81,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
   const byKey = new Map<string, Entry>()
   const queue: Entry[] = []
   // people write notes on the picture in Studio, and nobody in code
-  const model: Record<EntryPart | 'notes', Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, numbers: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, python: {}, javascript: {}, notes: {} }
+  const model: Record<EntryPart | 'skillFiles' | 'notes', Record<string, unknown>> & { manifest?: unknown; connections?: unknown; models?: unknown } = { agents: {}, workflows: {}, objects: {}, links: {}, numbers: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, skillFiles: {}, documents: {}, facts: {}, tests: {}, judges: {}, python: {}, javascript: {}, notes: {} }
 
   const add = (entry: Entry, where: string, from: Entry | null): void => {
     const key = `${entry.part}/${entry.id}`
@@ -178,6 +178,11 @@ function write(description: PackageDescription): { result: BuildResult; places: 
       },
       note: (path, place) => {
         if (place) noted.push({ path, place })
+      },
+      file: (path, words) => {
+        const id = `${entry.id}/${path}`
+        model.skillFiles[id] = words
+        places.set(filePath('skillFiles', id), noted)
       },
     }
     try {

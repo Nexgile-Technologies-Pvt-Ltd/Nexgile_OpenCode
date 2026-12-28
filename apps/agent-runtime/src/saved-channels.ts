@@ -11,7 +11,7 @@ import { type AreaSecrets, sealSecret, SecretUnreadable, usableAsSecret } from '
 import { type AreaTx, dropChannelSecret, listChannels, listChannelSecrets, putChannelSecret, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { writeChannel } from './area-settings/channels.ts'
-import { type ChannelProgram, type ChannelSettings, placeOf, PROGRAMS, programOf } from './channel-programs.ts'
+import { type AppAbout, type ChannelProgram, type ChannelSettings, eventsAddress, placeOf, PROGRAMS, programOf } from './channel-programs.ts'
 import { channelSecrets } from './channels-part.ts'
 import type { Settings } from './settings.ts'
 
@@ -49,6 +49,10 @@ export interface ShownChannel {
   canKnowPeople: boolean
   /** There is a file for the administrator of the chat program. */
   hasAppFile: boolean
+  /** Opens the chat program with this file filled in. Null: it has no such page, or nobody has set it up here. */
+  appLink: string | null
+  /** What the app may do there. */
+  rights: string[]
   reach: ChannelReach
 }
 
@@ -92,7 +96,7 @@ export class SavedChannels {
   async withoutSecret(areaId: string): Promise<Set<string>> {
     const kept = await this.options.store.inArea(areaId, listChannelSecrets, 'channels.without_secret')
     const has = (kind: string, now: ChannelSettings, name: string): boolean => Object.hasOwn(programOf(kind)!.secrets, name) && (placeOf(now, name) !== 'stored' || kept.some((one) => one.kind === kind && one.name === name))
-    return new Set(Object.entries(this.options.areaSettings.of(areaId, 'channels')).filter(([kind, now]) => !programOf(kind)!.isReady((name) => has(kind, now, name))).map(([kind]) => kind))
+    return new Set(Object.entries(this.options.areaSettings.of(areaId, 'channels')).filter(([kind, now]) => !programOf(kind)!.isReady((name) => has(kind, now, name), now)).map(([kind]) => kind))
   }
 
   /** Those that nobody has set up. */
@@ -120,9 +124,11 @@ export class SavedChannels {
       from: !now ? null : file !== null || value === null ? 'file' : 'page',
       change: change?.row.number ?? null,
       settings: now && this.withoutPlaces(program, writeChannel(now)),
-      isReady: program.isReady((name) => secrets.some((one) => one.name === name && one.state !== 'missing')),
+      isReady: program.isReady((name) => secrets.some((one) => one.name === name && one.state !== 'missing'), now),
       canKnowPeople: program.knowsPeople?.(settings.signIn?.issuer ?? null) ?? false,
       hasAppFile: program.appFile !== undefined,
+      appLink: (now && program.appLink?.(now, this.aboutApp(areaId, kind))) ?? null,
+      rights: [...(program.rights ?? [])],
       reach: rows.some((row) => row.kind === kind && row.lastAt !== null) || now?.madeUp !== undefined ? 'seen' : await this.reach(),
     }
   }
@@ -181,11 +187,14 @@ export class SavedChannels {
 
   /** Null: there is no such channel, or its chat program needs no file. */
   async appFile(areaId: string, kind: string): Promise<{ name: string; type: string; bytes: Uint8Array } | null> {
-    const { areaSettings, clock, settings } = this.options
-    await areaSettings.look()
+    await this.options.areaSettings.look()
     const now = this.of(areaId, kind)
-    const { origin, path } = settings.address
-    return (now && programOf(kind)?.appFile?.(now, { area: settings.areas.find(({ id }) => id === areaId)!.name, address: `${origin}${path}`, at: clock.now() })) ?? null
+    return (now && programOf(kind)?.appFile?.(now, this.aboutApp(areaId, kind))) ?? null
+  }
+
+  private aboutApp(areaId: string, kind: string): AppAbout {
+    const { clock, settings: { address: { origin, path }, areas } } = this.options
+    return { area: areas.find(({ id }) => id === areaId)!.name, address: `${origin}${path}`, events: eventsAddress({ origin, path }, areaId, kind), at: clock.now() }
   }
 
   private async withSecret(areaId: string, kind: string, name: string): Promise<'stored' | 'elsewhere' | 'no_channel'> {

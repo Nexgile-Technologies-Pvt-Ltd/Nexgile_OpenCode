@@ -20,7 +20,9 @@ import type { SpecsActor } from '../../specs/authz.ts'
 import { ResultCache } from '../../specs/checks/runner.ts'
 import { deputiesNow, standsInFor } from '../../specs/deputies/store.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../../specs/http.ts'
+import { odditiesOn } from '../../specs/open-points/oddities.ts'
 import { openPointsEnv } from '../../specs/open-points/routes.ts'
+import { openPointsOn } from '../../specs/open-points/service.ts'
 import { readerOf } from '../../specs/requirement-sources.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { checksCost, checksNotNow, differenceChecks, switchChecksOn, type ChecksEnv } from './checks.ts'
@@ -70,7 +72,9 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
       return planFor(tx, differenceWorkEnv(deps), of, { userId, mayStart })
     }
     const mayTakeTests = async () => deps.flags.isEnabled('specs.tests', { orgId: tx.orgId, userId }) && (await mayOnTests(tx, userId, projectId, 'tests.write'))
-    return (await differencesFor(tx, projectId, [row], reader, { planOf, mayTakeTests, deputies: differencesEnv(deps).deputies, now: deps.now() }))[0]!
+    const points = openPointsEnv(deps)
+    const hasOddities = openPointsOn(points, tx.orgId, userId) && odditiesOn(points, tx.orgId, userId)
+    return (await differencesFor(tx, projectId, [row], reader, { planOf, mayTakeTests, hasOddities, deputies: differencesEnv(deps).deputies, now: deps.now() }))[0]!
   }
   /** Changes one difference, and answers it as it is then. */
   const change = (ctx: RequestContext, params: Params & { number: number }, name: string, use: (tx: OrgTx, reader: DifferenceReader) => Promise<void>) =>

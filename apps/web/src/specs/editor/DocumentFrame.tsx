@@ -51,7 +51,7 @@ const PARTS_OF_TAB = {
   agent: ['agent'],
   comments: ['comments'],
   connections: ['connected', 'work', 'connections', 'about'],
-  history: ['steps', 'history', 'published'],
+  history: ['steps', 'aside', 'history', 'published'],
 } as const satisfies Record<SideTab, readonly string[]>
 const FRAME_SLOTS = ['tree', 'outline', 'bar', 'phases', 'margin', 'foot', ...Object.values(PARTS_OF_TAB).flat()] as const
 export type FrameSlot = (typeof FRAME_SLOTS)[number]
@@ -137,7 +137,9 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   const org = useOptionalCurrentOrg()
   const drawer = useAgentDrawer()
   const frame = useRef<HTMLDivElement>(null)
-  const [page, setPage] = useState(PAGE_AT_FIRST)
+  /** How wide the page is; null until it was measured. */
+  const [measured, setMeasured] = useState<number | null>(null)
+  const page = measured ?? PAGE_AT_FIRST
   const [rem, setRem] = useState(16)
   const [over, setOver] = useState<FramePart | null>(null)
   /** The address asked for something in this tab, such as a comment. No choice of the person: it goes with this page. */
@@ -147,7 +149,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     if (!frame.current) return
     const element = frame.current
     const measure = () => {
-      setPage(element.clientWidth)
+      setMeasured(element.clientWidth)
       setRem(parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
     }
     measure()
@@ -164,9 +166,16 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   const keeps: FramePart = isTreeFirst ? 'tree' : 'panel'
   const fit = fitFrame(page, { ...choice, panel: { ...choice.panel, isOpen: choice.panel.isOpen || isAgentOpen || askedTab !== null } }, over, keeps)
   const { isPhone } = fit
+  const text = useRef<HTMLDivElement>(null)
+  const isMeasured = measured !== null
+  /** This page was drawn with room for both parts. */
+  const hadRoom = useRef(false)
   useBeforePaint(() => {
-    if (isTreeFirst && isPhone) setOver('tree')
-  }, [isTreeFirst, isPhone])
+    // who reads or types in the text and makes the window small, or its words large, stays there
+    const isMadeSmall = hadRoom.current
+    hadRoom.current = isTreeFirst && isMeasured && !isPhone
+    if (isTreeFirst && isPhone && !(isMadeSmall && text.current?.contains(document.activeElement))) setOver('tree')
+  }, [isTreeFirst, isPhone, isMeasured])
   const tab: SideTab = askedTab ?? (isAgentOpen ? 'agent' : choice.tab)
   const isPanelShown = fit.panel.place === 'beside' || fit.panel.place === 'over'
   const isTreeShown = fit.tree.place === 'beside' || fit.tree.place === 'over'
@@ -459,7 +468,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
           {!isPhone && <Edge part="tree" at={fit.tree} label={t(treeWords.width)} onWidth={(width) => chooseFrame(userId, 'tree', { width })} first={TREE_WIDTH.initial} />}
         </nav>
 
-        <div className="frame-text" {...inertIf(isTextBehind)} data-frame-part="text">
+        <div ref={text} className="frame-text" {...inertIf(isTextBehind)} data-frame-part="text">
           <div className="frame-bar">
             {!isTreeShown && <FrameButton icon={PanelLeftOpen} words={t(treeWords.open)} onClick={openTree} data={{ 'data-frame-open-tree': '' }} />}
             <div ref={slotRefs.bar} className="frame-bar-slot" />

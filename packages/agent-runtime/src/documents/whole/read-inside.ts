@@ -51,21 +51,25 @@ export async function readInside(reader: Pick<OwnProcess, 'run'>, type: string, 
   if ('refused' in list) return own && list.refused === 'damaged' ? own : not(list.refused)
   if (list.files.length === 0) return own ?? not('empty')
   const wanted = list.files.flatMap(({ why, reader: kind }, index) => (why === null && kind !== null ? [index] : []))
+  const isOld = (index: number): boolean => isOldOfficeType(list.files[index]!.reader!)
   const reads = new Map<number, WholeFile>()
   const end = performance.now() + MOST_MS
   let most = MOST_CHARACTERS
-  for (let next = 0; next < wanted.length; ) {
-    if (performance.now() > end) break
-    const rest = wanted.slice(next)
-    const order: InsideOrder = { most, files: rest.map((index) => ({ at: list.files[index]!.at, reader: list.files[index]!.reader! })), ...(cutting && { cutting }) }
-    const answer = await reader.run(bytes, { args: ['inside', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: order.files.some(({ reader: kind }) => isOldOfficeType(kind)) })
-    // the last line of a process that was ended can be a piece of one
-    const said = (answer.said ?? '').split('\n').slice(0, -1).map((line) => JSON.parse(line) as WholeFile)
-    for (const [index, read] of said.entries()) reads.set(rest[index]!, read)
-    most -= said.reduce((sum, read) => sum + lengthOf(read), 0)
-    next += said.length
-    // it was at work on this one when it ended, and had done nothing else
-    if (said.length === 0) reads.set(rest[0]!, not(!answer.ok && answer.why === 'broken' ? 'damaged' : 'too_much')), next++
+  // those of old Office programs come last and by themselves: another program opens them, perhaps on another machine
+  for (const group of [wanted.filter((index) => !isOld(index)), wanted.filter(isOld)]) {
+    for (let next = 0; next < group.length; ) {
+      if (performance.now() > end) break
+      const rest = group.slice(next)
+      const order: InsideOrder = { most, files: rest.map((index) => ({ at: list.files[index]!.at, reader: list.files[index]!.reader! })), ...(cutting && { cutting }) }
+      const answer = await reader.run(bytes, { args: ['inside', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOld(rest[0]!) })
+      // the last line of a process that was ended can be a piece of one
+      const said = (answer.said ?? '').split('\n').slice(0, -1).map((line) => JSON.parse(line) as WholeFile)
+      for (const [index, read] of said.entries()) reads.set(rest[index]!, read)
+      most -= said.reduce((sum, read) => sum + lengthOf(read), 0)
+      next += said.length
+      // it was at work on this one when it ended, and had done nothing else
+      if (said.length === 0) reads.set(rest[0]!, not(!answer.ok && answer.why === 'broken' ? 'damaged' : 'too_much')), next++
+    }
   }
   return together(type, list.files, reads, own)
 }

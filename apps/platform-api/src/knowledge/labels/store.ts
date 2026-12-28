@@ -32,6 +32,7 @@ import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { HOSTED_CONNECTION_NAME } from '../../modules/ai-settings/hosted-model.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { tellKnowledgeChanged } from '../../specs/activity.ts'
 import { changeAuditActor, fileJson, lockKnowledge, requireFile, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { enqueueLabelContents } from '../queue.ts'
 import { syncSoon } from '../sync.ts'
@@ -305,6 +306,7 @@ export async function setFileLabel(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit
     },
     tx,
   )
+  await tellKnowledgeChanged(tx, file.projectId)
   return fileJson(await requireFile(tx, fileId))
 }
 

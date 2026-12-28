@@ -73,6 +73,9 @@ export async function untilItAnswers<T>({ clock, signal }: Pick<ResolveOptions, 
   }
 }
 
+/** An agent of another platform works on it, and whoever waits for the attempt is woken when its task goes on. */
+export const isWithOther = (a: Pick<LedgerAttempt, 'state' | 'waitsFor' | 'answerBy'>, now: Date): boolean => a.state === 'sent' && a.waitsFor !== null && now < a.answerBy!
+
 /** The text of an error can quote a value, so only its kind is kept. */
 const unclear = (err: unknown): Evidence => ({ saw: 'unclear', code: 'not_known', message: `The Runtime could not find out (${err instanceof Error ? err.name : typeof err}).` })
 
@@ -82,6 +85,14 @@ const lookAt = (a: LedgerAttempt, tools: AttemptTools, signal: AbortSignal): Pro
     if (isAway(err) || isKeyAway(err) || NotNow.is(err)) throw err
     return unclear(err)
   })
+
+/** Somebody wants to know now how it stands in the business system. What the look shows goes into the ledger, as after the looks that the Runtime does by itself. */
+export async function lookForPerson(ledger: PostgresLedger, attempt: LedgerAttempt, tools: AttemptTools, signal: AbortSignal): Promise<Evidence> {
+  const seen = await lookAt(attempt, tools, signal)
+  // a look that was cut short has asked nothing
+  if (!(seen.saw === 'unclear' && signal.aborted)) await ledger.saw(attempt.scope.areaId, attempt.attemptId, seen, 'check', attempt.scope.runId)
+  return seen
+}
 
 export const openAttemptOf = (a: LedgerAttempt): OpenAttempt => ({
   keyIsSent: a.keyIsSent,
@@ -121,7 +132,8 @@ export async function carryOut(ledger: PostgresLedger, attempt: LedgerAttempt, t
 
 /**
  * Goes on with an attempt until it has a result or is `unknown`. Several workers may do so for the same attempt: only one
- * of them repeats a call, and the first proof counts. For an attempt in `claimed` it waits until its owner goes on.
+ * of them repeats a call, and the first proof counts. For an attempt in `claimed` it waits until its owner goes on. One with which another agent
+ * is at work (`isWithOther`) comes back as it is.
  */
 export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAttempt, tools: AttemptTools, options: ResolveOptions): Promise<LedgerAttempt> {
   const { clock, signal } = options
@@ -129,6 +141,7 @@ export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAtte
   const read = async () => (await untilItAnswers(options, () => ledger.get(attempt.scope.areaId, attempt.attemptId)))!
   let a = attempt
   for (let tries = 0; (a.state === 'sent' || a.state === 'claimed') && !signal.aborted; ) {
+    if (isWithOther(a, clock.now())) return a
     const now = clock.now().getTime()
     let next = a.state === 'claimed' ? { move: 'wait' as const, until: now + PAUSES_MS.at(-1)! } : nextMove(openAttemptOf(a), now)
     // What the first call did is found out in any case. But a repeat could be the call that does it, long after somebody stopped it

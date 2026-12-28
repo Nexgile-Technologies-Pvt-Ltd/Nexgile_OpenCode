@@ -47,3 +47,13 @@ test('a base with thousands of documents answers at once, before PostgreSQL has 
   await timed('the list', () => w.bases.documents(AREA, EDDIE, 'large', { after: 'rule-2', limit: 200 }))
   await timed('a document', () => w.bases.document(AREA, EDDIE, 'large', 'rule-3999'))
 })
+
+test('all that a look finds goes in one step, and two versions are compared, with thousands of documents', async () => {
+  const { latest } = await w.bases.get(AREA, ADA, 'large')
+  expect((await timed('a look for some of them', () => w.bases.documents(AREA, EDDIE, 'large', { words: 'rule-3' }))).count).toBeGreaterThan(1000)
+  const { number } = await timed('taking all of them out', () => w.bases.change(AREA, EDDIE, 'large', { removeAll: {}, seen: latest }))
+  await timed('the end of that change', () => w.read())
+  expect(await w.bases.getChange(AREA, EDDIE, 'large', number)).toMatchObject({ version: latest + 1, removed: MANY - 300 })
+  const { removed, documents } = await timed('what is different', () => w.bases.compare(AREA, EDDIE, 'large', { from: latest, to: latest + 1 }))
+  expect([removed, documents.length]).toEqual([MANY - 300, 50])
+})

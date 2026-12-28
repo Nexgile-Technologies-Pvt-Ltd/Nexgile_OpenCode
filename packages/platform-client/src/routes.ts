@@ -101,6 +101,7 @@ import { SPECS_CONTENTS_ROUTES } from './schemas/specs-contents.ts'
 import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
 import { SPECS_LOST_PROGRAM_ROUTES } from './schemas/specs-lost-programs.ts'
 import { SPECS_MEASUREMENT_ROUTES } from './schemas/specs-measurements.ts'
+import { SPECS_RESULT_ROUTES } from './schemas/specs-results.ts'
 import { SPECS_SHARED_REQUIREMENT_ROUTES } from './schemas/specs-shared-requirements.ts'
 import { SPECS_PLATFORM_ROUTES } from './schemas/specs-platform-upgrades.ts'
 import { SPECS_PARITY_RUN_ROUTES } from './schemas/specs-parity-runs.ts'
@@ -188,6 +189,7 @@ import { SPECS_PUBLISHING_ROUTES } from './schemas/specs-publishing.ts'
 import { SPECS_CONFIG_TABLE_ROUTES } from './schemas/specs-config-tables.ts'
 import { SPECS_UNUSED_CODE_ROUTES } from './schemas/specs-unused-code.ts'
 import { SPECS_RULE_WHY_ROUTES } from './schemas/specs-rule-why.ts'
+import { SPECS_PAGE_ALERT_ROUTES } from './schemas/specs-page-alerts.ts'
 import { SPECS_REVIEW_WALK_ROUTES } from './schemas/specs-review-walk.ts'
 import { SPECS_MEETINGS_ROUTES } from './schemas/specs-meetings.ts'
 import { SPECS_SECOND_LOOK_ROUTES } from './schemas/specs-second-look.ts'
@@ -278,6 +280,7 @@ export const ROUTES = {
   ...SPECS_PLACE_ROUTES,
   ...SPECS_PARITY_RUN_ROUTES,
   ...SPECS_MEASUREMENT_ROUTES,
+  ...SPECS_RESULT_ROUTES,
   ...SPECS_SHARED_REQUIREMENT_ROUTES,
   ...SPECS_PLATFORM_ROUTES,
   ...SPECS_CLOSING_ROUTES,
@@ -343,6 +346,7 @@ export const ROUTES = {
   ...SPECS_OFFER_ROUTES,
   ...SPECS_REVIEW_WALK_ROUTES,
   ...SPECS_MEETINGS_ROUTES,
+  ...SPECS_PAGE_ALERT_ROUTES,
   ...SPECS_APPROVAL_ROUTES,
   ...SPECS_SIGNATURE_ROUTES,
   ...SPECS_APPROVAL_TEMPLATE_ROUTES,

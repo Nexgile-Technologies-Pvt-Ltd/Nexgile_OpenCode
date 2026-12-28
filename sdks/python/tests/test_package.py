@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import Enum
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -591,6 +592,55 @@ def test_a_text_beside_the_code_in_a_folder_with_an_umlaut(tmp_path: Path) -> No
 
     built.write(folder / "gebaut")
     assert (folder / "gebaut/skills/letters/SKILL.md").read_bytes() == built.files["skills/letters/SKILL.md"]
+
+
+def test_the_files_of_a_skill(tmp_path: Path) -> None:
+    (tmp_path / "paper.png").write_bytes(b"\x89PNG\r\n\x00\xff")
+    code = tmp_path / "package.py"
+    code.write_text(
+        "from pathlib import Path\nfrom nexgile_adk import skill, skill_folder\n"
+        "def letters(files): return skill('letters', 'How to write.', 'B.', files=files, license='MIT', allowed_tools='Read', metadata={'v': '1'})\n"
+        "def folder(name): return skill_folder(name)\n",
+        encoding="utf-8",
+    )
+    found = runpy.run_path(str(code))
+    built = packed(found["letters"]({"a/tone.md": "one\r\ntwo", "b.md": b"one\r\ntwo", "paper.png": Path("paper.png")}))
+    assert text(built, "skills/letters/SKILL.md") == (
+        '---\nname: letters\ndescription: How to write.\nlicense: MIT\nmetadata: { v: "1" }\nallowed-tools: Read\n---\n\nB.'
+    )
+    # the lines of a text end as everywhere, those of bytes and of a file stay
+    assert [built.files[f"skills/letters/{path}"] for path in ("a/tone.md", "b.md", "paper.png")] == [
+        b"one\ntwo",
+        b"one\r\ntwo",
+        b"\x89PNG\r\n\x00\xff",
+    ]
+    assert built.place_of("skills/letters/a/tone.md") == built.place_of("skills/letters/SKILL.md")
+    for path in ("../a.md", "/a.md", "a//b.md", "C:/a.md", "a\\b.md", "", "."):
+        assert "cannot be a file of a skill" in says(partial(found["letters"], {path: "x"}))
+    assert "The text of a skill is its body" in says(lambda: found["letters"]({"skill.md": "x"}))
+
+    # the folder of somebody else, to the last byte
+    theirs = tmp_path / "skills/their-letters"
+    (theirs / "scripts/__pycache__").mkdir(parents=True)
+    head = b"---\r\nname: their-letters\r\ndescription: D.\r\n---\r\nB.\r\n"
+    for path, content in (("SKILL.md", head), ("scripts/a.py", b"print(1)"), ("scripts/__pycache__/a.pyc", b"x"), (".DS_Store", b"x")):
+        (theirs / path).write_bytes(content)
+    (tmp_path / "secret.txt").write_text("mine")
+    (theirs / "secret.txt").symlink_to(tmp_path / "secret.txt")
+    (theirs / "more").symlink_to(tmp_path, target_is_directory=True)
+    built = packed(found["folder"]("skills/their-letters"))
+    assert {path: content for path, content in built.files.items() if path.startswith("skills/")} == {
+        "skills/their-letters/SKILL.md": head,
+        "skills/their-letters/scripts/a.py": b"print(1)",
+    }
+    assert "is no skill: there is no SKILL.md" in says(lambda: found["folder"]("skills"))
+
+    # a file of a skill that is gone from the code is gone from the folder too
+    built.write(tmp_path / "out")
+    shorter = packed(skill("their-letters", "D.", "B."))
+    assert "skills/their-letters/scripts/a.py" in says(lambda: shorter.write(tmp_path / "out"))
+    shorter.write(tmp_path / "out", replace=True)
+    assert not (tmp_path / "out/skills/their-letters/scripts/a.py").exists()
 
 
 def test_writing_into_a_folder_that_holds_something(tmp_path: Path) -> None:

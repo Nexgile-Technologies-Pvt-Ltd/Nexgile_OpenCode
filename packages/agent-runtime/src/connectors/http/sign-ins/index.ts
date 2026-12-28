@@ -58,7 +58,8 @@ export interface SigningConnection<S extends SignInSettings> {
 
 type Asked = Pick<ToolCall, 'connection' | 'forPerson'>
 
-const isByConsent = ({ sign_in: signIn }: SignInSettings): boolean => typeof signIn === 'object' && ('person' in signIn || 'area' in signIn)
+/** Somebody has agreed, so what a request shows came of that and not of the secret of the connection. */
+export const isByConsent = ({ sign_in: signIn }: SignInSettings): boolean => typeof signIn === 'object' && ('person' in signIn || 'area' in signIn)
 
 const withHeaders = (request: HttpRequest, named: Record<string, string>): HttpRequest => {
   const headers = new Headers(request.headers)

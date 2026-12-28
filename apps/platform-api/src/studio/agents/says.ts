@@ -2,7 +2,7 @@
  * What the list of agents says about one of them (#1770), out of its file. A draft can have any mistake that a person makes while they write,
  * so this takes what is there and asks for nothing. Pure: it runs on a thread too (`../reading`).
  */
-import { valueOfFile } from '@nexgile/agent-spec/files'
+import { bytesOfWords, valueOfFile } from '@nexgile/agent-spec/files'
 import { STUDIO_AGENTS_LIMITS as L, type StudioAgentDoes, type StudioAgentItem } from '@nexgile/platform-client'
 import type { Texts } from '../reading/tasks.ts'
 
@@ -52,5 +52,4 @@ export function agentSays(value: unknown): AgentSays | null {
   }
 }
 
-const encoder = new TextEncoder()
-export const agentsSay = (files: Texts): Array<AgentSays | null> => files.map(([path, content]) => agentSays(valueOfFile(path, encoder.encode(content))))
+export const agentsSay = (files: Texts): Array<AgentSays | null> => files.map(([path, content]) => agentSays(valueOfFile(path, bytesOfWords(content))))

@@ -24,8 +24,11 @@ export function newScript(language: ScriptLanguage, title: string, files: Packag
 
 /** The kinds that a person makes on the canvas, in the order of a new project. The head and what stands in one file are there once. */
 export const isNamed = (part: PartName): boolean => PACKAGE_PARTS[part].after !== undefined || part === 'connections' || part === 'models'
-/** The kinds in the lists of what a project has, and of what can be made. A note is written on the picture, where it stands (`../notes`). */
-export const LISTED_PARTS: readonly PartName[] = PART_NAMES.filter((part) => part !== 'notes')
+/**
+ * The kinds in the lists of what a project has, and of what can be made. A note is written on the picture, where it stands (`../notes`), and
+ * a file of a skill belongs to its skill.
+ */
+export const LISTED_PARTS: readonly PartName[] = PART_NAMES.filter((part) => part !== 'notes' && part !== 'skillFiles')
 /** Those of a project. A script belongs to a step that runs it, so where such steps are not offered, only a project that has one lists its kind. */
 export const partsListed = (files: PackageFiles, hasScripts: boolean): PartName[] => LISTED_PARTS.filter((part) => hasScripts || !isScriptLanguage(part) || idsOf(files, part).length > 0)
 
@@ -78,6 +81,8 @@ export function newThing(part: PartName, id: string, { title, files, day, workfl
     case 'python':
     case 'javascript':
     case 'notes': return newFile(part, id, files, day)
+    // Such a file comes with its skill, and is written in the code
+    case 'skillFiles': return ''
     case 'manifest': return { format: 'nexgile.agents/v1', name: id, version: '0.1.0', title }
   }
 }

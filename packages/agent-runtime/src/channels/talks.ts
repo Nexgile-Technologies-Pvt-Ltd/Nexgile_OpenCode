@@ -2,12 +2,13 @@
  * The conversations that a channel leads to. They are those of the Runtime itself (CHT-1, #1983): the same rules, limits, approvals, checks of
  * texts and record as everywhere. A channel only carries what a person writes there, and what the agent answers back.
  */
-import type { AnswerFile } from './channel.ts'
+import type { AnswerFile, SaidBefore } from './channel.ts'
 
 export interface TalkAgent {
   /** `refunds.helpdesk`: the package and the agent in it, as the settings name it. */
   id: string
   title: string
+  description?: string | null
 }
 
 export interface Said {
@@ -20,6 +21,8 @@ export interface Said {
   key: string
   text: string
   files: Array<{ name: string; type: string; size: number | null; bytes(): Promise<Uint8Array> }>
+  /** What others have written before it in the same thread, the oldest first. The agent reads it as data. */
+  before?: SaidBefore[]
   /** `everyone`: others read the answer too, so the agent uses only what every person of the area may see. */
   seenBy: 'asker' | 'everyone'
   channel: string

@@ -47,10 +47,9 @@ import { type MeaningFinder, MeaningsAway } from './meaning/finder.ts'
 import { labelOf } from './meaning/labels.ts'
 import { OUTSIDE_PLACES, PATHS_MAX, type ContentHit } from './kinds.ts'
 import { findOwn, type OwnHit, type OwnRule, OwnWork } from './own-rules.ts'
-import { lookForOrders } from './orders.ts'
+import { lookForOrders, type Reading, read, readingOf } from '@nexgile/agent-spec/orders'
 import type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './outside-checks.ts'
 import type { ContentPolicy } from './policy.ts'
-import { type Reading, read, readingOf } from './reading.ts'
 import { Readable } from './readable.ts'
 import { settledTo } from './settled.ts'
 import { signsIn, withoutForeignSigns } from './signs.ts'
@@ -244,6 +243,8 @@ function* replaceAt(text: string, places: ReadonlyArray<{ start: number; end: nu
   return parts.join('') + text.slice(at)
 }
 
+const LETS_ALL_THROUGH = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, 'let_through'])) as Record<ContentShape, ContentRule>
+
 export function createContentChecks({ values, policyOf, outside = [], meanings }: ContentChecksOptions): ContentChecks {
   /** Adds the names, addresses and user names to what the texts hold. The process is asked once for all of them. */
   async function addMeanings(looked: Iterable<Looked>, asked: ReadonlySet<ContentShape>, signal: AbortSignal | undefined): Promise<void> {
@@ -277,20 +278,21 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
     signal?.throwIfAborted()
     const { areaId, caseId, place, value } = request
     const policy = await policyOf(areaId)
-    const rules = policy.places[place]
+    const { hides } = request
+    const rules = hides ? { ...LETS_ALL_THROUGH, ...Object.fromEntries(hides.map((kind) => [kind, 'hide' as const])) } : policy.places[place]
     const allowed = new Set(request.allowed)
     const shown = new Set<ContentKind>(request.forPerson ? policy.shownToPeople : [])
     const goesThrough = (kind: ContentKind) => kind !== 'own' && (rules[kind] === 'let_through' || (rules[kind] === 'ask' && allowed.has(kind)) || shown.has(kind))
     /** What the rules of the area do with it here; the ones that let it through find nothing. */
-    const own = policy.own.filter((rule) => rule.places[place] !== 'let_through' && !(rule.places[place] === 'ask' && allowed.has(`own:${rule.name}`)))
+    const own = hides ? [] : policy.own.filter((rule) => rule.places[place] !== 'let_through' && !(rule.places[place] === 'ask' && allowed.has(`own:${rule.name}`)))
     const isHiddenBy = (rule: ContentRule) => rule !== 'note'
     const asked = new Set(request.onlyOwn ? [] : CONTENT_SHAPES.filter((kind) => !goesThrough(kind)))
     const find: Find = {
-      shapes: request.onlyOwn !== true, asked, byMeaning: CONTENT_MEANINGS.some((kind) => asked.has(kind)), own, work: new OwnWork(), byHarm: (request.isBeginning ? holdsForHarm : looksForHarm)(policy.harm, place),
+      shapes: request.onlyOwn !== true, asked, byMeaning: CONTENT_MEANINGS.some((kind) => asked.has(kind)), own, work: new OwnWork(), byHarm: !hides && (request.isBeginning ? holdsForHarm : looksForHarm)(policy.harm, place),
       signs: new Set(CONTENT_SHAPES.filter((kind) => CONTENT_PLACES.some((one) => policy.places[one][kind] !== 'let_through'))),
     }
     const readable = new Readable(policy.readable)
-    const others = request.isBeginning ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place) !== false)
+    const others = request.isBeginning || hides ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place) !== false)
     const takesValues = others.some((other) => other.takesValues)
     const isLooked = (node: number) => numberToLookAt(node, own, asked) ?? (takesValues ? String(node) : null)
 

@@ -20,6 +20,7 @@ import { KNOWLEDGE_PASSWORD_TRIES, KNOWLEDGE_PASSWORD_WINDOW_SECONDS, knowledgeP
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
+import { tellKnowledgeChanged } from '../specs/activity.ts'
 import type { FileRow, KnowledgeActor } from './files.ts'
 import { createIngestHandler, type ConversionPlaces, type IngestDeps } from './ingest.ts'
 import { enqueueIngest, INGEST_MAX_ATTEMPTS } from './queue.ts'
@@ -66,6 +67,7 @@ export async function beginUnlock(tx: OrgTx, file: FileRow, version: number, ctx
     },
     tx,
   )
+  await tellKnowledgeChanged(tx, file.projectId)
 }
 
 export interface UnlockDeps {

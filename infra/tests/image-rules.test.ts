@@ -25,7 +25,7 @@ const SHA = '0123456789abcdef0123456789abcdef01234567'
 const DIGEST = `@sha256:${'c'.repeat(64)}`
 
 describe('infra/images.json', () => {
-  test('lists the API, extract, runner, backup and agent Runtime images and the sealed box, each with a Dockerfile, a variable and a budget', () => {
+  test('lists the API, extract, runner, backup and agent Runtime images, the sealed box and the Runtime with LibreOffice, each with a Dockerfile, a variable and a budget', () => {
     expect(images.map((i) => [i.name, i.dockerfile, i.imageEnv, i.defaultImage])).toEqual([
       ['platform-api', 'infra/Dockerfile.api', 'NEXGILE_IMAGE_API', 'nexgile/platform-api:dev'],
       ['knowledge-extract', 'infra/Dockerfile.api', 'NEXGILE_IMAGE_EXTRACT', 'nexgile/knowledge-extract:dev'],
@@ -33,6 +33,7 @@ describe('infra/images.json', () => {
       ['backup', 'infra/Dockerfile.backup', 'NEXGILE_IMAGE_BACKUP', 'nexgile/backup:dev'],
       ['agent-runtime', 'infra/Dockerfile.agent-runtime', 'NEXGILE_IMAGE_AGENT_RUNTIME', 'nexgile/agent-runtime:dev'],
       ['agent-box', 'infra/agent-runtime/box/Dockerfile', 'NEXGILE_IMAGE_AGENT_BOX', 'nexgile/agent-box:dev'],
+      ['agent-office', 'infra/Dockerfile.agent-runtime', 'NEXGILE_IMAGE_AGENT_OFFICE', 'nexgile/agent-office:dev'],
     ])
   })
 
@@ -99,10 +100,10 @@ describe('the Dockerfile of each image', () => {
     expect(sourceCopyProblems(readFileSync(join(ROOT, 'infra/Dockerfile.agent-runtime'), 'utf8'), 'apps/agent-runtime').map((p) => p.split('copy ')[1])).toEqual(['packages/agent-ontology/bench', 'packages/curry/src'])
   })
 
-  test('DRD-11, DRD-14: the build arguments of an image are arguments of its Dockerfile; only the extract image has LibreOffice and the speech models', () => {
+  test('DRD-11, DRD-14: the build arguments of an image are arguments of its Dockerfile; only the extract image has the speech models, and LibreOffice is in that one and in agent-office', () => {
     for (const image of images) for (const name of Object.keys(image.buildArgs ?? {})) expect(readFileSync(join(ROOT, image.dockerfile), 'utf8')).toMatch(new RegExp(`^ARG ${name}=`, 'm'))
-    for (const name of ['OFFICE', 'SPEECH']) {
-      expect(images.filter((i) => i.buildArgs?.[name]).map((i) => i.name)).toEqual(['knowledge-extract'])
+    for (const [name, those] of [['OFFICE', ['knowledge-extract', 'agent-office']], ['SPEECH', ['knowledge-extract']]] as const) {
+      expect(images.filter((i) => i.buildArgs?.[name]).map((i) => i.name)).toEqual([...those])
       expect(readFileSync(join(ROOT, 'infra/Dockerfile.api'), 'utf8')).toContain(`ARG ${name}=none\n`)
     }
   })

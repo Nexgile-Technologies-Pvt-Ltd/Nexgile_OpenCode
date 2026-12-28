@@ -166,7 +166,7 @@ describe('how things stand', () => {
     expect(values('nexgile.troubles.open')).toEqual([[{ area: 'finance', code: 'model.gone' }, 1]])
 
     // of two systems the one that waits longest counts, and without any look the time since the package is active
-    await w.sql`insert into connections (area_id, name, kind, changed_by, changed_at) values ('finance', 'letters', 'mcp', 'x', ${now})`
+    await w.sql`insert into connections (area_id, name, kind, changed_by, changed_at) values ('finance', 'letters', 'a2a', 'x', ${now})`
     await w.sql`update releases set needs_connections = '{service-desk, ledgerly, letters}' where area_id = 'finance'`
     await w.sql`update active_releases set activated_at = ${before(9000)} where area_id = 'finance'`
     await sender().sendOnce()

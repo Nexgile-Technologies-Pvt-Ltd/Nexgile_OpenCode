@@ -4,6 +4,7 @@
  */
 import { z } from 'zod'
 import { connectorsOf, type Connectors, type ConnectorsParts, needsNoSecret } from '@nexgile/agent-runtime/connectors'
+import { A2aSettingsSchema } from '@nexgile/agent-runtime/connectors/a2a'
 import { AppEvents, type AppEventsDeps, appSettingsSchema } from '@nexgile/agent-runtime/connectors/app'
 import { HttpSettingsSchema } from '@nexgile/agent-runtime/connectors/http'
 import { AreaAccess, type ConsentDeps, type ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
@@ -13,6 +14,7 @@ import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/serv
 import { SharePointSettingsSchema } from '@nexgile/agent-runtime/connectors/sharepoint'
 import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
 import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
+import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { connectionsIn, partsToGive } from '@nexgile/agent-runtime/models'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
@@ -24,6 +26,7 @@ import { type ConnectionEvents, connectionEventsSchema } from './event-secrets.t
 import { type AreaFeature, hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import type { Environment } from './models-part.ts'
+import { callsAt } from './other-agents-part.ts'
 import type { Settings } from './settings.ts'
 
 /** The name that a package has in its `connections.yaml`. */
@@ -52,6 +55,8 @@ export const connectionsSchema = z
       .discriminatedUnion(
         'kind',
         [
+          // an agent of another platform (docs/agents/other-agents.md)
+          z.strictObject({ kind: z.literal('a2a'), settings: A2aSettingsSchema, secret, test: testOrWorlds }),
           // a system of the catalogue: its addresses and requests stand there (docs/agents/ready-connections.md)
           z.strictObject({ kind: z.literal('app'), settings: appSettingsSchema(), secret, events: connectionEventsSchema.optional(), test: testOrWorlds }),
           z.strictObject({ kind: z.literal('http'), settings: HttpSettingsSchema, secret, test: testOrWorlds }),
@@ -62,12 +67,12 @@ export const connectionsSchema = z
           // a program of the customer: it comes to the Runtime with an access key, and gets for each function the secrets that stand here
           z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), secretPlace).default({}), test: testOrWorlds }),
         ],
-        { error: 'is not a kind of connection that this version knows: app, http, mcp, servicenow, sharepoint, sql or worker' },
+        { error: 'is not a kind of connection that this version knows: a2a, app, http, mcp, servicenow, sharepoint, sql or worker' },
       )
       .superRefine((connection, ctx) => {
         if (connection.kind === 'worker') return checkWorker(connection, ctx)
         const { settings, secret: place } = connection
-        const signsIn = !('sign_in' in settings && needsNoSecret(settings))
+        const signsIn = !(('sign_in' in settings || 'system' in settings) && needsNoSecret(settings))
         if (signsIn && place === undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is missing: ${SECRET_PLACES}` })
         if (!signsIn && place !== undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is never sent, because "sign_in" ${'sign_in' in settings && settings.sign_in === 'none' ? 'is none' : 'needs none'}` })
         if (connection.kind === 'app' && connection.settings.made_up !== undefined && connection.test === undefined) ctx.addIssue({ code: 'custom', path: ['settings', 'made_up'], message: 'leads to a made-up copy of the system. Write "test: true" beside "settings", so that nobody takes it for the real one' })
@@ -112,6 +117,7 @@ export function checkSwitches({ connections, features }: { connections: readonly
   // after a mistake in one of the two it is not in its form yet, and that mistake is said first
   if (!Array.isArray(connections) || !Array.isArray(features)) return
   for (const { name, kind, settings } of connections) {
+    if (kind === 'a2a' && !features.includes('a2a')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is an agent of another platform, and those are off in this area. Write "features: [a2a]" beside "connections" to switch them on', input: undefined })
     const place = kind === 'mcp' && !features.includes('mcp') ? newInMcp(settings) : null
     if (place) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', ...place], message: 'is a new part of MCP servers, which is off in this area. Write "features: [mcp]" beside "connections" to switch it on', input: undefined })
     if (features.includes('connections')) continue
@@ -169,7 +175,7 @@ export interface TestWorlds {
 
 export interface ConnectionSettings {
   name: string
-  kind: 'app' | 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'worker'
+  kind: 'a2a' | 'app' | 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'worker'
   settings: JsonObject
   /** A draft that somebody tries may reach it as it is: the settings say `test: true`, or the program is one for development. */
   forTests: boolean
@@ -392,10 +398,10 @@ export function createPersonAccess({ questions, ...base }: Parameters<typeof con
   return new PersonAccess({ ...consentIn(base), questions, linkTo: (area, connection) => `${origin}${path}${CONNECT_PATH}?${new URLSearchParams({ area, connection })}` })
 }
 
-type ConnectorsBase = { now: ConnectionsNow } & Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch'> & { clock: Pick<Clock, 'now'> }
+type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch'> & { clock: Pick<Clock, 'now'> }
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ now, settings, store, network, secrets, worker, people, accounts, basesOf, log, toolChanged, documentsFetch, clock }: ConnectorsBase): Promise<Connectors> {
+export async function createConnectors({ now, settings, store, network, secrets, worker, people, accounts, basesOf, log, toolChanged, documentsFetch, clock, office }: ConnectorsBase): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id } of settings.areas) {
     const all = now.of(id).all.flatMap(({ name, secret: place, functionSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...functionSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
@@ -409,16 +415,19 @@ export async function createConnectors({ now, settings, store, network, secrets,
       }
     }
   }
-  return connectorsOf({ store, people, accounts, toolChanged, basesOf, ...byFeatures({ settings, clock }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), others: { worker } })
+  return connectorsOf({ store, people, accounts, toolChanged, basesOf, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), others: { worker } })
 }
 
 /** What depends on the features of an area in every place that calls a system: the new parts of MCP (CNX-11, #2019), and which files are read (FIL-3, #2024). */
 const byFeatures = ({ settings, clock }: Pick<ConnectorsBase, 'settings' | 'clock'>): Pick<ConnectorsParts, 'hasNewMcp' | 'sign' | 'readsEveryKind'> => ({ readsEveryKind: (area) => hasFeature(settings, area, 'files'), hasNewMcp: (area) => hasFeature(settings, area, 'mcp'), sign: programSigner(settings.encryptionKeys, () => clock.now()) })
 
+/** Of agents of other platforms (OPN-3): from which areas they are asked, and where they call back. */
+const ofAgents = (settings: Pick<Settings, 'areas' | 'address'>): Pick<ConnectorsParts, 'mayAskAgents' | 'callBackAt'> => ({ mayAskAgents: (area) => hasFeature(settings, area, 'a2a'), callBackAt: callsAt(settings) })
+
 /**
  * The ways to systems that were made for one try: they have their own limits and access tokens. A person's own account is not used there, the
  * account of the area is one that this place gives (`accounts`), and a worker is none that anybody could make once more.
  */
-export const connectorsInWorld = ({ settings, store, network, secrets, toolChanged, clock }: Pick<ConnectorsBase, 'settings' | 'store' | 'network' | 'secrets' | 'toolChanged' | 'clock'>, { urlOf, accounts }: WaysIntoWorld): Connectors =>
-  connectorsOf({ store, toolChanged, ...byFeatures({ settings, clock }), fetch: network.fetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), urlOf, accounts })
+export const connectorsInWorld = ({ settings, store, network, secrets, toolChanged, clock, office }: Pick<ConnectorsBase, 'settings' | 'store' | 'network' | 'secrets' | 'toolChanged' | 'clock' | 'office'>, { urlOf, accounts }: WaysIntoWorld): Connectors =>
+  connectorsOf({ store, toolChanged, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), urlOf, accounts })
 export type WaysIntoWorld = { urlOf: NonNullable<ConnectorsParts['urlOf']>; accounts: NonNullable<ConnectorsParts['accounts']> }

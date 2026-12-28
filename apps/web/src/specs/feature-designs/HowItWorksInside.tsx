@@ -15,6 +15,7 @@ import { AlertCard } from '../components/AlertCard'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { NewDesignDocDialog } from '../design-docs/NewDesignDocDialog'
 import { useDocumentAlerts, type DocumentAlert } from '../editor/DocumentAlerts'
+import { useInDocumentMenu } from '../editor/document-menu'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -22,6 +23,9 @@ import { designDocPath, featurePath } from '../paths'
 import { projectAllows } from '../permissions'
 import { behindLine, canWrite, notUpdatedKey, stateLine, writeProblem } from './model'
 import { useFeatureDesigns } from './useFeatureDesigns'
+
+/** The entry of the page's menu that has a design brought up to date. */
+export const FEATURE_DESIGN_ENTRY = 'feature-design'
 
 const LINK = 'min-w-0 rounded-sm font-medium underline underline-offset-2 wrap-anywhere hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -95,7 +99,12 @@ export function HowItWorksInsideView({ orgSlug, projectKey, design, on, mayWrite
   const line = stateLine(design)
   const older = design.state === 'behind' ? behindLine(design, formatDate) : null
   const why = notUpdatedKey(design.behind)
-  const alert: DocumentAlert | null = older && mayWrite
+  // PGE-6: on the design itself the page says that it is out of date, and its card presses this entry
+  const isInMenu = useInDocumentMenu(FEATURE_DESIGN_ENTRY, [
+    on === 'design' && older !== null && mayWrite && { id: FEATURE_DESIGN_ENTRY, group: 'agent', icon: Workflow, label: t('specs.featureDesigns.update'), data: { 'data-feature-design-update': '' }, onSelect: () => onWrite() },
+  ])
+  const isCardOfPage = isInMenu && on === 'design'
+  const alert: DocumentAlert | null = older && mayWrite && !isCardOfPage
     ? {
         id: 'feature-design-behind',
         weight: 40,
@@ -132,7 +141,7 @@ export function HowItWorksInsideView({ orgSlug, projectKey, design, on, mayWrite
           </span>
         )}
       </div>
-      {older && !mayWrite && <p className="wrap-anywhere text-foreground/70" data-feature-design-older="">{t(older.key, older.values)}</p>}
+      {older && (!mayWrite || isCardOfPage) && <p className="wrap-anywhere text-foreground/70" data-feature-design-older="">{t(older.key, older.values)}</p>}
       {alert && !areCards && <AlertCard kind={alert.kind} title={alert.title} text={alert.text} main={alert.main} />}
       <SpecsProblemNotice problem={problem} />
     </section>

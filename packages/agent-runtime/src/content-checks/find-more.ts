@@ -7,7 +7,7 @@ import type { ContentShape } from '../contracts/index.ts'
 import { type Beside, besideIn } from './beside.ts'
 import { dayExists, documentCheckDigit, ipv4Parts } from './check-digits.ts'
 import { NUMBER_SHAPES } from './numbers.ts'
-import { eachMatch, isLong, type Rest } from './reading.ts'
+import { eachMatch, isLong, type Rest } from '@nexgile/agent-spec/orders'
 
 type Found = (kind: ContentShape, start: number, end: number, value: string) => void
 

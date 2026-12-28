@@ -14,6 +14,7 @@ import type { Page } from '@playwright/test'
 import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { announced, expectStatus, openFile, panel, row, searchFor, showFacts, writeNote } from './support/knowledge-page.ts'
 import { addProjectMember, createProject, expect, openShown, specsPaths, test, type GuardedTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, seedDocument } from './support/spec-editor.ts'
 
@@ -39,37 +40,20 @@ second one names a date, and the last one is written by the legal team. The Germ
 below, because the office in Berlin sends it as it is: "Mahnungen".
 `
 
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]', { hasText: name }) })
 const language = (page: Page, name: string) => row(page, name).locator('[data-knowledge-language-shown]')
 const hits = (page: Page) => page.locator('[data-knowledge-hit]')
-
-async function writeNote(page: Page, name: string, text: string) {
-  await page.locator('[data-knowledge-note-toggle]').click()
-  await page.locator('[data-knowledge-note-name]').fill(name)
-  await page.locator('[data-knowledge-note-text]').fill(text)
-  await page.locator('[data-knowledge-note-save]').click()
-  await expect(row(page, name)).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: READY_MS })
-}
-
-async function search(page: Page, words: string) {
-  await page.locator('[data-knowledge-search]').fill(words)
-  const answered = page.waitForResponse((r) => r.url().includes('/knowledge/search?'))
-  await page.locator('[data-knowledge-search-submit]').click()
-  expect((await answered).status()).toBe(200)
-  await expect(page.locator('[data-knowledge-hits], [data-knowledge-no-hits]')).toBeVisible()
-}
 
 /** Searches until the first hit is of `file`, or there is none (null): a correction is read by a job. */
 async function searchUntil(page: Page, words: string, file: string | null) {
   await expect(async () => {
-    await search(page, words)
+    await searchFor(page, words)
     if (file === null) await expect(hits(page)).toHaveCount(0, { timeout: 500 })
     else await expect(hits(page).first()).toContainText(file, { timeout: 500 })
   }).toPass({ timeout: READY_MS, intervals: [2_500] })
 }
 
 async function openKnowledge(page: Page, team: GuardedTeam & { orgSlug: string }, key: string) {
-  await openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/knowledge`, page.locator('[data-knowledge-panel]'))
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/knowledge`, panel(page))
 }
 
 test('the Knowledge search finds German forms and Japanese inside a sentence; a file\'s language can be corrected and taken back', async ({ page, browser, specsTeam, consoleGuard }) => {
@@ -83,24 +67,25 @@ test('the Knowledge search finds German forms and Japanese inside a sentence; a 
   await writeNote(page, 'buchhaltung.md', GERMAN)
   await writeNote(page, 'keiri.md', JAPANESE)
   await writeNote(page, 'letters.md', ENGLISH)
-  await expect(language(page, 'buchhaltung.md')).toHaveText(en('specs.knowledge.language.found', { language: 'German' }))
-  await expect(language(page, 'keiri.md')).toHaveText(en('specs.knowledge.language.found', { language: 'Japanese' }))
-  await expect(language(page, 'letters.md')).toHaveText(en('specs.knowledge.language.found', { language: 'English' }))
+  for (const [name, found] of [['buchhaltung.md', 'German'], ['keiri.md', 'Japanese'], ['letters.md', 'English']] as const) {
+    await expectStatus(page, name, 'ready', READY_MS)
+    await expect(language(page, name)).toHaveText(en('specs.knowledge.language.found', { language: found }), { timeout: READY_MS })
+  }
 
   // another form of a German word; a Japanese word in the middle of a sentence; English as before
-  await search(page, 'Rechnung')
+  await searchFor(page, 'Rechnung')
   await expect(hits(page)).toHaveCount(1)
   await expect(hits(page).first()).toContainText('buchhaltung.md')
-  await search(page, '請求書')
+  await searchFor(page, '請求書')
   await expect(hits(page)).toHaveCount(1)
   await expect(hits(page).first()).toContainText('keiri.md')
-  await search(page, 'customers letter')
+  await searchFor(page, 'customers letter')
   await expect(hits(page).first()).toContainText('letters.md')
 
   // the German word quoted in the English note is found once the note is searched in German
-  await search(page, 'Mahnung')
+  await searchFor(page, 'Mahnung')
   await expect(hits(page)).toHaveCount(0)
-  const letters = row(page, 'letters.md')
+  const letters = await openFile(page, 'letters.md')
   const change = letters.locator('[data-knowledge-language-change]')
   const choice = letters.locator('[data-knowledge-language-choice]')
   await change.focus()
@@ -125,23 +110,26 @@ test('the Knowledge search finds German forms and Japanese inside a sentence; a 
   await page.unroute(update)
   await letters.locator('[data-knowledge-language-save]').click()
   await expect(language(page, 'letters.md')).toHaveText(en('specs.knowledge.language.chosen', { language: 'German' }))
-  await expect(page.locator('[data-knowledge-announcement]')).toHaveText(en('specs.knowledge.announce.language', { name: 'letters.md', language: 'German' }))
+  await expect(announced(page)).toHaveText(en('specs.knowledge.announce.language', { name: 'letters.md', language: 'German' }))
   await expect(change).toBeFocused()
   await searchUntil(page, 'Mahnung', 'letters.md')
 
   // it is still German after a reload; "As found" is English again
   await openKnowledge(page, team, project.key)
+  await openFile(page, 'letters.md')
   await expect(language(page, 'letters.md')).toHaveText(en('specs.knowledge.language.chosen', { language: 'German' }))
 
   // a Viewer reads it, with no Change, at 320 px too
   const viewer = team.people[VIEWER]!.page
   await viewer.setViewportSize({ width: 320, height: 800 })
   await openKnowledge(viewer, team, project.key)
+  await openFile(viewer, 'letters.md')
   await expect(language(viewer, 'letters.md')).toHaveText(en('specs.knowledge.language.chosen', { language: 'German' }))
   await expect(viewer.locator('[data-knowledge-language-change]')).toHaveCount(0)
   expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 
   await page.setViewportSize({ width: 320, height: 800 })
+  await showFacts(page)
   await change.click()
   await expect(choice).toHaveValue('de')
   await expectNoSeriousViolations(page)
@@ -150,6 +138,7 @@ test('the Knowledge search finds German forms and Japanese inside a sentence; a 
   await choice.selectOption('')
   await letters.locator('[data-knowledge-language-save]').click()
   await expect(language(page, 'letters.md')).toHaveText(en('specs.knowledge.language.found', { language: 'English' }))
+  await page.setViewportSize({ width: 1280, height: 800 })
   await searchUntil(page, 'Mahnung', null)
 })
 
@@ -160,7 +149,8 @@ test('Search in Specs marks the right characters in Japanese and the German form
   await seedDocument(team, target.documents.requirements!, `# Requirements\n\n${JAPANESE.replace('# ', '## ')}\n${GERMAN.replace('# ', '## ')}`)
   await platformScript(['scripts/specs-search-reindex.ts', '--project', target.project.id, '--restart'])
 
-  await openShown(page, team, specsPaths.project(team.orgSlug, 'SL'), page.locator('[data-search-input]'))
+  // the search over the specs stands on this page of both, the one of today and the one with the tree
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SL')}/knowledge`, page.locator('[data-search-input]'))
   const box = page.locator('[data-search-input]')
   const options = page.locator('[data-search-option]')
   await box.fill('Rechnung')

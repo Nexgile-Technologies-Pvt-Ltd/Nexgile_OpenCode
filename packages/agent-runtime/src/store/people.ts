@@ -192,3 +192,9 @@ export async function revokeAccessKey(tx: AreaTx, keyId: string, end: { by: stri
   )
   return row && toKey(row)
 }
+
+/** The roles that people have in the area, with how many have each. */
+export async function countRoles(tx: AreaTx): Promise<Array<{ role: string; people: number }>> {
+  return all(await sqlOf(tx)<{ role: string; people: number }>`
+    select r.role, count(distinct r.person_id)::int as people from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null group by r.role order by r.role`)
+}

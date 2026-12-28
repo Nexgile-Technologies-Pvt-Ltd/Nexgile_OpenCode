@@ -1,0 +1,14 @@
+/** Conditions and formulas over rows on a made-up BigQuery (infra/dev/fake-warehouses/bigquery.ts). */
+import { openBigQueryShop, openedOver, startWarehouse } from '../../connectors/sql/__tests__/warehouses-world.ts'
+import { meaningTests } from './meanings-tests.ts'
+
+meaningTests('bigquery', async () => {
+  const fake = await startWarehouse.bigquery()
+  const shop = await openBigQueryShop(fake)
+  return { url: () => openedOver(shop.connections.warehouse!), schema: 'shop', run: async (statement) => {
+    const made = await fake.run(statement)
+    // a right on a data set holds for each table of it, also one that comes later
+    if (/^create table/i.test(statement)) await fake.run(`grant \`roles/bigquery.dataViewer\` on schema shop to "serviceAccount:${shop.reader}"`)
+    return made
+  }, close: async () => { await shop.close(); await fake.close() } }
+})

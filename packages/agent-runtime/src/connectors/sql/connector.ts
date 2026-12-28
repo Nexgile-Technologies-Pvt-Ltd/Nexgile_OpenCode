@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
-import { WAKE_WITHIN_MS, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type ConnectionTest, notAsked, type TestAsked, WAKE_WITHIN_MS, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { OldSecret } from '../../secrets/index.ts'
@@ -25,7 +25,7 @@ import { shapeRows } from './rows.ts'
 import { secretOf, secretsIn, type DatabaseSecret } from './secret.ts'
 import { SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
 import { refusalOf, systemOf } from './systems.ts'
-import { testConnection, type ConnectionTest } from './test.ts'
+import { takesSecret, testConnection } from './test.ts'
 
 export interface SqlConnection {
   /** `SqlSettingsSchema`. */
@@ -59,7 +59,7 @@ export interface SqlConnector extends ToolConnector {
    * The test of a connection, one line for each question: is the server there, is its certificate right, does it take the account, can the
    * account read, and is a write refused. For the page of an administrator, before a connection is kept, and for the command line.
    */
-  test(areaId: string, connection: string): Promise<ConnectionTest>
+  test(asked: Pick<TestAsked, 'areaId' | 'connection'>): Promise<ConnectionTest>
   /** For the watch: what the database says now about the tables, columns and queries that entries of the map rest on. No row is read. */
   look(areaId: string, connection: string, questions: DatabaseQuestions, signal?: AbortSignal): Promise<DatabaseLook>
   /**
@@ -108,9 +108,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     try {
       connection = await connectionOf(areaId, name)
     } catch (error) {
-      // the reason can name where a secret is, so it stays with whoever keeps the secrets
-      const { code, mayPass } = whyNoSettings(error)
-      throw new SqlFailure('not_sent', code, `The settings or the password of the connection "${name}" cannot be read at the moment.`, mayPass)
+      const { code, message, mayPass } = whyNoSettings(error, name, 'The settings or the password')
+      throw new SqlFailure('not_sent', code, message, mayPass)
     }
     if (!connection) throw new SqlFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
     const problem = settingsProblem(connection.settings)
@@ -225,11 +224,12 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
 
   async function test(areaId: string, name: string): Promise<ConnectionTest> {
     try {
-      const { settings, secret, secrets } = await settingsOf(areaId, name)
-      const { steps, ...rest } = await testConnection(settings, secret, aroundOf(areaId))
-      return { ...rest, steps: steps.map((step) => ({ ...step, message: withoutSecrets(step.message, secrets) })) }
+      const { settings, secret, secrets, old } = await settingsOf(areaId, name)
+      const result = await testConnection(settings, secret, aroundOf(areaId), old && (async () => ({ works: await takesSecret(settings, old.secret, aroundOf(areaId)), until: old.from.until ?? null })))
+      const { message } = result
+      return { ...result, ...(message !== undefined && { message: withoutSecrets(message, secrets) }), steps: result.steps.map((step) => ({ ...step, message: withoutSecrets(step.message, secrets) })) }
     } catch (error) {
-      if (error instanceof SqlFailure) return { ok: false, version: null, warnings: [], steps: [], code: error.code, message: error.message }
+      if (error instanceof SqlFailure) return notAsked(error)
       throw error
     }
   }
@@ -259,7 +259,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         throw error
       }
     },
-    test(areaId, name) {
+    test({ areaId, connection: name }) {
       const key = JSON.stringify([areaId, name])
       const running = tests.get(key) ?? test(areaId, name).finally(() => tests.delete(key))
       tests.set(key, running)

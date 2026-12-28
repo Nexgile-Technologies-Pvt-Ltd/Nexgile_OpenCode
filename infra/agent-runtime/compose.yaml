@@ -26,6 +26,7 @@ x-company: &company
   volumes:
     - &programs ./compose:/app/infra/agent-runtime/compose:ro
     - &systems ../dev:/app/infra/dev:ro
+    - &certificates ../../packages/server-core/src/office/x509.ts:/app/packages/server-core/src/office/x509.ts:ro
     - ../../packages/server-core/src/account/__tests__:/app/packages/server-core/src/account/__tests__:ro
     - ../../packages/ui/src/styles:/app/packages/ui/src/styles:ro
     - keys-runtime:/keys/runtime:ro
@@ -40,6 +41,7 @@ services:
     volumes:
       - *programs
       - *systems
+      - *certificates
       - keys-runtime:/keys/runtime
       - keys-database:/keys/database
       - keys-company:/keys/company
@@ -111,6 +113,7 @@ services:
     volumes:
       - *programs
       - *systems
+      - *certificates
       - ../../apps/agent-runtime/src/__tests__/browser.ts:/app/apps/agent-runtime/src/__tests__/browser.ts:ro
       - ../../packages/agent-runtime/examples:/app/packages/agent-runtime/examples:ro
       - keys-company:/keys/company:ro

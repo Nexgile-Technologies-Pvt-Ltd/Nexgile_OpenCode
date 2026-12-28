@@ -37,6 +37,11 @@ export interface ActionRequest {
   seenBy?: SeenBy
   /** What the work is about, for a read of documents that hold for some cases only: the input of the step. Not there: `input` says it. */
   about?: JsonObject
+  /**
+   * The answer of the agent to what an agent of another platform has asked back about this read. `question`: the number that stood in the
+   * refusal `asks_back`. The other agent goes on with the same task then.
+   */
+  answersQuestion?: { question: string; text: string }
   /** The approval that an earlier `waiting` named, once it is given. */
   approvalId?: string
   /**
@@ -75,8 +80,9 @@ export type ActionResult =
   /**
    * The system is a function of the customer, and no action worker is there that can do it now. Nothing happened. When the signal
    * `workerSignal(waitId)` came, ask again with the same request. The operators hear of it when it takes long.
+   * `isAtWork`: an agent of another platform has taken the work, and is not done yet (OPN-3). The signal comes when its task goes on.
    */
-  | { kind: 'needs_worker'; waitId: string }
+  | { kind: 'needs_worker'; waitId: string; isAtWork?: true }
   /** Proven: nothing happened. */
   | { kind: 'failed'; code: string; message: string }
   /** Nobody can say whether it happened. A person has to look. Never ask again by yourself. */

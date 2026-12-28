@@ -244,6 +244,11 @@ export async function takeChannelEvent(tx: AreaTx, now: Date, leaseUntil: Date):
   return row && withSealed(row)
 }
 
+/** The chat program has said the rest of it, such as where the answer goes. */
+export async function completeChannelEvent(tx: AreaTx, id: string, whole: { place: string; sealed: Encrypted }): Promise<void> {
+  await sqlOf(tx)`update channel_events set place = ${whole.place}, content = ${whole.sealed.ciphertext}, key_id = ${whole.sealed.keyId} where area_id = ${tx.area} and id = ${id} and state = 'waits'`
+}
+
 /** Its agent has it: from now on, somebody looks again and again for the answer. */
 export async function askedChannelEvent(tx: AreaTx, id: string, asked: { channelPersonId: string; conversation: string; turn: string; nextAt: Date }): Promise<void> {
   await sqlOf(tx)`
@@ -283,6 +288,15 @@ export async function holdQuestion(tx: AreaTx, by: { channelPersonId: string; ki
   return row && withSealed(row)
 }
 
+/** What the conversation of this person in this place has already: their question before the event `id`, by its key, and the numbers of what the bot has said to them there. */
+export async function knownOfPlace(tx: AreaTx, at: { kind: string; place: string; channelPersonId: string; id: string }): Promise<{ since: string | null; sent: string[] }> {
+  const sql = sqlOf(tx)
+  const question = one(await sql<{ key: string }>`
+    select coalesce(about, key) as key from channel_events where area_id = ${tx.area} and kind = ${at.kind} and place = ${at.place} and channel_person_id = ${at.channelPersonId} and turn is not null and id <> ${at.id} order by number desc limit 1`)
+  const sent = all(await sql<{ outsideId: string }>`select outside_id as "outsideId" from channel_messages where area_id = ${tx.area} and kind = ${at.kind} and place = ${at.place} and channel_person_id = ${at.channelPersonId} and outside_id is not null`)
+  return { since: question?.key ?? null, sent: sent.map(({ outsideId }) => outsideId) }
+}
+
 /** The questions of this person in this place whose answers are on their way. */
 export async function listAskedOf(tx: AreaTx, by: { channelPersonId: string; kind: string; place: string }): Promise<Array<{ id: string; conversation: string; turn: string }>> {
   return all(await sqlOf(tx)<{ id: string; conversation: string; turn: string }>`
@@ -305,9 +319,10 @@ export async function changeIsSeenTo(tx: AreaTx, id: string): Promise<void> {
   await sqlOf(tx)`update channel_events set result = 'instead' where area_id = ${tx.area} and id = ${id} and state <> 'done'`
 }
 
-/** The person is known now: what they asked before is answered. How many questions that is. */
-export async function releaseHeldEvents(tx: AreaTx, channelPersonId: string, now: Date): Promise<number> {
-  return (await sqlOf(tx)`update channel_events set state = 'waits', tries = 0, next_at = ${now} where area_id = ${tx.area} and channel_person_id = ${channelPersonId} and state = 'asked' and turn is null returning id`).length
+/** The person is known now: what they asked before is answered. Those questions. */
+export async function releaseHeldEvents(tx: AreaTx, channelPersonId: string, now: Date): Promise<Array<{ id: string; sealed: Encrypted }>> {
+  return all(await sqlOf(tx)<RawContent & { id: string }>`
+    update channel_events set state = 'waits', tries = 0, next_at = ${now} where area_id = ${tx.area} and channel_person_id = ${channelPersonId} and state = 'asked' and turn is null returning id, content as ciphertext, key_id as "keyId"`).map(withSealed)
 }
 
 /** It waits until the person has shown who they are, or has said which agent is meant. When that does not come until `until`, it ends. */

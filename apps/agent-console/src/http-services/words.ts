@@ -33,6 +33,7 @@ const FIELDS: Readonly<Record<string, Words>> = {
   tls: words('connect.field.tls'),
   ca: words('connect.field.ca', 'connect.field.ca.hint'),
   openapi: words('connect.field.openapi', 'connect.field.openapi.hint'),
+  test_path: words('connect.field.test_path', 'connect.field.test_path.hint'),
   at_once: words('connect.field.at_once', 'connect.field.at_once.hint'),
   per_second: words('connect.field.per_second', 'connect.field.per_second.hint'),
   user: words('connect.field.user'),
@@ -72,8 +73,17 @@ const FIELDS: Readonly<Record<string, Words>> = {
   time_as: words('connect.field.time_as'),
   password_as: words('connect.field.password_as'),
 }
+/** Of the connection itself, beside every way to sign in. The same name means something else inside a way. */
+const OF_CONNECTION: Readonly<Record<string, Words>> = {
+  agent_at: words('connect.field.agent_at'),
+  signed: words('connect.field.card_signed', 'connect.field.card_signed.hint'),
+  seconds: words('connect.field.answer_seconds', 'connect.field.answer_seconds.hint'),
+  days: words('connect.field.answer_days', 'connect.field.answer_days.hint'),
+  a_minute: words('connect.field.a_minute', 'connect.field.a_minute.hint'),
+  call_back: words('connect.field.call_back', 'connect.field.call_back.hint'),
+}
 const lastOf = (place: string): string => place.slice(place.lastIndexOf('.') + 1)
-export const fieldWords = (place: string): Words => FIELDS[place] ?? FIELDS[lastOf(place)] ?? NONE
+export const fieldWords = (place: string): Words => OF_CONNECTION[place] ?? FIELDS[place] ?? FIELDS[lastOf(place)] ?? NONE
 
 /** `null`: it is called the same everywhere, such as RS256. */
 const CHOICES: Readonly<Record<string, Readonly<Record<string, TextKey | null>>>> = {

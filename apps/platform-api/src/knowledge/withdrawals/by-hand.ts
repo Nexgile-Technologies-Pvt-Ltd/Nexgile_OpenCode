@@ -2,6 +2,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, type KnowledgeFile, type KnowledgeMarkWithdrawnBody } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import { tellKnowledgeChanged } from '../../specs/activity.ts'
 import { changeAuditActor, fileHasSource, fileJson, lockKnowledge, requireFile, type KnowledgeActor } from '../files.ts'
 import { enforceText } from '../personal-data/texts.ts'
 import { comesBack, goes } from './store.ts'
@@ -40,6 +41,7 @@ export async function markWithdrawn(tx: OrgTx, audit: AuditSink, actor: Knowledg
       },
       tx,
     )
+    await tellKnowledgeChanged(tx, changed.projectId)
   }
   return fileJson(await requireFile(tx, fileId))
 }

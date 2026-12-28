@@ -3,7 +3,7 @@
  *
  * - A step names a value of its own workflow and nothing else: no run reads or changes what another workflow keeps.
  * - Runs that change the same value do it one after the other, and each one sees what the one before has left.
- * - The same step of the same run changes a value once, also when the program was stopped in between.
+ * - The same step of the same run changes a value once, also when the program was stopped in between, and when another run repeats that one.
  * - What the area hides is never kept as it is. As a key and in a long list its digest stands, which nobody can turn back.
  * - A try of a draft has values of its own, which go with it.
  */
@@ -16,9 +16,9 @@ import type { Clock, ContentChecks, Json, RunScope } from '../contracts/index.ts
 import { canonicalJson, spelled } from '../ledger/key.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import {
-  type AreaTx, changeKept, countKeptKeys, dropKeptEntry, dropOldKeptEntries, findKept, findKeptChangeOf, findKeptEntry, holdKept, isTryCase, type KeptOwner, type KeptRow, putKeptEntry, restsOnPerson, sha256, type Store, unsaveableIn,
+  type AreaTx, changeKept, countKeptKeys, dropKeptEntry, dropOldKeptEntries, findKept, findKeptChangeOf, findKeptEntry, holdKept, isTryCase, type KeptChangeOfStep, type KeptOwner, type KeptRow, listSameWork, putKeptEntry, restsOnPerson, sha256, type Store, unsaveableIn,
 } from '../store/index.ts'
-import { changeOf, type KeptRefusal, type KeptResult, refusal, saying, whyNotEntry, whyNotKept } from './change.ts'
+import { changeOf, isSameKept, type KeptRefusal, type KeptResult, refusal, saying, whyNotEntry, whyNotKept } from './change.ts'
 
 /** The workflow of a run. */
 export interface KeptPlace {
@@ -197,7 +197,7 @@ export class StoredKeptValues implements KeptValues {
         return row ? this.changeEntry(tx, place, row, digests, { way, name, by, now, until }) : saying({ wasThere: false })
       }
       // the program was stopped after this step had done it: what it said then is still so
-      const done = way === 'look' ? null : await findKeptChangeOf(tx, scope.runId, requestKey)
+      const done = way === 'look' ? null : await this.doneBefore(tx, scope.runId, requestKey, { way, value: shown.value })
       if (done) return done.does === 'put' ? saying({ value: row?.value ?? undefined, wasThere: done.wasThere }) : saying(done.wasThere === null ? { value: done.after, before: done.before } : { wasThere: done.wasThere })
       const kept = row && row.value !== null && holds(row, place) ? row.value : null
       const change = changeOf({ name, is, kept, way, value: shown.value, ...(deed.onlyIf !== undefined && { onlyIf: deed.onlyIf }) })
@@ -207,16 +207,26 @@ export class StoredKeptValues implements KeptValues {
     }, `kept.${way}`)
   }
 
+  /**
+   * What this step has done already, in this run or in another one that does the same work, because somebody has repeated it (FLW-10). What was counted once is not counted again, whatever is
+   * counted now. Any other change is made once more when the step says something else than in the run before.
+   */
+  private async doneBefore(tx: AreaTx, runId: string, requestKey: string, { way, value }: { way: RememberWay; value: Json }): Promise<KeptChangeOfStep | null> {
+    const done = await findKeptChangeOf(tx, await listSameWork(tx, runId), requestKey)
+    if (!done || done.runId === runId || way === 'add') return done
+    return isSameKept(way === 'forget' ? done.before : done.after, value) || (way === 'forget' && value === true) ? done : null
+  }
+
   private async changeEntry(
     tx: AreaTx, place: KeptPlace, row: KeptRow, digests: readonly string[],
     { way, name, by, now, until }: { way: RememberWay; name: string; by: { runId: string; requestKey: string }; now: Date; until: Date },
   ): Promise<KeptResult> {
     const found = await findKeptEntry(tx, row.id, digests)
-    const isMine = found !== null && found.runId === by.runId && found.requestKey === by.requestKey
+    const isMine = found !== null && found.requestKey === by.requestKey && (found.runId === by.runId || (found.runId !== null && (await listSameWork(tx, by.runId)).includes(found.runId)))
     const wasThere = found !== null && !isMine && holds(found, place)
     if (way === 'look') return saying({ wasThere: isMine || wasThere })
     if (way === 'forget') {
-      const done = await findKeptChangeOf(tx, by.runId, by.requestKey)
+      const done = await findKeptChangeOf(tx, await listSameWork(tx, by.runId), by.requestKey)
       if (done) return saying({ wasThere: done.wasThere })
       await dropKeptEntry(tx, row, found?.digest ?? null, by, now)
       return saying({ wasThere: found !== null && holds(found, place) })

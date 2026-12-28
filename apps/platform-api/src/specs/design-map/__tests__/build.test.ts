@@ -227,7 +227,7 @@ describe('circles, doubles and states', () => {
 
 describe('"do not touch"', () => {
   const place = (path: string, repository = 'acme/shop'): PointPlace => ({ repositoryId: null, repository, path, lineFrom: 12, lineTo: 14, isGone: false })
-  const pointAt = (...places: PointPlace[]): MapPoint => ({ pointId: documentId('one-basket'), number: 7, title: 'Runs at 03:10, not at midnight', why: 'The price list is loaded at midnight.', verdict: 'keep', by: 'Adam Admin', at: new Date(Date.UTC(2026, 10, 14)), until: '2027-01-31', question: null, difference: 3, places })
+  const pointAt = (...places: PointPlace[]): MapPoint => ({ pointId: documentId('one-basket'), number: 7, title: 'Runs at 03:10, not at midnight', why: 'The price list is loaded at midnight.', verdict: 'keep', by: 'Adam Admin', at: new Date(Date.UTC(2026, 10, 14)), until: '2027-01-31', question: null, difference: 3, places, documents: [] })
   const at = (...places: PointPlace[]) => {
     const map = system(SHOP, { points: [pointAt(...places)], repository: 'acme/shop' })
     return map.marks[0]!.boxes.map((id) => map.boxes.find((b) => b.id === id)!.name)
@@ -279,6 +279,22 @@ describe('"do not touch"', () => {
       const docs = [doc('Checkout', 'service', 'Sells.', block('name: Prices', 'code: src/prices/'), '[Its code](src/)')]
       const map = buildMap(inputOf(docs, { points: [pointAt(place('src/index.ts'), place('src/prices/sum.ts'))], repository: 'acme/shop' }))
       expect(marksBeside(map, { documentId: documentId('whole-system') })).toMatchObject([{ isOfDocument: true, components: ['Prices'] }])
+    })
+    test('of a passage in it: there, at the box of its piece, and also where the code is; without a file nothing else says where it is', () => {
+      const passage = (name: string, ...places: PointPlace[]): MapPoint => ({ ...pointAt(...places), documents: [documentId(name)] })
+      const boxes = (point: MapPoint) => {
+        const map = system(SHOP, { points: [point], repository: 'acme/shop' })
+        return map.marks[0]!.boxes.map((id) => map.boxes.find((b) => b.id === id)!.name)
+      }
+      expect(beside([passage('payment-gateway')], { document: 'payment-gateway' })).toEqual([{ isOfDocument: true, components: [], paths: [] }])
+      expect(beside([passage('payment-gateway')], { document: 'checkout-service' })).toEqual([])
+      expect(boxes(passage('payment-gateway'))).toEqual(['Payment gateway'])
+      const both = passage('payment-gateway', place('services/checkout/src/orders.ts'))
+      expect(boxes(both)).toEqual(['Checkout service', 'Payment gateway'])
+      for (const document of ['payment-gateway', 'checkout-service']) expect(beside([both], { document })).toHaveLength(1)
+      // a decision stands in no box
+      expect(beside([passage('one-basket')], { document: 'one-basket' })).toHaveLength(1)
+      expect(boxes(passage('one-basket'))).toEqual([])
     })
     test('of another part, or of a decision: nothing', () => {
       expect(beside([clearing, orders, nowhere], { document: 'payment-gateway' })).toEqual([])

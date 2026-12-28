@@ -12,6 +12,8 @@ import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { nameOf } from '../project/name'
 import { useStep } from '../release/parts'
+import { UnitField } from '../units/Belongs'
+import type { UnitId } from '../units/unit-words'
 import { NeedsList } from './Needs'
 import { Refused } from './parts'
 import type { OnShelf } from './shelf'
@@ -39,6 +41,7 @@ function UseDialog({ client, one: { title: name, description, from }, summary, o
   const { orgId, slug } = useCurrentOrg()
   const [title, setTitle] = useState(() => nameOf(name).slice(0, L.title))
   const [isMissing, setIsMissing] = useState(false)
+  const [unitId, setUnitId] = useState<UnitId | undefined>(undefined)
   const field = useRef<HTMLInputElement>(null)
   // The same project for a second press after a lost answer
   const once = useOnce()
@@ -50,7 +53,7 @@ function UseDialog({ client, one: { title: name, description, from }, summary, o
     void run('use', async ({ isThere }) => {
       const body = {
         from: 'ready' in from ? { ready: from.ready } : { entryId: from.entry.id, number: from.version.number }, title: wanted, description,
-        message: t('studio.store.use.message', { name }).slice(0, L.message),
+        message: t('studio.store.use.message', { name }).slice(0, L.message), ...(unitId !== undefined && { unitId }),
       }
       const { id } = await once(body, (idempotencyKey) => client.call('studio.store.use', { params: { orgId }, body }, { idempotencyKey }))
       if (isThere()) navigateShell(studioProjectPath(slug, id))
@@ -66,6 +69,7 @@ function UseDialog({ client, one: { title: name, description, from }, summary, o
         ref={field} id="studio-store-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={L.title} dir="auto" autoFocus autoComplete="off"
         error={isMissing ? t('studio.projects.titleMissing') : null} onChange={(event) => { setTitle(event.target.value); setIsMissing(false) }}
       />
+      <UnitField client={client} value={unitId} onChange={setUnitId} disabled={busy !== null} hint={t('studio.unit.belongs.hint')} />
       <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-sunken p-3 sm:p-4">
         <h3 className="text-label font-semibold">{t('studio.store.use.needs')}</h3>
         <NeedsList needs={summary.needs} />

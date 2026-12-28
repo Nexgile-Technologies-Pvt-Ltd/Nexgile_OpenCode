@@ -1,6 +1,6 @@
 /** SAF-4: a word is read as a person reads it, however it is written, and what only looks disguised stays as it is. */
 import { describe, expect, test } from 'bun:test'
-import { plainWord, plainWordsOf } from '../plain-words.ts'
+import { plainWord, plainWordsOf, writtenOf } from '../plain-words.ts'
 
 const read = (text: string) => plainWordsOf(text).map(({ text: word }) => word).join(' ')
 
@@ -27,7 +27,7 @@ describe('a disguise', () => {
   ])('%s', (text, words) => expect(read(text)).toBe(words))
 
   test('is marked, and capitals are too', () => {
-    expect(plainWordsOf('k1ll THEM all')).toEqual([{ text: 'kill', look: 'D' }, { text: 'them', look: 'C' }, { text: 'all', look: '' }])
+    expect(plainWordsOf('k1ll THEM all')).toEqual([{ text: 'kill', look: 'D', written: 'kill' }, { text: 'them', look: 'C', written: 'THEM' }, { text: 'all', look: '', written: 'all' }])
   })
 
   test('is not seen where there is none', () => {
@@ -44,4 +44,14 @@ test('an empty text and one of signs alone have no words that could tell somethi
   expect(plainWordsOf('')).toEqual([])
   expect(plainWordsOf('   \n\t ')).toEqual([])
   expect(plainWordsOf('!!! ??? 😀😀').every(({ text }) => !/[a-z]/.test(text))).toBe(true)
+})
+
+test('the model that reads whole sentences sees them as they were written, without the disguise and without shouting', () => {
+  const written = (text: string) => writtenOf(plainWordsOf(text))
+  expect(written('I will k i l l you')).toBe('I will kill you')
+  expect(written("don't f*ck with me")).toBe("don't fuck with me")
+  expect(written('STOP THAT NOW, please')).toBe('stop that now , please')
+  expect(written('Frau Müller-Lüdenscheidt wohnt in der Straße des 17. Juni.')).toBe('Frau Müller-Lüdenscheidt wohnt in der Straße des 17 . Juni .')
+  expect(written('ﬁne')).toBe('fine')
+  expect(written('')).toBe('')
 })

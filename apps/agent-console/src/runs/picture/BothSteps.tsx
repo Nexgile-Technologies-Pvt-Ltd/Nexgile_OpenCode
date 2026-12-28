@@ -12,7 +12,7 @@ import { differencesInWords } from './compare-words.ts'
 import type { StepState } from '@nexgile/agent-picture/page'
 import { lineOf, stateWord } from './words.ts'
 
-const TONES: Readonly<Record<StepState, Tone>> = { open: 'waiting', waiting: 'waiting', done: 'good', failed: 'bad', skipped: 'plain', canceled: 'plain', back: 'plain', not_reached: 'plain' }
+const TONES: Readonly<Record<StepState, Tone>> = { open: 'waiting', waiting: 'waiting', done: 'good', failed: 'bad', skipped: 'plain', canceled: 'plain', back: 'plain', taken: 'good', not_reached: 'plain' }
 const CELL = 'px-3 py-2 align-top break-words'
 
 export function BothSteps({ sides, comparison, compared, open, rounds, onStep }: BothProps) {

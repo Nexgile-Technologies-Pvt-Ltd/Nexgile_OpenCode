@@ -616,6 +616,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.step_reminder': (data, ctx) => phaseEmail('phase.step_reminder', data, ctx),
   'specs.phase.sent_back': (data, ctx) => phaseEmail('phase.sent_back', data, ctx),
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
+  'specs.alert.told': alertToldEmail,
   'specs.source.changed': sourceChangedEmail,
   'specs.parity.asked': parityAskedEmail,
   'specs.recovery_run.areas_ready': recoveryReadyEmail,
@@ -719,6 +720,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
+  'studio.unit.no_administrator': unitOfNobodyEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
   'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
@@ -818,6 +820,19 @@ function parityAskedEmail(data: NotificationPayload<'specs.parity.asked'>, ctx: 
     heading: subject,
     paragraphs: [{ key: `${P}.specs.parity.asked.body`, params }],
     action: { label: { key: `${P}.specs.parity.asked.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/parity?plan=${enc(data.planId)}${data.level === 'rule' ? '&level=rule' : ''}&show=waiting` },
+    reason: reason(ctx),
+  }
+}
+
+/** PGE-6: who asks for a look at a page, and what stands beside it: the kind and the number, never what the page says. The link opens it there. */
+function alertToldEmail(data: NotificationPayload<'specs.alert.told'>, ctx: RenderContext): EmailBody {
+  const subject: Msg = { key: `${P}.specs.alert.told.subject`, params: { actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.alert.told.${data.kind}`, params: { count: data.count } }, ...whichDocument(data, ctx), { key: `${P}.specs.alert.told.why` }],
+    about: documentPlace(data, ctx),
+    action: { label: { key: `${P}.specs.alert.told.action` }, href: `${specsDocumentPath(ctx, data)}?alert=${data.kind}` },
     reason: reason(ctx),
   }
 }
@@ -1446,6 +1461,19 @@ function agentsOfNobodyEmail(data: NotificationPayload<'studio.agents.nobody'>, 
     heading: subject,
     paragraphs: [{ key: `${P}.studio.agents.nobody.body`, params }],
     action: { label: { key: `${P}.studio.agents.nobody.action` }, href: `${orgPath(ctx)}/studio/agents?owner=nobody` },
+    reason: reason(ctx),
+  }
+}
+
+/** ORG-3: that nobody looks after a unit of the organisation any more. The page of the unit says who may do it. */
+function unitOfNobodyEmail(data: NotificationPayload<'studio.unit.no_administrator'>, ctx: RenderContext): EmailBody {
+  const params = { unit: data.name, name: data.personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.unit.no_administrator.subject`, params } : { key: `${P}.studio.unit.no_administrator.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.unit.no_administrator.body`, params }],
+    action: { label: { key: `${P}.studio.unit.no_administrator.action` }, href: `${orgPath(ctx)}/studio/units/${enc(data.unitId)}` },
     reason: reason(ctx),
   }
 }

@@ -28,6 +28,8 @@ import { useOnce } from '../once'
 import { studioProjectPath, studioTextPath, studioTextsPath } from '../paths'
 import { useStep } from '../release/parts'
 import { untilGone } from '../studio-errors'
+import { Belongs, mayOnThing, UnitField } from '../units/Belongs'
+import type { UnitId } from '../units/unit-words'
 import { keepUnsent } from '../unsent'
 import { useWhileOn } from '../while-on'
 import { EMPTY, fieldsOf, isSame, keptOf, placeOf, type Fields } from './fields'
@@ -163,7 +165,7 @@ function OpenText({ textId, client }: { textId: string; client: StudioClient }) 
   const off = useWhileOn(error, org.orgId)
   if (off) return off
   const now = after ?? value
-  const mayEdit = roleAllows(org.role, 'studio.package.edit')
+  const mayEdit = roleAllows(org.role, 'studio.package.edit') && now !== null && mayOnThing(now.text, 'change')
   return (
     <div className={STUDIO_PAGE} data-studio-text={textId} data-ready={now ? '' : undefined}>
       <header className="flex min-w-0 flex-col items-start gap-3">
@@ -172,6 +174,7 @@ function OpenText({ textId, client }: { textId: string; client: StudioClient }) 
           <h1 ref={heading} tabIndex={-1} dir="auto" className={`${PAGE_TITLE} wrap-anywhere`}>{now ? written(now.text.title) : t('studio.texts.title')}</h1>
           {now && <p className={PAGE_DESCRIPTION}>{t('studio.texts.about', { version: now.text.version, name: now.text.name })}</p>}
         </div>
+        {now && <Belongs client={client} what="text" id={textId} name={now.text.title} unit={now.text.unit} mayPlace={mayEdit} onPlaced={() => { setAfter(null); again() }} />}
       </header>
       {error !== null && !now && (textProblem(t, error).isRefusal ? <Refused error={error} /> : <Problem error={error} reading={reading} onRetry={again} />)}
       {!now && error === null && <LoadingRows label={t('studio.texts.loadingOne')} />}
@@ -219,6 +222,7 @@ export function NewTextPage({ client = platform }: { client?: StudioClient }) {
   const heading = usePageHeadingFocus()
   useShellTitle('studio.texts.new')
   const [fields, setFields] = useState<Fields>(() => keptOf(null) ?? EMPTY)
+  const [unitId, setUnitId] = useState<UnitId | undefined>(undefined)
   const once = useOnce()
   const { busy, error, run } = useStep(undefined, textProblem)
   const off = useWhileOn(error, org.orgId)
@@ -240,11 +244,13 @@ export function NewTextPage({ client = platform }: { client?: StudioClient }) {
           <TextForm
             value={fields} onChange={change} busy={busy !== null} hasNote={false}
             onSend={(sent) => void run('create', async ({ isThere }) => {
-              const made = await once(sent, (idempotencyKey) => client.call('studio.texts.create', { params: { orgId: org.orgId }, body: sent }, { idempotencyKey }))
+              const body = { ...sent, ...(unitId !== undefined && { unitId }) }
+              const made = await once(body, (idempotencyKey) => client.call('studio.texts.create', { params: { orgId: org.orgId }, body }, { idempotencyKey }))
               keepUnsent(placeOf(null), null)
               if (isThere()) navigateShell(studioTextPath(org.slug, made.text.id))
             })}
           >
+            <UnitField client={client} value={unitId} onChange={setUnitId} disabled={busy !== null} hint={t('studio.unit.place.text.text')} />
             <Refused error={error} />
             <div className="flex flex-wrap items-center gap-3"><PrimaryButton type="submit" disabled={busy !== null} data-text-save="">{t('studio.texts.make')}</PrimaryButton></div>
           </TextForm>

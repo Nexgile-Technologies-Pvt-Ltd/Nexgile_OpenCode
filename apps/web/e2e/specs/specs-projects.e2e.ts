@@ -237,7 +237,8 @@ test('New project: "Nexgile Checkout" suggests NC, a taken key is named before C
   await expect(projectName(page)).toHaveText('Nexgile Checkout')
   await expectRole(page, 'NC', 'owner')
   await showFeatures(page)
-  await expect(page.locator('[data-specs-empty="specs"]')).toContainText(en('specs.project.specs.emptyCreate'))
+  if (HAS_NEW_SCREENS) await expect(page.locator('[data-place-empty="specs"]')).toContainText(en('specs.help.empty.requirements.heading'))
+  else await expect(page.locator('[data-specs-empty="specs"]')).toContainText(en('specs.project.specs.emptyCreate'))
   expect(posts).toHaveLength(1)
   expect(posts[0], 'Create sends an Idempotency-Key').toMatch(/^[0-9a-f-]{36}$/)
 
@@ -614,7 +615,7 @@ test('Repositories: before a GitHub installation the empty state links to Git se
   // New spec offers the connected repository
   await page.goto(specsPaths.project(team.orgSlug, 'RP'))
   await showFeatures(page)
-  await page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
+  await page.getByRole('button', { name: en(HAS_NEW_SCREENS ? 'specs.help.empty.requirements.write' : 'specs.project.specs.newSpec') }).click()
   const repository = newSpecDialog(page).getByLabel(en('specs.project.newSpec.repository'), { exact: true })
   await expect(repository.locator('option')).toHaveText([en('specs.project.newSpec.noRepository'), helloWorld.fullName])
 })
@@ -969,17 +970,19 @@ test('the empty states: no projects with and without the right to create, no spe
   await createProject(team, { name: `Empty ${hex()}`, key: 'EM', visibility: 'organisation' })
   await page.goto(specsPaths.project(team.orgSlug, 'EM'))
   await showFeatures(page)
-  const ownerSpecs = page.locator('[data-specs-empty="specs"]')
-  await expect(ownerSpecs).toContainText(en('specs.project.specs.emptyCreate'))
-  await expect(ownerSpecs.getByRole('button', { name: en('specs.project.specs.newSpec') })).toBeVisible()
+  const noSpecs = HAS_NEW_SCREENS ? '[data-place-empty="specs"]' : '[data-specs-empty="specs"]'
+  const write = HAS_NEW_SCREENS ? en('specs.help.empty.requirements.write') : en('specs.project.specs.newSpec')
+  const ownerSpecs = page.locator(noSpecs)
+  await expect(ownerSpecs).toContainText(en(HAS_NEW_SCREENS ? 'specs.help.empty.requirements.heading' : 'specs.project.specs.emptyCreate'))
+  await expect(ownerSpecs.getByRole('button', { name: write })).toBeVisible()
   await shot(page, 'empty-specs-can-create')
   await expectNoSeriousViolations(page)
 
   await viewer.page.goto(specsPaths.project(team.orgSlug, 'EM'))
   await expectRole(viewer.page, 'EM', 'viewer')
   await showFeatures(viewer.page)
-  await expect(viewer.page.locator('[data-specs-empty="specs"]')).toContainText(en('specs.project.specs.emptyReadOnly'))
-  await expect(viewer.page.getByRole('button', { name: en('specs.project.specs.newSpec') })).toHaveCount(0)
+  await expect(viewer.page.locator(noSpecs)).toContainText(en(HAS_NEW_SCREENS ? 'specs.help.empty.who' : 'specs.project.specs.emptyReadOnly'))
+  await expect(viewer.page.getByRole('button', { name: write })).toHaveCount(0)
   await shot(viewer.page, 'empty-specs-read-only')
   await expectNoSeriousViolations(viewer.page)
 })
@@ -1007,51 +1010,71 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'KW')}`)
 
   // The project home with specs: the skip link, header, tabs, New spec, the list
-  const project = (await projectsOf(page, team.orgId)).find(p => p.key === 'KW')!
-  await createSpec(team, project.id, { name: 'First by API', type: 'feature' })
-  await createSpec(team, project.id, { name: 'Second by API', type: 'bugfix' })
-  await showFeatures(page)
-  await page.reload()
-  await expect(page.locator('[data-spec-list][data-ready]')).toBeVisible()
-  await focusDocumentStart(page)
-  // ACC-3's question box and chips and ACC-4's checklist come before New spec and the list
-  const order = await tabTo(page, '[data-spec-link]', { max: 60 })
-  const first = (what: string) => order.indexOf(what)
-  expect(first('skip'), `focus order ${order.join(', ')}`).toBe(0)
-  expect(first('header')).toBe(1)
-  expect(first('tabs')).toBeGreaterThan(first('header'))
-  expect(first('action')).toBeGreaterThan(first('tabs'))
-  expect(first('list')).toBeGreaterThan(first('action'))
-
+  const orderOfHome = async () => {
+    const project = (await projectsOf(page, team.orgId)).find(p => p.key === 'KW')!
+    await createSpec(team, project.id, { name: 'First by API', type: 'feature' })
+    await createSpec(team, project.id, { name: 'Second by API', type: 'bugfix' })
+    await showFeatures(page)
+    await page.reload()
+    await expect(page.locator('[data-spec-list][data-ready]')).toBeVisible()
+    await focusDocumentStart(page)
+    // ACC-3's question box and chips and ACC-4's checklist come before New spec and the list
+    const order = await tabTo(page, '[data-spec-link]', { max: 60 })
+    const first = (what: string) => order.indexOf(what)
+    expect(first('skip'), `focus order ${order.join(', ')}`).toBe(0)
+    expect(first('header')).toBe(1)
+    expect(first('tabs')).toBeGreaterThan(first('header'))
+    expect(first('action')).toBeGreaterThan(first('tabs'))
+    expect(first('list')).toBeGreaterThan(first('action'))
+  }
   // New spec with the keyboard: the dialog's first field has the focus; Escape gives it back to New spec
-  await tabTo(page, '[data-new-spec]', { back: true })
-  await page.keyboard.press('Enter')
-  const dialog = newSpecDialog(page)
-  await expect(dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true })).toBeFocused()
-  await expectNoSeriousViolations(page)
-  const viewport = page.viewportSize()!
-  await page.setViewportSize({ ...viewport, height: 320 })
-  const header = dialog.locator('[data-dialog-header]')
-  const body = dialog.locator('[data-dialog-body]')
-  const footer = dialog.locator('[data-dialog-footer]')
-  const headerTop = (await header.boundingBox())!.y
-  const footerTop = (await footer.boundingBox())!.y
-  expect(await body.evaluate(region => {
-    region.scrollTop = region.scrollHeight
-    return region.scrollTop
-  })).toBeGreaterThan(0)
-  expect((await header.boundingBox())!.y).toBeCloseTo(headerTop)
-  expect((await footer.boundingBox())!.y).toBeCloseTo(footerTop)
-  await expect(dialog.locator('[data-create-spec]')).toBeInViewport()
-  await page.setViewportSize(viewport)
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(page.locator('[data-new-spec]')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true })).toBeFocused()
-  await page.keyboard.type('Typed with keys')
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys')}`)
+  const dialogWithKeys = async () => {
+    await page.keyboard.press('Enter')
+    const dialog = newSpecDialog(page)
+    await expect(dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true })).toBeFocused()
+    await expectNoSeriousViolations(page)
+    const viewport = page.viewportSize()!
+    await page.setViewportSize({ ...viewport, height: 320 })
+    const header = dialog.locator('[data-dialog-header]')
+    const body = dialog.locator('[data-dialog-body]')
+    const footer = dialog.locator('[data-dialog-footer]')
+    const headerTop = (await header.boundingBox())!.y
+    const footerTop = (await footer.boundingBox())!.y
+    expect(await body.evaluate(region => {
+      region.scrollTop = region.scrollHeight
+      return region.scrollTop
+    })).toBeGreaterThan(0)
+    expect((await header.boundingBox())!.y).toBeCloseTo(headerTop)
+    expect((await footer.boundingBox())!.y).toBeCloseTo(footerTop)
+    await expect(dialog.locator('[data-create-spec]')).toBeInViewport()
+    await page.setViewportSize(viewport)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('[data-new-spec]')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true })).toBeFocused()
+    await page.keyboard.type('Typed with keys')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys')}`)
+  }
+  if (HAS_NEW_SCREENS) {
+    // there the dialog belongs to the project without a spec, and "New change" beside the list opens its own page (specs-new-change)
+    await showFeatures(page)
+    await focusDocumentStart(page)
+    await tabTo(page, '[data-new-spec]', { max: 60 })
+    await dialogWithKeys()
+    await page.goto(specsPaths.project(team.orgSlug, 'KW'))
+    await orderOfHome()
+    await tabTo(page, '[data-new-spec]', { back: true })
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'KW')}/new`)
+    await page.goto(specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys'))
+  }
+  else {
+    await orderOfHome()
+    await tabTo(page, '[data-new-spec]', { back: true })
+    await dialogWithKeys()
+  }
 
   // The spec's steps, after the project's own tabs, which are many (until the page is there, Tab goes round the header)
   await expect(page.locator('[data-document-tab="design"]')).toBeVisible()
@@ -1328,6 +1351,7 @@ test('ACC-4: a new project shows five open steps to people who may create specs 
   const EDITOR = 'editor@acme.test'
   const VIEWER = 'viewer@acme.test'
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false) // the checklist of the screens of before; Get started of the new ones is in specs-get-started
   const project = await createProject(team, { name: 'Get started', key: 'GS' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
@@ -1417,6 +1441,7 @@ test('ACC-4: a new project shows five open steps to people who may create specs 
 test('ACC-4: collapsed stays collapsed; Hide checklist hides it for that person only, in their other tab and after a reload; Show checklist brings it back, the focus following; keyboard only, 320 px', async ({ page, browser, specsTeam }) => {
   const EDITOR = 'editor@acme.test'
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false) // the checklist of the screens of before; Get started of the new ones is in specs-get-started
   const project = await createProject(team, { name: 'Hide it', key: 'HI' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   const home = specsPaths.project(team.orgSlug, 'HI')

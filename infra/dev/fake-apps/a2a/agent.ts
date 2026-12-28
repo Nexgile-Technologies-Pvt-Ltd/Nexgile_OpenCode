@@ -592,7 +592,7 @@ export function createAgent(around: Around): Agent {
       tasks: [...tasks.all.values()].map(d => ({
         id: d.task.id, context: d.task.contextId, asked_by: d.owner, state: d.task.status.state, says: d.task.status.message ? wordsOf(d.task.status.message) : null, asked: d.asked.map(m => ({ message: m.messageId, words: wordsOf(m) })),
         artifacts: (d.task.artifacts ?? []).map(a => ({ name: a.name ?? null, parts: a.parts.map(p => (p.raw === undefined ? (p.url ?? p.text ?? p.data) : { file: p.filename ?? null, type: p.mediaType ?? null, bytes: Buffer.byteLength(p.raw, 'base64') })) })),
-        lines: d.lines.size, call_backs: [...d.callBacks.values()].map(({ config: c }) => ({ id: c.id, url: c.url, signed_in_with: c.authentication?.scheme ?? null, token: c.token !== undefined })),
+        lines: [...d.lines].filter(line => line.isOpen).length, call_backs: [...d.callBacks.values()].map(({ config: c }) => ({ id: c.id, url: c.url, signed_in_with: c.authentication?.scheme ?? null, token: c.token !== undefined })),
       })),
       elsewhere,
     }),

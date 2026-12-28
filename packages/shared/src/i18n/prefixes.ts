@@ -252,6 +252,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   featureDesigns: 'specs',
   // MAP-5: what must not be touched, on the map, beside a design and where it is marked
   doNotTouch: 'specs',
+  // PGE-6: what is open on a page, said beside it
+  alerts: 'specs',
   editor: 'specs',
   members: 'specs',
   productDocs: 'specs',
@@ -314,6 +316,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   retirement: 'specs',
   // What was measured of the system that runs today, and the targets set from it (#1031, IMP-8).
   measurements: 'specs',
+  // SHL-5: the six numbers of a project and of an organisation, on their page, in the copied text and in the PDF.
+  results: 'specs',
   // Programs whose source is lost: their screens, what is still to be looked at, their document (#1021, DBR-10).
   lostPrograms: 'specs',
   cutover: 'specs',
@@ -446,6 +450,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   tests: 'specs',
   // Specs product: HND epic.
   cloudRun: 'specs',
+  // CWK-8 (#1922): which work item is next, in the list and at the end of a run.
+  next: 'specs',
   connectAgent: 'specs',
   mcp: 'specs',
   // Specs product: DOC epic (the plan against 8090).
@@ -587,6 +593,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.asFile.bpmn.note.*': 'apps/web/src/studio/as-file/taking.ts',
   'studio.asFile.bpmn.refused.*': 'apps/web/src/studio/as-file/taking.ts',
   'studio.changes.notes.*': 'apps/web/src/studio/changes/NoteLines.tsx',
+  // ORG-3: the rules of a unit, by the names of the fields, the kinds of data, the places and the rules themselves.
+  'studio.unit.contentKind.*': 'apps/web/src/studio/units/rules-words.ts',
+  'studio.unit.contentPlace.*': 'apps/web/src/studio/units/rules-words.ts',
+  'studio.unit.contentRule.*': 'apps/web/src/studio/units/rules-words.ts',
+  'studio.unit.has.*': 'apps/web/src/studio/units/unit-dialogs.tsx',
+  'studio.unit.place.text.*': 'apps/web/src/studio/units/Belongs.tsx',
+  'studio.unit.rule.name.*': 'apps/web/src/studio/units/RulesCard.tsx',
+  'studio.unit.rule.title.*': 'apps/web/src/studio/units/RuleDialogs.tsx',
+  'studio.unit.rules.by.*': 'apps/web/src/studio/units/RulesCard.tsx',
   'studio.changes.count.*': 'apps/web/src/studio/changes/values.ts',
   'studio.changes.part.*': 'apps/web/src/studio/changes/places.ts',
   'studio.changes.inside.*': 'apps/web/src/studio/changes/places.ts',

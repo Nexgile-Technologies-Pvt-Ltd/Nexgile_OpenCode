@@ -22,6 +22,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { expectStatus, idOf, panel } from './support/knowledge-page.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, type EditorSpec } from './support/spec-editor.ts'
 import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
@@ -49,11 +50,10 @@ async function openHistory(page: Page, team: SpecsTeam, target: EditorSpec): Pro
 
 /** Uploads a file into the project's knowledge and waits until it was read. */
 async function addFile(page: Page, team: SpecsTeam, key: string, file: string | { name: string; mimeType: string; buffer: Buffer }, name: string): Promise<string> {
-  await openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/knowledge`, page.locator('[data-knowledge-panel]'))
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/knowledge`, panel(page))
   await page.locator('[data-knowledge-file-input]').setInputFiles(file)
-  const row = page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]', { hasText: name }) })
-  await expect(row).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: STORED_MS })
-  return (await row.getAttribute('data-knowledge-file'))!
+  await expectStatus(page, name, 'ready', STORED_MS)
+  return idOf(page, name)
 }
 
 const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)

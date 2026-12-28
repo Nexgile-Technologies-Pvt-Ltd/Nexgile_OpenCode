@@ -29,9 +29,16 @@ export function clockLine(t: TFunction, behindMs: number | null): string | null 
 
 /** The kinds that the Runtime has, in the same words as in its Console. A newer one may have others: they are shown with their code. */
 const TROUBLES: Readonly<Record<string, string>> = {
+  'agent.silent': 'studio.runtimes.trouble.agent.silent',
   'area.recovering': 'studio.runtimes.trouble.area.recovering',
   'budget.near': 'studio.runtimes.trouble.budget.near',
   'budget.used_up': 'studio.runtimes.trouble.budget.used_up',
+  'channel.file_not_read': 'studio.runtimes.trouble.channel.file_not_read',
+  'channel.login': 'studio.runtimes.trouble.channel.login',
+  'channel.not_answered': 'studio.runtimes.trouble.channel.not_answered',
+  'channel.not_sent': 'studio.runtimes.trouble.channel.not_sent',
+  'channel.refused': 'studio.runtimes.trouble.channel.refused',
+  'channel.thread_not_read': 'studio.runtimes.trouble.channel.thread_not_read',
   'check.away': 'studio.runtimes.trouble.check.away',
   'connection.account': 'studio.runtimes.trouble.connection.account',
   'connection.certificate_ends': 'studio.runtimes.trouble.connection.certificate_ends',
@@ -39,6 +46,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'connection.secret_ends': 'studio.runtimes.trouble.connection.secret_ends',
   'content.harm': 'studio.runtimes.trouble.content.harm',
   'event.refused': 'studio.runtimes.trouble.event.refused',
+  'files.office_away': 'studio.runtimes.trouble.files.office_away',
   'files.scanner_away': 'studio.runtimes.trouble.files.scanner_away',
   'files.virus': 'studio.runtimes.trouble.files.virus',
   'identity.ends_soon': 'studio.runtimes.trouble.identity.ends_soon',

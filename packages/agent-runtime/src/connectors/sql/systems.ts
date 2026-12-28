@@ -2,8 +2,8 @@
  * Every database that a connection can lead to. A further one needs a file with its `Session`, its settings (settings.ts), readers for the map
  * (`@nexgile/agent-ontology/from-sql` and `/checks`) and a place in this list. Nothing else knows which systems there are.
  */
-import { databricksRows, mysqlRows, oracleRows, postgresRows, snowflakeRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
-import { databricksReader, mysqlReader, oracleReader, postgresReader, snowflakeReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { bigqueryRows, databricksRows, mysqlRows, oracleRows, postgresRows, snowflakeRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
+import { bigqueryReader, databricksReader, mysqlReader, oracleReader, postgresReader, snowflakeReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
 import type { AccountReport, Around, Session } from './driver.ts'
 import { openMysql } from './mysql.ts'
 import { openOracle } from './oracle.ts'
@@ -11,6 +11,7 @@ import { openPostgres } from './postgres.ts'
 import type { DatabaseSecret } from './secret.ts'
 import { MOST_SECONDS, type SettingsOf, type SqlSettings, type SystemName } from './settings.ts'
 import { openSqlServer } from './sqlserver.ts'
+import { accountForBigQuery, HOST_OF_BIGQUERY, openBigQuery } from './warehouse/bigquery.ts'
 import { openDatabricks } from './warehouse/databricks.ts'
 import { openSnowflake } from './warehouse/snowflake.ts'
 
@@ -55,7 +56,7 @@ const mysql = (title: 'MySQL' | 'MariaDB'): DatabaseSystem<'mysql' | 'mariadb'> 
 })
 
 /** Its settings, in what all of them have in common. */
-type InCloud = Pick<SettingsOf<'snowflake'>, 'host' | 'port' | 'tls' | 'most_seconds'>
+type InCloud = Pick<SettingsOf<'snowflake'>, 'port' | 'tls' | 'most_seconds'> & { host?: string | undefined }
 const inCloud = {
   readMs: ({ most_seconds }: InCloud) => (most_seconds ?? MOST_SECONDS) * 1000,
   addressOf: ({ host, port, tls }: InCloud) => `${tls === 'off' ? 'http' : 'https'}://${host}${port === undefined ? '' : `:${port}`}`,
@@ -118,6 +119,16 @@ export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = 
       const name = (part: string) => `\`${part.replaceAll('`', '``')}\``
       return `grant use catalog on catalog ${name(catalog)} to ${name(client_id)}; grant use schema, select on schema ${name(catalog)}.${name(schema)} to ${name(client_id)};`
     },
+  },
+  bigquery: {
+    title: 'BigQuery',
+    portOf: ({ port }) => port ?? 443,
+    open: openBigQuery,
+    inCloud: { ...inCloud, addressOf: (settings) => inCloud.addressOf({ host: HOST_OF_BIGQUERY, ...settings }) },
+    reader: bigqueryReader,
+    rows: bigqueryRows,
+    whyOnlyReading: NO_TRANSACTION,
+    accountForReading: accountForBigQuery,
   },
 }
 

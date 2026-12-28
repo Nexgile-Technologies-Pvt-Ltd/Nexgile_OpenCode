@@ -5,8 +5,8 @@
  */
 import type { Picture, PictureLane, PictureStep } from './picture.ts'
 
-/** `back`: the run went back from here to read again, so its end says nothing any more. */
-export type TimeState = 'open' | 'waiting' | 'done' | 'failed' | 'skipped' | 'canceled' | 'back'
+/** `back`: the run went back from here to read again, so its end says nothing any more. `taken`: another run has done it well, and this one, which repeats that one, has only its result. */
+export type TimeState = 'open' | 'waiting' | 'done' | 'failed' | 'skipped' | 'canceled' | 'back' | 'taken'
 
 /** One time that a step was done. */
 export interface StepTime {
@@ -27,7 +27,7 @@ export interface StepTime {
 export type ChosenRounds = ReadonlyMap<string, number>
 
 export interface Standing<T extends StepTime> {
-  /** The worst of all rounds that are shown. `not_reached`: it was not done in any of them. */
+  /** The worst of all rounds that are shown. `not_reached`: it was not done in any of them. `taken` without a time: it stands in a loop that was taken over as a whole. */
   state: TimeState | 'not_reached'
   /** The last time in each round, in the order in which they began. */
   times: readonly T[]
@@ -45,7 +45,7 @@ export interface Round {
   tookMs: number | null
 }
 
-const WORST: readonly TimeState[] = ['failed', 'waiting', 'open', 'canceled', 'back', 'done', 'skipped']
+const WORST: readonly TimeState[] = ['failed', 'waiting', 'open', 'canceled', 'back', 'done', 'taken', 'skipped']
 export const worstOf = (states: Iterable<TimeState>): TimeState | null => {
   const there = new Set(states)
   return WORST.find((state) => there.has(state)) ?? null
@@ -107,7 +107,12 @@ export class RunOnPicture<T extends StepTime> {
     const counts: Partial<Record<TimeState, number>> = {}
     for (const { state } of times) counts[state] = (counts[state] ?? 0) + 1
     const lengths = times.map(this.lengthOf).filter((length) => length !== null)
-    return { state: worstOf(Object.keys(counts) as TimeState[]) ?? 'not_reached', times, earlier, counts, tookMs: lengths.length > 0 ? lengths.reduce((sum, length) => sum + length, 0) : null }
+    return { state: worstOf(Object.keys(counts) as TimeState[]) ?? (this.isInTaken(step, chosen) ? 'taken' : 'not_reached'), times, earlier, counts, tookMs: lengths.length > 0 ? lengths.reduce((sum, length) => sum + length, 0) : null }
+  }
+
+  /** A loop around it that is through was taken over from the run before, where its rounds stand. */
+  private isInTaken(step: Pick<PictureStep, 'key'>, chosen: ChosenRounds): boolean {
+    return this.loopsOf(step).some((loop) => this.timesOf(loop, chosen).at(-1)?.state === 'taken')
   }
 
   /** The rounds of a loop that were begun, by their numbers. `chosen` says which round of the loops around it. */

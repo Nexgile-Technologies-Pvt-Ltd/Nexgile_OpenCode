@@ -81,7 +81,7 @@ def made_up():
     made = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(made)
     count = collections.Counter(1 if row[1] == "none" else 0 for row in made.patterns())
-    for language, subject, level, text in made.made_up(150):
+    for language, subject, level, text in made.made_up(120):
         yield text, language, NONE if subject == "none" else levels(**{subject: at_least(level)}), "made"
     print("patterns", count)
 

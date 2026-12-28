@@ -1,8 +1,7 @@
 /** SHP-3: what is found by its shape, and what only looks like it. Every number and address is made up. */
 import { describe, expect, test } from 'bun:test'
 import { cardInNumber, findInText } from '../find.ts'
-import { invisibleIn, orderSigns } from '../orders.ts'
-import { readingOf } from '../reading.ts'
+import { invisibleIn, orderSigns, readingOf } from '@nexgile/agent-spec/orders'
 import { Maker, randomFrom } from './test-set.ts'
 
 const CARD = '4006734692523202'

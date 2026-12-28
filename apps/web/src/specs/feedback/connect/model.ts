@@ -160,11 +160,16 @@ export interface Heard {
   isDevelopment: boolean
 }
 
+/** `justNow`, "2 minutes ago", and for a day long ago the day itself. */
+export function agoOf(iso: string, now: number, locale: string, justNow: string): string {
+  return now - Date.parse(iso) < 45_000 ? justNow : (relativeTime(iso, now, locale) ?? formatDateTime(iso))
+}
+
 /** "First message 2 minutes ago, from shop.example", and from the second one on "Last message …". Null: nothing yet. */
-export function heardFrom(sender: Pick<FeedbackSender, 'firstHeardAt' | 'lastHeardAt' | 'lastHeardFrom'>, now: number, locale: string): Heard | null {
+export function heardFrom(sender: Pick<FeedbackSender, 'firstHeardAt' | 'lastHeardAt' | 'lastHeardFrom'>, now: number, locale: string, justNow: string): Heard | null {
   const { firstHeardAt, lastHeardAt, lastHeardFrom } = sender
   if (!lastHeardAt) return null
-  const values = { when: relativeTime(lastHeardAt, now, locale) ?? formatDateTime(lastHeardAt), from: lastHeardFrom ? hostOf(lastHeardFrom) : '' }
+  const values = { when: agoOf(lastHeardAt, now, locale, justNow), from: lastHeardFrom ? hostOf(lastHeardFrom) : '' }
   const isFirst = firstHeardAt === lastHeardAt
   const key =
     lastHeardFrom === 'signed' ? (isFirst ? 'specs.feedback.connect.heard.firstSigned' : 'specs.feedback.connect.heard.lastSigned')

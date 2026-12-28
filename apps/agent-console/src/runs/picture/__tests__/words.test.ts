@@ -44,6 +44,11 @@ describe('the line on a step', () => {
   })
   test('says whom it waits for', () => expect(readAs({ asks: 'finance-lead', isOpen: true }, { end: null })).toBe('Waits for “finance lead”'))
   test('says nothing of values that are hidden', () => expect(readAs({ output: { amount: '480.00' } }, { values: 'hidden' })).toBe('Done'))
+  test('says of what a repeat has taken over that it did so, also in a loop, and which way it went', () => {
+    const repeated: ToldRun = { taken: [{ key: 'read', kind: 'agent' }, { key: 'lines', kind: 'each' }, { key: 'allowed', kind: 'choose' }, { key: 'tell', kind: 'action' }], steps: [] }
+    expect(linesOf('en', repeated)).toEqual({ read: 'Taken over', lines: 'Taken over', check: 'Taken over', allowed: 'Otherwise', book: 'Not reached', tell: 'Taken over' })
+    expect(linesOf('de', repeated).check).toBe('Übernommen')
+  })
   test('says that events are missing here', () => {
     const events = record({ steps: [{ key: 'read', kind: 'agent' }] }).filter(({ number }) => number !== 3).map((view) => view)
     const run = runSoFar([events[0]!, { ...events[1]!, number: 3 }, ...events.slice(2).map((view) => ({ ...view, number: view.number + 1 }))], NAMES)

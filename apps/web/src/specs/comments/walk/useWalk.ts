@@ -29,8 +29,11 @@ export function walkStoreFor(client: Pick<PlatformClient, 'call'>, comments: Com
 /** **Start** on another page, such as the project's home: the document that opens next, at `?walk=1`, begins it. */
 export const wantWalk = (client: Pick<PlatformClient, 'call'>, orgId: string, documentId: string): void => walkStoreFor(client, commentStoreFor(client, orgId, documentId)).want()
 
-/** Who can go through the findings: a member who may suggest changes in the document. */
-export const mayWalk = (ctx: Pick<SpecDocumentContext, 'allowed' | 'shared' | 'guest'>): boolean => ctx.allowed.includes('document.suggest') && !ctx.shared && !ctx.guest
+/**
+ * Who can go through the findings: a member who may suggest changes in the document. Not somebody with a part of the project: the
+ * agent that writes the questions reads all of it.
+ */
+export const mayWalk = (ctx: Pick<SpecDocumentContext, 'allowed' | 'shared' | 'guest' | 'part'>): boolean => ctx.allowed.includes('document.suggest') && !ctx.shared && !ctx.guest && !ctx.part
 
 /** While the agent writes, the walk is read again so often, should its event get lost. */
 export const WRITING_POLL_MS = 5000

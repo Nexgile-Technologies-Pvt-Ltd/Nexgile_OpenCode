@@ -14,7 +14,7 @@ export const FIELD_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 const BUILT_IN_NAMES: ReadonlySet<string> = new Set([...Object.getOwnPropertyNames(Object.prototype), 'prototype'])
 
 /** Names of devices on Windows. A file `con.yaml` cannot be made there. */
-const DEVICE_NAMES = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/
+export const DEVICE_NAMES = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/
 
 /** Characters that no text may hold: they cannot be seen, and a null byte ends a text in some programs. */
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/

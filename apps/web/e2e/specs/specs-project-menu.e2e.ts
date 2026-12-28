@@ -58,7 +58,7 @@ const EIGHT = [
 ] as const
 const GROUPS = ['plan', 'build', 'learn', 'agents'] as const
 /** What had no tab before, and stands on All tools now. */
-const NEW_TOOLS = ['differences', 'recovery', 'parity']
+const NEW_TOOLS = ['differences', 'recovery', 'parity', 'results']
 
 const home = (team: SpecsTeam, key = 'SHOP') => specsPaths.project(team.orgSlug, key)
 const at = (path: string) => (url: URL) => url.pathname === path

@@ -7,6 +7,7 @@ import { type RecordWorld, recordWorld, step } from '../../record/__tests__/db.t
 import type { RuntimeKeys } from '../../record/index.ts'
 import { addTryCase, deleteMemoryEntry, deleteOldMemory, forgetCase, listAreaEvents, listMemories, listMemoryVersions, type MemorySearch, moveRun } from '../../store/index.ts'
 import { addTestRun } from '../../store/testing/index.ts'
+import { MadeUpHarms } from '../../testing/made-up-harms.ts'
 import { type AgentMemoryOptions, fillMemory, MemoryDesk, MOST_ENTRIES, type MemoryPlace, type MemoryQuestion, type Remember, StoredAgentMemory } from '../index.ts'
 
 const DAY_MS = 86_400_000
@@ -18,7 +19,7 @@ afterAll(() => w?.drop())
 beforeEach(() => void (w.clock.at = Date.UTC(2027, 0, 4, 9)))
 
 const checksWith = (keys: RuntimeKeys, policy?: Json) =>
-  createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys }), policyOf: () => parseContentPolicy(policy) })
+  createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys }), policyOf: () => parseContentPolicy(policy), meanings: new MadeUpHarms() })
 const memoryWith = ({ keys = w.keys, policy, ...more }: { keys?: RuntimeKeys; policy?: Json } & Partial<AgentMemoryOptions> = {}) =>
   new StoredAgentMemory({ store: w.t.store, clock: w.clock, content: checksWith(keys, policy), keys, ...more })
 const place = (scope: RunScope, value: string | null = 'C-1', change: Partial<MemoryPlace> = {}): MemoryPlace =>
@@ -187,6 +188,12 @@ describe('what is never kept', () => {
     expect(await textsOf(memory, place(scope, who))).toEqual([])
     // an area that lets addresses through keeps them too
     expect(await memory.remember(place(scope, who), keep('Write to kim@example.com.'))).toMatchObject({ kind: 'kept' })
+  })
+  test('a text that can hurt somebody, and an insult that the area only notes is kept', async () => {
+    const [memory, who, scope] = [memoryWith({ policy: { harm: { places: { input: { threats: 'ask', self_harm: 'refuse', hate: 'note' } } } } }), subject(), await w.newRun()]
+    for (const text of ['Said: <threats high>', 'Said: <self_harm medium>']) expect([text, await memory.remember(place(scope, who), keep(text))]).toEqual([text, { kind: 'refused', why: 'harmful' }])
+    expect(await textsOf(memory, place(scope, who))).toEqual([])
+    expect(await memory.remember(place(scope, who), keep('Said: <hate low>'))).toMatchObject({ kind: 'kept' })
   })
   test('anything out of a case that is marked as holding a hidden order', async () => {
     const [memory, who, scope, other] = [memoryWith(), subject(), await w.newRun(), await w.newRun()]

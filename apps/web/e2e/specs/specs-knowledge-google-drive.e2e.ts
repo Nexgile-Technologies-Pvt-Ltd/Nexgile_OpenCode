@@ -20,7 +20,8 @@ import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { connectPath, filesHere, openFile, openSource, panel, searchFor } from './support/knowledge-page.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -194,7 +195,7 @@ test('a shared drive is chosen by keyboard, its Docs, Sheets and Slides are foun
   const total = dialog(page).locator('[data-counted-total]')
 
   await test.step('the drives, a closed one with what to do, and a folder that is closed', async () => {
-    await openShown(page, team, knowledge(team, project.key), add(page))
+    await openShown(page, team, connectPath(knowledge(team, project.key)), add(page))
     await enter(page, '[data-knowledge-connect]')
     await expect(dialog(page).locator('[data-place-here]')).toHaveText(p('drives.top'))
     const closed = dialog(page).locator('[data-place-closed]')
@@ -247,11 +248,10 @@ test('a shared drive is chosen by keyboard, its Docs, Sheets and Slides are foun
     }).toPass({ timeout: JOBS_MS })
     const viewer = team.people[VIEWER]!.page
     for (const who of [page, viewer]) {
-      await openShown(who, team, knowledge(team, project.key), who.locator('[data-knowledge-search]'))
+      await openShown(who, team, knowledge(team, project.key), panel(who))
       const hits = who.locator('[data-knowledge-hits]')
       for (const [words, name] of [['Weekdays only', 'Service levels.docx'], ['Internal', 'Limits.xlsx'], ['Lyon asks', 'Terms.pptx'], [`zebra${google.tag}`, 'Refunds.md']] as const) {
-        await who.locator('[data-knowledge-search]').fill(words)
-        await who.keyboard.press('Enter')
+        await searchFor(who, words)
         await expect(hits).toContainText(name)
       }
       await expect(hits.getByRole('link', { name: /original of Refunds\.md/ })).toHaveAttribute('href', /^https:\/\/drive\.google\.com\/file\/d\//)
@@ -265,7 +265,7 @@ test('a shared drive is chosen by keyboard, its Docs, Sheets and Slides are foun
     await google.file('Rules/New.md', { content: '# New\n\nMade up.\n' })
     await google.file('Rules/Limits', { rename: 'Limits of 2027' })
     await google.file('Rules/Refunds.md', { trash: true })
-    await openShown(page, team, knowledge(team, project.key), mine)
+    await openSource(page, team, knowledge(team, project.key), google.handbook)
     // two syncs of a person are five minutes apart; the first came by itself. On a busy machine this one may take longer
     // than the wait below, and pressed again it is refused
     consoleGuard.allow(/\/knowledge-sources\/[0-9a-f-]+\/sync$/)
@@ -312,7 +312,7 @@ test('a file with two readers is found by these two only, one for a group by the
   const admin = pages[ADMIN]!
   const connected = (page: Page) => row(page, google.handbook)
 
-  await openShown(admin, team, knowledge(team, project.key), add(admin))
+  await openShown(admin, team, connectPath(knowledge(team, project.key)), add(admin))
   await add(admin).click()
   await dialog(admin).locator('[data-place-open]').first().click()
   await dialog(admin).locator('[data-place-choose-here]').click()
@@ -327,23 +327,21 @@ test('a file with two readers is found by these two only, one for a group by the
   /** The files that a person sees, and those that a search finds for them. */
   const finds = async (email: string) => {
     const page = pages[email]!
-    await reloadShown(page, team, connected(page))
-    await page.locator('[data-knowledge-search]').fill(word)
-    await page.locator('[data-knowledge-search-submit]').click()
-    const hits = page.locator('[data-knowledge-hits]')
-    await expect(hits.or(page.locator('[data-knowledge-no-hits]')).first()).toBeVisible({ timeout: 15_000 })
-    const text = (await hits.isVisible()) ? await hits.innerText() : ''
-    return { files: await page.locator('[data-knowledge-file]').count(), hits: ['rota', 'merger'].filter((name) => text.includes(`rule of the ${name}`)) }
+    await openSource(page, team, knowledge(team, project.key), google.handbook)
+    const files = await filesHere(page)
+    const text = (await (await searchFor(page, word)).allInnerTexts()).join('\n')
+    return { files, hits: ['rota', 'merger'].filter((name) => text.includes(`rule of the ${name}`)) }
   }
-  for (const email of [EDITOR, MEMBER, VIEWER]) await openShown(pages[email]!, team, knowledge(team, project.key), connected(pages[email]!))
   await expect(async () => expect(await finds(EDITOR)).toEqual({ files: 2, hits: ['rota', 'merger'] })).toPass({ timeout: 90_000 })
   expect(await finds(VIEWER)).toEqual({ files: 1, hits: ['merger'] })
   expect(await finds(MEMBER)).toEqual({ files: 1, hits: ['rota'] })
   // the Admin connected it, and is let in to no file there
   expect(await finds(ADMIN)).toEqual({ files: 0, hits: [] })
+  await openSource(admin, team, knowledge(team, project.key), google.handbook)
   await expect(connected(admin).locator('[data-knowledge-readers-you="no_match"]')).toHaveText(r('you.noMatch', { system: 'Google Drive' }))
   for (const email of [MEMBER, ADMIN]) await expect(pages[email]!.getByText('Merger')).toHaveCount(0)
-  await pages[VIEWER]!.locator('[data-knowledge-file-readers-toggle]').click()
+  await filesHere(pages[VIEWER]!)
+  await (await openFile(pages[VIEWER]!, 'Merger.md')).locator('[data-knowledge-file-readers-toggle]').click()
   await expect(pages[VIEWER]!.locator('[data-knowledge-file-readers-words]')).toHaveText(r('file.source_other', { number: 2, system: 'Google Drive' }))
   for (const email of [VIEWER, ADMIN]) await fits320(pages[email]!)
 

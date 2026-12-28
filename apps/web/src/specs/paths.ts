@@ -111,10 +111,12 @@
  *   '<KEY>/merge'                        the products that become this one, `?merge=…&view=target&show=…&q=…` (RPL-8)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
  *   '<KEY>/old-system'                   what the old system does, in seven steps, `?system=…&step=…` (OLD-1; a page of the new screens)
+ *   '<KEY>/old-system/words'             one word instead of another in all rules, `?change=<id>` or `?change=new` (OLD-6; the same)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
  *   '<KEY>/upgrades'                     what the project has on SAP and Salesforce, and the vendors' upgrades (IMP-9)
  *   '<KEY>/upgrades/<upgradeId>'         one of them: what the vendor's notes touch
  *   '<KEY>/measurements'                 what was measured of the system that runs today, and the targets set from it (IMP-8)
+ *   '<KEY>/results'                      how long it takes, how much comes back, how much is tested and what agents cost (SHL-5; a page of the new screens)
  *   '<KEY>/lost-programs'                the programs whose source is lost (DBR-10)
  *   '<KEY>/lost-programs/<id>'           one of them: its screens, what is still to be looked at, its document
  *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
@@ -134,7 +136,7 @@
  *
  * The public feedback form is outside the area, at `/f/<orgId>/<token>` (WEB-01's `feedbackForm`): `publicFormPath`.
  */
-import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind, type ProjectStageList, type ProjectStageShow, type ProjectWaitKind } from '@nexgile/platform-client'
+import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PAGE_ALERT_KINDS, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind, type PageAlertKind, type ProjectStageList, type ProjectStageShow, type ProjectWaitKind } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
@@ -166,6 +168,8 @@ export type SpecsRoute =
   | { page: 'search' }
   /** The organisation's Skills Library (SAG-03), and one skill of it (a UUID). */
   | { page: 'skillsLibrary' }
+  /** SHL-5: the six numbers over all projects that the person sees as a whole. */
+  | { page: 'orgResults' }
   | { page: 'standards' }
   | { page: 'qualityQuestions' }
   /** SCP-12: the topics projects are checked for. */
@@ -288,6 +292,8 @@ export type SpecsRoute =
   /** SHL-2: the list that a number of the project's home counts. */
   | { page: 'stageList'; key: string; stage: ProjectStageList }
   | { page: 'waits'; key: string }
+  /** SHL-5: the six numbers of a project. */
+  | { page: 'results'; key: string }
   /** SCP-12: the topics of the project. */
   | { page: 'topics'; key: string }
   | { page: 'questionSets'; key: string }
@@ -325,6 +331,7 @@ export type SpecsRoute =
   | { page: 'recovery'; key: string }
   /** OLD-1: an old system in seven steps. */
   | { page: 'oldSystem'; key: string }
+  | { page: 'wordChanges'; key: string }
   /** RPL-7: where each feature is live. */
   | { page: 'places'; key: string }
   /** RUL-7: the features whose code changed since their rules were last right. */
@@ -420,6 +427,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (first === 'my-work' && parts.length === 1) return { page: 'myWork' }
   if (first === 'connect-agent' && parts.length === 1) return { page: 'connectAgent' }
   if (first === 'search' && parts.length === 1) return { page: 'search' }
+  if (first === 'results' && parts.length === 1) return { page: 'orgResults' }
   if (first === 'standards' && parts.length === 1) return { page: 'standards' }
   if (first === 'quality-questions' && parts.length === 1) return { page: 'qualityQuestions' }
   if (first === 'topics' && parts.length === 1) return { page: 'orgTopics' }
@@ -550,6 +558,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
   if (second === 'differences') return third !== undefined && fourth === undefined && /^[1-9][0-9]{0,8}$/.test(third) ? { page: 'difference', key, number: Number(third) } : NOT_FOUND
+  if (second === 'results') return third === undefined ? { page: 'results', key } : NOT_FOUND
   if (second === 'waits') return third === undefined ? { page: 'waits', key } : NOT_FOUND
   if (second === 'oddities') return third === undefined ? { page: 'oddities', key } : NOT_FOUND
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
@@ -563,7 +572,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
   if (second === 'merge') return third === undefined ? { page: 'merge', key } : NOT_FOUND
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
-  if (second === 'old-system') return third === undefined ? { page: 'oldSystem', key } : NOT_FOUND
+  if (second === 'old-system') return third === undefined ? { page: 'oldSystem', key } : third === 'words' && fourth === undefined ? { page: 'wordChanges', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'progress') {
     const stage = PROJECT_STAGE_LISTS.find((s) => s === third)
@@ -1211,6 +1220,17 @@ export function docVersionOf(search: string): string | null {
   return id && /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null
 }
 
+/** What changed in a document since one of its versions, beside each other (PGE-6). */
+export const docChangesHref = (documentHref: string, versionId: string): string => `${docVersionHref(documentHref, versionId)}&since=1`
+export const asksForChanges = (search: string): boolean => new URLSearchParams(search).get('since') === '1'
+
+/** A document with the card of one of its alerts first (PGE-6), for the home and the notifications. */
+export const alertHref = (documentHref: string, kind: PageAlertKind): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}alert=${kind}`
+export function alertOf(search: string): PageAlertKind | null {
+  const kind = new URLSearchParams(search).get('alert')
+  return PAGE_ALERT_KINDS.find((one) => one === kind) ?? null
+}
+
 /** The absolute address of the document of `kind` that the person has open: a spec's page may be open without naming the document. */
 export function documentAddress(location: Pick<Location, 'origin' | 'pathname'>, kind: string): string {
   const m = /^(\/o\/[^/]+\/specs\/[^/]+\/s\/[^/]+)(?:\/[^/]+)?\/?$/.exec(location.pathname)
@@ -1247,6 +1267,10 @@ export function recoveryPath(orgSlug: string, key: string, runId?: string): stri
 export function oldSystemPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/old-system`
 }
+/** One word instead of another in all rules (OLD-6). */
+export function wordChangesPath(orgSlug: string, key: string): string {
+  return `${oldSystemPath(orgSlug, key)}/words`
+}
 
 /** Where each feature of the project is live (RPL-7). */
 export function placesPath(orgSlug: string, key: string): string {
@@ -1270,6 +1294,10 @@ export function platformUpgradePath(orgSlug: string, key: string, upgradeId: str
 export function measurementsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/measurements`
 }
+
+/** The six numbers of a project, and those over all projects (SHL-5). */
+export const resultsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/results`
+export const orgResultsPath = (orgSlug: string): string => `${specsHomePath(orgSlug)}/results`
 
 /** The programs of a project whose source is lost (DBR-10). */
 export function lostProgramsPath(orgSlug: string, key: string): string {

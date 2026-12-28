@@ -17,6 +17,7 @@ import { KNOWLEDGE_COMPARE_MAX_CHARS, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_COPY_G
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { tellKnowledgeChanged } from '../../specs/activity.ts'
 import { compareMarkdown } from '../../specs/versions/compare.ts'
 import { knowledgeActionsAt, knowledgeReadScopes, readableKnowledgeFiles } from '../authz.ts'
 import { changeAuditActor, lockKnowledge, placeIs, type KnowledgeActor } from '../files.ts'
@@ -336,4 +337,5 @@ export async function decideCopies(tx: OrgTx, audit: AuditSink, actor: Knowledge
     },
     tx,
   )
+  await tellKnowledgeChanged(tx, file!.projectId)
 }

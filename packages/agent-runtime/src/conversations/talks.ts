@@ -26,12 +26,12 @@ export interface TalksOptions {
 export function talksOf({ conversations, files: desk, linkTo }: TalksOptions): Talks {
   return {
     async agents(areaId, person) {
-      return (await conversations.agents(areaId, person)).map(({ package: name, agent, title }) => ({ id: `${name}.${agent}`, title }))
+      return (await conversations.agents(areaId, person)).map(({ package: name, agent, title, description }) => ({ id: `${name}.${agent}`, title, description }))
     },
-    async say({ areaId, person, agent, conversation, key, text, files, seenBy }: Said): Promise<Taken> {
+    async say({ areaId, person, agent, conversation, key, text, files, before, seenBy }: Said): Promise<Taken> {
       const given = await takeIn(desk, areaId, person.id, files)
       if ('refused' in given) return { kind: 'refused', message: given.refused }
-      const request = { areaId, person, key, text, seenBy, files: given.ids }
+      const request = { areaId, person, key, text, seenBy, files: given.ids, before }
       const dot = agent.indexOf('.')
       const taken = conversation === null ? await conversations.begin({ ...request, package: agent.slice(0, dot), agent: agent.slice(dot + 1) }) : await conversations.send({ ...request, conversation })
       // the same message came before, with these files

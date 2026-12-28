@@ -13,7 +13,7 @@ import { visible } from '../ui/outside.ts'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { Said } from '../ui/Voice.tsx'
 import { type FileLimits, FilesOnTheirWay, isOnItsWay, type SentFile } from './sending.ts'
-import { isArchive, kindName, limitsText, problemOfFile } from './words.ts'
+import { iconOf, isArchive, kindName, limitsText, problemOfFile } from './words.ts'
 
 /** How an area takes files, as `starts.form` says it. */
 export interface FileRules {
@@ -191,7 +191,7 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
   const part = size === 0 ? 0 : Math.min(1, sent / size)
   return (
     <li data-file={key} data-state={state} className="flex items-start gap-2">
-      <Icon name={isRefused ? 'warning' : type?.startsWith('image/') ? 'picture' : 'file'} className={`mt-1 ${isRefused ? 'text-destructive' : ''}`} />
+      <Icon name={isRefused ? 'warning' : iconOf(type)} className={`mt-1 ${isRefused ? 'text-destructive' : ''}`} />
       <div className="min-w-0 flex-1">
         <p className="wrap-anywhere">
           <bdi className="font-semibold">{name}</bdi> <span className="text-label text-secondary">{[sizeOf(language, size), type && !isRefused && kindName(t, type)].filter(Boolean).join(' · ')}</span>

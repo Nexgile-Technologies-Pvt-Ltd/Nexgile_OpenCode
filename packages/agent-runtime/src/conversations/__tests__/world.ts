@@ -15,6 +15,7 @@ import { MadeUpHarms, MemoryGateway, type Reply, type ScriptedAnswer, ScriptedMo
 import { StartKeeper } from '../../triggers/index.ts'
 import { followRelease } from '../../triggers/rows.ts'
 import { Conversations, type ConversationsOptions, type MessageTaken, type MessageView, type TalkRefused } from '../index.ts'
+import type { SaidBefore } from '../texts.ts'
 
 const HELPDESK = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/helpdesk')
 const AGENT = 'agents/refunds.yaml'
@@ -39,6 +40,7 @@ export interface MoreOfMessage {
   person?: typeof MIA
   seenBy?: 'asker' | 'everyone'
   files?: string[]
+  before?: SaidBefore[]
   headers?: Headers
 }
 

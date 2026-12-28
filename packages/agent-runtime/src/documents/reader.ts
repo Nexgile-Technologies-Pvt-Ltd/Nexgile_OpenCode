@@ -4,7 +4,7 @@
  */
 import { fileURLToPath } from 'node:url'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
-import { ownProcess } from '../own-process/index.ts'
+import { type OwnProcess, ownProcess } from '../own-process/index.ts'
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import { type Cutting, noteOfScans, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
 import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
@@ -24,11 +24,16 @@ const CHILD = fileURLToPath(new URL('./child.ts', import.meta.url))
 /** Of the readers for every kind (FIL-3): a workbook with a hundred thousand cells, or an old file for which another program is started. */
 const WHOLE = { mostMs: 60_000, mostMemory: 1024 * 1024 * 1024 }
 
+/** Who does what needs LibreOffice: `RemoteOffice`, or a process of its own. */
+export type OpensOldFiles = Pick<OwnProcess, 'run'>
+
 export interface DocumentReaderOptions {
   mostMs?: number
   mostMemory?: number
   /** For a test: another process in place of the reader. */
   child?: string
+  /** The service of the installation. Without it, a process here, which can only say so where there is no LibreOffice. */
+  office?: OpensOldFiles | null
 }
 
 export interface DocumentReader {
@@ -47,9 +52,15 @@ export interface DocumentReader {
 
 const lengthsOf = (cutting: Cutting | undefined): string[] => (cutting ? [String(cutting.length), String(cutting.shared)] : [])
 
-export function createDocumentReader({ mostMs, mostMemory, child = CHILD }: DocumentReaderOptions = {}): DocumentReader {
+/** Reads what needs LibreOffice beside everything else: for the service whose image has it, and for a machine of a developer. */
+export const officeProcess = (atOnce: number, { mostMs, mostMemory, child = CHILD }: Omit<DocumentReaderOptions, 'office'> = {}): OwnProcess =>
+  ownProcess({ child, atOnce, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
+
+export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office = null }: DocumentReaderOptions = {}): DocumentReader {
   const readers = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? MOST_MS, mostMemory: mostMemory ?? MOST_MEMORY })
-  const ofAll = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
+  const here = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
+  /** Everything but the simple kinds. Another program is started only for what an old Office program has written. */
+  const ofAll: OpensOldFiles = { run: (bytes, options) => (options?.startsOthers && office ? office : here).run(bytes, options) }
   return {
     async read(form, bytes, signal, cutting) {
       const answer = await readers.run(bytes, { args: [form, ...lengthsOf(cutting)], ...(signal && { signal }) })

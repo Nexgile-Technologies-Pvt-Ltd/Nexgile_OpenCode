@@ -85,6 +85,33 @@ describe('what a person says', () => {
     expect((await get('conversations.replies', { channel: first.channel, ts: first.ts })).body.messages.map((m: any) => [m.text.split(' ').at(-1), m.thread_ts])).toEqual([['one', first.ts], ['two', first.ts], ['three', first.ts]])
   })
 
+  it('a part of a thread is what lies between two times, always with its first message', async () => {
+    const first = await say({ channel: 'finance', text: 'one' })
+    const [two, three] = [await say({ channel: 'finance', text: 'two', thread_ts: first.ts }), await say({ channel: 'finance', text: 'three', thread_ts: first.ts })]
+    const read = async (range: Record<string, string>) => (await get('conversations.replies', { channel: first.channel, ts: first.ts, ...range })).body.messages.map((m: any) => m.text.split(' ').at(-1))
+    expect([await read({ latest: three.ts }), await read({ oldest: two.ts }), await read({ oldest: two.ts, latest: three.ts })]).toEqual([['one', 'two'], ['one', 'three'], ['one']])
+  })
+
+  it('somebody changes a message to the bot, and deletes it: the app hears both, and only of its own chat with them', async () => {
+    const { ts } = await say({ text: 'Is 4711 paid?' })
+    app.seen.length = 0
+    expect(await apps.do('slack', 'edit', { person: 'mia', ts, text: 'Is 4712 paid?' })).toMatchObject({ sent: true })
+    expect(await apps.do('slack', 'remove', { person: 'mia', ts })).toMatchObject({ sent: true })
+    expect(events().map((e) => e.event)).toMatchObject([
+      { type: 'message', subtype: 'message_changed', channel_type: 'im', message: { ts, text: 'Is 4712 paid?', user: user('mia'), edited: { user: user('mia') } }, previous_message: { text: 'Is 4711 paid?' } },
+      { type: 'message', subtype: 'message_deleted', channel_type: 'im', deleted_ts: ts, previous_message: { ts, text: 'Is 4712 paid?' } },
+    ])
+    await expect(apps.do('slack', 'edit', { person: 'mia', ts, text: 'gone' })).rejects.toThrow('has no message')
+    const there = await say({ channel: 'finance', text: 'Is 4711 paid?' })
+    await expect(apps.do('slack', 'edit', { person: 'adam', channel: 'finance', ts: there.ts, text: 'mine' })).rejects.toThrow('has no message')
+  })
+
+  it('says the language of a person only to whoever asks for it', async () => {
+    await apps.do('slack', 'language', { person: 'mia', locale: 'de-DE' })
+    const info = async (more: Record<string, string>, who = 'mia') => (await get('users.info', { user: user(who), ...more })).body.user.locale
+    expect([await info({}), await info({ include_locale: 'true' }), await info({ include_locale: 'true' }, 'adam')]).toEqual([undefined, 'de-DE', 'en-US'])
+  })
+
   it('a message of 40,000 characters with emoji, right-to-left text and a file comes as it was written', async () => {
     const text = LONG_TEXT.replaceAll('&', '+').replaceAll('<', '(').replaceAll('>', ')')
     expect(text.length).toBe(40_000)
@@ -294,6 +321,20 @@ describe('files', () => {
     expect(channel('general').messages[0]).toMatchObject({ text: 'Here', files: ['answer.csv'] })
     expect((await post('files.completeUploadExternal', { files: [{ id }] })).body.error).toBe('file_not_found')
   })
+  it('come with blocks in place of a text, and blocks of a wrong form are refused', async () => {
+    const brought = async () => {
+      const { upload_url, file_id } = (await get('files.getUploadURLExternal', { length: '2', filename: 'a.txt' })).body
+      await ask(upload_url, 'POST', 'ok')
+      return file_id as string
+    }
+    const [id, other] = [await brought(), await brought()]
+    const blocks = (type: string) => [{ type, block_id: 'mine', elements: [] }]
+    const done = await post('files.completeUploadExternal', form({ files: JSON.stringify([{ id }]), channel_id: channel('general').id, blocks: JSON.stringify(blocks('rich_text')) }))
+    expect(done.body.ok).toBe(true)
+    expect(channel('general').messages.at(-1)).toMatchObject({ text: '', files: ['a.txt'], blocks: blocks('rich_text') })
+    expect((await post('files.completeUploadExternal', { files: [{ id: other }], channel_id: channel('general').id, blocks: blocks('poem') })).body.error).toBe('invalid_blocks')
+  })
+
   it('with another size are not taken, and cannot be shared', async () => {
     const { id, put } = await upload('12345', 4)
     expect(put.status).toBe(400)
@@ -450,6 +491,23 @@ describe('socket mode', () => {
     await closed
     expect(seen.at(-1)).toMatchObject({ type: 'disconnect', reason: 'refresh_requested' })
     expect(await say({ text: 'nobody listens' })).toMatchObject({ answer: { status: 0, problem: 'no_connection' } })
+  })
+
+  it('a warning before a socket ends, which works until then', async () => {
+    await apps.do('slack', 'app', { socket_mode: true })
+    const seen: any[] = []
+    const socket = new WebSocket((await post('apps.connections.open', {}, bearer(DEV_SLACK_APP.appToken))).body.url)
+    socket.onmessage = (message) => {
+      const body = JSON.parse(String(message.data))
+      seen.push(body)
+      if (body.envelope_id) socket.send(JSON.stringify({ envelope_id: body.envelope_id }))
+    }
+    await until(() => seen.length === 1, 'hello')
+    const closed = new Promise(resolve => (socket.onclose = () => resolve(true)))
+    expect(await apps.do('slack', 'refresh_sockets', { warn_ms: 50 })).toEqual({ asked: 1 })
+    expect(await say({ text: 'still here' })).toMatchObject({ answer: { status: 200 } })
+    await closed
+    expect(seen.filter(({ type }) => type === 'disconnect').map(({ reason }) => reason)).toEqual(['warning', 'refresh_requested'])
   })
 
   it('a socket that breaks without a word', async () => {

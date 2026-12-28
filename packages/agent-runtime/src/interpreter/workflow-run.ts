@@ -32,7 +32,7 @@ import { doStep } from './kinds.ts'
 import { nextSteps, type Standing, stopThatCounts } from './next.ts'
 import { notReadable, StepProblem } from './problems.ts'
 import { HELD_LIMIT, heldBy, mustNotBeTooLarge, whyFull } from './size.ts'
-import { type DoneBefore, type InterpreterServices, type RunEnding, runSignal, type RunResult, type RunStart, type StepName, type Trial } from './services.ts'
+import { type DoneBefore, type InterpreterServices, type RunEnding, runSignal, type RunResult, type RunStart, type StepName, type TakenStep, type Trial } from './services.ts'
 import {
   asFailed, type Back, broughtBy, DATA_CHANGED, type Done, type Failed, forget, type Frame, hasActed, InsideFailed, isLoop, ITEM, layAside, leftOut, type ListEnd, newStretch, OVERDUE, type Overdue, type Read, readBefore, readersOf, type StepEnd,
   endsIn, listsSeenFrom, passedIn, putBack, stepsInside, takeUp, together, type Tries, type Work,
@@ -54,7 +54,8 @@ export type RunOutcome = { result: RunResult['result']; end: { step: string; res
 
 export class WorkflowRun {
   readonly actor: Actor
-  private readonly run: { id: string; caseId: string; startedAt: string; timeZone: string }
+  /** What an expression sees of it. One that repeats another run is still the same work: `run.id` and `today()` are those of the first run. */
+  readonly run: { id: string; caseId: string; startedAt: string; timeZone: string }
   /** How often each step was begun, by its name in the loops around it. */
   private readonly begun = new Map<string, number>()
   /** By the number of an observation: the step that brought it, with its place in the loops around it. */
@@ -63,6 +64,9 @@ export class WorkflowRun {
   private readonly sentBack = new Map<string, number>()
   /** What earlier runs have kept, as this one has found it when it began. */
   private kept: JsonObject | null = null
+  /** Of a run that repeats another one: what that one has done, by the keys of the steps, and the values that a person gave the step with which it begins. */
+  private before: ReadonlyMap<string, TakenStep> = new Map()
+  private inputByPerson: { key: string; input: JsonObject } | null = null
 
   /** What a person let through before the first step. */
   allowed: readonly ContentAllowed[] = []
@@ -78,7 +82,7 @@ export class WorkflowRun {
     this.actor = { kind: 'workflow', id: start.workflow }
     // no step of this run has such a name
     for (const [id, who] of Object.entries(start.rests?.seenBy ?? {})) this.seenBy.set(id, `../${who}`)
-    this.run = { id: start.scope.runId, caseId: start.scope.caseId, startedAt: start.startedAt, timeZone: checked.workflow.time_zone }
+    this.run = { id: start.repeats?.origin ?? start.scope.runId, caseId: start.scope.caseId, startedAt: start.startedAt, timeZone: checked.workflow.time_zone }
   }
 
   get scope() {
@@ -87,9 +91,9 @@ export class WorkflowRun {
 
   async all(): Promise<RunOutcome> {
     const { workflow, deadlineMs } = this.checked
-    const deadline = new Date(Date.parse(this.start.startedAt) + deadlineMs)
+    const deadline = new Date(Date.parse(this.start.begunAt ?? this.start.startedAt) + deadlineMs)
     const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps, readBefore(together(this.start.rests?.because ?? [], this.start.rests?.input ?? []))) }
-    const notBegun = (await this.waitsForWord(deadline)) ?? (await this.findKept()) ?? (this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : null)
+    const notBegun = (await this.waitsForWord(deadline)) ?? (await this.findKept()) ?? (this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : await this.repeatBefore())
     let end = notBegun ?? (await this.stretch(frame))
     let output: Json = null
     let observationIds: string[] = []
@@ -132,7 +136,8 @@ export class WorkflowRun {
 
   /**
    * What the runs before have kept, when the package takes it by its name. The run holds on to it, however long it takes: a step that wants
-   * to know what is there by now looks for itself. Gives why the run cannot begin.
+   * to know what is there by now looks for itself. A run that repeats another one goes on with what that one has found, because that one may have
+   * changed it since. Gives why the run cannot begin.
    */
   private async findKept(): Promise<Failed | null> {
     const { workflow, keptNames } = this.checked
@@ -140,13 +145,18 @@ export class WorkflowRun {
     const { areaId, caseId } = this.scope
     try {
       this.kept = await this.durable('@kept', async signal => {
-        const values = [...keptNames].map(name => {
+        const before = this.start.repeats && this.services.repeats ? await this.services.repeats.keptBefore(this.start) : null
+        const values = [...keptNames].filter(name => !before?.names.includes(name)).map(name => {
           const key = this.keyOfKept(name)
           if ('problem' in key) throw key.problem
           return { name, is: workflow.kept![name]!, key: key.value }
         })
-        const found = await this.services.kept.find(this.keptPlace, values)
+        const found = values.length === 0 ? { values: {}, found: [] } : await this.services.kept.find(this.keptPlace, values)
         if ('refused' in found) throw new StepProblem(found.refused, found.says)
+        if (before) {
+          for (const name of keptNames) if (before.names.includes(name) && Object.hasOwn(before.values, name)) found.values[name] = before.values[name]!
+          found.found.push(...before.found.filter(name => keptNames.has(name)))
+        }
         // the rules of the area can hide something by now that they let through when it was kept
         const { value, ...note } = await this.services.content.check({ areaId, caseId, place: 'from_outside', value: found.values }, signal)
         await writeNote(this.start, this.services, this.actor, null, 'from_outside', note)
@@ -218,6 +228,53 @@ export class WorkflowRun {
       if (own) stretch.kept.set(id, { end: own.end, took: null, steps: all.map(({ id: one }) => ({ id: one, result: byId.get(one)?.result ?? { skipped: true }, rests: [], passed: [], end: byId.get(one)?.end })) })
     }
     return null
+  }
+
+  /** A run that repeats another one: what that one had done before the chosen step. Gives why the run cannot begin, when it is gone. */
+  private async repeatBefore(): Promise<Failed | null> {
+    const { start, scope, services: { repeats: support, journal, content } } = this
+    const { repeats } = start
+    if (!repeats?.from) return null
+    try {
+      const taken = await this.durable('@from', async signal => {
+        if (!support) throw new StepProblem('cannot_run', 'No run repeats another one here.')
+        const { steps, input } = await support.takenBy(start)
+        // the rules of the area can hide something by now that they let through when it was done
+        const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: steps.map(({ output }) => output), about: { run: scope.runId, workflow: start.workflow } }, signal)
+        await writeNote(start, this.services, this.actor, null, 'from_outside', note)
+        if (note.verdict === 'refuse') throw new StepProblem('content_refused', 'The rules of the area do not let this run use what the run before has found.')
+        const looked = steps.map((step, index) => ({ ...step, output: (value as Json[])[index]! }))
+        await journal.takesOver(scope, repeats.runId, looked)
+        return { steps: looked, input } as unknown as JsonObject
+      })
+      const { steps, input } = taken as unknown as { steps: TakenStep[]; input: JsonObject | null }
+      this.before = new Map(steps.map(step => [step.key, step]))
+      if (input && repeats.from.length === 1) this.inputByPerson = { key: repeats.from[0]!, input }
+      return null
+    } catch (error) {
+      if (StepFailed.is(error)) return asFailed('@from', error).failed
+      throw error
+    }
+  }
+
+  /** The run before has done this step, and all that others can see of what is inside of it. It counts as done here, as if the run had done it itself. */
+  private hasFromBefore(step: Step, frame: Frame): { kind: 'finished' | 'skipped' } {
+    const { stretch } = frame
+    // what is inside first, as when it was done: whoever comes first has read what the others only use
+    for (const list of listsSeenFrom(step)) for (const one of list) this.hasFromBefore(one, frame)
+    const key = placeInLoops(step, frame)
+    const { result, output, observationIds } = this.before.get(key) ?? { result: 'skipped', output: null, observationIds: [] }
+    const rests = together(frame.because, observationIds, result === 'failed' ? this.restsOfAll(step, frame) : [])
+    frame.steps[step.id] = result === 'done' ? { output } : result === 'failed' ? { failed: true } : { skipped: true }
+    frame.rests.set(step.id, rests)
+    frame.passed.set(step.id, result !== 'skipped' && (this.checked.canStop(step) || this.checked.canStopOnFailure(step)) ? rests : [])
+    broughtBy(step.id, rests, stretch)
+    if (result === 'done') for (const id of observationIds) if (!this.seenBy.has(id)) this.seenBy.set(id, [step.id, ...frame.items].join('/'))
+    if (result !== 'skipped' && this.checked.acts(step)) hasActed(step.id, stretch)
+    this.begun.set(key, 1)
+    const kind = result === 'skipped' ? 'skipped' : 'finished'
+    stretch.ended.set(step.id, kind)
+    return { kind }
   }
 
   /**
@@ -359,6 +416,11 @@ export class WorkflowRun {
       forget(step.id, stretch)
     }
     const place = placeInLoops(step, around)
+    if (this.before.has(place) && !this.begun.has(place)) {
+      const end = this.hasFromBefore(step, around)
+      goesOn(passed.get(step.id) ?? [])
+      return end
+    }
     const keyOf = (time: number) => (time === 0 ? place : `${place}/back-${time}`)
     let times = this.begun.get(place) ?? 0
     // Done because of a failure that does not count any more: whom it asked and what it started then was for that failure
@@ -749,6 +811,7 @@ export class WorkflowRun {
 
   input(work: Work, into?: DataSchema): Read<JsonObject> {
     // whoever tries a draft wrote another input for this step, and `../tries` has looked at it
+    if (this.inputByPerson?.key === placeInLoops(work.step, work.frame)) return { value: this.inputByPerson.input, rests: together(work.frame.because) }
     const { from } = this.start.trial ?? {}
     if (from?.input && from.step === work.step.id && work.frame.loops.length === 0) return { value: from.input, rests: together(work.frame.because) }
     return this.value(this.checked.partOf('value', work.step, 'with'), work.frame, into, 'with')

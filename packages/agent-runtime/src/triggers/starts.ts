@@ -21,7 +21,7 @@ import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import { tellOfRefused } from '../people/harm.ts'
 import {
   addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
-  type TriggerEventRow, type TriggerKind,
+  type RepeatOf, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
 import { fieldCode, type FieldCode } from './field-code.ts'
@@ -581,7 +581,11 @@ function withNumbers(shape: ObjectData, value: JsonObject, { places }: GivenFile
 /** What the program of a run begins with. */
 export function runStart(from: {
   areaId: string; runId: string; caseId: string; workflow: string; releaseDigest: string; startedBy: RunStart['startedBy']; forPerson: string | null; input: JsonObject; content: ContentNote | null; createdAt: Date; passOn?: PassedOn | null
+  repeats?: RepeatOf | null
 }): RunStart {
-  const { areaId, runId, caseId, releaseDigest, createdAt, passOn, ...rest } = from
-  return { ...rest, ...(passOn && { passOn }), scope: { areaId, runId, caseId, releaseDigest }, startedAt: createdAt.toISOString(), level: 1, parentRunId: null }
+  const { areaId, runId, caseId, releaseDigest, createdAt, passOn, repeats, ...rest } = from
+  return {
+    ...rest, ...(passOn && { passOn }), scope: { areaId, runId, caseId, releaseDigest }, startedAt: (repeats?.origin.at ?? createdAt).toISOString(), level: 1, parentRunId: null,
+    ...(repeats && { begunAt: createdAt.toISOString(), repeats: { runId: repeats.runId, origin: repeats.origin.runId, askedIn: runId, ...(repeats.from && { from: repeats.from }) } }),
+  }
 }

@@ -628,7 +628,7 @@ test('a key that nobody has any more: the person agrees again. One that only thi
   expect(await open({ keys: { ...keys, lost: ['k1'] } }).look('finance', 'desk', 'sam')).toBe('missing')
   const error = await open({ keys }).look('finance', 'desk', 'sam').catch((err: unknown) => err)
   expect([error, isKeyAway(error)]).toEqual([expect.any(SecretUnreadable), true])
-  expect(whyNoSettings(error)).toEqual({ code: 'settings_away', mayPass: true })
+  expect(whyNoSettings(error, 'desk')).toMatchObject({ code: 'settings_away', mayPass: true })
   // with both keys the old one still opens it
   const both = open({ keys: { current: 'k2', keys: new Map([['k2', new Uint8Array(32).fill(2)], ...KEY.keys]) } })
   expect(await both.look('finance', 'desk', 'sam')).toBe('ready')

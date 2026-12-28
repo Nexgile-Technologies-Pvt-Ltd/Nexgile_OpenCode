@@ -4,7 +4,7 @@ import type { Texts } from '../i18n/index.ts'
 
 export type WaitsFor = Answer<'runs.list'>['runs'][number]['waitsFor'][number]
 
-/** One sentence for each approval, question, event, time and worker, in the order of the answer. `moment` writes a time for people. */
+/** One sentence for each approval, question, event, time, worker and agent of another platform, in the order of the answer. `moment` writes a time for people. */
 export function waitSentences({ t, language }: Pick<Texts, 't' | 'language'>, waitsFor: readonly WaitsFor[], moment: (at: string) => string): Array<{ id: string; text: string }> {
   const either = new Intl.ListFormat(language, { type: 'disjunction' })
   const quoted = (text: string | null): string => t('runs.quoted', { text: text ?? '' })
@@ -19,6 +19,8 @@ export function waitSentences({ t, language }: Pick<Texts, 't' | 'language'>, wa
         return { id, text: key === null ? t('runs.waits.event', { event: quoted(name), since, until }) : t('runs.waits.eventWithKey', { event: quoted(name), key: quoted(key), since, until }) }
       case 'worker':
         return { id, text: t('runs.waits.worker', { connection: quoted(name), name: quoted(key), since }) }
+      case 'agent':
+        return { id, text: t('runs.waits.agent', { agent: quoted(name), connection: quoted(key), since, until }) }
       case 'approval':
       case 'question': {
         const who = either.format(new Set(asked.flatMap(({ role, people }) => (role === null || role.startsWith('person:') ? people : [quoted(role.replaceAll('-', ' '))]))))

@@ -522,6 +522,15 @@ describe('what the area allows', () => {
         kind: 'refused', problem: { code: 'content_refused', message: expect.stringMatching(/^The answer was not kept\. The rules of this area do not take it, because it has signs that somebody may hurt themselves \(high\)\..*112/) },
       })
       expect(await w.notices(`run:${inside.runId}`)).toEqual(['asked otto'])
+
+      // in the try of a draft the words are made up: they are refused as well, and nobody is woken
+      const tried = await askQuestion()
+      const { questionId: ofTry } = await w.questions.ask(reasonQuestion(w, tried.runId, { requestKey: 'tried' }))
+      await w.sql`update cases set is_try = true where run_id = ${tried.runId}`
+      const before = await troubles()
+      expect(await w.questions.answer({ areaId: 'finance', questionId: ofTry, person: 'sam', answer: harmfulAnswer })).toMatchObject({ kind: 'refused', problem: { code: 'content_refused' } })
+      expect(await w.notices(`run:${tried.runId}`)).toEqual([])
+      expect(await troubles()).toEqual(before)
     } finally {
       w.deps.content = letsThrough
     }

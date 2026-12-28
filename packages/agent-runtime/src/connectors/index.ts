@@ -2,8 +2,11 @@
  * The connectors to business systems, and which one belongs to a connection of an area. Only the gateway and the program may import from
  * this folder: nothing else calls a business system.
  */
-import type { ToolConnector } from '../contracts/index.ts'
+import { skillKey } from '@nexgile/agent-spec/a2a'
+import type { ConnectionTest, TestAsked, ToolConnector } from '../contracts/index.ts'
+import type { DocumentReader } from '../documents/index.ts'
 import type { SecretsToTry } from '../secrets/index.ts'
+import { type A2aConnector, type A2aConnectorOptions, type A2aSettings, createA2aConnector, notAllowed as skillNotAllowed, skillsSeen, StoredTalks, type TalkBook } from './a2a/index.ts'
 import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
 import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, type HttpConnector, isBelow } from './http/index.ts'
 import { type AppConnector, createAppConnector } from './app/index.ts'
@@ -27,10 +30,16 @@ export interface ConnectorsParts {
   accounts?: Pick<AreaAccess, 'accessOf'>
   /** A call has met another tool than the approved one: `ToolWatch.sawAtCall`. */
   toolChanged?: McpConnectorOptions['changed']
+  /** Whether agents of other platforms may be asked from this area (OPN-3). Without it, from none. */
+  mayAskAgents?(areaId: string): boolean
+  /** Where such an agent tells that a task has gone on. Null: nobody can reach this program from outside. */
+  callBackAt?: A2aConnectorOptions['callBackAt']
   /** Whether the new parts of MCP are on in this area: texts, prompts, and what a server asks back. */
   hasNewMcp?(areaId: string): boolean
   /** The area reads Excel, PowerPoint, emails and more in documents that it finds (FIL-3). */
   readsEveryKind?(areaId: string): boolean
+  /** Who reads the documents that it finds. */
+  documents?: DocumentReader
   /** With what the program shows at a sign-in service that its client is its own. */
   sign?: McpConnectorOptions['sign']
   /** When something was read. The actions of a run have the same time, so that it is known what was read before and after them. */
@@ -52,14 +61,21 @@ export interface Connectors {
   of(areaId: string, connection: string): Promise<ToolConnector | null>
   /** For an administrator: what the account of a database may do. */
   inspectDatabase: SqlConnector['inspect']
-  /** For the page of a connection: whether it works, question by question. It tries to write, which has to be refused. */
-  testDatabase: SqlConnector['test']
+  /**
+   * For the page of a connection: whether it works, question by question. It changes nothing; of a database it asks for a change that has to be refused.
+   * Null when there is no such connection, or nobody can speak with its kind.
+   */
+  test(asked: TestAsked): Promise<ConnectionTest | null>
+  /** The same of a ready connection, with what the system said about its account. */
+  testAccount: AppConnector['tested']
   /** For the page of a ready connection: whose account it has, and which rights are missing. It changes nothing. */
   accountOf: AppConnector['account']
   /** What has happened since a time, for a start of the kind `app`. It changes nothing. */
   happened: AppConnector['happened']
-  /** For the watch: all tools that a server offers now. */
+  /** For the watch: all tools that a server offers now, or the skills on the card of another agent. */
   lookAtTools: McpConnector['look']
+  /** The agents of other platforms: for the page that adds one, and for the program that follows their tasks. */
+  agents: A2aConnector
   /** For the page that adds an MCP server: what it offers, and one of its prompts. Nothing of it is saved. */
   surveyMcp: McpConnector['survey']
   mcpPrompt: McpConnector['prompt']
@@ -85,11 +101,11 @@ export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
-export { type ConnectionForm, type ConnectionForms, connectionForms, type WayToSignIn } from './forms.ts'
+export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, type WayToSignIn } from './forms.ts'
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, people, accounts, toolChanged, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, basesOf, urlOf, readsEveryKind, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, people, accounts, toolChanged, mayAskAgents, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, basesOf, urlOf, readsEveryKind, documents, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -112,7 +128,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
     fetch,
     now,
   })
-  const connectionsOf = (kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'app') => async (areaId: string, name: string, forPerson: string | null) => {
+  const connectionsOf = (kind: 'http' | 'mcp' | 'a2a' | 'servicenow' | 'sharepoint' | 'app') => async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
     if (row?.kind !== kind) return null
     const { settings } = row
@@ -136,13 +152,24 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
   const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch, now })
   const fileFetcher = createFileFetcher({ connectionOf: connectionsOf('http'), fetch, now })
   const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch, now })
-  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now, ...(readsEveryKind && { readsEveryKind }) })
+  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now, ...(readsEveryKind && { readsEveryKind }), ...(documents && { reader: documents }) })
   const mcp = createMcpConnector({
     connectionOf: connectionsOf('mcp'),
     confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool, pinnedDigest: digest }), 'connectors.confirmed_tools'),
     changed: toolChanged,
     isNew: hasNewMcp,
     sign,
+    fetch,
+    now,
+  })
+  const talks: TalkBook = new StoredTalks({ store, clock: { now: now ?? (() => new Date()) } })
+  const agentOf = connectionsOf('a2a')
+  const agents = createA2aConnector({
+    talks,
+    connectionOf: async (areaId, name, forPerson) => (mayAskAgents?.(areaId) ? agentOf(areaId, name, forPerson) : null),
+    confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool: skillKey(tool), pinnedDigest: digest }), 'connectors.confirmed_skills'),
+    changed: async ({ areaId, connection, skill, card }) => toolChanged?.({ areaId, connection, tool: skillKey(skill), seen: await skillsSeen(card.card) }),
+    callBackAt,
     fetch,
     now,
   })
@@ -153,13 +180,28 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
       if (baseOfAccount(connection) !== null) return basesOf?.(areaId) ?? null
       const row = await rowOf(areaId, connection)
       if (row?.kind === 'mcp') return { ...mcp, notAllowed: (operation) => notAllowed(row.settings, operation) }
+      if (row?.kind === 'a2a') {
+        if (!mayAskAgents?.(areaId)) return null
+        const settings = row.settings as unknown as A2aSettings
+        return { ...agents, notAllowed: (operation, way) => skillNotAllowed(settings, way, operation), ...(settings.hide && { hides: settings.hide }) }
+      }
       return (row && byKind.get(row.kind)) ?? null
     },
     inspectDatabase: sql.inspect,
-    testDatabase: sql.test,
+    async test(asked) {
+      const row = await rowOf(asked.areaId, asked.connection)
+      return (await (row && byKind.get(row.kind))?.test?.(asked)) ?? null
+    },
+    testAccount: app.tested,
     accountOf: app.account,
     happened: app.happened,
-    lookAtTools: mcp.look,
+    async lookAtTools(areaId, connection, signal, prompts) {
+      const row = await rowOf(areaId, connection)
+      if (row?.kind !== 'a2a') return mcp.look(areaId, connection, signal, prompts)
+      const seen = await agents.look(areaId, connection, signal)
+      return seen.ok ? { ok: true, at: seen.at, tools: await skillsSeen(seen.card) } : { ...seen, kind: 'refused' }
+    },
+    agents,
     surveyMcp: mcp.survey,
     mcpPrompt: mcp.prompt,
     lookAtDatabase: sql.look,

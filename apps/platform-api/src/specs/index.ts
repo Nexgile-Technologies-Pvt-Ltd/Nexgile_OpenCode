@@ -32,6 +32,7 @@ import type {
   SPECS_NEW_CODE_ROUTES,
   SPECS_OFFER_ROUTES,
   SPECS_MEETINGS_ROUTES,
+  SPECS_PAGE_ALERT_ROUTES,
   SPECS_REVIEW_WALK_ROUTES,
   SPECS_RELEASE_FIXES_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
@@ -75,6 +76,7 @@ import type {
   SPECS_PARITY_RUN_ROUTES,
   SPECS_LOST_PROGRAM_ROUTES,
   SPECS_MEASUREMENT_ROUTES,
+  SPECS_RESULT_ROUTES,
   SPECS_SHARED_REQUIREMENT_ROUTES,
   SPECS_PLATFORM_ROUTES,
   SPECS_SIGNATURE_ROUTES,
@@ -173,6 +175,7 @@ import { ruleIdHandlers } from './rule-ids.ts'
 import { ruleCheckHandlers } from './rule-checks/routes.ts'
 import { ruleWhyHandlers } from './rule-why/routes.ts'
 import { meetingsHandlers } from './meetings/routes.ts'
+import { pageAlertHandlers } from './page-alerts/routes.ts'
 import { reviewWalkHandlers } from './review-walk/routes.ts'
 import { secondLookHandlers } from './second-look/routes.ts'
 import { expertInterviewHandlers } from './expert-interviews/routes.ts'
@@ -200,6 +203,7 @@ import { productMergeHandlers } from './product-merges/routes.ts'
 import { parityRunHandlers } from './parity/runs/routes.ts'
 import { lostProgramHandlers } from './lost-programs/routes.ts'
 import { measurementHandlers } from './measurements/routes.ts'
+import { resultHandlers } from './results/routes.ts'
 import { sharedRequirementHandlers } from './shared-requirements/routes.ts'
 import { platformUpgradeHandlers } from './platform-upgrades/routes.ts'
 import { signatureHandlers } from './signatures/routes.ts'
@@ -232,6 +236,7 @@ export function specsHandlers(
     typeof SPECS_OFFER_ROUTES &
     typeof SPECS_REVIEW_WALK_ROUTES &
     typeof SPECS_MEETINGS_ROUTES &
+    typeof SPECS_PAGE_ALERT_ROUTES &
     typeof SPECS_SOURCES_ROUTES &
     typeof SPECS_SOURCE_QUESTIONS_ROUTES &
     typeof SPECS_OPEN_POINT_ROUTES &
@@ -280,6 +285,7 @@ export function specsHandlers(
     typeof SPECS_RECOVERY_ROUTES &
     typeof SPECS_PARITY_RUN_ROUTES &
     typeof SPECS_MEASUREMENT_ROUTES &
+    typeof SPECS_RESULT_ROUTES &
     typeof SPECS_SHARED_REQUIREMENT_ROUTES &
     typeof SPECS_LOST_PROGRAM_ROUTES &
     typeof SPECS_PLATFORM_ROUTES &
@@ -346,6 +352,7 @@ export function specsHandlers(
     ...ruleWhyHandlers(deps),
     ...reviewWalkHandlers(deps),
     ...meetingsHandlers(deps),
+    ...pageAlertHandlers(deps),
     ...secondLookHandlers(deps),
     ...expertInterviewHandlers(deps),
     ...changeRequestHandlers(deps),
@@ -391,6 +398,7 @@ export function specsHandlers(
     ...recoveryHandlers(deps),
     ...parityRunHandlers(deps),
     ...measurementHandlers(deps),
+    ...resultHandlers(deps),
     ...sharedRequirementHandlers(deps),
     ...lostProgramHandlers(deps),
     ...platformUpgradeHandlers(deps),

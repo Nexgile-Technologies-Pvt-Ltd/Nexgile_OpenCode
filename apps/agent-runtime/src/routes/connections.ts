@@ -4,8 +4,7 @@
  */
 import type { Standing } from '@nexgile/agent-runtime/connectors/area'
 import { connectionForms } from '@nexgile/agent-runtime/connectors'
-import { TEST_QUESTIONS } from '@nexgile/agent-runtime/connectors/sql'
-import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { type ConnectionTest, type JsonObject, TEST_QUESTIONS, type TestAsked } from '@nexgile/agent-runtime/contracts'
 import { usesOfConnection } from '@nexgile/agent-runtime/identity'
 import type { ShownSecret } from '@nexgile/agent-runtime/secrets'
 import { listConnectionEvents, listConnections, listIdentities } from '@nexgile/agent-runtime/store'
@@ -17,6 +16,7 @@ import { HttpError } from '../http/errors.ts'
 import { GivenTime, Id, reason, Right, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import type { ConnectionToSave } from '../saved-connections.ts'
 import { settingRefusal } from './area-settings.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
@@ -67,8 +67,9 @@ const Named = z.object({ id: z.string(), title: z.string() })
 /** What the record of the area says about a connection: `connection.<one of these>`. */
 const CONNECTION_CHANGES = ['account_connected', 'account_taken_back', 'secret_stored', 'secret_removed', 'secret_end_set', 'old_secret_ended'] as const
 const CHANGES = 50
-const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
+export const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
 
+/** An agent of another platform has a page of its own (other-agents.ts). */
 const KINDS = ['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql', 'worker'] as const
 const FIELD_TYPES = ['text', 'number', 'choice', 'long_text', 'yes', 'list', 'words', 'group', 'entries'] as const
 /**
@@ -90,9 +91,90 @@ const FormField = z.object({
 const Fields = z.array(FormField.extend({ fields: z.array(FormField).optional() }))
 /** One part of a secret. `isLong`: several lines, such as a certificate with its key. */
 const Part = z.object({ name: z.string(), isRequired: z.boolean(), isLong: z.boolean() })
-const Settings = z.record(z.string(), z.unknown())
+export const Settings = z.record(z.string(), z.unknown())
 /** By the names of its parts. */
-const GivenParts = z.record(z.string().max(100), z.string().max(200_000))
+export const GivenParts = z.record(z.string().max(100), z.string().max(200_000))
+
+/** What a page asks for each kind of connection. */
+export const ConnectionForms = z.object({
+  forms: z.array(
+    z.object({
+      kind: z.enum([...KINDS, 'a2a']),
+      /** Of a database: which one it is, with the port when nobody writes one. */
+      system: z.object({ id: z.string(), title: z.string(), port: z.number() }).nullable(),
+      /** Where it is and how it is asked. */
+      fields: Fields,
+      /** What says who signs in, whatever the way. */
+      account: Fields,
+      /** `way`: its name in `sign_in`. `isOne`: what stands behind the name is the value of the one field. `isUsual`: the settings need not name it. None at all: nothing signs in there. */
+      signIn: z.array(z.object({ way: z.string(), isOne: z.boolean(), isUsual: z.boolean(), fields: Fields })),
+    }),
+  ),
+  /** Microsoft Entra is the way `oauth` with these settings: `{tenant}` stands for what a person writes, and `signed` is for a certificate in place of a secret. */
+  entra: z.object({ token_url: z.string(), signed: z.object({ as: z.string(), algorithm: z.string(), certificate_as: z.string() }) }),
+})
+/** What the settings say about one connection, for its page. */
+export const ShownSettings = z.object({
+  kind: z.string(),
+  /** Whether the settings file names it, or somebody has saved it on a page. */
+  from: z.enum(['file', 'page']),
+  /** Of a page: the number of its newest change. The next one names it. */
+  change: z.number().nullable(),
+  /** As the settings file writes them. */
+  settings: Settings,
+  /** Tests of packages and drafts may reach it. */
+  test: z.boolean(),
+  /** What a person gives as its secret. Of a worker, each is a secret of its own. */
+  parts: z.array(Part),
+  /** `elsewhere`: the settings file names its place, and nobody gives it here. */
+  secret: z.enum(['kept', 'missing', 'none', 'elsewhere']),
+  /** The parts that nobody has given yet. */
+  missing: z.array(z.string()),
+  /** With which one it signs in. Null: with none, or `certificateProblem` says why nobody knows. */
+  certificate: z.object({ name: z.string().nullable(), issuer: z.string().nullable(), from: Time, until: Time }).nullable(),
+  certificateProblem: z.string().nullable(),
+  /** When its secret ends, as an administrator or the certificate says. Of a worker, the first one. */
+  endsAt: Time.nullable(),
+  /** Until then the secret of before goes on beside it. */
+  oldUntil: Time.nullable(),
+  /** Whether the secret of before may go on beside a new one for a while: the system can take two. */
+  mayGoOn: z.boolean(),
+  timeZone: z.string(),
+})
+export const NameToSave = z.object({ area: z.string(), connection: z.string().regex(CONNECTION_NAME, 'is not the name of a connection: small letters, digits and "-", at most 63, beginning with a letter') })
+export const ToSave = z.strictObject({
+  /** As the settings file writes them. */
+  settings: Settings,
+  /** By the names of its parts. Null: what is kept stays, as long as the connection leads to the same place in the same way. */
+  secret: GivenParts.nullable(),
+  /** When this secret ends, as the page of the system says. The operators hear of it 14 days before. */
+  secretEndsAt: GivenTime.nullable().optional(),
+  /** Tests of packages and drafts may reach it. */
+  test: z.boolean(),
+  /** The number of its newest change. Null: there is no connection with this name. */
+  replaces: z.int().min(1).max(2_147_483_647).nullable(),
+  reason: reason('says nothing: write why, for the record'),
+})
+export const WasSaved = z.object({
+  /** `waits`: another administrator has to agree first. */
+  state: z.enum(['changed', 'waits']),
+  number: z.number().nullable(),
+  proposal: Id.nullable(),
+  /** `missing`: the Runtime needs one and has none. After a change that waited, it is given when somebody has agreed. */
+  secret: z.enum(['kept', 'missing', 'none']),
+})
+
+/** Saves a connection and its secret, for each kind that a page saves with its settings as a whole. */
+export async function saveConnection(runtime: Runtime, area: string, connection: ConnectionToSave): Promise<z.infer<typeof WasSaved>> {
+  if (!hasFeature(runtime.settings, area, 'settings')) throw new HttpError('conflict', 'In this area only the settings file of the installation names connections: the part "settings" is off.', { reason: 'only_in_file' })
+  const answer = await runtime.savedConnections.save(area, connection)
+  if (answer.kind === 'wrong_secret') throw wrongSecret(answer.field, answer.message)
+  if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))
+  const { name, kind, by } = connection
+  const { number, proposal, secret } = answer.saved
+  runtime.log.info('connection_saved', { area, connection: name, kind, by, waits: proposal !== null, secret })
+  return { state: proposal === null ? 'changed' : 'waits', number, proposal, secret }
+}
 
 export const connectionRoutes = [
   route({
@@ -139,23 +221,7 @@ export const connectionRoutes = [
     who: { kind: 'roles', roles: ['administrator'] },
     feature: 'connections',
     summary: 'What a page asks for each kind of connection that it can save: the fields of its settings, and of each way to sign in.',
-    answer: z.object({
-      forms: z.array(
-        z.object({
-          kind: z.enum(KINDS),
-          /** Of a database: which one it is, with the port when nobody writes one. */
-          system: z.object({ id: z.string(), title: z.string(), port: z.number() }).nullable(),
-          /** Where it is and how it is asked. */
-          fields: Fields,
-          /** What says who signs in, whatever the way. */
-          account: Fields,
-          /** `way`: its name in `sign_in`. `isOne`: what stands behind the name is the value of the one field. `isUsual`: the settings need not name it. None at all: nothing signs in there. */
-          signIn: z.array(z.object({ way: z.string(), isOne: z.boolean(), isUsual: z.boolean(), fields: Fields })),
-        }),
-      ),
-      /** Microsoft Entra is the way `oauth` with these settings: `{tenant}` stands for what a person writes, and `signed` is for a certificate in place of a secret. */
-      entra: z.object({ token_url: z.string(), signed: z.object({ as: z.string(), algorithm: z.string(), certificate_as: z.string() }) }),
-    }),
+    answer: ConnectionForms,
     handle: async () => connectionForms(),
   }),
   route({
@@ -166,33 +232,7 @@ export const connectionRoutes = [
     feature: 'connections',
     summary: 'What the settings say about a connection: where it leads, how it signs in, which parts its secret has, and until when its certificate holds. No secret is in the answer.',
     params,
-    answer: z.object({
-      kind: z.string(),
-      /** Whether the settings file names it, or somebody has saved it on a page. */
-      from: z.enum(['file', 'page']),
-      /** Of a page: the number of its newest change. The next one names it. */
-      change: z.number().nullable(),
-      /** As the settings file writes them. */
-      settings: Settings,
-      /** Tests of packages and drafts may reach it. */
-      test: z.boolean(),
-      /** What a person gives as its secret. Of a worker, each is a secret of its own. */
-      parts: z.array(Part),
-      /** `elsewhere`: the settings file names its place, and nobody gives it here. */
-      secret: z.enum(['kept', 'missing', 'none', 'elsewhere']),
-      /** The parts that nobody has given yet. */
-      missing: z.array(z.string()),
-      /** With which one it signs in. Null: with none, or `certificateProblem` says why nobody knows. */
-      certificate: z.object({ name: z.string().nullable(), issuer: z.string().nullable(), from: Time, until: Time }).nullable(),
-      certificateProblem: z.string().nullable(),
-      /** When its secret ends, as an administrator or the certificate says. Of a worker, the first one. */
-      endsAt: Time.nullable(),
-      /** Until then the secret of before goes on beside it. */
-      oldUntil: Time.nullable(),
-      /** Whether the secret of before may go on beside a new one for a while: the system can take two. */
-      mayGoOn: z.boolean(),
-      timeZone: z.string(),
-    }),
+    answer: ShownSettings,
     async handle({ runtime, area, params: { connection } }) {
       const found = await runtime.savedConnections.get(area, connection)
       if (!found) throw notThere()
@@ -206,40 +246,11 @@ export const connectionRoutes = [
     who: { kind: 'roles', roles: ['administrator'], people: true },
     feature: 'connections',
     summary: 'Saves a connection, a new one or another version of one that a page has saved, and its secret. It is a change of the setting `connections.<name>` with its rules: another address or another way to sign in of an existing one needs a second administrator. The secret is held to the settings first: a key that does not fit, or a certificate that has ended, is not taken.',
-    params: z.object({ area: z.string(), connection: z.string().regex(CONNECTION_NAME, 'is not the name of a connection: small letters, digits and "-", at most 63, beginning with a letter') }),
-    body: z.strictObject({
-      kind: z.enum(KINDS),
-      /** As the settings file writes them. */
-      settings: Settings,
-      /** By the names of its parts. Null: what is kept stays, as long as the connection leads to the same place in the same way. */
-      secret: GivenParts.nullable(),
-      /** When this secret ends, as the page of the system says. The operators hear of it 14 days before. */
-      secretEndsAt: GivenTime.nullable().optional(),
-      /** Tests of packages and drafts may reach it. */
-      test: z.boolean(),
-      /** The number of its newest change. Null: there is no connection with this name. */
-      replaces: z.int().min(1).max(2_147_483_647).nullable(),
-      reason: reason('says nothing: write why, for the record'),
-    }),
+    params: NameToSave,
+    body: ToSave.extend({ kind: z.enum(KINDS) }),
     errors: ['conflict', 'too_large'],
-    answer: z.object({
-      /** `waits`: another administrator has to agree first. */
-      state: z.enum(['changed', 'waits']),
-      number: z.number().nullable(),
-      proposal: Id.nullable(),
-      /** `missing`: the Runtime needs one and has none. After a change that waited, it is given when somebody has agreed. */
-      secret: z.enum(['kept', 'missing', 'none']),
-    }),
-    async handle({ runtime, area, caller, params: { connection: name }, body }) {
-      if (!hasFeature(runtime.settings, area, 'settings')) throw new HttpError('conflict', 'In this area only the settings file of the installation names connections: the part "settings" is off.', { reason: 'only_in_file' })
-      const by = personOf(caller).id
-      const answer = await runtime.savedConnections.save(area, { ...body, settings: body.settings as JsonObject, name, by })
-      if (answer.kind === 'wrong_secret') throw wrongSecret(answer.field, answer.message)
-      if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))
-      runtime.log.info('connection_saved', { area, connection: name, by, waits: answer.saved.proposal !== null, secret: answer.saved.secret })
-      const { number, proposal, secret } = answer.saved
-      return { state: proposal === null ? 'changed' as const : 'waits' as const, number, proposal, secret }
-    },
+    answer: WasSaved,
+    handle: ({ runtime, area, caller, params: { connection }, body: { settings, ...body } }) => saveConnection(runtime, area, { ...body, settings: settings as JsonObject, name: connection, by: personOf(caller).id }),
   }),
   route({
     id: 'connections.test',
@@ -247,39 +258,46 @@ export const connectionRoutes = [
     path: '/api/v1/areas/:area/connections/:connection/test',
     who: { kind: 'roles', roles: ['operator', 'administrator'] },
     feature: 'connections',
-    summary: 'Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse. Asks a system of the catalogue whose account this is and what it may do, which changes nothing there.',
+    summary: 'Tests a connection, question by question: does the system answer, is its certificate right, does it take the account, can the account read, and can it only read. The secret that the connection has now is tried alone; when it is refused, so is the one that goes on beside it. It changes nothing: of a database it asks for a new table, which the database has to refuse. Where each person has an account of their own, the one of whoever asks is tried.',
     params,
-    errors: ['conflict'],
     answer: z.object({
-      /** Every question has the right answer. */
+      /** The system answers, and no question has the wrong answer. */
       ok: z.boolean(),
-      /** Such as `Oracle 19.24`. Null when nobody got so far. */
+      /** Such as `Oracle 19.24`. Null when nobody got so far, or the system does not say it. */
       version: z.string().nullable(),
       steps: z.array(
         z.object({
           question: z.enum(TEST_QUESTIONS),
-          /** `not_tested`: a question before it has no right answer, or the connection is not encrypted. */
+          /** `not_tested`: a question before it has the wrong answer, it does not apply, or nobody can know. */
           state: z.enum(['yes', 'no', 'not_tested']),
-          /** Why not, as the read of an agent would say it. */
+          /** Why not, as the read of an agent would say it. Of what was not tested: only when somebody can do something about it. */
           code: z.string().optional(),
           message: z.string(),
+          /** After so many milliseconds the system answered. */
+          ms: z.number().optional(),
+          /** So many tables, tools, sites or functions there are to read. */
+          count: z.number().optional(),
         }),
       ),
       warnings: z.array(z.string()),
-      /** Of a database without `steps`: the settings or the secret are not right, so nothing was asked. Of a system of the catalogue: why it does not work, or `rights_missing`. */
+      /** Why it is not `ok`: what the first question with the wrong answer says. Without `steps`: why nothing was asked, such as settings that are not right. */
       code: z.string().optional(),
       message: z.string().optional(),
+      /** The system refused the new secret, and another one goes on beside it: whether agents can still work with that one, and until when. */
+      old: z.object({ works: z.boolean(), until: Time.nullable() }).optional(),
       /** Of a system of the catalogue: how it stands now. */
       ready: Ready.optional(),
     }),
     async handle({ runtime, area, caller, params: { connection } }) {
       const row = (await runtime.keptSecrets.list(area)).connections.find(({ name }) => name === connection)
       if (!row) throw notThere()
-      if (row.kind === 'app') return testReady(runtime, area, connection, actorOf(caller).id)
-      if (row.kind !== 'sql') throw new HttpError('conflict', 'Only a connection to a database or to a system of the catalogue can be tested so far.', { reason: 'no_database' })
-      const result = await runtime.connectors.testDatabase(area, connection)
-      runtime.log.info('connection_tested', { area, connection, by: actorOf(caller).id, ok: result.ok })
-      return result
+      // where each person has an account of their own, the one of whoever tests it is tried
+      const asked = { areaId: area, connection, forPerson: caller.kind === 'person' ? caller.id : null, signal: AbortSignal.timeout(TEST_MS) }
+      const tested = row.kind === 'app' ? await testReady(runtime, asked) : { test: await runtime.connectors.test(asked) }
+      if (!tested.test) throw notThere()
+      const { test, ...more } = tested
+      runtime.log.info('connection_tested', { area, connection, by: actorOf(caller).id, ok: test.ok, ...(test.code !== undefined && { code: test.code }) })
+      return { ...test, ...more }
     },
   }),
   route({
@@ -287,7 +305,7 @@ export const connectionRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/connections/:connection/uses',
     who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-    feature: 'connections',
+    feature: ['connections', 'a2a'],
     summary: 'What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, and what begins when something happens there.',
     params,
     answer: z.object({
@@ -318,7 +336,7 @@ export const connectionRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/connections/:connection/changes',
     who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-    feature: 'connections',
+    feature: ['connections', 'a2a'],
     summary: 'Who connected or took back the account of a connection, and who gave it another secret or took it away, the newest first. It is what the record of the area says.',
     params,
     query: z.object({ before: z.coerce.number().int().min(1).optional() }),
@@ -439,17 +457,23 @@ const wrongSecret = (field: string, message: string): HttpError => new HttpError
 const asInTheRequest = ({ code, message, more }: HttpError): HttpError =>
   new HttpError(code, message, { ...more, ...(more.fields && { fields: more.fields.map((one) => ({ ...one, field: one.field.replace(/^value\./, '') })) }) })
 
-async function testReady(runtime: Runtime, area: string, connection: string, by: string) {
-  const standing = await runtime.readyConnections.look(area, connection, AbortSignal.timeout(TEST_MS))
-  if (!standing) throw new HttpError('conflict', 'Each person has an account of their own here, so there is no account of the area to ask about.', { reason: 'of_people' })
-  const { look, lacks, system } = standing
-  const problem = look?.problem ?? (lacks && { code: 'rights_missing', message: `The account works, but it lacks rights that the connection allows: ${lacks.rights.map(({ right }) => right).join(', ')}. An administrator of ${system} gives them.` })
-  // it was changed while the system was asked
-  const why = look ? problem : { code: 'changed_meanwhile', message: 'The connection was changed while it was tested. Test it again.' }
-  runtime.log.info('connection_tested', { area, connection, by, ok: why === null, ...(why && { code: why.code }) })
+async function testReady(runtime: Runtime, asked: TestAsked) {
+  const { areaId: area, connection, signal } = asked
+  let test: ConnectionTest | null = null
+  // what the system says about the account is kept, so it is asked once
+  const standing = await runtime.readyConnections.look(area, connection, signal, async () => {
+    const tested = await runtime.connectors.testAccount(asked)
+    test = tested.test
+    return tested.account
+  })
+  // of an account of their own, nothing is kept for the area
+  test ??= await runtime.connectors.test(asked)
+  if (!test || !standing) return { test }
+  const ready = readyOf(standing, await namesIn(runtime, area, agreedBy([standing])))
+  if (test.ok && !standing.look) return { test: { ...test, ok: false, code: 'changed_meanwhile', message: 'The connection was changed while it was tested. Test it again.' }, ready }
   // it may have been repaired just now
-  if (why === null) await runtime.appAsker.hurryConnection(area, connection)
-  return { ok: why === null, version: null, steps: [], warnings: [], ...(why ?? {}), ready: readyOf(standing, await namesIn(runtime, area, agreedBy([standing]))) }
+  if (test.ok) await runtime.appAsker.hurryConnection(area, connection)
+  return { test, ready }
 }
 /** Somebody waits in front of the page. */
-const TEST_MS = 20_000
+const TEST_MS = 40_000

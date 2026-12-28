@@ -289,6 +289,14 @@ export class Runs {
         const { found, values } = event as unknown as { found: string[]; values: Record<string, unknown> }
         return found.length === 0 ? 'nothing is kept from earlier runs yet' : `earlier runs have kept ${found.map((name) => `${name}: ${valueText(values[name])}`).join(', ')}`
       }
+      case 'other_agent.told': {
+        const { agent, host, text, data } = event as unknown as { agent: string; host: string; text: string | null; data: unknown }
+        return `tells ${agent} at ${host}: ${text ?? valueText(data)}`
+      }
+      case 'other_agent.answered': {
+        const { agent, state, text, files } = event as unknown as { agent: string; state: string; text: string | null; files: string[] }
+        return `${agent} says (${state.replaceAll('_', ' ')})${text === null ? '' : `: ${text}`}${files.length === 0 ? '' : `, with ${files.join(', ')}`}`
+      }
       case 'code.asked':
         return `runs a program in ${event.language === 'python' ? 'Python' : 'JavaScript'} in a sealed box`
       case 'code.ended': {
@@ -335,6 +343,14 @@ export class Runs {
       }
       case 'step.retried':
         return `${people[event.person as string] ?? event.person} lets it run again`
+      case 'run.repeated': {
+        const [who, step, isNew] = [people[event.person as string] ?? event.person, (event.from as string[]).join(' › '), event.as === run.id]
+        return isNew ? `repeats the run ${event.run} from the step ${step}, as ${who} wants it` : `${who} repeats this run from the step ${step}, as the run ${event.as}`
+      }
+      case 'steps.taken': {
+        const { length } = event.steps as unknown[]
+        return `has ${length === 1 ? 'the result of a step' : `the results of ${length} steps`} from the run ${event.run}`
+      }
       case 'run.stopped':
         return `${people[event.person as string] ?? event.person} ${event.form === 'end' ? 'ended' : 'stopped'} the run: ${event.reason}`
       case 'run.continued':

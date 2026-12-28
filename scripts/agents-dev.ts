@@ -307,8 +307,8 @@ areas:
     forTests: true${features.length === 0 ? '' : `
     features: [${features.join(', ')}]`}${features.includes('mcp') ? `
     # an administrator may add the made-up MCP servers of this machine on the page Connections
-    mcpServers: { hosts: [127.0.0.1] }` : ''}${features.includes('connections') ? `
-    # and may connect the made-up systems of this machine there
+    mcpServers: { hosts: [127.0.0.1] }` : ''}${features.includes('connections') || features.includes('a2a') ? `
+    # and may connect the made-up systems and agents of this machine there
     connectionHosts: [127.0.0.1, localhost]` : ''}
     # The made-up systems that agents:dev starts. Only this area reaches them
     connections:

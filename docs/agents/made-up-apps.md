@@ -155,11 +155,14 @@ It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api]
 | `POST /_dev/slack/say` | `{ person, text, channel?, thread_ts?, files?, mention? }` a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out). otto is from another company, which shares the channel with-northwind |
 | `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value? }` a person presses a button of a message, or of the Home tab when ts is left out |
 | `POST /_dev/slack/command` | `{ person, command, text?, channel? }` a person writes a slash command |
+| `POST /_dev/slack/edit` | `{ person, ts, text, channel? }` a person changes a message of their own |
+| `POST /_dev/slack/remove` | `{ person, ts, channel? }` a person deletes a message of their own |
+| `POST /_dev/slack/language` | `{ person, locale }` the language in which a person uses Slack, such as de-DE |
 | `POST /_dev/slack/open_home` | `{ person }` a person opens the Home tab of the app |
 | `POST /_dev/slack/invite` | `{ person, channel }` a person invites the app into a channel; { remove: true } takes it out |
 | `POST /_dev/slack/expire_tokens` | nothing: every token that a sign-in with OAuth gave ends now |
 | `POST /_dev/slack/outside_email` | `{ email }` the address that the other company enters for Otto Outside, also one of ours: nobody here checks it |
-| `POST /_dev/slack/refresh_sockets` | `{ cut? }` Slack asks the app to open its sockets anew, as it does every few hours; with cut: true the sockets break without a word |
+| `POST /_dev/slack/refresh_sockets` | `{ cut?, warn_ms? }` Slack asks the app to open its sockets anew, as it does every few hours, with a warning so many milliseconds before when warn_ms is there; with cut: true the sockets break without a word |
 
 ### Telegram: one bot, private chats and a group
 

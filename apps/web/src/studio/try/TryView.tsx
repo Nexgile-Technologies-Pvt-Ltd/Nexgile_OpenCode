@@ -22,6 +22,7 @@ import { deskOf, FileDeskContext, KeptFiles } from '../given/kept-files'
 import { useGap } from '../gaps'
 import type { ProjectViewProps } from '../project/views'
 import { useKept } from '../tests/use-kept'
+import { useIsApart } from '../units/Belongs'
 import { placeOf, queryOf, type TryPlace } from './place'
 import { NotForRole, ReadBefore, StartForm, type Before, type StartFormProps } from './StartForm'
 import { stepToBeginAt } from './start'
@@ -59,6 +60,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
     void onReload().finally(() => { if (isStillThere()) navigateShell(studioProjectPath(org.slug, project.id, 'code', { file: path })) })
   }, [onReload, isStillThere, org.slug, project.id])
 
+  const isApart = useIsApart(client, project.unit)
   const shared = { client, params, hrefOf, onMove, heading }
   const hasFiles = useGap('fil', org.orgId) && mayEdit
   const kept = useMemo(() => (hasFiles ? new KeptFiles(client, params) : null), [client, hasFiles, params])
@@ -70,14 +72,14 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
         <div className={PAGE_STACK}>
           {(place.open !== null || place.again !== null) && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-try-back="">{t('studio.try.back')}</ShellLink></p>}
           {place.open !== null ? <TryPage key={place.open} {...shared} tryId={place.open} read={read} version={version} mayEdit={mayEdit} onArrived={onArrived} onTestMade={onTestMade} />
-          : <Start key={`${place.again} ${place.step}`} {...shared} place={place} read={read} version={version} mayEdit={mayEdit} orgSlug={org.slug} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} onStarted={onStarted} onArrived={onArrived} />}
+          : <Start key={`${place.again} ${place.step}`} {...shared} isApart={isApart} place={place} read={read} version={version} mayEdit={mayEdit} orgSlug={org.slug} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} onStarted={onStarted} onArrived={onArrived} />}
         </div>
       </div>
     </FileDeskContext.Provider>
   )
 }
 
-type StartProps = Pick<ProjectViewProps, 'read' | 'version' | 'mayEdit'> & Pick<StartFormProps, 'client' | 'params' | 'orgSlug' | 'mayManageRuntimes' | 'onStarted'> & {
+type StartProps = Pick<ProjectViewProps, 'read' | 'version' | 'mayEdit'> & Pick<StartFormProps, 'client' | 'params' | 'orgSlug' | 'mayManageRuntimes' | 'isApart' | 'onStarted'> & {
   place: TryPlace
   heading: NonNullable<StartFormProps['heading']>
   hrefOf(to: Partial<TryPlace>): string
@@ -86,7 +88,7 @@ type StartProps = Pick<ProjectViewProps, 'read' | 'version' | 'mayEdit'> & Pick<
 }
 
 /** The form, and below it what was tried before. */
-function Start({ client, params, place, read, version, mayEdit, orgSlug, mayManageRuntimes, heading, hrefOf, onMove, onArrived, onStarted }: StartProps) {
+function Start({ client, params, place, read, version, mayEdit, orgSlug, mayManageRuntimes, isApart, heading, hrefOf, onMove, onArrived, onStarted }: StartProps) {
   const { t } = useTranslation()
   const askTries = useCallback((signal: AbortSignal) => client.call('studio.tries.list', { params, query: {} }, { signal }), [client, params])
   const askRuntimes = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: params.orgId } }, { signal }), [client, params])
@@ -118,7 +120,7 @@ function Start({ client, params, place, read, version, mayEdit, orgSlug, mayMana
           {before.state === 'reading' && <ReadBefore onLeave={() => navigateShell(hrefOf({}))} />}
           {before.state === 'there' && !runtimes.value && runtimes.error === null && <LoadingRows label={t('studio.try.reading')} />}
           {before.state === 'there' && runtimes.value && (
-            <StartForm client={client} params={params} orgSlug={orgSlug} model={read.package.model} version={version} runtimes={runtimes.value} before={before.value} mayManageRuntimes={mayManageRuntimes} heading={heading} onStarted={onStarted} onRefused={runtimes.again} />
+            <StartForm client={client} params={params} orgSlug={orgSlug} model={read.package.model} version={version} runtimes={runtimes.value} isApart={isApart} before={before.value} mayManageRuntimes={mayManageRuntimes} heading={heading} onStarted={onStarted} onRefused={runtimes.again} />
           )}
         </>
       )}

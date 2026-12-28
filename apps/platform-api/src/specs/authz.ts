@@ -239,10 +239,15 @@ export const ofPeople = (tx: Pick<Tx, 'fragment'>, p = tx.fragment`p`) => tx.fra
  * project, anyone else the organisation-wide ones and those they are a member of.
  */
 export function viewableProjectCondition(tx: OrgTx, orgRole: OrgRole) {
+  // SGN-7: on a transaction made for it, with the projects the person has a role on a part of; `area_limit` shows no more of them
+  if (tx.areasOf && orgRole !== 'owner' && orgRole !== 'admin') return tx.fragment`(${ofPeople(tx)} and (p.visibility = 'organisation' or pm.role is not null or p.id = any (array(select a.project_id from area_projects_of(area_viewer()) a where ${areasOn(tx.orgId, tx.areasOf)} union all select o.id from guest_own_projects() o (id)))))`
+  return wholeProjectCondition(tx, orgRole)
+}
+
+/** The same without the projects that the person sees only a part of (SHL-5): for numbers that are about a whole project. */
+export function wholeProjectCondition(tx: OrgTx, orgRole: OrgRole) {
   // KB-3: the organisation's knowledge project is never listed, nor (KNW-3) a private area
   if (orgRole === 'owner' || orgRole === 'admin') return ofPeople(tx)
-  // SGN-7: on a transaction made for it, with the projects the person has a role on a part of; `area_limit` shows no more of them
-  if (tx.areasOf) return tx.fragment`(${ofPeople(tx)} and (p.visibility = 'organisation' or pm.role is not null or p.id = any (array(select a.project_id from area_projects_of(area_viewer()) a where ${areasOn(tx.orgId, tx.areasOf)} union all select o.id from guest_own_projects() o (id)))))`
   return tx.fragment`(${ofPeople(tx)} and (p.visibility = 'organisation' or pm.role is not null))`
 }
 

@@ -34,6 +34,28 @@
   & h2, & h3 { min-width: 0; flex: 1 1 auto; font: inherit; }
 }
 .work-heading[data-over] { background: var(--accent-tint); }
+/* The next item of the phase (CWK-8): beside the heading, and under it where both have no room */
+.work-next { display: flex; min-width: 0; flex: 0 1 auto; align-items: center; padding-inline-end: .375rem; }
+.next-is {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  text-decoration-line: underline;
+  text-underline-offset: .2em;
+
+  &:hover { color: var(--foreground); }
+}
+.next-build { gap: .375rem; white-space: nowrap; }
+.work-list[data-narrow] .work-heading:has(> .work-next) {
+  flex-wrap: wrap;
+
+  & > .work-main { flex: 1 1 calc(100% - 3rem); }
+  & > .work-menu { order: 1; }
+  & > .work-next { order: 2; flex-basis: 100%; padding: 0 .625rem .5rem 2.125rem; }
+}
 .work-fold {
   display: flex;
   width: 100%;

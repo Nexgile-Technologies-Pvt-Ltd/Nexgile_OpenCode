@@ -25,7 +25,7 @@ if (typeof window !== 'undefined') {
     shared: true,
     guest: true,
   })
-  // RVW-2: the numbers of the findings above the text
+  // RVW-2: the numbers of the findings, below the text on the new screens
   const removeBar = registerSpecDocumentBar({
     id: 'comments.findings',
     component: ({ ctx }) => createElement(FindingsBar, { ctx }),

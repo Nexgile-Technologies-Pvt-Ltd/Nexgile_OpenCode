@@ -74,6 +74,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'action.refused':
     case 'action.failed':
     case 'action.unknown':
+    case 'other_agent.told':
+    case 'other_agent.answered':
       return reads.has(event.requestKey)
     // whoever is asked reads the question in the inbox
     case 'question.asked':
@@ -83,6 +85,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'outside.sent':
     case 'outside.answered':
     case 'file.given':
+    case 'file.came':
     case 'file.corrected':
     case 'helper.asked':
     case 'code.asked':
@@ -91,6 +94,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'rule.decided':
     case 'memory.used':
     case 'kept.found':
+    case 'run.repeated':
     case 'sources.compared':
     case 'run.started':
     case 'run.finished':
@@ -103,6 +107,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'file.shown':
     case 'step.started':
     case 'step.retried':
+    case 'steps.taken':
     case 'model.called':
     case 'action.looked_for':
     case 'approval.asked':
@@ -188,6 +193,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
           return true
         case 'run.started':
         case 'file.given':
+        case 'file.came':
         case 'file.corrected':
           return isShared
         default:
@@ -235,7 +241,7 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   const isBefore = (number: number) => !run.isInner && number < Math.min(before ?? Infinity, heard ?? Infinity)
   return {
     isIn(event, number) {
-      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.corrected') return !run.isInner
+      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.corrected') return !run.isInner
       if (event.type === 'action.done') return receipts.has(event.receipt)
       if (event.type === 'question.answered') return event.person === person
       if (event.type === 'step.finished') return event.problem === null && ((isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!))

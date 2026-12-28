@@ -59,6 +59,8 @@ test.skipIf(!uv).each([
   ['region', 'tests/packages/region.py'],
   // a tool, the texts and a prompt of an MCP server
   ['servers', 'tests/packages/servers.py'],
+  // two skills of an agent of another platform
+  ['parcels', 'tests/packages/parcels.py'],
   // XML, SOAP, a text and tables in texts
   ['freight', 'tests/packages/freight.py'],
   // knowledge bases of the area
@@ -72,6 +74,8 @@ test.skipIf(!uv).each([
   ['bulk-order', 'tests/packages/bulk_order.py'],
   // what a workflow keeps from one run for the next one
   ['letters', 'tests/packages/letters.py'],
+  // skills as whole folders
+  ['claims', 'tests/packages/claims.py'],
   // what tables mean, whose rows a role sees, and numbers that have one meaning
   ['sales', 'tests/packages/sales.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {

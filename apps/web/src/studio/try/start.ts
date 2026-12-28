@@ -57,16 +57,18 @@ export interface TryArea {
   code: StudioRuntime['areas'][number]['code']
 }
 /** Why nobody can try something in a Runtime now. */
-export type NotReady = Exclude<StudioRuntime['state'], 'connected'> | 'takes_no_tries' | 'no_test_area' | 'ours_is_away'
+export type NotReady = Exclude<StudioRuntime['state'], 'connected'> | 'takes_no_tries' | 'no_test_area' | 'ours_is_away' | 'other_unit'
 
 export interface OutOfUse {
   runtime: Pick<StudioRuntime, 'id' | 'name'>
   why: NotReady
 }
 
-/** The own ones first. Ours is the last place, and out of use it is worth a word only to somebody who has nothing else. */
-export function areasFor({ runtimes, ours }: Pick<StudioRuntimeList, 'runtimes' | 'ours'>): { ready: TryArea[]; notReady: OutOfUse[] } {
-  const own = placesOf(runtimes, false)
+/** `isApart`: whether a Runtime belongs to a unit in which nothing of this project runs. The own ones first. Ours is the last place, and out of use it is worth a word only to somebody who has nothing else. */
+export function areasFor({ runtimes, ours }: Pick<StudioRuntimeList, 'runtimes' | 'ours'>, isApart: (runtime: StudioRuntime) => boolean = () => false): { ready: TryArea[]; notReady: OutOfUse[] } {
+  const others = new Set(runtimes.filter(isApart))
+  const own = placesOf(runtimes.filter((runtime) => !others.has(runtime)), false)
+  own.notReady.push(...[...others].map((runtime): OutOfUse => ({ runtime, why: 'other_unit' })))
   const lent = placesOf(ours ? [ours] : [], true)
   return { ready: [...own.ready, ...lent.ready], notReady: own.ready.length > 0 ? own.notReady : [...own.notReady, ...lent.notReady.map(({ runtime }): OutOfUse => ({ runtime, why: 'ours_is_away' }))] }
 }

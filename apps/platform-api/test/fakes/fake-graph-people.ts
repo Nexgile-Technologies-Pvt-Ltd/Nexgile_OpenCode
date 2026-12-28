@@ -74,6 +74,8 @@ export interface Inside {
   ofPage(request: SourceRequest, siteId: string, path: string): SourceAnswer
   /** The answer about a site itself. */
   ofSite(siteId: string): SourceAnswer
+  /** The id of the site with this path, such as `/sites/finance`, on this host. */
+  siteAt(host: string, path: string): string | null
 }
 
 export interface FakeGraphPeople {
@@ -303,10 +305,11 @@ export function graphPeople(inside: Inside): FakeGraphPeople {
       if (!page) return notFound()
       return may(READS_PAGES) && mayReadPage(person, page) ? inside.ofPage(request, page.siteId, onSite[2]!) : denied()
     }
-    // GET /sites/{id}: https://learn.microsoft.com/en-us/graph/api/site-get
-    const site = /^\/sites\/([^/:]+)$/.exec(path)
+    // GET /sites/{id} and GET /sites/{hostname}:/{server-relative-path}: https://learn.microsoft.com/en-us/graph/api/site-get
+    const site = /^\/sites\/([^/:]+)(?::(\/[^:]+))?$/.exec(path)
     if (site) {
-      const siteId = decodeURIComponent(site[1]!).toLowerCase()
+      const named = decodeURIComponent(site[1]!)
+      const siteId = (site[2] === undefined ? named : (inside.siteAt(named, decodeURIComponent(site[2])) ?? '')).toLowerCase()
       const [pages, files] = [[...inside.pages()].filter((p) => p.siteId.toLowerCase() === siteId), [...inside.files()].filter((f) => f.siteId.toLowerCase() === siteId)]
       if (pages.length + files.length === 0) return notFound()
       // Not documented: what somebody needs who was given only one file or page of it. Here that is enough.

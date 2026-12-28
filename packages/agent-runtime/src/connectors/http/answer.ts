@@ -37,7 +37,7 @@ export async function failureIn(response: Response, system: string, now: Date, s
   return failureOf(status, { system, headers, now, words, said: `(HTTP ${status})` })
 }
 
-const isPage = (headers: Headers): boolean => /html/i.test(headers.get('content-type') ?? '')
+export const isPage = (headers: Headers): boolean => /html/i.test(headers.get('content-type') ?? '')
 const A_PAGE = ', but a page. Often this is a page to sign in'
 
 /** What a status means. `words`: what the system says about it, as `saidBy` gives it. `said`: how a person hears of the status. */

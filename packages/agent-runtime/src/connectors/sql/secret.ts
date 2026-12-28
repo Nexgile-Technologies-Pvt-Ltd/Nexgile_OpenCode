@@ -4,6 +4,7 @@
  * (`partsOfKind`).
  */
 import { z } from 'zod'
+import { addressSchema } from '../settings.ts'
 import { SqlFailure } from './failure.ts'
 import { type SqlSettings, wayOf } from './settings.ts'
 
@@ -12,7 +13,7 @@ export interface DatabaseSecret {
   password: string
   /** What proves the account by a certificate: the certificate with those behind it, and its key, all as PEM in one text. */
   certificate?: { pem: string; password?: string }
-  /** The private key with which the program signs, as PEM. */
+  /** What the program signs with: a private key as PEM, or the file of a service account that holds one. */
   key?: { pem: string; password?: string }
 }
 
@@ -22,11 +23,21 @@ const WITH_CERTIFICATE = z.strictObject({ certificate: pem, certificate_password
 const WITH_WALLET = z.strictObject({ wallet: pem, wallet_password: password.optional(), password: password.optional() })
 const WITH_KEY = z.strictObject({ private_key: z.string().max(100_000).regex(/-----BEGIN [A-Z ]*PRIVATE KEY-----/), private_key_password: password.optional() })
 
+/** Where the token comes from stands in the file, and what is signed for it goes there. */
+const KEY_FILE = z.looseObject({ client_email: z.string().min(3).max(500), private_key: z.string().max(100_000).regex(/-----BEGIN [A-Z ]*PRIVATE KEY-----/), token_uri: addressSchema('https://oauth2.googleapis.com/token') })
+
 /** Rejects with a `SqlFailure` that says which parts there have to be, and never what is there. */
 export function secretOf(settings: SqlSettings, text: string): DatabaseSecret {
   const way = wayOf(settings)
   if (way === 'password' || way === 'oauth') return { password: text }
+  if (way === 'machine') return { password: '' }
   const given = jsonOf(text)
+  if (way === 'key') {
+    const { success, data } = KEY_FILE.safeParse(given)
+    // what the key has signed opens the door for an hour, so it never travels where others can read it
+    if (success && (settings.tls === 'off' || data.token_uri.startsWith('https://'))) return { password: '', key: { pem: text } }
+    throw new SqlFailure('not_sent', 'bad_connection', 'The secret of this connection has to be the key file of a service account, as Google gives it: JSON with "client_email", "private_key" and a "token_uri" that begins with "https://".')
+  }
   if (way === 'key_pair') {
     // a key without a password is one part, and often a file as it is
     const { success, data } = WITH_KEY.safeParse(given ?? { private_key: text })
@@ -53,4 +64,4 @@ function jsonOf(text: string): unknown {
 }
 
 /** Each part that must stand in no message. */
-export const secretsIn = (text: string, { password, certificate, key }: DatabaseSecret): string[] => [text, password, certificate?.pem ?? '', certificate?.password ?? '', key?.pem ?? '', key?.password ?? ''].filter((part) => part !== '')
+export const secretsIn = (text: string, { password, certificate, key }: DatabaseSecret): string[] => [text, password, certificate?.pem ?? '', certificate?.password ?? '', key?.pem ?? '', key?.password ?? '', (jsonOf(key?.pem ?? '') as { private_key?: string } | undefined)?.private_key ?? ''].filter((part) => part !== '')

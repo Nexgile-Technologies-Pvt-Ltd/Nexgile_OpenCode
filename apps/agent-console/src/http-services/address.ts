@@ -6,4 +6,4 @@ import { areaPath } from '../state/address.ts'
 export const httpPath = (area: string, name: string | null): string => (name === null ? areaPath(area, 'connections', 'new-http') : areaPath(area, 'connections', 'http', name))
 
 /** Only an administrator saves one, and only where pages may change settings. */
-export const mayConnect = ({ roles, features }: Pick<AreaOfMe, 'roles' | 'features'>): boolean => maySee({ needs: 'connections.save' }, roles) && (features?.includes('settings') ?? false)
+export const mayConnect = ({ roles, features }: Pick<AreaOfMe, 'roles' | 'features'>, needs: 'connections.save' | 'other_agents.save' = 'connections.save'): boolean => maySee({ needs }, roles) && (features?.includes('settings') ?? false)

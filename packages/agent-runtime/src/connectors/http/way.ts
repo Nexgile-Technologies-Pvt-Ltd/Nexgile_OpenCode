@@ -12,12 +12,13 @@ import { Deadline, paused, within } from '../deadline.ts'
 import type { OldSecret } from '../../secrets/index.ts'
 import { CallFailure, clockWords, mayWriteAgain, networkFailure, outcomeOf, SIGN_IN_NEEDED } from '../failure.ts'
 import { problemIn } from '../settings.ts'
+import type { Uses } from '../test-over-http.ts'
 import { failureIn } from './answer.ts'
 import { Gate, MOST_WAIT_MS } from './gate.ts'
 import type { HttpRequest } from './request.ts'
 import { DEFAULT_AT_ONCE, type HttpSettings } from './settings.ts'
 import { certificateFailure, KnownLines, showing, trustFailure, trusting } from './sign-ins/certificate.ts'
-import { type Access, type SignIn, SignIns, type SignInSettings } from './sign-ins/index.ts'
+import { type Access, isByConsent, type SignIn, SignIns, type SignInSettings } from './sign-ins/index.ts'
 
 export interface HttpConnection {
   settings: JsonObject
@@ -68,8 +69,11 @@ export interface OpenSystem<S> {
 }
 
 export interface SendOptions {
-  /** A look before or after a write. By itself it says nothing about whether the write happened. */
-  isRead?: true
+  /**
+   * True: a look before or after a write. By itself it says nothing about whether the write happened. False: a request of a read that is not sent
+   * twice, because it begins something over there. Not there: as the call is.
+   */
+  isRead?: boolean
   /** It holds the key against repeats, so the system tells the same write from a new one. */
   hasKey?: boolean
   /** An address that is not the system's own gets no secret. */
@@ -78,6 +82,8 @@ export interface SendOptions {
   signal?: AbortSignal
   /** `take` gets an answer that leads to another address, too. Without this, a read follows it inside the same system. */
   takesRedirects?: true
+  /** `take` gets an answer with one of these statuses too: its protocol says there why it did not do it. */
+  takesStatus?: readonly number[]
 }
 
 /** The first try and two more. */
@@ -97,9 +103,13 @@ interface Under {
   /** How long it may stand in the line of the system from now on. */
   mayWait(): number
   takesRedirects: boolean
+  takesStatus: readonly number[]
 }
 
-type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'>
+type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'> & {
+  /** For a test: only this one of two secrets is tried. */
+  uses?: Uses
+}
 
 export class HttpWay<S extends WaySettings> {
   private readonly gates = new Map<string, Gate>()
@@ -144,9 +154,9 @@ export class HttpWay<S extends WaySettings> {
         // one for the whole call: what one request has learned about a token holds for the others
         let own: SignIn | null = null
         const signInOnce = (): SignIn => (own ??= this.signIns.of(connection, call, name, hide))
-        const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false } = {}) => {
+        const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false, takesStatus = [] } = {}) => {
           const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
-          const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, mayWait: () => deadline.mayWaitMs, tell: isRead && way === 'write' ? () => {} : tell }
+          const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, takesStatus, mayWait: () => deadline.mayWaitMs, tell: isRead && way === 'write' ? () => {} : tell }
           return this.sent(request, signIn, gate, settings, under, take)
         }
         return await work({
@@ -161,7 +171,7 @@ export class HttpWay<S extends WaySettings> {
               try {
                 return await send(request, take, options)
               } catch (error) {
-                const isRead = way === 'read' || options?.isRead === true
+                const isRead = options?.isRead ?? way === 'read'
                 const mayTryAgain = error instanceof CallFailure && error.mayPass && attempt < TRIES && (isRead || !isCalled || mayWriteAgain(error, options?.hasKey === true))
                 if (!mayTryAgain) throw error
                 const wait = Math.max(WAIT_MS * attempt ** 2, error.waitMs ?? 0)
@@ -191,16 +201,26 @@ export class HttpWay<S extends WaySettings> {
     return gate
   }
 
-  private async settingsOf({ areaId, connection: name, forPerson }: Asked): Promise<Omit<HttpConnection, 'settings'> & { settings: S }> {
+  /** The settings of a connection and the secret that goes on beside its new one, without a call. Rejects with a `CallFailure`. */
+  async lookedUp(call: Omit<Asked, 'timeoutMs' | 'uses'>): Promise<{ settings: S; old: OldSecret | null }> {
+    const { settings, old = null } = await this.settingsOf(call)
+    return { settings, old }
+  }
+
+  private async settingsOf({ areaId, connection: name, forPerson, uses }: Omit<Asked, 'timeoutMs'>): Promise<Omit<HttpConnection, 'settings'> & { settings: S }> {
     const connection = await readable(name, this.options.connectionOf(areaId, name, forPerson))
     if (!connection) throw new CallFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
     const problem = problemIn(this.schema, connection.settings)
     if (problem !== null) throw new CallFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
-    return { ...connection, settings: this.schema.parse(connection.settings) }
+    const settings = this.schema.parse(connection.settings)
+    if (uses === undefined) return { ...connection, settings }
+    const { old } = connection
+    // where somebody has agreed, the two are those of the connection itself, for the line
+    return { ...connection, settings, old: null, ...(uses === 'old' && old && (isByConsent(settings) ? { own: old.value } : { secret: old.value })) }
   }
 
   /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */
-  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, takesRedirects }: Under, take: Take<T>): Promise<T> {
+  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, takesRedirects, takesStatus }: Under, take: Take<T>): Promise<T> {
     /** The secret that goes first was refused, and the other one of two is on its way. */
     let isOther = false
     /** With what this request goes once more after a no to its sign-in. */
@@ -224,7 +244,7 @@ export class HttpWay<S extends WaySettings> {
         const at = this.now()
         tell('sent')
         const response = await follow(fetch, ready, { way, signal, system, takesRedirects }, (url) => access?.signed({ ...request, url }, this.now(), (one) => void secrets.push(one)) ?? { ...request, url })
-        const failure = takesRedirects && isMoved(response) ? null : withClock(await failureIn(response, system, at, secrets), access, response, at)
+        const failure = (takesRedirects && isMoved(response)) || takesStatus.includes(response.status) ? null : withClock(await failureIn(response, system, at, secrets), access, response, at)
         const taken = failure ?? (await taking(take(response, at, secrets)))
         if (!(taken instanceof CallFailure)) return taken.value
         if (taken.kind === 'refused') tell('refused')

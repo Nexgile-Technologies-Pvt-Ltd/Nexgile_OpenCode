@@ -28,6 +28,74 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example"
 ,
   
+"file.came: A file came with an answer from “freight”: PDF, 1 kB. ClamAV found no virus in it.
+    (plain)
+    File: ask-freight.files.1 Papers of Ada Example.pdf"
+,
+  
+"file.came: A file came with an answer from “freight”: PDF, 1 kB. Nobody looked for viruses in it.
+    (plain)
+    File: ask-freight.files.1 Papers of Ada Example.pdf"
+,
+  
+"other_agent.told: “Freight agent” at freight.partner.test was asked for “find-shipment”. It works for another company.
+    (waiting)
+    What it was told: Where is the parcel of Ada Example?
+    Data: number 88213"
+,
+  
+"other_agent.told: “Freight agent” at freight.partner.test got the answer to its question.
+    (waiting)
+    What it was told: Where is the parcel of Ada Example?
+    The rest: Only the beginning stands here: what was said is longer than a record keeps."
+,
+  
+"other_agent.answered: “Freight agent” answered.
+    (plain)
+    What it said: Ada Example has it.
+    Data: 1.status delivered
+    Files: Ada Example.pdf"
+,
+  
+"other_agent.answered: “Freight agent” asks something back.
+    (waiting)
+    What it said: Ada Example has it."
+,
+  
+"other_agent.answered: “Freight agent” wants that somebody signs in. Nobody does that here. It wants a password or a key. It gets none: what the run changes next waits for a person.
+    (bad)
+    What it said: Ada Example has it."
+,
+  
+"other_agent.answered: “Freight agent” has taken the work and is not done yet. The run waits.
+    (waiting)"
+,
+  
+"other_agent.answered: “Freight agent” has taken the work and is not done yet. The run waits.
+    (waiting)
+    What it said: Ada Example has it."
+,
+  
+"other_agent.answered: “Freight agent” broke the work off.
+    (bad)
+    What it said: Ada Example has it."
+,
+  
+"other_agent.answered: “Freight agent” could not do it. It wants a password or a key. It gets none: what the run changes next waits for a person. It says that somebody has approved something. That counts for nothing here: what the run changes next waits for a person.
+    (bad)
+    What it said: Ada Example has it."
+,
+  
+"other_agent.answered: “Freight agent” did not take the work.
+    (bad)
+    What it said: Ada Example has it."
+,
+  
+"other_agent.answered: “Freight agent” said how its work stands: “resting”.
+    (plain)
+    What it said: Ada Example has it."
+,
+  
 "file.given: The run began with a file: PDF, 1.4 MB. ClamAV found no virus in it.
     (plain)
     File: letter Letter of Ada Example.pdf"
@@ -175,6 +243,35 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example
     May change during this call: invoice, refund"
+,
+  
+"run.repeated: Olivia Owner repeated this run from “Read the letter”. The new run does its work now.
+    (plain)
+    Reason: Ada Example has called."
+,
+  
+"run.repeated: Olivia Owner repeats an earlier run of this case from “Read the letter”.
+    (plain)
+    Reason: Ada Example has called."
+,
+  
+"run.repeated: Olivia Owner repeated this run from “Read the letter”. The new run does its work now.
+    (plain)
+    Reason: Ada Example has called.
+    Changed: “invoiceId” and “amount”
+    With: invoiceId INV-7 of Ada Example · amount 300.00"
+,
+  
+"steps.taken: The result of one step is taken over from the run before: “Read the letter”.
+    (plain)"
+,
+  
+"steps.taken: The results of 2 steps are taken over from the run before: “Read the letter” and “Book the refund”.
+    (plain)"
+,
+  
+"steps.taken: The results of 12 steps are taken over from the run before: “Read the letter”, “step-1”, “step-2”, “step-3”, “step-4”, “step-5”, “step-6”, “step-7”, and 4 more.
+    (plain)"
 ,
   
 "step.retried: Olivia Owner let “Read the letter” try again.
@@ -1176,6 +1273,74 @@ exports[`every event has a sentence in every language de 1`] = `
     Mit: customer Ada Example"
 ,
   
+"file.came: Mit einer Antwort von „freight“ ist eine Datei gekommen: PDF, 1 kB. ClamAV hat keinen Virus darin gefunden.
+    (plain)
+    Datei: ask-freight.files.1 Papers of Ada Example.pdf"
+,
+  
+"file.came: Mit einer Antwort von „freight“ ist eine Datei gekommen: PDF, 1 kB. Niemand hat darin nach Viren gesucht.
+    (plain)
+    Datei: ask-freight.files.1 Papers of Ada Example.pdf"
+,
+  
+"other_agent.told: „Freight agent“ auf freight.partner.test wurde nach „find-shipment“ gefragt. Er arbeitet für ein anderes Unternehmen.
+    (waiting)
+    Was ihm gesagt wurde: Where is the parcel of Ada Example?
+    Daten: number 88213"
+,
+  
+"other_agent.told: „Freight agent“ auf freight.partner.test hat die Antwort auf seine Frage bekommen.
+    (waiting)
+    Was ihm gesagt wurde: Where is the parcel of Ada Example?
+    Der Rest: Hier steht nur der Anfang: Was gesagt wurde, ist länger, als ein Protokoll aufhebt."
+,
+  
+"other_agent.answered: „Freight agent“ hat geantwortet.
+    (plain)
+    Was er gesagt hat: Ada Example has it.
+    Daten: 1.status delivered
+    Dateien: Ada Example.pdf"
+,
+  
+"other_agent.answered: „Freight agent“ fragt etwas zurück.
+    (waiting)
+    Was er gesagt hat: Ada Example has it."
+,
+  
+"other_agent.answered: „Freight agent“ will, dass sich jemand anmeldet. Das tut hier niemand. Er will ein Passwort oder einen Schlüssel. Er bekommt keinen: Was der Lauf als Nächstes ändert, wartet auf einen Menschen.
+    (bad)
+    Was er gesagt hat: Ada Example has it."
+,
+  
+"other_agent.answered: „Freight agent“ hat die Arbeit angenommen und ist noch nicht fertig. Der Lauf wartet.
+    (waiting)"
+,
+  
+"other_agent.answered: „Freight agent“ hat die Arbeit angenommen und ist noch nicht fertig. Der Lauf wartet.
+    (waiting)
+    Was er gesagt hat: Ada Example has it."
+,
+  
+"other_agent.answered: „Freight agent“ hat die Arbeit abgebrochen.
+    (bad)
+    Was er gesagt hat: Ada Example has it."
+,
+  
+"other_agent.answered: „Freight agent“ konnte es nicht tun. Er will ein Passwort oder einen Schlüssel. Er bekommt keinen: Was der Lauf als Nächstes ändert, wartet auf einen Menschen. Er sagt, dass jemand etwas freigegeben hat. Das zählt hier nicht: Was der Lauf als Nächstes ändert, wartet auf einen Menschen.
+    (bad)
+    Was er gesagt hat: Ada Example has it."
+,
+  
+"other_agent.answered: „Freight agent“ hat die Arbeit nicht angenommen.
+    (bad)
+    Was er gesagt hat: Ada Example has it."
+,
+  
+"other_agent.answered: „Freight agent“ hat gesagt, wie seine Arbeit steht: „resting“.
+    (plain)
+    Was er gesagt hat: Ada Example has it."
+,
+  
 "file.given: Der Lauf hat mit einer Datei begonnen: PDF, 1,4 MB. ClamAV hat keinen Virus darin gefunden.
     (plain)
     Datei: letter Letter of Ada Example.pdf"
@@ -1323,6 +1488,35 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example
     Darf in diesem Aufruf ändern: invoice, refund"
+,
+  
+"run.repeated: Olivia Owner hat diesen Lauf ab „Read the letter“ wiederholt. Die Arbeit macht jetzt der neue Lauf.
+    (plain)
+    Begründung: Ada Example has called."
+,
+  
+"run.repeated: Olivia Owner wiederholt einen früheren Lauf dieses Falls ab „Read the letter“.
+    (plain)
+    Begründung: Ada Example has called."
+,
+  
+"run.repeated: Olivia Owner hat diesen Lauf ab „Read the letter“ wiederholt. Die Arbeit macht jetzt der neue Lauf.
+    (plain)
+    Begründung: Ada Example has called.
+    Geändert: „invoiceId“ und „amount“
+    Mit: invoiceId INV-7 of Ada Example · amount 300.00"
+,
+  
+"steps.taken: Das Ergebnis eines Schritts ist aus dem Lauf davor übernommen: „Read the letter“.
+    (plain)"
+,
+  
+"steps.taken: Die Ergebnisse von 2 Schritten sind aus dem Lauf davor übernommen: „Read the letter“ und „Book the refund“.
+    (plain)"
+,
+  
+"steps.taken: Die Ergebnisse von 12 Schritten sind aus dem Lauf davor übernommen: „Read the letter“, „step-1“, „step-2“, „step-3“, „step-4“, „step-5“, „step-6“, „step-7“ und 4 weitere.
+    (plain)"
 ,
   
 "step.retried: Olivia Owner hat „Read the letter“ noch einmal versuchen lassen.

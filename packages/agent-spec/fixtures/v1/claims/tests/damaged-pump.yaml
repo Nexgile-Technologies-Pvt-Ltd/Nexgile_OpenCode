@@ -1,0 +1,11 @@
+id: damaged-pump
+title: The answer to a damaged pump comes within fourteen days
+workflow: claim
+input:
+  number: C-1007
+  received: 2027-01-04
+  claim: The housing of the pump was cracked when we opened the box.
+expect:
+  result: written
+  output:
+    - "${output.answer_by} == 2027-01-18"

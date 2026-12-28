@@ -19,12 +19,14 @@
 import type { Page, Route } from '@playwright/test'
 import type { KnowledgeSource, KnowledgeSync, KnowledgeSyncRun } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { addProjectMember, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { listedSource, openSource, panel } from './support/knowledge-page.ts'
+import { addProjectMember, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const SOURCE = '00000000-0000-4000-8000-000000000d01'
 const QUESTION = '00000000-0000-4000-8000-000000000c01'
+const NAME = 'Team site'
 const HTML_NAME = '<img src=x onerror=alert(1)> Team site'
 const NONE = { listed: 0, added: 0, changed: 0, updated: 0, unchanged: 0, withdrawn: 0, leftOut: 0, failed: 0 }
 
@@ -47,7 +49,7 @@ class FakeSources {
     id: SOURCE,
     projectId: null,
     kind: 'sharepoint',
-    name: 'Team site',
+    name: NAME,
     state: 'active',
     fileCount: 1204,
     withdrawnCount: 0,
@@ -132,8 +134,9 @@ test('an Owner syncs by the keyboard, sees the progress, the waiting time and th
   const fake = new FakeSources()
   fake.source.name = HTML_NAME
   await fake.on(page)
-  await openShown(page, team, knowledgePath(team, project.key), row(page))
+  await openShown(page, team, knowledgePath(team, project.key), panel(page))
   await expect(page.getByRole('heading', { name: 'Connected sources' })).toBeVisible()
+  await openSource(page, team, knowledgePath(team, project.key), HTML_NAME)
   await expect(row(page).locator('[data-knowledge-connected-name]')).toHaveText(HTML_NAME)
   await expect(row(page)).toHaveAttribute('data-knowledge-connected-phase', 'synced')
   await expect(row(page).locator('[data-knowledge-connected-did]')).toHaveText('The last sync: 3 files added and 1 changed.')
@@ -218,17 +221,18 @@ test('many files gone: the notification leads to the question, marking is asked 
   const viewer = team.people[VIEWER]!.page
   for (const p of [page, editor, viewer]) await fake.on(p)
 
-  await openShown(editor, team, knowledgePath(team, project.key), row(editor))
+  await openSource(editor, team, knowledgePath(team, project.key), NAME)
   await expect(row(editor).locator('[data-knowledge-withdrawal]')).toContainText('400')
   await expect(row(editor).locator('[data-knowledge-sync-now]')).toBeVisible()
   await expect(row(editor).locator('[data-knowledge-withdrawal] button')).toHaveCount(0)
-  await openShown(viewer, team, knowledgePath(team, project.key), row(viewer))
+  await openSource(viewer, team, knowledgePath(team, project.key), NAME)
   await expect(row(viewer).locator('[data-knowledge-withdrawal]')).toContainText('400')
   await expect(row(viewer).locator('button, select')).toHaveCount(0)
   await expectNoSeriousViolations(viewer)
 
-  await openShown(page, team, `${knowledgePath(team, project.key)}#sources`, row(page))
+  await openShown(page, team, `${knowledgePath(team, project.key)}#sources`, page.getByRole('heading', { name: 'Connected sources' }))
   await expect(page.getByRole('heading', { name: 'Connected sources' })).toBeFocused()
+  if (HAS_NEW_SCREENS) await listedSource(page, NAME).click()
   await fits320(page)
   const ask = row(page).locator('[data-knowledge-withdrawal-ask]')
   await ask.focus()
@@ -273,7 +277,7 @@ test('files that are gone at the source: an Owner lets their copies be deleted, 
   fake.source.withdrawnCount = 12
   const editor = team.people[EDITOR]!.page
   for (const p of [page, editor]) await fake.on(p)
-  await openShown(page, team, knowledgePath(team, project.key), row(page))
+  await openSource(page, team, knowledgePath(team, project.key), NAME)
   const rule = row(page).getByLabel('Files that are gone there: what happens here to files that are gone at Team site')
   await expect(rule).toHaveValue('keep')
   await rule.focus()
@@ -297,7 +301,7 @@ test('files that are gone at the source: an Owner lets their copies be deleted, 
   expect(fake.sent).toEqual([{ what: 'PATCH', body: { deleteAfterDays: 30 } }])
   await fits320(page)
 
-  await openShown(editor, team, knowledgePath(team, project.key), row(editor))
+  await openSource(editor, team, knowledgePath(team, project.key), NAME)
   await expect(row(editor).locator('[data-knowledge-deletion="30"]')).toHaveText('Files that are gone there are deleted here after 30 days.')
   await expect(row(editor).locator('[data-knowledge-deletion-rule]')).toHaveCount(0)
 
@@ -317,7 +321,7 @@ test("the organisation's page shows its own sources and why one fails; a page wi
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Without', key: 'WIT' })
-  await openShown(page, team, knowledgePath(team, project.key), page.locator('[data-knowledge-search]'))
+  await openShown(page, team, knowledgePath(team, project.key), panel(page))
   await expect(page.locator('[data-knowledge-sources]')).toHaveCount(0)
 
   const fake = new FakeSources()

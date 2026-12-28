@@ -1,6 +1,6 @@
 # Databases of a company
 
-An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, and the warehouses Snowflake and Databricks. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
+An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, and the warehouses Snowflake, Databricks and BigQuery. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
 
 The rules that make this safe do not depend on a model:
 
@@ -17,8 +17,9 @@ The rules that make this safe do not depend on a model:
 | [MySQL, MariaDB](#prepare-a-mysql-or-mariadb-database) | MySQL 8.0 or later, MariaDB 10.6 or later | Password, or a certificate of its own | No |
 | [Snowflake](#prepare-snowflake) | Snowflake keeps one version for all | A pair of keys, or OAuth | No |
 | [Databricks](#prepare-databricks) | Databricks keeps one version for all | A service principal, with OAuth | No |
+| [BigQuery](#prepare-bigquery) | Google keeps one version for all | The service account of the machine, without a key, or the key file of one | No |
 
-The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and an area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c. **Snowflake and Databricks were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there.
+The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and an area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c. **Snowflake, Databricks and BigQuery were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there.
 
 ## Prepare a PostgreSQL database
 
@@ -275,7 +276,7 @@ yes It can read 14 tables and views.
 yes It can only read. The server refused to make a table.
 ```
 
-For the last one the test tries to make a table with a name of its own, `nexgile_write_test_…`. The database has to refuse it. When it does not, the table is taken away at once, and the test says which right is too much and how to make a better account. With `features: [connections]` in the area, an operator or an administrator asks the running program for the same test: `POST /api/v1/areas/<area>/connections/<name>/test`.
+For the last one the test tries to make a table with a name of its own, `nexgile_write_test_…`. The database has to refuse it. When it does not, the table is taken away at once, and the test says which right is too much and how to make a better account. With `features: [connections]` in the area, an operator or an administrator asks the running program for [the same test](connections.md#the-test).
 
 The others read the way an agent reads, and print the rows as JSON, with the time and the notes behind them. The command ends with 1 when the database refuses something, and with 2 when a file or an argument is wrong.
 
@@ -305,3 +306,34 @@ At the first look it already says when a read can never make its output of a col
 The name of a table leads the look to the same table as the read: without a schema, to the first one that the account finds. So another name for a table (a synonym), a part of a partitioned table and the table with the old rows of another one can be read and are watched. Of a table in another database of the same SQL Server nobody can tell whether it is as it was, and an operator reads that.
 
 When a grant is taken away on PostgreSQL, the Runtime sees that the table is still there, and an operator reads that nobody can tell whether its entries are right. The others hide a table that the account may not read, so there it counts as gone, and its entries are stopped.
+
+## Prepare BigQuery
+
+Make a service account for the agents that may ask questions in one project and read one data set. In the shell of the cloud, and then in BigQuery:
+
+```sh
+gcloud iam service-accounts create nexgile-reader --project acme-sales
+gcloud projects add-iam-policy-binding acme-sales --member "serviceAccount:nexgile-reader@acme-sales.iam.gserviceaccount.com" --role roles/bigquery.jobUser
+```
+
+```sql
+grant `roles/bigquery.dataViewer` on schema sales to "serviceAccount:nexgile-reader@acme-sales.iam.gserviceaccount.com";
+```
+
+```yaml
+system: bigquery
+project: acme-sales              # pays for the questions
+dataset: sales                   # without it, each table is written with its data set
+location: EU                     # where the data sets are; one connection asks in one place
+```
+
+- **Where the Runtime runs inside of Google's cloud, nothing is stored.** The machine, or the service account of Kubernetes, signs in with its own account, and the connection has no secret. Give the role to this account then.
+- Elsewhere write `sign_in: key`. The secret is the key file of the service account as Google gives it, which is JSON. The address in it, `token_uri`, has to begin with `https://`.
+- **BigQuery says before a question what it would read, and this costs nothing.** So each question is first made on paper only. The limit `most_megabytes` is sent with the question too, so BigQuery itself ends one that would read more after all, and puts nothing on the bill. For each table of a question it bills 10 MB at least.
+- A right that is too much is looked for at one table of each data set, and at each table that a question reads. The test of a connection looks at up to 200 tables.
+- With a role on single tables only, an agent reads them, but the Console and the business map cannot list them. The role "BigQuery Metadata Viewer" on the data set is enough for this.
+- The names of data sets and tables look at capitals, and those of columns do not. A table in another project has three parts: `table: other-project.sales.orders`.
+- **A value has a type.** A text is not compared with a column of numbers, so write the type of the value into the package as it is in the table, or `cast(:orderNo as int64)` into the query.
+- A list in a query: `where order_no in unnest(:orderNos)`. A quote in a text has a backslash before it, and a name with a sign stands in backticks.
+- A query that calls another system or a model (`external_query`, `ml.…`, `ai.…`) is refused, and so is one with `|>`.
+- `ARRAY`, `STRUCT` and `JSON` come as JSON. An amount of a column such as `numeric(10, 2)` keeps its zeros at the end when the read names the table with its columns, and loses them in a query that a person wrote, because BigQuery sends 10.5 for 10.50.

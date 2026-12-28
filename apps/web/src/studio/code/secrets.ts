@@ -1,7 +1,7 @@
 /** Keys and passwords that the person is about to save (STU-6). A version keeps them for good, so they are asked before. */
 import type { Finding } from '@nexgile/agent-spec/check'
-import { placesOf } from '@nexgile/agent-spec/files'
-import { secretPlaces } from '@nexgile/agent-spec/secrets'
+import { isNoText, placesOf } from '@nexgile/agent-spec/files'
+import { lineOfSecret, secretPlaces } from '@nexgile/agent-spec/secrets'
 import { textOf, type CodeSnapshot } from './code-store'
 
 export interface SecretLine {
@@ -17,6 +17,10 @@ export function secretsToSave({ base, changes, files }: Pick<CodeSnapshot, 'base
   return [...changes.keys()].sort().flatMap((file) => {
     const text = textOf(files, file)
     if (text === undefined) return []
+    if (isNoText(text)) {
+      const isNew = lineOfSecret(textOf(base.files, file) ?? '') === null && (findings ? findings.some((one) => one.code === 'SECRET_IN_PACKAGE' && one.file === file) : lineOfSecret(text) !== null)
+      return isNew ? [{ file, line: 1 }] : []
+    }
     const at = placesOf(text)
     const lines = findings
       ? findings.flatMap((finding) => (finding.code === 'SECRET_IN_PACKAGE' && finding.file === file ? [finding.line ?? 1] : []))

@@ -182,6 +182,7 @@ describe('the answer', () => {
     await record(s, byAutomation(s), { ...basket(s), code: [], passages: [requirement(s, '2.2', { value: '60 days' }), design(s)] })
     const res = await decide(s, P.editor, stays())
     expect([res.status, res.body.error.details]).toEqual([400, [{ path: 'body.mustStay', message: 'needs code that is still there' }]])
+    expect((await one(s, 1, P.editor)).may).toMatchObject({ notADifference: true, mustStay: false })
     expect([(await one(s)).state, await points(s)]).toEqual(['open', []])
   })
 })
@@ -191,6 +192,8 @@ describe('who may', () => {
     const s = await withBasket()
     for (const [who, status] of [[P.commenter, 403], [P.viewer, 403], [P.outsider, 404]] as const) expect((await decide(s, who, stays())).status).toBe(status)
     expect((await app.call(null, 'POST', path(s, '/1/decide'), stays())).status).toBe(401)
+    // the page is told who may, and offers it to nobody else
+    for (const [who, may] of [[P.editor, true], [P.commenter, false], [P.viewer, false]] as const) expect((await one(s, 1, who)).may.mustStay).toBe(may)
     expect([(await one(s)).state, await points(s)]).toEqual(['open', []])
   })
 
@@ -202,6 +205,7 @@ describe('who may', () => {
       const without = w.app({ deps: { gitTokens: deps.gitTokens, flags } })
       const res = await without.call(P.editor, 'POST', path(s, '/1/decide'), stays())
       expect([flag, res.status, res.body.error.code, res.body.error.details?.flag]).toEqual([flag, 403, 'feature_disabled', flag])
+      expect((await without.call(P.editor, 'GET', path(s, '/1'))).body.may).toMatchObject({ notADifference: true, mustStay: false })
       expect([(await one(s)).state, await points(s)]).toEqual(['open', []])
     }
     expect(failure(await off.call(P.editor, 'POST', path(s, '/1/decide'), stays()))[0]).toBe(403)

@@ -17,7 +17,7 @@
  *   previous one are those of the list as it is shown; what is changed there shows in its row at once, and the row stays where it
  *   is until the person goes on (`TableStore.hold`);
  * - WRK-4, with the new screens: a project's items open **By phase**, as a list of quiet rows (`use-work-list.ts`, `ListView.tsx`), and
- *   the table is one press away. The page has one line of tools, and its heading is the page's bar (`WorkBar.tsx`).
+ *   the table is one press away. A phase that work goes on in says which item is next (CWK-8). The page has one line of tools, and its heading is the page's bar (`WorkBar.tsx`).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -41,12 +41,15 @@ import { workItemProblem } from '../items/errors'
 import { ItemLink, itemSheet } from '../items/ItemLink'
 import { ItemSheet } from '../items/ItemSheet'
 import { useItemMemories } from '../items/item-memory'
+import { NextItem, saysNext } from '../items/next/NextItem'
+import { nextOfPhase } from '../items/next/next-words'
+import { useNextAnswer, useNextRun } from '../items/next/use-next'
 import type { ItemLookups } from '../items/use-item-lookups'
 import { detailString } from '../../shell/errors'
 import { useConfirmDone } from '../items/DoneWaitsDialog'
 import { itemRights } from '../items/model'
 import { seesLess } from '../permissions'
-import { checkOf, epicsPath, workItemsPath, withCheck } from '../paths'
+import { checkOf, cloudRunPath, epicsPath, workItemsPath, withCheck } from '../paths'
 import type { ItemFeature } from '../items/NewWorkItem'
 import type { ProjectPerson } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -65,7 +68,7 @@ import { COLUMNS, DEFAULT_COLUMNS, fieldsFor, LIST_COLUMNS, MY_WORK_CHOICES, MY_
 import { BUILT_IN_KINDS, builtInState, DEFAULT_BUILT_IN, EMPTY_VIEW_STATE, isBuiltIn, MY_WORK_DEFAULT, readViewSearch, sameQuery, savedQueryOf, unscheduledFilters, viewSearch, type ViewKind, type ViewState } from './model/query-url'
 import { layoutRoadmap, shiftAnchor, todayOf, windowFilter, windowOf } from './model/roadmap-layout'
 import { hasOwnQuery, layoutOf, openSaved, otherLook, savedFoldsOf, viewChanged } from './model/saved-views'
-import { keepFolds, readingOrder } from './model/by-phase'
+import { keepFolds, readingOrder, type ListGroup } from './model/by-phase'
 import { NONE, rowsOf, withProjectRows, type Section, type Stray } from './model/sections'
 import { clickRow, headerState, NO_SELECTION, selectedInOrder, toggleAll, type Selection } from './model/selection'
 import { TableStore, type MoveTarget, type TableClient, type TableSnapshot } from './model/table-store'
@@ -656,6 +659,22 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       store.confirmDone = null
     }
   }, [store, confirmDone, opensSheet, testsOn])
+  // CWK-8: the next item of each phase that work goes on in. The phases are read again after each change of an item, and it with them
+  const showsNext = isByPhase && asList && state.group === 'phase' && phasesRead
+  const nextAnswer = useNextAnswer(client, org.orgId, showsNext ? projectId : null, props.phases)
+  const [startedNext, setStartedNext] = useState<{ itemKey: string; runId: string } | null>(null)
+  const nextRun = useNextRun({ client, org, project, onStarted: (itemKey, run) => {
+    setStartedNext({ itemKey, runId: run.id })
+    phasesAgain()
+  } })
+  const { isAsking: isAskingNext, start: startNext } = nextRun
+  const projectKey = project?.key ?? ''
+  const nextIn = useCallback((phaseId: string | null | undefined) => {
+    const next = nextAnswer && nextOfPhase(nextAnswer, phaseId)
+    if (!saysNext(next)) return null
+    return (stop?: { tabIndex: number }) => <NextItem orgSlug={org.slug} projectKey={projectKey} next={next} canBuild={canEdit} isAsking={isAskingNext} onBuild={() => startNext(phaseId)} {...(stop ? { stop } : {})} />
+  }, [nextAnswer, org.slug, projectKey, canEdit, isAskingNext, startNext])
+  const nextOfGroup = useCallback((group: ListGroup) => (group.phase ? nextIn(group.phase.id) : group.section.id === NONE ? nextIn(null) : null), [nextIn])
   const selectable = kind === 'table' && !myWork && canEdit
   const selectedIds = selectedInOrder(selection, order)
 
@@ -890,6 +909,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
               <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-10" onClick={() => setManaging(true)} data-make-phases="">{t('specs.views.list.makePhases')}</SecondaryButton>
             </p>
           )}
+          {/* without phases there is no heading for it */}
+          {group === null && nextIn(undefined) && <div className="flex min-w-0" data-next-of-list="">{nextIn(undefined)!()}</div>}
           <ListView
             label={title}
             groupBy={group}
@@ -914,11 +935,19 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             onMove={canEdit ? workList.onMove : undefined}
             onMoveToPhase={canEdit && phases.length > 0 ? setMovingItem : undefined}
             onPhases={canChangePhases ? () => setManaging(true) : undefined}
+            nextOf={group === 'phase' ? nextOfGroup : undefined}
             written={workList.written}
             onNew={workList.onNew}
             onNewAgain={workList.onNewAgain}
             onNewDrop={workList.onNewDrop}
           />
+          {startedNext && !workList.moved && !workList.madeOutOfSight && (
+            <div role="status" className="sticky bottom-3 z-20 mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-border bg-raised py-1.5 ps-3.5 pe-1.5 text-label-sm shadow-elev-2" data-next-started={startedNext.itemKey}>
+              <span className="min-w-0 wrap-anywhere">{t('specs.next.started', { key: startedNext.itemKey })}</span>
+              <ShellLink href={cloudRunPath(org.slug, project.key, startedNext.itemKey, startedNext.runId)} className="text-accent underline-offset-2 hover:underline">{t('specs.next.see')}</ShellLink>
+              <button type="button" className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover pointer-coarse:size-10" aria-label={t('specs.views.dismiss')} onClick={() => setStartedNext(null)}><X aria-hidden="true" className="size-4" /></button>
+            </div>
+          )}
           {(workList.moved || workList.madeOutOfSight) && (
             <div role="status" className="sticky bottom-3 z-20 mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-border bg-raised py-1.5 ps-3.5 pe-1.5 text-label-sm shadow-elev-2" data-list-said={workList.moved ? 'moved' : 'made'}>
               {workList.moved ? (
@@ -1014,6 +1043,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       )}
       {movingItem && <MoveToPhaseDialog item={movingItem} phases={phases} onMove={(phaseId) => void workList.onMoveToPhase(movingItem, phaseId)} onClose={() => setMovingItem(null)} />}
       {doneDialog}
+      {nextRun.dialog}
       {blocking && (
         <SettingsDialog
           title={t('specs.views.blockTitle', { key: blocking.key })}

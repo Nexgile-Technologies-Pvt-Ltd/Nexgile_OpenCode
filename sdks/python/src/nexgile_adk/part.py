@@ -290,6 +290,8 @@ class Part:
     uses: tuple[Part, ...] = ()
     # the lines of what is inside, by its path in the file
     inside: Mapping[tuple[str | int, ...], Place] = field(default_factory=dict)
+    # those beside the file, by their path in its folder: only a skill has some
+    files: Mapping[str, bytes] = field(default_factory=dict)
 
     kind: ClassVar[str] = "part"
     before: ClassVar[str] = ""

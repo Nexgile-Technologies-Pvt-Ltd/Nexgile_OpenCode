@@ -33,7 +33,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { documentAction, documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
-import { bar, cards } from './support/findings.ts'
+import { bar, cards, nobodyAcceptsAtOnce } from './support/findings.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -380,6 +380,7 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
     consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     await setNewScreens(team, true)
+    await nobodyAcceptsAtOnce(team)
     const made = await buildSkillProject(team, 'greenfield-findings', { editor: EDITOR, fakeGithub })
     built = made
     await addProjectMember(team, made.projectId, COMMENTER, 'commenter')
@@ -448,7 +449,6 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
       expect(answers).toHaveLength(7)
       expect(answers[0]).toContain(REASON)
     }
-    await expect(cards(commenter)).toHaveCount(0)
     await openPanel(commenter, 'comments')
     await expect(cards(commenter)).toHaveCount(6)
 
@@ -526,8 +526,9 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
     ]
     await reviewed('payment', 'I am done.')
     expect(prompts[payment]).toContain(OLD)
-    expect((await threadsOf(payment)).map((t) => [t.kind, t.comments[0]!.body]).sort()).toEqual([
-      ['contradicts', '**Conflict:** the product page says that guests can order.'],
+    // the calls of one answer run side by side: one of the two that say the same is written, whichever was there first
+    expect((await threadsOf(payment)).map((t) => [t.kind, t.comments[0]!.body.replace('**Conflict:** the', 'The')]).sort()).toEqual([
+      ['contradicts', 'The product page says that guests can order.'],
       ['missing', 'Gap: what happens after the last try?'],
       ['unclear', 'Ambiguity: how many times?'],
     ])

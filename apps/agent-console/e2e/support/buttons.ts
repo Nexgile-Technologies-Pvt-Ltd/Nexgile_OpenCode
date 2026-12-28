@@ -331,6 +331,35 @@ async function teams(bench: Bench, context: BrowserContext, isThere = false) {
   return { page, bot, box: main(page).getByRole('region', { name: isThere ? 'Microsoft Teams' : 'Add Microsoft Teams', exact: true }), one: () => get('channels/teams') }
 }
 
+/** An agent of another platform that takes a key (#2059), with its page open. `isThere`: it is saved already. */
+async function otherAgent(bench: Bench, context: BrowserContext, { isThere = false } = {}) {
+  const connection = unique('freight').toLowerCase()
+  const { id, address, key } = await bench.tell('freight')
+  await bench.tell('inFreight', { id, command: 'card', input: { sign_in: 'key' } })
+  const settings = { url: `${address}/.well-known/agent-card.json`, sign_in: { header: key.header }, skills: { 'find-shipment': 'reads' } }
+  const opened = await at(bench, context, 'shipyard', isThere ? `connections/a2a/${connection}` : 'connections/new-a2a', ['administrator'], {
+    first: async (send) => isThere && send('PUT', `other-agents/${connection}`, { settings, secret: { key: key.value }, test: false, replaces: null, reason: 'First' }),
+  })
+  const { page } = opened
+  await settled(page)
+  if (!isThere) {
+    await main(page).getByLabel('Address of the agent').fill(address)
+    await main(page).getByRole('button', { name: 'Look at it', exact: true }).click()
+  }
+  const skill = (name: string): Locator => main(page).getByRole('switch', { name, exact: true })
+  await expect(skill('Find a shipment')).toBeVisible()
+  if (!isThere) {
+    await skill('Find a shipment').check()
+    await main(page).getByLabel('Key, never shown again').fill(key.value)
+    await main(page).getByLabel('Name of the connection').fill(connection)
+  }
+  const one = async (): Promise<any> => {
+    const answer = await page.request.get(`${bench.address}/api/v1/areas/shipyard/other-agents/${connection}`)
+    return answer.ok() ? answer.json() : null
+  }
+  return { ...opened, connection, one, skill }
+}
+
 /** A service over HTTP with a password (#2021), with its page open. `isThere`: it is saved already. */
 async function httpService(bench: Bench, context: BrowserContext, { isThere = false } = {}) {
   const connection = unique('yard').toLowerCase()
@@ -979,6 +1008,34 @@ export const BUTTONS: Record<string, PressedButton> = {
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Remove', exact: true }), 'Reason, for the record', 'Remove it now')
       const isThere = async (): Promise<boolean> => (await get('connections')).connections.some(({ name }: { name: string }) => name === connection)
       return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: 'Ready connections' })).toBeVisible(), count: async () => ((await isThere()) ? 0 : 1) }
+    },
+  },
+  'an agent of another platform that is added': {
+    route: 'other_agents.save',
+    hears: /^It is saved, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, connection, one } = await otherAgent(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Add this agent' }), 'Reason, for the record', 'Save now')
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: connection })).toBeVisible(), count: async () => ((await one())?.secret === 'kept' ? 1 : 0) }
+    },
+  },
+  'an agent of another platform of which something more may be used': {
+    route: 'other_agents.save',
+    hears: /^It is saved, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, one, skill } = await otherAgent(bench, context, { isThere: true })
+      await skill('Change a delivery day').check()
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Save', exact: true }), 'Reason, for the record', 'Save now')
+      return { page, ...form, shows: () => expect(main(page).getByText('You have changed this connection. It is not saved yet.')).toHaveCount(0), count: async () => Object.keys((await one()).settings.skills).length - 1 }
+    },
+  },
+  'an agent of another platform that is removed': {
+    route: 'settings.back',
+    hears: /^“freight-.*” is removed\./,
+    async open(bench, context) {
+      const { page, one } = await otherAgent(bench, context, { isThere: true })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Remove', exact: true }), 'Reason, for the record', 'Remove it now')
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: 'Agents of other platforms' })).toBeVisible(), count: async () => ((await one()) === null ? 1 : 0) }
     },
   },
   'a chat program that is added': {

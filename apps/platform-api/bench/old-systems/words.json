@@ -1,0 +1,78 @@
+[
+  {
+    "words": [
+      { "from": "policy", "to": "agreement", "meaning": "What the insurer and a customer signed.", "language": "en" },
+      { "from": "invoice", "to": "bill", "meaning": "", "language": "en" },
+      { "from": "customer", "to": "insured person", "meaning": "The person whose life is insured.", "language": "en" }
+    ],
+    "rules": [
+      "A policy that was unpaid for 61 days ends.",
+      "An unpaid policy ends after 61 days and two reminders.",
+      "When a policy lapses, its savings are paid out within 30 days.",
+      "Policies with a sum below 5,000 euros need no doctor's report.",
+      "The first invoice of a policy is due on the day the policy begins.",
+      "WHEN a customer pays an invoice twice, THE SYSTEM SHALL send the second amount back.",
+      "A customer who moves abroad keeps the policy but gets no paper invoices.",
+      "Each customer may hold at most three policies.",
+      "The customer's bank account is charged on the first working day of the month.",
+      "No invoice is sent for less than 2.50 euros; it is added to the next one.",
+      "IF the customer is younger than 18, THEN a parent signs the policy.",
+      "An invoice that names no policy goes to a clerk.",
+      "Two customers can own one policy; both of them get the letters.",
+      "The policy number stands on every invoice.",
+      "Customers over 70 pay a surcharge of 12 percent on every new policy.",
+      "A customer can end a policy at any time, and it then ends with the month.",
+      "Every policy is reviewed once a year, and the customer is told of the result.",
+      "The reminder fee is on the next invoice, unless the customer has already paid it.",
+      "A change of the policy takes effect on the day after the customer confirms it.",
+      "Invoices are kept for ten years after the policy has ended."
+    ]
+  },
+  {
+    "words": [
+      { "from": "Police", "to": "Vertrag", "meaning": "Was der Versicherer und der Kunde unterschrieben haben.", "language": "de" },
+      { "from": "Kunde", "to": "Person", "meaning": "", "language": "de" },
+      { "from": "Rechnung", "to": "Beleg", "meaning": "", "language": "de" }
+    ],
+    "rules": [
+      "Die Police endet, wenn 61 Tage lang nichts bezahlt wird.",
+      "Eine unbezahlte Police endet nach 61 Tagen.",
+      "Der Kunde bekommt eine Rechnung, sobald die Police beginnt.",
+      "Jeder Kunde darf höchstens drei Policen haben.",
+      "Zieht der Kunde um, so bleibt seine Police bestehen.",
+      "Die erste Rechnung ist an dem Tag fällig, an dem die Police beginnt.",
+      "Für eine neue Police über 100.000 Euro ist ein ärztlicher Bericht nötig.",
+      "Rechnungen unter 2,50 Euro werden nicht verschickt, sondern auf die nächste Rechnung gesetzt.",
+      "Ist der Kunde jünger als 18 Jahre, so unterschreibt ein Elternteil die Police.",
+      "Dem Kunden wird die Gebühr erlassen, wenn er innerhalb von 14 Tagen zahlt.",
+      "Mit der Police endet auch der Anspruch des Kunden auf den Bonus.",
+      "Eine Rechnung, die keine Police nennt, geht an einen Sachbearbeiter.",
+      "Die Nummer der Police steht auf jeder Rechnung.",
+      "Kunden über 70 zahlen für jede neue Police 12 Prozent mehr.",
+      "Wer die Police kündigt, bekommt innerhalb von 30 Tagen sein Guthaben.",
+      "Der neue Kunde erhält seine erste Rechnung per Post.",
+      "Einer beendeten Police folgt keine Rechnung mehr.",
+      "Der Bonus wird dem Kunden mit der letzten Rechnung gutgeschrieben."
+    ]
+  },
+  {
+    "words": [
+      { "from": "police", "to": "contrat", "meaning": "Ce que l'assureur et le client ont signé.", "language": "fr" },
+      { "from": "client", "to": "personne assurée", "meaning": "", "language": "fr" }
+    ],
+    "rules": [
+      "La police prend fin après 61 jours sans paiement.",
+      "Une police impayée est suspendue au bout de 30 jours.",
+      "Le client reçoit une facture dès que la police commence.",
+      "Chaque client peut avoir au plus trois polices.",
+      "Si le client a moins de 18 ans, un parent signe la police.",
+      "Les polices de plus de 100 000 euros demandent un rapport médical.",
+      "Le numéro de la police figure sur chaque facture.",
+      "Quand le client déménage, sa police reste valable.",
+      "Un client satisfait garde sa police en moyenne douze ans.",
+      "Cette police est résiliée à la demande du client.",
+      "Aux clients de plus de 70 ans, une majoration de 12 % est appliquée.",
+      "Toute nouvelle police est vérifiée une fois par an."
+    ]
+  }
+]

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { takeIn } from '@nexgile/agent-spec/as-file'
+import { wordsOf } from '@nexgile/agent-spec/files'
 import { ORG_ROLES, STUDIO_PROJECT_LIMITS as L, StudioFileSecrets, StudioPackage, StudioProject, StudioSaved, type StudioFileInput } from '@nexgile/platform-client'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { closePackageReading } from '../../reading/index.ts'
@@ -38,7 +39,7 @@ afterAll(async () => {
 const FIXTURES = join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1')
 const fixture = (name: string): StudioFileInput[] =>
   readdirSync(join(FIXTURES, name), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => ({
-    path: join(entry.parentPath, entry.name).slice(join(FIXTURES, name).length + 1), content: readFileSync(join(entry.parentPath, entry.name), 'utf8'),
+    path: join(entry.parentPath, entry.name).slice(join(FIXTURES, name).length + 1), content: wordsOf(readFileSync(join(entry.parentPath, entry.name))),
   }))
 const projects = (orgId = A) => `/api/v1/orgs/${orgId}/studio/projects`
 async function project(files: StudioFileInput[], who: Person = c.members.A.editor, orgId = A, title = 'Refund a customer'): Promise<string> {
@@ -54,13 +55,13 @@ async function download(id: string, { version = 1, as = 'zip', who = c.members.A
 const inside = (name: string, bytes: Uint8Array): StudioFileInput[] => {
   const taken = takeIn(name, bytes)
   if (!taken.ok || taken.kind !== 'package') throw new Error(JSON.stringify(taken))
-  return [...taken.files].map(([path, content]) => ({ path, content: new TextDecoder('utf-8', { ignoreBOM: true }).decode(content) }))
+  return [...taken.files].map(([path, content]) => ({ path, content: wordsOf(content) }))
 }
 const byPath = (files: readonly StudioFileInput[]) => files.map(({ path, content }) => [path, content]).sort(([a], [b]) => (a! < b! ? -1 : 1))
 const rows = (id: string) => w.t.admin`select actor_id as who, details from audit_events where action = 'studio.version.downloaded' and target_id = ${id} order by occurred_at, id`
 
 describe('out and in again', () => {
-  test.each(['refund', 'notes', 'everything'])('%s goes to another organisation as a file, and is the same there, byte for byte', async (name) => {
+  test.each(['refund', 'notes', 'claims', 'everything'])('%s goes to another organisation as a file, and is the same there, byte for byte', async (name) => {
     const files = [...fixture(name), { path: 'skills/strange/SKILL.md', content: '\uFEFF---\r\nname: strange\r\ndescription: Prüfen 🧾\r\n---\r\n# Letters\r\n' }]
     const id = await project(files)
     for (const as of ['zip', 'tar.gz']) {

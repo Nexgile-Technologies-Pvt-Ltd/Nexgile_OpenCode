@@ -16,6 +16,8 @@ export interface StartAgent {
   files: readonly File[]
   /** The message while the person gave files and wrote nothing. */
   words: string
+  /** The unit to which the project belongs (ORG-3). Left out: the service decides it. */
+  unitId?: string | null | undefined
 }
 
 /** The project is called what the person wants done, or what the procedure is called. */
@@ -45,7 +47,7 @@ export class AgentStarter {
   async start(wanted: StartAgent): Promise<{ projectId: string; chatId: string }> {
     const text = textOf(wanted.text) || wanted.words
     if (this.projectId === null) {
-      const body = { title: projectTitle(wanted), files: [], message: '' }
+      const body = { title: projectTitle(wanted), files: [], message: '', ...(wanted.unitId !== undefined && { unitId: wanted.unitId }) }
       const { id } = await this.once(body, idempotencyKey => this.client.call('studio.projects.create', { params: { orgId: this.orgId }, body }, { idempotencyKey }))
       this.projectId = id
     }

@@ -93,15 +93,15 @@ export const DecidePlaces = forwardRef<HTMLElement, DecidePlacesProps>(function 
 })
 
 /** One of both deleted the file. */
-export const DecideFile = forwardRef<HTMLElement, { theyDeleted: boolean; onDecide(takeTheirs: boolean): void }>(function DecideFile({ theyDeleted, onDecide }, ref) {
+export const DecideFile = forwardRef<HTMLElement, { deleted: 'they' | 'i' | null; onDecide(takeTheirs: boolean): void }>(function DecideFile({ deleted, onDecide }, ref) {
   const { t } = useTranslation()
-  const name = theyDeleted ? 'they' : 'i'
+  const name = deleted ?? 'nobody'
   return (
     <section ref={ref} tabIndex={-1} className={PANEL} aria-label={t('studio.code.decide.wholeFile')} data-decide-whole={name}>
-      <p className="font-medium">{t(theyDeleted ? 'studio.code.decide.fileTheyDeleted' : 'studio.code.decide.fileIDeleted')}</p>
+      <p className="font-medium">{t(deleted === 'they' ? 'studio.code.decide.fileTheyDeleted' : deleted === 'i' ? 'studio.code.decide.fileIDeleted' : 'studio.code.decide.fileBoth')}</p>
       <div className="flex flex-wrap gap-2">
-        <SecondaryButton onClick={() => onDecide(false)} data-keep-mine="">{t(theyDeleted ? 'studio.code.decide.keepFile' : 'studio.code.decide.deleteFile')}</SecondaryButton>
-        <SecondaryButton onClick={() => onDecide(true)} data-take-theirs="">{t(theyDeleted ? 'studio.code.decide.deleteFile' : 'studio.code.decide.takeFile')}</SecondaryButton>
+        <SecondaryButton onClick={() => onDecide(false)} data-keep-mine="">{t(deleted === 'i' ? 'studio.code.decide.deleteFile' : 'studio.code.decide.keepFile')}</SecondaryButton>
+        <SecondaryButton onClick={() => onDecide(true)} data-take-theirs="">{t(deleted === 'they' ? 'studio.code.decide.deleteFile' : 'studio.code.decide.takeFile')}</SecondaryButton>
       </div>
     </section>
   )

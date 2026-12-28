@@ -18,6 +18,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { connectPath, noHits, openSource, panel, searchFor } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -174,7 +175,7 @@ test('a page is chosen by keyboard, somebody says who reads the copies, and what
   const filesOf = async () => (await clientOf(team).call('specs.knowledge.project.list', { params: { orgId: team.orgId, projectId: project.id } })).items
 
   await test.step('what is shared, with the sentence about its permissions; a page by its title', async () => {
-    await openShown(page, team, knowledge(team, project.key), add(page))
+    await openShown(page, team, connectPath(knowledge(team, project.key)), add(page))
     await press(page, '[data-knowledge-connect]')
     await expect(here).toHaveText(p('notion.top'))
     await expect(dialog(page).locator('[data-readers-not-told]')).toHaveText(r('notToldBefore', { system: 'Notion' }))
@@ -240,33 +241,30 @@ test('a page is chosen by keyboard, somebody says who reads the copies, and what
 
   await test.step('found by the one who was named, with the row of the table, and by nobody else', async () => {
     const hits = viewer.locator('[data-knowledge-hits]')
-    const search = async (who: Page, words: string) => {
-      await who.locator('[data-knowledge-search]').fill(words)
-      await who.keyboard.press('Enter')
-    }
-    await openShown(viewer, team, knowledge(team, project.key), viewer.locator('[data-knowledge-search]'))
+    await openShown(viewer, team, knowledge(team, project.key), panel(viewer))
     await expect(async () => {
-      await search(viewer, `zebra${notion.tag}`)
+      await searchFor(viewer, `zebra${notion.tag}`)
       await expect(hits).toContainText(`${named('Refunds')}.md`, { timeout: 3000 })
     }).toPass({ timeout: JOBS_MS })
     await expect(hits.getByRole('link', { name: /original of Refunds/ })).toHaveAttribute('href', /^https:\/\/app\.notion\.com\/p\//)
     await expect(async () => {
-      await search(viewer, 'Graz')
+      await searchFor(viewer, 'Graz')
       await expect(hits).toContainText(`${named('Screws')}.md`, { timeout: 3000 })
       await expect(hits).toContainText(`${named('Suppliers')}.md`, { timeout: 3000 })
     }).toPass({ timeout: JOBS_MS })
     await expectNoSeriousViolations(viewer)
     // neither the Owner who connected it nor an editor was named
     for (const who of [page, editor]) {
-      await openShown(who, team, knowledge(team, project.key), who.locator('[data-knowledge-search]'))
-      await search(who, `zebra${notion.tag}`)
-      await expect(who.locator('[data-knowledge-no-hits]')).toBeVisible()
+      await openShown(who, team, knowledge(team, project.key), panel(who))
+      await searchFor(who, `zebra${notion.tag}`)
+      await expect(noHits(who)).toBeVisible()
       await expect(who.getByText(`${named('Refunds')}.md`)).toHaveCount(0)
     }
     for (const who of [viewer, editor]) await expect(add(who)).toHaveCount(0)
   })
 
   await test.step('the answer can be changed, and "the same people" is none of them', async () => {
+    await openSource(page, team, knowledge(team, project.key), named('Handbook'))
     await mine.locator('[data-knowledge-readers-change]').click()
     const change = dialog(page, 'source-readers')
     await expect(change.locator('[data-readers-not-told]')).toBeVisible()
@@ -285,7 +283,7 @@ test('a page is chosen by keyboard, somebody says who reads the copies, and what
     await notion.page('Refunds', { rename: named('Returns') })
     await notion.page('Screws', { trash: true })
     await notion.table('Suppliers', { change: { row: `${named('Suppliers')} 1`, City: 'Lyon' } })
-    await openShown(page, team, knowledge(team, project.key), mine)
+    await openSource(page, team, knowledge(team, project.key), named('Handbook'))
     // two syncs of a person are five minutes apart; the first came by itself. On a busy machine this one may take longer
     // than the wait below, and pressed again it is refused
     consoleGuard.allow(/\/knowledge-sources\/[0-9a-f-]+\/sync$/)
@@ -293,8 +291,7 @@ test('a page is chosen by keyboard, somebody says who reads the copies, and what
       await mine.locator('[data-knowledge-sync-now]').click({ timeout: 2000 })
       await expect(mine.locator('[data-knowledge-connected-times]')).toContainText('1 no longer at the source', { timeout: 15_000 })
     }).toPass({ timeout: JOBS_MS })
-    await page.locator('[data-knowledge-search]').fill('Lyon')
-    await page.keyboard.press('Enter')
+    await searchFor(page, 'Lyon')
     await expect(page.locator('[data-knowledge-hits]')).toContainText(`${named('Suppliers')} 1.md`, { timeout: JOBS_MS })
     const names = (await filesOf()).map((f) => `${f.name}${f.source?.state === 'withdrawn' ? ' withdrawn' : ''}`)
     expect(names).toEqual(expect.arrayContaining([`${named('Complaints')}.md`, `${named('Returns')}.md`, `${named('Screws')}.md withdrawn`]))

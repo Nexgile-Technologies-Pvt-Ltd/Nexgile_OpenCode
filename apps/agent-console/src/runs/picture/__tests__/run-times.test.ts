@@ -26,6 +26,13 @@ describe('how a step stands', () => {
     expect(one({ key: 'book', kind: 'action', isOpen: true, asks: 'finance' }, 'failed')).toMatchObject({ state: 'canceled', waitsFor: null })
   })
 
+  test('that a repeat has from the run before was taken over, with no time and no end of its own', () => {
+    const times = timesOf({ taken: [{ key: 'read', kind: 'agent' }, { key: 'lines', kind: 'each' }, { key: 'ask', kind: 'ask', result: 'skipped' }], steps: [{ key: 'book', kind: 'action' }] })
+    expect(times.get('read')).toMatchObject({ state: 'taken', isTaken: true, endedAt: null, output: null, outputValues: null, calls: 0 })
+    expect(times.get('ask')).toMatchObject({ state: 'skipped', isTaken: true })
+    expect(times.get('book')).toMatchObject({ state: 'done', isTaken: false })
+  })
+
   test('whoever gave their yes is waited for no more, and the step still says that a person was asked', () => {
     expect(one({ key: 'book', kind: 'action', asks: 'finance' })).toMatchObject({ state: 'done', waitsFor: null, asksPerson: true })
   })

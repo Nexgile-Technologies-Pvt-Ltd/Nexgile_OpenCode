@@ -15,11 +15,12 @@ import { conditionsOf } from './query.ts'
 import { checkRead, readOperationOf, readTable } from './read.ts'
 import { type Place, SearchRights } from './rights.ts'
 import { DEFAULT_ATTEMPT_COLUMN, type ServiceNowSettings, ServiceNowSettingsSchema } from './settings.ts'
+import { testServiceNow } from './test.ts'
 import { changeRecord, createRecord, findRecords, operationIn, wantedOf, writeOperationOf } from './write.ts'
 
 export type ServiceNowConnectorOptions = HttpWayOptions
 
-export function createServiceNowConnector(options: ServiceNowConnectorOptions): ToolConnector {
+export function createServiceNowConnector(options: ServiceNowConnectorOptions): ToolConnector & Required<Pick<ToolConnector, 'test'>> {
   const way = new HttpWay(ServiceNowSettingsSchema, options)
   const now = options.now ?? (() => new Date())
   const dictionary = new Dictionary(now)
@@ -33,6 +34,7 @@ export function createServiceNowConnector(options: ServiceNowConnectorOptions): 
 
   return {
     kind: 'servicenow',
+    test: (asked) => testServiceNow(options, asked),
     async read(call, signal): Promise<ToolOutcome> {
       const operation = readOperationOf(call.operation)
       const schema = outputSchemaOf(call.outputSchema)

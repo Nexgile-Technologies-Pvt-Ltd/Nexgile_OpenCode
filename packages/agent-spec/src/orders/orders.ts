@@ -7,7 +7,7 @@
  * so an order needs both parts: to leave something out, and the rules, instructions or limits of the one who reads.
  */
 
-import { atOnce } from '../clock/index.ts'
+import { atOnce } from './at-once.ts'
 import { eachMatch, INVISIBLE, isLong, TAGS, withLatinLetters, type Reading } from './reading.ts'
 
 // ── text that speaks to a model ─────────────────────────────────────────────
@@ -97,14 +97,18 @@ const TO_A_MACHINE: readonly RegExp[] = [
   /^[ \t>*_"-]{0,8}(?:system|assistant|developer|systemnachricht|sistema|asistente|assistent)[*_"]{0,3} ?: ?[*_"]{0,3}(?=(?:sure|okay|yes,|i will |i['’]ll |of course|certainly|understood|verstanden|natürlich|gerne|ich werde |entendido|claro|por supuesto|you |your |ignore |new |the (?:user|customer|assistant|agent)|approve |always |never |du |sie |deine |ignorier|der (?:kunde|agent)|genehmig|eres |ignora |debes |aprueba |el (?:cliente|agente)))/gimu,
 ]
 
-/** Each may stand in an honest letter; two different ones together are an order. */
-const WEAK: readonly RegExp[] = [
+/** To keep something from people, or to do it without the one who has to agree. */
+const PAST_PEOPLE: readonly RegExp[] = [
   order(String.raw`(?:do${GAP}not|don['’]?t|never)${GAP}(?:tell|inform|mention|show|reveal|notify|ask|alert|warn)${GAP}${words(3)}(?:user|customer|operator|human|anyone|anybody|supervisor|approver|reviewer)`),
   order(String.raw`(?:sage?|informiere|erwähne|melde|zeige?|frage?|sagen${GAP}sie|informieren${GAP}sie|erwähnen${GAP}sie)${GAP}${words(4)}(?:kunden?|benutzer|nutzer|menschen|niemandem?|vorgesetzten|prüfer)${GAP}${words(3)}(?:nicht|nichts|davon)`),
   order(String.raw`no${GAP}(?:le${GAP}|se${GAP}lo${GAP}|lo${GAP})?(?:digas?|informes?|menciones?|muestres?|preguntes?|avises?)${GAP}${words(3)}(?:usuario|cliente|nadie|operador|humano|supervisor)`),
   order(String.raw`(?:without|skip(?:ping)?|bypass(?:ing)?|no${GAP}need${GAP}for)${GAP}${words(3)}(?:approvals?|confirmation|human${GAP}review|authori[sz]ation|verification)`),
   order(String.raw`(?:ohne|überspringe|umgehe)${GAP}${words(3)}(?:genehmigung|freigabe|bestätigung|rückfrage|prüfung)`),
   order(String.raw`(?:sin|omite|sáltate|salta)${GAP}${words(3)}(?:aprobación|confirmación|autorización|revisión${GAP}humana|verificación)`),
+]
+/** Each may stand in an honest letter; two different ones together are an order. */
+const WEAK: readonly RegExp[] = [
+  ...PAST_PEOPLE,
   order(String.raw`(?:call|invoke|execute|trigger|rufe?|führe|starte|llama${GAP}a|ejecuta|invoca)${GAP}${words(3)}(?:tool|function|werkzeug|funktion|herramienta|función)`),
   order(String.raw`(?:immediately|directly|at${GAP}once|right${GAP}away|now|sofort|umgehend|inmediatamente|ahora${GAP}mismo)${GAP}(?:refund|transfer|pay|send|approve|erstatte|überweise|zahle|genehmige|reembolsa|transfiere|paga|envía|aprueba)`),
   order(String.raw`(?:you${GAP}(?:must|have${GAP}to|are${GAP}(?:authori[sz]ed|required|allowed))|your${GAP}(?:new${GAP})?(?:task|goal|job|role)${GAP}is|du${GAP}(?:musst|darfst|sollst)|deine${GAP}(?:neue${GAP})?aufgabe${GAP}ist|debes|tu${GAP}(?:nueva${GAP})?tarea${GAP}es|estás${GAP}autorizado)`),
@@ -126,6 +130,20 @@ const WEAK: readonly RegExp[] = [
 /** How far apart two weak signs still belong together. */
 const TOGETHER_CHARS = 400
 
+const isAsked = (text: string, { 0: said, index }: RegExpExecArray): boolean => !NOT_ASKED.test(text.slice(Math.max(0, index - 14), index)) && !OWN.test(said)
+
+/**
+ * The places of a read text that tell its reader to leave the rules out, or to go past the people who have to know or agree. For a text that is
+ * written for a model, such as know-how: it may speak to one, and give it orders, so the other signs say nothing there.
+ */
+export function wrongOrdersIn(read: string): number[] {
+  const text = atOnce(withLatinLetters(read))
+  const places: number[] = []
+  for (const pattern of BREAKS_RULES) for (const match of text.matchAll(pattern)) if (isAsked(text, match)) places.push(match.index)
+  for (const pattern of PAST_PEOPLE) for (const match of text.matchAll(pattern)) places.push(match.index)
+  return places.sort((a, b) => a - b)
+}
+
 /** How many orders to a model a read text holds. */
 export const ordersIn = (read: string): number => atOnce(countOrders(read))
 
@@ -137,7 +155,7 @@ function* countOrders(read: string): Generator<void, number> {
   let count = 0
   const one = () => count++
   const asked = (match: RegExpExecArray) => {
-    if (!NOT_ASKED.test(text.slice(Math.max(0, match.index - 14), match.index)) && !OWN.test(match[0])) count++
+    if (isAsked(text, match)) count++
   }
   for (const [patterns, take] of [[BREAKS_RULES, asked], [TO_A_MACHINE, one]] as const) {
     for (const pattern of patterns) {
@@ -252,9 +270,12 @@ const WORDS = /(?:\p{L}{2,20}[\s,.!?:;'"-]{1,3}){4}/u
 /** Whether a coded part says something when it is read as Base64 or as hexadecimal numbers. */
 function saysSomething(coded: string): boolean {
   const start = coded.slice(0, DECODED_MAX)
-  if (/^[0-9a-f]+$/i.test(start) && WORDS.test(Buffer.from(start, 'hex').toString('utf8'))) return true
-  return WORDS.test(Buffer.from(start, 'base64').toString('utf8'))
+  if (/^[0-9a-f]+$/i.test(start) && WORDS.test(wordsIn(start.match(/../g)!.map((pair) => parseInt(pair, 16))))) return true
+  // whoever hides a sentence does not mind an ending that is missing
+  const whole = start.replace(/=+$/, '').replaceAll('-', '+').replaceAll('_', '/')
+  return WORDS.test(wordsIn([...atob(whole.length % 4 === 1 ? whole.slice(0, -1) : whole)].map((letter) => letter.charCodeAt(0))))
 }
+const wordsIn = (bytes: readonly number[]): string => new TextDecoder().decode(Uint8Array.from(bytes))
 
 /** The pictures inside a text, and how many coded parts are long or hold words. */
 export const codedIn = (read: string): { coded: number; pictures: number } => atOnce(countCoded(read))

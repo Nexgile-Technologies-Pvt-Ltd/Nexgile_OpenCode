@@ -52,6 +52,19 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Talk with the assistant, and take what it proposes | It proposes, and a person decides |
 | Say what holds for all agents of the organisation | It holds for everybody |
 
+## Files that are no text
+
+The folder of a [skill](skills.md) can hold files of any kind: a form as PDF, a picture, a table of an office. Studio sends and takes the `content` of a file
+as words. For a file that is no text, these words are the bytes in Base64 behind `data:application/octet-stream;base64,`. To save one, write its content in
+the same way:
+
+```json
+{ "path": "skills/refund-letters/assets/form.pdf", "content": "data:application/octet-stream;base64,JVBERi0xLjcK" }
+```
+
+`sha256` and `sizeBytes` are those of the file itself, not of the words. Outside of the folder of a skill, a package has only texts: such bytes are refused
+there with 400, and the answer names each file.
+
 ## Limits
 
 - A token has 600 requests in a minute, and all tokens of an organisation together have 3,000. After that they answer 429 with `Retry-After`.

@@ -16,6 +16,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { forwardMail } from './support/forwarded-mail.ts'
+import { everyFile, expectStatus, filesHere, folder, openFile, panel, showMiddle } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -24,9 +25,7 @@ const words = (key: string, values?: Record<string, string | number>) => en(`spe
 const PDF = readFileSync(resolve(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/rate-limits.pdf'))
 
 const card = (page: Page) => page.locator('[data-knowledge-mail]')
-const panel = (page: Page) => page.locator('[data-knowledge-panel]')
 const address = (page: Page) => card(page).locator('[data-told="mail"] .select-all')
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
 const pathOf = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/knowledge`
 
 /** Forwards an email as `from`; `proven: false` is one with a forged sender. */
@@ -82,12 +81,12 @@ test('an Editor makes the address and forwards an email with a PDF: two files th
 
   expect(await forward(EDITOR, to, 'Hired scaffolds', { attach: true })).toBe(true)
   // the page shows them without a reload
-  for (const page of [editor, viewer]) for (const name of ['Hired scaffolds.eml', 'Hired scaffolds - limits.pdf']) await expect(row(page, name)).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: 120_000 })
-  await expect(row(editor, 'Hired scaffolds - limits.pdf')).toContainText('Attached to Hired scaffolds.eml')
-  await expect(row(editor, 'Hired scaffolds.eml').locator('[data-knowledge-attached-toggle]')).toHaveText('1 attached file')
-  await expect(row(editor, 'Hired scaffolds.eml')).toContainText('Conversation')
-  await expect(editor.locator('[data-knowledge-folder]').filter({ hasText: 'Emails' })).toBeVisible()
-  await expect(editor.locator('[data-knowledge-file]')).toHaveCount(2)
+  for (const page of [editor, viewer]) for (const name of ['Hired scaffolds.eml', 'Hired scaffolds - limits.pdf']) await expectStatus(page, name, 'ready', 120_000)
+  await expect(await openFile(editor, 'Hired scaffolds - limits.pdf')).toContainText('Attached to Hired scaffolds.eml')
+  await expect((await openFile(editor, 'Hired scaffolds.eml')).locator('[data-knowledge-attached-toggle]')).toHaveText('1 attached file')
+  await expect(await openFile(editor, 'Hired scaffolds.eml')).toContainText('Conversation')
+  expect(await filesHere(editor)).toBe(2)
+  await expect(folder(editor, 'Emails')).toBeVisible()
 })
 
 test('the Owner gives it another address and takes it away, with the keyboard and on a phone', async ({ page, browser, specsTeam }) => {
@@ -96,6 +95,7 @@ test('the Owner gives it another address and takes it away, with the keyboard an
   const project = await shop(team)
   await page.setViewportSize({ width: 320, height: 720 })
   await openShown(page, team, pathOf(team, project.key), card(page))
+  await showMiddle(page)
   await page.locator('[data-knowledge-mail-make]').press('Enter')
   await expect(address(page)).toBeVisible()
   const first = await address(page).innerText()
@@ -126,9 +126,10 @@ test('the Owner gives it another address and takes it away, with the keyboard an
   await expect(card(page).getByRole('heading')).toBeFocused()
   expect(await forward(EDITOR, second, 'After it was taken away')).toBe(false)
   await reloadShown(page, team, card(page))
+  await showMiddle(page)
   await expect(page.locator('[data-knowledge-mail-make]')).toBeVisible()
-  for (const name of ['Before the change.eml', 'To the new one.eml']) await expect(row(page, name)).toBeVisible({ timeout: 60_000 })
-  await expect(page.locator('[data-knowledge-file]')).toHaveCount(2)
+  for (const name of ['Before the change.eml', 'To the new one.eml']) await expect(await openFile(page, name)).toBeVisible({ timeout: 60_000 })
+  await expect(everyFile(page)).toHaveCount(2)
   await expectNoSeriousViolations(page)
 })
 

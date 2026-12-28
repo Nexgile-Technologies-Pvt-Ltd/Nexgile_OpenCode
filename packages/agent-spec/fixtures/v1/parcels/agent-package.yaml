@@ -1,0 +1,7 @@
+# The freight company has an agent of its own, on another platform. Ours asks it where a parcel is, and to deliver on another day.
+format: nexgile.agents/v1
+name: parcels
+version: "1.0.0"
+title: Where is my parcel?
+description: Asks the agent of the freight company where a parcel is, and moves its delivery to another day after a person has said yes.
+owner: role:shipping-lead

@@ -3,9 +3,10 @@
  * become a `Channel`. Whoever adds one writes an entry of `PROGRAMS` here and its form in the Console. docs/agents/channels.md is the page.
  */
 import { IdSchema } from '@nexgile/agent-spec/schema'
-import type { Channel } from '@nexgile/agent-runtime/channels'
+import type { Channel, RawEvent } from '@nexgile/agent-runtime/channels'
+import { appFile as slackAppFile, greets, makeAppAddress, RIGHTS, SlackChannel, type SlackApp } from '@nexgile/agent-runtime/channels/slack'
 import { appFile, readCertificate, TeamsChannel } from '@nexgile/agent-runtime/channels/teams'
-import type { Fetch } from '@nexgile/agent-runtime/http'
+import type { Fetch, OpenSocket } from '@nexgile/agent-runtime/http'
 import { type SecretPlace, secretPlace } from '@nexgile/agent-runtime/secrets'
 import { z } from 'zod'
 
@@ -32,6 +33,7 @@ const common = {
 }
 /** Without it, an administrator gives the secret on the page of the channel. */
 const place = secretPlace.optional()
+const colour = z.string().toLowerCase().regex(/^#[0-9a-f]{6}$/, 'is no colour such as "#00857a"').optional()
 const line = (most: number) => z.string().trim().min(1, 'is empty').max(most).refine((text) => !/[\p{Cc}\p{Cf}]/u.test(text), 'has a sign in it that nobody can see')
 
 /** What every program has, whatever stands beside it. */
@@ -50,21 +52,36 @@ export interface ChannelParts {
   /** The largest file that a conversation takes, in bytes. */
   mostOfAFile: number
   fetch: Fetch
+  socket: OpenSocket
   now: () => Date
+}
+
+/** `area`: its name. `address`: where people open the Runtime. `events`: where the chat program sends what happens there. */
+export interface AppAbout {
+  area: string
+  address: string
+  events: string
+  at: Date
 }
 
 export interface ChannelProgram<Own = any> {
   title: string
   schema: z.ZodType<Own>
-  /** The setting that says whose secrets those are. With another one, they are deleted. */
-  bot: keyof Own & string
+  /** The setting that says whose secrets those are. With another one, they are deleted. Without it, the secrets themselves say which bot it is. */
+  bot?: keyof Own & string
   /** The fields of the settings that say where a secret lies, by their names. */
   secrets: Readonly<Record<string, ChannelSecret>>
   /** Whether the bot can sign in with those that are there. */
-  isReady(has: (name: string) => boolean): boolean
+  isReady(has: (name: string) => boolean, settings: Own | null): boolean
   make(settings: Own, parts: ChannelParts): Channel
   /** What an administrator of the chat program installs there. */
-  appFile?(settings: Own, about: { area: string; address: string; at: Date }): { name: string; type: string; bytes: Uint8Array }
+  appFile?(settings: Own, about: AppAbout): { name: string; type: string; bytes: Uint8Array }
+  /** Opens the chat program with this file filled in. */
+  appLink?(settings: Own, about: AppAbout): string
+  /** What the app may do there. The page says for each of them why. */
+  rights?: readonly string[]
+  /** What an address answers that the chat program tries before it knows it. Null: this is an event as every other. */
+  greets?(raw: RawEvent): string | null
   /** Whether it can say who somebody is, so that nobody needs a link. `issuer`: the sign-in service of the Runtime. Null: in development. */
   knowsPeople?(issuer: string | null): boolean
 }
@@ -79,7 +96,7 @@ const teams = z.strictObject({
   knowsPeople: z.boolean().default(false),
   /** Whose app it is, in the file for Teams. The name of the area without it. */
   company: line(32).optional(),
-  colour: z.string().toLowerCase().regex(/^#[0-9a-f]{6}$/, 'is no colour such as "#00857a"').optional(),
+  colour,
   secret: place,
   certificate: place,
 })
@@ -118,7 +135,49 @@ const microsoftTeams: ChannelProgram<Teams> = {
   knowsPeople: (issuer) => issuer !== null && new URL(issuer).pathname.split('/').some((part) => GUID.test(part.toLowerCase())),
 }
 
-export const PROGRAMS: Readonly<Record<string, ChannelProgram>> = { teams: microsoftTeams }
+const slack = z.strictObject({
+  ...common,
+  /** What people see in Slack. */
+  name: line(35),
+  colour,
+  /** `/agents What do our rules say?` */
+  command: z.string().trim().toLowerCase().regex(/^\/[a-z0-9_-]{1,31}$/, 'is no command: write a slash and then letters, numbers, "-" or "_", such as "/agents"').default('/agents'),
+  /** The Runtime opens a line to Slack, for one that Slack cannot reach (socket mode). */
+  overSocket: z.boolean().default(false),
+  /** Channels that people of another company read too, and in which the agents answer all the same. */
+  shared: z.array(z.string().trim().regex(/^[CG][A-Z0-9]{8,20}$/, 'is no number of a channel. Slack shows it at the end of "About" of the channel, such as C0123456789')).max(100).refine((ids) => new Set(ids).size === ids.length, 'has the same channel twice').default([]),
+  botToken: place,
+  signingSecret: place,
+  appToken: place,
+})
+type Slack = z.output<typeof slack>
+
+const asSlackApp = ({ name, command, colour, overSocket }: Slack, { events }: AppAbout): SlackApp => ({ name, command, colour: colour ?? OUR_COLOUR, address: overSocket ? null : events })
+/** Whoever takes the wrong one of the many secrets of an app hears which one it is. */
+const begins = (begin: string, where: string) => (value: string): string | null => (!value.startsWith(begin) ? `does not begin with "${begin}". ${where}` : /^[\w.-]+$/.test(value.slice(begin.length)) ? null : 'has a sign in it that no token has. Copy the whole of it once more')
+
+const slackProgram: ChannelProgram<Slack> = {
+  title: 'Slack',
+  schema: slack,
+  secrets: {
+    botToken: { problem: begins('xoxb-', 'The page "OAuth & Permissions" of the app in Slack shows it as "Bot User OAuth Token"') },
+    signingSecret: { problem: (value) => (/^[0-9a-f]{32}$/.test(value) ? null : 'is not the signing secret: that has 32 signs, only 0 to 9 and a to f. It stands under "Basic Information", "App Credentials"') },
+    appToken: { problem: begins('xapp-', 'The page "Basic Information" of the app in Slack makes one under "App-Level Tokens", with the right "connections:write"') },
+  },
+  // without the signing secret, nobody can say whether an event comes from Slack. A line that the Runtime has opened itself needs none
+  isReady: (has, settings) => has('botToken') && has(settings?.overSocket ? 'appToken' : 'signingSecret'),
+  make: ({ overSocket, shared, madeUp }, { secretOf, mostOfAFile, fetch, socket, now }) =>
+    new SlackChannel(
+      { botToken: () => secretOf('botToken'), signingSecret: () => secretOf('signingSecret'), appToken: () => secretOf('appToken'), isOverSocket: overSocket, shared, mostOfAFile },
+      { fetch, socket, now, ...(madeUp !== undefined && { at: madeUp }) },
+    ),
+  appFile: (settings, about) => ({ name: 'slack-app.json', type: 'application/json', bytes: slackAppFile(asSlackApp(settings, about)) }),
+  appLink: (settings, about) => makeAppAddress(asSlackApp(settings, about)),
+  rights: RIGHTS,
+  greets,
+}
+
+export const PROGRAMS: Readonly<Record<string, ChannelProgram>> = { teams: microsoftTeams, slack: slackProgram }
 /** The word of a chat program in the settings and in addresses, `teams`. */
 export const CHANNEL_KIND = new RegExp(`^(?:${Object.keys(PROGRAMS).join('|')})$`)
 export const programOf = (kind: string): ChannelProgram | null => (Object.hasOwn(PROGRAMS, kind) ? PROGRAMS[kind]! : null)
@@ -126,6 +185,9 @@ export const programOf = (kind: string): ChannelProgram | null => (Object.hasOwn
 /** `channels` of an area in the settings file. */
 export const channelsSchema = z.strictObject(Object.fromEntries(Object.entries(PROGRAMS).map(([kind, { schema }]) => [kind, schema.optional()]))).nullish()
   .transform((all) => Object.fromEntries(Object.entries(all ?? {}).filter(([, one]) => one !== undefined)) as Record<string, ChannelSettings>)
+
+/** Where a chat program sends what happens there. */
+export const eventsAddress = ({ origin, path }: { origin: string; path: string }, areaId: string, kind: string): string => `${origin}${path}/api/v1/channels/${kind}/${areaId}`
 
 /** Where the secret of a bot lies. */
 export const placeOf = (settings: ChannelSettings, name: string): SecretPlace => (settings[name] ?? 'stored') as SecretPlace

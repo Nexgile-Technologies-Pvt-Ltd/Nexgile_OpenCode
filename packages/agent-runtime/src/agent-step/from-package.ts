@@ -22,6 +22,7 @@ import {
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import { placeOf } from '@nexgile/agent-spec/mcp'
 import { checkRule } from '@nexgile/agent-spec/tables'
+import { answeredBy, ANSWERS_QUESTION, ANSWERS_QUESTION_SCHEMA } from '@nexgile/agent-spec/a2a'
 import type { Decimal, Json, JsonObject, RunScope, SeenBy, Time } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { dayOf } from '../ledger/window.ts'
@@ -58,6 +59,8 @@ export interface AgentRequestInput {
   about?: JsonObject
   /** When the run was started. Its day decides which entries of the business map hold. */
   startedAt: Time
+  /** `run.id` for a rule, when the run repeats another one. */
+  origin?: string
   /** The role of a model in place of the one in the file, for this agent and its helpers: somebody tries another one. */
   model?: string
   /** For a helper: the labels that the models of the agent that asks it need. What it reads goes to its helper too. */
@@ -79,11 +82,11 @@ export function agentRequests({ dollarsFor }: AgentRequestOptions): { requestFor
 }
 
 function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['dollarsFor']): AgentStepRequest {
-  const { pkg, agentId, workflowId, startedAt } = input
+  const { pkg, agentId, workflowId, startedAt, origin } = input
   const problem = agentProblem(pkg, agentId)
   if (problem) throw new Error(problem)
   const agent = pkg.agents[agentId]!
-  const time: RunTime = { startedAt, timeZone: pkg.workflows[workflowId]!.time_zone }
+  const time: RunTime = { startedAt, timeZone: pkg.workflows[workflowId]!.time_zone, ...(origin !== undefined && { id: origin }) }
   const about = input.about ?? input.input
   const day = dayOf(new Date(startedAt), time.timeZone)
   const helpers = (agent.team?.helpers ?? []).map((helper) => ({ ...helper, ref: `agent:${helper.agent}` }))
@@ -272,7 +275,10 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     const entry = kind === 'read' ? pkg.reads[id]! : pkg.actions[id]!
     const does = kind === 'read' ? 'It only reads.' : 'It changes something in a business system.'
     const use = kind === 'read' ? useOf(pkg.reads[id]!) : null
-    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input: jsonSchemaOf(entry.input), ...(use && { documents: { use, connection: entry.connection } }) })
+    const answersQuestions = kind === 'read' && pkg.connections?.connections[entry.connection]?.kind === 'a2a' && answeredBy({ kind, input: entry.input, call: entry.call }) === 'agent'
+    const input = jsonSchemaOf(entry.input)
+    if (answersQuestions) input.properties = { ...(input.properties as JsonObject), [ANSWERS_QUESTION]: ANSWERS_QUESTION_SCHEMA }
+    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }) })
   }
   return { tools, rules }
 }

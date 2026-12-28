@@ -19,6 +19,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { finishCiting, shareConnection } from './support/chat-turns.ts'
+import { panel, searchFor } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -155,11 +156,8 @@ test('a chip of an Excel file and a hit of the search open the text at the sheet
   })
 
   await test.step('a hit of the search, by keyboard', async () => {
-    const panel = page.locator('[data-knowledge-panel]')
-    await openShown(page, team, `${specsPaths.project(team.orgSlug, project.key)}/knowledge`, panel)
-    await panel.locator('[data-knowledge-search]').fill('Land 399')
-    await panel.locator('[data-knowledge-search]').press('Enter')
-    const hit = panel.locator('[data-knowledge-hit]').first()
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, project.key)}/knowledge`, panel(page))
+    const hit = (await searchFor(page, 'Land 399')).first()
     await press(hit.getByRole('link').first())
     await expect(filePage(page)).toBeVisible()
     await expect(textMark(page).first()).toBeInViewport({ timeout: 15_000 })

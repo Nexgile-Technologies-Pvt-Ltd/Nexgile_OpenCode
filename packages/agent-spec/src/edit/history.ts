@@ -4,6 +4,7 @@
  * nothing happens, and the answer names the places.
  */
 import { joinPackages, type Conflict } from '../merge/index.ts'
+import { bytesOfWords, wordsOf } from '../files/bytes.ts'
 import type { PackageFiles } from '../files/read.ts'
 
 /** The whole texts of the files that a change has touched, before and after it. Null: there was no such file. */
@@ -17,9 +18,8 @@ export type Undone =
 /** The same change the other way round. */
 export const turned = (change: Change): Change => new Map([...change].map(([file, { before, after }]) => [file, { before: after, after: before }]))
 
-const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 /** With its byte order mark and its line ends. */
-export const wholeText = (files: PackageFiles, path: string): string | null => (files.has(path) ? decoder.decode(files.get(path)) : null)
+export const wholeText = (files: PackageFiles, path: string): string | null => (files.has(path) ? wordsOf(files.get(path)!) : null)
 
 /** Takes a change out of the files as they are now. `redo` is the same with the change `turned`. */
 export function undo(now: PackageFiles, change: Change): Undone {
@@ -35,7 +35,7 @@ export function undo(now: PackageFiles, change: Change): Undone {
     if (before === after) continue
     done.set(path, { before, after })
     if (after === null) files.delete(path)
-    else files.set(path, new TextEncoder().encode(after))
+    else files.set(path, bytesOfWords(after))
   }
   return { ok: true, files, change: done }
 }

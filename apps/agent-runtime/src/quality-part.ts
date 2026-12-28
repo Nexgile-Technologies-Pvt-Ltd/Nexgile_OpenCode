@@ -5,6 +5,7 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock, ContentChecks, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { StoredChatTurns } from '@nexgile/agent-runtime/conversations'
+import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import { type PicturesOfCases, StoredCaseFiles } from '@nexgile/agent-runtime/people'
 import { QualityDesk } from '@nexgile/agent-runtime/quality'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -34,7 +35,7 @@ export interface QualityBase {
   stops: Pick<Stops, 'covering'>
   content: ContentChecks
   models: Pick<ModelClient, 'call' | 'highestCost'>
-  files: PicturesOfCases
+  files: PicturesOfCases & { office: OpensOldFiles | null }
   programId: string
   clock: Clock
   log: Log
@@ -45,7 +46,7 @@ export function createQuality({ settings, areaSettings, store, record, releases,
   const keys = settings.encryptionKeys
   const quality = new QualityDesk({
     store, keys, record, releases, stops, content, models, clock, program: programId, ...(leaseMs !== undefined && { leaseMs }),
-    files: new StoredCaseFiles({ store, keys, pictures: files }),
+    files: new StoredCaseFiles({ store, keys, pictures: files, reader: createDocumentReader({ office: files.office }) }),
     chats: new StoredChatTurns({ store, keys, clock }),
     qualityOf: (area) => (on.includes(area) ? areaSettings.of(area, 'quality') : null),
     modelOf: (area, role) => areaSettings.of(area, 'models')[role]?.model ?? null,

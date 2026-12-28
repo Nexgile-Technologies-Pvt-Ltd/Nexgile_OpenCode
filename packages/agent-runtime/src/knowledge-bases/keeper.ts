@@ -11,7 +11,7 @@
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
-import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, readAny, readerTypeOf, WHY_UNREADABLE } from '../documents/index.ts'
+import { type AnyFile, cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, isInPart, OfficeAway, readAny, readerTypeOf, WHY_UNREADABLE } from '../documents/index.ts'
 import { type Files, whyRefused } from '../files/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
@@ -22,7 +22,7 @@ import { writable } from './fields.ts'
 import { splitHead } from './head.ts'
 import { actorOf, ofVersion } from './of-version.ts'
 import { tellBaseOwners } from './owners.ts'
-import { cuttingOf, Rebuilds } from './rebuild.ts'
+import { cuttingOf, type LeftOut, Rebuilds } from './rebuild.ts'
 
 /** Without a bell, so often somebody looks for what another Runtime has taken in, or has left behind. */
 const LOOK_EVERY_MS = 5_000
@@ -85,7 +85,7 @@ export class BaseKeeper {
       store, clock, modelOf, holder: this.holder, heldMs: this.heldMs,
       read: async (areaId, file, cutting, signal) => {
         const found = await this.textOf(areaId, file, cutting, signal)
-        return found.kind === 'text' ? { kind: 'text', fields: found.fields, parts: found.parts, notes: found.notes } : { kind: found.kind }
+        return found.kind === 'text' ? { kind: 'text', fields: found.fields, parts: found.parts, left: found.left } : { kind: found.kind }
       },
     })
   }
@@ -199,11 +199,11 @@ export class BaseKeeper {
         const base = (await getBase(tx, item.base))!
         if (found.kind === 'unreadable') await itemUnreadable(tx, base, item, found.why)
         else {
-          const { file, notes, parts } = found
+          const { file, left, parts } = found
           const set = writable(item.fields ?? {})
           // what somebody has said wins over what the file says about itself
           const fields = { ...found.fields, ...set }
-          const about = { address: item.address, changedAt: item.changedOn?.toISOString() ?? null, version: '', notes, file: file.id, type: file.type, bytes: file.size, source: item.source, fields, set }
+          const about = { address: item.address, changedAt: item.changedOn?.toISOString() ?? null, version: '', ...left, file: file.id, type: file.type, bytes: file.size, source: item.source, fields, set }
           const title = item.title ?? found.title ?? (await lastOf(tx, base, [item.name], item.change)).get(item.name)?.title ?? titleOf(file.name)
           // with settings that came while it was read, `finishChange` has it read once more
           await itemRead(tx, item.id, await putDocument(tx, base.shelf, { name: item.name, title, about, parts }, clock.now(), { fromEdition: null, fields, cut: cutOf(settings) }))
@@ -227,7 +227,7 @@ export class BaseKeeper {
     })
   }
 
-  private async textOf(areaId: string, id: string, cutting: Cutting, signal: AbortSignal): Promise<{ kind: 'text'; file: FileRow; title: string | null; fields: Record<string, string[]>; parts: Array<{ place: string; text: string }>; notes: string[] } | { kind: 'unreadable'; why: string } | { kind: 'later' }> {
+  private async textOf(areaId: string, id: string, cutting: Cutting, signal: AbortSignal): Promise<{ kind: 'text'; file: FileRow; title: string | null; fields: Record<string, string[]>; parts: Array<{ place: string; text: string }>; left: LeftOut } | { kind: 'unreadable'; why: string } | { kind: 'later' }> {
     const { store, files } = this.parts
     const given = await store.inArea(areaId, (tx) => getFile(tx, id), 'bases.file')
     if (!given) return { kind: 'unreadable', why: 'lost' }
@@ -243,9 +243,18 @@ export class BaseKeeper {
     const bytes = await files.whole(areaId, file)
     if (bytes === null) return { kind: 'unreadable', why: 'lost' }
     const { title, fields, body } = (FORM_BY_TYPE[file.type] ?? formOf(file.name)) === 'markdown' ? splitHead(bytes) : { title: null, fields: {}, body: bytes }
-    const read = await readAny(this.reader, { name: file.name, type: file.type, bytes: body }, everyKind, signal, cutting)
+    let read: AnyFile
+    try {
+      read = await readAny(this.reader, { name: file.name, type: file.type, bytes: body }, everyKind, signal, cutting)
+    } catch (err) {
+      // the operators have heard of it. The other documents are read meanwhile, and this one counts no attempt
+      if (err instanceof OfficeAway) return { kind: 'later' }
+      throw err
+    }
     if (read.kind === 'unreadable') return { kind: 'unreadable', why: read.why }
-    return read.parts.length === 0 ? { kind: 'unreadable', why: 'empty' } : { kind: 'text', file, title, fields, parts: read.parts, notes: read.notes }
+    if (read.parts.length === 0) return { kind: 'unreadable', why: 'empty' }
+    const { parts, notes, noticed = null } = read
+    return { kind: 'text', file, title, fields, parts, left: { notes, noticed, isInPart: isInPart(read) } }
   }
 
   /** The bases whose new index is complete have it from now on. */

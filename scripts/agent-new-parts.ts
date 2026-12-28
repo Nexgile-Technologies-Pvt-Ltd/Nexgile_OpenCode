@@ -276,7 +276,7 @@ export const CONNECTION_PLACES: readonly Place[] = [
     file: `${SPEC}/check/reading.ts`,
     what: 'What a test may put in its place under `start`, when the format knows the form of it.',
     knows: compared,
-    nothing: { for: ['http', 'mcp', 'sql', 'servicenow', 'worker', 'documents', 'app'], because: 'a test writes the state of the made-up system in the form of that system, or nothing' },
+    nothing: { for: ['http', 'mcp', 'a2a', 'sql', 'servicenow', 'worker', 'documents', 'app'], because: 'a test writes the state of the made-up system in the form of that system, or nothing' },
   },
   { file: 'packages/agent-spec/fixtures/v1', what: 'A package with a connection of it, a read and, when it can, an action. In `everything`, or in a new folder: the others stay as they are.', knows: compared },
   // --- Both kits ---
@@ -295,13 +295,13 @@ export const CONNECTION_PLACES: readonly Place[] = [
     file: 'packages/adk/src/cli/dev/test-runs.ts',
     what: 'Whether a test at a terminal brings all that stands behind it, so that nothing has to be set up.',
     knows: has((name) => `\\[(?:'\\w+', )*'${name}'(?:, '\\w+')*\\]\\.includes\\(`),
-    nothing: { for: ['http', 'mcp', 'sql', 'servicenow', 'worker', 'app'], because: 'a system has to be there for a test' },
+    nothing: { for: ['http', 'mcp', 'a2a', 'sql', 'servicenow', 'worker', 'app'], because: 'a system has to be there for a test' },
   },
   // --- The Runtime ---
   {
     file: `${RUNTIME}/connectors/index.ts`,
     what: 'Its connector, in a folder of its own beside this file: settings, reads, actions, what counts as "nothing has happened", limits, a proof of the connection. Only the gateway calls it.',
-    knows: has((name) => `\\['${name}', \\w+\\]`),
+    knows: or(has((name) => `\\['${name}', \\w+\\]`), compared),
     nothing: { for: ['worker', 'documents', 'knowledge'], because: 'the program hands in those for workers and for the knowledge bases of the area, and documents of the package need no system' },
   },
   {
@@ -326,13 +326,13 @@ export const CONNECTION_PLACES: readonly Place[] = [
     file: 'apps/agent-runtime/src/package-tests/systems.ts',
     what: 'Which request a test means when it orders a fault for one read or action.',
     knows: has((name) => `kind === ${quoted(name)} && typeof call\\.`),
-    nothing: { for: ['mcp', 'sql', 'sharepoint', 'worker', 'documents', 'knowledge'], because: 'a fault can be ordered for all of it, and not for one call, or for none of it' },
+    nothing: { for: ['mcp', 'a2a', 'sql', 'sharepoint', 'worker', 'documents', 'knowledge'], because: 'a fault can be ordered for all of it, and not for one call, or for none of it' },
   },
   {
     file: 'apps/agent-runtime/src/package-tests/bench.ts',
     what: 'What stands behind it in a test when that is not a made-up system with a world for each test.',
     knows: or(compared, inside('const IN_TEST')),
-    nothing: { for: ['http', 'mcp', 'sql', 'servicenow', 'app'], because: 'the settings of the test name a made-up system' },
+    nothing: { for: ['http', 'mcp', 'a2a', 'sql', 'servicenow', 'app'], because: 'the settings of the test name a made-up system' },
   },
   { file: 'infra/dev', what: 'A made-up service that refuses what the real one refuses, with the address of the page that says so. `agents:dev` starts it.', knows: has((name) => `\\b${name}\\b`) },
   // --- Studio, and the pages ---

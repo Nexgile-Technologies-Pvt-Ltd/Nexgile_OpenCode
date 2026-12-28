@@ -3,13 +3,13 @@
  * inside of files and in the answers of systems and people. What the content checks find is only the beginning: each value is then looked for in
  * every text again. Numbers of customers and orders go by the names of their fields, and all dates move together (`dates.ts`).
  */
+import type { Reading } from '@nexgile/agent-spec/orders'
 import type { Json } from '../contracts/index.ts'
 import { datesIn, type Day, dayNumber, movedBy, type Order } from './dates.ts'
 import type { Finder } from './finder.ts'
 import { cardLike, ibanLike, ipLike, macLike, madeHouse, madeStreet, madePhone, madeTown, numberLike, partsOfAddress, phoneAs, placeLike, ssnLike, uuidLike } from './made-up.ts'
 import { mapTexts, type Piece, type Place, placesOf, plainText, type ReplacedKind, withPlaces } from './marks.ts'
 import { casedAs, MadeUpNames, wordsOfName } from './names.ts'
-import type { Reading } from '../content-checks/reading.ts'
 import { asRead } from './as-read.ts'
 import { isNumberField, isSecretField, isWordForThing, numbersIn, passwordsIn, wordsOfField } from './numbers.ts'
 import { type ValueAt, valuesIn } from './written.ts'

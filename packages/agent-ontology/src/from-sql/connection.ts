@@ -8,6 +8,21 @@ import { ConnectionLost, tableKey, type NotRead, type TableDescription, type Tab
  */
 export interface SqlConnection {
   query(text: string, values: readonly (string | number)[]): Promise<Record<string, unknown>[]>
+  /** Of a system that says at addresses of its own what is in it, and not in tables alone. */
+  service?: ServiceOf
+}
+
+/** One question at an address: `/datasets/sales/tables/orders`. With a `body` it is sent there. */
+export interface Asked {
+  path: string
+  query?: Record<string, string>
+  body?: object
+}
+export interface ServiceOf {
+  /** Where a table without the name of its schema is looked for. */
+  place(): Promise<{ database: string; schema: string | null }>
+  /** The answer, or null when nothing is there. It throws as `query` does. */
+  ask(asked: Asked): Promise<unknown>
 }
 
 export class SqlFailed extends Error {

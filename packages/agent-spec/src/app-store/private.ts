@@ -5,7 +5,7 @@
  * the network of the company, or to somebody who works there.
  */
 import { bytesOfDraft, decode, placesOf, type PackageFiles, valueOfFile } from '../files/index.ts'
-import { secretPlaces } from '../secrets/index.ts'
+import { holdsSecret, secretPlaces } from '../secrets/index.ts'
 
 export type PrivateWhat = 'secret' | 'address' | 'person'
 export interface PrivatePlace {
@@ -101,7 +101,12 @@ export function privatePlaces(files: PackageFiles, people: readonly KnownPerson[
   let rest = 0
   for (const [file, bytes] of [...files].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const decoded = decode(bytes)
-    if (!decoded.ok) continue
+    if (!decoded.ok) {
+      if (!holdsSecret(bytes)) continue
+      if (places.length >= MOST_PRIVATE_PLACES) rest++
+      else places.push({ file, line: 1, what: 'secret', text: null })
+      continue
+    }
     const { text } = decoded.file
     const isDocument = file.startsWith('documents/')
     const all: Found[] = []

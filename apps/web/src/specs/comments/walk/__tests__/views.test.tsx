@@ -12,9 +12,16 @@ import type { Offers } from '../../useOffers'
 import type { Finding } from '../../kinds'
 import type { WalkState } from '../store'
 import { ownText, WalkCard, type WalkCardProps } from '../WalkCard'
+import { mayWalk } from '../useWalk'
 import { phaseOf, WalkPanel } from '../WalkPanel'
 import { WalkStart, type WalkStartProps } from '../WalkStart'
 import { finding, question, step, walk, world } from './walk-world'
+
+test('who may start it: who may suggest and reads the whole project, for the agent reads all of it', () => {
+  const member = { allowed: ['document.read', 'document.suggest'], shared: false, guest: false, part: null } as unknown as Parameters<typeof mayWalk>[0]
+  expect(mayWalk(member)).toBe(true)
+  for (const no of [{ allowed: ['document.read', 'document.comment'] }, { shared: true }, { guest: true }, { part: { id: BEN } }]) expect([no, mayWalk({ ...member, ...(no as object) })]).toEqual([no, false])
+})
 
 const noop = () => undefined
 const card = (extra: Partial<WalkCardProps> = {}) =>

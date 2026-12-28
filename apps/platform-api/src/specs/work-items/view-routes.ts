@@ -1,6 +1,6 @@
 /**
  * The routes of SPC-11's views: the query of a project's items (SPC-10's list, now with `WorkItemQuery`), the
- * counts of its groups, bulk edit, move, "My work", saved views and phases.
+ * counts of its groups, bulk edit, move, "My work", saved views and phases, and which item is the next one (CWK-8, next.ts).
  *
  * Who may do what: viewers query, count and save personal views (`specs.project.view`); editors change items, move
  * them, manage phases and share views (`specs.workItem.write`); a shared view is changed by its owner and by the
@@ -20,6 +20,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../http.ts'
 import { bulkUpdateWorkItems, moveWorkItem, type ViewChangeHooks } from './bulk.ts'
 import { exportFileName, exportWorkItems } from './export-csv.ts'
+import { readNext } from './next.ts'
 import { filterKeys, queryGroups, queryItems, type QueryScope } from './query.ts'
 import { itemJson, itemResource, requireItem } from './records.ts'
 import { workItemsContext } from './routes.ts'
@@ -183,6 +184,16 @@ function countOutdated(deps: AppDeps, views: readonly SavedViewRow[]): void {
 /** The handlers of the saved view and phase routes (SPECS_VIEW_ROUTES). */
 export function savedViewHandlers(deps: AppDeps): Handlers<V> {
   return {
+    'specs.workItems.next': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { viewer, today, localToday } = scopeOf(deps, ctx, params.projectId, query.tz)
+        return timed(ctx, params.projectId, {}, () => readNext(orgScope(ctx).tx, { projectId: params.projectId, me: viewer.userId, today: localToday ?? today }))
+      },
+    },
+
     'specs.views.list': {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
       rateLimit: READS,

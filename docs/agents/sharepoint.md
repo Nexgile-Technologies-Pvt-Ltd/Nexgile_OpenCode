@@ -159,11 +159,12 @@ secret: { env: TOKEN_OF_MIA }
 ```
 
 ```sh
+bun run apps/agent-runtime/src/main.ts try-read --connection handbook.yaml
 bun run apps/agent-runtime/src/main.ts try-read --connection handbook.yaml \
   --read ontology/reads/handbook.yaml --input '{"question":"how long does a refund take"}'
 ```
 
-Run it with the token of a person with many rights and with that of a person with few. The answers have to differ as their rights do.
+The first one [tests the connection](connections.md#the-test): whether this person can sign in and open each site of the settings. The second one reads. Run it with the token of a person with many rights and with that of a person with few. The answers have to differ as their rights do.
 
 **The tests of a package never ask Microsoft.** Their documents [stand in the test](tests.md#documents), with who sees them, what the owner approved and what changes meanwhile.
 

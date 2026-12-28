@@ -8,7 +8,7 @@ import { LONGEST_OWN, whyNoPattern } from '@nexgile/agent-spec/content-rules'
 import { Pattern } from '@nexgile/agent-spec/expr'
 import type { ContentPlace, ContentRule } from '../contracts/index.ts'
 import { atOnce } from '../clock/index.ts'
-import { eachMatch, type Reading, withLatinLetters } from './reading.ts'
+import { eachMatch, type Reading, withLatinLetters } from '@nexgile/agent-spec/orders'
 import { openAt, unfinished } from './unfinished.ts'
 
 export interface OwnRule {

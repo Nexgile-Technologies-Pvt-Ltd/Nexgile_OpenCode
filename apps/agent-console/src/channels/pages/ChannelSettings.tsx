@@ -16,9 +16,9 @@ import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
-import { type Draft, draftOf, formOf, type Held, type HeldSecret, IN_CHANNELS, isSame, problemsOf, type ProgramForm, settingsOf } from '../form.ts'
+import { type Draft, draftOf, formOf, type Held, type HeldSecret, IN_CHANNELS, isSame, OVER_SOCKET, problemsOf, type ProgramForm, secretsOf, settingsOf } from '../form.ts'
 import { BotSecret } from './BotSecret.tsx'
-import { More, Reach, TextFields, Yes } from './Parts.tsx'
+import { More, Reach, Rights, TextFields, Yes } from './Parts.tsx'
 import { TestMessage } from './TestMessage.tsx'
 import { WhoAnswers } from './WhoAnswers.tsx'
 
@@ -127,9 +127,12 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
   const mayGive = maySee({ needs: 'channels.put_secret' }, area.roles)
   const saved = useMemo(() => draftOf(form, held.settings), [form, held.settings])
   const draft = edit?.draft ?? saved
-  const isOther = !isSame(saved, draft)
-  const isOtherBot = held.from !== null && saved.texts[form.bot]!.toLowerCase() !== draft.texts[form.bot]!.trim().toLowerCase()
-  const own = Object.fromEntries(Object.entries(given).filter(([, value]) => value.trim() !== ''))
+  const isOther = !isSame(form, saved, draft)
+  const isOtherBot = form.bot !== undefined && held.from !== null && saved.texts[form.bot]!.toLowerCase() !== draft.texts[form.bot]!.trim().toLowerCase()
+  const secrets = secretsOf(form, draft, (name) => ofName(held, name).state !== 'missing')
+  const needsAddress = draft.yes[OVER_SOCKET] !== true
+  // what stands in a field that the switch has taken away is not sent
+  const own = Object.fromEntries(Object.entries(given).filter(([name, value]) => value.trim() !== '' && secrets.some((one) => one.name === name)))
   const hasSecret = Object.keys(own).length > 0
   const isChanged = isOther || hasSecret
   const does = asks !== null && asks !== 'remove' ? asks : held.from === null ? 'add' : isOther ? 'save' : 'secret'
@@ -139,7 +142,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
   const setDraft = (at: string, next: Partial<Draft>): void => {
     heal(at)
     const draft: Draft = { ...(edit?.draft ?? saved), ...next }
-    const now = isSame(saved, draft) && JSON.stringify(saved.texts) === JSON.stringify(draft.texts) ? null : { draft, base: edit?.base ?? number }
+    const now = isSame(form, saved, draft) && JSON.stringify(saved.texts) === JSON.stringify(draft.texts) ? null : { draft, base: edit?.base ?? number }
     if (now) kept.set(place, now)
     else kept.delete(place)
     setKept(now)
@@ -196,7 +199,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
       if (isOnlySecret) {
         for (const [secret, value] of Object.entries(own)) await client('channels.put_secret', { params: { ...params, secret }, body: { value } }).catch((error: unknown) => { throw ofSecret(error, secret) })
         done.current = { state: 'changed' }
-      } else done.current = await client('channels.save', { params, body: { settings: settingsOf(draft), secrets: own, replaces: number, reason } })
+      } else done.current = await client('channels.save', { params, body: { settings: settingsOf(form, draft), secrets: own, replaces: number, reason } })
     } catch (error) {
       if (error instanceof ApiError) sayAt(error)
       throw error
@@ -215,29 +218,46 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
     refresh()
   }
   const isLocked = !mayChange
+  const makesApp = held.appLink !== null && (
+    <ButtonLink href={held.appLink} target="_blank" rel="noreferrer" look={held.isReady ? 'usual' : 'main'}>
+      {t('channels.makeApp', { channel: title })}
+    </ButtonLink>
+  )
   const saidOnDone = isOnlySecret ? 'channels.said.secret' : isNew ? 'channels.said.added' : 'channels.said.saved'
 
   return (
     <div ref={box} className="space-y-4">
       {isLocked && <Notice>{t(held.from === 'file' ? 'connect.closed.file' : maySee({ needs: 'channels.save' }, area.roles) ? 'channels.closed.off' : 'connect.closed')}</Notice>}
-      {isNew && (
+      {(isNew || (form.isSavedFirst && !held.isReady)) && (
         <ol className="list-decimal space-y-1 ps-5 text-label">
           {form.steps.map((step) => (
             <li key={step}>{t(step)}</li>
           ))}
         </ol>
       )}
-      <div>
-        <h3 className="mb-1 text-label font-medium">{t('channels.address')}</h3>
-        <CopyText text={held.address} name={t('channels.address')} label={t('channels.address.copy')} copied="channels.address.copied" notCopied="keys.copied.not" />
-      </div>
-      <Reach held={held} />
+      {!held.isReady && makesApp && (
+        <div>
+          {makesApp}
+          {isOther && <p className="mt-1 text-label text-secondary">{t('channels.makeApp.saved')}</p>}
+        </div>
+      )}
+      {needsAddress && (
+        <>
+          <div>
+            <h3 className="mb-1 text-label font-medium">{t('channels.address')}</h3>
+            <CopyText text={held.address} name={t('channels.address')} label={t('channels.address.copy')} copied="channels.address.copied" notCopied="keys.copied.not" />
+          </div>
+          <Reach held={held} hasLine={OVER_SOCKET in draft.yes} />
+        </>
+      )}
+      {form.rights && <Rights channel={title} rights={held.rights} why={form.rights} />}
 
       <TextFields fields={form.fields} draft={draft} isLocked={isLocked} wrong={wrong} set={(name, text) => setDraft(name, { texts: { ...draft.texts, [name]: text } })} />
-      {form.secrets.map((field) => (
+      {secrets.map((field) => (
         <BotSecret
           key={field.name}
-          field={field}
+          // one whose app is made with these settings has none yet
+          field={isNew && form.isSavedFirst ? { ...field, isNeeded: undefined } : field}
           // the ones of another bot are of no use to it
           secret={isOtherBot ? { ...ofName(held, field.name), state: 'missing' } : ofName(held, field.name)}
           mayGive={mayGive && (!isNew || mayChange)}
@@ -269,7 +289,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
         })}
       </div>
       {form.more.length > 0 && (
-        <More isOpen={form.more.some(({ name }) => draft.texts[name] !== '' || wrong.has(name))}>
+        <More label={t(form.moreLabel)} isOpen={form.more.some(({ name, usual = '' }) => !['', usual].includes(draft.texts[name]!) || wrong.has(name))}>
           <TextFields fields={form.more} draft={draft} isLocked={isLocked} wrong={wrong} set={(name, text) => setDraft(name, { texts: { ...draft.texts, [name]: text } })} />
         </More>
       )}
@@ -313,7 +333,7 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
               <ul className="list-disc space-y-1 ps-5 text-label">
                 <li>{t(isOnlySecret ? 'channels.save.secret' : 'channels.save.when')}</li>
                 {isOtherBot && <li>{t('channels.save.otherBot')}</li>}
-                {!isOnlySecret && !hasSecret && (isNew || isOtherBot) && <li>{t('channels.save.noSecret')}</li>}
+                {!isOnlySecret && !hasSecret && (isNew || isOtherBot) && <li>{t(form.isSavedFirst ? 'channels.save.secretLater' : 'channels.save.noSecret', { channel: title })}</li>}
               </ul>
             </ReasonDialog>
             {isChanged && <Button onClick={undo}>{t(isBehind ? 'connect.takeNew' : 'connect.undo')}</Button>}
@@ -323,12 +343,13 @@ function OneProgram({ area, me, held, form, isRefused, refresh, onDone }: OnePro
 
       {(asks === 'remove' || held.from !== null) && (
         <div className="flex flex-wrap items-start gap-3">
-          {maySee({ needs: 'channels.test' }, area.roles) && <TestMessage area={area.id} channel={held} look={isChanged ? 'usual' : 'main'} isInBox />}
+          {maySee({ needs: 'channels.test' }, area.roles) && <TestMessage area={area.id} channel={held} look={isChanged || !held.isReady ? 'usual' : 'main'} isInBox />}
           {held.hasAppFile && maySee({ needs: 'channels.app_file' }, area.roles) && (
             <ButtonLink href={address.base + addressOf('channels.app_file', { area: area.id, channel })} download>
               {t('channels.appFile')}
             </ButtonLink>
           )}
+          {held.isReady && makesApp}
           {(asks === 'remove' || (held.from === 'page' && mayChange)) && setting && (
             <GoBack
               {...shared}

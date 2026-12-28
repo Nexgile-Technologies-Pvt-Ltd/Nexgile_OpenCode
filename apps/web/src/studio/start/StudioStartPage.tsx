@@ -22,6 +22,8 @@ import { keepUnsentDocuments, keepUnsentText } from '../assistant/unsent'
 import type { StudioClient } from '../home-store'
 import { studioPath, studioProjectPath } from '../paths'
 import { studioProblem, type StudioProblem } from '../studio-errors'
+import { UnitField } from '../units/Belongs'
+import type { UnitId } from '../units/unit-words'
 import { AgentsHere } from './AgentsHere'
 import { AgentStarter } from './start-agent'
 import './start.css'
@@ -85,6 +87,7 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
   const [draft] = useState(() => takeDraft('studio', org.slug))
   const [text, setText] = useState(draft?.text ?? '')
   const [{ files, refused }, setGiven] = useState<GivenFiles>(() => withFiles([], draft?.files ?? []))
+  const [unitId, setUnitId] = useState<UnitId | undefined>(undefined)
   const [isOver, setOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const [isMissing, setMissing] = useState(false)
@@ -112,7 +115,7 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
     }
     setBusy(true)
     setError(null)
-    const wanted = { text, files, words: t('studio.start.fromFiles') }
+    const wanted = { text, files, words: t('studio.start.fromFiles'), unitId }
     try {
       const { projectId, chatId } = await starter.start(wanted)
       if (here.current) navigateShell(studioProjectPath(org.slug, projectId, 'assistant', { chat: chatId }))
@@ -217,6 +220,7 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
             setMissing(false)
           }}
         />
+        <div className="px-6 pt-4 empty:hidden"><UnitField client={client} value={unitId} onChange={setUnitId} disabled={busy || starter.project !== null} hint={t('studio.unit.belongs.hint')} /></div>
         <div className="start-foot">
           {isMissing && <p id={`${id}-missing`} role="alert" className="text-label-sm text-destructive">{t('studio.start.missing')}</p>}
           {problem && !problem.silent && <RequestError problem={problem} />}

@@ -397,6 +397,7 @@
     "./specs/comment-author": "./src/specs/comment-author.ts",
     "./specs/comment-kind": "./src/specs/comment-kind.ts",
     "./specs/connections-summary": "./src/specs/connections-summary.ts",
+    "./specs/project-results": "./src/specs/project-results.ts",
     "./specs": "./src/specs/index.ts",
     "./personal-data": "./src/personal-data/index.ts",
     "./test-data": "./src/test-data/index.ts",

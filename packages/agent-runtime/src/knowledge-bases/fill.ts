@@ -27,7 +27,7 @@ export async function fillBase(tx: AreaTx, { id, documents, until, by, ...settin
   const base = (await getBase(tx, id, { holds: true }))!
   for (const { name, title, text, changedOn, readers, fields } of documents) {
     const { parts, notes } = partsOfDocument({ body: text })
-    const about = { address: null, changedAt: changedOn?.toISOString() ?? null, version: '1', notes, file: null, type: 'text/markdown', bytes: Buffer.byteLength(text), source: null, fields: writable(fields), set: writable(fields) }
+    const about = { address: null, changedAt: changedOn?.toISOString() ?? null, version: '1', notes, noticed: null, isInPart: notes.length > 0, file: null, type: 'text/markdown', bytes: Buffer.byteLength(text), source: null, fields: writable(fields), set: writable(fields) }
     await putDocument(tx, base.shelf, { name, title, about, parts }, at, { fromEdition: null, fields })
     if (readers !== null) await setReaders(tx, base.shelf, name, readers)
   }

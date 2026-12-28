@@ -37,7 +37,7 @@ const FULL: Record<string, Settings> = {
   soap_header: { url: URL, sign_in: { soap_header: { user: 'Jörg Yard', password_as: 'text', seconds: 300 } } },
   none: { url: URL, sign_in: 'none' },
 }
-const EVERYWHERE: Settings = { tls: 'verify', ca: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n', openapi: 'https://api.yardly.example/openapi.json', at_once: 4, per_second: 10 }
+const EVERYWHERE: Settings = { tls: 'verify', ca: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n', openapi: 'https://api.yardly.example/openapi.json', test_path: '/orders?limit=1', at_once: 4, per_second: 10 }
 
 const draft = (way: string, values: Draft['values'] = {}, pairs: Draft['pairs'] = {}): Draft => ({ way, values, pairs, test: false })
 /** Every field with its place, also those inside of a group. */

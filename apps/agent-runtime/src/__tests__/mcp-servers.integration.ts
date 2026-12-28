@@ -146,9 +146,9 @@ describe('a server that is saved', () => {
     expect(await read({ tool: 'part_stock', digest }, { part: 'P-100' })).toMatchObject({ kind: 'done', output: { stock: 14 } })
     expect(await read({ resource: 'shop://prices/2026' })).toMatchObject({ kind: 'done' })
     // the gateway asks this before anything else (not-opened.integration.ts)
-    expect([connector.notAllowed!({ tool: 'part_stock' }), connector.notAllowed!({ resource: 'shop://prices/2026' })]).toEqual([null, null])
-    expect(connector.notAllowed!({ tool: 'find_order' })).toMatch(/has not allowed the tool "find_order"/)
-    expect(connector.notAllowed!({ resource: 'shop://invoices/{id}' })).toMatch(/has not allowed the text/)
+    expect([connector.notAllowed!({ tool: 'part_stock' }, 'read'), connector.notAllowed!({ resource: 'shop://prices/2026' }, 'read')]).toEqual([null, null])
+    expect(connector.notAllowed!({ tool: 'find_order' }, 'read')).toMatch(/has not allowed the tool "find_order"/)
+    expect(connector.notAllowed!({ resource: 'shop://invoices/{id}' }, 'read')).toMatch(/has not allowed the text/)
   })
 
   test('shows again what the server offers now, and gives a tool, a text and a prompt in the form for a package', async () => {

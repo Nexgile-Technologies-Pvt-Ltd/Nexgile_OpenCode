@@ -17,7 +17,7 @@ import type { CloudRun, PlatformClient } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, offeredToolName, toolResultTexts, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
-import type { TestOrg } from '../support/fixtures.ts'
+import { signInAs, type TestOrg } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { askedBy, gate, startThreadsWithoutAsking } from '../support/scripted.ts'
 import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
@@ -149,7 +149,7 @@ test('a shop is tried out by an agent that does not know the change: what does n
     const cases = await Promise.all([[SHOP_LINES[0], SHOP_LINES[1]], [SHOP_LINES[2]]].map(async (lines, i) => {
       const { testCase } = await client.call('specs.testCases.create', { params: { orgId: org.id, projectId }, body: { title: `Baskets ${i + 1}`, steps: [{ action: 'Sign in on two devices', expected: 'One basket' }], status: 'active' } })
       for (const text of lines) await client.call('specs.lineTests.change', { params: { orgId: org.id, projectId }, body: { item: item.key, line: { criterion: null, text }, add: [testCase.id] } })
-      return testCase.id
+      return testCase
     }))
     await setNewScreens(team, true)
     const { run: asked } = await client.call('specs.cloudRuns.create', { params: { orgId: org.id, key: item.key }, body: { workspaceId: workspace.id, repositoryId: repo.id } })
@@ -199,16 +199,70 @@ test('a shop is tried out by an agent that does not know the change: what does n
     }
     expect(model.requests.filter((request) => MADE_PASSWORD.test(JSON.stringify(request)))).toEqual([])
 
-    // The pull request says it first, then what its writer said, and proposes how the shop starts
-    await expect.poll(async () => ((await fakeGithub.pullRequests(repo.fullName))[0] as unknown as { body: string }).body, { timeout: 60_000 })
-      .toMatch(/^<!-- nexgile:tried-out -->\n\*\*Tried out\*\* in the running application, also in the window of a phone: 3 of 3 "Done when" lines hold\.\n<!-- \/nexgile:tried-out -->\n\nBoth baskets become one\./)
+    // CWK-5: its video comes by itself, without the waiting times, and each line leads to its place in it
+    const film = page.locator('[data-run-film-video]')
+    await expect(film).toBeVisible({ timeout: 120_000 })
+    const [, minutes, rest] = /^Watch the agent use it, (\d+):(\d\d)$/.exec(await page.locator('[data-run-film] h2').innerText())!
+    const length = Number(minutes) * 60 + Number(rest)
+    expect(length).toBeLessThan(90)
+    const seenAt: string[] = []
+    for (const [i, key] of ['line-2', 'line-1', 'line-3', 'extra-0'].entries()) {
+      const chapter = card(page).locator(`[data-run-chapter="${key}"]`)
+      const second = [seconds[1]!, seconds[0]!, seconds[2]!, tried.extras[0]!.second!][i]!
+      await chapter.click()
+      await expect.poll(() => film.evaluate((video: HTMLVideoElement) => !video.seeking && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)).toBe(true)
+      const at = await film.evaluate((video: HTMLVideoElement) => { video.pause(); return video.currentTime })
+      expect(Math.abs(at - second)).toBeLessThan(1)
+      seenAt.push(`${key} at ${second} s: ${at.toFixed(2)} s`)
+      await page.locator('[data-run-film-screen]').screenshot({ path: testInfo.outputPath(`at-${key}.png`) })
+    }
+    const videoOf = (org: string) => `/api/v1/orgs/${org}/cloud-runs/${run.id}/films/${tried.film!.id}/video`
+    const kept = await page.request.get(videoOf(org.id))
+    expect(kept.status()).toBe(200)
+    const bytes = await kept.body()
+    writeFileSync(testInfo.outputPath('film.webm'), bytes)
+    expect(bytes.byteLength * 120 / length).toBeLessThan(20_000_000)
+    testInfo.annotations.push({ type: 'the video', description: `${length} s, ${(bytes.byteLength / 1_000_000).toFixed(1)} MB; pressed: ${seenAt.join(', ')}` })
+
+    // The pull request says it first, with each line's test case and its place in the video, then what its writer said, and proposes how the shop starts
+    const bodyOf = async () => ((await fakeGithub.pullRequests(repo.fullName))[0] as unknown as { body: string }).body
+    await expect.poll(bodyOf, { timeout: 60_000 }).toContain('In the video')
+    const body = await bodyOf()
+    const [, link] = /^<!-- nexgile:tried-out -->\n\*\*Tried out\*\* in the running application, also in the window of a phone: 3 of 3 "Done when" lines hold\. \[Watch the agent use it\]\((\S+)\)\n/.exec(body) ?? []
+    const clock = (second: number) => `${Math.floor(second / 60)}:${String(second % 60).padStart(2, '0')}`
+    expect(body.split('\n').filter((row) => row.startsWith('| ')).slice(2)).toEqual(SHOP_LINES.map((line, i) => `| ${line} | Holds | ${cases[i < 2 ? 0 : 1]!.key} | [${clock(seconds[i]!)}](${link}&at=${seconds[i]}) |`))
+    expect(body).toMatch(/<!-- \/nexgile:tried-out -->\n\nBoth baskets become one\./)
+    // GitHub fetches the picture without a sign-in; the video it does not get, and nobody of another organisation either
+    const [, picture] = /\[!\[[^\]]*\]\((\S+)\)\]/.exec(body) ?? []
+    const shown = await fetch(picture!)
+    expect([shown.status, shown.headers.get('content-type')]).toEqual([200, 'image/jpeg'])
+    writeFileSync(testInfo.outputPath('picture.jpg'), new Uint8Array(await shown.arrayBuffer()))
+    const { origin, pathname, search } = new URL(link!)
+    expect((await fetch(`${origin}${videoOf(org.id)}`, { redirect: 'manual' })).status).toBe(401)
+    const gus = await engine.newPage()
+    try {
+      await signInAs(gus, 'member@globex.test')
+      expect((await gus.request.get(videoOf(org.id))).status()).toBe(404)
+      await gus.goto(`${pathname}${search}`)
+      await expect(gus.getByRole('heading', { level: 1 })).toHaveText('You cannot open this')
+      expect(await gus.locator('main').innerText()).not.toMatch(/basket|TRY/)
+    } finally {
+      await gus.close()
+    }
+    // From the pull request to the second line, as somebody who may see it
+    await page.goto(`${pathname}${search}&at=${seconds[1]}`)
+    await expect(film).toBeVisible()
+    await expect.poll(() => film.evaluate((video: HTMLVideoElement) => video.currentTime)).toBe(seconds[1]!)
+    await expect(card(page).locator('[data-run-chapter="line-2"]')).toHaveAttribute('aria-current', 'true')
+    await page.screenshot({ path: testInfo.outputPath('from-the-pull-request.png'), fullPage: true })
+
     const [pr] = await fakeGithub.pullRequests(repo.fullName)
     expect((await fakeGithub.pullRequestFiles(repo.fullName, pr!.number)).map((file) => file.filename)).toContain('.nexgile/start.json')
 
     // The lines' test cases have their results, in one run of the branch
     await expect.poll(async () => (await client.call('specs.testRuns.list', { params: { orgId: org.id, projectId }, query: {} })).items.map((r) => [r.name, r.environment, r.status]), { timeout: 60_000 }).toEqual([[`Cloud run of ${item.key}`, `Branch ${run.branch}`, 'completed']])
     const { items: [lines] } = await client.call('specs.lineTests.list', { params: { orgId: org.id, projectId }, query: { item: [item.key] } })
-    expect(lines!.lines.map((line) => [line.state, line.tests[0]?.id, line.tests[0]?.last?.result])).toEqual([['passed', cases[0]!, 'pass'], ['passed', cases[0]!, 'pass'], ['passed', cases[1]!, 'pass']])
+    expect(lines!.lines.map((line) => [line.state, line.tests[0]?.id, line.tests[0]?.last?.result])).toEqual([['passed', cases[0]!.id, 'pass'], ['passed', cases[0]!.id, 'pass'], ['passed', cases[1]!.id, 'pass']])
     // Nobody but a person sets the item to Done
     expect((await client.call('specs.workItems.get', { params: { orgId: org.id, key: item.key }, query: {} })).status).toBe('in_review')
   } finally {

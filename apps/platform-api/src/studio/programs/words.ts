@@ -54,6 +54,7 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.releases.stopTests': { says: 'Stop a run of the tests.' },
   // projects and versions
   'studio.home.get': { says: 'How many projects there are, and what waits for you.' },
+  'studio.units.list': { says: 'The units of the organisation that you see.' },
   'studio.projects.list': { says: 'The projects that you see.' },
   'studio.projects.create': { says: 'Make a project, empty or with files.', body: { title: 'Refunds', description: 'Pays money back after a complaint.', files: FILES } },
   'studio.projects.get': { says: 'One project, with the number of its newest version.' },

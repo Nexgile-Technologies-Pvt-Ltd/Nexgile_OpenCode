@@ -65,6 +65,7 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function $s.current_timezone() returns text stable language sql as $$ select 'Etc/UTC' $$;
     create function $s.is_account_group_member(name text) returns boolean stable language sql as $$ select name = any(string_to_array(current_setting('wh.groups'), ',')) $$;`,
   bigquery: `
+    create function $s.parse_json(a text) returns jsonb immutable language sql as $$ select a::jsonb $$;
     create function $s.starts_with(a text, b text) returns boolean immutable language sql as $$ select pg_catalog.starts_with(a, b) $$;
     create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
     create function $s.to_json_string(a jsonb) returns text immutable language sql as $$ select replace(replace(a::text, '": ', '":'), ', "', ',"') $$;

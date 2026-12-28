@@ -22,14 +22,15 @@ const TYPES: Record<DatabaseEngine, Record<Kind, string>> = {
   mysql: { whole: 'int', text: 'varchar(200)', long: 'longtext', amount: 'decimal(38, 2)', fine: 'decimal(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamp(6) null', local: 'datetime(6)' },
   mariadb: { whole: 'int', text: 'varchar(200)', long: 'longtext', amount: 'decimal(38, 2)', fine: 'decimal(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamp(6) null', local: 'datetime(6)' },
   oracle: { whole: 'number(10)', text: 'varchar2(200 char)', long: 'clob', amount: 'number(38, 2)', fine: 'number(12, 6)', yes: 'number(1)', day: 'date', moment: 'timestamp(6) with time zone', local: 'timestamp(6)' },
+  bigquery: { whole: 'int64', text: 'string(200)', long: 'string', amount: 'bignumeric(38, 2)', fine: 'numeric(12, 6)', yes: 'bool', day: 'date', moment: 'timestamp', local: 'datetime' },
   databricks: { whole: 'int', text: 'varchar(200)', long: 'string', amount: 'decimal(38, 2)', fine: 'decimal(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamp', local: 'timestamp_ntz' },
   snowflake: { whole: 'number(10)', text: 'varchar(200)', long: 'varchar', amount: 'number(38, 2)', fine: 'number(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamp_tz(9)', local: 'timestamp_ntz(9)' },
 }
 /** In a text of these, a backslash is the sign before another one. */
-const BACKSLASHES: readonly DatabaseEngine[] = ['mysql', 'mariadb', 'snowflake', 'databricks']
+const BACKSLASHES: readonly DatabaseEngine[] = ['mysql', 'mariadb', 'snowflake', 'databricks', 'bigquery']
 /** These read double quotes as those of a text, and two single ones as the end of it. */
-const BACKTICKS: readonly DatabaseEngine[] = ['databricks']
-const YES: readonly DatabaseEngine[] = ['postgresql', 'snowflake', 'databricks']
+const BACKTICKS: readonly DatabaseEngine[] = ['databricks', 'bigquery']
+const YES: readonly DatabaseEngine[] = ['postgresql', 'snowflake', 'databricks', 'bigquery']
 
 const LARGEST = `${'9'.repeat(36)}.99`
 const LONG = 'Ein langer Satz. '.repeat(500)
@@ -123,12 +124,12 @@ const literal = (engine: DatabaseEngine, kind: Kind, value: Row[number]): string
   const text = String(value)
   const time = text.replace('T', ' ').replace('Z', '')
   if (engine === 'oracle' && kind === 'day') return `date '${text}'`
-  if (kind === 'moment') return { postgresql: `timestamptz '${time}+00'`, sqlserver: `cast('${time} +00:00' as datetimeoffset)`, mysql: `timestamp('${time}')`, mariadb: `timestamp('${time}')`, oracle: `timestamp '${time} +00:00'`, snowflake: `'${time} +00:00'`, databricks: `cast('${time}Z' as timestamp)` }[engine]
-  if (kind === 'local') return engine === 'oracle' ? `timestamp '${time}'` : `'${time}'`
-  if (kind === 'day') return `'${text}'`
+  if (kind === 'moment') return { postgresql: `timestamptz '${time}+00'`, sqlserver: `cast('${time} +00:00' as datetimeoffset)`, mysql: `timestamp('${time}')`, mariadb: `timestamp('${time}')`, oracle: `timestamp '${time} +00:00'`, bigquery: `timestamp '${time}+00'`, snowflake: `'${time} +00:00'`, databricks: `cast('${time}Z' as timestamp)` }[engine]
+  if (kind === 'local') return engine === 'oracle' ? `timestamp '${time}'` : engine === 'bigquery' ? `datetime '${time}'` : `'${time}'`
+  if (kind === 'day') return engine === 'bigquery' ? `date '${text}'` : `'${text}'`
   // a text in a statement of Oracle has at most 4,000 letters
   if (engine === 'oracle' && text.length > 4_000) return text.match(/[\s\S]{1,3000}/g)!.map((part) => `to_clob('${part.replaceAll("'", "''")}')`).join(' || ')
-  if (BACKTICKS.includes(engine)) return `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`
+  if (BACKTICKS.includes(engine)) return `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n')}'`
   const plain = text.replaceAll("'", "''")
   return `${engine === 'sqlserver' ? 'N' : ''}'${BACKSLASHES.includes(engine) ? plain.replaceAll('\\', '\\\\') : plain}'`
 }

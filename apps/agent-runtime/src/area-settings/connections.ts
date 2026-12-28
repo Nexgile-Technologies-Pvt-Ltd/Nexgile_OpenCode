@@ -1,5 +1,5 @@
 /**
- * The connections that administrators save on a page (CNX-1, #2009, CNX-11, #2019, and CNX-13, #2021), as settings `connections.<name>` beside those of the
+ * The connections that administrators save on a page (CNX-1, #2009, CNX-11, #2019, CNX-13, #2021, and OPN-3, #2059), as settings `connections.<name>` beside those of the
  * settings file. What a page saves is what the file would say, without a secret: that one is stored encrypted (docs/agents/secrets.md). The rules for
  * it are stricter than for the file, because whoever writes the file runs the machine, and an administrator of an area does not. What each kind
  * means for them stands in connection-kinds.ts:
@@ -18,7 +18,7 @@ import { deleteConnection, deleteStoredSecret, forgetConnectionLook, putConnecti
 import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
 import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSchema, secretNames, setConnection } from '../connectors-part.ts'
 import { type AreaSettings, type McpServersSettings, readValue, type Settings } from '../settings.ts'
-import { isOfMachine, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
+import { allowsMore, isOfMachine, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
 
 /** Of one area, those of the file included. */
 const MOST_CONNECTIONS = 300
@@ -50,7 +50,7 @@ export interface ServerRules {
   look(areaId: string, address: string, kind?: string): Promise<string | null>
 }
 
-const addressesOf = ({ kind, settings }: Pick<ConnectionSettings, 'kind' | 'settings'>): NamedAddress[] => kindOfPages(kind).addresses(settings)
+export const addressesOf = ({ kind, settings }: Pick<ConnectionSettings, 'kind' | 'settings'>): NamedAddress[] => kindOfPages(kind).addresses(settings)
 const isProblem = (one: { path: string[]; message: string | null }): one is { path: string[]; message: string } => one.message !== null
 
 /** Which addresses a page of an area may name. */
@@ -115,9 +115,9 @@ export function connectionsKind({ areas, development }: Pick<Settings, 'areas' |
       return problems.length > 0 ? { ok: false, problems } : { ok: true, value: { ...connection, forTests: development !== null || connection.forTests } }
     },
     write: writeConnection,
-    // the places, and the names of the secrets that a function of a worker gets
-    isNoSecret: (path) => (path.length === 1 && path[0] === 'secret') || path[0] === 'secrets' || (path[0] === 'settings' && path[1] === 'functions' && path[3] === 'secrets'),
-    looser: (from, to) => [...otherWay(from, to), ...(to.test !== undefined && from.test === undefined ? [{ path: ['test'], message: 'lets tests and drafts reach it' }] : [])],
+    // the places, the names of the secrets that a function of a worker gets, and a skill that another agent calls "rotate-secret"
+    isNoSecret: (path) => (path.length === 1 && path[0] === 'secret') || path[0] === 'secrets' || (path[0] === 'settings' && ((path[1] === 'functions' && path[3] === 'secrets') || (path[1] === 'skills' && path.length === 3))),
+    looser: (from, to) => [...otherWay(from, to), ...allowsMore(from, to), ...(to.test !== undefined && from.test === undefined ? [{ path: ['test'], message: 'lets tests and drafts reach it' }] : [])],
     async look(id, value) {
       return (await Promise.all(addressesOf(value).map(async ({ path, address }) => ({ path, message: address === null ? null : await rules.look(id, address, value.kind) })))).filter(isProblem)
     },

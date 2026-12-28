@@ -109,7 +109,22 @@ const DatabricksSettings = z.strictObject({
   ...overHttps,
 })
 
-const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings, DatabricksSettings] as const
+const BigQuerySettings = z.strictObject({
+  system: z.literal('bigquery'),
+  project: z.string().regex(/^[a-z][a-z0-9:.-]{4,60}[a-z0-9]$/, 'Write the ID of the project, such as acme-sales-4711.').describe('The ID of the project that pays for the questions.'),
+  dataset: z.string().max(1024).regex(/^\w+$/, 'Write only the name of the data set, such as sales.').optional(),
+  location: z.string().max(60).regex(/^[A-Za-z][A-Za-z0-9-]*$/, 'Write where the data sets are, such as EU or europe-west3.').describe('Where the data sets are, such as EU or europe-west3. BigQuery asks only in one place at a time.'),
+  /** `machine`: the service account of the machine of the Runtime, inside of Google's cloud. Nothing is stored then. `key`: the key file of one. */
+  sign_in: z.enum(['machine', 'key']).optional(),
+  most_seconds: mostSeconds,
+  most_megabytes: mostMegabytes,
+  ...mostRows,
+  /** For a private address of the company. */
+  host: machine.meta({ usual: 'bigquery.googleapis.com' }).optional(),
+  ...overHttps,
+})
+
+const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings, DatabricksSettings, BigQuerySettings] as const
 const NAMES = ALL.map(({ shape }) => `"${shape.system.value}"`)
 
 /** Fields that belong to one way to sign in alone. `true`: this way does not work without it. */
@@ -131,7 +146,7 @@ export const SqlSettingsSchema = z
       }
       return
     }
-    if ('sign_in' in settings && settings.sign_in !== undefined && settings.sign_in !== 'password' && settings.tls === 'off') ctx.addIssue({ code: 'custom', message: 'A certificate is only shown on an encrypted connection. Take out "tls: off".', path: ['sign_in'] })
+    if (['certificate', 'wallet'].includes(wayOf(settings)) && settings.tls === 'off') ctx.addIssue({ code: 'custom', message: 'A certificate is only shown on an encrypted connection. Take out "tls: off".', path: ['sign_in'] })
   })
 export type SqlSettings = z.infer<typeof SqlSettingsSchema>
 export type SystemName = SqlSettings['system']

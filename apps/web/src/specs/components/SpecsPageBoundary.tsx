@@ -27,12 +27,12 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   sharedRequirements: 'features', sharedRequirement: 'features', platformUpgrades: 'features', platformUpgrade: 'features',
   lostPrograms: 'features', lostProgram: 'features', whatChanged: 'features', forks: 'features',
   design: 'design', designDoc: 'design', designComponent: 'design', databaseImport: 'design', uploadedCode: 'design',
-  codeUses: 'design', unusedCode: 'design', configTables: 'design', configTable: 'design', recovery: 'design', oldSystem: 'design',
+  codeUses: 'design', unusedCode: 'design', configTables: 'design', configTable: 'design', recovery: 'design', oldSystem: 'design', wordChanges: 'design',
   skills: 'skills', skill: 'skills', knowledge: 'knowledge', oldSpecs: 'knowledge', drawings: 'knowledge', drawing: 'knowledge', knowledgeFile: null, documentFile: null,
   ask: 'ask', waitingTexts: 'ask', automations: 'automations', automation: 'automations', automationRun: 'automations', automationRuns: 'automations',
   securityFindings: 'security', securityFinding: 'security', openPoints: 'openPoints', openPoint: 'openPoints', oddities: 'openPoints',
   questionSets: 'questionSets', questionSet: 'questionSets', questionAnswers: 'questionSets', topics: 'topics',
-  sourcesToCheck: 'sourcesToCheck', sourceQuestions: 'sourcesToCheck', requirementsWithoutSource: null, stageList: 'specs', waits: 'specs', difference: 'specs',
+  sourcesToCheck: 'sourcesToCheck', sourceQuestions: 'sourcesToCheck', requirementsWithoutSource: null, stageList: 'specs', waits: 'specs', difference: 'specs', results: null,
   scope: 'scope', demands: 'demands', releases: 'releases', release: 'releases', releaseCompare: 'releases',
   changes: 'changes', change: 'changes', history: 'history', settings: 'settings',
 }
@@ -54,12 +54,14 @@ export function placeOf(route: SpecsRoute): PlaceId | null {
     case 'waits':
       return 'home'
     case 'tools':
+    case 'results':
     case 'recovery':
     case 'parity':
       return route.page
     case 'difference':
       return 'differences'
     case 'oldSystem':
+    case 'wordChanges':
       return 'recovery'
     case 'requirementsWithoutSource':
       return 'specs'

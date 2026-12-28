@@ -17,7 +17,8 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { connectPath, openSource, panel, searchFor } from './support/knowledge-page.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -77,11 +78,10 @@ test('an Admin connects a space: the numbers first, then the copies, which the p
   const viewer = team.people[VIEWER]!.page
 
   // Off until the organisation has it
-  await openShown(admin, team, knowledge, admin.locator('[data-project-knowledge]'))
-  await expect(admin.locator('[data-knowledge-search]')).toBeVisible()
+  await openShown(admin, team, connectPath(knowledge), panel(admin))
   await expect(connectButton(admin)).toHaveCount(0)
   await switchOn(team)
-  await reloadShown(admin, team, connectButton(admin))
+  await openShown(admin, team, connectPath(knowledge), connectButton(admin))
   await expectNoSeriousViolations(admin)
 
   // The only connection is chosen already; the space is found by a word of its name
@@ -110,7 +110,7 @@ test('an Admin connects a space: the numbers first, then the copies, which the p
   await admin.locator('[data-choose-close]').click()
   await expect(row(admin, space.name)).toHaveAttribute('data-knowledge-connected-phase', 'counted')
   await expect(connectButton(admin)).toBeFocused()
-  await openShown(viewer, team, knowledge, viewer.locator('[data-knowledge-search]'))
+  await openShown(viewer, team, knowledge, panel(viewer))
   await expect(viewer.locator('[data-knowledge-sources]')).toHaveCount(0)
   await expectNoSeriousViolations(admin)
 
@@ -134,15 +134,14 @@ test('an Admin connects a space: the numbers first, then the copies, which the p
 
   // The text of the page and of the file attached to it is found, with the way to the original
   await expect(async () => {
-    await viewer.locator('[data-knowledge-search]').fill(`zanzibar${space.tag}`)
-    await viewer.locator('[data-knowledge-search-submit]').click()
+    await searchFor(viewer, `zanzibar${space.tag}`)
     await expect(viewer.getByText('fee is 74 euros').first()).toBeVisible({ timeout: 3_000 })
   }).toPass({ timeout: 60_000 })
-  await viewer.locator('[data-knowledge-search]').fill(`Kerguelen${space.tag}`)
-  await viewer.locator('[data-knowledge-search-submit]').click()
-  await expect(viewer.getByText(`limits-${space.tag}.csv`).first()).toBeVisible()
-  await reloadShown(viewer, team, row(viewer, 'Rules of the shop'))
-  await expect(row(viewer, 'Rules of the shop').getByRole('button')).toHaveCount(0)
+  await expect(async () => {
+    await searchFor(viewer, `Kerguelen${space.tag}`)
+    await expect(viewer.getByText(`limits-${space.tag}.csv`).first()).toBeVisible({ timeout: 3_000 })
+  }).toPass({ timeout: 60_000 })
+  await expect((await openSource(viewer, team, knowledge, 'Rules of the shop')).getByRole('button')).toHaveCount(0)
 
   // Removed with its copies: the question has no answer beforehand
   await mine.locator('[data-knowledge-remove-source]').click()

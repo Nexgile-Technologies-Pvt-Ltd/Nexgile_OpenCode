@@ -32,7 +32,7 @@ beforeEach(() => {
 const session = () => openSession('azure_devops', { address: `https://dev.azure.com/${org.name}`, credential: 'token', places: [] }, { token: 'token' }, { version: '1', now: Date.now, rules: { resolve: async () => ['93.184.215.14'], fetch: (input, init) => server.ask(input, init) } })
 const make = () => azureWebhooks.make(session(), { url: URL_HERE, secret: 'made-up-secret', project })
 
-test('one for each kind of event, for this project alone; each change brings a message with the secret and without a word of the work item', async () => {
+test('one for each kind of event, for this project alone; each brings a message with the secret, and only that of a change has a word of the work item', async () => {
   const ids = await make()
   expect(ids.split(',')).toHaveLength(AZURE_EVENTS.length)
   expect(boards.subscriptions.map((s) => [s.event, s.project, s.url])).toEqual(AZURE_EVENTS.map((event) => [event, project, URL_HERE]))
@@ -45,7 +45,11 @@ test('one for each kind of event, for this project alone; each change brings a m
   const messages = boards.messages()
   expect(messages.map((m) => [m.url, (JSON.parse(m.body) as { eventType: string }).eventType, workItemOf(JSON.parse(m.body))])).toEqual(['created', 'updated', 'commented', 'deleted', 'restored'].map((e) => [URL_HERE, `workitem.${e}`, String(id)]))
   expect(messages.every((m) => holdsSecret(m.headers[SECRET_HEADER.toLowerCase()] ?? null, 'made-up-secret') === 'valid')).toBe(true)
-  expect(JSON.stringify(messages)).not.toContain('Very secret')
+  // the message of a change alone has details: only it says who put a tag on (CWK-6)
+  const [changes, others] = [messages.filter((m) => m.body.includes('"workitem.updated"')), messages.filter((m) => !m.body.includes('"workitem.updated"'))]
+  expect([changes.length, others.length]).toEqual([1, 4])
+  expect(JSON.stringify(others)).not.toContain('Very secret')
+  expect(JSON.stringify(changes)).not.toContain('Very secret words')
   expect(await azureWebhooks.look(session(), ids, URL_HERE)).toBe('there')
   await azureWebhooks.remove(session(), ids)
   expect(boards.subscriptions).toEqual([])

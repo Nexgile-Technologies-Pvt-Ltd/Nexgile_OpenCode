@@ -9,6 +9,7 @@
 import { X509Certificate } from 'node:crypto'
 import tls from 'node:tls'
 import { z } from 'zod'
+import { overProxy } from './outside.ts'
 
 export * from './inside.ts'
 
@@ -39,6 +40,12 @@ export interface Network {
   secrets: string[]
 }
 
+/** Opens a line to an address with "wss:", by the same way as every call. */
+export type OpenSocket = (address: string) => WebSocket
+export interface OpenNetwork extends Network {
+  socket: OpenSocket
+}
+
 export interface NetworkInput {
   settings: NetworkSettings
   /** Reads a secret by its place (`secrets/local.ts`). */
@@ -51,7 +58,7 @@ export interface NetworkInput {
 /** These never go to a proxy: the machine itself, and the address where a cloud machine asks for its own role. */
 const ALWAYS_DIRECT = ['localhost', '127.0.0.1', '::1', '169.254.169.254', '169.254.170.2', 'metadata.google.internal']
 
-export async function openNetwork(input: NetworkInput): Promise<Network> {
+export async function openNetwork(input: NetworkInput): Promise<OpenNetwork> {
   const { settings } = input
   const env = input.env ?? process.env
   const secrets: string[] = []
@@ -76,7 +83,7 @@ export async function openNetwork(input: NetworkInput): Promise<Network> {
     setBoth(env, 'NO_PROXY', [...new Set([...ALWAYS_DIRECT, ...known, ...settings.noProxy])].join(','))
   }
 
-  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, fresh(url, init)), secrets }
+  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, fresh(url, init)), socket: socketsBy(env), secrets }
 
   const own: string[] = []
   for (const [index, path] of settings.certificates.entries()) {
@@ -88,8 +95,17 @@ export async function openNetwork(input: NetworkInput): Promise<Network> {
     // Bun's fetch does not read the defaults of Node's TLS
     // A caller who names an authority of its own trusts that one alone
     fetch: (url, init) => fetch(url, { ...fresh(url, init), tls: { ca: trusted, ...(init as { tls?: object } | undefined)?.tls } } as RequestInit),
+    socket: socketsBy(env, trusted),
     secrets,
   }
+}
+
+/** A line reads neither the environment nor the defaults of Node's TLS, so it hears of both here. */
+const socketsBy = (env: Record<string, string | undefined>, ca?: string[]): OpenSocket => (address) => {
+  const { hostname, protocol } = new URL(address)
+  const proxy = protocol === 'wss:' && overProxy(hostname, env) ? env.HTTPS_PROXY || env.https_proxy : undefined
+  // Bun takes these where a browser takes the names of protocols
+  return new WebSocket(address, { ...(proxy !== undefined && { proxy }), ...(ca && { tls: { ca } }) } as unknown as string[])
 }
 
 /**

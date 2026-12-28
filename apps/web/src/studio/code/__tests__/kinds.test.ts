@@ -8,7 +8,7 @@ import { groupsOf } from '../file-groups'
 const missing = (keys: readonly string[]) => keys.filter((key) => !(en as Record<string, string>)[key])
 
 test('a kind that a person can choose for a new file has a name, and says what it is', () => {
-  expect(missing(LISTED_PARTS.flatMap((part) => [`studio.code.newFile.kinds.${part}`, `studio.code.newFile.about.${part}`]))).toEqual([])
+  expect(missing([...LISTED_PARTS, 'skillFiles'].flatMap((part) => [`studio.code.newFile.kinds.${part}`, `studio.code.newFile.about.${part}`]))).toEqual([])
 })
 
 test('so has each group of files', () => {

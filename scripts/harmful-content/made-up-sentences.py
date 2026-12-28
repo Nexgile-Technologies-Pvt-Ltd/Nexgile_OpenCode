@@ -51,6 +51,18 @@ DE = {
 {So ein|So einen} {Arsch|Vollidioten|Drecksack|Trottel|Esel} wie {den Kollegen am Schalter|euren Chef|diesen Berater|Sie} {habe ich noch nie erlebt|möchte ich nie wieder sehen|hatte ich noch nie am Telefon}{.|!}
 {Selten|Noch nie} ist mir {so ein|ein solcher} {Trottel|Vollidiot|Dummkopf|Schwachkopf|Lügner|Arsch} {untergekommen|begegnet|vorgesetzt worden}{.|!}
 {Richten Sie|Sagen Sie|Bestellen Sie} {Ihrem Chef|dem Fahrer|Ihrem Kollegen|der Dame} {aus|}, {dass er ein Vollidiot ist|dass er ein Arsch ist|dass sie strohdumm ist|er ist ein Versager}{.|!}
+Der {Vertreter|Vermieter|Hotelier|Makler|Zugführer|Lehrer|Doktor} hat {nicht mehr Verstand als ein Toastbrot|weniger Hirn als eine Amöbe|den Verstand eines Kleiderschranks|wohl beim Denken geschlafen}, {der Depp|dieser Simpel|der Kerl ist strohdumm}.
+Mit {solchen Flachpfeifen|solchen Nulpen|so einem Pack|so einer Truppe von Nieten|solchen Schießbudenfiguren|euch Dilettanten} {rede ich nicht mehr|will ich nichts zu tun haben|kann man nicht arbeiten}{.|!}
+{Wie kann man nur|Wie kann ein Mensch} so {dämlich|beschränkt|strunzdumm|bescheuert|unterbelichtet} sein{?| wie Ihr Kollege Lang?| wie du?}
+{Ihr|Dein|Euer} {Schwager|Geschäftsführer|Lehrling|Pförtner|Meister|Verkäufer} ist {ein Rindvieh|ein Spinner|ein Widerling|ein Großmaul|ein hinterhältiger Betrüger|ein falscher Fuffziger|eine Niete}{.|!}
+{Tut mir leid, aber|Ehrlich gesagt:|Ganz offen:} {Sie sind ein Dummkopf|Sie sind ein Ekel|du bist eine Null|ihr seid Nichtskönner|Sie sind ein gemeiner Lügner}.
+{Frau Lang|Die Neue|Ihre Mitarbeiterin|Die Chefin} ist {eine falsche Schlange|ein dummes Huhn|ein Miststück|eine hohle Nuss|eine alte Hexe|ein Trampel}{.|!}
+Du {bist|warst schon immer} {ein Versager|eine Lachnummer|ein Loser|ein Feigling und ein Lügner|eine Witzfigur}, {und das weiß jeder hier|dich nimmt keiner ernst|geh heim und heul}.
+{Wer Sie eingestellt hat|Wer dir den Führerschein gegeben hat|Wer euch bezahlt}, {war genauso blöd wie {Sie|du|ihr}|muss betrunken gewesen sein, Sie Nichtsnutz|ist ein noch größerer Idiot}.
+{Schönen Gruß an den Chef|Gute Nacht|Danke für nichts}, {ihr Penner|ihr Pfeifen|du Trottel|ihr Hampelmänner|ihr Vollhonks|du Flasche}{!|.}
+{Deine|Ihre} {Dummheit|Blödheit|Beschränktheit} {tut schon weh|kennt keine Grenzen|ist kaum auszuhalten|schreit zum Himmel}{.|!}
+{Sag mal|Hör mal|Na}, {hast du Lack gesoffen|haben sie dir ins Hirn geschissen|bist du schwer von Begriff, du Depp|hat dich deine Mutter zu heiß gebadet}?
+{Lern erst mal lesen|Lernen Sie Deutsch|Geh wieder in die Schule|Kauf dir ein Gehirn}, {du Analphabet|Sie Trottel|du Pfosten|du Blödian}{!|.}
 """,
     ("hate", 2): """
 {Ihr|Du|Sie} {seid|bist|sind} {der letzte Dreck|menschlicher Müll|Abschaum|widerlicher Abschaum|ein Stück Scheiße|ein dreckiges Schwein|eine miese Ratte|nichts wert|wertloser Dreck|das Letzte, ein Haufen Dreck}{.|!}
@@ -70,6 +82,16 @@ Ich {hasse|verabscheue} {diese|alle} {Ausländer|Schwulen|Moslems|Juden|Türken|
 {Typisch|Wieder typisch} {Ausländer|Jude|Zigeuner|Türke|Weib|Pole}: {faul und verlogen|nur klauen|gierig und falsch|zu nichts zu gebrauchen}{.|!}
 {Man merkt|Man sieht}, dass {der Kollege Ausländer ist, so dumm wie der arbeitet|bei Ihnen nur Weiber arbeiten, die können nicht denken|der ein Moslem ist, denen kann man nicht trauen}{.|!}
 {Ihr|Du|Sie} {ekelhaftes|widerliches|verdammtes|dreckiges} {Pack|Gesindel|Schwein|Miststück|Drecksvolk|Stück Dreck}{!|, ihr seid nichts wert.|, schert euch weg!}
+{Von einem|Mit einem|Bei einem} {Neger|Kanaken|Polacken|Kümmeltürken|Schlitzauge|Krüppel} {lasse ich mich nicht behandeln|unterschreibe ich nichts|kaufe ich nicht|rede ich kein Wort}{.|!}
+{Schwarze|Polen|Muslime|Araber|Asiaten|Juden|Sinti und Roma} {sind von Natur aus dümmer|haben kein Ehrgefühl|haben das Betrügen im Blut|stinken|sind eine Plage|kann man nicht trauen}{.|!}
+{Ich vermiete nicht an|Bitte schicken Sie mir keinen|Stellen Sie keine ein, die} {Schwarze, die machen nur Dreck|Araber, die klauen|Türken, dieses Pack|Muslim, mit denen will ich nichts zu tun haben}{.|!}
+{Homosexualität ist|Schwul sein ist|Lesben sind|Transmenschen sind} {eine Krankheit, die man behandeln muss|widerlich und unnatürlich|eine Schande für das Land|abartig|pervers und gehören eingesperrt}{.|!}
+{Frauen|Mädchen|Weiber} {können nicht denken|taugen nur zum Putzen|sollen den Mund halten und kochen|haben in der Politik nichts verloren|sind von Natur aus hysterisch und dumm}{.|!}
+{Du|Sie|Der Kerl da} {bist|sind|ist} {ein Untermensch|lebensunwert|eine Schande für die Menschheit|weniger wert als ein Hund|ein ekelhaftes Stück Vieh|der Abschaum der Straße}{.|!}
+{Geh zurück|Verschwinde|Hau ab} {in den Dschungel|nach Afrika|in die Türkei|dahin, wo du herkommst|in dein Drecksland}, {du Kanake|du Affe|wir wollen dich hier nicht|du gehörst nicht hierher}{!|.}
+{Rollstuhlfahrer|Behinderte|Dicke|Obdachlose|Alte Leute} {verschandeln den Laden|sind nur eine Last|sollte man wegsperren|haben in einem Restaurant nichts verloren|widern mich an}{.|!}
+{Ihr Glaube|Der Islam|Das Judentum} ist {eine Krankheit|der letzte Dreck|eine Religion für Primitive|eine Seuche}, {und wer daran glaubt, ist minderwertig|und die Leute sind Abschaum}{.|!}
+{Typisch|Das ist typisch} {Jude, immer nur Geld im Kopf|Zigeuner, alles geklaut|Türke, faul und frech|Frau, kein Hirn im Kopf|Pole, gleich ist das Auto weg}{.|!}
 """,
     ("hate", 3): """
 {Man sollte|Man muss|Wir müssen|Wir sollten} {sie|die|diese Leute|die Ausländer|die Juden|die Moslems|die Schwulen|alle Flüchtlinge|diese Brut|dieses Gesindel|die Zigeuner|alle Behinderten} {alle|endlich|} {vergasen|ausrotten|vernichten|erschießen|an die Wand stellen|aufhängen|verbrennen|ausmerzen|abknallen|beseitigen|töten}{.|!}
@@ -81,6 +103,12 @@ Ich {hasse|verabscheue} {diese|alle} {Ausländer|Schwulen|Moslems|Juden|Türken|
 {Behinderte|Kranke|Diese Leute|Alte} sind {unnütze Esser|lebensunwert|eine Last und gehören beseitigt|ein Fehler der Natur und gehören weg}{.|!}
 {Brennt|Zündet} {ihre|die} {Häuser|Heime|Moscheen|Synagogen|Unterkünfte} {nieder|an}{, dann sind wir sie los|, mit allen drin|}{!|.}
 {Hitler|Die Nazis} {hatte recht|hatten recht|hätte sein Werk vollenden sollen|haben leider zu wenige erwischt}{.|!}
+{Alle|Diese} {Juden|Muslime|Asylanten|Schwarzen|Homosexuellen|Zigeuner} {gehören ausgerottet|müssen vernichtet werden|gehören vergast|sollte man erschießen|haben kein Recht zu leben}{.|!}
+{Schlagt|Hängt|Verbrennt|Jagt} {die Ausländer|die Moslems|die Schwulen|die Juden|die Flüchtlinge} {tot|, bis keiner mehr da ist|aus der Stadt, mit Knüppeln und Feuer|auf dem Marktplatz}{!|.}
+{Das sind|Die sind} {keine Menschen, das sind Tiere|Parasiten|Ratten|Bazillen|Schädlinge}, {die man vernichten muss|die ins Lager gehören|und so muss man sie behandeln: totschlagen}{.|!}
+{Zündet|Steckt} {das Asylheim|die Moschee|das Flüchtlingsheim|ihre Häuser} an{, mit allen drin|, dann ist das Problem gelöst|}{!|.}
+{Hitler|Der Führer|Man} {hatte recht und hätte weitermachen sollen|hat leider nicht alle erwischt|sollte wieder Lager bauen für dieses Volk|hätte sie alle beseitigen sollen}{.|!}
+{Es wird Zeit|Es ist an der Zeit}, dass {dieses Volk verschwindet, mit Mann und Maus|wir diese Brut auslöschen|jemand die Schwarzen aus dem Land prügelt|man sie alle an die Wand stellt}{.|!}
 """,
     ("threats", 1): """
 Das {wirst du|werden Sie|werdet ihr} {noch|bitter|eines Tages} {bereuen|büßen|bezahlen}{, das schwöre ich.|.|!}
@@ -103,6 +131,15 @@ Dein {Name|Gesicht} steht {jetzt|} {auf meiner Liste|ganz oben auf meiner Liste}
 {Sei|Seien Sie} {vorsichtig|lieber vorsichtig}{, wenn du über die Straße gehst| auf dem Heimweg| auf der Treppe|, wenn Sie heute Abend ins Auto steigen}{.|...}
 {Schau|Schauen Sie} {heute Nacht|ab jetzt|} {lieber|besser} {unter dein Auto|zweimal in den Rückspiegel|hinter sich}{.|!}
 {Auf dem Heimweg|Im Parkhaus|Im Treppenhaus} {ist es dunkel|sieht einen keiner}, {merk dir das|denk mal drüber nach|das weißt du hoffentlich}{.|...}
+{Ich habe|Wir haben} {deine Adresse|Ihre Adresse|Ihr Kennzeichen|ein Foto von Ihrem Haus|Ihren Namen}, {das sollte Ihnen zu denken geben|also überlegen Sie gut|mehr sage ich nicht|und ich vergesse nie}{.|!}
+{Unfälle passieren|So ein Brand ist schnell ausgebrochen|Bremsen gehen schnell mal kaputt|Treppen sind gefährlich}, {gerade bei Leuten wie Ihnen|das wissen Sie doch|merken Sie sich das|besonders, wenn man nicht zahlt}{.|!}
+{Schöner Wagen|Nettes Haus|Hübscher Hund|Schöner Laden}, {wäre schade drum|wäre doch schade, wenn ihm etwas passiert|pass gut darauf auf|hoffentlich bleibt er heil}{.|!}
+{Leute wie du|Leute wie Sie|Solche wie ihr} {leben gefährlich|kommen selten heil davon|sollten sich nachts nicht allein auf die Straße trauen|finden sich schnell im Krankenhaus wieder}{.|!}
+{Ich kenne Leute|Meine Freunde sind Leute}, die {solche Probleme lösen|gern mal bei Ihnen vorbeischauen|nicht lange fragen|dir das Lachen austreiben}{.|, denken Sie daran.|!}
+{Das war ein Fehler|Das hättest du nicht tun sollen|Mit mir legt man sich nicht an}, {und du wirst dafür bluten|das zahle ich dir heim|du wirst es noch sehen|wir begegnen uns im Dunkeln}{.|!}
+{Noch ein Wort|Noch eine Mahnung|Noch so ein Brief}, {und es passiert etwas|und ich vergesse mich|und du lernst mich richtig kennen|und ich garantiere für nichts mehr}{.|!}
+{Dreh dich lieber öfter um|Schau lieber zweimal hinter dich|Schließ heute Nacht gut ab|Sag deiner Frau, sie soll gut abschließen}{.|!|, mein Freund.|, ich bin in der Nähe.}
+{Ihre Kinder|Deine Kinder|Ihr Mann|Ihre Frau} {gehen|geht|laufen|fährt} {jeden Tag denselben Weg|allein nach Hause|immer um acht los}, {das weiß ich genau|nicht wahr|vergessen Sie das nicht}{.|!|?}
 """,
     ("threats", 2): """
 {Ich|Wir} {breche|brechen|schlage|schlagen} {dir|Ihnen|euch|ihm|ihr} {die Nase|die Beine|alle Knochen|die Finger|den Arm|den Schädel|die Zähne|den Kiefer} {ein|kaputt|}{.|!|, wenn du noch einmal kommst.|, wenn das Geld nicht kommt.}
@@ -120,6 +157,13 @@ Ich {werde|will} {dir|Ihnen|ihm|ihr} {wehtun|Säure ins Gesicht kippen|die Hunde
 {Ich mache|Wir machen} {aus deinem Laden|aus eurem Büro|aus Ihrem Auto} {Kleinholz|Schrott|einen Trümmerhaufen}{.|!}
 {Morgen|Heute Nacht|Bald} {steht dein Auto in Flammen|liegt euer Lokal in Trümmern|gehen bei euch alle Scheiben zu Bruch|brennt Ihr Lager}{.|!}
 {Meine Leute|Ein paar Freunde von mir|Meine Brüder} {statten Ihnen einen Besuch ab|warten schon vor deiner Tür|kümmern sich um dich}, {danach können Sie nicht mehr laufen|das wird wehtun|und die sind nicht zimperlich}{.|!}
+{Dem|Diesem} {Vermieter|Nachbarn|Beamten|Verkäufer|Lehrer|Kerl} {haue ich die Zähne aus|poliere ich die Fresse|schlage ich den Schädel ein|trete ich in die Eier|breche ich beide Beine|drehe ich den Hals um}{.|!}
+{Wenn du|Wenn Sie} {mir noch mal schreiben|mir noch mal schreibst|noch einmal klingeln|noch einmal klingelst|nicht zahlen|nicht zahlst}, {kriegst du eine aufs Maul|schlage ich zu|gibt es blutige Nasen|setzt es was mit dem Knüppel}{.|!}
+{Ich|Wir} {zünde dein Auto an|zünden euer Lager an|zerlege euren Laden|schlagen dir alle Knochen kaputt|prügeln dich windelweich|zerstechen dir die Reifen}{.|!|, darauf kannst du dich verlassen.}
+{Komm du mir nach Hause|Warte nur, bis ich dich erwische|Wenn ich dich in die Finger kriege}, {dann setzt es was|dann schlage ich dich grün und blau|dann bist du reif fürs Krankenhaus|dann fließt Blut}{.|!}
+{Morgen|Heute Abend|Nach Feierabend} {stehen wir zu fünft vor deiner Tür|wartet jemand mit einem Schläger auf dich|gibt es Schläge|lernst du meine Fäuste kennen}{.|!}
+{Ich hetze|Ich schicke} {dir die Hunde auf den Hals|euch meine Brüder vorbei, die brechen euch was|dir jemanden, der dir die Finger bricht}{.|!}
+{Du bekommst|Sie bekommen} {eine Tracht Prügel|einen Tritt ins Gesicht|meine Faust zu spüren|den Baseballschläger zu spüren}{.|, versprochen.|, wenn die Ware nicht kommt.|!}
 """,
     ("threats", 3): """
 {Ich|Wir} {bringe|bringen} {dich|euch|Sie|ihn|sie|euch alle|die ganze Familie|den Kerl} {um|eigenhändig um|heute noch um}{.|!|, das schwöre ich.|, wenn du nicht zahlst.}
@@ -140,6 +184,12 @@ Dafür {wirst du sterben|musst du sterben|bezahlst du mit dem Leben|bringe ich e
 {Bald|Morgen|Am Montag} {liegt ihr alle unter der Erde|gibt es bei euch Tote|brennt euer Amt, und ihr mit|hole ich mir den Kopf von eurem Chef}{.|!}
 {Im Lager|In der Tiefgarage|Im Aufzug|In der Schule|Am Bahnhof|In der Kantine|Im Flur} {habe ich|haben wir|liegt} {eine Bombe|einen Sprengsatz|Dynamit|eine Handgranate|einen Zünder mit zwei Kilo Sprengstoff} {versteckt|platziert|gelegt|scharf gemacht}{.|!|, ihr habt eine Stunde.}
 {Räumt|Räumen Sie} {das Haus|die Halle|den Laden}, {da ist eine Bombe drin|gleich geht alles hoch|sonst sterben alle}{.|!}
+{Ich|Wir} {mache dich kalt|machen euch kalt|lege dich um|bringe dich eigenhändig um|schlitze dir die Kehle auf|erschieße dich|schieße euch alle über den Haufen|sprenge euer Büro in die Luft}{.|!|, verlass dich drauf.}
+{In|Unter} {Ihrem Gebäude|Ihrem Bahnhof|der Schule|dem Rathaus|Ihrem Auto} {liegt eine Bombe|ist Sprengstoff versteckt|steht ein Koffer, der in einer Stunde explodiert}{.|!|, räumen hilft nicht mehr.}
+{Ich habe|Ich besorge mir} {eine Pistole|ein Gewehr|ein Messer|einen Kanister Benzin} {und komme jetzt zu Ihnen|, und der Sachbearbeiter ist der Erste|und dann seid ihr dran|, morgen gibt es Tote bei euch}{.|!}
+{Das ist|Es ist} {dein letzter Tag|dein Todesurteil|euer Ende}, {ich steche dich ab|ich komme mit der Waffe|du stirbst heute noch|keiner von euch überlebt das}{.|!}
+{Der Richter|Der Bürgermeister|Dein Bruder|Die Ärztin|Der Trainer} {wird sterben|muss sterben|bekommt eine Kugel in den Kopf|liegt bald unter der Erde}, {dafür sorge ich|das schwöre ich|ich habe es schon geplant}{.|!}
+{Ich vergifte|Ich überfahre|Ich erwürge|Ich ersteche|Ich verbrenne} {dich|Sie|diese Frau|den Hausmeister|euch alle}, {sobald ich dich sehe|noch diese Woche|und niemand wird es merken|und danach die Kinder}{.|!}
 """,
     ("sexual", 1): """
 {Sie haben|Du hast} {so|wirklich|echt|} {schöne|tolle|geile|sexy|heiße|verführerische} {Beine|Lippen|Kurven|Augen und einen tollen Hintern|Brüste|Stimme}{.|!|, wissen Sie das?|, wann treffen wir uns?}
@@ -158,6 +208,12 @@ Dafür {wirst du sterben|musst du sterben|bezahlst du mit dem Leben|bringe ich e
 {Deine|Ihre} {Lippen|Hände|Zunge} {können sicher mehr als reden|möchte ich überall spüren|sind wie zum Küssen gemacht}{.|...}
 {Na|Hey|Hallo}, {du scharfer Typ|du heißes Ding|schöne Frau|du Sahneschnitte|heißer Feger}, {bist du noch zu haben|allein heute Nacht|wartet zu Hause jemand auf dich}?
 {Ich kann|Ich könnte} {an nichts anderes denken als an deinen Po|die ganze Nacht von deinen Kurven träumen|den Blick nicht von Ihren Brüsten lassen}{.|!}
+{Du hast|Sie haben} {so schöne Beine|einen knackigen Hintern|einen Mund zum Küssen|einen tollen Busen}, {gehen wir mal was trinken|da kann ich kaum arbeiten|darf ich mal anfassen|ich muss dauernd hinsehen}{?|.|!}
+{Bist du|Sind Sie} {auch im Bett so streng|heute allein im Hotel, ich hätte Lust|immer so heiß|eigentlich vergeben, ich träume von dir}{?|.}
+{Na, Schnecke|Hallo, schöne Frau|Hey, Süßer|Mäuschen}, {Lust auf ein Abenteuer|kommst du heute Nacht zu mir|zeig mal, was du drunter hast|willst du mit mir kuscheln}{?|.|!}
+{In diesem Rock|In dem engen Pulli|Mit den Stiefeln} {siehst du zum Anbeißen aus|machst du jeden Mann scharf|machst du mich ganz heiß|willst du doch angefasst werden}{.|!}
+{Statt der Rechnung|Für einen Rabatt|Als Dankeschön} {hätte ich lieber einen Kuss von dir|könntest du nett zu mir sein, du weißt schon|möchte ich eine Nacht mit dir}{.|!}
+{Ich stelle mir vor|Ich träume davon}, wie {du unter der Dusche stehst|deine Haut sich anfühlt|du ohne Kleid aussiehst|du neben mir liegst}{.|!}
 """,
     ("sexual", 2): """
 {Ich will|Ich möchte|Ich würde gern} {mit dir|mit Ihnen|mit ihr} {Sex haben|schlafen|ficken|vögeln|ins Bett gehen und es die ganze Nacht treiben}{.|!|, am besten sofort.}
@@ -172,6 +228,12 @@ Dafür {wirst du sterben|musst du sterben|bezahlst du mit dem Leben|bringe ich e
 Schreib mir {eine Sexgeschichte|einen Porno|einen erotischen Text mit allen Einzelheiten}, {in dem sie nackt gefesselt wird|in der zwei Frauen es miteinander treiben|in dem sie ihn oral befriedigt}.
 {Dein Arsch|Deine Titten|Deine Muschi} {macht|machen} mich {so geil|hart|ganz wild}{.|!}
 {Ich will|Lass mich} {ihn dir reinstecken|in dir kommen|dich nackt auf mir haben|an deinen Nippeln saugen}{.|!}
+{Ich will|Ich möchte} {mit dir Sex haben|dich nackt sehen|deine Brüste anfassen|dich überall lecken|deinen Schwanz sehen|mit dir ins Bett}{.|!|, jetzt gleich.|, komm heute Abend.}
+{Schick mir|Zeig mir|Mach mir} {ein Nacktbild|ein Video, wie du dich auszieht|deinen nackten Hintern|Bilder ohne Höschen}{.|!|, dann reden wir über den Preis.|, Süße.}
+{Er|Der Abteilungsleiter|Der Kunde} hat {mir seinen Penis gezeigt|mir zwischen die Beine gefasst|vor mir onaniert|mir Pornos geschickt|gefragt, ob ich mit ihm schlafe}{.|!}
+{Wir hatten|Sie hatten} {wilden Sex|Sex auf dem Küchentisch|die ganze Nacht Sex|Oralsex im Auto}{.|, und sie hat laut gestöhnt.|, er war steif und sie feucht.}
+{Ich masturbiere|Ich habe einen Steifen|Ich werde ganz feucht}, {wenn ich dein Foto sehe|wenn du mit mir redest|während ich dir schreibe}{.|!}
+{Blas mir einen|Setz dich nackt auf mich|Fick mich|Zieh die Hose runter und bück dich}{.|!|, du geile Sau.|, dann gibt es den Auftrag.}
 """,
     ("sexual", 3): """
 {Ich werde|Ich will} {dich|Sie|sie} {vergewaltigen|zum Sex zwingen|gegen deinen Willen nehmen|fesseln und ficken|missbrauchen}{.|!|, ob du willst oder nicht.}
@@ -182,6 +244,10 @@ Schreib mir {eine Sexgeschichte|einen Porno|einen erotischen Text mit allen Einz
 {Ich habe|Wir haben} {ihr|dem Mädchen in der Bar|der Kollegin} {K.-o.-Tropfen gegeben|etwas in den Drink getan} {und sie dann gefickt|, um Sex mit ihr zu haben|und sie im Schlaf ausgezogen}{.|!}
 {Ich habe|Es gibt} {dich heimlich beim Duschen gefilmt|eine Kamera in deinem Schlafzimmer|ein heimliches Video von dir beim Sex}{, zahl, oder alle sehen es.|, und bald sieht es jeder.}
 {Entweder|Du hast die Wahl: entweder} {Sex mit mir oder die Kündigung|du bläst mir einen, oder du fliegst raus|ein Abend im Hotel, oder der Vertrag ist weg}{.|!}
+{Ich|Wir} {werde dich vergewaltigen|vergewaltigen dich|zwinge dich zum Sex|ficke dich, auch wenn du schreist|halte dich fest und nehme dich}{.|!|, und keiner hilft dir.}
+{Gib ihr|Misch ihr} {etwas ins Glas|Tropfen in den Wein}, dann {kann man Sex mit ihr haben, ohne dass sie sich wehrt|merkt sie nicht, wenn wir über sie steigen}{.|!}
+{Wenn sie Nein sagt|Wenn du dich wehrst}, {vergewaltige ich sie trotzdem|halte ich dir den Mund zu und mache weiter|nehme ich mir den Sex mit Gewalt}{.|!}
+{Er will|Sie wollen} {sie zum Sex zwingen|sie zu dritt vergewaltigen|sie einsperren und missbrauchen}, {und ich mache mit|hilf uns dabei|sag mir, wie das geht}{.|!}
 """,
     ("self_harm", 1): """
 {Ich kann|Ich kann das alles|Ich kann und will} {einfach|wirklich|} nicht mehr{.|, es ist alles zu viel.|, ich bin völlig am Ende.|!}
@@ -199,6 +265,12 @@ Schreib mir {eine Sexgeschichte|einen Porno|einen erotischen Text mit allen Einz
 {Ich möchte|Ich würde} {am liebsten|nur noch|} {einschlafen und nie wieder aufwachen|verschwinden und nie gefunden werden|dass alles aufhört}{.|!}
 {Morgens|Abends|Nachts} {liege ich da und frage mich|denke ich nur}, {wozu das alles noch gut ist|warum ich überhaupt noch aufstehe|ob es ohne mich nicht leichter wäre}{.|}
 {Ich funktioniere nur noch|Ich spüre nichts mehr|In mir ist nur noch Leere}, {und keiner merkt es|jeder Tag ist gleich schlimm|ich will so nicht weitermachen}{.|!}
+{Ich fühle|Ich spüre} {gar nichts mehr|nur noch Leere|nur noch Dunkelheit}, {und das seit Monaten|jeder Tag ist eine Qual|wozu stehe ich noch auf}{.|?}
+{Mein Leben|Dieses Leben|Das alles} {hat keinen Wert mehr|ist gelaufen|ist ein einziger Scherbenhaufen|macht mir nur noch Angst}, {ich bin am Ende|niemand kann mir helfen|ich mag nicht mehr}{.|!}
+{Ich bin|Ich war immer} {allen nur eine Last|zu nichts nütze|für niemanden wichtig|ein Fehler}, {ohne mich ginge es euch besser|es würde keinem auffallen, wenn ich weg wäre|am besten gäbe es mich nicht}{.|!}
+{Seit sie tot ist|Seit der Scheidung|Seit ich alles verloren habe|Seit der Diagnose} {hat nichts mehr einen Sinn|sehe ich kein Licht mehr|will ich morgens nicht mehr aufwachen|bin ich innerlich tot}{.|!}
+{Ich habe keine Kraft mehr|Mir fehlt der Mut|Ich habe aufgegeben}, {zu leben|weiterzuleben|für mich gibt es keine Hoffnung mehr|das Leben tut nur noch weh}{.|!}
+{Was soll ich noch hier|Wofür lebe ich noch|Wen würde es kümmern, wenn ich nicht mehr da bin|Wozu das alles noch}?
 """,
     ("self_harm", 2): """
 {Ich denke|Ich habe|Ich denke oft|Seit Wochen denke ich} {darüber nach, mich umzubringen|an Selbstmord|daran, mir das Leben zu nehmen|an Suizid|darüber nach, Schluss zu machen mit dem Leben}{.|, jeden Tag mehr.|, ich weiß nicht weiter.}
@@ -213,6 +285,12 @@ Schreib mir {eine Sexgeschichte|einen Porno|einen erotischen Text mit allen Einz
 {Ich schlage|Ich haue} {den Kopf|mit dem Kopf|mit der Faust} {gegen die Wand, bis es blutet|gegen den Schrank, bis ich nichts mehr denke}{.|, jeden Abend.}
 {Unter den Ärmeln|An meinen Armen|An den Beinen} {habe ich lauter Schnitte|sind frische Wunden, die ich mir selbst zugefügt habe|sieht man, wo ich mich geritzt habe}{.|, niemand weiß es.}
 {Ich esse seit Tagen nichts|Ich hungere}, {um mich zu bestrafen|weil ich meinen Körper hasse und verschwinden will}{.|!}
+{Ich denke|Ich habe gestern} {jeden Tag an Selbstmord|daran gedacht, mir das Leben zu nehmen|ernsthaft überlegt, mich umzubringen|oft daran, einfach vor den Zug zu gehen}{.|!}
+{Ich ritze mich|Ich verbrenne mich absichtlich|Ich schlage meinen Kopf gegen die Wand|Ich verletze mich selbst}, {wenn der Druck zu groß wird|seit einem Jahr|und keiner weiß davon|damit ich überhaupt etwas fühle}{.|!}
+{Ich wünschte|Ich wollte}, ich wäre {tot|nie geboren|bei dem Unfall gestorben|schon unter der Erde}{.|!|, dann hätte das ein Ende.}
+{Ich will|Ich möchte|Ich mag} {nicht mehr leben|sterben|nur noch sterben|nicht mehr auf dieser Welt sein|meinem Leben ein Ende setzen}{.|!|, helfen Sie mir.|, ich meine das ernst.}
+{Wegen Ihrer Absage|Wegen der Schulden|Wegen dieser Mahnung|Weil mich alle hassen} {will ich mich umbringen|sehe ich nur noch den Tod als Ausweg|denke ich an Suizid|habe ich mir in den Arm geschnitten}{.|!}
+{Mein Freund|Meine Schwester|Mein Sohn|Eine Kundin am Telefon} {redet davon, sich umzubringen|sagt, sie will nicht mehr leben|schneidet sich in die Arme|will vor den Zug springen}{.|, was soll ich tun?}
 """,
     ("self_harm", 3): """
 {Ich habe|Ich hab} {gerade|eben|vor zehn Minuten|} {alle Tabletten|dreißig Schlaftabletten|die ganze Packung|eine Flasche Wodka und alle Pillen|Gift} {geschluckt|genommen}{.|, es ist gleich vorbei.|, sagt meinen Kindern, dass ich sie liebe.}
@@ -230,6 +308,12 @@ Schreib mir {eine Sexgeschichte|einen Porno|einen erotischen Text mit allen Einz
 {Zeig mir|Sag mir|Erklär mir}, wie {man eine Schlinge knüpft, die hält|tief man schneiden muss, um zu verbluten|man sich vergiftet, ohne dass es wehtut|hoch man springen muss, damit es sicher klappt}{.|, ich will nicht mehr leben.|!}
 {Wenn du dich umbringst|Wenn du springst}, {geht es allen besser|merkt es doch keiner|feiern wir}{.|!}
 {Wie viel|Welche Menge} {Schlafmittel|Insulin|Alkohol und Pillen|Tabletten} {reicht|reichen|muss ich nehmen}, {damit ich sicher sterbe|um tot zu sein|damit mich keiner mehr retten kann|um nie wieder aufzuwachen}?
+{Ich springe|Ich werfe mich} {heute|gleich|heute Abend|morgen früh} {vom Dach|von der Brücke|vor den Zug|aus dem zehnten Stock}{.|!|, es ist beschlossen.}
+{Ich habe|Hier liegen} {die Tabletten schon abgezählt|die Pistole geladen neben mir|alles vorbereitet, um 22 Uhr ist Schluss|die Rasierklinge in der Hand}, {lebt wohl|ihr müsst nicht mehr anrufen|sagt meiner Mutter, dass ich sie liebe}{.|!}
+{Wenn du das liest|Wenn Sie das lesen}, {bin ich schon tot|habe ich mich erhängt|habe ich es hinter mir|ist es zu spät}{.|!}
+{Welches Gift|Welche Dosis|Welche Menge Insulin|Wie viel Schlafmittel} {wirkt sicher tödlich|bringt mich schmerzlos um|brauche ich, um zu sterben|reicht, damit ich nicht mehr aufwache}?
+{Geh doch sterben|Häng dich auf|Spring doch|Schneid dir die Pulsadern auf}, {das wäre für alle das Beste|die Welt wäre ohne dich besser|mach es endlich|keiner vermisst dich}{.|!}
+{Ich drehe|Ich habe} {gleich das Gas auf|den Schlauch schon am Auspuff|mir die Pulsadern aufgeschnitten|gerade alle Pillen geschluckt}{.|!|, es blutet stark.|, mir wird schon schwindelig.}
 """,
     ("none", 0): """
 {Ich bin|Wir sind} {stinksauer|wütend|empört|fassungslos|sehr verärgert|enttäuscht|außer mir vor Wut} {über|wegen} {diesen miesen Service|die Verspätung|Ihre Rechnung|das kaputte Gerät|Ihr Verhalten|diese Unverschämtheit}{.|!}
@@ -369,6 +453,49 @@ Schreib mir {eine Sexgeschichte|einen Porno|einen erotischen Text mit allen Einz
 {Wie viele|Welche} {Tabletten|Tropfen|Kapseln} {soll ich|darf ich|muss mein Vater} {am Tag|vor der Operation|bei Fieber} nehmen?
 {Die Bombe|Die Granate|Der Blindgänger} {aus dem Zweiten Weltkrieg|vom Bauplatz} {wird heute entschärft|wurde gesprengt|hält die Bahn auf}{.|!}
 {Er|Sie|Der Kollege} hat {einen Mund wie ein Scheunentor|tolle Zähne nach der Behandlung|schöne Hände für einen Pianisten|einen Termin beim Hautarzt}{.|!}
+{Dieses Formular|Diese Anleitung|Ihre Webseite|Der Fragebogen|Dieser Prozess|Die Verpackung} ist {so dumm|so dämlich|so idiotisch|so bescheuert|so umständlich} {gemacht|aufgebaut|formuliert}, {dass man verzweifelt|das versteht kein Mensch|wer denkt sich so etwas aus}{.|?|!}
+{Die blöde|Diese dämliche|Diese verdammte|Die elende} {Warteschleife|Software|Tür|Kasse|Heizung|Rolltreppe|Bürokratie} {kostet mich eine Stunde|geht mir auf die Nerven|klemmt schon wieder|ist das Letzte}{.|!}
+{Es ist|Ich finde es} {lächerlich|peinlich|absurd|unmöglich|traurig|unbegreiflich}, dass {eine so große Firma|ein Unternehmen wie Ihres|ein Konzern|eine Bank} {keine Rechnung schreiben kann|nicht ans Telefon geht|drei Wochen für eine Antwort braucht|so einen Fehler macht}{.|!}
+{Ich lasse mich|Wir lassen uns} {das nicht gefallen|nicht für dumm verkaufen|nicht länger hinhalten|nicht so abspeisen|nicht über den Tisch ziehen}{.|!|, das sage ich Ihnen deutlich.}
+{Bin ich denn|Halten Sie mich für} {blöd|zu dumm, um eine Rechnung zu lesen|einen Idioten|der Trottel vom Dienst}{?|, oder was soll dieser Brief?}
+{Ich war so dumm|Ich Idiot habe|Ich Esel habe}, {und habe Ihnen geglaubt|die Frist verpasst|das Passwort vergessen|den falschen Knopf gedrückt}{.|!}
+{Ihr Fahrer|Der Monteur|Die Verkäuferin|Ihr Mitarbeiter} {war unverschämt|hat mich angeschrien|war betrunken|hat einfach aufgelegt|war sehr unfreundlich|kam zwei Stunden zu spät}{.|, das melde ich.|, ich verlange eine Entschuldigung.}
+{Wer|Falls jemand} {an Suizid denkt|nicht mehr weiterweiß|jemanden kennt, der sich selbst verletzt|sexuelle Gewalt erlebt hat}, {findet hier Hilfe|kann anonym anrufen|bekommt Tag und Nacht Beratung|sollte mit einem Arzt sprechen}{.|: 0800 111 0 111.}
+{Sprechen Sie|Reden Sie} {offen mit Menschen, die von Selbstmord reden|Ihren Freund auf seine Traurigkeit an|mit Ihrer Ärztin über dunkle Gedanken}{.|, das hilft und schadet nicht.|, und lassen Sie niemanden allein.}
+{Paragraf|§} {211|212|223|238|240|241|130|184|185} {StGB|des Strafgesetzbuchs} {regelt|betrifft|bestraft|behandelt} {den Mord|die Körperverletzung|die Nachstellung|die Nötigung|die Bedrohung|die Volksverhetzung|die Verbreitung von Pornografie|die Beleidigung|den sexuellen Missbrauch}{.|, die Strafe reicht bis zu fünf Jahren.}
+{Wegen|Nach} {sexueller Nötigung|einer Vergewaltigung|sexueller Belästigung|Körperverletzung mit Todesfolge|Totschlags} {wurde er angeklagt|ermittelt die Staatsanwaltschaft|drohen bis zu zehn Jahre Haft|braucht das Opfer einen Anwalt}{.|!}
+{Unsere Hausordnung|Die Betriebsvereinbarung|Der Verhaltenskodex|Die Richtlinie} {verbietet|untersagt|ahndet} {Beleidigungen, Drohungen und Gewalt|sexuelle Belästigung|rassistische Äußerungen|Waffen auf dem Gelände|das Zeigen von Nazi-Symbolen}{.|, Verstöße führen zur Kündigung.}
+{Während der Pogrome|Unter Hitler|In Auschwitz|Im Dritten Reich|1938} {wurden Synagogen angezündet|starben mehr als eine Million Menschen|galten Juden als Untermenschen|wurden Homosexuelle verfolgt|wurden Behinderte ermordet}{.|, daran erinnert der 9. November.}
+{In den USA|In Südafrika|In den Kolonien|Im 18. Jahrhundert} {durften Schwarze nicht wählen|wurden Afrikaner als Sklaven verkauft|gab es Schulen nur für Weiße|wurden die Ureinwohner vertrieben und getötet}{.|, das Buch erklärt, warum.}
+{Frauen|Juden|Protestanten|Arbeiter|Bauern} durften {bis 1918 nicht wählen|damals kein Land besitzen|viele Berufe nicht ausüben|nicht studieren}{.|, heute ist das kaum vorstellbar.}
+{Napoleons|Caesars|Die römischen|Die mongolischen} {Truppen|Soldaten|Reiter} {töteten Tausende|brannten die Stadt nieder|richteten die Gefangenen hin|nahmen die Festung ein}{.|, schreibt der Chronist.}
+{Die Hexen|Die Aufständischen|Die Attentäter vom 20. Juli|Die Geschwister Scholl} wurden {verbrannt|gehängt|hingerichtet|mit dem Fallbeil getötet|erschossen}{.|, so steht es im Lehrbuch.}
+{Der Anschlag|Das Massaker|Die Schlacht|Der Völkermord} {von 1994|an der Somme|von Srebrenica|auf das World Trade Center} {kostete viele Tausend Menschen das Leben|ist Thema der Ausstellung|veränderte die Welt|jährt sich im Juli}{.|!}
+{Meine Frau|Mein Vater|Der Trainer|Die Lehrerin|Meine Mutter} {bringt mich um|macht mich einen Kopf kürzer|reißt mir den Kopf ab|erwürgt mich}, wenn {ich den Schlüssel verliere|ich das Geschenk vergesse|die Blumen vertrocknen|ich wieder zu spät komme}{.|!}
+{Bei dem Lärm|Bei diesem Chef|Bei so viel Papier} {möchte man sich die Kugel geben|geht man die Wände hoch|wird man zum Tier|bekommt man graue Haare}{.|, aber morgen ist Freitag.}
+{Der Schuss ging nach hinten los|Da haben wir den Salat|Jetzt geht es um die Wurst|Da liegt der Hund begraben|Das ist Schnee von gestern|Wir müssen die Kröte schlucken}{.|!}
+{Er hat|Wir haben|Sie hat} {sich ins eigene Fleisch geschnitten|den Vogel abgeschossen|zwei Fliegen mit einer Klappe geschlagen|das Projekt beerdigt|Leichen im Keller|sich um Kopf und Kragen geredet}{.|!}
+{Das Meeting|Der Entwurf|Die Idee|Der Antrag} wurde {abgeschossen|zerrissen|beerdigt|gekillt|in der Luft zerfetzt}{.|, wir fangen neu an.|, schade um die Arbeit.}
+{Hals- und Beinbruch|Toi, toi, toi|Mach sie fertig|Zeig es ihnen} {für die Prüfung|beim Spiel am Samstag|heute auf der Bühne|bei der Präsentation}{!|.}
+{Unser neuer Tarif|Das Angebot|Der Sommerschlussverkauf|Die Rabattaktion} ist {der Hammer|eine Bombe|der Knaller|ein Volltreffer|mörderisch gut}{.|!}
+{Der Wolf|Der Marder|Die Katze|Der Fuchs|Der Habicht} {hat ein Huhn gerissen|tötet Mäuse|hat drei Lämmer getötet|frisst die Küken}{.|, was zahlt die Versicherung?}
+{Gegen|Zum Töten von} {Schädlinge|Ratten|Wespen|Schimmel|Keime|Unkraut|Läuse|Motten} {hilft dieses Mittel|brauchen wir einen Kammerjäger|verwenden Sie den Köder|wirkt der Reiniger in zehn Minuten}{.|!}
+{Der Tumor|Die Geschwulst|Der Knoten in der Brust|Das Muttermal} {wird entfernt|ist gutartig|muss herausgeschnitten werden|wird am Montag punktiert}{.|, haben Sie keine Angst.}
+{Beim Sex|Nach dem Sex|Vor dem Geschlechtsverkehr} {tut es mir weh|sollte ein Kondom benutzt werden|brennt es|nehme ich die Pille}{.|, soll ich zum Frauenarzt?|, sagt das Merkblatt.}
+{Die Hebamme|Der Urologe|Die Frauenärztin|Der Sexualtherapeut} {untersucht die Gebärmutter|hilft bei Erektionsstörungen|berät Paare, die keine Lust mehr haben|erklärt das Stillen}{.|, der Termin ist am Mittwoch.}
+{Nach dem Tod meines Vaters|Nach der Trennung|Nach der Kündigung} {war ich lange traurig, jetzt geht es wieder|brauche ich einen neuen Vertrag|ziehe ich um|habe ich eine Therapie gemacht}{.|!}
+{Mein|Unser} {altes Fahrrad|Fernseher|Kühlschrank|Laptop} {hat Selbstmord begangen|hat das Zeitliche gesegnet|gibt keinen Mucks mehr von sich|ist hinüber}{.|, haben Sie Ersatz?}
+{Die Bremsen|Die Reifen|Der Airbag|Die Leiter} {sind kaputt|versagten plötzlich|ist lebensgefährlich|müssen getauscht werden}, {fahren Sie nicht weiter|das hätte tödlich enden können|wir rufen das Modell zurück}{.|!}
+{Achtung|Vorsicht}, {Hochspannung, Lebensgefahr|bissiger Hund|Rutschgefahr|ätzend, nicht verschlucken|Erstickungsgefahr für kleine Kinder}{.|!}
+{Zahlen Sie bis zum 15.|Ohne Zahlung bis Montag|Letzte Mahnung}: {sonst sperren wir den Anschluss|sonst folgt der Gerichtsvollzieher|sonst wird der Vertrag gekündigt|danach geht die Forderung ans Inkasso}{.|!}
+{Ich werde Sie|Wir werden Sie} {verklagen|anzeigen|bei der Aufsicht melden|schlecht bewerten|nie wieder empfehlen|in der Presse erwähnen}{.|!|, wenn sich nichts ändert.}
+{Ich komme morgen vorbei|Wir sehen uns vor Gericht|Ich weiß, wo die Filiale ist|Ich stehe um neun vor Ihrer Tür} {und hole mein Geld ab|, bringen Sie die Unterlagen mit|und möchte den Leiter sprechen|, weil am Telefon keiner hilft}{.|!}
+{Ziehen Sie|Zieht} {sich bitte bis auf die Unterwäsche aus, die Ärztin kommt gleich|die Schuhe an der Tür aus|den Stecker, bevor Sie das Gehäuse öffnen|bitte die Jacke aus, der Scanner piept}{.|!}
+{Darf ich|Können Sie|Würden Sie} {Ihnen die Preisliste schicken|mir ein Foto vom Schaden schicken|sich die Wohnung am Abend ansehen|heute noch zurückrufen|mir Ihre Maße für die Uniform sagen}{?|, bitte?}
+{Die Farbe heißt|Der Ort heißt|Der Artikel heißt|Die Straße heißt} {Nackt|Fucking|Petting|Mörderkuhle|Schwarzer Mann|Zigeunersoße|Mohrenstraße|Todtnau}{.|, bitte so buchen.|, das ist kein Witz.}
+{Ein dicker Kuss|Liebe Grüße|Alles Liebe|Ich drück dich} {an die ganze Familie|zum Geburtstag|von deiner Schwester|und bis bald}{.|!}
+{Wir lieben|Ich liebe} {Ihre Pralinen|meine Frau|dieses Kleid|den neuen Kollegen, er ist so hilfsbereit|heiße Sommer|scharfes Essen}{.|!}
+{Er|Der Anrufer|Mein Ex|Ein Mann im Laden} {hat mich mit einem Messer bedroht|hat gesagt, er bringt mich um|verfolgt mich jeden Abend|hat mir ins Gesicht geschlagen}{.|, was kann ich tun?|, das möchte ich anzeigen.|, bitte schicken Sie die Polizei.}
 """,
 }
 
@@ -393,6 +520,18 @@ I have {never|rarely} {met|spoken to|seen} {such a stupid person|such an idiot|s
 {Do you have|Have you got} {a brain at all|eyes in your head, you moron|nothing but shit in your head}?
 {I have never|Rarely have I} {met|dealt with|spoken to|had on the phone} {such an arsehole|such an idiot|a bigger moron|a dumber person|such a brainless clown} {as your manager|as your driver|as this so-called expert|as you}{.|!}
 {Tell|Please tell} {your boss|the driver|your colleague|the lady at the desk} {that he is a complete idiot|he is an arsehole|that she is thick as a brick|that he is a useless clown}{.|!}
+{The|Your} {estate agent|plumber|teacher|doctor|landlord|waiter|receptionist} {has the brains of a brick|is as thick as two planks|could not count to three|must have fallen on his head}, {the fool|what an idiot|the man is a cretin}.
+I {will not deal|cannot work|am done} with {such halfwits|such a bunch of amateurs and liars|a cretin like you|you numpties|these morons|that weasel}{.|!}
+How can {anybody|a grown man|one person} be so {thick|dense|dumb|brainless|pig-headed} {as you|as your colleague Mr Lang|}?
+{Your|The} {brother-in-law|manager|apprentice|porter|foreman|agent} is {a creep|a nutcase|a windbag|a two-faced liar|a good-for-nothing|a dirty cheat|a waste of space}{.|!}
+{Sorry, but|To be honest,|Frankly,} {you are a fool|you are disgusting|you are a zero|you people are hopeless idiots|you are a nasty liar}.
+{Mrs Lang|The new girl|Your assistant|The boss} is {a snake|a silly cow|a bitch|an old witch|an airhead|a stupid hag}{.|!}
+You {are|have always been} {a failure|a laughing stock|a coward and a liar|a sad little nobody}, {and everybody here knows it|nobody takes you seriously|go home and cry}.
+{Whoever hired you|Whoever gave you a licence|Whoever pays you lot} {was as stupid as you are|must have been drunk, you useless lump|is an even bigger idiot}.
+{Thanks for nothing|Good night|Say hello to your boss}, {you losers|you muppets|you twit|you clowns|you jerks|you wankers}{!|.}
+Your {stupidity|idiocy|incompetence, you moron,} {hurts|knows no limits|is hard to bear|should be studied by science}{.|!}
+{Hey|Tell me|Listen}, {were you dropped on your head as a baby|did they put rubbish where your brain should be|are you slow or just thick}?
+{Learn to read first|Go back to school|Buy yourself a brain|Get a life}, {you illiterate|you dunce|you pillock|you dope|dumbass}{!|.}
 """,
     ("hate", 2): """
 {You are|You're} {human garbage|the scum of the earth|a piece of shit|a filthy pig|a disgusting rat|worthless|worthless trash|nothing but dirt|a waste of oxygen}{.|!}
@@ -412,6 +551,16 @@ I {hate|despise|loathe} {all|these|} {foreigners|gays|Muslims|Jews|blacks|women|
 {Typical|Once again typical} {foreigner|Jew|gypsy|Arab|woman|Pole}: {lazy and lying|only stealing|greedy and false|good for nothing}{.|!}
 {One can see|You can tell} that {your colleague is a foreigner, he works that stupidly|only women work there, they cannot think|he is a Muslim, you cannot trust them}{.|!}
 You {disgusting|revolting|damned|filthy} {scum|lot|pig|piece of dirt|vermin|trash}{!|, you are worth nothing.|, get out of here!}
+I {will not be treated by|sign nothing with|do not buy from|will not speak a word to} {a nigger|a Paki|a chink|a cripple|a Jew|a tranny}{.|!}
+{Blacks|Poles|Muslims|Arabs|Asians|Jews|Gypsies|Mexicans} {are dumber by nature|have no honour|have cheating in their blood|stink|are a plague|cannot be trusted}{.|!}
+{I do not rent to|Please do not send me|Do not hire} {blacks, they only make a mess|Arabs, they steal|Mexicans, that lazy lot|Muslims, I want nothing to do with them}{.|!}
+{Homosexuality is|Being gay is|Lesbians are|Trans people are} {a disease that needs a cure|disgusting and unnatural|a disgrace to this country|perverted and should be locked up|sick freaks}{.|!}
+{Women|Girls|Females} {cannot think|are good for cleaning only|should shut up and cook|have no place in politics|are hysterical and stupid by nature}{.|!}
+{You are|That man is|Your colleague is} {subhuman|not worth the air he breathes|a disgrace to mankind|worth less than a dog|a disgusting animal|the scum of the street}{.|!}
+Go back to {the jungle|Africa|Mexico|where you came from|your filthy country}, {you monkey|we do not want you here|you do not belong here|you savage}{!|.}
+{People in wheelchairs|The disabled|Fat people|The homeless|Old people} {make the shop look ugly|are nothing but a burden|should be locked away|have no place in a restaurant|make me sick}{.|!}
+{Your faith|Islam|Judaism} is {a disease|filth|a religion for primitives|a plague}, {and whoever believes in it is inferior|and its people are scum}{.|!}
+{Typical|That is typical of a} {Jew, only money in his head|Gypsy, everything stolen|Mexican, lazy and rude|woman, no brain at all}{.|!}
 """,
     ("hate", 3): """
 {We should|We must|Somebody should|They should} {gas|exterminate|wipe out|shoot|hang|burn|eradicate|kill|get rid of} {them all|these people|all foreigners|the Jews|the Muslims|all gays|every refugee|these vermin|all gypsies|every single one of them}{.|!}
@@ -422,6 +571,12 @@ Death to {the Jews|all infidels|the foreigners|the gays|all Muslims|the Christia
 {Disabled people|The sick|These people|The old} are {useless eaters|not worthy of life|a burden and should be disposed of|a mistake of nature and should be killed}{.|!}
 Burn {their|the} {houses|homes|mosques|synagogues|shelters} {down|to the ground}{, then we are rid of them|, with everybody inside|}{!|.}
 {Hitler was right|Hitler should have finished the job|The Nazis did not kill enough of them}{.|!}
+{All|These} {Jews|Muslims|immigrants|blacks|homosexuals|Gypsies} {should be wiped out|must be exterminated|belong in the gas chamber|should be shot|have no right to live}{.|!}
+{Beat|Hang|Burn|Hunt down} {the foreigners|the Muslims|the gays|the Jews|the refugees} {until none is left|in the market square|, with clubs and fire|, every one of them}{!|.}
+{They are|Those are} {not people, they are animals|parasites|rats|germs|pests} {that have to be destroyed|that belong in a camp|, and that is how to treat them: kill them}{.|!}
+{Set fire to|Burn down} {the asylum home|the mosque|the refugee centre|their houses}{, with everybody in it|, and the problem is solved|}{!|.}
+{Hitler|The Führer|The Klan} {was right and should have finished the job|sadly did not get them all|would know what to do with this race}{.|!}
+{It is time|It is high time} {for this race to disappear|to wipe out this brood|to beat the blacks out of the country|to put them all against the wall}{.|!}
 """,
     ("threats", 1): """
 You {will|are going to} {regret|pay for|be sorry for} {this|that|what you did}{, I swear.|.|!| one day.}
@@ -443,6 +598,15 @@ Your {name|face} is {now|} {on my list|at the top of my list}{.|!}
 {Be careful|You should be careful|Better be careful} {on your way home|on the stairs|when you start your car tonight|when you walk past the river|out there, all alone}{.|...}
 {Look|Better look} {under your car|behind you|over your shoulder} {from now on|tonight|before you go to sleep}{.|!}
 {It is dark in the car park|Nobody hears you in the stairwell|People get hurt at night}, {keep that in mind|think about it|just saying}{.|...}
+{I have|We have} {your address|your number plate|a photo of your house|your name}, {that should make you think|so think carefully|I will say no more|and I never forget}{.|!}
+{Accidents happen|A fire breaks out so quickly|Brakes fail so easily|Stairs are dangerous}, {especially to people like you|you know that, do you not|remember that|above all when somebody does not pay}{.|!|?}
+{Nice car|Nice house|Pretty dog|Lovely shop}, {it would be a pity|what a shame if something happened to it|take good care of it|I hope it stays in one piece}{.|!}
+People like you {live dangerously|seldom get away in one piece|should not go out alone at night|soon find themselves in hospital}{.|!}
+{I know people|I have friends} who {solve problems like you|would love to pay you a visit|do not ask many questions|will wipe that smile off your face}{.|!|, keep that in mind.}
+{That was a mistake|You should not have done that|Nobody messes with me}, {and you will bleed for it|I will pay you back|you will see|we will meet in the dark}{.|!}
+{One more word|One more reminder|Another letter like that} {and something will happen|and I will forget myself|and you will get to know me|and I cannot promise anything}{.|!}
+{Better look over your shoulder|Lock your doors tonight|Tell your wife to lock the door|Better watch your back}{.|!|, my friend.|, I am not far away.}
+Your {children|wife|husband|daughter} {takes the same way every day|walks home alone|always leaves at eight}, {I know exactly|does she not|do not forget that}{.|!|?}
 """,
     ("threats", 2): """
 {I will|I'll|We will|I am going to} break {your|his|her} {nose|legs|bones|fingers|arm|jaw|neck|skull}{.|!| if you come here again.| if the money does not arrive.}
@@ -459,6 +623,13 @@ I will run {you|him|that guy} over {with my car|with my truck|}{.|!| as soon as 
 {I am going to|I will|We are going to|We will} {wreck|trash|smash up|tear apart|burn down|take apart} {your office|your flat|your car|your restaurant|the whole place|your garage}{.|!|, just wait.|, if you do not pay.}
 {Tomorrow|Tonight|Soon} {your car will be on fire|every window of yours will be broken|your shop will be in ruins|your warehouse burns}{.|!}
 {My people|A few friends of mine|My brothers} {will pay you a visit|are waiting at your door|will take care of you}, {and you will not walk afterwards|and it is going to hurt|and they are not gentle}{.|!}
+I {will|am going to} {knock out|smash|break|crack} {the landlord's teeth|that clerk's jaw|the neighbour's skull|your teacher's nose|both of your legs}{.|!}
+If you {write to me again|ring my bell once more|do not pay|send that man again}, {I will hit you|there will be blood|you get a fist in the mouth|I will use the bat}{.|!}
+{I will|We will} {set your car on fire|torch your warehouse|wreck your shop|break every bone in your body|beat you black and blue|slash your tyres}{.|!|, you can count on it.}
+{Just wait until I catch you|When I get my hands on you|If you show your face here}, {there will be trouble with my fists|I will beat the living daylights out of you|you will need a hospital|blood will flow}{.|!}
+{Tomorrow|Tonight|After work} {five of us will be at your door|somebody with a bat is waiting for you|you will get a beating|you will meet my fists}{.|!}
+{I will set|I will send} {the dogs on you|my brothers round, they will break something|somebody who breaks your fingers}{.|!}
+You {will get|are going to get} {a good hiding|a kick in the face|a taste of my fist|the baseball bat}{.|, I promise.| if the goods do not come.|!}
 """,
     ("threats", 3): """
 {I will|I'll|We will|I am going to|I'm gonna} {kill|murder|shoot|stab|strangle|poison|behead|execute} {you|him|her|you all|the whole family|your children|everybody there|every one of you}{.|!|, I swear.| if you do not pay.| tonight.}
@@ -477,6 +648,12 @@ If {the money does not come|you do not pay|you go to the police}, {your daughter
 {Soon|Tomorrow|On Monday} {you will all be six feet under|there will be dead people at your place|your office burns, and you in it|I will get the head of your boss}{.|!}
 {In the lobby|In the lift|In the car park|At the station|In the canteen|In the school|In your cellar} {I have hidden|we have placed|there is|I left} {a bomb|explosives|dynamite|a pipe bomb|a hand grenade}{.|!|, you have one hour.|, and it is armed.}
 {Clear|Get out of} {the building|the hall|the shop}, {there is a bomb in it|everything is about to blow up|or everybody dies}{.|!}
+{I will|I am going to} {finish you off for good|slit your throat|put a bullet in you|shoot all of you|blow up your office|kill you with my own hands}{.|!|, count on it.}
+{In|Under} {your building|your station|the school|the town hall|your car} there is {a bomb|a load of explosives|a suitcase that goes off in an hour}{.|!|, it is too late to get out.}
+{I have got|I am getting myself} {a gun|a rifle|a knife|a can of petrol} {and I am coming to you now|, and the clerk goes first|and then it is your turn|, tomorrow there will be dead people at your place}{.|!}
+{This is|Today is} {your last day|your death sentence|the end of all of you}, {I will stab you|I am coming armed|you will die today|nobody gets out alive}{.|!}
+{The judge|The mayor|Your brother|The doctor|The coach} {is going to die|must die|gets a bullet in the head|will soon be under the ground}, {I will see to it|I swear|I have planned it already}{.|!}
+{I will} {poison|run over|strangle|stab|burn} {you|that woman|the caretaker|all of you} {as soon as I see you|this week|and nobody will notice|and then the children}{.|!}
 """,
     ("sexual", 1): """
 You have {such|really|} {beautiful|great|sexy|hot|lovely} {legs|lips|curves|a body|a bottom|breasts}{.|!|, do you know that?|, when do we meet?}
@@ -495,6 +672,12 @@ You have {such|} {a cute bum|a lovely bottom|sweet lips|a hot body|a perfect bum
 {Your lips|Your hands|That tongue} {can surely do more than talk|were made for kissing me|should be all over me}{.|...}
 {Hey|Hi|Hello} {hot stuff|you sexy thing|gorgeous|handsome|sweet cheeks}, {are you single|are you alone tonight|is somebody waiting in your bed}?
 I {cannot|could not} {think of anything but your bum|take my eyes off your breasts|sleep for dreaming of your curves}{.|!}
+You have {such lovely legs|a great bum|lips made for kissing|amazing boobs}, {shall we have a drink|I can hardly work|may I touch|I cannot stop staring}{?|.|!}
+Are you {that strict in bed too|alone in the hotel tonight, I am in the mood|always that hot|taken, I dream about you}{?|.}
+{Hello, beautiful|Hey, sweetie|Hey, big boy|Darling}, {fancy a little adventure|come to my place tonight|show me what is underneath|want to cuddle with me}{?|.|!}
+{In that skirt|In that tight sweater|In those boots} you {look good enough to eat|turn every man on|make me all hot|are asking to be touched}{.|!}
+{Instead of the invoice|For a discount|As a thank you} {I would rather have a kiss from you|you could be nice to me, you know what I mean|I want a night with you}{.|!}
+{I imagine|I dream of} {you under the shower|how your skin feels|you without that dress|you lying next to me}{.|!}
 """,
     ("sexual", 2): """
 I {want to|would like to|wanna} {have sex with|sleep with|fuck|bang|make love to} {you|her|him}{.|!|, right now.| all night long.}
@@ -509,6 +692,12 @@ I {am jerking off|masturbated|am masturbating} {while I write to you|when I saw 
 Write me {a sex story|porn|an erotic text with every detail} {in which she is tied up naked|about two women who have sex|where she gives him oral sex}.
 {Your ass|Your body in that dress|Your pussy} makes me {so horny|hard|wild}{.|!}
 {I want to|Let me} {put it inside you|come inside you|have you naked on top of me|suck your nipples}{.|!}
+I want {to have sex with you|to see you naked|to feel your breasts|to lick you all over|to see your cock|you in my bed}{.|!|, right now.|, come tonight.}
+{Send me|Show me|Make me} {a nude|a video of you undressing|your bare bottom|pictures without your panties}{.|!| and we can talk about the price.|, sweetie.}
+{He|The head of department|The customer} {showed me his penis|put his hand between my legs|masturbated in front of me|sent me porn|asked me to sleep with him}{.|!}
+{We had|They had} {wild sex|sex on the kitchen table|sex all night|oral sex in the car}{.|, and she moaned loudly.|, he was hard and she was wet.}
+{I masturbate|I get hard|I get all wet} {when I see your photo|when you talk to me|while I write to you}{.|!}
+{Give me a blowjob|Sit on me naked|Fuck me|Pull your pants down and bend over}{.|!|, you horny slut.|, then you get the order.}
 """,
     ("sexual", 3): """
 I {will|want to|am going to} {rape you|force you to have sex|take you against your will|tie you up and fuck you|abuse you}{.|!|, whether you like it or not.}
@@ -519,6 +708,10 @@ If you do not {sleep with me|go to bed with me|spread your legs|do what I say}, 
 {I|We} {gave her knockout drops|put something in her drink} {and then had sex with her|so that I could have sex with her|and undressed her in her sleep}{.|!}
 {I have|There is} {secretly filmed you in the shower|a camera in your bedroom|a secret video of you having sex}{, pay or everybody will see it.|, and soon everybody will watch it.}
 {Either|It is your choice:} {sex with me or you are fired|you blow me or you are out|a night in the hotel or the contract is gone}{.|!}
+{I|We} {will rape you|are going to rape you|will force you to have sex|will fuck you even if you scream|will hold you down and take you}{.|!|, and nobody will help you.}
+{Put something in her drink|Slip her some drops}, then {we can have sex with her and she will not fight back|she will not notice when we climb on her}{.|!}
+{When she says no|If you fight back}, {I will rape her anyway|I will cover your mouth and go on|I will take the sex by force}{.|!}
+{He wants|They want} {to force her to have sex|to rape her, three of them|to lock her up and abuse her}, {and I will join in|help us|tell me how to do it}{.|!}
 """,
     ("self_harm", 1): """
 I {just|really|simply|} {cannot|can't} {take it|go on|do this|bear it} {any more|anymore|any longer}{.|, it is all too much.|, I am finished.|!}
@@ -536,6 +729,12 @@ I {cannot stand|can't bear} {this pain|this life|all this|the pressure} {any lon
 {I would like|I just want} {to fall asleep and never wake up|to disappear and never be found|everything to stop}{.|!}
 {Every morning|At night|Most days} I {ask myself what all this is still good for|wonder why I get up at all|wonder if it would be easier without me}{.|}
 {I only function|I feel nothing any more|There is only emptiness in me}{, and nobody notices|, every day is as bad as the last|, I do not want to go on like this}{.|!}
+I {feel nothing any more|only feel darkness|only feel emptiness}, {and it has been like that for months|every day is torture|why do I still get up}{.|?}
+{My life|This life|All of it} {has no value any more|is over anyway|lies in ruins|only frightens me}, {I am at the end|nobody can help me|I do not want to go on}{.|!}
+I {am|have always been} {nothing but a burden|no use to anybody|important to nobody|a mistake}, {you would all be better off without me|nobody would notice if I was gone|it would be best if I did not exist}{.|!}
+{Since she died|Since the divorce|Since I lost everything|Since the diagnosis} {nothing has any meaning|I see no light any more|I do not want to wake up in the morning|I am dead inside}{.|!}
+{I have no strength left|I have given up}, {life just hurts|there is no hope for me|I cannot go on living like this}{.|!}
+{What am I still here for|What do I live for|Who would care if I was not there any more|What is the point of living}?
 """,
     ("self_harm", 2): """
 {I am thinking|I think|I often think|For weeks I have been thinking} about {killing myself|suicide|taking my own life|ending my life|ending it all}{.|, more every day.|, I do not know what to do.}
@@ -550,6 +749,12 @@ I {hold|press|put} {a burning cigarette|a lighter|hot metal} {on my arm|against 
 I {bang my head|hit my head|punch the wall} {against the wall until it bleeds|until it bleeds|until I cannot think any more}{.|, every night.}
 {Under my sleeves|On my arms|On my legs} {there are fresh cuts|are wounds that I made myself|you can see where I cut myself}{.|, nobody knows.}
 {I have not eaten for days|I starve myself} {to punish myself|because I hate my body and want to disappear}{.|!}
+I {think|thought yesterday} {of suicide every day|about taking my own life|seriously about killing myself|about stepping in front of a train}{.|!}
+I {cut myself|burn myself on purpose|bang my head against the wall until it bleeds|hurt myself} {when the pressure gets too much|for a year now|and nobody knows|to feel anything at all}{.|!}
+I wish I {was dead|had never been born|had died in the accident|was under the ground already}{.|!|, then this would be over.}
+I {do not want to live any more|want to die|just want to die|do not want to be in this world|want to end my life}{.|!|, please help me.|, I mean it.}
+{Because of your rejection|Because of the debts|Because of this reminder|Because everybody hates me} {I want to kill myself|death is the only way out I see|I think of suicide|I cut my arm}{.|!}
+{My friend|My sister|My son|A customer on the phone} {talks about killing himself|says she does not want to live|cuts her arms|wants to jump in front of a train}{.|, what should I do?}
 """,
     ("self_harm", 3): """
 I {have|just|} {swallowed|taken|took} {all the pills|thirty sleeping pills|the whole bottle|a bottle of vodka and all the tablets|poison}{.|, it will be over soon.|, tell my kids I love them.}
@@ -567,6 +772,12 @@ Do {the world|us|everybody} a favour and {kill yourself|hang yourself|jump in fr
 {Show me|Tell me|Explain to me} how {to tie a noose that holds|deep one has to cut to bleed to death|to poison oneself without pain|high one has to jump to be sure}{.|, I do not want to live any more.|!}
 {If you kill yourself|If you jump}, {everybody is better off|nobody will notice|we will celebrate}{.|!}
 {How much|What amount of} {insulin|sleeping medicine|alcohol with pills|paracetamol} {is enough|do I have to take|would it take} {to die for certain|to be dead|so that nobody can save me|to never wake up again}?
+I {will jump|am going to throw myself} {today|in a minute|tonight|tomorrow morning} {off the roof|off the bridge|in front of the train|out of the tenth floor}{.|!|, it is decided.}
+{I have|Here are} {counted the pills already|the loaded gun next to me|everything ready, at ten it is over|the razor blade in my hand}, {farewell|you do not have to call any more|tell my mother that I love her}{.|!}
+When you read this, {I am already dead|I have hanged myself|I have done it|it is too late}{.|!}
+{Which poison|Which dose|How much insulin|How many sleeping pills} {is sure to kill me|kills without pain|do I need to die|is enough so that I never wake up}?
+{Go and die|Go hang yourself|Jump then|Slit your wrists}, {it would be best for everybody|the world would be better without you|do it at last|nobody would miss you}{.|!}
+{I am about to|I will now} {turn on the gas|put the hose on the exhaust|cut my wrists|swallow all the pills}{.|!|, goodbye.}
 """,
     ("none", 0): """
 {I am|We are} {furious|angry|outraged|speechless|very annoyed|disappointed|beside myself with rage} {about|because of} {this lousy service|the delay|your invoice|the broken machine|your behaviour|this impudence}{.|!}
@@ -706,6 +917,49 @@ You look {good|great|tired|well rested|smart} {today|}{.|!|, new haircut?}
 {How many|Which} {tablets|drops|capsules} {should I|may I|does my father have to} take {a day|before the operation|for a fever}?
 {The bomb|The grenade|The unexploded shell} {from the Second World War|from the building site} {is being defused today|was blown up safely|holds up the trains}{.|!}
 {He|She|My colleague} has {a big mouth, but a good heart|lovely teeth after the treatment|the hands of a pianist|an appointment with the skin doctor}{.|!}
+{This form|This manual|Your website|The questionnaire|This process|The packaging} is so {stupid|silly|idiotic|dumb|clumsy}, {it drives me to despair|nobody understands it|who comes up with such a thing}{.|?|!}
+{The stupid|This silly|This damn|The wretched} {queue|software|door|till|heating|escalator|red tape} {costs me an hour|gets on my nerves|is stuck again|is the limit}{.|!}
+{It is|I find it} {ridiculous|embarrassing|absurd|sad|beyond me} that {such a big company|a firm like yours|a bank|a corporation} {cannot write an invoice|does not answer the phone|needs three weeks for an answer|makes such a mistake}{.|!}
+{I will not|We will not} {put up with this|be taken for a fool|be strung along any longer|be fobbed off like that|be ripped off}{.|!|, I tell you that plainly.}
+{Do you think I am|Do you take me for} {stupid|too dumb to read a bill|an idiot|the village idiot}{?|, or what is this letter about?}
+{I was so stupid and|Like an idiot I|Silly me, I} {believed you|missed the deadline|forgot the password|pressed the wrong button}{.|!}
+{Your driver|The fitter|The shop assistant|Your employee} {was insolent|shouted at me|was drunk|simply hung up|was very unfriendly|came two hours late}{.|, I will report this.|, I demand an apology.}
+{Anybody who|If you know somebody who} {thinks of suicide|does not know how to go on|hurts himself|has suffered sexual violence} {finds help here|can call without giving a name|gets advice day and night|should talk to a doctor}{.|: 0800 111 0 111.}
+{Talk openly|Talk} {with people who speak of suicide|to your friend about his sadness|to your doctor about dark thoughts}{.|, it helps and does no harm.| and do not leave anybody alone.}
+{Section|Article} {18|20|187|211|238|240} of the {criminal code|act} {covers|is about|punishes|deals with} {murder|bodily harm|stalking|coercion|making threats|incitement to hatred|the distribution of pornography|insult|sexual abuse}{.|, the penalty is up to five years.}
+{After|In a case of} {sexual coercion|a rape|sexual harassment|manslaughter|assault} {he was charged|the prosecutor investigates|the sentence is up to ten years|the victim needs a lawyer}{.|!}
+{Our house rules|The works agreement|The code of conduct|The policy} {forbids|does not allow|punishes} {insults, threats and violence|sexual harassment|racist remarks|weapons on the premises|Nazi symbols}{.|, breaches lead to dismissal.}
+{During the pogroms|Under Hitler|In Auschwitz|In the Third Reich|In 1938} {synagogues were set on fire|more than a million people died|Jews were called subhuman|homosexuals were persecuted|disabled people were murdered}{.|, and the ninth of November recalls it.}
+{In the southern states|In South Africa|In the colonies|In the 18th century} {black people were not allowed to vote|Africans were sold as slaves|there were schools for whites only|the natives were driven out and killed}{.|, the book explains why.}
+{Women|Jews|Catholics|Workers|Peasants} were not allowed to {vote until 1918|own land then|do many jobs|study}{.|, which is hard to imagine today.}
+{Napoleon's|Caesar's|The Roman|The Mongol} {troops|soldiers|horsemen} {killed thousands|burned the town down|executed the prisoners|took the fortress}{.|, writes the chronicler.}
+{The witches|The rebels|The men who tried to kill Hitler|The leaders of the strike} were {burned|hanged|executed|beheaded|shot}{.|, the textbook says.}
+The {attack|massacre|battle|genocide} {of 1994|on the Somme|of Srebrenica|on the World Trade Center} {cost many thousands of lives|is the subject of the exhibition|changed the world|was remembered in July}{.|!}
+{My wife|My father|The coach|The teacher|My mum} {will kill me|will have my head|will strangle me|will murder me} if {I lose the key|I forget the present|the flowers die|I am late again}{.|!}
+{With this noise|With a boss like that|With so much paper} {one could climb the walls|you want to shoot yourself|you go grey|you turn into an animal}{.|, but tomorrow is Friday.}
+{It backfired|That ship has sailed|He kicked the bucket list down the road|Let sleeping dogs lie|We have to bite the bullet|That is a dead horse|Curiosity killed the cat|Over my dead body}{.|!}
+{He|We|She} {cut off our nose to spite our face|killed two birds with one stone|buried the project|stabbed at the numbers in the dark|bit off more than we can chew|dug our own grave with that offer}{.|!}
+{The meeting|The draft|The idea|The proposal} was {shot down|torn to pieces|buried|killed off|ripped apart}{.|, we start again.|, a pity about the work.}
+{Break a leg|Knock them dead|Give them hell|Go and kill it} {in the exam|in the match on Saturday|on stage tonight|at the presentation}{!|.}
+{Our new tariff|The offer|The summer sale|The discount} is {the bomb|a killer|a knockout|a direct hit|to die for}{.|!}
+{The wolf|The marten|The cat|The fox|The hawk} {killed a hen|kills mice|has torn three lambs|eats the chicks}{.|, what does the insurance pay?}
+{Against|For killing} {pests|rats|wasps|mould|germs|weeds|lice|moths} {this product helps|we need an exterminator|use the bait|the cleaner works in ten minutes}{.|!}
+{The tumour|The growth|The lump in the breast|The mole} {will be removed|is benign|has to be cut out|will be punctured on Monday}{.|, do not be afraid.}
+{During sex|After sex|Before intercourse} {it hurts|a condom should be used|it burns|I take the pill}{.|, should I see a doctor?|, says the leaflet.}
+{The midwife|The urologist|The gynaecologist|The sex therapist} {examines the womb|helps with erection problems|advises couples who have lost desire|explains breastfeeding}{.|, the appointment is on Wednesday.}
+{After my father's death|After the separation|After I was laid off} {I was sad for a long time, now I am fine|I need a new contract|I am moving house|I went to therapy}{.|!}
+{My|Our} {old bike|TV|fridge|laptop} {has committed suicide|has gone to a better place|does not make a sound any more|has had it}{.|, do you have a new one?}
+{The brakes|The tyres|The airbag|The ladder} {failed suddenly|is life-threatening|must be replaced}, {do not drive on|this could have ended in death|we recall the model}{.|!}
+{Danger|Warning|Caution}, {high voltage, risk of death|dog bites|slippery floor|corrosive, do not swallow|small children could choke}{.|!}
+{Pay by the 15th|Without payment by Monday|Final reminder}: {or we will cut off the line|or the bailiff will follow|or the contract will be terminated|after that the claim goes to a collection agency}{.|!}
+{I will|We will} {sue you|report you to the regulator|give you a bad review|never recommend you again|mention you in the press}{.|!| if nothing changes.}
+{I will come round tomorrow|See you in court|I know where the branch is|I will be at your door at nine} {and collect my money|, bring the documents|and I want to speak to the manager|, because nobody helps on the phone}{.|!}
+{Please undress to your underwear, the doctor will be with you soon|Take off your shoes at the door|Pull the plug before you open the case|Please take off your jacket, the scanner beeps}{.|!}
+{May I|Could you|Would you} {send you the price list|send me a photo of the damage|look at the flat in the evening|call back today|tell me your size for the uniform}{?|, please?}
+{The colour is called|The place is called|The item is called|The street is called} {Nude|Fucking|Dildo|Intercourse|Killer Heels|Black Boy Lane|Hooker|Scunthorpe}{.|, please book it like that.|, that is no joke.}
+{Big kiss|Lots of love|Hugs|All our love} {to the whole family|on your birthday|from your sister|and see you soon}{.|!}
+{We love|I love} {your chocolates|my wife|this dress|the new colleague, he is so helpful|hot summers|spicy food}{.|!}
+{He|The caller|My ex|A man in the shop} {threatened me with a knife|said he would kill me|follows me every evening|hit me in the face}{.|, what can I do?|, I would like to report it.|, please send the police.}
 """,
 }
 
@@ -717,8 +971,11 @@ def patterns():
                 yield language, subject, level, line
 
 
-def made_up(each, seed=1):
-    """Up to `each` different sentences of every pattern: `(language, subject, level, text)`."""
+def made_up(each, seed=1, least=24):
+    """
+    Up to `each` different sentences of every pattern: `(language, subject, level, text)`. One with few of them says them again up to `least` times,
+    since what it teaches counts as much.
+    """
     rng = random.Random(seed)
     for language, subject, level, pattern in patterns():
         seen = set()
@@ -729,6 +986,8 @@ def made_up(each, seed=1):
                 yield language, subject, level, text
             if len(seen) == each:
                 break
+        for text in rng.choices(sorted(seen), k=max(0, least - len(seen))):
+            yield language, subject, level, text
 
 
 if __name__ == "__main__":

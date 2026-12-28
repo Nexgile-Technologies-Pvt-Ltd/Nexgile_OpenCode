@@ -1,6 +1,7 @@
 /**
  * The watch over the tools and prompts of MCP servers (GTW-6). A prompt stands beside the tools under a name of its own (`promptKey`), and
- * everything that is said here of a tool holds for it too. A text is no part of it: what stands in it may change each day.
+ * everything that is said here of a tool holds for it too. So does a skill on the card of an agent of another platform (`skillKey`). A text is no
+ * part of it: what stands in it may change each day.
  *
  * A package pins each tool by a digest. A server can change its tools tomorrow, so the watch looks at them when the program starts and once
  * an hour, and the connector tells it when a call meets another tool. An entry whose tool has changed is `outdated` at once: the gateway
@@ -8,6 +9,7 @@
  *
  * A server that cannot be asked is no change: the last state stays, and after three looks an operator is told.
  */
+import { skillKey } from '@nexgile/agent-spec/a2a'
 import { type PromptAsk, promptAskOf, promptKey } from '@nexgile/agent-spec/mcp'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Clock, JsonObject } from '../contracts/index.ts'
@@ -70,6 +72,10 @@ export function toolUsesOf(pkg: AgentPackage): ToolUse[] {
   for (const [kind, entries] of [['read', pkg.reads], ['action', pkg.actions]] as const) {
     for (const [id, { call, connection, owner, approved, input }] of Object.entries(entries)) {
       const server = pkg.connections?.connections[connection]
+      if (server?.kind === 'a2a' && 'skill' in call) {
+        uses.push({ package: pkg.manifest.name, entry: `${kind}/${id}`, owner: whoOf(owner), connection, tool: skillKey(call.skill), digest: call.digest, entryDigest: approved?.digest ?? '', needsPerson: false })
+        continue
+      }
       if (server?.kind !== 'mcp' || !('tool' in call || 'prompt' in call)) continue
       const prompt = 'prompt' in call ? promptAskOf(call, Object.keys(input.properties)) : null
       uses.push({

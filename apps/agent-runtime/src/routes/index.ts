@@ -14,6 +14,7 @@ import { checkRoutes } from './checks.ts'
 import { connectRoutes } from './connect.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
+import { otherAgentRoutes } from './other-agents.ts'
 import { conversationRoutes } from './conversations.ts'
 import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
@@ -38,6 +39,7 @@ import { caseTestRoutes } from './case-tests.ts'
 import { qualityRoutes } from './quality.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
+import { repeatRunRoutes } from './repeat-runs.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runRoutes } from './runs.ts'
@@ -60,6 +62,7 @@ export const ROUTES: readonly Route[] = [
   ...meRoutes,
   ...connectionRoutes,
   ...mcpServerRoutes,
+  ...otherAgentRoutes,
   ...myConnectionRoutes,
   ...areaAccountRoutes,
   ...connectRoutes,
@@ -74,6 +77,7 @@ export const ROUTES: readonly Route[] = [
   ...caseTestRoutes,
   ...releaseRoutes,
   ...runTroubleRoutes,
+  ...repeatRunRoutes,
   ...troubleRoutes,
   ...stopRoutes,
   ...recoveryRoutes,

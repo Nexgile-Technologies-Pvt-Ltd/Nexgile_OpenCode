@@ -11,6 +11,9 @@ export class MadeUpKeptValues implements KeptValues {
   readonly entries = new Map<string, Set<string>>()
   private readonly calls = new Map<string, KeptResult>()
 
+  /** `repeated`: a run and those that it repeats. */
+  constructor(private readonly repeated: (runId: string) => readonly string[] = (runId) => [runId]) {}
+
   static nameOf({ scope: { areaId }, package: of, workflow }: Pick<KeptPlace, 'package' | 'workflow'> & { scope: { areaId: string } }, name: string, key: string | null = null): string {
     return [areaId, of, workflow, name, ...(key === null ? [] : [key])].join('/')
   }
@@ -23,7 +26,7 @@ export class MadeUpKeptValues implements KeptValues {
   async change(place: KeptPlace, { name, is, key }: OneKept, { way, value, onlyIf, requestKey }: KeptDeed): Promise<KeptResult> {
     const whose = MadeUpKeptValues.nameOf(place, name, key)
     const call = `${place.scope.runId}/${requestKey}`
-    const before = way === 'look' ? undefined : this.calls.get(call)
+    const before = way === 'look' ? undefined : this.repeated(place.scope.runId).map((runId) => this.calls.get(`${runId}/${requestKey}`)).find((one) => one !== undefined && ('output' in one || one === this.calls.get(call)))
     if (before) return before
     const done = is.entries === undefined ? this.changeValue(whose, { name, is, key }, { way, value, ...(onlyIf !== undefined && { onlyIf }) }) : (whyNotEntry(is, name, value) ?? this.changeEntry(whose, way, String(value)))
     this.calls.set(call, done)

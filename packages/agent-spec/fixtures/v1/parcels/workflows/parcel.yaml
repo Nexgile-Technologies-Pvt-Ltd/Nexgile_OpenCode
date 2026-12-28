@@ -1,0 +1,31 @@
+id: parcel
+title: Answer a question about a parcel
+time_zone: Europe/Berlin
+case: { key: "${input.questionId}", keep: 30d }
+deadline: 5d               # the other company may need days
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    questionId: { type: string, minLength: 1, maxLength: 40 }
+    question: { type: string, minLength: 1, maxLength: 1000 }
+    number: { type: string, title: Number of the shipment, maxLength: 20 }
+  required: [questionId, question]
+output: { answer: "${steps.ask.output.answer}" }
+steps:
+  - id: look-up
+    title: Look up the shipment
+    kind: read
+    when: "not is_missing(${input.number})"
+    read: get-shipment
+    with: { number: "${input.number}" }
+  - id: ask
+    title: Ask the freight agent
+    kind: agent
+    agent: dispatcher
+    with: { question: "${input.question}", number: "${input.number}" }
+  - id: answered
+    title: Answered
+    kind: end
+    result: answered

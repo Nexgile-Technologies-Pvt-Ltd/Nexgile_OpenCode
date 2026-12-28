@@ -103,6 +103,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `connections.yaml` | [The business systems](#connections-and-models) by name. Never an address or a secret |
 | `models.yaml` | [The models](#connections-and-models) by role |
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
+| `skills/<name>/…` | [The files of this skill](#skills): more to read, programs, pictures. Of any kind |
 | `documents/<id>.md` | [One document](#documents) that agents search |
 | `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
 | `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
@@ -1422,6 +1423,22 @@ the system shows now, and compares.
 
 <!-- end -->
 
+**`a2a`**, a skill of an [agent of another platform](other-agents.md), for reads and actions. An action says `key_sent_as: none`, or names a field
+of `data` when the other agent looks at a key against repeats. When the other agent asks something back about an action, `asks_back` is `person`
+(also when nothing is written) or `nobody`, because nobody would have approved the words of an agent:
+
+<!-- fields: skill-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `skill` | yes | text | The id of one skill on the card of the other agent. |
+| `digest` | yes | text | The digest of what the card says about the agent and about this skill. When one of them changes, the skill is refused until somebody has looked. |
+| `message` |  | text | What the other agent is told: "Where is shipment ${input.shipment}?". |
+| `data` |  | by name: any value | Values that go along with the text, for an agent that takes data: { shipment: "${input.shipment}" }. |
+| `asks_back` |  | `agent`, `person`, `nobody` | Who answers when the other agent asks something back. "agent", when nothing is written: the agent that has asked it. In a step of a workflow, where no agent asks, a person does. "person": always a person. "nobody": the task is given up. |
+
+<!-- end -->
+
 **`worker`**, [own functions of the company](workers.md#use-it-in-a-package), for reads and actions. A function always gets the key, so an action says `key_sent_as: none`:
 
 <!-- fields: function-call -->
@@ -1598,7 +1615,7 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge` | How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. |
 | `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
 | `connections.<name>.base` |  | text | For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules". |
 | `connections.<name>.test_documents` |  | list: text | For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them. |
@@ -1741,8 +1758,43 @@ description: How customers write about refunds. Read it before you decide what a
 
 <!-- end -->
 
-The head between the two lines of `---` has exactly `name` and `description`. The text below it has at most 200,000
-characters.
+The text below the head has at most 200,000 characters. The head has these fields:
+
+<!-- fields: skills -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `name` | yes | text | The same as the name of the folder. |
+| `description` | yes | text | When this know-how is needed. The model decides by it whether to read the text. |
+| `license` |  | text | Under which licence it may be used. For people. |
+| `compatibility` |  | text | What it needs where it is used, in the words of its author. For people. |
+| `metadata` |  | by name: text | What its author keeps beside it, such as an own version. For people. |
+| `allowed-tools` |  | text | What other programs may let a model use without a question. It gives no right here: an agent has the tools of its own file. |
+| `body` | yes | text | The text below the head, in Markdown. |
+
+<!-- end -->
+
+A skill is a folder. Beside `SKILL.md` it can hold files of any kind: more texts, tables, pictures, programs. The text says
+when each one is needed, by its path in the folder:
+
+```
+skills/claim-letters/
+  SKILL.md                  the text, which names the files
+  references/tone.md        read when the text says so
+  references/answers.csv
+  scripts/answer_by.py      a program, which an agent can run in a sealed box
+  assets/paper.png
+```
+
+- A file belongs to the release byte for byte. Nothing in it is changed, not even the ends of its lines.
+- A skill has at most 200 files beside its text and 10 MB, and each file at most 1 MB. The path inside the folder has at
+  most 150 characters.
+- Two files whose names differ only in capital letters are refused, because they are one file on Windows and macOS.
+- A folder that has no `SKILL.md` is an error.
+
+This is the open form of skills ([agentskills.io](https://agentskills.io/specification)): what others publish in it fits, and a
+skill of a package can be used elsewhere. How a skill comes in, who approves it and what an agent does with its files stands
+in the [guide to skills](skills.md).
 
 ## Documents
 

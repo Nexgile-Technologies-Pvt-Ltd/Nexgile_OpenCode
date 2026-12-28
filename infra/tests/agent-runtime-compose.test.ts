@@ -4,12 +4,14 @@
  *   docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
  *   NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-runtime bun test ./infra/tests/agent-runtime-compose.test.ts
  *
- * With the image nexgile/agent-box:dev, too, it tries the sealed boxes of compose.boxes.yaml (SBX-1, #2072).
+ * With the image nexgile/agent-box:dev, too, it tries the sealed boxes of compose.boxes.yaml (SBX-1, #2072), and with nexgile/agent-office:dev
+ * the files of old Office programs of compose.office.yaml (FIL-3, #2024).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, normalize } from 'node:path'
+import { missingFor } from '../agent-runtime/compose/files.ts'
 import { answerAsModel, readLetter } from '../agent-runtime/compose/model.ts'
 import { ROOT } from '../image-rules.ts'
 
@@ -27,12 +29,16 @@ interface Service {
 
 const FILE = 'infra/agent-runtime/compose.yaml'
 const BOXES = 'infra/agent-runtime/compose.boxes.yaml'
+const OFFICE = 'infra/agent-runtime/compose.office.yaml'
 const BOX_IMAGE = process.env.NEXGILE_IMAGE_AGENT_BOX || 'nexgile/agent-box:dev'
+const OFFICE_IMAGE = process.env.NEXGILE_IMAGE_AGENT_OFFICE || 'nexgile/agent-office:dev'
 const { services } = Bun.YAML.parse(readFileSync(join(ROOT, FILE), 'utf8')) as { services: Record<string, Service> }
 const mounts = (name: string) => (services[name]!.volumes ?? []).map((line) => line.split(':') as [from: string, to: string, how?: string])
 const ONLY = process.env.NEXGILE_IMAGE_ONLY
 const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1' && (!ONLY || ONLY === 'agent-runtime')
-const hasBoxImage = ENABLED && spawnSync('docker', ['image', 'inspect', BOX_IMAGE]).status === 0
+const has = (image: string) => ENABLED && spawnSync('docker', ['image', 'inspect', image]).status === 0
+const hasBoxImage = has(BOX_IMAGE)
+const hasOfficeImage = has(OFFICE_IMAGE)
 
 describe(FILE, () => {
   test('nothing but the image of the Runtime and a PostgreSQL that is named by its digest', () => {
@@ -66,6 +72,13 @@ describe(FILE, () => {
     }
   })
 
+  test('every file of the repository that its programs load is in the image, or comes with a folder that the program is given', () => {
+    for (const [name, program] of [['prepare', 'prepare.ts'], ['company', 'company.ts'], ['letters', 'letters.ts']] as const) {
+      const given = (services[name]!.volumes ?? services.company!.volumes!).map((line) => line.split(':')[0]!).filter((from) => from.startsWith('.')).map((from) => normalize(join('infra/agent-runtime', from)))
+      expect([name, missingFor([`infra/agent-runtime/compose/${program}`], given)]).toEqual([name, []])
+    }
+  })
+
   test('no secret stands in it: each one is a file that the first start makes', () => {
     for (const { environment } of Object.values(services)) for (const name of Object.keys(environment ?? {})) expect(name).toEndWith('_FILE')
     const settings = readFileSync(join(ROOT, 'infra/agent-runtime/compose/runtime.yaml'), 'utf8')
@@ -83,6 +96,17 @@ describe(BOXES, () => {
     }
     // nothing of it is in the trial without it
     expect(readFileSync(join(ROOT, FILE), 'utf8')).not.toContain('docker.sock')
+  })
+})
+
+describe(OFFICE, () => {
+  const added = Bun.YAML.parse(readFileSync(join(ROOT, OFFICE), 'utf8')) as { name: string; services: Record<string, Service & { networks?: string[] }>; networks: Record<string, object> }
+  test('LibreOffice is in a program of its own, without a right, a port, another secret than its key, or a way out', () => {
+    expect(added.services.office).toMatchObject({ read_only: true, tmpfs: ['/tmp'], cap_drop: ['ALL'], security_opt: ['no-new-privileges'], volumes: ['keys-office:/keys/office:ro'], networks: ['office'] })
+    expect(added.networks).toEqual({ office: { internal: true } })
+    for (const [name, service] of Object.entries(added.services)) expect([name, service.ports, service.privileged]).toEqual([name, undefined, undefined])
+    // both files beside compose.yaml belong to the same trial
+    expect(added.name).toBe((Bun.YAML.parse(readFileSync(join(ROOT, BOXES), 'utf8')) as { name: string }).name)
   })
 })
 
@@ -106,7 +130,7 @@ describe('the made-up model', () => {
 
 describe.skipIf(!ENABLED)('docker compose up (NEXGILE_IMAGE_TESTS=1)', () => {
   // a name of its own, so that it takes nothing away from somebody who tries the Runtime out on this machine
-  const env = { ...process.env, NEXGILE_AGENTS_IMAGE: process.env.NEXGILE_IMAGE_AGENT_RUNTIME || 'nexgile/agent-runtime:dev', NEXGILE_BOX_IMAGE: BOX_IMAGE }
+  const env = { ...process.env, NEXGILE_AGENTS_IMAGE: process.env.NEXGILE_IMAGE_AGENT_RUNTIME || 'nexgile/agent-runtime:dev', NEXGILE_BOX_IMAGE: BOX_IMAGE, NEXGILE_OFFICE_IMAGE: OFFICE_IMAGE }
   const withBoxes = (...args: string[]) => compose('-f', join(ROOT, BOXES), ...args)
   const compose = (...args: string[]) => spawnSync('docker', ['compose', '-p', 'nexgile-agents-test', '-f', join(ROOT, FILE), ...args], { encoding: 'utf8', env, maxBuffer: 32 << 20 })
   const down = () => compose('down', '-v', '--timeout', '5')
@@ -131,6 +155,24 @@ describe.skipIf(!ENABLED)('docker compose up (NEXGILE_IMAGE_TESTS=1)', () => {
     expect(text).toContain('letter-1: booked.')
     expect(text).toContain('started again since then')
   }, 180_000)
+  test.skipIf(!hasOfficeImage)('with the third file, a file of an old Office program is read by a service that reaches neither the database nor anything outside', async () => {
+    down()
+    const withOffice = (...args: string[]) => compose('-f', join(ROOT, OFFICE), ...args)
+    try {
+      const up = withOffice('up', '--detach', '--no-build')
+      expect({ status: up.status, stderr: up.status === 0 ? '' : `${up.stderr}${withOffice('logs').stdout}` }).toEqual({ status: 0, stderr: '' })
+      const inside = (service: string, command: string, input?: Uint8Array) => spawnSync('docker', ['compose', '-p', 'nexgile-agents-test', '-f', join(ROOT, FILE), '-f', join(ROOT, OFFICE), 'exec', '-T', service, 'sh', '-c', command], { encoding: 'utf8', env, input })
+      expect(inside('runtime', 'nexgile-agent-runtime check').stdout).toContain('every setting can be read')
+      expect(inside('runtime', 'nexgile-agent-runtime office state').stdout).toContain('The service for files of old Office programs works.')
+      const old = readFileSync(join(ROOT, 'packages/file-readers/src/__tests__/fixtures/old-office/terms.doc'))
+      expect(inside('runtime', 'cat > /tmp/terms.doc && nexgile-agent-runtime office try /tmp/terms.doc', old)).toMatchObject({ status: 0, stdout: expect.stringContaining('Refunds within 30 days of the purchase.') })
+      const reach = (host: string, port: number) => inside('office', `bun -e "await Bun.connect({ hostname: '${host}', port: ${port}, socket: { data() {} } }).then(() => console.log('reached'), () => console.log('closed')); process.exit()"`).stdout.trim()
+      expect([reach('127.0.0.1', 4170), reach('database', 5432), reach('1.1.1.1', 443)]).toEqual(['reached', 'closed', 'closed'])
+    } finally {
+      expect(withOffice('down', '-v', '--timeout', '5').status).toBe(0)
+    }
+  }, 180_000)
+
   test.skipIf(!hasBoxImage)('with the second file, a program runs in a sealed box and does not reach the database, and nothing of it is left behind', async () => {
     down()
     try {

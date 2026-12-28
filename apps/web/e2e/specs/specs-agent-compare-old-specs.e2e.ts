@@ -40,7 +40,9 @@ import { documentAction, documentActions, expectDocumentAction, expectFocusAt, e
 import { literal, systemSql } from './support/chat-turns.ts'
 import { editorContent, storedMarkdown } from './support/spec-editor.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
-import { addProjectMember, clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { folder } from './support/knowledge-page.ts'
+import { showTab } from './support/side-panel.ts'
+import { addProjectMember, clientOf, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const ADMIN = 'admin@acme.test'
@@ -268,22 +270,29 @@ test('BRN-7: Compare with old specs after What\'s left to build on a feature doc
   // the Knowledge page: the folder Old specs with its two old specs (the interviews at the top); the drawer suggests
   // the skill among the knowledge skills
   await editor.goto(at('/knowledge'))
-  const oldSpecs = editor.locator('[data-knowledge-folder]').filter({ has: editor.locator('[data-knowledge-folder-name]', { hasText: 'Old specs' }) })
+  const oldSpecs = folder(editor, 'Old specs')
   await expect(oldSpecs).toBeVisible({ timeout: 30_000 })
-  await expect(oldSpecs.locator('[data-knowledge-folder-count]')).toHaveText(en('specs.knowledge.folders.fileCount_other', { count: 2 }))
-  await oldSpecs.click()
-  const names = editor.locator('[data-knowledge-file] [data-knowledge-name]')
+  if (HAS_NEW_SCREENS) await oldSpecs.getByRole('link').click()
+  else {
+    await expect(oldSpecs.locator('[data-knowledge-folder-count]')).toHaveText(en('specs.knowledge.folders.fileCount_other', { count: 2 }))
+    await oldSpecs.click()
+  }
+  const names = editor.locator(HAS_NEW_SCREENS ? '[data-knowledge-folder-page] [data-row-stop="name"]' : '[data-knowledge-file] [data-knowledge-name]')
   await expect.poll(async () => (await names.allTextContents()).map((s) => s.trim()).sort(), { timeout: 30_000 }).toEqual(['Booking rules 2019', 'Reminders spec 2020'])
-  await expect(toggle).toBeVisible()
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  // on the new screens the agent has a tab beside what is known of the folder
+  if (HAS_NEW_SCREENS) await showTab(editor, 'agent')
+  else {
+    await expect(toggle).toBeVisible()
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  }
   const chip = drawer(editor).locator(`[data-chat-skill-suggestion="${ENTRY}"]`)
   await expect(chip).toBeVisible()
   await expect(chip).toHaveAttribute('aria-pressed', 'false')
   await chip.click()
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await (HAS_NEW_SCREENS ? editor.locator('[data-frame-close-panel]') : drawer(editor).locator('[data-agent-drawer-close]')).click()
 
   // the project's copy deleted: the request alone, no skill chosen
   await client.call('specs.skills.delete', { params: { ...params, documentId: built.skills[ENTRY]!.id } })

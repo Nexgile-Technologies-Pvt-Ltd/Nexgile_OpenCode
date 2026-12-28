@@ -114,8 +114,20 @@ one action:book-large-refund. Never promise a refund that is not booked.
     tools=[get_invoice, find_rules, book_refund, book_large_refund],
     knows=[invoice],
     output={"answer": data.text(max=5000)},
-    chat=chat(open_to=[EMPLOYEE], time_zone="Europe/Berlin", keep="30d", max_turns=100, budget=money("2.00", "EUR"), budget_tokens=400_000, history=history(last=8, older="summary", model=main),
-        examples=["Has the invoice inv-1001 been paid?", "A customer sends something back. What are the rules?", "Please refund 24.80 EUR for the invoice inv-1001."]),
+    chat=chat(
+        open_to=[EMPLOYEE],
+        time_zone="Europe/Berlin",
+        keep="30d",
+        max_turns=100,
+        budget=money("2.00", "EUR"),
+        budget_tokens=400_000,
+        history=history(last=8, older="summary", model=main),
+        examples=[
+            "Has the invoice inv-1001 been paid?",
+            "A customer sends something back. What are the rules?",
+            "Please refund 24.80 EUR for the invoice inv-1001.",
+        ],
+    ),
     budget=money("0.20", "EUR"),
     max_model_calls=12,
 )

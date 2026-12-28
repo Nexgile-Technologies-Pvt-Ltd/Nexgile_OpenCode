@@ -3,7 +3,7 @@
  * which tests and agents it touches. Pure: it runs in a process of its own (`../reading`), because a large package takes seconds to read.
  */
 import { RISKS, describeChanges, namedBy, shownValues, usesIn, type Change, type Named } from '@nexgile/agent-spec/changes'
-import { migratePackage, PackageMemory, placesOfAll, readPackage, type Migration, type OpenPackage, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
+import { bytesOfWords, migratePackage, type Migration, type OpenPackage, type PackageFiles, PackageMemory, type PackageModel, placesOfAll, readPackage } from '@nexgile/agent-spec/files'
 import { noteLines } from '@nexgile/agent-spec/notes'
 import type { PartName, ProblemPath } from '@nexgile/agent-spec/schema'
 import { STUDIO_COMPARISON_LIMITS as L, type StudioChange, type StudioComparison, type StudioSideFormat, type StudioTouched } from '@nexgile/platform-client'
@@ -25,8 +25,6 @@ export type Compared = Pick<StudioComparison, 'changes' | 'total' | 'form' | 'un
 
 /** What a person has to look at first, among changes of the same risk. */
 const PARTS: readonly PartName[] = ['actions', 'connections', 'policies', 'agents', 'workflows', 'rules', 'reads', 'objects', 'links', 'skills', 'documents', 'facts', 'models', 'tests', 'manifest']
-
-const encoder = new TextEncoder()
 
 interface Side {
   package: OpenPackage
@@ -79,7 +77,7 @@ function differentFiles(before: Texts, after: Texts): string[] {
 
 /** The package in the newest format. */
 function open(texts: Texts, migrations: readonly Migration[] | undefined, memory: PackageMemory): Side {
-  const files = memory.known(new Map(texts.map(([path, content]) => [path, encoder.encode(content)])))
+  const files = memory.known(new Map(texts.map(([path, content]) => [path, bytesOfWords(content)])))
   const raised = migratePackage(files, migrations)
   const read = readPackage(raised.ok ? raised.files : files, memory)
   // a head that cannot be read is one broken file; a format that nobody knows makes the whole package unreadable

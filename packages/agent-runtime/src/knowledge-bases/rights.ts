@@ -36,6 +36,8 @@ export interface BaseRights {
   approve: boolean
 }
 
+export const NO_RIGHTS: BaseRights = { see: false, search: false, change: false, set: false, give: false, approve: false }
+
 export const mayMake = ({ roles }: Pick<Asker, 'roles'>): boolean => MAKE.some((role) => roles.has(role))
 
 export function rightsOf({ owner, editors, searchers }: Whose, { kind, roles }: Pick<Asker, 'kind' | 'roles'>): BaseRights {

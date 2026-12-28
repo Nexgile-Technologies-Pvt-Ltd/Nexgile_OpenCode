@@ -5,7 +5,7 @@ A connection says where a business system is, how the Runtime signs in there, an
 A connection comes from one of two places:
 
 - **The settings file.** Whoever runs the installation writes it. It holds first, and no page changes it.
-- **The Runtime itself.** With `features: [connections, settings]` in the area, administrators add, change and remove connections without a change of the file and without a restart. Each one is the [setting](area-settings.md) `connections.<name>`: every change stands in the list of changes with who, when and why, can be taken back, and holds in every running program within five seconds.
+- **The Runtime itself.** With `features: [connections, settings]` in the area (`mcp` and `a2a` in place of `connections` for these two kinds), administrators add, change and remove connections without a change of the file and without a restart. Each one is the [setting](area-settings.md) `connections.<name>`: every change stands in the list of changes with who, when and why, can be taken back, and holds in every running program within five seconds.
 
 These rules do not depend on a model. No agent can add, change or read the settings of a connection.
 
@@ -13,9 +13,11 @@ These rules do not depend on a model. No agent can add, change or read the setti
 
 | Kind | For | Its page | What a change of these needs: a second administrator |
 | --- | --- | --- | --- |
+| `a2a` (with the switch `a2a`) | An agent of another platform | [other-agents.md](other-agents.md) | The address, the host where the agent works, the way to sign in, a card without a right signature, telling it more than before, and a skill that only reads where it counted as a change |
 | `app` | A system of the catalogue | [ready-connections.md](ready-connections.md) | The system, the way to sign in, its fields |
 | `http` | A service over HTTP | [http.md](http.md), [sign-ins.md](sign-ins.md) | The address, the way to sign in, the certificates |
 | `mcp` (with the switch `mcp`) | An MCP server | [mcp.md](mcp.md) | The address, the way to sign in |
+| `a2a` (with the switch `a2a`) | An agent of another platform | [other-agents.md](other-agents.md) | The address, the host of the agent, the way to sign in, a card without a signature, telling the other side more, and a skill that changes something becoming one that only reads |
 | `servicenow` | ServiceNow | [servicenow.md](servicenow.md) | The address, the way to sign in |
 | `sharepoint` | SharePoint and OneDrive | [sharepoint.md](sharepoint.md) | The address, the way to sign in |
 | `sql` | PostgreSQL, SQL Server, MySQL, Oracle | [databases.md](databases.md) | The machine, the database, the user, the way to sign in, `tls`, and under which name the database hears for whom it reads |
@@ -56,6 +58,27 @@ A new key often needs a while: somebody has to let it in at the system, or a cac
 
 It works in the same way for a key, a token, a client of OAuth (also the one with which people connect their accounts), a signed token, the signature of AWS, a signature over what is sent, a certificate, the [two keys of a user](https://docs.snowflake.com/en/user-guide/key-pair-auth) of Snowflake, an MCP server, and for the signature on events that a system sends.
 
+## The test
+
+With `features: [connections]` in the area, an operator or an administrator asks whether a connection works: `POST /api/v1/areas/<area>/connections/<name>/test`. Before there is a running program, [`try-read`](runtime.md) asks the same from a file. Every kind gets the same five questions, and each has an answer of its own, so that you know where to look:
+
+| Question | How it is asked |
+| --- | --- |
+| `reached`: does the server answer? | One request without a sign-in, or a first word with the database. The answer says how long it took |
+| `certificate`: is its certificate right? | The same request, with the `ca` of the settings |
+| `sign_in`: does it take the account? | The first real request. Where it can, the test also asks as a stranger: when a stranger gets the same answer, nobody has looked at the secret, and the test says so (`not_proven`). An agent of another platform is asked for a task that nobody has given: that begins nothing |
+| `can_read`: may the account read? | `sql`: how many tables. `http`: what `test_path` names. `app`: whose account it is, and which [rights](ready-connections.md#what-is-missing-before-the-first-run) are missing. `mcp`: what the server offers. `a2a`: how many skills the card of the other agent names. `servicenow`: the names of tables and columns. `sharepoint`: each site |
+| `no_write`: can it only read? | `sql`: [the test tries to make a table](databases.md#try-a-connection-and-a-read), which has to be refused. For the other kinds the release says what an agent may change, so the test changes nothing and leaves this open |
+
+The answer to each is `yes`, `no` or `not_tested`, with a sentence and, where something is wrong or open, a `code`. `ok` is true when the server answers and no question has a `no`. The first `no` stands also beside `ok`, as `code` and `message`.
+
+- **The test takes the secret of today.** It keeps no token of before, and it uses the new one of two. When that one is refused and the one before goes on, the test asks with it, too, and says until when agents go on with it (`old`).
+- **Where each person has an account of their own,** the account of whoever tests is asked. Without one, the sign-in stays open (`no_person_access`).
+- **A second test beside a running one** gets the answer of the first. After too many wrong passwords many systems lock an account, so nothing asks twice.
+- A server that does not answer costs at most 40 seconds: 10 for the first question, and 15 for each sign-in that is tried.
+- No answer holds a secret, also when the system repeats it.
+- A `worker` answers when a program of it is connected. The test counts the functions that it offers, and calls none.
+
 ## For other programs
 
 | Request | Does | Who |
@@ -64,6 +87,7 @@ It works in the same way for a key, a token, a client of OAuth (also the one wit
 | `GET /api/v1/areas/<area>/connection-forms` | The fields of every kind and of every way to sign in, with their words in English and German. They are made from the schema that also reads the file | Administrator |
 | `GET /api/v1/areas/<area>/connections/<name>` | The settings of one, which parts of its secret are missing, when it ends (`endsAt`), until when the one before goes on (`oldUntil`), and whether that is possible here (`mayGoOn`) | Operator, auditor, administrator |
 | `PUT /api/v1/areas/<area>/connections/<name>` | Saves one: `kind`, `settings`, `secret` with its parts, `secretEndsAt`, `test`, `reason`, and `replaces`, the number of the change that you have seen | Administrator, signed in as a person |
+| `POST …/connections/<name>/test` | [Tests](#the-test) one. Needs the switch `connections` | Operator, administrator |
 | `PUT …/connections/<name>/secret` | Gives another secret: `{ "value": "…" }`, or `{ "parts": { … } }` where there are several and for a worker. With the switch `connections` also `endsAt`, when it ends, and `oldUntil`, so long the one before goes on: moments such as `2027-04-01T00:00:00Z` | Administrator, signed in as a person |
 | `PUT …/connections/<name>/secret/end` | Says when the secret ends: `{ "endsAt": "…" }`, or `null` when nobody knows it. For a worker with `"part"` | Administrator, signed in as a person |
 | `DELETE …/connections/<name>/secret/old` | Ends the one before now | Administrator, signed in as a person |

@@ -140,6 +140,7 @@ export const WordChangeText = z.object({
   documentId: Id.nullable(),
   documentName: z.string().nullable(),
   caseId: Id.nullable(),
+  caseNumber: z.int().min(1).nullable(),
   ref: z.string().nullable(),
   heading: z.string().nullable(),
   before: z.string(),

@@ -35,6 +35,8 @@ the one that is open. The rest of this guide holds there too; only the places of
   the places, and the address that takes emails.
 - **About this file**, beside it (on a small page in the menu **…**), has everything that is said about the file: its folder, label, owner, language,
   how much it counts, when it holds, who can read it, its versions, similar files and what is based on it.
+- **What somebody else changes** shows at once, without loading the page again: a file that is added, renamed, moved or deleted, and what
+  is said about one. Who sees only a part of the project sees such a change within a minute, or when they come back to the page.
 - **On a phone** the tree comes first, and a file is a page of its own. On a page of 860 to 1180 pixels the start page keeps the tree
   and folds the side panel; an open file keeps the panel and folds the tree.
 
