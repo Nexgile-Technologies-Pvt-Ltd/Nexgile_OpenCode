@@ -631,6 +631,23 @@ describe('limits', () => {
     expect((await send(second.key, { text: 'The other sender goes on' }, { ip: '10.70.2.2' })).status).toBe(201)
   })
 
+  test('a flood of made-up keys, preflights and files from one address is refused before anything is looked up', async () => {
+    const { s } = await fresh()
+    const ip = '10.71.0.1'
+    const ask = (i: number) =>
+      i % 3 === 0
+        ? w.fetch(`${BASE}/api/v1/feedback/${newSenderKey(A)}`, { method: 'OPTIONS', headers: { origin: SHOP, 'x-test-ip': ip } })
+        : w.fetch(`${BASE}/api/v1/feedback/${newSenderKey(A)}${i % 3 === 1 ? `/files/${'a'.repeat(43)}` : ''}`, { method: i % 3 === 1 ? 'PUT' : 'POST', headers: { origin: SHOP, 'content-type': i % 3 === 1 ? 'text/plain' : 'application/json', 'x-test-ip': ip }, body: '{"text":"x"}' })
+    const statuses: number[] = []
+    for (let i = 0; i < 130; i++) statuses.push((await ask(i)).status)
+    expect(statuses.slice(120)).toEqual(Array(10).fill(429))
+    expect((await send(s.key, { text: 'x' }, { ip })).status).toBe(429)
+    // a minute later, and from any other address, it goes on
+    expect((await send(s.key, { text: 'x' }, { ip: '10.71.0.2' })).status).toBe(201)
+    w.clock.now += 61_000
+    expect((await send(s.key, { text: 'y' }, { ip })).status).toBe(201)
+  })
+
   test('the files of a sender have a limit of their own for the day: the words stay', async () => {
     const { projectId, s } = await fresh()
     const file = { name: 'a.log', contentType: 'text/plain', sizeBytes: 10 * 1024 * 1024 }
