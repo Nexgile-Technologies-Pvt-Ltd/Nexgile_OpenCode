@@ -33,6 +33,7 @@ import { useKnownSession } from './session'
 import { ShellFrame } from './ShellFrame'
 import { ShellHeaderEnd } from './ShellHeaderEnd'
 import { SignedInRoute } from './SignedInRoute'
+import { useShellTheme } from './theme'
 import { ROUTE_TITLE_KEYS, ShellTitle } from './titles'
 
 /** The prefix of every organisation page (#367, "Web routes"). */
@@ -58,15 +59,8 @@ export function guardPage(definition: ShellRouteDefinition, params: Record<strin
 
 export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRouteDefinition[] }) {
   const route = useShellRoute(routes)
-  const isAuthEntry = route.name === 'signIn' || route.name === 'signUp'
-  useLayoutEffect(() => {
-    if (!isAuthEntry) return
-    const root = document.documentElement
-    // Use Nexgile's light palette for account entry and restore the active mode when leaving.
-    if (root.classList.replace('dark', 'light')) {
-      return () => { root.classList.replace('light', 'dark') }
-    }
-  }, [isAuthEntry])
+  // Nexgile's light palette where an account is entered
+  useShellTheme(route.name === 'signIn' || route.name === 'signUp')
 
   const definition = route.name === 'notFound' ? undefined : routes.find(item => item.name === route.name)
   function renderPage(target: ShellRoute, visible = true) {

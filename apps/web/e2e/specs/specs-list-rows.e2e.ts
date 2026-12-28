@@ -172,6 +172,7 @@ test('each action of a set is in the menu of its row, by pointer and by keyboard
     await open(page, at)
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
+      await expect(page.locator('html')).toHaveClass(new RegExp(`(^| )${colorScheme}( |$)`))
       for (const width of [1440, 1280, 640]) {
         await page.setViewportSize({ width, height: 800 })
         await row(page, 'Payment').hover()
