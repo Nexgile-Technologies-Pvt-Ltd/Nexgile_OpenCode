@@ -82,6 +82,9 @@ beforeAll(async () => {
   collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
   // ACC-2: agent jobs and Ask the agent work on the organisation's default shared AI connection
   await shareAiConnection(w, c.members.A.owner, A)
+  // CWK-2: a route behind a switch that is off by default
+  await changeFlag(w.t.db, 'specs.run_steps', () => ({ enabled: true }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SPC-01 test: Ask for a change on' })
+  expect(await w.deps.flags.refresh()).toBe(true)
 }, 120_000)
 afterAll(async () => {
   await collab?.close()
@@ -1198,6 +1201,8 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.cloudRuns.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/cloud-runs`) },
   'specs.cloudRuns.get': { action: 'project.view', ok: 200, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}`) },
+  // the scene's run still waits in the queue, which takes no change yet
+  'specs.cloudRuns.askForChange': { action: 'workItem.write', ok: 409, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/changes`, { text: 'Say which file is broken.' }) },
   'specs.cloudRuns.stop': { action: 'project.manage', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/stop`) },
   // SAG-08 status proposals (the rest of their cases: src/specs/agent-jobs/__tests__/checks.integration.ts): a finished
   // check of the scene's spec with one open done proposal on its first item; each allowed caller decides a fresh one
