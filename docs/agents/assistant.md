@@ -64,7 +64,8 @@ failed there is no button: an Owner or Admin looks at them on the page Tests.
 
 **A test does not change in silence.** A test says what the person wants, so the assistant has to put right what it tests. The service does not
 take a change of a test that the project has, or its removal, unless the assistant says why the test itself is wrong (`tests_because`). The
-draft then names each of these tests and shows the reason, before anything else. New tests are not named there.
+draft then names each of these tests and shows the reason, before anything else. New tests are not named there. The same holds for a
+[judge](judges.md) of the project: one that is content with less would let every answer pass.
 
 Whoever may add a report sees the button, so a Viewer does not ([who may do what](studio-releases.md#who-may-do-what)).
 

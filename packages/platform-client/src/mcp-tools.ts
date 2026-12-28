@@ -2937,7 +2937,7 @@ const ProposePackageChangeInput = z.strictObject({
     .max(STUDIO_ASSISTANT_LIMITS.testsBecauseChars)
     .refine(multiLine, { message: 'must not contain control characters' })
     .optional()
-    .describe('Only when you change or delete a test that the project has: why this test itself is wrong, in the language of the person, who reads it beside the draft. Without it such a test stays as it is'),
+    .describe('Only when you change or delete a test or a judge that the project has: why it is wrong itself, in the language of the person, who reads it beside the draft. Without it a test and a judge stay as they are'),
 })
 const ProposePackageChangeOutput = z.strictObject({
   round: z.number().int().min(1).max(STUDIO_ASSISTANT_LIMITS.rounds),

@@ -482,7 +482,7 @@ function proposedText({ given, taken, refused, outdated, moved, check, files, sa
     taken.length === 0 ? 'Nothing of this call is in your draft.' : files.length === 0 ? 'Your draft is empty: the files are as in the project.' : `The person sees your draft now. It changes:\n${list(files.map(([path, content]) => (content === null ? `${path} (deleted)` : path)))}`,
     // a model that wrote only a comment about a change told the person that the change was there
     ...(same.length > 0 ? [`These files do the same as before, because only comments or the form are different. Do not tell the person that they changed what happens:\n${list(same)}`] : []),
-    ...(tests.length > 0 ? [`Your draft changes what the project's own tests ask for. The person sees that with your reason. Name each of them in your answer, with what is different:\n${list(tests.map(({ path, change }) => (change === 'deleted' ? `${path} (deleted)` : path)))}`] : []),
+    ...(tests.length > 0 ? [`Your draft changes what the project's own tests and judges ask for. The person sees that with your reason. Name each of them in your answer, with what is different:\n${list(tests.map(({ path, change }) => (change === 'deleted' ? `${path} (deleted)` : path)))}`] : []),
     ...checkLines(check),
     // some models hand in one kind of file after the other, and have no round left for the workflow
     ...(doesNothing && roundsLeft > 0 ? [`The package has no workflow yet, so nothing in it runs. When the person wants one, put everything that is still missing into the next call: only ${plural(roundsLeft, 'more call')} ${roundsLeft === 1 ? 'is' : 'are'} possible in this answer.`] : []),

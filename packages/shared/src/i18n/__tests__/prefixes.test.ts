@@ -110,7 +110,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, and the buttons of the direct Cowork chat", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, and the buttons of the direct Cowork chat", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -186,6 +186,7 @@ describe("prefix registry", () => {
       "studio.code.mark.*": "apps/web/src/studio/code/FileList.tsx",
       "studio.code.newFile.about.*": "apps/web/src/studio/code/NewFile.tsx",
       "studio.code.newFile.kinds.*": "apps/web/src/studio/code/NewFile.tsx",
+      "studio.judges.check.*": "apps/web/src/studio/changes/values.ts",
       "studio.map.about.*": "apps/web/src/studio/ontology/EntryView.tsx",
       "studio.map.check.*": "apps/web/src/studio/ontology/EntryView.tsx",
       "studio.map.checked.*": "apps/web/src/studio/ontology/entry-words.ts",

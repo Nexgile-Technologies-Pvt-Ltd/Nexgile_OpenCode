@@ -2478,8 +2478,8 @@ Only in such an answer. It is a read tool, because it changes nothing of the pro
 text), `found` (entries of `read_documents`, which go in with their sentences, with the `owner` and the day `valid_from`
 for those that name none) and `deleted` go into the draft that the person sees beside the chat and takes or throws away. Each of the three may be
 an empty list, but not all of them. `summary` says what the whole draft does. A file that sets a limit to `none` where there was one is not taken, whatever the model was told, and an approval
-that the model wrote is taken out of an entry of the map. A test that the project has is changed or deleted only with
-`tests_because`, a reason that the person reads beside the draft; without it the test stays as it is. The answer says what was `taken`, what was `refused` with the line, its words and the reason, whether the check
+that the model wrote is taken out of an entry of the map. A test or a judge that the project has is changed or deleted only with
+`tests_because`, a reason that the person reads beside the draft; without it it stays as it is. The answer says what was `taken`, what was `refused` with the line, its words and the reason, whether the check
 finds nothing more to repair (`ok`), the `round` and how many are left (`roundsLeft`; five in one answer). Errors: `forbidden`,
 `invalid_input`, `limit_reached` (no round left), `unavailable` (others change the project at this moment).
 
@@ -2780,7 +2780,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (#1782):** `read_spec_document` answers `sharedRequirements`: which requirements were taken over from another project, in which
   version, and whether a newer one waits.
 - **2026-12 (#1767):** `read_test_report`: which tests of a Studio project did not pass, and why, for the assistant. And
-  `propose_package_change` takes `tests_because`, without which no test of the project changes.
+  `propose_package_change` takes `tests_because`, without which no test and no judge of the project changes.
 - **2026-12 (#1769):** `read_package_format` takes the part `lists`: how one expression filters, orders, cuts and adds up a list, and what a
   condition in a decision table can say. (The part came with #1769; this entry and the snapshot followed in the test of #1118, which found
   the snapshot test failing on main.)

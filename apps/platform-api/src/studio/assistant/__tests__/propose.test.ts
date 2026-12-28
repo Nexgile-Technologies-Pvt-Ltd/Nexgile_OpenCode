@@ -195,6 +195,17 @@ describe('the tests of the project (#1767)', () => {
     expect(stay(change(SMALL, 'times: 1', 'times: 0'), done.draft).refused).toHaveLength(1)
   })
 
+  test('a judge of the project stays too: one that is content with less would let every answer pass', () => {
+    const judge = 'judges/letter-complete.yaml'
+    const words = 'id: letter-complete\ntitle: Letter is complete\nquestion: Is the letter complete?\nscale: { points: [The sum, The day] }\ngood_from: 2\n'
+    const files = [...REFUND, [judge, words] as [string, string]]
+    const less: Changes = [[judge, words.replace('good_from: 2', 'good_from: 1')]]
+    expect(propose({ package: files, draft: [], changes: less, testsStay: true })).toMatchObject({ draft: [], tests: [], refused: [{ file: judge, message: expect.stringContaining('This is a judge of the project') }] })
+    expect(propose({ package: files, draft: [], changes: less }).tests).toEqual([{ path: judge, change: 'changed' }])
+    expect(propose({ package: files, draft: [], changes: [[judge, null]] }).tests).toEqual([{ path: judge, change: 'deleted' }])
+    expect(propose({ package: REFUND, draft: [], changes: [[judge, words]], testsStay: true })).toMatchObject({ refused: [], tests: [], check: { ok: true } })
+  })
+
   test('a new test, one that the draft has made, and another form need no reason', () => {
     const fresh: Changes = [['tests/new.yaml', fileOf(REFUND, SMALL).replace('id: small-refund', 'id: new')]]
     const first = stay([...fresh, [SMALL, `# read by hand\n${fileOf(REFUND, SMALL)}`]])

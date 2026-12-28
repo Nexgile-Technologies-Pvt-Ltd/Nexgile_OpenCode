@@ -14,7 +14,7 @@ import { conflictJson, holdProject, saveVersion, type StudioActor, type StudioEn
 import { filesOf, readFiles, type ProjectRow } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import type { Texts } from '../reading/tasks.ts'
-import { isTest, layOver, type Changes } from './propose.ts'
+import { layOver, saysWhatIsWanted, type Changes } from './propose.ts'
 import { insertMessage, isStreaming, lastAnswer, lockChat, readDraft, touchChat, writeDraft, type DraftRow } from './store.ts'
 
 type Lying = Pick<DraftRow, 'baseVersion' | 'files'>
@@ -108,8 +108,8 @@ export async function viewDraft(tx: OrgTx, userId: string, project: ProjectRow, 
   const proposed = await packageReading().propose({ package: before, draft: files, changes: [] })
   const compared = await packageReading().compare({ before, after: layOver(before, files), histories: [], backwards: false })
   const known = new Map(before)
-  // of a package that is too large to look into, each test that has other words
-  const touched = proposed?.tests ?? files.flatMap(([path, content]) => (isTest(path) && known.has(path) ? [{ path, change: content === null ? 'deleted' : 'changed' }] : []))
+  // of a package that is too large to look into, each test and judge that has other words
+  const touched = proposed?.tests ?? files.flatMap(([path, content]) => (saysWhatIsWanted(path) && known.has(path) ? [{ path, change: content === null ? 'deleted' : 'changed' }] : []))
   return {
     revision: draft.revision,
     version: project.version,

@@ -41,7 +41,7 @@ export interface Failures {
   about: string[]
 }
 
-const PARTS: ReadonlySet<PartName> = new Set(['workflows', 'agents', 'skills', 'rules', 'actions'])
+const PARTS: ReadonlySet<PartName> = new Set(['workflows', 'agents', 'skills', 'rules', 'actions', 'judges'])
 
 /** What a test starts comes first, then what that names, and so on. */
 function filesBehind(model: PackageModel, tests: readonly string[]): string[] {

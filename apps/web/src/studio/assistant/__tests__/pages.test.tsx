@@ -181,7 +181,7 @@ describe('the draft', () => {
   test('that touches tests of the project says so first: which ones, and why in the words of the assistant', () => {
     const [GONE, OTHER] = ['tests/large-refund.yaml', 'tests/small-refund.yaml']
     const page = show(draft({ tests: { changed: [OTHER], deleted: [GONE], because: 'The policy says 300 euros <b>since</b> May.' } }))
-    for (const part of ['This draft touches 2 tests that the project has:', `${GONE}: taken out`, `${OTHER}: asks for something else`, 'Why, in the assistant’s words:', 'The policy says 300 euros <b>since</b> May.']) expect(words(page), part).toContain(part)
+    for (const part of ['This draft changes what the project asks for in 2 of its tests and judges:', `${GONE}: taken out`, `${OTHER}: asks for something else`, 'Why, in the assistant’s words:', 'The policy says 300 euros <b>since</b> May.']) expect(words(page), part).toContain(part)
     expect(page).not.toContain('<b>')
     expect(page.indexOf('data-draft-tests=')).toBeLessThan(page.indexOf('data-draft-check'))
     expect(words(show(draft({ tests: { changed: [OTHER], deleted: [], because: '' } })))).toContain('The assistant did not say why. Look at the change before you take it.')

@@ -5,7 +5,9 @@
  */
 import type { TFunction } from 'i18next'
 import type { PartName, StepPath } from '@nexgile/agent-spec/schema'
+import { READY } from '@nexgile/agent-spec/judges'
 import { i18n } from '@nexgile/shared/i18n'
+import { formatLanguageName } from '../../format'
 
 /** The words of a key, or nothing. To ask `t` for a key that is not there would be reported as a mistake (`app-strings.ts`). */
 const said = (t: TFunction, key: string): string => (i18n.exists(key) ? t(key) : '')
@@ -45,14 +47,17 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
   const name = String(path.at(-1))
   const [parent = part] = around(part, path)
   const group = SAID_ALREADY[`${parent}_${name}`] ?? SAID_ALREADY[name]
-  const isNumber = typeof path.at(-1) === 'number'
-  if (isNumber || (typeof value !== 'string' && typeof value !== 'number')) return String(value)
+  if (typeof value !== 'string' && typeof value !== 'number') return String(value)
+  // an entry of a list of words: the list has the name
+  if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? String(value)
+  if (name === 'language') return formatLanguageName(String(value))
+  if (name === 'ready') return READY.find(({ id }) => id === value)?.title ?? String(value)
   return (group && wordOf(t, `studio.changes.word.${group}.${value}`))
     ?? wordOf(t, `studio.form.choice.${parent}_${name}_${value}`) ?? wordOf(t, `studio.form.choice.${name}_${value}`) ?? String(value)
 }
 
 /** By the first of the forms that a place can have, and where that is not enough by the name of the field. */
-const WAYS: Readonly<Record<string, string>> = { manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval' }
+const WAYS: Readonly<Record<string, string>> = { manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale' }
 
 /** The word for one of several forms: "In money" or "How often" for a limit. */
 export function wayWord(t: TFunction, ids: readonly string[], id: string, path: StepPath): string {

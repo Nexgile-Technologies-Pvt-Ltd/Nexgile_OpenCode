@@ -68,8 +68,10 @@ const read = (path: string, content: string | null | undefined): Fields | null =
 
 const hasNoLimit = (action: Fields | null): boolean => [action?.limit].flat().some((limit) => fieldsOf(limit)?.max === 'none')
 export const isTest = (path: string): boolean => partOfPath(path)?.part === 'tests'
-const TEST_STAYS =
-  'This is a test of the project, and it says what the person wants. Leave it as it is, and put right what it tests. Only when the test itself is wrong, propose it again and say in tests_because why: the person reads that beside the draft.'
+/** A test, or a judge of the answers in tests: it says what the person wants. */
+export const saysWhatIsWanted = (path: string): boolean => isTest(path) || partOfPath(path)?.part === 'judges'
+const stays = (what: 'test' | 'judge') =>
+  `This is a ${what} of the project, and it says what the person wants. Leave it as it is, and put right what it ${what === 'test' ? 'tests' : 'judges'}. Only when the ${what} itself is wrong, propose it again and say in tests_because why: the person reads that beside the draft.`
 const NO_LIMIT = 'Only a person may set a limit to "none", by hand and with a reason. Write a limit. When you do not know which one, ask the person.'
 
 /** The facts of the file, each a draft again unless a person has approved the same one: with the same words, about the same things. Null: nothing is different. */
@@ -140,8 +142,8 @@ export function propose({ package: files, draft: before, changes, testsStay = fa
       continue
     }
     const isAsBefore = taken.content === project.get(path) || taken.content === draft.get(path) || isSame(path, taken.content)
-    if (testsStay && isTest(path) && project.has(path) && !isAsBefore) {
-      refused.push({ file: path, message: TEST_STAYS })
+    if (testsStay && saysWhatIsWanted(path) && project.has(path) && !isAsBefore) {
+      refused.push({ file: path, message: stays(isTest(path) ? 'test' : 'judge') })
       continue
     }
     const had = draft.get(path)
@@ -154,7 +156,7 @@ export function propose({ package: files, draft: before, changes, testsStay = fa
   }
   const kept: Changes = [...draft].sort(([a], [b]) => (a < b ? -1 : 1))
   const same = kept.filter(([path, content]) => isSame(path, content)).map(([path]) => path)
-  const tests = kept.filter(([path]) => isTest(path) && project.has(path) && !same.includes(path)).map(([path, content]) => ({ path, change: content === null ? 'deleted' as const : 'changed' as const }))
+  const tests = kept.filter(([path]) => saysWhatIsWanted(path) && project.has(path) && !same.includes(path)).map(([path, content]) => ({ path, change: content === null ? 'deleted' as const : 'changed' as const }))
   return { draft: kept, same, tests, refused, check: checkDraft(layOver(files, kept)) }
 }
 
