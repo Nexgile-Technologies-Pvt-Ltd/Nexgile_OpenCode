@@ -521,7 +521,7 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   expect([Number(costUsd) > 0, Number(costUsd) < 0.01]).toEqual([true, true])
   expect((await numbers()).days).toEqual([{ day: next, ...zero, started: 4, done: 3, canceled: 2 }, { day, ...zero, started: 4, done: 2, failed: 1, costUsd }])
   expect((await numbers()).packages).toEqual([{ area: 'finance', package: 'refund', ...zero, started: 8, done: 5, failed: 1, canceled: 2, costUsd }])
-  expect(await w.t.admin`select agent, runs, failed, trim_scale(cost_usd)::text as "costUsd" from studio_runtime_agent_numbers where runtime_id = ${id}`).toEqual([{ agent: 'helper', runs: 0, failed: 0, costUsd }])
+  expect([...(await w.t.admin`select agent, runs, failed, trim_scale(cost_usd)::text as "costUsd" from studio_runtime_agent_numbers where runtime_id = ${id}`)] as unknown[]).toEqual([{ agent: 'helper', runs: 0, failed: 0, costUsd }])
   // what was taken back meanwhile starts nothing new
   await untilShown('the release is retired', async () => (await shown()).areas[0]!.active.length === 0)
   expect((await start('inv-1010', '2.00')).status).toBeGreaterThanOrEqual(400)
