@@ -1,0 +1,69 @@
+/**
+ * A made-up Google Workspace of one company (BAS-3, #1982): the sign-in of people and of a service account, Gmail, and Pub/Sub as
+ * far as Gmail needs it.
+ */
+import type { AppService, Around, Refusal } from './core.ts'
+import type { Account } from './google/accounts.ts'
+import { API_HOST, createBase, GOOGLE_DOCS, GoogleError, tokenOf, unauthenticated } from './google/base.ts'
+import { createGmail, GMAIL_FOLLOWS, GMAIL_HOST, GMAIL_REFUSALS } from './google/gmail.ts'
+import { ACCOUNTS_HOST, createIdentity, IDENTITY_FOLLOWS, IDENTITY_REFUSALS, TOKEN_HOST, USER_HOST } from './google/identity.ts'
+import { createPubSub, PUBSUB_FOLLOWS, PUBSUB_HOST, PUBSUB_REFUSALS, type PubSub } from './google/pubsub.ts'
+
+export { DEV_GOOGLE } from './google/accounts.ts'
+
+const SIGN_IN = [ACCOUNTS_HOST, TOKEN_HOST, USER_HOST]
+const REFUSALS: readonly Refusal[] = [
+  ...IDENTITY_REFUSALS,
+  { what: 'A call without a token, or with one that ran out or was taken back', answer: '401 with UNAUTHENTICATED or authError', document: `${GOOGLE_DOCS}/gmail/api/guides/handle-errors#resolve_a_401_error_invalid_credentials` },
+  { what: 'A call without a scope that its page names', answer: '403 insufficientPermissions, ACCESS_TOKEN_SCOPE_INSUFFICIENT', document: 'https://cloud.google.com/apis/design/errors' },
+  { what: 'A name in the query or in the body that the method does not know', answer: '400 invalidArgument', document: 'https://cloud.google.com/apis/design/errors' },
+  { what: 'More than 100 calls in one', answer: '400 badRequest', document: `${GOOGLE_DOCS}/gmail/api/guides/batch` },
+  ...GMAIL_REFUSALS,
+  ...PUBSUB_REFUSALS,
+]
+
+export function createGoogle(around: Around): AppService {
+  const identity = createIdentity(around, (account: Account) => {
+    for (const api of google.apis) api.gone?.(account)
+  })
+  let pubsub: PubSub
+  const google = createBase(around, identity, [
+    base => (pubsub = createPubSub(base)),
+    base => createGmail(base, pubsub),
+  ])
+  const signsIn = (host: string, path: string) => SIGN_IN.includes(host) || (host === API_HOST && path.startsWith('/oauth2/'))
+
+  return {
+    name: 'google',
+    label: 'Google Workspace: sign-in, Gmail and Pub/Sub',
+    hosts: [...SIGN_IN, API_HOST, GMAIL_HOST, PUBSUB_HOST],
+    handle: call => (signsIn(call.host, call.path) ? identity.handle(call) : google.handle(call)),
+    failure(kind, call) {
+      if (signsIn(call.host, call.path)) {
+        if (kind === 'token_ended') return identity.refuse('invalid_grant', 'Token has been expired or revoked.')
+        return kind === 'limit_429' ? identity.refuse('rate_limit_exceeded', 'Rate Limit Exceeded', 429) : identity.refuse('server_error', 'Internal error', 500)
+      }
+      if (kind === 'token_ended') {
+        identity.end(tokenOf(call))
+        return google.refuse(call, unauthenticated('Request had invalid authentication credentials. Expected OAuth 2 access token, login cookie or other valid authentication credential. See https://developers.google.com/identity/sign-in/web/devconsole-project.'))
+      }
+      return google.refuse(call, kind === 'limit_429' ? google.tooMany(call) : new GoogleError(500, 'backendError', 'Backend Error'))
+    },
+    state: () => ({ sign_in: identity.state(), ...Object.assign({}, ...google.apis.map(api => api.state())) }),
+    signIns: () => identity.signIns(),
+    guide: {
+      follows: [...IDENTITY_FOLLOWS, 'https://cloud.google.com/apis/design/errors', ...GMAIL_FOLLOWS, ...PUBSUB_FOLLOWS],
+      read: '2026-12-28',
+      notPlayed: [
+        'a password, a second factor, the choice between several accounts', 'code_challenge_method plain', 'DPoP and refresh tokens that end after a time that the person chose', 'a header Retry-After: Google sends none, so the app waits by itself, longer each time',
+        'in the search of Gmail: AROUND, category:reservations and category:purchases, colours of stars', 'gmail/v1 import, insert, filters, forwarding and the other settings', 'schemas, snapshots, filters and dead letters of Pub/Sub', 'a name in the query that Calendar and Drive would leave out in silence is refused here',
+      ],
+      refusals: REFUSALS,
+    },
+    commands: Object.assign({}, identity.commands, ...google.apis.map(api => api.commands)),
+    reset() {
+      identity.reset()
+      google.reset()
+    },
+  }
+}

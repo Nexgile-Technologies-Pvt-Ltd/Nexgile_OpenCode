@@ -87,7 +87,7 @@ With `NEXGILE_ENV=staging` or `NEXGILE_ENV=production` the program refuses to st
 
 ## The services
 
-Google Workspace and the agent of another company are being written ([#1982](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1982)).
+Calendar, Drive, Docs, Sheets, Slides and contacts of Google Workspace and the agent of another company are being written ([#1982](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1982)).
 
 <!-- services: written by `bun infra/dev/fake-apps.ts --write-guide` -->
 
@@ -320,6 +320,62 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | `POST /_dev/microsoft/list` | `{ site: "Finance", name: "Suppliers", columns: { Country: "text, indexed", Rating: "number", Kind: "choice: A, B" }, items?: [{ Title: "Northwind", Rating: 3 }] }` a new list, or the same one from the start |
 | `POST /_dev/microsoft/list_item` | `{ list: "Approvals", id?, fields: { Status: "Approved" }, by?: "adam" }` a person writes a new line, or changes the one with this id |
 | `POST /_dev/microsoft/task` | `{ title?, id?, done?: true, assign?: "mia", by?: "adam", full?: true }` a person writes a task into the plan "Month end" of Finance, or changes the one with this id. `full`: the plan takes no more tasks (403) |
+
+### Google Workspace: sign-in, Gmail and Pub/Sub
+
+`google`, at `/accounts.google.com`, `/oauth2.googleapis.com`, `/openidconnect.googleapis.com`, `/www.googleapis.com`, `/gmail.googleapis.com`, `/pubsub.googleapis.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| An address to come back to that is not entered, a client that is not there, a scope that Google does not know | a page with redirect_uri_mismatch, invalid_client or invalid_scope | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/web-server#authorization-errors) |
+| A person who says no; one who leaves out single scopes | back with access_denied; `scope` holds what was given | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/web-server#handlingresponse) |
+| A scope that the administrator forbids | a page with admin_policy_enforced | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/web-server#authorization-errors-admin-policy-enforced) |
+| Somebody from outside, while the app is only for the company | a page with org_internal | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/web-server#authorization-errors-org-internal) |
+| A code that was used, is unknown or comes with a wrong code_verifier; another redirect_uri | 400 invalid_grant; 400 redirect_uri_mismatch | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/web-server#exchange-errors) |
+| A second sign-in without prompt=consent | no refresh_token in the answer | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/web-server#offline) |
+| A refresh token that was taken back, that the 101st replaced, after a new password (with Gmail), after 7 days of an app in testing | 400 invalid_grant | [developers.google.com](https://developers.google.com/identity/protocols/oauth2#expiration) |
+| A statement of the service account with a wrong signature, more than an hour long, or for another address | 400 invalid_grant | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/service-account#jwt-auth) |
+| The service account for somebody who is not in the company | 400 invalid_grant, "Invalid email or User ID" | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/service-account#error-codes) |
+| The service account with a scope that the administrator did not enter | 401 unauthorized_client | [developers.google.com](https://developers.google.com/identity/protocols/oauth2/service-account#error-codes) |
+| A call without a token, or with one that ran out or was taken back | 401 with UNAUTHENTICATED or authError | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/handle-errors#resolve_a_401_error_invalid_credentials) |
+| A call without a scope that its page names | 403 insufficientPermissions, ACCESS_TOKEN_SCOPE_INSUFFICIENT | [cloud.google.com](https://cloud.google.com/apis/design/errors) |
+| A name in the query or in the body that the method does not know | 400 invalidArgument | [cloud.google.com](https://cloud.google.com/apis/design/errors) |
+| More than 100 calls in one | 400 badRequest | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/batch) |
+| The mailbox of somebody else | 403 forbidden, "Delegation denied" | [developers.google.com](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile) |
+| The service account without a person to act for | 400 failedPrecondition | [developers.google.com](https://developers.google.com/workspace/gmail/api/auth/web-server) |
+| The text of a mail, or a search, with nothing but gmail.metadata | 403 forbidden | [developers.google.com](https://developers.google.com/workspace/gmail/api/auth/scopes) |
+| A mail without a recipient, with a broken address, without `raw`, larger than 35 MB | 400 invalidArgument, or 413 | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/sending) |
+| A label that is not there, that only Gmail sets (SENT, DRAFT), or a name twice | 400 invalidArgument, or 409 aborted | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/labels) |
+| An answer whose subject or whose In-Reply-To does not fit the conversation | it is sent, and begins a conversation of its own | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/threads) |
+| A `startHistoryId` that is too old | 404 notFound: read everything once | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/sync#limitations) |
+| A watch on a topic that is not there, or to which Gmail may not write | 404 notFound and 403 forbidden | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/push#grant_publish_rights_on_your_topic) |
+| More than one message about changes within a second | the others are dropped, and nobody is told | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/push#maximum_notification_rate) |
+| More than 6,000 units a minute for one person | 403 userRateLimitExceeded | [developers.google.com](https://developers.google.com/workspace/gmail/api/reference/quota) |
+| More mails than one may send in a day | 429 userRateLimitExceeded | [developers.google.com](https://developers.google.com/workspace/gmail/api/guides/handle-errors) |
+| A person, or the service account for somebody, at Pub/Sub | 403 PERMISSION_DENIED | [cloud.google.com](https://cloud.google.com/pubsub/docs/access-control) |
+| A topic or a subscription that is not there, and one that is there already | 404 NOT_FOUND and 409 ALREADY_EXISTS | [cloud.google.com](https://cloud.google.com/pubsub/docs/reference/error-codes) |
+| Asking a subscription that pushes | 400 FAILED_PRECONDITION | [cloud.google.com](https://cloud.google.com/pubsub/docs/reference/error-codes) |
+| A message that the app did not acknowledge | it comes again: pushed after 10 seconds and then ever later, asked for after its deadline | [cloud.google.com](https://cloud.google.com/pubsub/docs/push#receive_push) |
+
+It does not play: a password, a second factor, the choice between several accounts; code_challenge_method plain; DPoP and refresh tokens that end after a time that the person chose; a header Retry-After: Google sends none, so the app waits by itself, longer each time; in the search of Gmail: AROUND, category:reservations and category:purchases, colours of stars; gmail/v1 import, insert, filters, forwarding and the other settings; schemas, snapshots, filters and dead letters of Pub/Sub; a name in the query that Calendar and Drive would leave out in silence is refused here.
+
+It follows these documents, read on 2026-12-28: [developers.google.com/identity/protocols/oauth2/web-server](https://developers.google.com/identity/protocols/oauth2/web-server), [developers.google.com/identity/protocols/oauth2/service-account](https://developers.google.com/identity/protocols/oauth2/service-account), [developers.google.com/identity/protocols/oauth2](https://developers.google.com/identity/protocols/oauth2), [developers.google.com/identity/openid-connect/openid-connect](https://developers.google.com/identity/openid-connect/openid-connect), [cloud.google.com/apis/design/errors](https://cloud.google.com/apis/design/errors), [developers.google.com/workspace/gmail/api/reference/rest](https://developers.google.com/workspace/gmail/api/reference/rest), [developers.google.com/workspace/gmail/api/guides/sending](https://developers.google.com/workspace/gmail/api/guides/sending), [developers.google.com/workspace/gmail/api/guides/threads](https://developers.google.com/workspace/gmail/api/guides/threads), [developers.google.com/workspace/gmail/api/guides/labels](https://developers.google.com/workspace/gmail/api/guides/labels), [developers.google.com/workspace/gmail/api/guides/filtering](https://developers.google.com/workspace/gmail/api/guides/filtering), [developers.google.com/workspace/gmail/api/guides/sync](https://developers.google.com/workspace/gmail/api/guides/sync), [developers.google.com/workspace/gmail/api/guides/push](https://developers.google.com/workspace/gmail/api/guides/push), [developers.google.com/workspace/gmail/api/guides/handle-errors](https://developers.google.com/workspace/gmail/api/guides/handle-errors), [developers.google.com/workspace/gmail/api/reference/quota](https://developers.google.com/workspace/gmail/api/reference/quota), [support.google.com/mail/answer/7190](https://support.google.com/mail/answer/7190), [cloud.google.com/pubsub/docs/push](https://cloud.google.com/pubsub/docs/push), [cloud.google.com/pubsub/docs/authenticate-push-subscriptions](https://cloud.google.com/pubsub/docs/authenticate-push-subscriptions), [cloud.google.com/pubsub/docs/pull](https://cloud.google.com/pubsub/docs/pull), [cloud.google.com/pubsub/docs/reference/error-codes](https://cloud.google.com/pubsub/docs/reference/error-codes).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/google/service_account` | { "new_key"?: true, "delegated_scopes"?: ["gmail.modify"], "disabled"?: true, "without_keys"?: true }: `new_key` answers with the JSON file that Google gives an administrator. The key is made now and stands nowhere; `delegated_scopes` is what the administrator entered for the whole company |
+| `POST /_dev/google/take_back` | { "person": "mia" }: the person takes the access of the app away in their Google Account. Access tokens and refresh tokens end at once |
+| `POST /_dev/google/new_password` | { "person": "mia" }: the person has a new password. Refresh tokens with a scope of Gmail end, the others stay |
+| `POST /_dev/google/policy` | { "forbidden_scopes"?: ["drive"], "internal"?: false, "testing"?: true }: what the administrator of the company forbids to this app, whether only accounts of the company may use it (so at the start), and whether it is only being tested (its refresh tokens then end after 7 days) |
+| `POST /_dev/google/leave` | { "person": "eddie" }: the person leaves the company and the account is deleted. Nobody can sign in as this person or act for them any more |
+| `POST /_dev/google/lifetime` | `{ "seconds": 5 }` gives the access tokens from now on that lifetime (3599 at the start) |
+| `POST /_dev/google/expire_tokens` | nothing: every access token ends now, refresh tokens stay |
+| `POST /_dev/google/topic` | { "name": "mail", "gmail_may_write"?: false, "push_to"?: "http://127.0.0.1:4150/…", "audience"?: "…", "unsigned"?: true }: a topic to which Gmail may write, with a subscription of the same name. With `push_to` it sends each message there with a signed token, without it the messages wait until the app asks (pull) |
+| `POST /_dev/google/mail` | { "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "cc"?, "files"?: [{ "name", "text" \| "base64", "type"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "sealed"?: "signed" \| "encrypted" }: a mail arrives |
+| `POST /_dev/google/raw_mail` | { "to": "mia", "base64": "…" }: a mail arrives exactly as these bytes, for one that a mail program wrote badly |
+| `POST /_dev/google/touch` | { "person": "mia", "message": "<id>", "add"?: ["STARRED"], "remove"?: ["UNREAD"], "delete"?: true }: the person changes a mail in Gmail |
+| `POST /_dev/google/forget_history` | { "person": "mia" }: what changed until now is forgotten. A `startHistoryId` of before answers 404, and the app reads everything once |
+| `POST /_dev/google/sends_left` | { "person": "mia", "left": 0 }: to how many recipients the person can still write today (2,000 at the start) |
 
 <!-- end of services -->
 

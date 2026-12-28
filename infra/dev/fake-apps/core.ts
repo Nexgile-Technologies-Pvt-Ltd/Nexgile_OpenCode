@@ -350,14 +350,14 @@ export class Limits {
   private readonly buckets = new Map<string, { left: number; at: number }>()
   constructor(private readonly now: () => Date) {}
 
-  /** Null, or after how many seconds the next call may come. */
-  take(key: string, most: number, perSecond: number): number | null {
+  /** Null, or after how many seconds the next call may come. `units`: what the call costs, where a vendor counts units and not calls. */
+  take(key: string, most: number, perSecond: number, units = 1): number | null {
     if (!this.on) return null
     const at = this.now().getTime()
     const bucket = this.buckets.get(key) ?? { left: most, at }
     const left = Math.min(most, bucket.left + ((at - bucket.at) / 1000) * perSecond)
-    this.buckets.set(key, { left: left >= 1 ? left - 1 : left, at })
-    return left >= 1 ? null : Math.max(1, Math.ceil((1 - left) / perSecond))
+    this.buckets.set(key, { left: left >= units ? left - units : left, at })
+    return left >= units ? null : Math.max(1, Math.ceil((units - left) / perSecond))
   }
   clear(): void {
     this.buckets.clear()

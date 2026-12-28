@@ -9,6 +9,7 @@
  * Each person has an event of their own, with an id of its own; `iCalUId` is the same for all of them.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { formatOf, momentOf, wall } from '../clock.ts'
 import { BadCommand, isRecord, onlyFields, textIn, type Answer, type Refusal } from '../core.ts'
 import { GRAPH } from './entra.ts'
 import { DOCS, GraphError, OWNERS, ownerIn, ownerOf, ROOMS, type Area, type GraphBase, type GraphCall, type Owner, type Route } from './graph.ts'
@@ -63,13 +64,6 @@ const WINDOWS: Record<string, string> = {
   'Eastern Standard Time': 'America/New_York', 'Central Standard Time': 'America/Chicago', 'Mountain Standard Time': 'America/Denver', 'Pacific Standard Time': 'America/Los_Angeles', 'E. South America Standard Time': 'America/Sao_Paulo',
   'India Standard Time': 'Asia/Kolkata', 'China Standard Time': 'Asia/Shanghai', 'Tokyo Standard Time': 'Asia/Tokyo', 'Singapore Standard Time': 'Asia/Singapore', 'AUS Eastern Standard Time': 'Australia/Sydney', 'Arabian Standard Time': 'Asia/Dubai',
 }
-const formats = new Map<string, Intl.DateTimeFormat>()
-/** Throws for a zone that is not there. */
-function formatOf(zone: string): Intl.DateTimeFormat {
-  const format = formats.get(zone) ?? new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
-  formats.set(zone, format)
-  return format
-}
 /** The IANA name of a zone, or null. */
 function zoneOf(name: unknown): string | null {
   if (typeof name !== 'string') return null
@@ -80,18 +74,6 @@ function zoneOf(name: unknown): string | null {
   } catch {
     return null
   }
-}
-/** The clock on the wall of a zone at a moment, as if it were UTC. */
-function wall(moment: number, zone: string): number {
-  const parts = Object.fromEntries(formatOf(zone).formatToParts(moment).map(p => [p.type, Number(p.value)]))
-  return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!)
-}
-/** The moment of a clock on the wall. An hour that is left out in spring counts from the time before; one that comes twice in autumn is the first. */
-function momentOf(clock: number, zone: string): number {
-  const before = wall(clock - DAY, zone) - (clock - DAY)
-  const after = wall(clock + DAY, zone) - (clock + DAY)
-  const first = clock - before
-  return wall(first, zone) === clock ? first : wall(clock - after, zone) === clock ? clock - after : first
 }
 const clockText = (moment: number, zone: string) => `${new Date(wall(moment, zone)).toISOString().slice(0, 19)}.0000000`
 
