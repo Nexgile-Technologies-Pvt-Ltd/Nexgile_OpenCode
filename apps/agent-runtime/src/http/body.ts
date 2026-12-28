@@ -31,8 +31,9 @@ export async function readBody(request: Request, max: number, places: Places): P
 }
 
 /** The bytes of a file that a route takes as they are. */
-export async function readFile(request: Request, { type, max }: { type: string; max: number }, places: Places): Promise<Uint8Array> {
-  if ((request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase() !== type) throw new HttpError('wrong_type', `Send the body as ${type}.`)
+export async function readFile(request: Request, { type, max }: { type: string | readonly string[]; max: number }, places: Places): Promise<Uint8Array> {
+  const types = [type].flat()
+  if (!types.includes((request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase())) throw new HttpError('wrong_type', `Send the body as ${types.join(' or ')}.`)
   return readBody(request, max, places)
 }
 

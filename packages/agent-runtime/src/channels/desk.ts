@@ -14,7 +14,7 @@ import type { Clock } from '../contracts/index.ts'
 import { openSecret, sealSecret, SecretUnreadable } from '../secrets/index.ts'
 import {
   addChannelMessage, addTrouble, askedChannelEvent, countRefusedEvents, delayChannelEvent, deleteOldChannelRows, endChannelEvent, findHeldEvent, getArea, getChannelPerson, getChannelTalk, getPersonInArea, holdChannelEvent, hurryChannelMessages, keepChannelEvent,
-  keepPrivatePlace, noteChannelState, noteTold, putChannelTalk, seeChannelPerson, sha256, takeChannelEvent, type AreaTx, type ChannelEventRow, type ChannelPersonRow, type PersonInArea,
+  keepPrivatePlace, listWhoIsWho, noteChannelState, noteTold, putChannelTalk, seeChannelPerson, sha256, takeChannelEvent, type AreaTx, type ChannelEventRow, type ChannelPersonRow, type PersonInArea,
 } from '../store/index.ts'
 import { ChannelProblem, type Channel, type ChannelEvent, type Language, type Message, type RawEvent } from './channel.ts'
 import { ChannelLinks, codeIn, hasRole } from './links.ts'
@@ -127,7 +127,7 @@ export class ChannelDesk {
     const why = proof === 'wrong' ? 'Its proof is wrong. Perhaps the bot has another secret here than there, or somebody tries.' : 'Its time is more than five minutes away from the time of this machine. Perhaps a clock is wrong, or somebody sent a copy.'
     await this.deps.store.inArea(areaId, async (tx) => {
       await countRefusedEvents(tx, kind, count, at)
-      await addTrouble(tx, { code: 'channel.refused', about: { channel: kind, reason: proof }, message: `An event for the channel "${kind}" was refused. ${why}`, at })
+      await addTrouble(tx, { code: 'channel.refused', about: { channel: kind, reason: proof }, message: `An event for the channel "${this.of(areaId, kind)?.channel.title ?? kind}" was refused. ${why}`, at })
     }, 'channels.refused')
   }
 
@@ -236,7 +236,7 @@ export class ChannelDesk {
       await this.deps.store.inArea(areaId, async (tx) => {
         if (!ends) return delayChannelEvent(tx, row.id, new Date(at.getTime() + 2 ** Math.min(row.tries, 8) * SECOND))
         await endChannelEvent(tx, row.id, { result: 'failed', at })
-        await addTrouble(tx, { code: 'channel.not_answered', about: { channel: row.kind }, message: `A message in the channel "${row.kind}" got no answer, because it could not be worked on. The log has more under "channels.event_failed".`, at })
+        await addTrouble(tx, { code: 'channel.not_answered', about: { channel: row.kind }, message: `A message in the channel "${this.of(areaId, row.kind)?.channel.title ?? row.kind}" got no answer, because it could not be worked on. The log has more under "channels.event_failed".`, at })
       }, 'channels.failed')
     }
     return true
@@ -411,25 +411,33 @@ export class ChannelDesk {
 
   // ── from the Console ───────────────────────────────────────────────────────
 
+  /** What an area has. Null: channels are switched off there. */
+  inArea(areaId: string): readonly ChannelOfArea[] | null {
+    return this.deps.channels.get(areaId) ?? null
+  }
+
+  /** The agents of a channel, as the page shows them. Null as a title: no such agent is active in the area, or nobody may talk with it. */
+  async agentsOf(areaId: string): Promise<Map<string, Array<{ id: string; title: string | null }>>> {
+    const all = new Map((await this.deps.talks.agents(areaId, null)).map(({ id, title }) => [id, title]))
+    return new Map((this.inArea(areaId) ?? []).map(({ channel, agents }) => [channel.kind, agents.map((id) => ({ id, title: all.get(id) ?? null }))]))
+  }
+
   /** A message to the one who asks for it, in their own chat with the bot. */
-  async sendTest(areaId: string, kind: string, person: { id: string; name: string }, own: ReadonlyArray<{ id: string; kind: string }>, language: Language): Promise<TestSent> {
+  async sendTest(areaId: string, kind: string, person: { id: string; name: string }, language: Language): Promise<TestSent> {
     const of = this.of(areaId, kind)
     if (!of) return 'no_channel'
     const { store, keys, clock } = this.deps
-    for (const { id: linkId } of own.filter((one) => one.kind === kind)) {
-      const row = await store.inArea(areaId, (tx) => getChannelPerson(tx, linkId), 'channels.test')
-      if (row?.personId !== person.id) continue
-      const place = row.privatePlace ?? (await of.channel.openPrivate(row.outsideId))
-      await store.inArea(areaId, async (tx) => {
-        const area = (await getArea(tx))!
-        const id = Bun.randomUUIDv7()
-        const message: Message = { text: say(language, 'test', { area: area.name, person: person.name }) }
-        await addChannelMessage(tx, { id, kind, place, key: `test:${id}`, channelPersonId: row.id, needsRole: true, sealed: sealSecret(keys, ['channel_message', areaId, id], JSON.stringify(message)), at: clock.now() })
-      }, 'channels.test')
-      this.wake()
-      return 'sent'
-    }
-    return 'not_linked'
+    const [own] = await store.inArea(areaId, (tx) => listWhoIsWho(tx, { kinds: [kind], personId: person.id, limit: 1 }), 'channels.test')
+    const row = own && (await store.inArea(areaId, (tx) => getChannelPerson(tx, own.id), 'channels.test'))
+    if (row?.personId !== person.id) return 'not_linked'
+    const place = row.privatePlace ?? (await of.channel.openPrivate(row.outsideId))
+    await this.write(areaId, async (tx) => {
+      const area = (await getArea(tx))!
+      const id = Bun.randomUUIDv7()
+      const message: Message = { text: say(language, 'test', { area: area.name, person: person.name }) }
+      await addChannelMessage(tx, { id, kind, place, key: `test:${id}`, channelPersonId: row.id, needsRole: true, sealed: sealSecret(keys, ['channel_message', areaId, id], JSON.stringify(message)), at: clock.now() })
+    }, 'channels.test')
+    return 'sent'
   }
 }
 

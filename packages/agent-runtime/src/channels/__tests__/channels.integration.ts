@@ -395,9 +395,8 @@ describe('several agents', () => {
 describe('what stays', () => {
   test('a test message goes to the own chat of whoever asks for it, and to nobody else', async () => {
     await w.link('ada')
-    const mine = async (person: string) => (await w.t.store.inArea('finance', (tx) => listWhoIsWho(tx, { kinds: ['chat'], personId: person }))).map(({ id, kind }) => ({ id, kind }))
-    expect(await w.desk.sendTest('finance', 'chat', { id: 'ben', name: 'Ben' }, await mine('ada'), 'en')).toBe('not_linked')
-    expect(await w.desk.sendTest('finance', 'chat', { id: 'ada', name: 'Ada' }, await mine('ada'), 'en')).toBe('sent')
+    expect(await w.desk.sendTest('finance', 'chat', { id: 'ben', name: 'Ben' }, 'en')).toBe('not_linked')
+    expect(await w.desk.sendTest('finance', 'chat', { id: 'ada', name: 'Ada' }, 'en')).toBe('sent')
     await w.desk.round()
     expect(w.chat.in(MIA).at(-1)).toBe('This is a test message of the area Finance. Ada has sent it from the Console.')
   })

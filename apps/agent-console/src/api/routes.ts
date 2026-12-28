@@ -30,11 +30,12 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
-  /** Sends the browser to the sign-in service. `to` is the page to come back to, a path below this Runtime. */
+  /** Sends the browser to the sign-in service. `to` is the page to come back to, a path below this Runtime. With `again=1` the service asks who it is, also when somebody is signed in there. */
   'sign_in.begin': {
     params: undefined
     query: {
       to?: string
+      again?: "1"
     }
     body: undefined
     answer: unknown
@@ -267,6 +268,151 @@ export interface ApiRoutes {
       state?: string
       code?: string
       error?: string
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** Takes an event of a chat program, such as a message to the bot. `place` is the area. The answer comes as soon as the event is written down; what it leads to comes later, in the chat. The same event again does nothing. */
+  'channels.take': {
+    params: {
+      channel: string
+      place: string
+    }
+    query: undefined
+    body: Blob
+    answer: unknown
+  }
+  /** The chat programs in which agents of the area answer: whether each works, who answers there, and how many people are linked. */
+  'channels.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      channels: Array<{
+        channel: string
+        title: string
+        state: "not_tried" | "works" | "login" | "away"
+        stateAt: string
+        bot: string | null
+        place: string | null
+        address: string
+        people: number
+        linked: number
+        agents: Array<{
+          id: string
+          title: string | null
+        }>
+        lastAt: string | null
+        refused: number
+        refusedAt: string | null
+      }>
+    }
+  }
+  /** Sends a message to yourself, in your own chat with the bot. `not_linked`: the bot does not know you there yet, so write to it first. */
+  'channels.test': {
+    params: {
+      area: string
+      channel: string
+    }
+    query: undefined
+    body: {
+      language: "en" | "de"
+    }
+    answer: {
+      outcome: "sent" | "not_linked"
+    }
+  }
+  /** Everybody who has written to a bot of the area, and who they are here. Whoever wrote last comes first. */
+  'channel_links.list': {
+    params: {
+      area: string
+    }
+    query: {
+      channel?: string
+      state?: "linked" | "not_linked"
+      search?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      links: Array<{
+        id: string
+        channel: string
+        channelTitle: string
+        name: string
+        linkedAt: string | null
+        lastAt: string
+        person: {
+          id: string
+          name: string
+          email: string | null
+        } | null
+      }>
+      next: string | null
+    }
+  }
+  /** Undoes the link between a person of a chat program and their account here. From this moment they get no answers there, also none that are on their way. They can link themselves again with a new sign-in. */
+  'channel_links.undo': {
+    params: {
+      area: string
+      link: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** The chat programs in which agents of the area answer, and what is linked with your account there. */
+  'my_channel_links.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      channels: Array<{
+        channel: string
+        title: string
+      }>
+      links: Array<{
+        id: string
+        channel: string
+        channelTitle: string
+        name: string
+        linkedAt: string | null
+        lastAt: string
+      }>
+    }
+  }
+  /** You say that the person whom the bot gave this link is you. The answer is a page with a number that you write to the bot: until then nothing is linked. It is the target of a form, not of a script. */
+  'my_channel_links.claim': {
+    params: {
+      area: string
+    }
+    query: {
+      link: string
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** Undoes a link between a chat program and your own account. From this moment you get no answers there. */
+  'my_channel_links.undo': {
+    params: {
+      area: string
+      link: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** The page behind the link of a bot: it asks for a new sign-in, and shows whose account would be linked with whom before anything is linked. */
+  'my_channel_links.page': {
+    params: undefined
+    query: {
+      area: string
+      link: string
     }
     body: undefined
     answer: unknown
@@ -4099,6 +4245,15 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },
   'my_connections.page': { method: 'GET', path: '/connect', roles: null },
   'my_connections.complete': { method: 'GET', path: '/connect/callback', roles: null },
+  'channels.take': { method: 'POST', path: '/api/v1/channels/{channel}/{place}', roles: null, file: 'application/json' },
+  'channels.list': { method: 'GET', path: '/api/v1/areas/{area}/channels', roles: ['administrator', 'operator', 'auditor'] },
+  'channels.test': { method: 'POST', path: '/api/v1/areas/{area}/channels/{channel}/test', roles: ['administrator', 'operator'] },
+  'channel_links.list': { method: 'GET', path: '/api/v1/areas/{area}/channel-links', roles: ['administrator', 'auditor'] },
+  'channel_links.undo': { method: 'DELETE', path: '/api/v1/areas/{area}/channel-links/{link}', roles: ['administrator'] },
+  'my_channel_links.list': { method: 'GET', path: '/api/v1/areas/{area}/my-channel-links', roles: ['*'] },
+  'my_channel_links.claim': { method: 'POST', path: '/api/v1/areas/{area}/my-channel-links', roles: ['*'] },
+  'my_channel_links.undo': { method: 'DELETE', path: '/api/v1/areas/{area}/my-channel-links/{link}', roles: ['*'] },
+  'my_channel_links.page': { method: 'GET', path: '/channel-link', roles: null },
   'people.list': { method: 'GET', path: '/api/v1/areas/{area}/people', roles: ['administrator', 'auditor'] },
   'people.find': { method: 'GET', path: '/api/v1/areas/{area}/find-person', roles: ['administrator'] },
   'people.give_role': { method: 'PUT', path: '/api/v1/areas/{area}/people/{person}/roles/{role}', roles: ['administrator'] },

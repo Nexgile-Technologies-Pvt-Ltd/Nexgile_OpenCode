@@ -152,6 +152,8 @@ export interface ChannelOfferRow {
   id: string
   channelPersonId: string
   kind: string
+  /** The tenant or workspace, when it is known. */
+  place: string | null
   /** As the chat program names them. */
   name: string
   madeAt: Date
@@ -172,8 +174,8 @@ export async function addChannelOffer(tx: AreaTx, offer: { id: string; channelPe
 export async function getChannelOffer(tx: AreaTx, by: { tokenHash: string } | { channelPersonId: string }, now: Date): Promise<ChannelOfferRow | null> {
   const { tokenHash = null, channelPersonId = null } = by as { tokenHash?: string; channelPersonId?: string }
   return one(await sqlOf(tx)<ChannelOfferRow>`
-    select o.id, o.channel_person_id as "channelPersonId", c.kind, c.name, o.made_at as "madeAt", o.ends_at as "endsAt", o.person_id as "personId", o.code_hash as "codeHash", o.tries
-    from channel_offers o join channel_people c on c.area_id = o.area_id and c.id = o.channel_person_id
+    select o.id, o.channel_person_id as "channelPersonId", c.kind, h.place, c.name, o.made_at as "madeAt", o.ends_at as "endsAt", o.person_id as "personId", o.code_hash as "codeHash", o.tries
+    from channel_offers o join channel_people c on c.area_id = o.area_id and c.id = o.channel_person_id join channels h on h.area_id = c.area_id and h.kind = c.kind
     where o.area_id = ${tx.area} and o.ended_at is null and o.ends_at > ${now} and (${tokenHash}::text is null or o.token_hash = ${tokenHash}) and (${channelPersonId}::text is null or o.channel_person_id = ${channelPersonId})
       and (${tokenHash}::text is not null or ${channelPersonId}::text is not null)
     order by o.made_at desc limit 1 for no key update of o`)

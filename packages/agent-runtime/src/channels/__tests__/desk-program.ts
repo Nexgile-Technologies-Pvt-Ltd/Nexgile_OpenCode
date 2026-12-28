@@ -14,7 +14,7 @@ const ask = async <T>(what: string, body: object): Promise<T> => {
 }
 
 const channel: Channel = {
-  kind: 'chat',
+  kind: 'chat', title: 'Made-up chat',
   check: () => Promise.resolve('wrong'),
   read: () => ({ kind: 'nothing' }),
   parts: (message) => [message],

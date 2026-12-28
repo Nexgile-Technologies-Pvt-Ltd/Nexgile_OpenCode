@@ -1,5 +1,6 @@
 /** What the routes and the parts of the program share. */
 import type { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
+import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
@@ -83,6 +84,8 @@ export interface Runtime {
   readonly workers: WorkerExchange
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
+  /** Where people talk with agents in the chat program that they use anyway. */
+  readonly channels: ChannelDesk
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
   /** The company's sign-in service, and the part that asks it again about people who are signed in. Null in development, which has none. */

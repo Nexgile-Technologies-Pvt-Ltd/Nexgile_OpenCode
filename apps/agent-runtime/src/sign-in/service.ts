@@ -234,12 +234,12 @@ export class SignInService {
     }
   }
 
-  /** Where the browser goes to sign in. */
-  async begin(attempt: { state: string; nonce: string; challenge: string }): Promise<string> {
+  /** Where the browser goes to sign in. `again`: the service asks who it is, also when somebody is signed in there (OpenID Connect Core 1.0, 3.1.2.1). */
+  async begin(attempt: { state: string; nonce: string; challenge: string; again?: boolean }): Promise<string> {
     const { authorization_endpoint } = await this.find()
     const url = new URL(authorization_endpoint)
     const fixed = { response_type: 'code', client_id: this.settings.clientId, redirect_uri: this.options.redirectUri, scope: this.settings.scopes.join(' '), state: attempt.state, nonce: attempt.nonce, code_challenge: attempt.challenge, code_challenge_method: 'S256' }
-    for (const [name, value] of Object.entries({ ...this.settings.parameters, ...fixed })) url.searchParams.set(name, value)
+    for (const [name, value] of Object.entries({ ...this.settings.parameters, ...fixed, ...(attempt.again && { prompt: 'login' }) })) url.searchParams.set(name, value)
     return url.toString()
   }
 

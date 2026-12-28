@@ -25,6 +25,7 @@ import { WorkerConnector, type WorkerTimes } from '@nexgile/agent-runtime/worker
 import { Installation, isNotOurs, OwnObjects } from '@nexgile/agent-runtime/recovery'
 import { closeArea, isDown, listAreas, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
+import { type ChannelsOf, createChannels } from './channels-part.ts'
 import { connectorsInWorld, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections } from './connectors-part.ts'
 import { createEngine, enginePart } from './engine-part.ts'
 import { createDoor } from './door-part.ts'
@@ -107,6 +108,8 @@ export interface ProgramOptions {
   workerTimes?: Partial<WorkerTimes>
   /** Shorter times for the tries of drafts in a test. */
   tryTimes?: Partial<TryTimes>
+  /** Chat programs and conversations in place of those of the settings, for tests. */
+  channels?: ChannelsOf
   /** Where the built Console lies. */
   consoleFolder?: string
 }
@@ -122,6 +125,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
   watch: Part
   workers: Part
   door: Part
+  channels: Part
   /** Which of several programs with one database this is. */
   programId: string
 }
@@ -134,7 +138,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.startKeeper, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), cleaning(base)]
+  return [telemetry, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.startKeeper, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), cleaning(base)]
 }
 
 export interface Program {
@@ -327,14 +331,15 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
         return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }
       },
     })
+    const { part: channelsPart, channels } = createChannels({ settings, store, clock, log }, options.channels)
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address
     const service = settings.signIn && new SignInService(settings.signIn, { clock: machineClock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })
     const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, pages: approvedPages, personAccess, tools, sources, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
-    const runtime: Runtime = { settings, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, content, stops, switches, installation, recoveries, identities, releases, network, models, starts, eventDoor, workflows, workers, door, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, channels: channelsPart, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, pages: approvedPages, personAccess, tools, sources, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const runtime: Runtime = { settings, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, content, stops, switches, installation, recoveries, identities, releases, network, models, starts, eventDoor, workflows, workers, door, channels, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

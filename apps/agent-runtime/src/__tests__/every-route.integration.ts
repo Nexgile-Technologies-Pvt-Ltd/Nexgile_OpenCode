@@ -4,6 +4,7 @@ import { ROLES, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
+import { madeUpChannels } from './made-up-channels.ts'
 import { ROUTE_FIXTURES, type RouteFixture } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
@@ -29,7 +30,7 @@ let kinds: Map<string, Kind>
 
 beforeAll(async () => {
   t = await createInstallation()
-  program = await t.start({ connectionsIn: 'database' })
+  program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   kinds = await everybody()
 })
 afterAll(() => t.drop())

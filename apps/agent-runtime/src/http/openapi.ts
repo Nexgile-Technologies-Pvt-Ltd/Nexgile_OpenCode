@@ -81,7 +81,7 @@ export function openApi(routes: readonly Route[]): JsonSchema {
       description: whoWords(who),
       ...(both.length > 0 ? { parameters: both } : {}),
       ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(body, 'input') } } } } : {}),
-      ...(file ? { requestBody: { required: true, description: `At most ${file.max} bytes.`, content: { [file.type]: {} } } } : {}),
+      ...(file ? { requestBody: { required: true, description: `At most ${file.max} bytes.`, content: Object.fromEntries([file.type].flat().map((type) => [type, {}])) } } : {}),
       responses,
       security: who.kind === 'anyone' ? [] : who.kind === 'worker' || who.kind === 'outside_agent' ? [{ accessKey: [] }] : who.people ? [{ session: [] }] : [{ session: [] }, { accessKey: [] }],
       ...(who.kind === 'roles' ? { 'x-roles': who.roles } : who.kind === 'any_role' ? { 'x-roles': ['*'] } : {}),

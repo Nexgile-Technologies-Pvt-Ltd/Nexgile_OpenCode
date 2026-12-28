@@ -88,6 +88,8 @@ export class ChannelProblem extends Error {
 /** One bot in one chat program. What it cannot do ends with a `ChannelProblem`. */
 export interface Channel {
   readonly kind: ChannelKind
+  /** As people call the chat program, such as `Microsoft Teams`. */
+  readonly title: string
   check(event: RawEvent): Promise<Proof>
   /** Only after `check` said `right`. */
   read(event: RawEvent): Read

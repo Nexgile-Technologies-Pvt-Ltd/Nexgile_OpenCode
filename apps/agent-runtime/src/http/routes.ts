@@ -46,7 +46,7 @@ export interface OwnAnswer {
   /** The status of what `own` describes (200). */
   status?: 200 | 204 | 302 | 303
   /** What else it can be, by status: a page for a person who came too late, or what the server of a protocol at this address answers itself. */
-  or?: Partial<Record<200 | 202 | 302 | 400 | 403 | 404 | 406 | 413 | 415 | 502 | 503, string>>
+  or?: Partial<Record<200 | 202 | 302 | 303 | 400 | 403 | 404 | 406 | 413 | 415 | 502 | 503, string>>
   /** What is in it, when it is JSON, by status. */
   json?: Partial<Record<200 | 201 | 202 | 503, z.ZodType>>
 }
@@ -70,8 +70,8 @@ export interface Route {
   anyText?: string
   /** The largest body in bytes (1 MB). */
   maxBody?: number
-  /** In place of `body`: the route takes the bytes of a file, of this type and no more than `max`. */
-  file?: { type: string; max: number }
+  /** In place of `body`: the route takes the bytes of a file, of this type, or one of these, and no more than `max`. */
+  file?: { type: string | readonly string[]; max: number }
   /** What it answers as JSON; what the schema does not name is never sent. Null: nothing (204). `own`: the route makes the whole answer, which the text describes. */
   answer: z.ZodType | OwnAnswer | null
   /** Errors of its own, beside those that its parts bring. */

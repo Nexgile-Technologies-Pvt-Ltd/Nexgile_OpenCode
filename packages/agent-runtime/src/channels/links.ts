@@ -29,6 +29,8 @@ export const codeIn = (text: string): string | null => {
 /** What the page shows before anything is linked. */
 export interface OfferToSee {
   kind: string
+  /** The tenant or workspace. Null: the chat program has not said it yet. */
+  place: string | null
   /** As the chat program names the person. */
   name: string
   madeAt: Date

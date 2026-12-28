@@ -64,8 +64,8 @@ export const signInRoutes = [
     method: 'GET',
     path: '/sign-in',
     who: { kind: 'anyone', why: 'it sends the browser to the sign-in service and does nothing else' },
-    summary: 'Sends the browser to the sign-in service. `to` is the page to come back to, a path below this Runtime.',
-    query: z.object({ to: z.string().optional() }),
+    summary: 'Sends the browser to the sign-in service. `to` is the page to come back to, a path below this Runtime. With `again=1` the service asks who it is, also when somebody is signed in there.',
+    query: z.object({ to: z.string().optional(), again: z.literal('1').optional() }),
     answer: { own: 'The way to the sign-in service', status: 302, or: { 403: 'A page: nobody signs in here', 503: 'A page: the sign-in service does not answer' } },
     handle: async (ctx) => {
       const { settings, clock, signIn } = ctx.runtime
@@ -73,7 +73,7 @@ export const signInRoutes = [
       const attempt = { state: random(), nonce: random(), verifier: random(), to: pathAfter(settings.address, ctx.query.to), at: clock.now().getTime() }
       let url: string
       try {
-        url = await signIn.service.begin({ state: attempt.state, nonce: attempt.nonce, challenge: challengeOf(attempt.verifier) })
+        url = await signIn.service.begin({ state: attempt.state, nonce: attempt.nonce, challenge: challengeOf(attempt.verifier), again: ctx.query.again === '1' })
       } catch (err) {
         return pageForError(err, ctx, attempt.to)
       }

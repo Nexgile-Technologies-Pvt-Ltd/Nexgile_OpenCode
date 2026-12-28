@@ -10,6 +10,8 @@ export interface PersonCaller {
   name: string
   email: string | null
   signInId: string
+  /** When this session began. */
+  signedInAt: Date
   /** The roles in each area: those of the Runtime, and those that packages name. */
   areas: ReadonlyMap<string, ReadonlySet<string>>
 }

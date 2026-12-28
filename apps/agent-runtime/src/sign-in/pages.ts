@@ -1,7 +1,7 @@
 /** The few pages that the Runtime itself shows: when a sign-in does not work, and when a person connects their account of a business system. The console is an app of its own. */
 import { createHash } from 'node:crypto'
 
-export const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:CanvasText;background:Canvas;color-scheme:light dark}h1{font-size:1.375rem}a{color:LinkText}button{font:inherit;padding:.5rem 1rem}'
+export const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:CanvasText;background:Canvas;color-scheme:light dark}h1{font-size:1.375rem}a{color:LinkText}button{font:inherit;padding:.5rem 1rem}dt{font-size:.875rem}dd{margin:0 0 .75rem;overflow-wrap:anywhere}.code{font-size:2rem;font-weight:600;letter-spacing:.08em}'
 const POLICY = `default-src 'none'; style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'; frame-ancestors 'none'; base-uri 'none'; form-action`
 
 const TEXTS = {

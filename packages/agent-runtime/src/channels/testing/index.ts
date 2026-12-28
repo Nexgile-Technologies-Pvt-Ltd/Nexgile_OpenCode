@@ -31,11 +31,16 @@ export class MadeUpChannel implements Channel {
   readonly without = new Set<string>()
   bot = 'Finance agents'
 
+  /** `chat`: "Made-up chat". */
+  readonly title: string
+
   constructor(
     readonly kind: string,
     private readonly secret: string,
     private readonly now: () => Date,
-  ) {}
+  ) {
+    this.title = `Made-up ${kind}`
+  }
 
   /** An event as the chat program sends it. */
   event(event: Partial<ChannelEvent> & { key: string }, more: { at?: Date; secret?: string } = {}): RawEvent {

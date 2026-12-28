@@ -16,6 +16,7 @@ import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-th
 import { recordedRun } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { ordersIn } from './orders.ts'
+import { seenThere } from './made-up-channels.ts'
 import { failedTestRun } from './test-runs.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
 
@@ -51,6 +52,14 @@ async function ownAccounts({ runtime: { store, clock } }: Program, more: { conne
     if (more.connectedBy) for (const { id } of await listPeopleFor(tx, { roles: more.connectedBy, people: [] })) await putPersonAccess(tx, { connection: name, personId: id, sealed: { ciphertext: new Uint8Array(40), keyId: 'key-1' }, at })
   })
   return name
+}
+
+/** A person of the area who asks for nothing in the tests. */
+const anybodies = new WeakMap<Program, ReturnType<typeof addPerson>>()
+const anybody = (program: Program): ReturnType<typeof addPerson> => {
+  const there = anybodies.get(program) ?? addPerson(program, 'Ada', { finance: ['approver'] })
+  anybodies.set(program, there)
+  return there
 }
 
 /** A connection in the area whose secret an administrator has given. */
@@ -181,6 +190,18 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'my_connections.page': { who: 'anyone', status: 400, request: at('/connect') },
   // a page that says so: this browser has not begun it
   'my_connections.complete': { who: 'anyone', status: 400, request: at('/connect/callback?state=x&code=x') },
+  // nobody has signed this event
+  'channels.take': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/channels/chat/finance', body: new Blob(['{}'], { type: 'application/json' }) }) },
+  'channels.list': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/channels') },
+  'channels.test': { who: ['administrator', 'operator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/channels/chat/test', body: { language: 'en' } }) },
+  'channel_links.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/channel-links?state=linked&search=mia&limit=2') },
+  'channel_links.undo': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/channel-links/${await seenThere(program, { person: (await anybody(program)).id })}` }) },
+  'my_channel_links.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/my-channel-links') },
+  // `channels.integration.ts` goes the whole way. Here, the link is over and says so on a page
+  'my_channel_links.claim': { who: 'any_role', keys: false, status: 400, request: at('/api/v1/areas/finance/my-channel-links?link=x') },
+  // the link of somebody else
+  'my_channel_links.undo': { who: 'any_role', keys: false, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/my-channel-links/${await seenThere(program, { person: (await anybody(program)).id })}` }) },
+  'my_channel_links.page': { who: 'anyone', status: 400, request: at('/channel-link?area=finance&link=x') },
   'releases.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/releases?package=refund&limit=2') },
   'releases.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}` }) },
   'releases.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/changes` }) },

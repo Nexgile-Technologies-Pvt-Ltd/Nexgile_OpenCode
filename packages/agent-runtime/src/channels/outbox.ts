@@ -57,7 +57,7 @@ export async function sendNextMessage(deps: OutboxDeps, areaId: string, channelO
       await noteChannelState(tx, row.kind, { state: 'works' }, clock.now())
     }, 'channels.sent')
   } catch (error) {
-    await failed(deps, areaId, row, error)
+    await failed(deps, areaId, row, channel.title, error)
   }
   return true
 }
@@ -81,7 +81,7 @@ async function send(channel: Channel, row: ChannelMessageRow, message: Message):
   return there ?? (await channel.answer(row.place, message, row.key))
 }
 
-async function failed({ store, clock, log }: OutboxDeps, areaId: string, row: ChannelMessageRow, error: unknown): Promise<void> {
+async function failed({ store, clock, log }: OutboxDeps, areaId: string, row: ChannelMessageRow, title: string, error: unknown): Promise<void> {
   const at = clock.now()
   const problem = error instanceof ChannelProblem ? error : error instanceof SecretUnreadable && error.code === 'not_usable' ? new ChannelProblem('refused', 'not_readable') : new ChannelProblem('away', error instanceof Error ? error.name : 'unknown')
   const isOver = at.getTime() - row.createdAt.getTime() > GIVE_UP_MS
@@ -96,9 +96,9 @@ async function failed({ store, clock, log }: OutboxDeps, areaId: string, row: Ch
     else await delayChannelMessage(tx, row.id, new Date(at.getTime() + wait), { mayBeThere: problem.code === 'away', counts: problem.code !== 'busy' })
     if (problem.code === 'login' || problem.code === 'away') {
       const isNews = await noteChannelState(tx, row.kind, { state: problem.code }, at)
-      if (isNews && problem.code === 'login') await addTrouble(tx, { code: 'channel.login', about: { channel: row.kind }, message: `The chat program of the channel "${row.kind}" does not take the login of the bot any more (${word}). Nobody gets an answer there until it has a new one. What waits goes out then.`, at })
+      if (isNews && problem.code === 'login') await addTrouble(tx, { code: 'channel.login', about: { channel: row.kind }, message: `The chat program of the channel "${title}" does not take the login of the bot any more (${word}). Nobody gets an answer there until it has a new one. What waits goes out then.`, at })
     }
     const isTime = problem.code === 'away' && row.tries === TELL_AT
-    if (problem.code === 'refused' || isOver || isTime) await addTrouble(tx, { code: 'channel.not_sent', about: { channel: row.kind, code: word }, message: `${isTime ? 'A message does not go out, and is tried again for a day' : 'A message was given up'}: the chat program of the channel "${row.kind}" says "${word}", or that is why nobody could ask it.`, at })
+    if (problem.code === 'refused' || isOver || isTime) await addTrouble(tx, { code: 'channel.not_sent', about: { channel: row.kind, code: word }, message: `${isTime ? 'A message does not go out, and is tried again for a day' : 'A message was given up'}: the chat program of the channel "${title}" says "${word}", or that is why nobody could ask it.`, at })
   }, 'channels.not_sent')
 }

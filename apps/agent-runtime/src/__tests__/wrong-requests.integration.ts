@@ -10,6 +10,7 @@ import type { Route } from '../http/routes.ts'
 import type { Program } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, NOBODY, type TestCaller } from './callers.ts'
+import { madeUpChannels } from './made-up-channels.ts'
 import { ROUTE_FIXTURES } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
@@ -76,7 +77,7 @@ let program: Program
 let people: Record<'person' | 'worker' | 'outside_agent' | 'anyone', TestCaller>
 beforeAll(async () => {
   t = await createInstallation()
-  program = await t.start({ connectionsIn: 'database' })
+  program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   await workerConnection(program, 'finance')
   people = {
     person: await addPerson(program, 'Mia', { finance: ['approver', 'builder', 'operator', 'auditor', 'administrator'] }),
@@ -89,7 +90,7 @@ afterAll(() => t?.drop())
 
 async function send({ path, body, raw, headers }: Wrong | Good & { raw?: undefined }, { method, file }: Route, caller: TestCaller): Promise<{ status: number; text: string; ms: number }> {
   const began = performance.now()
-  const type = raw !== undefined || (body !== undefined && !file) ? 'application/json' : file?.type
+  const type = raw !== undefined || (body !== undefined && !file) ? 'application/json' : [file?.type].flat()[0]
   const sent = raw ?? (body === undefined || body instanceof Blob ? body : body instanceof Uint8Array ? Uint8Array.from(body) : JSON.stringify(body))
   const response = await fetch(`${program.url}${path}`, { method, headers: { ...caller.headers, ...(type === undefined || method === 'GET' ? {} : { 'content-type': type }), ...headers }, body: sent, redirect: 'manual' })
   return { status: response.status, text: await response.text(), ms: performance.now() - began }

@@ -42,8 +42,8 @@ export interface TalkAnswer {
 export type Turn = { kind: 'works' } | { kind: 'done'; answer: TalkAnswer } | { kind: 'gone' }
 
 export interface Talks {
-  /** The agents with which this person may talk. */
-  agents(areaId: string, person: Said['person']): Promise<TalkAgent[]>
+  /** The agents with which this person may talk. Null: all with which somebody may. */
+  agents(areaId: string, person: Said['person'] | null): Promise<TalkAgent[]>
   say(said: Said): Promise<Taken>
   turn(areaId: string, at: { conversation: string; turn: string }): Promise<Turn>
 }
