@@ -45,7 +45,7 @@ describe.each(appIds())('%s', (id) => {
       const size = action.answer?.size
       const page = size ? ask(size.as, size.most, size.in) : {}
       const made = requestOf(app, action.request!, { input: withCodes(action.codes, example.input as JsonObject), run: RUN, settings: examples.settings ?? {} }, page)
-      expect(difference(made, example.request)).toBeNull()
+      expect(difference(made, example.request, example.files)).toBeNull()
       expect(refusalIn(example.answer, action.answer?.says_no, RUN)).toBeNull()
       expect(outputOf(action, example.answer ?? {}, { settings: examples.settings, own: example.own })).toEqual(example.output as never)
       expect(isList(action) ? [] : checkData(withOwn(action.output, action.own_fields?.output, example.own ?? null), example.output)).toEqual([])

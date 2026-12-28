@@ -1,11 +1,12 @@
 /**
  * A made-up system that uses everything a description can say, so that the common list of tests meets each form at least once: every kind of
- * pages, every way against repeats, a refusal behind a 200, a version in the answer, a function for two requests, fields that a company has made
- * its own. No real system is like this.
+ * pages, every way against repeats, a refusal behind a 200, a version in the answer, files, functions for several requests, fields that a company
+ * has made its own. No real system is like this.
  */
-import { type AppFunctions, type AppPrepares, fieldNameOf, type FieldReaders, type FieldType, noKind, seenFields, writtenFields } from '@nexgile/agent-connectors/run'
+import { type AppFunctions, type AppPrepares, fieldNameOf, type FieldReaders, type FieldType, inParts, noKind, seenFields, wholeOf, writtenFields } from '@nexgile/agent-connectors/run'
 import { type AppDescription, AppDescriptionSchema, type Examples, ExamplesSchema } from '@nexgile/agent-connectors/schema'
 
+const file = { type: 'string', format: 'file' } as const
 const both = (text: string) => ({ en: text, de: text })
 const words = { en: [], de: [] }
 const docs = 'https://docs.odd.example.test/api'
@@ -49,7 +50,7 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
   },
   rights_page: 'https://admin.odd.example.test/rights',
   account: { request: { method: 'GET', path: '/me' }, name: 'user.name', id: 'user.id' },
-  refusals: { code: [0, 'code'], codes: { SPENT: 'day_used_up', LOCKED: 'not_allowed', HURRY: 'too_many_calls' } },
+  refusals: { code: [0, 'code'], codes: { SPENT: 'day_used_up', LOCKED: 'not_allowed', HURRY: 'too_many_calls', STALE: 'version_changed' } },
   fields_of: { docs, right: 'records.read' },
   actions: allWithTitles({
     'pages-by-link': { ...reads('Find by a link'), input: search, output: list, codes, request: { method: 'GET', path: '/by-link', query: { q: '${input.text}' } }, answer: { list: 'value', next: { link: ['@odd.next'] }, size: { as: '$top', most: 50 }, fields: { note: 'inner.note' } } },
@@ -106,6 +107,16 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
       request: { method: 'POST', path: '/unique', headers: { 'Idempotency-Key': '${run.uuid4}' }, body: { id: '${input.id}' } },
     },
     'add-file': { ...changes('Add a file'), repeat: 'key', input: { type: 'object', properties: { name: text, text }, required: ['name', 'text'] }, output: { type: 'object', properties: { id: text }, required: ['id'] }, code: 'add-file', answer: { fields: { id: 'file.id' } } },
+    'put-paper': { ...changes('Put a file'), repeat: 'never', input: { type: 'object', properties: { name: text, paper: file }, required: ['name', 'paper'] }, output: { type: 'object', properties: {} }, request: { method: 'PUT', at: 'files', path: '/papers/{name}', as: 'file', body: '${input.paper}' } },
+    'attach-papers': {
+      ...changes('Attach files'), repeat: 'key', input: { type: 'object', properties: { comment: text, papers: { type: 'array', items: file, maxItems: 5 } }, required: ['papers'] }, output: { type: 'object', properties: { id: text }, required: ['id'] },
+      request: { method: 'POST', path: '/attachments', headers: { 'Idempotency-Key': '${run.key}' }, as: 'multipart', body: { comment: '${input.comment}', papers: { file: '${input.papers}' }, about: { by: 'agent' } } },
+    },
+    'read-paper': { ...reads('Read a file'), input: { type: 'object', properties: { id: text }, required: ['id'] }, output: { type: 'object', properties: { id: text, name: text, paper: file }, required: ['id', 'paper'] }, code: 'read-paper' },
+    'find-papers': { ...reads('Find files'), input: search, output: { type: 'array', items: { type: 'object', properties: { id: text, name: text }, required: ['id'] } }, code: 'find-papers' },
+    'put-in-parts': { ...changes('Put a large file'), repeat: 'key', input: { type: 'object', properties: { paper: file }, required: ['paper'] }, output: { type: 'object', properties: { id: text }, required: ['id'] }, code: 'put-in-parts' },
+    'copy-record': { ...changes('Copy a record'), repeat: 'key', input: { type: 'object', properties: { id: text }, required: ['id'] }, output: { type: 'object', properties: { id: text }, required: ['id'] }, code: 'copy-record' },
+    'send-letter': { ...changes('Send a letter'), repeat: 'key', input: { type: 'object', properties: { to: text, paper: file }, required: ['to'] }, output: { type: 'object', properties: { id: text }, required: ['id'] }, code: 'send-letter' },
   }),
   starts: allWithTitles({
     'record-changed': {
@@ -154,6 +165,56 @@ export const ODD_FUNCTIONS: AppFunctions = {
       const { place } = value as { place: string }
       await ask({ method: 'PUT', at: 'files', path: '/content/{place}', as: 'text', body: '${input.text}' }, { place, text: input.text! })
       return value!
+    },
+    async 'read-paper'({ ask, keep }) {
+      const { value } = await ask({ method: 'GET', path: '/papers/{id}' })
+      const { id, name } = value as { id: string; name: string }
+      const { file: there } = await ask({ method: 'GET', at: 'files', path: '/papers/{id}/content' }, { id }, { asFile: 1_000 })
+      return { id, name, paper: keep({ ...there!, name }) }
+    },
+    async 'find-papers'({ ask, limit, note }) {
+      const { value } = await ask({ method: 'GET', path: '/papers', query: { most: String(limit + 1) } })
+      const all = (value as { papers: Array<{ id: string }> }).papers
+      const read = await Promise.all(all.map(async ({ id }) => (await ask({ method: 'GET', path: '/papers/{id}' }, { id })).value!))
+      if (read.length > limit) note('There are more.')
+      return read
+    },
+    // the bytes go to a place that the system names, and it says so far when more is to come
+    async 'put-in-parts'({ input, ask, file: fileOf }) {
+      const paper = fileOf(input.paper)
+      const { headerOf } = await ask({ method: 'POST', at: 'files', path: '/uploads', headers: { 'Idempotency-Key': '${run.key}' }, body: { name: '${input.name}', size: '${input.size}' } }, { name: paper.name, size: paper.size }, { prepares: true, mayRepeat: true })
+      for await (const { from, data } of inParts(paper, 8)) {
+        const isLast = from + data.length === paper.size
+        const range = `bytes ${from}-${from + data.length - 1}/${paper.size}`
+        const { value } = await ask({ method: 'PUT', at: 'files', path: '/uploads', headers: { 'Content-Range': range } }, {}, { link: headerOf('location')!, bytes: { data, type: paper.type }, takes: [308], mayRepeat: true, ...(!isLast && { prepares: true }) })
+        if (isLast) return value!
+      }
+      return null
+    },
+    // the number comes first, so making it a second time finds it there
+    async 'copy-record'({ input, ask, known, writeDown }) {
+      const number = (known?.id as string | undefined) ?? (((await ask({ method: 'GET', path: '/next-number' })).value as { id: string }).id)
+      if (!known) await writeDown({ id: number })
+      await ask({ method: 'POST', path: '/copies', body: { id: '${input.number}', of: '${input.id}' } }, { number, id: input.id! }, { takes: [409], mayRepeat: true })
+      return { id: number }
+    },
+    // nobody sees a draft, and it is gone once it was sent
+    async 'send-letter'({ input, ask, file: fileOf, known, writeDown }) {
+      const made = async (): Promise<string> => {
+        const paper = input.paper === undefined ? null : new TextDecoder().decode(await wholeOf(fileOf(input.paper), 100))
+        const { value } = await ask({ method: 'POST', path: '/drafts', body: { to: '${input.to}', text: '${input.paper}' } }, { to: input.to!, paper }, { prepares: true })
+        const { id } = value as { id: string }
+        await writeDown({ draft: id })
+        return id
+      }
+      const draft = (known?.draft as string | undefined) ?? (await made())
+      try {
+        await ask({ method: 'POST', path: '/drafts/{draft}/send' }, { draft }, known ? { takes: [404], mayRepeat: true } : {})
+      } catch (error) {
+        await ask({ method: 'DELETE', path: '/drafts/{draft}' }, { draft }, { prepares: true, mayRepeat: true }).catch(() => undefined)
+        throw error
+      }
+      return { id: draft }
     },
   },
 }
@@ -205,6 +266,8 @@ const BOAT = {
   request: { method: 'GET', path: '/kinds/Boat' },
   answer: { label: 'Ship', fields: [{ id: 'title', label: 'Title', type: 'words', most: 20, needed: true }, { id: 'Home port', label: 'Home port', type: 'words' }, { id: 'level', label: 'Level', type: 'pick', options: ['gold', 'none'] }, { id: 'price', label: 'Price', type: 'sum', locked: true }] },
 }
+/** Twelve bytes: the `ä` has two. */
+const PAPER = { type: 'text/plain', text: 'Räder & Co.' }
 
 export const ODD_EXAMPLES: Examples = ExamplesSchema.parse({
   settings: { site: 'acme', mail: 'mia@acme.test' },
@@ -253,6 +316,36 @@ export const ODD_EXAMPLES: Examples = ExamplesSchema.parse({
     }],
     'make-unique': [{ input: { id: 'u-1' }, request: { method: 'POST', path: '/unique', headers: { 'Idempotency-Key': '${run.uuid4}' }, body: { id: 'u-1' } }, answer: { id: 'u-1' }, output: { id: 'u-1' } }],
     'add-file': [{ input: { name: 'a.txt', text: 'Hello' }, request: { method: 'POST', path: '/files', body: { name: 'a.txt' } }, answer: { file: { id: 'f-1' }, place: 'p-1' }, then: [{ request: { method: 'PUT', path: '/content/p-1', body: 'Hello' }, status: 204 }], output: { id: 'f-1' } }],
+    'put-paper': [{ input: { name: 'März 1.txt', paper: 'a.txt' }, files: { 'a.txt': PAPER }, request: { method: 'PUT', path: '/papers/M%C3%A4rz%201.txt', headers: { 'content-type': 'text/plain' }, body: PAPER.text }, status: 204, output: {} }],
+    'attach-papers': [{
+      input: { comment: 'Für dich', papers: ['a.txt', 'b "1".csv'] }, files: { 'a.txt': PAPER, 'b "1".csv': { type: 'text/csv', text: 'a;b\r\n1;2\r\n' } },
+      request: { method: 'POST', path: '/attachments', headers: { 'Idempotency-Key': '${run.key}' }, body: { comment: 'Für dich', papers: [{ name: 'a.txt', ...PAPER }, { name: 'b %221%22.csv', type: 'text/csv', text: 'a;b\r\n1;2\r\n' }], about: '{"by":"agent"}' } }, answer: { id: 'x-1' }, output: { id: 'x-1' },
+    }, { input: { papers: [] }, request: { method: 'POST', path: '/attachments', body: { about: '{"by":"agent"}' } }, answer: { id: 'x-2' }, output: { id: 'x-2' } }],
+    'read-paper': [{
+      input: { id: 'p-1' }, request: { method: 'GET', path: '/papers/p-1' }, answer: { id: 'p-1', name: 'a.txt' }, then: [{ request: { method: 'GET', path: '/papers/p-1/content' }, headers: { 'content-type': 'text/plain; charset=utf-8', 'content-disposition': 'attachment; filename="other.txt"' }, answer: PAPER.text }],
+      output: { id: 'p-1', name: 'a.txt', paper: 'a.txt' }, kept: { 'a.txt': PAPER },
+    }],
+    'find-papers': [
+      { input: {}, request: { method: 'GET', path: '/papers', query: { most: '1001' } }, answer: { papers: [{ id: 'p-1' }] }, then: [{ request: { method: 'GET', path: '/papers/p-1' }, answer: { id: 'p-1', name: 'a.txt' } }], output: [{ id: 'p-1', name: 'a.txt' }] },
+      { input: {}, request: { method: 'GET', path: '/papers', query: { most: '1001' } }, answer: { papers: [] }, output: [] },
+      { input: {}, limit: 1, more: true, request: { method: 'GET', path: '/papers', query: { most: '2' } }, answer: { papers: [{ id: 'p-1' }, { id: 'p-1' }] }, then: [{ request: { method: 'GET', path: '/papers/p-1' }, answer: { id: 'p-1' } }, { request: { method: 'GET', path: '/papers/p-1' }, answer: { id: 'p-1' } }], output: [{ id: 'p-1' }] },
+    ],
+    'put-in-parts': [{
+      input: { paper: 'a.txt' }, files: { 'a.txt': PAPER }, prepares: true, repeats: true, request: { method: 'POST', path: '/uploads', headers: { 'Idempotency-Key': '${run.key}' }, body: { name: 'a.txt', size: 12 } }, headers: { location: 'https://files.odd.example.test/uploads?at=u-1' },
+      then: [
+        { request: { method: 'PUT', path: '/uploads', query: { at: 'u-1' }, headers: { 'content-range': 'bytes 0-7/12', 'content-type': 'text/plain' }, body: 'Räder &' }, status: 308, prepares: true, repeats: true, takes: [308] },
+        { request: { method: 'PUT', path: '/uploads', query: { at: 'u-1' }, headers: { 'content-range': 'bytes 8-11/12' }, body: ' Co.' }, repeats: true, answer: { id: 'p-9' } },
+      ],
+      output: { id: 'p-9' },
+    }],
+    'copy-record': [
+      { input: { id: 'r-1' }, request: { method: 'GET', path: '/next-number' }, answer: { id: 'r-7' }, then: [{ request: { method: 'POST', path: '/copies', body: { id: 'r-7', of: 'r-1' } }, status: 201, repeats: true, takes: [409] }], written: { id: 'r-7' }, output: { id: 'r-7' } },
+      { input: { id: 'r-1' }, known: { id: 'r-7' }, request: { method: 'POST', path: '/copies', body: { id: 'r-7', of: 'r-1' } }, status: 409, repeats: true, takes: [409], answer: { message: 'It is there.' }, output: { id: 'r-7' } },
+    ],
+    'send-letter': [
+      { input: { to: 'gus@globex.test', paper: 'a.txt' }, files: { 'a.txt': PAPER }, prepares: true, request: { method: 'POST', path: '/drafts', body: { to: 'gus@globex.test', text: PAPER.text } }, answer: { id: 'd-1' }, then: [{ request: { method: 'POST', path: '/drafts/d-1/send' } }], written: { draft: 'd-1' }, output: { id: 'd-1' } },
+      { input: { to: 'gus@globex.test' }, known: { draft: 'd-1' }, request: { method: 'POST', path: '/drafts/d-1/send' }, status: 404, repeats: true, takes: [404], output: { id: 'd-1' } },
+    ],
   },
   starts: {
     'record-changed': [{

@@ -487,7 +487,7 @@ export interface ApiRoutes {
         ready?: {
           app: string
           system: string
-          way: "key" | "program" | "area" | "person"
+          way: "key" | "program" | "area" | "person" | "service_account"
           account: {
             state: "none" | "ready" | "over" | "taken_back"
             agreedBy: {
@@ -522,6 +522,7 @@ export interface ApiRoutes {
             starts: Array<string> | null
             only: Record<string, Record<string, Array<string>>>
           }
+          actsFor: Array<string> | null
           people: number | null
           usedAt: string | null
           fields: Record<string, string>
@@ -789,7 +790,7 @@ export interface ApiRoutes {
       ready?: {
         app: string
         system: string
-        way: "key" | "program" | "area" | "person"
+        way: "key" | "program" | "area" | "person" | "service_account"
         account: {
           state: "none" | "ready" | "over" | "taken_back"
           agreedBy: {
@@ -824,6 +825,7 @@ export interface ApiRoutes {
           starts: Array<string> | null
           only: Record<string, Record<string, Array<string>>>
         }
+        actsFor: Array<string> | null
         people: number | null
         usedAt: string | null
         fields: Record<string, string>

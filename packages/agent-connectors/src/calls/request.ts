@@ -3,8 +3,12 @@
  * sign-in and within which limits, is the business of the Runtime.
  */
 import { isObject, type Json, type JsonObject } from '../json.ts'
-import type { ActionDescription, AppDescription, AppRequest } from '../schema/index.ts'
+import { type ActionDescription, type AppDescription, type AppRequest, type BodyForm, isFilePart } from '../schema/index.ts'
 import { BadInput, filled, filledLine, type CallValues } from './fill.ts'
+
+/** What is sent when files are in it. They stand here with their numbers: only the Runtime has their bytes, and says their types. */
+export type BodyWithFiles = { file: string } | { form: FormPart[] }
+export type FormPart = { name: string; text: string } | { name: string; file: string }
 
 export interface MadeRequest {
   method: string
@@ -15,7 +19,7 @@ export interface MadeRequest {
   query: Array<[string, string]>
   headers: Record<string, string>
   /** As it goes over the line. Null: nothing is sent. */
-  body: string | null
+  body: string | BodyWithFiles | null
 }
 
 /** The words of ours become the signs of the system. */
@@ -41,7 +45,7 @@ export function requestOf({ headers: always }: Pick<AppDescription, 'headers'>, 
     query: Object.entries(asked).flatMap(([name, value]) => pairsOf(name, value)),
     headers: {
       accept: 'application/json',
-      ...(written !== null && { 'content-type': TYPES[as] }),
+      ...(typeof written === 'string' && as !== 'file' && as !== 'multipart' && { 'content-type': TYPES[as] }),
       ...Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => {
         const said = filled(value, values)
         return said === undefined ? [] : [[name.toLowerCase(), String(said)]]
@@ -69,12 +73,22 @@ export function withPage(body: Json | undefined, page: Record<string, Json> = {}
 
 const TYPES = { json: 'application/json', form: 'application/x-www-form-urlencoded', form_with_json: 'application/x-www-form-urlencoded', text: 'text/plain; charset=utf-8' } as const
 
-function bodyOf(value: Json, as: keyof typeof TYPES): string {
+function bodyOf(value: Json, as: BodyForm): string | BodyWithFiles {
   if (as === 'json') return JSON.stringify(value)
   if (as === 'text') return String(value)
+  if (as === 'file') return { file: String(value) }
   const fields = Object.entries(value as JsonObject)
+  if (as === 'multipart') return { form: fields.flatMap(([name, one]) => partsOf(name, one)) }
   const pairs = as === 'form' ? fields.flatMap(([name, one]) => bracketsOf(name, one)) : fields.flatMap(([name, one]): Array<[string, string]> => (one === null ? [] : [[name, typeof one === 'object' ? JSON.stringify(one) : String(one)]]))
   return new URLSearchParams(pairs).toString()
+}
+
+/** Several files, or several values, are the same name several times. */
+function partsOf(name: string, value: Json): FormPart[] {
+  if (value === null) return []
+  if (isFilePart(value)) return (Array.isArray(value.file) ? value.file : [value.file]).map((file) => ({ name, file: String(file) }))
+  if (Array.isArray(value)) return value.flatMap((one) => partsOf(name, one))
+  return [{ name, text: typeof value === 'object' ? JSON.stringify(value) : String(value) }]
 }
 
 /** `address[city]=Cologne&items[0][price]=p1` */

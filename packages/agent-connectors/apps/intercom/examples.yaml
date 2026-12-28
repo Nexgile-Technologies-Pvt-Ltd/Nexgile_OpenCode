@@ -390,6 +390,11 @@ actions:
       request: { method: GET, path: /macros, query: { per_page: "150" }, headers: { intercom-version: "2.19" } }
       answer: { type: list, data: [{ type: macro, id: "556024192", name: Pull the plug, body: "<p>Hallo <attribute key=\"user.name\" default=\"there\"/>, bitte ziehen Sie den Stecker.</p>", body_text: "Hallo {{user.name|fallback:\"there\"}}, bitte ziehen Sie den Stecker.", created_at: "2027-01-02T10:00:00.000Z", updated_at: "2027-01-05T10:00:00.000Z", visible_to: everyone, visible_to_team_ids: [], available_on: [inbox] }, { type: macro, id: "678900739", name: Refund, body: "<p>We pay a refund within 14 days.</p>", body_text: We pay a refund within 14 days., created_at: "2027-01-02T10:00:00.000Z", updated_at: "2027-01-05T10:00:00.000Z", visible_to: everyone, visible_to_team_ids: [], available_on: [inbox] }], pages: { type: pages, per_page: 50, next: null } }
       output: [{ answer: "678900739", title: Refund, text: We pay a refund within 14 days., changedAt: "2027-01-05T10:00:00.000Z" }]
+    - title: Nothing is there
+      input: { words: elephant }
+      request: { method: GET, path: /macros, query: { per_page: "150" }, headers: { intercom-version: "2.19" } }
+      answer: { type: list, data: [] }
+      output: []
   find-articles:
     - input: { words: refund }
       request: { method: GET, path: /articles/search, query: { phrase: refund, state: all, per_page: "50" }, headers: { intercom-version: "2.19" } }

@@ -25,6 +25,18 @@ function withOwnFields(a: Record<string, any>): void {
   a.actions['read-task'].output.properties.own = { type: 'object', title: 'Own fields', properties: {} }
   a.actions['read-task'].own_fields = { of: { kind: 'task' }, output: 'own' }
 }
+/** An action with a file in its input. */
+const fileIn = (app: Record<string, any>): Record<string, any> => {
+  const action = app.actions['finish-task']
+  action.input.properties.paper = { type: 'string', format: 'file', title: 'File' }
+  return action
+}
+/** Somebody can sign in with a service account, and every action and start says in whose name. */
+function withServiceAccount(app: Record<string, any>): Record<string, any> {
+  app.sign_in.service_account = { token_url: 'https://oauth2.todoist.com/token', person: 'person', title: { en: 'Key file', de: 'Schlüsseldatei' }, from: 'https://todoist.com/keys', page: 'https://todoist.com/rights' }
+  for (const { input } of [...Object.values<any>(app.actions), ...Object.values<any>(app.starts)]) input.properties.person = { type: 'string', format: 'email', title: 'In whose name' }
+  return app
+}
 
 const REFUSED: Array<[string, Change, string]> = [
   ['a word in one language only', (a) => { delete a.actions['make-task'].title.de }, 'actions.make-task.title.de'],
@@ -69,6 +81,14 @@ const REFUSED: Array<[string, Change, string]> = [
   ['something of an input in a header', (a) => { a.actions['read-task'].request.headers = { 'X-Task': '${input.task}' } }, 'cannot stand in a header'],
   ['the header of the sign-in', (a) => { a.actions['read-task'].request.headers = { Authorization: 'Bearer x' } }, 'is set by the connection'],
   ['a body for GET', (a) => { a.actions['read-task'].request.body = {} }, 'A "GET" sends no body.'],
+  ['a file as a number of ours', (a) => { fileIn(a).request.body = { paper: '${input.paper}' } }, '"paper" is a file, and the system would get our number of it.'],
+  ['a file in a path', (a) => { Object.assign(fileIn(a).request, { path: '/x/{paper}', as: 'file', body: '${input.paper}' }) }, '"paper" is a file, and the system would get our number of it.'],
+  ['a file behind "?"', (a) => { fileIn(a).request.query = { paper: '${input.paper}' } }, '"paper" is a file, and the system would get our number of it.'],
+  ['a text as a file', (a) => { Object.assign(fileIn(a).request, { as: 'file', body: '${input.task}' }) }, '"task" is no file. Its field needs "format: file".'],
+  ['a body that is a file and more', (a) => { Object.assign(fileIn(a).request, { as: 'file', body: 'It is ${input.paper}' }) }, 'Name the field that is sent: "${input.file}".'],
+  ['a form with files that is a text', (a) => { Object.assign(fileIn(a).request, { as: 'multipart', body: '${input.paper}' }) }, 'A form has fields: write an object.'],
+  ['refusals without a code', (a) => { a.refusals = { code: 'code', codes: {} } }, 'Name at least one code.'],
+  ['a question of a start that sends a file', (a) => { Object.assign(a.starts['task-finished'].ask.request, { method: 'POST', as: 'file', body: '${input.paper}' }) }, 'A question sends no file.'],
   ['a form that is a list', (a) => { a.actions['finish-task'].request.body = ['${run.uuid}'] }, 'A form has fields: write an object.'],
   ['a way to a field that the output does not have', (a) => { a.actions['read-task'].answer.fields = { name: 'content' } }, 'The output has no field "name".'],
   ['pages for one entry', (a) => { a.actions['read-task'].answer = { next: { cursor: 'next', as: 'cursor' } } }, 'belong to an output that is a list'],
@@ -90,6 +110,12 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a start at an address that is not there', (a) => { a.starts['task-finished'].ask.request.at = 'files' }, '"addresses" has no "files".'],
   ['an older start with the same number', (a) => { a.older_starts = { 'task-finished': [a.starts['task-finished']] } }, 'Two of its versions have the same number.'],
   ['a start without a time', (a) => { a.starts['task-finished'].ask.time = 'when' }, 'The output has no field "when".'],
+  ['an action that does not say in whose name', (a) => { delete withServiceAccount(a).actions['read-task'].input.properties.person }, 'actions.read-task.input.person: Somebody can sign in with a service account'],
+  ['a start that does not say in whose name', (a) => { delete withServiceAccount(a).starts['task-finished'].input.properties.person }, 'starts.task-finished.input.person: Somebody can sign in with a service account'],
+  ['an older action that does not say in whose name', (a) => { withServiceAccount(a); a.older = { 'read-task': [structuredClone(good.actions['read-task'])] }; a.actions['read-task'].version = '2' }, 'older.read-task.0.input.person: Somebody can sign in with a service account'],
+  ['a name that is any text', (a) => { delete withServiceAccount(a).actions['read-task'].input.properties.person.format }, 'a text with "format: email"'],
+  ['a name that has to be there', (a) => { withServiceAccount(a).actions['read-task'].input.required.push('person') }, 'that can be left out'],
+  ['a service account whose key goes out without encryption', (a) => { withServiceAccount(a).sign_in.service_account.token_url = 'http://oauth2.todoist.com/token' }, 'Write a full address that begins with "https:".'],
   ['a version that is a number', (a) => { a.actions['read-task'].version = 1 }, 'actions.read-task.version'],
   ['the same version twice', (a) => { a.older = { 'read-task': [a.actions['read-task']] } }, 'Two of its versions have the same number.'],
   ['a field that nobody knows', (a) => { a.actions['read-task'].retries = 3 }, 'Unrecognized key'],
@@ -100,6 +126,7 @@ test.each(REFUSED)('refuses %s', (_, change, words) => {
 })
 
 const TAKEN: Array<[string, Change]> = [
+  ['a service account', (a) => { withServiceAccount(a) }],
   ['a read that searches with POST', (a) => { a.actions['read-task'].request = { method: 'POST', path: '/search', body: { task: '${input.task}' } } }],
   ['an address with a setting', (a) => { a.settings = { site: { title: { en: 'Site', de: 'Seite' }, example: 'acme' } }; a.addresses.api = 'https://${settings.site}.example.com/api' }],
   ['a function in place of a request', (a) => { delete a.actions['find-tasks'].request; delete a.actions['find-tasks'].answer.next; delete a.actions['find-tasks'].answer.size; a.actions['find-tasks'].code = 'find' }],

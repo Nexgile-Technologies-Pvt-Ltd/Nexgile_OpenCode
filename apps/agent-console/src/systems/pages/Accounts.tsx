@@ -54,7 +54,7 @@ interface AccountProps {
 }
 function Account({ area, app, connection, isAdministrator, known }: AccountProps) {
   const { t, language } = useTexts()
-  const { name, ready: { way, account, look, lacks, isMadeUp, fields } } = connection
+  const { name, ready: { way, account, look, lacks, isMadeUp, fields, actsFor } } = connection
   const state = stateOf(connection)
   const at = account?.connectedAt == null ? null : momentIn(language, Date.parse(account.connectedAt))
   const settings = Object.entries(fields)
@@ -73,7 +73,8 @@ function Account({ area, app, connection, isAdministrator, known }: AccountProps
       {settings.length > 0 && (
         <p className="text-label break-words">{settings.map(([field, value]) => `${app.settings?.[field]?.title[language] ?? field}: ${visible(value)}`).join(' · ')}</p>
       )}
-      {look?.account && <p className="text-label break-words">{t('connections.account.name', { name: visible(look.account.name) })}</p>}
+      {actsFor && <ActsFor addresses={actsFor} />}
+      {look?.account && !actsFor && <p className="text-label break-words">{t('connections.account.name', { name: visible(look.account.name) })}</p>}
       {account?.state === 'ready' && at !== null && (
         <p className="text-label break-words">{account.agreedBy?.name ? t('connections.account.agreed', { name: visible(account.agreedBy.name), at }) : t('connections.account.agreed.unknown', { at })}</p>
       )}
@@ -85,6 +86,34 @@ function Account({ area, app, connection, isAdministrator, known }: AccountProps
     </section>
   )
 }
+
+/** In whose names a service account works. A long list opens on demand. */
+function ActsFor({ addresses }: { addresses: readonly string[] }) {
+  const { t } = useTexts()
+  const [isWhole, setWhole] = useState(false)
+  const list = useRef<HTMLUListElement>(null)
+  const isCut = !isWhole && addresses.length > FIRST_ADDRESSES + 1
+  // the button goes away, and the reader goes on with what it has opened
+  useEffect(() => {
+    if (isWhole) (list.current?.children[FIRST_ADDRESSES] as HTMLElement | undefined)?.focus()
+  }, [isWhole])
+  return (
+    <div className="space-y-1 text-label">
+      <p>{t('connections.account.actsFor', { count: addresses.length })}</p>
+      <ul ref={list} className="list-disc ps-5">
+        {(isCut ? addresses.slice(0, FIRST_ADDRESSES) : addresses).map((one) => (
+          <li key={one} tabIndex={-1} className="break-all">
+            {visible(one)}
+          </li>
+        ))}
+      </ul>
+      {isCut && (
+        <Button onClick={() => setWhole(true)}>{t('connections.account.actsFor.all')}</Button>
+      )}
+    </div>
+  )
+}
+const FIRST_ADDRESSES = 10
 
 /** `none`: nobody has connected one yet. */
 type AccountState = Answer<'my_connections.list'>['connections'][number]['state']

@@ -58,13 +58,13 @@ describe('a request', () => {
   })
   test('asks for a page behind "?" or in the body', () => {
     expect(requestOf({}, get('/a', { query: { q: 'x' } }), { input: {} }, { query: { cursor: 'c 1', limit: 50 } }).query).toEqual([['q', 'x'], ['cursor', 'c 1'], ['limit', '50']])
-    expect(JSON.parse(requestOf({}, post({ q: 'x' }), { input: {} }, { body: { start_cursor: 'c' } }).body!)).toEqual({ q: 'x', start_cursor: 'c' })
-    expect(JSON.parse(requestOf({}, { method: 'POST', path: '/x' }, { input: {} }, { body: { start_cursor: 'c' } }).body!)).toEqual({ start_cursor: 'c' })
+    expect(JSON.parse(requestOf({}, post({ q: 'x' }), { input: {} }, { body: { start_cursor: 'c' } }).body as string)).toEqual({ q: 'x', start_cursor: 'c' })
+    expect(JSON.parse(requestOf({}, { method: 'POST', path: '/x' }, { input: {} }, { body: { start_cursor: 'c' } }).body as string)).toEqual({ start_cursor: 'c' })
   })
   test('a point in the name of a page leads inside, and what stands beside it stays', () => {
     const more = { body: { 'pagination.per_page': 50, 'pagination.starting_after': 'c' } }
-    expect(JSON.parse(requestOf({}, post({ q: 'x', pagination: { sort: 'up' } }), { input: {} }, more).body!)).toEqual({ q: 'x', pagination: { sort: 'up', per_page: 50, starting_after: 'c' } })
-    expect(JSON.parse(requestOf({}, { method: 'POST', path: '/x' }, { input: {} }, more).body!)).toEqual({ pagination: { per_page: 50, starting_after: 'c' } })
+    expect(JSON.parse(requestOf({}, post({ q: 'x', pagination: { sort: 'up' } }), { input: {} }, more).body as string)).toEqual({ q: 'x', pagination: { sort: 'up', per_page: 50, starting_after: 'c' } })
+    expect(JSON.parse(requestOf({}, { method: 'POST', path: '/x' }, { input: {} }, more).body as string)).toEqual({ pagination: { per_page: 50, starting_after: 'c' } })
   })
   test('has what the system wants in every request, and a request that says the same itself counts', () => {
     const app = { headers: { 'Example-Version': '2', accept: 'application/json;v=2' } }

@@ -14,7 +14,7 @@ import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { asHtml, attemptAt, CLOCKS_MS, isNotThere, isSameText, isText, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, writtenFields } from './fields.ts'
-import type { AppFunction, FieldReader, FunctionParts, Prepare } from './index.ts'
+import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 
 /** The field of a ticket with the number of the attempt. An administrator makes it once, as a single line of text that is called "nexgile_attempt". */
 export const FRESHDESK_MARK = 'cf_nexgile_attempt'
@@ -97,13 +97,13 @@ type Kind = keyof typeof NAMES
 const NUMBERS: readonly string[] = ['group_id', 'responder_id', 'company_id']
 
 /** The company's fields as Freshdesk takes them: `{ cf_contract_level: "Gold" }`. */
-async function ownFields(kind: Kind, { input: { more }, fields }: FunctionParts, isNew: boolean): Promise<JsonObject> {
+async function ownFields(kind: Kind, { input: { more }, fields }: PrepareParts, isNew: boolean): Promise<JsonObject> {
   const own = isObject(more) ? more : {}
   // what a new record needs is asked for in any case. A change of the usual fields needs no list of the others
   if (!isNew && Object.keys(own).length === 0) return {}
   return writtenFields(await fields(kind, Object.keys(own)), own, { isNew, given: [FRESHDESK_MARK] })
 }
-async function changesOf(kind: Kind, parts: FunctionParts, isNew: boolean): Promise<JsonObject> {
+async function changesOf(kind: Kind, parts: PrepareParts, isNew: boolean): Promise<JsonObject> {
   const { input } = parts
   const usual = Object.entries(NAMES[kind]).flatMap(([name, property]): Array<[string, Json]> => {
     const value = input[name]
@@ -114,7 +114,7 @@ async function changesOf(kind: Kind, parts: FunctionParts, isNew: boolean): Prom
   const own = await ownFields(kind, parts, isNew)
   return { ...Object.fromEntries(usual), ...(Object.keys(own).length > 0 && { custom_fields: own }) }
 }
-const changed = async (kind: Kind, parts: FunctionParts): Promise<JsonObject> => {
+const changed = async (kind: Kind, parts: PrepareParts): Promise<JsonObject> => {
   const changes = await changesOf(kind, parts, false)
   if (Object.keys(changes).length === 0) throw new BadInput('Say what to change: the input has nothing beside the number.')
   return changes

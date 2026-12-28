@@ -3,6 +3,7 @@
  * system from this: a made-up service that refuses every request that is not exactly the one written here.
  *
  * In `request`, `${run.key}`, `${run.uuid}`, `${run.uuid4}`, `${run.attempt}`, `${run.version}` and `${run.since}` stand for what the test takes for them.
+ * In a request and in an answer, `{ base64url: "Hello" }` stands for this text as a system wants it: `SGVsbG8`.
  */
 import { z } from 'zod'
 import { DataSchemaSchema, FieldNameSchema, JsonSchema, text } from '@nexgile/agent-spec/schema'
@@ -27,21 +28,48 @@ const GoodSchema = z.int().min(200).max(299)
 /** 404 for what a function has to know is not there. */
 const AskedSchema = z.strictObject({ request: SentSchema, status: z.union([GoodSchema, z.literal(404)]).optional(), answer: wire.optional() })
 
+/** A file whose bytes are this text. */
+const FileSchema = z.strictObject({ type: line, text: z.string().max(20_000) })
+export type FileExample = z.infer<typeof FileSchema>
+
+/** One request and what comes back. What follows `answer` is only for a function in `code`. */
+const EXCHANGE = {
+  request: SentSchema,
+  status: z.int().min(200).max(499).optional(),
+  headers: z.record(z.string(), z.string()).optional(),
+  answer: wire.optional(),
+  /** Nobody sees anything of this request (`prepares` in the function). */
+  prepares: z.literal(true).optional(),
+  /** It goes again by itself when no answer comes (`mayRepeat`). */
+  repeats: z.literal(true).optional(),
+  /** Refusals that are an answer to it (`takes`). */
+  takes: z.array(z.int().min(300).max(499)).min(1).optional(),
+}
+const ExchangeSchema = z.strictObject(EXCHANGE)
+export type ExchangeExample = z.infer<typeof ExchangeSchema>
+
 const ActionExampleSchema = z.strictObject({
   title: line.optional(),
   input: values,
   /** For an action with `own_fields`: those that the package wants back. */
   own: z.record(FieldNameSchema, DataSchemaSchema).optional(),
+  /** The files that the input names, and in the answer those that came with it. A field with `format: file` has their names here. */
+  files: z.record(line, FileSchema).optional(),
+  kept: z.record(line, FileSchema).optional(),
   /** What a function in `prepare` asks before the request, and what comes back. */
   before: z.array(AskedSchema).min(1).optional(),
-  request: SentSchema,
-  status: GoodSchema.optional(),
-  answer: wire.optional(),
+  ...EXCHANGE,
   output: JsonSchema,
-  /** For a function in `code`, which asks more than once: what it sends after the first request, and what comes back. */
-  then: z.array(AskedSchema).min(1).optional(),
+  /** For a function: what it sends after the first request, and what comes back. */
+  then: z.array(ExchangeSchema).min(1).optional(),
+  /** For a function: what it had written down when it was here with the same key before, and what it writes down now. The last one counts. */
+  known: values.optional(),
+  written: values.optional(),
+  /** For a list by a function: how many entries are wanted, and whether there are more. */
+  limit: z.int().min(1).optional(),
+  more: z.literal(true).optional(),
   /** For `repeat: look`: what the system answers when it is asked for our mark. A function in `code` can ask more than once: `then`. */
-  look: z.strictObject({ request: SentSchema, /** 404 for what a deletion took away. */ status: z.union([z.literal(200), z.literal(404)]).optional(), answer: wire.optional(), then: z.array(AskedSchema).min(1).optional(), output: JsonSchema }).optional(),
+  look: z.strictObject({ request: SentSchema, /** 404 for what a deletion took away. */ status: z.union([z.literal(200), z.literal(404)]).optional(), answer: wire.optional(), then: z.array(ExchangeSchema).min(1).optional(), output: JsonSchema }).optional(),
 })
 export type ActionExample = z.infer<typeof ActionExampleSchema>
 

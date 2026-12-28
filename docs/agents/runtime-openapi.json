@@ -3846,7 +3846,8 @@
                                   "key",
                                   "program",
                                   "area",
-                                  "person"
+                                  "person",
+                                  "service_account"
                                 ]
                               },
                               "account": {
@@ -4091,6 +4092,19 @@
                                 ],
                                 "additionalProperties": false
                               },
+                              "actsFor": {
+                                "anyOf": [
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "people": {
                                 "type": [
                                   "number",
@@ -4130,6 +4144,7 @@
                               "look",
                               "lacks",
                               "allows",
+                              "actsFor",
                               "people",
                               "usedAt",
                               "fields",
@@ -6104,7 +6119,8 @@
                             "key",
                             "program",
                             "area",
-                            "person"
+                            "person",
+                            "service_account"
                           ]
                         },
                         "account": {
@@ -6349,6 +6365,19 @@
                           ],
                           "additionalProperties": false
                         },
+                        "actsFor": {
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "people": {
                           "type": [
                             "number",
@@ -6388,6 +6417,7 @@
                         "look",
                         "lacks",
                         "allows",
+                        "actsFor",
                         "people",
                         "usedAt",
                         "fields",

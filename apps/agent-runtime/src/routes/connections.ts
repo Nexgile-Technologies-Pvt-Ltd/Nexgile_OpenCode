@@ -41,8 +41,11 @@ const Ready = z.object({
   /** Its id in the catalogue, and its name for people. */
   app: z.string(),
   system: z.string(),
-  /** How it signs in: with a key, as a program, with the account of the area to which an administrator agreed, or with the account of each person. */
-  way: z.enum(['key', 'program', 'area', 'person']),
+  /**
+   * How it signs in: with a key, as a program, with the account of the area to which an administrator agreed, with the account of each person, or with
+   * a service account that works in the name of the people on a list.
+   */
+  way: z.enum(['key', 'program', 'area', 'person', 'service_account']),
   /** Null: nobody agrees for the area here. `none`: nobody has yet. `over`: it has ended, and somebody has to connect it again. */
   account: z.object({ state: z.enum(['none', 'ready', 'over', 'taken_back']), agreedBy: ChangedBy.nullable(), connectedAt: Time.nullable() }).nullable(),
   /** What the system said the last time it was asked. Null: nobody has asked since the connection is as it is now. */
@@ -51,6 +54,8 @@ const Ready = z.object({
   lacks: z.object({ rights: z.array(Right), page: z.string() }).nullable(),
   /** What the settings of the area allow, by the ids of the catalogue. Null: everything that the system has. `only`: which values a field may have. */
   allows: z.object({ actions: z.array(z.string()).nullable(), starts: z.array(z.string()).nullable(), only: z.record(z.string(), z.record(z.string(), z.array(z.string()).readonly())) }),
+  /** The people and mailboxes in whose name a service account may work, and nobody else. Null: it is none. */
+  actsFor: z.array(z.string()).nullable(),
   /** How many people have connected an account of their own. Null: nobody does here. */
   people: z.number().nullable(),
   /** When an agent or a workflow worked with it the last time, to the minute. Null: nobody has yet. */

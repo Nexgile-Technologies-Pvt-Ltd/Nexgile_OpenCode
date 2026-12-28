@@ -7,6 +7,7 @@ import { attemptOf } from '../../testing/index.ts'
 import type { RecordKind } from '../fields.ts'
 import type { FunctionParts } from '../index.ts'
 import { FIELDS, FRESHDESK_MARK, PREPARE, RUN } from '../freshdesk.ts'
+import { NO_FILES } from './no-files.ts'
 
 const AT = '2027-03-30T10:00:00.123Z'
 const OURS = attemptOf(1, AT)
@@ -24,13 +25,13 @@ function parts(input: JsonObject, { answers = [], fields = KIND }: { answers?: A
   const asked: Array<AppRequest & { values?: JsonObject }> = []
   const notes: string[] = []
   return {
-    asked, notes, input, run: { attempt: OURS }, now: () => new Date(), own: [], note: (text) => void notes.push(text), fields: async () => fields,
+    asked, notes, input, run: { attempt: OURS }, now: () => new Date(), own: [], ...NO_FILES, note: (text) => void notes.push(text), fields: async () => fields,
     ask: async (request, values) => {
       asked.push({ ...request, ...(values && { values }) })
       const value = answers[asked.length - 1]
       if (value === undefined) throw new Error(`nobody answers ${request.path}`)
       if (value instanceof Error) throw value
-      return { value, version: null }
+      return { status: 200, value, version: null, headerOf: () => null, file: null }
     },
   }
 }

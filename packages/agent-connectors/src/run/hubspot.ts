@@ -15,7 +15,7 @@ import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { asHtml, attemptAt, CLOCKS_MS, isSameText, isText, squeezed } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, seenFields, writtenFields } from './fields.ts'
-import type { AppFunction, FieldReader, FunctionParts, Prepare } from './index.ts'
+import type { AppFunction, FieldReader, Prepare, PrepareParts } from './index.ts'
 
 /** The property with the number of the attempt. An administrator makes it once for each kind of record. */
 export const HUBSPOT_MARK = 'nexgile_attempt'
@@ -59,7 +59,7 @@ const is = (propertyName: string, value: string): JsonObject => ({ propertyName,
 const since = (propertyName: string, at: string): JsonObject => ({ propertyName, operator: 'GTE', value: at })
 
 /** The names of the properties that come back, those of the company that the package wants among them. */
-async function names(kind: Kind, { own, fields }: FunctionParts): Promise<string[]> {
+async function names(kind: Kind, { own, fields }: PrepareParts): Promise<string[]> {
   const more = own.length === 0 ? [] : seenFields(await fields(kind.many, own), own).map(({ name, key = name }) => key)
   return [...new Set([...Object.values(kind.fields), ...more])]
 }
@@ -98,7 +98,7 @@ const news = (kind: Kind, isChange: boolean): Prepare => async (parts) => {
 // ── A record ──────────────────────────────────────────────────────────────────────────────────
 
 /** The properties as HubSpot takes them: every value as a text, an empty one for nothing, and a ";" between two choices. */
-async function properties(kind: Kind, { input, fields }: FunctionParts, isNew: boolean): Promise<JsonObject> {
+async function properties(kind: Kind, { input, fields }: PrepareParts, isNew: boolean): Promise<JsonObject> {
   const { more } = input
   const own = typeof more === 'object' && more !== null && !Array.isArray(more) ? more : {}
   const usual = Object.fromEntries(Object.entries(kind.fields).flatMap(([name, property]): Array<[string, Json]> => (input[name] === undefined ? [] : [[property, input[name]]])))
@@ -120,7 +120,7 @@ const made = (kind: Kind): Prepare => async (parts) => {
 }
 const link = (id: string, associationTypeId: number): JsonObject => ({ to: { id }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId }] })
 
-const changes = async (kind: Kind, parts: FunctionParts): Promise<JsonObject> => {
+const changes = async (kind: Kind, parts: PrepareParts): Promise<JsonObject> => {
   const values = await properties(kind, parts, false)
   if (Object.keys(values).length === 0) throw new BadInput(`Say what to change: the input has nothing beside the number of the ${kind.one}.`)
   return values
@@ -163,12 +163,12 @@ interface Party { actorId?: string; name?: string; deliveryIdentifier?: { type: 
 interface Message { id: string; conversationsThreadId: string; type: string; createdAt: string; text?: string; subject?: string; direction?: string; channelId?: string; channelAccountId?: string; senders?: Party[]; recipients?: Party[] }
 
 /** The newest first. A ticket can have more than one, when the customer wrote in two ways. */
-async function threadsOf({ input, ask }: Pick<FunctionParts, 'input' | 'ask'>): Promise<Thread[]> {
+async function threadsOf({ input, ask }: Pick<PrepareParts, 'input' | 'ask'>): Promise<Thread[]> {
   const { value } = await ask({ method: 'GET', path: TALKS, query: { associatedTicketId: numberOf(input.ticket, 'ticket'), limit: 100 } })
   return (value as unknown as { results: Thread[] }).results.filter(({ spam, archived }) => spam !== true && archived !== true).sort((a, b) => (Date.parse(b.latestMessageTimestamp ?? '') || 0) - (Date.parse(a.latestMessageTimestamp ?? '') || 0))
 }
 /** Up to a thousand, the newest first. */
-async function messagesOf({ ask }: Pick<FunctionParts, 'ask'>, thread: string, pages = 10): Promise<Message[]> {
+async function messagesOf({ ask }: Pick<PrepareParts, 'ask'>, thread: string, pages = 10): Promise<Message[]> {
   const all: Message[] = []
   for (let after: string | null = '', page = 0; after !== null && page < pages; page++) {
     const { value } = await ask({ method: 'GET', path: `${TALKS}/{thread}/messages`, query: { limit: 100, sort: '-createdAt', ...(after !== '' && { after }) } }, { thread })

@@ -15,7 +15,7 @@ import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { asHtml, attemptAt, CLOCKS_MS, isNotThere, isSameText, isText, isTooEarly, squeezed } from './common.ts'
 import { type FieldType, type KindName, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
-import type { AppFunction, FieldReader, FunctionParts, Prepare } from './index.ts'
+import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
 
 type Asks = Pick<FunctionParts, 'ask'>
 const isObject = (value: Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -161,7 +161,7 @@ export const FIELDS: FieldReader = {
 }
 
 /** The values as Intercom takes them. Its documents want seconds since 1970 for a day and a time. */
-async function ownFields(kind: string, { input: { more }, fields }: FunctionParts, isNew: boolean): Promise<{ values: JsonObject; types: Map<string, FieldType> } | null> {
+async function ownFields(kind: string, { input: { more }, fields }: PrepareParts, isNew: boolean): Promise<{ values: JsonObject; types: Map<string, FieldType> } | null> {
   const own = isObject(more) ? more : {}
   if (!isNew && Object.keys(own).length === 0) return null
   const there = await fields(kind, Object.keys(own))
@@ -179,7 +179,7 @@ const NAMES = {
 } as const
 const usual = (kind: Kind, input: JsonObject): JsonObject =>
   Object.fromEntries(Object.entries(NAMES[kind]).flatMap(([name, key]): Array<[string, Json]> => (input[name] === undefined ? [] : [[key, name === 'owner' && input[name] !== null ? numberOf(input[name], name) : input[name]!]])))
-async function changed(kind: Kind, parts: FunctionParts): Promise<JsonObject> {
+async function changed(kind: Kind, parts: PrepareParts): Promise<JsonObject> {
   const changes = { ...usual(kind, parts.input), ...attributesOf(await ownFields(kind, parts, false)) }
   if (Object.keys(changes).length === 0) throw new BadInput('Say what to change: the input has nothing beside the number.')
   return changes
@@ -205,7 +205,7 @@ const [TITLE, TEXT] = ['_default_title_', '_default_description_']
 interface Ticket { id: string; created_at: number; ticket_attributes: JsonObject; ticket_type: TicketType; contacts: { contacts: Array<{ id: string; email: string | null }> }; open: boolean; ticket_state: { id: string }; admin_assignee_id: number; team_assignee_id: number }
 
 /** A choice of a ticket is written with its id. */
-async function ticketFields(type: string, parts: FunctionParts, isNew: boolean): Promise<JsonObject> {
+async function ticketFields(type: string, parts: PrepareParts, isNew: boolean): Promise<JsonObject> {
   const own = await ownFields(type, parts, isNew)
   if (!own || ![...own.types].some(([key, kind]) => kind === 'choice' && isText(own.values[key]))) return own?.values ?? {}
   const there = (await ticketTypes(parts)).find(({ id }) => id === type)!.ticket_type_attributes.data
@@ -227,7 +227,7 @@ const makeTicket: Prepare = async (parts) => {
 function isOfKind({ ticket_type: { id, name } }: Ticket, type: Json | undefined): void {
   if (id !== type) throw new BadInput(`This ticket is of the kind ${id} ("${name}"), and not of the kind ${String(type)}.`)
 }
-async function changedTicket(parts: FunctionParts): Promise<JsonObject> {
+async function changedTicket(parts: PrepareParts): Promise<JsonObject> {
   const { title, text, state, isOpen, assignee, team, more, type } = parts.input
   if (isText(assignee) && isText(team)) throw new BadInput('Intercom takes a colleague or a team in one change, not both.')
   if (isObject(more) && Object.keys(more).length > 0) isOfKind((await parts.ask({ method: 'GET', path: '/tickets/{ticket}' })).value as unknown as Ticket, type)

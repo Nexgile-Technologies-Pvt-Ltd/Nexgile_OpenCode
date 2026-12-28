@@ -24,7 +24,8 @@ export interface HttpRequest {
   method: string
   url: string
   headers: Headers
-  body: string | null
+  /** Bytes, when a file is in it. */
+  body: string | Uint8Array | null
   /** What the body was made of, for a sign-in that writes into the header of the message. */
   soap?: SoapMessage
 }

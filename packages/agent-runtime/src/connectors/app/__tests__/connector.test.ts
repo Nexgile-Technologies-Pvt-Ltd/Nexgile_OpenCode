@@ -1,8 +1,9 @@
 /** The way to a system of the catalogue: the tests that every connector passes, and what only a ready connection has. */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
+import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { connectorTests, type ConnectorRig } from '../../../testing/index.ts'
 import { closedPort } from '../../http/__tests__/world.ts'
+import { meantBy } from '../answer.ts'
 import { appSettingsProblem, openApp, rightsLackingIn } from '../index.ts'
 import { ODD } from './odd-app.ts'
 import { callOf, connectorTo, OddSystem, settingsAt, text } from './system.ts'
@@ -245,4 +246,11 @@ test('without a made-up copy, every address is the one of the vendor', () => {
   expect(asks('records.read')).toMatchObject({ oauth: { scope: 'records.read records.write' } })
   expect(hosts.files).toEqual({ url: 'https://files.odd.example.test', real: 'https://files.odd.example.test' })
   expect(at_once).toBe(50)
+})
+
+test('a code of a refusal means what the description says, and any other nothing', () => {
+  const refusals = { code: ['error', 'errors', 0, 'reason'], codes: { tooFast: 'too_many_calls' as const, 7: 'not_found' as const } }
+  const of = (reason: Json) => meantBy({ error: { errors: [{ reason }] } }, refusals)
+  expect([of('tooFast'), of(7), of('7'), of('other'), of('constructor'), of(null), of(['tooFast'])]).toEqual([429, 404, 404, null, null, null, null])
+  expect([meantBy(undefined, refusals), meantBy('tooFast', refusals), meantBy({ code: 'tooFast' }, undefined)]).toEqual([null, null, null])
 })

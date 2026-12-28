@@ -64,6 +64,8 @@ export interface ToolCall {
    * rules for the content let it leave. In `input` stand only the numbers.
    */
   files?: ReadonlyMap<string, SentFile>
+  /** For a write with a key, and for the look for it: what a connector needs to do the work once although it takes several requests. */
+  memory?: CallMemory
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
   /** For so much longer the caller waits when the system was asleep and has to wake up first, such as a warehouse in the cloud. */
@@ -114,6 +116,23 @@ export const NOBODY_ANSWERED: ReadonlySet<string> = new Set([SYSTEM_AWAY, 'not_r
 
 /** The code of an outcome while another agent still works on it (`waitsFor`). */
 export const AT_WORK = 'at_work'
+
+/**
+ * What a connector has written down about a write of several requests, such as the number of a draft before it is sent. It lies beside the attempt,
+ * so a call after a restart finds it.
+ */
+export interface CallMemory {
+  /** What was written last for this attempt. Null: nothing. */
+  readonly known: JsonObject | null
+  /**
+   * Comes back when it is kept. Rejects when it is not: then the connector sends nothing that nobody may do twice.
+   *
+   * - Repeat: the last one counts.
+   * - Restart: what was written is in `known` of the next call.
+   * - Cancel: does not concern it.
+   */
+  write(value: JsonObject): Promise<void>
+}
 
 /** A file of the case that goes to a system with a call. */
 export interface SentFile {

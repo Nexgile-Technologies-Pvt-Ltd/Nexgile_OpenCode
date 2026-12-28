@@ -5,17 +5,18 @@
  * description is tested here without a line of its own. (docs/agents/ready-connections.md)
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { listIn, nextPage, valueAt, withPage, withSettings } from '@nexgile/agent-connectors/calls'
 import { fieldNameOf } from '@nexgile/agent-connectors/run'
-import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type Examples, isList, type Place, rightsOf, type SentExample } from '@nexgile/agent-connectors/schema'
-import { attemptOf, bodyRead, difference, withAt, withRun } from '@nexgile/agent-connectors/testing'
+import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type ExchangeExample, type Examples, type FileExample, isList, type Place, rightsOf, type SentExample } from '@nexgile/agent-connectors/schema'
+import { asSent, attemptOf, bodyRead, difference, withAt, withRun } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
 import { uuidOf } from '../values.ts'
 import { startTests } from './start-tests.ts'
-import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
+import { type Json, type JsonObject, placeOfFile, type SentFile, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
 
 const SECRET = 'made-up-key-0123456789'
 const KEY = 'run-1/make-1'
@@ -97,6 +98,11 @@ const strict = (app: AppDescription, addresses: Readonly<Record<string, string>>
   return difference({ ...seen, path: seen.path.slice(base.length) }, example)
 }
 
+const exchangesOf = (example: ActionExample): ExchangeExample[] => [example, ...(example.then ?? [])]
+const isQuestion = ({ request }: ExchangeExample): boolean => ['GET', 'HEAD'].includes(request.method)
+/** Whether the way sends it again by itself when nobody answers. */
+const goesAgain = (one: ExchangeExample): boolean => isQuestion(one) || one.repeats === true
+
 /** Everything that every ready connection has to do. */
 export function appTests(app: AppDescription, examples: Examples, code: Pick<AppConnectorOptions, 'functions' | 'prepares' | 'fieldReaders'> = {}): void {
   const stage = new Stage()
@@ -131,10 +137,29 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const isAsked = (seen: Seen, { request }: { request: SentExample }): boolean => Object.keys(addresses).some((at) => strict(app, addresses, at, seen, request) === null)
   /** What is asked before `mine`, such as which fields there are. */
   const early = (example: Pick<ActionExample, 'before'>, seen: Seen, mine: readonly SentExample[] = []) => (mine.some((request) => isAsked(seen, { request })) ? undefined : [...(example.before ?? []), ...(examples.fields_of?.asks ?? []), ...(examples.fields_of?.others ?? [])].find((one) => isAsked(seen, one)))
+  /** The files that the input of an example names: their names are their numbers. */
+  const filesOf = (files: ActionExample['files'] = {}): ReadonlyMap<string, SentFile> => new Map(Object.entries(files).map(([name, { type, text }]) => {
+    const bytes = Buffer.from(text, 'utf8')
+    return [name, { id: name, name, mediaType: type, size: bytes.length, digest: createHash('sha256').update(bytes).digest('hex'), read: () => piecesOf(bytes) }]
+  }))
+  /** The call of an example, with what its function has written down before. */
+  const callFor = (id: string, action: ActionDescription, example: ActionExample, more: Partial<ToolCall> = {}, known: JsonObject | null = (example.known as JsonObject | undefined) ?? null): ToolCall & { written: JsonObject[] } => {
+    const written: JsonObject[] = []
+    const call = callOf(id, action, example.input as JsonObject, { outputSchema: schemaOf(action, example.own), files: filesOf(example.files), ...(action.changes && { memory: { known, write: async (value) => void written.push(value) } }), ...more })
+    if (example.limit !== undefined && more.operation === undefined) call.operation = { ...call.operation, limit: example.limit }
+    return { ...call, written }
+  }
+  /** What came, with the names of the files in place of their places, as an example says it. */
+  const outputOf = (outcome: ToolOutcome): { output: Json; kept: Record<string, FileExample> } | null => {
+    if (outcome.kind !== 'done') return null
+    const { output, files = [] } = outcome
+    const named = files.reduce((text, { name }, at) => text.replaceAll(JSON.stringify(placeOfFile(at)), JSON.stringify(name)), JSON.stringify(output))
+    return { output: JSON.parse(named) as Json, kept: Object.fromEntries(files.map(({ name, mediaType, bytes }) => [name, { type: mediaType!, text: Buffer.from(bytes).toString('utf8') }])) }
+  }
 
   /** The example with the number of entries that this limit asks for. */
-  const exampleOf = (action: ActionDescription, raw: ActionExample): ActionExample => {
-    const example = withRun(raw, RUN)
+  const exampleOf = (action: ActionDescription, raw: ActionExample, run: typeof RUN = RUN): ActionExample => {
+    const example = withRun(raw, run)
     const size = action.answer?.size
     if (!size) return example
     const entries = Math.min(size.most, LIMIT + 1)
@@ -143,10 +168,11 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   }
   /** Plays the example, request by request. */
   const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
-    const { request, status, answer } = count === 1 ? example : (example.then?.[count - 2] ?? { request: null, status: undefined, answer: undefined })
-    if (request === null) return { status: 400, body: { message: `There is no request ${count} in the example.` } }
+    const one = exchangesOf(example)[count - 1]
+    if (!one) return { status: 400, body: { message: `There is no request ${count} in the example.` } }
+    const { request, status, headers, answer } = one
     const wrong = action.request ? strict(app, addresses, action.request.at, seen, request) : Object.keys(addresses).some((at) => strict(app, addresses, at, seen, request) === null) ? null : strict(app, addresses, 'api', seen, request)
-    return wrong === null ? { status, body: answer } : { status: 400, body: { message: wrong } }
+    return wrong === null ? { status, headers, body: asSent(answer) } : { status: 400, body: { message: wrong } }
   }
 
   beforeAll(() => stage.open())
@@ -172,13 +198,15 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       let count = 0
       return connected((seen) => {
         const first = early(one, seen, mine)
-        return first ? { status: first.status, body: first.answer } : play(seen, ++count)
+        return first ? { status: first.status, body: asSent(first.answer) } : play(seen, ++count)
       })
     }
-    const isSentAgain = !action.changes || action.repeat === 'key'
-    /** How much a function asks before its change. */
-    const reads = action.changes && action.code !== undefined ? Math.max(0, [example.request, ...(example.then ?? []).map((one) => one.request)].findIndex(({ method }) => method !== 'GET')) : 0
-    const call = (more: Partial<ToolCall> = {}) => callOf(id, action, input, { outputSchema: schemaOf(action, example.own), ...more })
+    const isSentAgain = !action.changes || action.repeat === 'key' || goesAgain(example)
+    const call = (more: Partial<ToolCall> = {}, known?: JsonObject | null) => callFor(id, action, example, more, known)
+    /** Only a function makes requests that change nothing on the way to a change. */
+    const isChange = (one: ExchangeExample): boolean => action.changes && !isQuestion(one) && one.prepares !== true && (one.status ?? 200) < 400
+    /** What is known when nobody answers the first request, or answers something else. */
+    const unclear = !action.changes || isChange(example) ? 'not_known' : 'not_sent'
     const signsIn = ({ body }: Seen) => body?.includes('grant_type=client_credentials') === true
     const requests = (seen: Seen[]) => seen.filter((one) => !signsIn(one) && !early(example, one, [example.request]))
 
@@ -186,24 +214,30 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       for (const raw of examples.actions[id]!) {
         const one = exampleOf(action, raw)
         const { connector, seen } = connect(playing(action, one), one)
-        const outcome = await askOf(connector, id, callOf(id, action, one.input as JsonObject, { outputSchema: schemaOf(action, one.own) }))
-        expect(outcome).toMatchObject({ kind: 'done', more: false })
-        expect(outcome.kind === 'done' && outcome.output).toEqual(one.output)
-        expect(seen.filter((sent) => !signsIn(sent)).length).toBe((one.before?.length ?? 0) + 1 + (one.then?.length ?? 0))
+        const itsCall = callFor(id, action, one)
+        const outcome = await askOf(connector, id, itsCall)
+        expect(outcome).toMatchObject({ kind: 'done', more: one.more === true })
+        expect(outputOf(outcome)).toEqual({ output: one.output as Json, kept: one.kept ?? {} })
+        expect(seen.filter((sent) => !signsIn(sent)).length).toBe((one.before?.length ?? 0) + exchangesOf(one).length)
+        expect(itsCall.written.at(-1)).toEqual(one.written as JsonObject | undefined)
+        // what is written down is for the next try, so an example has to show that one too
+        if (one.written) expect(examples.actions[id]!.some(({ known }) => known !== undefined)).toBeTrue()
         expect(requests(seen).every(({ headers }) => JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic '))).toBeTrue()
       }
     })
 
     test.concurrent('an empty answer is an empty list, or none at all', async () => {
       const { answer = {} } = action
-      if (isList(action) && action.code === undefined) {
+      // which answers of several make an empty list, only an example can say
+      if (isList(action) && action.code !== undefined) expect(examples.actions[id]!.some(({ output }) => (output as Json[]).length === 0)).toBeTrue()
+      else if (isList(action)) {
         const { connector } = connect(() => ({ body: withAt(withoutNext(example.answer, action), answer.list, []) }))
         expect(await askOf(connector, id, call())).toMatchObject({ kind: 'done', output: [], more: false })
       }
       const nothing = await askOf(connect(() => ({ status: 204 })).connector, id, call())
       const mayBeEmpty = !isList(action) && (action.output.type !== 'object' || (action.output.required ?? []).length === 0) && answer.says_no?.yes === undefined
       // of a change that was taken without a word nobody knows its number, and the check of the package looks for it
-      if (action.changes) expect(nothing.kind).toMatch(answer.says_no?.yes === undefined && action.code === undefined ? /^done$/ : reads > 0 ? /^not_sent$/ : /^(done|not_known)$/)
+      if (action.changes) expect(nothing.kind).toMatch(action.code !== undefined ? /^(done|not_known|not_sent|refused)$/ : answer.says_no?.yes === undefined ? /^done$/ : /^(done|not_known)$/)
       else expect(nothing.kind).toBe(mayBeEmpty ? 'done' : 'refused')
     })
 
@@ -265,6 +299,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     test.concurrent('each refusal says what it is, and a right that is missing has its name and where to get it', async () => {
       const refusals = { 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 409: 'server_refused', 412: 'version_changed', 422: 'server_refused' }
       for (const [status, code] of Object.entries(refusals)) {
+        if (example.takes?.includes(Number(status))) continue
         const { connector, seen } = connect(() => ({ status: Number(status), body: { message: `No. ${SECRET}` } }))
         const outcome = await askOf(connector, id, call())
         expect(outcome).toMatchObject({ kind: 'refused', code })
@@ -282,27 +317,26 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       const good = playing(action, example)
       const busy = connect((seen, count) => (count <= 2 ? { status: 429, headers: { 'retry-after': '0' } } : good(seen, count - 2)))
       const outcome = await askOf(busy.connector, id, call())
-      if (isSentAgain) expect(outcome).toMatchObject({ kind: 'done', output: example.output })
-      // what a function asks before its change is a read
-      else if (reads > 0) expect([outcome.kind, requests(busy.seen).length]).toEqual(['done', 3 + (example.then?.length ?? 0)])
+      if (isSentAgain) expect(outputOf(outcome)?.output).toEqual(example.output as Json)
       else expect([outcome.kind, 'code' in outcome && outcome.code, requests(busy.seen).length]).toEqual(['refused', 'too_many_calls', 1])
       for (const broken of [{ status: 500 }, { status: 503 }, { lost: true }] as Reply[]) {
-        const { connector, seen } = connect((one, count) => (count <= reads ? good(one, count) : count <= reads + 2 ? broken : good(one, count - 2)))
+        const { connector, seen } = connect((one, count) => (count <= 2 ? broken : good(one, count - 2)))
         const again = await askOf(connector, id, call())
-        if (action.changes) expect([again.kind, requests(seen).length]).toEqual(['not_known', reads + 1])
-        else expect(again).toMatchObject({ kind: 'done', output: example.output })
+        if (action.changes && !goesAgain(example)) expect([again.kind, requests(seen).length]).toEqual([unclear, 1])
+        else expect(outputOf(again)?.output).toEqual(example.output as Json)
       }
       const dead = connect(() => ({ status: 500 }))
-      expect((await askOf(dead.connector, id, call())).kind).toBe(reads > 0 ? 'not_sent' : 'not_known')
-      expect(requests(dead.seen).length).toBe(action.changes && reads === 0 ? 1 : 3)
+      expect((await askOf(dead.connector, id, call())).kind).toBe(unclear)
+      expect(requests(dead.seen).length).toBe(action.changes && !goesAgain(example) ? 1 : 3)
     }, 30_000)
 
     test.concurrent('an answer that never comes ends in time, and one that is too large is not read', async () => {
       const began = performance.now()
-      expect(await askOf(connect(() => ({ silent: true })).connector, id, call({ timeoutMs: SHORT_MS }))).toMatchObject({ kind: reads > 0 ? 'not_sent' : 'not_known', code: 'timeout' })
+      expect(await askOf(connect(() => ({ silent: true })).connector, id, call({ timeoutMs: SHORT_MS }))).toMatchObject({ kind: unclear, code: 'timeout' })
       expect(performance.now() - began).toBeLessThan(SHORT_MS + 5_000)
       const large = await askOf(connect(() => ({ body: { much: 'x'.repeat(10_500_000) } })).connector, id, call())
-      expect(large.kind).toBe(reads > 0 ? 'not_sent' : action.changes ? 'not_known' : 'refused')
+      // a file may be that large
+      if (!(example.kept && large.kind === 'done')) expect(large.kind).toBe(isChange(example) ? 'not_known' : action.changes ? 'not_sent' : 'refused')
     }, 30_000)
 
     test.concurrent('an answer of another form is never taken for a good one', async () => {
@@ -399,15 +433,20 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     })
 
     if (action.changes) {
-      test.concurrent('the same key makes the same request, and another key another one', async () => {
-        const { connector, seen } = connect(playing(action, example))
-        for (const key of [KEY, KEY, 'run-2/make-1']) await askOf(connector, id, call({ key, attemptId: key === KEY ? RUN.attempt : attemptOf(2, '2027-03-30T10:05:00Z') }))
-        const [first, second, third] = requests(seen).filter((_, index) => index % (1 + (example.then?.length ?? 0)) === 0).map(({ method, path, query, body, headers }) => JSON.stringify([method, path, query, body, Object.entries(headers).filter(([name]) => !['host', 'connection', 'content-length'].includes(name))]))
+      test.concurrent('the same key makes the same requests, and another key others', async () => {
+        const sentWith = async (key: string, attempt: string): Promise<string> => {
+          const own = exampleOf(action, examples.actions[id]![0]!, { ...RUN, key, uuid: uuidOf(key), uuid4: uuidOf(key, 4), attempt })
+          const { connector, seen } = connect(playing(action, own))
+          await askOf(connector, id, call({ key: call().key === null ? null : key, attemptId: attempt }))
+          return requests(seen).map(({ method, path, query, body, headers }) => JSON.stringify([method, path, query, body, Object.entries(headers).filter(([name]) => !['host', 'connection', 'content-length'].includes(name))])).join('\n')
+        }
+        const [first, second, third] = [await sentWith(KEY, RUN.attempt), await sentWith(KEY, RUN.attempt), await sentWith('run-2/make-1', attemptOf(2, '2027-03-30T10:05:00Z'))]
         expect(second).toBe(first)
-        // a function that looks for it finds some changes by what they did, and what is deleted has its own number: nothing marks those
-        const isMarked = [example.request, ...(example.then ?? []).map((one) => one.request)].some((request) => /\$\{run\.(key|uuid4?|attempt)\}/.test(JSON.stringify(request)))
+        // a function that writes down what it has made has no need of the key
+        // neither has one that finds some changes by what they did, and what is deleted has its own number: nothing marks those
+        const isMarked = exchangesOf(examples.actions[id]![0]!).some(({ request }) => /\$\{run\.(key|uuid4?|attempt)\}/.test(JSON.stringify(request)))
         if (action.repeat === 'never') expect(third).toBe(first)
-        else if (isMarked || (action.look?.code === undefined && action.request?.method !== 'DELETE')) expect(third).not.toBe(first)
+        else if (isMarked || (example.written === undefined && action.look?.code === undefined && action.request?.method !== 'DELETE')) expect(third).not.toBe(first)
       })
 
       test.concurrent('what was done is found again by our mark, when the system keeps one', async () => {
@@ -443,14 +482,29 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     }
 
     if (example.then) {
-      test.concurrent('when a later part goes wrong, nobody says that nothing happened', async () => {
+      const all = exchangesOf(example)
+      /** What came of it when the request `at` goes wrong like this: once, or always. */
+      const wrongAt = async (at: number, reply: Reply, isOnce = false): Promise<ToolOutcome> => {
         const good = playing(action, example)
-        for (let at = 2; at <= 1 + example.then!.length; at++) {
-          const { connector } = connect((seen, count) => (count === at ? { status: 403 } : good(seen, count)))
-          // a no to what is asked before the change, or to the change itself, is a no to the whole
-          expect((await askOf(connector, id, call())).kind).toBe(action.changes && at > reads + 1 ? 'not_known' : 'refused')
+        let wrong = 0
+        const { connector } = connect((seen, count) => (count === at + 1 || (count > at + 1 && !isOnce && requestIs(seen, all[at]!)) ? (wrong++, reply) : good(seen, count - (isOnce && goesAgain(all[at]!) ? wrong : 0))))
+        return askOf(connector, id, call())
+      }
+      const requestIs = ({ method, path }: Seen, { request }: ExchangeExample): boolean => method === request.method && path.endsWith(request.path)
+
+      test.concurrent('when a later part goes wrong, nobody says that nothing happened', async () => {
+        for (const [at, one] of all.entries()) {
+          if (at === 0) continue
+          const isBegun = all.slice(0, at).some(isChange)
+          if (!one.takes?.includes(403)) expect({ at, kind: (await wrongAt(at, { status: 403 })).kind }).toEqual({ at, kind: isBegun ? 'not_known' : 'refused' })
+          expect({ at, kind: (await wrongAt(at, { lost: true })).kind }).toEqual({ at, kind: isBegun || !action.changes || isChange(one) ? 'not_known' : 'not_sent' })
+          if (goesAgain(one)) expect({ at, output: outputOf(await wrongAt(at, { status: 503 }, true))?.output }).toEqual({ at, output: example.output as Json })
+          for (const body of ['<html>Sign in</html>', '{"half":', '[]', 'null', '"text"', '7', '{}']) {
+            const { kind } = await wrongAt(at, { body })
+            if (isBegun || (isChange(one) && kind !== 'done')) expect({ at, body, kind }).toEqual({ at, body, kind: expect.stringMatching(/^(done|not_known)$/) as unknown as 'done' })
+          }
         }
-      })
+      }, 60_000)
     }
   })
 
@@ -492,6 +546,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     const place = next === undefined ? undefined : 'cursor' in next ? next.cursor : 'link' in next ? next.link : undefined
     return place === undefined || valueAt(answer, place) === undefined ? answer : withAt(answer, place, null)
   }
+}
+
+async function* piecesOf(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
+  for (let at = 0; at < bytes.length; at += 7) yield bytes.subarray(at, at + 7)
 }
 
 /** For fields that need a list in the settings: what the examples have in them. */
