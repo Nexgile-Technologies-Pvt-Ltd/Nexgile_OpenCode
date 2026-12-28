@@ -14,6 +14,8 @@
  * - A Viewer reads and has no control; for whom has only a part of the project and for another organisation there is no Feedback.
  * - A project without a message says how feedback arrives. The list of before, its filters and every link of before still open;
  *   everything that the page of before could do is in the two menus and in More. Without the new screens the pages of before are there.
+ * - With a repository and runner containers (`NEXGILE_DEV_RUNNERS=provider`; skipped without): Fix it now opens Run in cloud with what
+ *   it may cost, nothing runs when that is closed, and started there the run is the item's, and the theme leads to it.
  * - No serious or critical axe issue in light and dark; 1440 and 1280 pixels, 200 % zoom, and 390 and 320 with a finger, without a
  *   sideways scroll; at 1440 by 900 the question, the answers, three messages and the weeks are seen without a scroll.
  * What each answer changes, who is told and asked, the limits and the rights in full are in
@@ -21,12 +23,17 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import { isPlatformApiError, type FeedbackItem, type GiveThemeAnswerInput, type PlatformClient, type Theme, type ThemeAnswerGiven, type ThemeDetail, type WorkItemDetail } from '@nexgile/platform-client'
+import { autoModeVerdict } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext } from '../support/people.ts'
+import { platformClient } from '../support/platform.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
+import { askedBy, startThreadsWithoutAsking } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds } from '../support/waits.ts'
+import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -681,5 +688,51 @@ test('FDB-2: light and dark, 1440 and 1280 pixels, 200 % zoom, and a phone with 
     await expect(touched).toHaveURL(new RegExp(`${deskPath(team, d.key)}$`))
   } finally {
     await phone.close()
+  }
+})
+
+test('FDB-2: Fix it now with a repository: what it may cost is asked first, and the run that is started there is the one of the item of the theme', async ({ page, org, fakeGithub, scriptedModel }) => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  test.setTimeout(600_000)
+  const model = await scriptedModel((body) => (askedBy(body) === 'reviewer' ? { content: autoModeVerdict('allow') } : askedBy(body) === 'coordinator' ? { content: 'NO_REPLY' } : undefined), { reply: 'I looked at it.' })
+  try {
+    const { workspace, installed, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
+    await startThreadsWithoutAsking(page, route)
+    await setFlag('specs.new_screens', '--enabled', 'true', '--allow-org', org.slug)
+    const client = platformClient(page.request)
+    await expect.poll(async () => (await client.call('me.get', {})).productFlags?.[org.id]?.['specs.new_screens'], { timeout: 60_000 }).toBe(true)
+    const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Fix it now', key: 'DSX', visibility: 'private' } })
+    const at = { orgId: org.id, projectId: project.id }
+    await client.call('specs.repositories.connect', { params: at, body: { gitRepositoryId: installed.repositories[0]!.id } })
+    const { theme } = await client.call('specs.themes.create', { params: at, body: { title: 'The health of the service is unknown' } })
+    const runs = async (key: string) => (await client.call('specs.cloudRuns.list', { params: { orgId: org.id, key }, query: {} })).runs
+
+    await page.goto(`${specsPaths.project(org.slug, 'DSX')}/feedback/themes/${theme.key}`)
+    await expect(answer(page, 'fix')).toContainText(en('specs.feedback.desk.answer.fix.new.may'), { timeout: 45_000 })
+    await answer(page, 'fix').click()
+    const run = page.locator('dialog[data-settings-dialog="run-in-cloud"]')
+    await expect(run.locator('[data-run-field="workspace"]')).toHaveValue(workspace.id, { timeout: 30_000 })
+    await expect(run.locator('[data-run-field="budget"]')).toBeVisible()
+    await expectNoSeriousViolations(page)
+    const key = (await client.call('specs.themeAnswers.list', { params: { orgId: org.id, themeId: theme.id } })).items[0]!.workItem!.key
+    // closed: it is decided, and nothing runs until somebody starts it
+    await run.getByRole('button', { name: 'Cancel' }).click()
+    await expect(run).toHaveCount(0)
+    await expect(decision(page)).toContainText(en('specs.feedback.desk.decision.fix', { key }))
+    expect(await runs(key)).toEqual([])
+    await page.locator('[data-desk-start]').click()
+    await run.locator('[data-run-field="budget"]').fill('1')
+    await run.locator('[data-run-start]').click()
+    await expect(run).toHaveCount(0, { timeout: 30_000 })
+    await expect(page.locator('[data-desk-started]')).toHaveText(key)
+    expect((await runs(key)).length).toBe(1)
+    // once it runs the item is in work, in the list too, and it cannot be started a second time here
+    await expect(themeLine(page, theme.key).locator('[data-desk-cover]')).toHaveText(en('specs.feedback.desk.cover.inWork', { key }), { timeout: 90_000 })
+    await expect(page.locator('[data-desk-start]')).toHaveCount(0)
+    await page.locator('[data-desk-started]').click()
+    await expect(page.locator('[data-cloud-run]')).toBeVisible({ timeout: 30_000 })
+  } finally {
+    await page.close()
+    await deleteWorkspaces(org)
   }
 })
