@@ -237,14 +237,15 @@ test('a tag is found again, and nobody who has only a role of the package sees i
 })
 
 test('an area without a run says so, one with older runs that are not counted yet says from when the numbers are right', async ({ bench, context }) => {
-  const page = await open(bench, context, 'crest', ['operator'], '?time=all')
+  const page = await open(bench, context, 'crest', ['operator'])
   await expect(main(page).getByText('There is no run in this area yet.')).toBeVisible()
+  await expect(main(page).getByRole('link', { name: 'See what starts here' })).toBeVisible()
   await expect(main(page).getByRole('img')).toHaveCount(0)
   await expectAccessible(page)
   // as after an update, while the Runtime still adds up what was there before
   await page.route('**/runs/numbers**', async (route) => {
     const answer = await route.fetch()
-    await route.fulfill({ response: answer, json: { ...(await answer.json()), isComplete: false, completeFrom: '2026-12-20T03:00:00.000Z' } })
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), hasRuns: true, isComplete: false, completeFrom: '2026-12-20T03:00:00.000Z' } })
   })
   await expect(main(page).getByText('These numbers are complete for runs since 20 Dec 2026, 12:00')).toBeVisible()
   await expectAccessible(page)
@@ -310,4 +311,20 @@ test('an area without the part has the list of before, and none of the new addre
   for (const path of ['runs/numbers', 'runs/uses', 'runs/choices', 'run-views']) expect((await context.request.get(`${bench.address}/api/v1/areas/finance/${path}`)).status()).toBe(404)
   await page.goto(`${bench.address}/areas/finance/runs/compare/a/b`)
   await expect(main(page).getByText('Two runs side by side')).toHaveCount(0)
+})
+
+test('every answer takes longer than the time between two questions, and the page is there all the same', async ({ bench, context }) => {
+  await filled(bench, 'knoll', 3)
+  await bench.signInAs(context, 'Olga', { knoll: ['operator'] })
+  const page = await context.newPage()
+  for (const what of ['runs?', 'runs/numbers?'] as const) {
+    await page.route((url) => url.href.includes(`/areas/knoll/${what}`), async (route) => {
+      await new Promise((done) => setTimeout(done, 5_500))
+      await route.continue().catch(() => {})
+    })
+  }
+  await page.goto(`${bench.address}/areas/knoll/runs`)
+  await expect(main(page).getByText('Loading…')).toHaveCount(2)
+  await expect(rows(page)).toHaveCount(3, { timeout: 9_000 })
+  await expect(main(page).getByRole('img')).toHaveCount(3)
 })

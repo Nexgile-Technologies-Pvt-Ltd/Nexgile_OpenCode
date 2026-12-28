@@ -346,11 +346,11 @@ describe('the numbers above a list', () => {
     })
   }
 
-  test('a time is given to a hundredth, and never as longer than it was', () => {
-    expect([0, 7, 199, 201, 499, 501, 999, 1_234, 2_019, 5_049, 10_099, 14_237, 59_999, 754_321, 5_123_456].map(store.roughMs)).toEqual([0, 7, 199, 200, 498, 500, 995, 1_230, 2_000, 5_000, 10_000, 14_200, 59_500, 750_000, 5_100_000])
+  test('a time is given to a hundredth, and never as shorter than it was, so that no run of the half worked longer than this', () => {
+    expect([0, 7, 199, 201, 499, 501, 999, 1_234, 2_019, 5_049, 10_099, 14_237, 59_999, 754_321, 5_123_456].map(store.roughMs)).toEqual([0, 7, 199, 202, 500, 505, 1_000, 1_240, 2_020, 5_050, 10_100, 14_300, 60_000, 755_000, 5_150_000])
     for (const ms of [...Array.from({ length: 5_000 }, (_, n) => n), ...Array.from({ length: 500 }, (_, n) => Math.floor(1.05 ** n)).filter((one) => one < 1e10)]) {
       const rough = store.roughMs(ms)
-      expect(rough <= ms && rough >= ms * 0.99 - 1).toBe(true)
+      expect(rough >= ms && rough <= ms * 1.01 + 1).toBe(true)
       expect(store.roughMs(rough)).toBe(rough)
     }
   })

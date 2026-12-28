@@ -5,7 +5,7 @@
  * Every count is one of runs that the caller may see (`runsOf`), so nobody learns from a filter how many runs others have.
  */
 import {
-  addRunView, type AreaTx, changeRunTags, changeRunView, countedSince, deleteRunView, getArea, getRunView, listRunChoices, listRunTags, listRunViews, MOST_TAGS, MOST_VIEWS, namesOfIds, numbersOfRuns, ROLES, type RunNumbers, type RunView, sumRunUses,
+  addRunView, type AreaTx, changeRunTags, changeRunView, countedSince, deleteRunView, getArea, getRunView, listRunChoices, listRunTags, listRunViews, MOST_TAGS, MOST_VIEWS, namesOfIds, numbersOfRuns, oldestRunAt, ROLES, type RunNumbers, type RunView, sumRunUses,
 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
@@ -76,12 +76,11 @@ const ViewPath = z.object({ area: z.string(), view: Id })
 const ViewName = Name.max(100)
 const nameTaken = () => new HttpError('conflict', 'You have a view with this name already. Take another name, or change that view.', { reason: 'name_taken', fields: [{ field: 'name', message: 'is the name of another view' }] })
 
-/** The view that a person wants to change, as they have seen it. */
-async function toChange(tx: AreaTx, caller: Caller, area: string, id: string, version: number): Promise<RunView> {
+/** The view that a person wants to change, if they may. */
+async function toChange(tx: AreaTx, caller: Caller, area: string, id: string): Promise<RunView> {
   const found = await getRunView(tx, id, personOf(caller).id)
   if (!found) throw new HttpError('not_found', 'There is no such view in this area, or nobody shares it with you any more.')
   if (!viewFor(caller, area)(found).mayChange) throw new HttpError('forbidden', `This view belongs to ${found.personName}. Only they and an administrator change it. Keep one of your own instead.`)
-  if (found.version !== version) throw changedMeanwhile()
   return found
 }
 const changedMeanwhile = () => new HttpError('conflict', 'Somebody has changed this view since you opened it. Load it again to see how it is now.', { reason: 'changed' })
@@ -106,6 +105,8 @@ export const findRunRoutes = [
       per: z.enum(PERIODS),
       /** All runs of this time that the caller may see, whatever else the filter asks. */
       of: z.int(),
+      /** False: the caller may see no run at all in this area, whatever the time. */
+      hasRuns: z.boolean(),
       /** Each from its beginning until that of the next one, also those without a run. The first and the last one can be shorter than the others. */
       bars: z.array(Numbers.extend({ from: Time, to: Time })),
       ...Counted,
@@ -118,8 +119,10 @@ export const findRunRoutes = [
         const { edges, per } = await barsFor(tx, finder, asked, timeZone, now)
         const { from: _from, to: _to, ...rest } = finder
         const { all, total, parts } = await numbersOfRuns(tx, rest, edges)
+        const known = await counted(tx, edges[0]!)
         return {
-          timeZone, from: edges[0]!, to: edges.at(-1)!, per, of: all, ...shownNumbers(total), at: now, ...(await counted(tx, edges[0]!)),
+          timeZone, from: edges[0]!, to: edges.at(-1)!, per, of: all, ...shownNumbers(total), at: now, ...known,
+          hasRuns: all > 0 || !known.isComplete || (await oldestRunAt(tx, { forPerson: finder.forPerson })) !== null,
           bars: parts.map((part, index) => ({ from: edges[index]!, to: edges[index + 1]!, ...shownNumbers(part) })),
         }
       }, 'runs.numbers'),
@@ -280,7 +283,7 @@ export const findRunRoutes = [
     errors: ['conflict'],
     handle: ({ runtime, area, caller, params: { view }, body: { version, name, isShared, filter } }) =>
       runtime.store.inArea(area, async (tx) => {
-        const before = await toChange(tx, caller, area, view, version)
+        const before = await toChange(tx, caller, area, view)
         const done = await changeRunView(tx, view, { version, name, isShared, query: filter, at: runtime.clock.now() })
         if (done === 'name_taken') throw before.personId === personOf(caller).id ? nameTaken() : new HttpError('conflict', `${before.personName} has another view with this name. Take another one.`, { reason: 'name_taken' })
         if (done === 'changed') throw changedMeanwhile()
@@ -301,7 +304,7 @@ export const findRunRoutes = [
     errors: ['conflict'],
     async handle({ runtime, area, caller, params: { view }, query: { version } }) {
       await runtime.store.inArea(area, async (tx) => {
-        await toChange(tx, caller, area, view, version)
+        await toChange(tx, caller, area, view)
         if (!(await deleteRunView(tx, view, version))) throw changedMeanwhile()
       }, 'run_views.delete')
     },

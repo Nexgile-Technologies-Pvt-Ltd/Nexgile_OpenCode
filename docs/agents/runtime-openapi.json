@@ -23469,6 +23469,9 @@
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
                     },
+                    "hasRuns": {
+                      "type": "boolean"
+                    },
                     "bars": {
                       "type": "array",
                       "items": {
@@ -23580,6 +23583,7 @@
                     "to",
                     "per",
                     "of",
+                    "hasRuns",
                     "bars",
                     "isComplete",
                     "completeFrom",

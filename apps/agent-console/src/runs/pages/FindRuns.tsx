@@ -3,7 +3,7 @@
  * and the views that people keep. It stands in areas that have the part `runs`; the others have `RunList`.
  */
 import { useEffect, useState } from 'react'
-import { maySee, seesAllRuns, type ConsolePageProps } from '../../pages/index.ts'
+import { isInNavigation, maySee, seesAllRuns, type ConsolePageProps } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -64,7 +64,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const count = found && (found.runs === found.of ? t('runs.find.count', { count: found.runs }) : t('runs.find.countOf', { count: found.runs, of: found.of }))
   useHeard(() => (list.data && count !== undefined ? (runs.length === 0 ? t('runs.find.nothing') : count) : null), { when: JSON.stringify([filter, before]) })
   const pressedPath = ({ from: first, to: end, isBad }: Pressed): string => pathOf(withFields(withTime(filter, { from: first, to: end }), isBad ? { state: BAD } : {}))
-  const isEmpty = found !== undefined && found.of === 0 && !isMore(filter) && last === undefined && from === undefined && to === undefined
+  const isEmpty = found?.hasRuns === false
   return (
     <Page
       title={t('runs.title')}
@@ -92,29 +92,31 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           <Notice title={t(found.completeFrom === null ? 'runs.find.counting.none' : 'runs.find.counting', { at: found.completeFrom === null ? '' : timesIn(language, timeZone, found.completeFrom, found.completeFrom).moment(found.completeFrom) })}>{t('runs.find.counting.more')}</Notice>
         </div>
       )}
-      {!isList && (
-        <KnownPart known={numbers} isSecond>
-          {found && !isEmpty && (
-            <div className="mb-6">
-              <RunCharts numbers={found} onBar={(pressed) => address.go(pressedPath(pressed))} />
-              <div className="mt-2 flex flex-wrap gap-x-6 text-label">
-                {(['table', 'uses'] as const).map((name) => (
-                  <button key={name} type="button" aria-expanded={detail === name} aria-controls={detail === name ? 'detail' : undefined} onClick={() => setDetail(detail === name ? null : name)} className="inline-flex min-h-8 items-center gap-1.5 pointer-coarse:min-h-11">
-                    <span aria-hidden className={`text-[0.65em] text-secondary ${detail === name ? 'rotate-90' : ''}`}>
-                      ▶
-                    </span>
-                    <span className="underline underline-offset-2">{t(`runs.find.${name}`)}</span>
-                  </button>
-                ))}
-              </div>
-              {detail !== null && (
-                <div id="detail" className="mt-2">
-                  {detail === 'table' ? <NumbersTable numbers={found} pathOf={pressedPath} /> : <RunUses area={area.id} filter={filter} pathOf={(next) => pathOf(next)} />}
+      {!isList && !isEmpty && (
+        <div className="mb-6">
+          <KnownPart known={numbers} isSecond>
+            {found && (
+              <>
+                <RunCharts numbers={found} onBar={(pressed) => address.go(pressedPath(pressed))} />
+                <div className="mt-2 flex flex-wrap gap-x-6 text-label">
+                  {(['table', 'uses'] as const).map((name) => (
+                    <button key={name} type="button" aria-expanded={detail === name} aria-controls={detail === name ? 'detail' : undefined} onClick={() => setDetail(detail === name ? null : name)} className="inline-flex min-h-8 items-center gap-1.5 pointer-coarse:min-h-11">
+                      <span aria-hidden className={`text-[0.65em] text-secondary ${detail === name ? 'rotate-90' : ''}`}>
+                        ▶
+                      </span>
+                      <span className="underline underline-offset-2">{t(`runs.find.${name}`)}</span>
+                    </button>
+                  ))}
                 </div>
-              )}
-            </div>
-          )}
-        </KnownPart>
+                {detail !== null && (
+                  <div id="detail" className="mt-2">
+                    {detail === 'table' ? <NumbersTable numbers={found} pathOf={pressedPath} /> : <RunUses area={area.id} filter={filter} pathOf={(next) => pathOf(next)} />}
+                  </div>
+                )}
+              </>
+            )}
+          </KnownPart>
+        </div>
       )}
       <section aria-labelledby="list">
         <h2 id="list" className="sr-only">
@@ -131,7 +133,16 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           {runs.length > 0 ? (
             <RunRows area={area.id} runs={runs} times={times} compared={compared} onCompared={setCompared} />
           ) : isEmpty ? (
-            <Notice>{t(seesAll ? 'runs.list.empty' : 'runs.list.empty.own')}</Notice>
+            <Notice title={t(seesAll ? 'runs.list.empty' : 'runs.list.empty.own')}>
+              <p>{t('runs.find.first')}</p>
+              {isInNavigation({ needs: 'starts.list', sees: 'starts' }, area) && (
+                <p className="mt-2">
+                  <Link to={areaPath(area.id, 'starts')} className="font-medium underline underline-offset-2">
+                    {t('runs.find.first.starts')}
+                  </Link>
+                </p>
+              )}
+            </Notice>
           ) : (
             <Notice title={t('runs.find.nothing')}>
               <p>{t(filter.search === undefined ? 'runs.find.nothing.more' : 'runs.find.nothing.search')}</p>

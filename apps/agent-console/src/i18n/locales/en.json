@@ -2000,6 +2000,8 @@
   "runs.find.errors.chart_other": "Runs with an error, {{span}}: {{count}} runs, {{share}} of all. “The numbers as a table” below has each time.",
   "runs.find.errors.of": "{{count}} of {{all}} with an error",
   "runs.find.filter": "Which runs",
+  "runs.find.first": "An event, a schedule or a person starts a run. As soon as the first one works, it stands here.",
+  "runs.find.first.starts": "See what starts here",
   "runs.find.last.24h": "Last 24 hours",
   "runs.find.last.30d": "Last 30 days",
   "runs.find.last.7d": "Last 7 days",

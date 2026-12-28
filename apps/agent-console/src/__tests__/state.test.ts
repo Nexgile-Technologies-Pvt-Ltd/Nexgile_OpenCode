@@ -103,6 +103,17 @@ describe('what the Runtime answered last', () => {
     await first
     expect(answers.get(key)).toEqual({ data: 'new', at: 77, error: null, isLoading: false })
   })
+  test('it is known whether an answer is still on its way, so that a page that asks again and again waits for a slow one', async () => {
+    const { answers, open, key } = asked()
+    expect(answers.isAsked(key)).toBe(false)
+    const [first, second] = [answers.ask('me.get', undefined), answers.ask('me.get', undefined)]
+    open[1]!.answer('new')
+    await second
+    expect(answers.isAsked(key)).toBe(true)
+    open[0]!.fail(new Unreachable(false))
+    await first
+    expect(answers.isAsked(key)).toBe(false)
+  })
   test('without an answer, and after the session ended, what was there stays with its age; after a refusal it is gone', async () => {
     const { answers, open, key } = asked()
     const ask = async (how: (one: (typeof open)[number]) => void) => {

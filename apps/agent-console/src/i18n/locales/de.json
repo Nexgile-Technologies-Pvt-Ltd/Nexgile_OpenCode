@@ -2000,6 +2000,8 @@
   "runs.find.errors.chart_other": "Läufe mit Fehler, {{span}}: {{count}} Läufe, {{share}} von allen. „Die Zahlen als Tabelle“ darunter hat jeden Zeitraum.",
   "runs.find.errors.of": "{{count}} von {{all}} mit Fehler",
   "runs.find.filter": "Welche Läufe",
+  "runs.find.first": "Ein Ereignis, ein Zeitplan oder ein Mensch startet einen Lauf. Sobald der erste arbeitet, steht er hier.",
+  "runs.find.first.starts": "Ansehen, was hier startet",
   "runs.find.last.24h": "Letzte 24 Stunden",
   "runs.find.last.30d": "Letzte 30 Tage",
   "runs.find.last.7d": "Letzte 7 Tage",

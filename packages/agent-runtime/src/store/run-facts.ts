@@ -112,10 +112,10 @@ const STEPS_OF_TIMES = Array.from({ length: 24 }, (_, n) => {
   const step = [2, 5, 10][n % 3]! * 10 ** Math.floor(n / 3)
   return { from: step * 100, step }
 })
-/** A time as the numbers of the runs give it. Of the times of many runs the middle one is the same, whether each is made rough before or the middle one after. */
+/** A time as the numbers of the runs give it, never less than it was: half of the runs worked no longer than this. Of the times of many runs the middle one is the same, whether each is made rough before or the middle one after. */
 export const roughMs = (ms: number): number => {
   const step = STEPS_OF_TIMES.findLast(({ from }) => ms >= from)?.step ?? 1
-  return Math.floor(ms / step) * step
+  return Math.ceil(ms / step) * step
 }
 
 /** How often each time was there. */
@@ -155,7 +155,7 @@ export async function numbersOfRuns(tx: AreaTx, finder: Omit<RunFinder, 'from' |
         case when ${isTimed} then f.worked_ms end as ms, (select steps from known)[width_bucket(f.worked_ms, (select froms from known)) + 1] as step
       from run_facts f where ${mayBeSeen(tx, { ...finder, from: edges[0]!, to: edges.at(-1)! })}
     ), groups as (
-      select place, fits, is_bad, case when fits then ms / step * step end as ms, count(*) as n, sum(cost_usd) as cost from seen group by 1, 2, 3, 4
+      select place, fits, is_bad, case when fits then (ms + step - 1) / step * step end as ms, count(*) as n, sum(cost_usd) as cost from seen group by 1, 2, 3, 4
     )
     select place, sum(n)::text as every, coalesce(sum(n) filter (where fits), 0)::text as runs, coalesce(sum(n) filter (where fits and is_bad), 0)::text as errors,
       trim_scale(coalesce(sum(cost) filter (where fits), 0))::text as cost, trim_scale(coalesce(sum(sum(cost) filter (where fits)) over (), 0))::text as whole,

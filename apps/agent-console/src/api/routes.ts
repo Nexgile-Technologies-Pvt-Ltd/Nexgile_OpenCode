@@ -2817,6 +2817,7 @@ export interface ApiRoutes {
       to: string
       per: "hour" | "day" | "week" | "month"
       of: number
+      hasRuns: boolean
       bars: Array<{
         runs: number
         errors: number

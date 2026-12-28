@@ -128,7 +128,8 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
     if (at === null || Date.now() - at > FRESH_MS) void ask()
     const timer = setInterval(() => {
       const { awaySince, signedOut } = connection.get()
-      if (document.visibilityState === 'visible' && awaySince === null && !signedOut) void ask()
+      // an answer that takes longer than the time between two questions would never count, because the next question is there already
+      if (document.visibilityState === 'visible' && awaySince === null && !signedOut && !answers.isAsked(key)) void ask()
     }, every)
     const seen = () => {
       const last = answers.get(key).at

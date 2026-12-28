@@ -17,6 +17,8 @@ export interface Known<T> {
 interface Entry extends Known<unknown> {
   listeners: Set<() => void>
   question: number
+  /** Questions that have no answer yet. */
+  open: number
   shown: Known<unknown>
 }
 
@@ -46,10 +48,16 @@ export class Answers {
     return () => entry.listeners.delete(listener)
   }
 
+  /** Somebody waits for an answer already. */
+  isAsked(key: string): boolean {
+    return (this.entries.get(key)?.open ?? 0) > 0
+  }
+
   /** Asks the Runtime. Of two answers, that to the later question counts. `timeoutMs`: for an answer that takes longer than others. */
   async ask<Id extends RouteId>(id: Id, input: CallInput<Id> | undefined, timeoutMs?: number): Promise<void> {
     const entry = this.entry(Answers.key(id, input))
     const question = ++entry.question
+    entry.open++
     if (!entry.isLoading) this.show(entry, { isLoading: true })
     try {
       const data = await (this.client as (id: RouteId, input: unknown, options: CallOptions) => Promise<Answer<Id>>)(id, input, timeoutMs === undefined ? {} : { timeoutMs })
@@ -59,6 +67,8 @@ export class Answers {
       // A session that ended says nothing about the data: the page stays behind the question to sign in again
       if (err instanceof ApiError && err.status !== 401) this.show(entry, { data: undefined, at: null, error: newsIn(entry.error, err), isLoading: false })
       else this.show(entry, { isLoading: false })
+    } finally {
+      entry.open--
     }
   }
 
@@ -69,7 +79,7 @@ export class Answers {
       if (this.entries.size < KEPT) break
       if (listeners.size === 0) this.entries.delete(old)
     }
-    entry = { ...NOTHING, listeners: new Set(), question: 0, shown: NOTHING }
+    entry = { ...NOTHING, listeners: new Set(), question: 0, open: 0, shown: NOTHING }
     this.entries.set(key, entry)
     return entry
   }

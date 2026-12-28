@@ -4,6 +4,7 @@ import type { Actor, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { activateRelease, addStart, getRun, giveRole, putTrigger, type StarterKind } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
+import { findRunRoutes } from '../routes/find-runs.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
 import { recordedRun, refundEvents } from './recorded-run.ts'
@@ -47,6 +48,7 @@ beforeAll(async () => {
   await program.runtime.store.inArea('finance', (tx) => activateRelease(tx, { releaseId: release, instead: null, by: 'test', reason: 'For a test', at: now }))
   await program.runtime.store.inArea('finance', (tx) => putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at: now }))
   run.old = await made({ caseKey: 'INV-9', at: new Date(now.getTime() - 40 * DAY_MS), model: 'small' })
+  await t.owner`update runs set ended_at = created_at where id = ${run.old}`
   run.failed = await made({ caseKey: 'INV-2', end: 'failed', tookMs: 400, model: 'small', at: new Date(now.getTime() - 3 * DAY_MS) })
   run.byKey = await made({ caseKey: 'LET-1', by: { kind: 'api', id: key.id }, tookMs: 5_000, tool: 'get-order' })
   run.ofEmployee = await made({ caseKey: 'INV-3', by: { kind: 'event', id: 'form' }, forPerson: who.employee.id, tookMs: 2_000, usd: '0.50' })
@@ -83,6 +85,7 @@ describe('a filter', () => {
     ['package=refund&last=7d', ['slow']],
     ['last=7d&search=INV-1', ['slow']],
     ['last=7d&endedWithinHours=1&state=done&package=refunds', ['byKey', 'inner', 'ofEmployee']],
+    ['last=90d&endedWithinHours=1', ['byKey', 'failed', 'inner', 'ofEmployee', 'slow']],
   ])('%s', async (query, names) => {
     expect(await found(query)).toEqual(names)
     // the numbers above are those of the list
@@ -128,8 +131,11 @@ describe('a filter', () => {
 describe('the numbers', () => {
   test('say how long, how dear and how good the runs were, by day', async () => {
     const { body } = await get('/runs/numbers?last=7d')
-    expect(body).toMatchObject({ timeZone: 'Europe/Berlin', per: 'day', of: 5, runs: 5, errors: 1, costUsd: '0.9', half: 3_000, p95: 14_200, p99: 14_200, isComplete: true, completeFrom: null })
+    expect(body).toMatchObject({ timeZone: 'Europe/Berlin', per: 'day', of: 5, runs: 5, errors: 1, costUsd: '0.9', half: 3_000, p95: 14_300, p99: 14_300, isComplete: true, completeFrom: null })
     expect(body.bars).toHaveLength(7)
+    // a time without a run is not an area without one
+    const long = (await get('/runs/numbers?from=2020-01-01T00:00:00Z&to=2020-01-03T00:00:00Z')).body
+    expect([long.of, long.runs, long.hasRuns]).toEqual([0, 0, true])
     expect([body.bars[0].from, body.bars[6].to]).toEqual([body.from, body.to])
     expect(body.bars[3]).toMatchObject({ runs: 1, errors: 1, costUsd: '0.1', half: 400 })
     expect(body.bars[1]).toMatchObject({ runs: 0, errors: 0, costUsd: '0', half: null, p95: null, p99: null })
@@ -172,7 +178,7 @@ describe('whoever has only a role that a package names', () => {
     expect([mine.of, mine.runs, mine.costUsd]).toEqual([2, 2, '0.6'])
     for (const query of ['last=90d', '', 'error=step_failed', `who=person:${who.operator.id}`, 'model=house/small', 'search=INV-1', `release=${release}`, 'longerThanMs=10000', 'state=failed']) {
       const { body } = await get(`/runs/numbers?${query}`, who.colleague)
-      expect([query, body.of, body.runs, body.costUsd, body.half]).toEqual([query, 0, 0, '0', null])
+      expect([query, body.of, body.runs, body.costUsd, body.half, body.hasRuns]).toEqual([query, 0, 0, '0', null, false])
       expect((await get(`/runs/uses?${query}`, who.colleague)).body.uses).toEqual([])
     }
     expect((await get('/runs/choices?last=90d', who.colleague)).body).toEqual({ packages: [], who: [], startedBy: [], models: [], errors: [], tags: [] })
@@ -192,6 +198,10 @@ describe('whoever has only a role that a package names', () => {
     expect([await facts(who.auditor), await facts(who.employee)]).toEqual([['suspicious'], []])
     await call(program, who.builder, 'POST', `/api/v1/areas/finance/runs/${run.ofEmployee}/tags`, { remove: ['suspicious'] })
   })
+})
+
+test('every new address belongs to the part, so none is there in an area without it', () => {
+  expect(findRunRoutes.filter(({ feature }) => feature !== 'runs').map(({ id }) => id)).toEqual([])
 })
 
 test('nobody of another area finds anything here', async () => {
