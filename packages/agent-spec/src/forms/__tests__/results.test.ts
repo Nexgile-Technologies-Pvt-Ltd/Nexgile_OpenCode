@@ -157,6 +157,14 @@ describe('the rows of a file on a page', () => {
     expect(outcomes({ examples: new Map([['${input.other}', () => both.Order]]) })).toEqual({ lines: null, prices: null, priced: null, total: null, without_price: null })
   })
 
+  test('are also those of a file that a step before gives', () => {
+    const later = after(bulk,
+      { do: 'addStep', workflow: 'take-order', where: { before: 'order' }, step: { id: 'mail', title: 'The mail', kind: 'data', results: { file: '${input.file}' } } },
+      { do: 'setField', file: at, path: ['steps', 1, 'results', 'lines', 'rows_of'], value: '${steps.mail.output.file}' })
+    const examples: ResultsOptions['examples'] = new Map([['${steps.mail.output.file}', () => ({ ok: true, rows: EXAMPLE })]])
+    expect(resultsNow(later, at, ['steps', 1], { examples }).get('lines')?.outcome).toEqual({ ok: true, value: EXAMPLE })
+  })
+
   test('of an example that is still on its way say nothing yet, and what is wrong with it is said where it is', () => {
     expect(outcomes({ values: { input }, examples: example({ Order: { ok: true, rows: EXAMPLE } }) })).toEqual({ lines: EXAMPLE, prices: null, priced: null, total: null, without_price: null })
     const wrong = example({ Order: { ok: false, code: 'wrong_value', message: 'In row 4 …' }, 2: { ok: true, rows: [price] } })
