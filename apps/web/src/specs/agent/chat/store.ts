@@ -59,10 +59,14 @@
  *   that this page did not follow from its start, `readSteps(messageId)` reads them (`specs.agentChats.steps`). While the
  *   stream is broken for longer than a moment, or the browser is offline, `connectingAgain` says so; a stream that brings
  *   nothing for a minute (the platform sends a sign of life every 25 s) is broken too, and is opened again.
+ * - LIV-6: `readMemory()` reads how much of the open chat its agent still knows (`memory`), once for each state of the chat;
+ *   the view asks for it on the new screens. `goOn(chatId)` has the platform make a chat that goes on from that one and opens it:
+ *   its first answer, the summary, streams like any other. `correctSummary(text)` changes it before the first question,
+ *   `declineGoOn()` is **Not now**.
  * - LIV-4: the answer's helpers come the same way, `helper` `{ messageId, seq, helper }` with one as it is now. What one told the
  *   agent is read when its card is opened (`readHelper`), once; `stopHelper` ends one alone. Both are kept in `helperNotes`.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type ApplyAgentChatProposalBody, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMemory, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type ApplyAgentChatProposalBody, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
@@ -96,6 +100,9 @@ export const LIST_POLL_MS = 5_000
 /** AGT-9: a message still waits while nothing streams (another instance starts it): the chat is read again this often, this many times. */
 export const QUEUE_FOLLOW_MS = 5_000
 export const QUEUE_FOLLOW_TRIES = 12
+/** LIV-6: how much the agent still knows could not be read: tried again after this, then twice as long each time, up to a minute. */
+export const MEMORY_RETRY_MS = 5_000
+const MEMORY_RETRY_MAX_MS = 60_000
 /** The list's first page, and at most what a list read again keeps. */
 const LIST_PAGE = 30
 
@@ -194,6 +201,10 @@ export interface ChatState {
   helperNotes?: Readonly<Record<string, HelperNote>>
   /** LIV-2: the stream of the answer being written is broken, and is opened again. */
   connectingAgain?: boolean
+  /** LIV-6: how much of the open chat its agent still knows; null: it could not be read; absent: not read yet. */
+  memory?: AgentChatMemory | null
+  /** LIV-6: the chat for which the platform makes one that goes on from it. */
+  goingOnFrom?: string | null
 }
 
 /** AGT-5: `download` saves the chat as Markdown (absent: Download is not offered). */
@@ -275,6 +286,14 @@ export interface ChatStore {
   readHelper(messageId: string, helperId: string): Promise<void>
   /** LIV-4: ends one helper of the answer being written; the others and the answer go on. */
   stopHelper(messageId: string, helperId: string): Promise<void>
+  /** LIV-6: reads how much of the open chat its agent still knows, once for each state of the chat (`memoryKey`). */
+  readMemory(): Promise<void>
+  /** LIV-6: goes on in a new chat, which begins with a summary of `chatId`, and opens it while the person is still where they pressed. */
+  goOn(chatId: string, at?: 'question'): Promise<boolean>
+  /** LIV-6: the person does not want to go on in a new chat now: the open chat does not offer it again. */
+  declineGoOn(): Promise<void>
+  /** LIV-6: the summary with which the open chat begins, as the person corrected it; a refusal's sentence is the caller's to show. */
+  correctSummary(text: string): Promise<HistoryOutcome>
   /** AGT-5: a view shows the store (the drawer, the Agent page); answers that end then are read. Returns its release. */
   attach(): () => void
   stop(): void
@@ -331,6 +350,14 @@ export function lastQuestionPlanned(messages: readonly AgentChatMessage[]): bool
 /** AGT-9: a steer carries text only: nothing else may be in the box (chips, files, a skill). */
 export function steerable(state: Pick<ChatState, 'references' | 'files' | 'skill'>): boolean {
   return state.references.length === 0 && state.files.length === 0 && state.skill === null
+}
+
+/** LIV-6: what the agent knows of the open chat changes with it: with each question and answer, with the model that answers and with a corrected summary. Null while there is nothing to ask. */
+export function memoryKey(state: Pick<ChatState, 'chatId' | 'opening' | 'messages' | 'current'>): string | null {
+  if (state.chatId === null || state.opening || state.messages.length === 0) return null
+  const said = state.messages.filter((m) => m.status !== 'queued')
+  const model = state.current?.id === state.chatId ? state.current.model : null
+  return [state.chatId, said.length, streamingAnswer(said) !== null, said.at(-1)?.status, model?.connection, model?.model, said.findLast((m) => m.summary)?.editedAt].join(' ')
 }
 
 interface DeltaData {
@@ -450,6 +477,10 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   const network = o.network !== undefined ? o.network : typeof window === 'undefined' ? null : window
   // AGT-9: the chat is read again while a message waits and nothing streams
   let queueFollow: unknown = null
+  /** LIV-6: the state of the chat for which `memory` was read, or is being read. */
+  let memoryRead: string | null = null
+  let memoryRetry: unknown = null
+  let memoryWait = MEMORY_RETRY_MS
   // AGT-5: the views that show the store now, the list's own reads, and the chats this page marked read
   let viewers = 0
   const visible = o.visible ?? (() => typeof document === 'undefined' || document.visibilityState !== 'hidden')
@@ -932,7 +963,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         // GRN-7: the switch set before the first question goes with the chat it starts; the next new chat starts off
         planByChat.set(made.chat.id, newChatPlan)
         newChatPlan = false
-        set({ chatId: made.chat.id, current: made.chat, messages: [], steps: {}, helperNotes: {}, files: filesOf(made.chat.id), chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)], planFirst: planByChat.get(made.chat.id) ?? false })
+        set({ chatId: made.chat.id, current: made.chat, messages: [], steps: {}, helperNotes: {}, memory: undefined, files: filesOf(made.chat.id), chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)], planFirst: planByChat.get(made.chat.id) ?? false })
         return made.chat.id
       } finally {
         creating = null
@@ -1035,8 +1066,9 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     closeStream()
     lastEventId = null
     delay = RECONNECT_MS
+    if (chatId !== state.chatId) memoryRead = null
     if (chatId === null) {
-      set({ chatId: null, current: null, messages: [], steps: {}, helperNotes: {}, opening: false, problem: null, files: [], notices: [], planFirst: newChatPlan })
+      set({ chatId: null, current: null, messages: [], steps: {}, helperNotes: {}, memory: undefined, opening: false, problem: null, files: [], notices: [], planFirst: newChatPlan })
       return
     }
     const listed = state.chats?.find((c) => c.id === chatId) ?? (state.current?.id === chatId ? state.current : null)
@@ -1045,7 +1077,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       current: listed,
       opening: state.chatId !== chatId || state.messages.length === 0,
       problem: null,
-      ...(state.chatId !== chatId ? { messages: [], steps: {}, helperNotes: {}, files: filesOf(chatId), notices: [], planFirst: planByChat.get(chatId) ?? false } : {}),
+      ...(state.chatId !== chatId ? { messages: [], steps: {}, helperNotes: {}, memory: undefined, files: filesOf(chatId), notices: [], planFirst: planByChat.get(chatId) ?? false } : {}),
     })
     void loadFiles(chatId)
     try {
@@ -1087,6 +1119,30 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     }
   }
 
+  /** LIV-6: see `ChatStore.readMemory`. */
+  const readMemory = async (): Promise<void> => {
+    const chatId = state.chatId
+    const key = memoryKey(state)
+    if (stopped || !chatId || key === null || key === memoryRead) return
+    memoryRead = key
+    try {
+      const memory = await o.client.call('specs.agentChats.memory', { params: { orgId: o.orgId, chatId } })
+      memoryWait = MEMORY_RETRY_MS
+      if (!stopped && state.chatId === chatId && memoryRead === key) set({ memory })
+    } catch (error) {
+      if (stopped || memoryRead !== key) return
+      // it says something about a chat that stands without it: no sentence, and what failed on the way is read again
+      memoryRead = null
+      if (!state.memory) set({ memory: null })
+      if (memoryRetry !== null || (statusOf(error) ?? 500) < 500) return
+      memoryRetry = setTimer(() => {
+        memoryRetry = null
+        void readMemory()
+      }, memoryWait)
+      memoryWait = Math.min(memoryWait * 2, MEMORY_RETRY_MAX_MS)
+    }
+  }
+
   return {
     snapshot: () => state,
     subscribe(listener) {
@@ -1121,7 +1177,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (state.busy || stopped || !text.trim() || (streaming && !delivery)) return false
       if (streaming && waitingMessages(state.messages).length >= AGENT_CHAT_LIMITS.queuedPerChat) return false
       const steer = streaming && delivery === 'steer'
-      if (steer && !steerable(state)) return false
+      // LIV-6: nothing goes into a summary that is being written
+      if (steer && (!steerable(state) || streamingAnswer(state.messages)?.summary)) return false
       // AGT-4.3: the files go when they are ready, and one that did not arrive or an item that is gone is removed first:
       // a question about "the attached file" must not reach the agent without it
       if (filesBusy(state.files) || filesFailed(state.files) || state.references.some((r) => r.gone)) return false
@@ -1460,6 +1517,60 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     readHelper,
     stopHelper,
 
+    readMemory,
+
+    async goOn(chatId, at) {
+      if (state.busy || stopped) return false
+      const pressedIn = state.chatId
+      set({ busy: true, problem: null, goingOnFrom: chatId })
+      try {
+        const { chat } = await o.client.call('specs.agentChats.goOn', { params: { orgId: o.orgId, chatId } })
+        if (stopped) return false
+        // the old chat links to the new one, and does not offer it any more
+        memoryRead = null
+        set({ busy: false, goingOnFrom: null, chats: [chat, ...(state.chats ?? []).filter((c) => c.id !== chat.id)] })
+        if (state.chatId === pressedIn) await open(chat.id)
+        return true
+      } catch (error) {
+        if (stopped) return false
+        noteAgentRefusal(o.client, o.orgId, o.projectId, error)
+        set({ busy: false, goingOnFrom: null, problem: problemOf(error, openProblem, at) })
+        return false
+      }
+    },
+
+    async declineGoOn() {
+      const chatId = state.chatId
+      if (!chatId || stopped || !state.memory?.offer) return
+      set({ memory: { ...state.memory, offer: false } })
+      // it is offered again after a reload when this did not arrive
+      await updateChat(chatId, { goOnDeclined: true })
+    },
+
+    async correctSummary(text) {
+      const chatId = state.chatId
+      if (!chatId || state.busy || stopped) return { ok: false, problem: null }
+      set({ busy: true, problem: null })
+      try {
+        const { message } = await o.client.call('specs.agentChats.correctSummary', { params: { orgId: o.orgId, chatId }, body: { text } })
+        if (stopped) return { ok: false, problem: null }
+        set({ busy: false })
+        if (state.chatId === chatId) replaceMessage(message)
+        return { ok: true, problem: null }
+      } catch (error) {
+        if (stopped) return { ok: false, problem: null }
+        set({ busy: false })
+        const problem = problemOf(error, openProblem)
+        // asked, or gone on again, meanwhile in another tab: the chat as it is now, with why
+        if ((codeOf(error) === 'summary_closed' || codeOf(error) === 'turn_in_progress' || codeOf(error) === 'not_found') && state.chatId === chatId) {
+          await open(chatId)
+          if (!stopped && state.chatId === chatId) set({ problem })
+          return { ok: false, problem: null }
+        }
+        return { ok: false, problem }
+      }
+    },
+
     attach() {
       viewers++
       if (viewers === 1 && typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible)
@@ -1484,6 +1595,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       listPoll = null
       if (queueFollow !== null) clearTimer(queueFollow)
       queueFollow = null
+      if (memoryRetry !== null) clearTimer(memoryRetry)
+      memoryRetry = null
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
       network?.removeEventListener('offline', onOffline)
       network?.removeEventListener('online', onOnline)

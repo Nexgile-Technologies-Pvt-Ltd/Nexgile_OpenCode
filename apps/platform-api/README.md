@@ -2684,6 +2684,16 @@ the same as a chat that is not there, to project members, admins and other organ
   caps (workflow-caps.ts). `GET …/messages/:messageId/helpers/:helperId` is one with what it told the agent, `POST …/stop` ends it
   (60 a minute, 503 `unavailable` while the runner cannot be told); both are the chat owner's, 404 for anybody else. Titles
   and results are neither logged, audited nor in a shared copy.
+- **Going on in a new chat** (LIV-6, conversation.ts, summary.ts, summary-turn.ts, migrations `0471_agent_chat_continued.sql` and
+  `0472_agent_chat_continued_index.sql`, [ask-the-agent.md](../../docs/specs/ask-the-agent.md#going-on-in-a-new-chat)):
+  `GET …/:chatId/memory` (600 a minute) says how much of the chat the next answer gets: it reads the chat as `prepare` does, for the same
+  model and without the same files, and asks the same `agentChatMemoryOf` as the prompt. `POST …/:chatId/continue` (30 an hour, 409
+  `chat_empty` and `turn_in_progress`, 403 with `specs.agent_chat` off, and every limit of a question) makes, under the old chat's lock,
+  one new chat with `continued_from` and a turn with `summary`: `connectionOf` names the quick model (`quickModelOf`), the request has
+  `reads: { places: [] }` and no `mcp`, and its end (`endOfSummary`) keeps text and citations only. Pressed again before somebody asked in
+  the new chat it answers with that chat, and writes a summary that failed again. `PATCH …/:chatId/summary` corrects it before the first
+  question (409 `summary_closed` afterwards). Every later turn's prompt has the summary before the conversation (`summaryOf`), the first
+  one in a new session. All three are the chat owner's, 404 for anybody else.
 - **Queue and steer** (AGT-9, queue.ts, migration `0140_agent_chat_queue.sql`): a send while an answer streams needs
   `delivery` (409 `turn_in_progress` without it, 400 with `answers`) and the kill switch `specs.agent_chat_queue` (403
   `feature_disabled`). In the chat's lock it checks that at most `AGENT_CHAT_LIMITS.queuedPerChat` (3) messages wait

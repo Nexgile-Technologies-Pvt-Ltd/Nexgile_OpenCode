@@ -292,6 +292,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentChats.attachments` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.cancel` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/cancel) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.changes` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-1 |
+| `specs.agentChats.correctSummary` (PATCH /api/v1/orgs/:orgId/agent-chats/:chatId/summary) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-6 |
 | `specs.agentChats.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.createAttachment` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/attachments) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.decideChanges` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-1 |
@@ -300,10 +301,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentChats.events` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.export` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/export.md) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-5 |
 | `specs.agentChats.get` (GET /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.goOn` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/continue) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | LIV-6 |
 | `specs.agentChats.helper` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-3 |
 | `specs.agentChats.itemShare` (GET /api/v1/orgs/:orgId/work-items/:key/shared-chats/:shareId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.itemShares` (GET /api/v1/orgs/:orgId/work-items/:key/shared-chats) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.memory` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/memory) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-6 |
 | `specs.agentChats.read` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-5 |
 | `specs.agentChats.readAttachment` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/attachments/:attachmentId/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.removeQueued` (DELETE /api/v1/orgs/:orgId/agent-chats/:chatId/queued/:messageId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-9 |
@@ -1946,6 +1949,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `skills.library.publish` | request | 10 MiB | — | 413 `payload_too_large` | SAG-03 |
 | A request body of `specs.agentChats.apply` | request | 1 KiB | — | 413 `payload_too_large` | SAG-09 |
+| A request body of `specs.agentChats.correctSummary` | request | 64 KiB | — | 413 `payload_too_large` | LIV-6 |
 | A request body of `specs.agentChats.create` | request | 4 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.createAttachment` | request | 4 KiB | — | 413 `payload_too_large` | SAG-09 |
 | A request body of `specs.agentChats.decideChanges` | request | 16 KiB | — | 413 `payload_too_large` | EDT-1 |
@@ -2482,6 +2486,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Skills an Ask the agent answer records (the chosen one and each one `read_skill` read) | answer | 20 | — | the next ones are read but not recorded | AGT-3 |
 | Ask the agent chats shared on one work item | work item | 20 | at once | 422 `limit_reached` (`details.limit`: `shared_chats_per_item`): unshare one first | AGT-6 |
 | Text of the copy of a chat shared on a work item | shared chat | 400,000 characters | — | 422 `limit_reached` (`details.limit`: `shared_chat_chars`): start a new chat | AGT-6 |
+| What the agent gets of an Ask the agent chat with a question (the summary with which it began, and the newest messages) | chat | 50,000 characters | — | older messages are left out: the chat has a line where the agent begins to read | LIV-6 |
+| How full an Ask the agent chat is, by that or by its messages, when the panel offers once to go on in a new one | chat | 80 % | — | the offer is shown until the person answers it | LIV-6 |
+| The summary with which an Ask the agent chat begins that goes on from another one | chat | 10,000 characters | — | the model's is cut at the end of a line; the person's correction is refused: 400 `validation_failed` | LIV-6 |
 | Ask the agent chats a person pins in a project | person and project | 10 | at once | 422 `limit_reached` (`details.limit`: `pinned_chats`): unpin one first | AGT-5 |
 | The title of an Ask the agent chat (Rename) | chat | 200 characters | — | 400 `validation_failed` | AGT-5 |
 | An Ask the agent chat kept without use | chat | 180 days (`SPECS_AGENT_CHAT_RETENTION_DAYS`) | — | the daily `agent_chat.purge` removes it (a deleted chat goes 24 hours after Delete chat) | SAG-09 |

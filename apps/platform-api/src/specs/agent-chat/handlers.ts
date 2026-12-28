@@ -18,6 +18,9 @@
  * decision, whose activity and audit rows (`specs.suggestion.accepted|rejected`) it writes. Neither is behind the kill
  * switch: deciding what the agent already suggested stays possible when chats are switched off.
  *
+ * LIV-6 (`summary.ts`): what the agent still knows of a chat is a read; going on in a new chat is a start (30 an hour), one of the
+ * person's answers of the day and behind the kill switch `specs.agent_chat`; correcting its summary is 60 a minute.
+ *
  * AGT-6's shared chats (`shares.ts`): the chat's owner lists where it is shared and shares it (`specs.project.view` on
  * the chat, then 404 for a chat that is not theirs); a work item's shared chats are read by everyone who may open the
  * item (`specs.project.view` on it); Unshare is the sharer's or `specs.project.manage`'s (403 otherwise). Share and
@@ -48,6 +51,7 @@ import { agentModelsOf } from './models.ts'
 import { removeQueued } from './queue.ts'
 import { helperOf, stopHelper } from './helpers.ts'
 import { stepsPage } from './steps.ts'
+import { correctSummary, goOnInNewChat, readMemory } from './summary.ts'
 import { chatJson, listChats, messageJson, ownChat, readMessages, type AgentChatMessageRow } from './store.ts'
 import { askBeforeShowing, askEnv } from '../restricted/ways-out.ts'
 
@@ -239,6 +243,40 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
         const chat = await updateChat({ db: deps.db, now: () => envOf().now(), modelsOn }, params.orgId, userId, params.chatId, body)
         traceProject(ctx, chat.projectId)
         return { chat: chatJson(chat) }
+      },
+    },
+
+    // LIV-6: how much of the chat the agent still knows, going on in a new chat, and the summary it begins with (summary.ts)
+    'specs.agentChats.memory': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { projectId, ...memory } = await readMemory(envOf(), params.orgId, actorOf(ctx).userId, params.chatId)
+        traceProject(ctx, projectId)
+        return memory
+      },
+    },
+
+    'specs.agentChats.goOn': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_STARTS,
+      audit: { none: CHAT_AUDIT },
+      async handle(ctx, { params }) {
+        const chat = await goOnInNewChat(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId)
+        traceProject(ctx, chat.projectId)
+        return { chat: chatJson(chat) }
+      },
+    },
+
+    'specs.agentChats.correctSummary': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_CHANGES,
+      audit: { none: CHAT_VIEW_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { projectId, message } = await correctSummary(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.text)
+        traceProject(ctx, projectId)
+        return { message: messageJson(message) }
       },
     },
 

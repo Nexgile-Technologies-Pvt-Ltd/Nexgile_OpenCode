@@ -196,6 +196,8 @@ export interface AgentChatTurnStart {
   startedAt: number
   /** RPO-7.2: it works on a long recovery run (recovery/work.ts): its worker keeps a lease, and it reads and proposes only what its area is about. */
   recovery?: true
+  /** LIV-6: it writes the summary with which the chat begins, from the chat before it (summary-turn.ts). */
+  summary?: true
 }
 
 /** What a turn used, as its runner says. */
@@ -299,7 +301,7 @@ export function invalid(path: string, message: string): ApiError {
   return new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 }
 
-function featureOff(env: AgentChatEnv, orgId: string, userId: string): boolean {
+export function featureOff(env: AgentChatEnv, orgId: string, userId: string): boolean {
   return !env.flagEnabled('specs.agent_chat', { orgId, userId })
 }
 
@@ -474,7 +476,7 @@ export async function turnRoom(
 const workflowSkillsOn = (env: AgentChatEnv, orgId: string, userId: string): boolean => env.flagEnabled('specs.agent_chat_skills', { orgId, userId }) && env.flagEnabled('specs.agent_workflows', { orgId, userId })
 
 /** Whether a turn has a turn's own caps, and may get a workflow's while it runs. */
-export const mayRaiseTurnCaps = (turn: AgentChatTurnStart): boolean => turn.timeoutMs === undefined && !turn.recovery
+export const mayRaiseTurnCaps = (turn: AgentChatTurnStart): boolean => turn.timeoutMs === undefined && !turn.recovery && !turn.summary
 
 /**
  * #1346: a workflow's raised caps for a running turn whose agent took such a skill by itself (`read_skill`), kept on its
@@ -520,12 +522,12 @@ const keepMaxCost = (tx: OrgTx, messageId: string, maxCostUsd: number) => tx.nam
   update spec_agent_chat_messages set max_cost_usd = ${maxCostUsd} where id = ${messageId} and org_id = ${tx.orgId} and status = 'streaming'`
 
 /** Stores a turn's answer `streaming` and, with a runner, its watchdog (in the transaction of `turnRoom`). */
-export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, answerId: string, caps: TurnCaps, nowMs: number, planOnly = false): Promise<void> {
+export async function storeAnswer(env: AgentChatEnv, tx: OrgTx, chatId: string, answerId: string, caps: TurnCaps, nowMs: number, { planOnly = false, isSummary = false }: { planOnly?: boolean; isSummary?: boolean } = {}): Promise<void> {
   // AGT-3: the answer records skills as they reach the agent (the chosen one when the turn starts, turns.ts); GRN-7:
-  // a Plan first answer says so, for its MCP calls (mcp/store.ts) and for the turn that carries out the pick
+  // a Plan first answer says so, for its MCP calls (mcp/store.ts) and for the turn that carries out the pick; LIV-6: and a summary
   await tx.named('specs.agent_chat.insert_answer')`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, plan_only, created_at)
-    values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${caps.maxCostUsd}, ${planOnly}, ${new Date(nowMs)})`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, plan_only, is_summary, created_at)
+    values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${caps.maxCostUsd}, ${planOnly}, ${isSummary}, ${new Date(nowMs)})`
   if (env.startTurn) {
     // ends the answer `lost` if the instance that holds the turn goes away before it ends it
     await IN_TX.enqueue(
@@ -617,7 +619,7 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         // AGT-9: while an answer streams, a message waits for it or goes into it; without a delivery, as before
         if (!opts.delivery || opts.answers) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
         const waiting = await storeWaiting(env, tx, { userId: actor.userId, chat, delivery: opts.delivery, text: typed, context, references, attachments, skillIds, planOnly, task })
-        return { kind: 'waiting', delivery: opts.delivery, ...waiting }
+        return { kind: 'waiting', ...waiting }
       }
       // GRN-2: answers go to the card that is the chat's last message, once (the chat's lock orders the sends: the
       // first one's message is the last one after it); the platform writes them as the person's words
@@ -642,7 +644,7 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
           values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${JSON.stringify(context ?? {})}::text::jsonb,
                   ${references.length > 0 ? JSON.stringify(references) : null}::text::jsonb, ${answers ? JSON.stringify(answers) : null}::text::jsonb,
                   ${attachments.length > 0 ? JSON.stringify(attachments.map(messageAttachmentOf)) : null}::text::jsonb, ${`{${skillIds.join(',')}}`}::uuid[], ${taskReads(task)}::text::jsonb, ${planOnly}, ${at}, ${at})`
-        await storeAnswer(env, tx, chatId, answerId, caps, nowMs, planOnly)
+        await storeAnswer(env, tx, chatId, answerId, caps, nowMs, { planOnly })
       } catch (err) {
         // the partial unique index: one streaming answer per chat (the chat's lock above orders sends of this chat)
         if (sqlState(err) === '23505') throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
@@ -1001,9 +1003,21 @@ export async function checkedProposals(tx: OrgTx, chat: Pick<AgentChatRow, 'user
   return out
 }
 
+/**
+ * LIV-6: how the answer ends that writes a summary: what it proposes goes, without a word it failed (the chat then says that it
+ * begins without one), it is no longer than a summary may be, and that it had no tools is nothing to tell.
+ */
+function endOfSummary(ended: Omit<FinishTurnInput, 'orgId' | 'messageId'>, soFar: string): Omit<FinishTurnInput, 'orgId' | 'messageId'> {
+  const whole = extractAgentChatProposals((ended.text ?? soFar).replace(/\r\n?/g, '\n')).text.trim()
+  // cut at the end of a line, so that no half of a link stays
+  const text = whole.length > AGENT_CHAT_LIMITS.summaryChars ? fitText(whole, AGENT_CHAT_LIMITS.summaryChars).replace(/\n[^\n]*$/, '') : whole
+  return { ...ended, text, toolsUnreachable: false, ...(ended.status === 'done' && text === '' ? { status: 'failed', errorCode: 'turn_failed' } : {}) }
+}
+
 /** `finishTurn` in the caller's transaction, for an answer the caller locked. Null when it is final already. */
-export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentChatMessageRow, input: Omit<FinishTurnInput, 'orgId' | 'messageId'>): Promise<FinishedTurn | null> {
+export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentChatMessageRow, ended: Omit<FinishTurnInput, 'orgId' | 'messageId'>): Promise<FinishedTurn | null> {
   if (message.role !== 'agent' || message.status !== 'streaming') return null
+  const input = message.isSummary ? endOfSummary(ended, message.text) : ended
   const chat = await readChat(tx, message.chatId)
   if (!chat) return null
   let text = (input.text ?? message.text).replace(/\r\n?/g, '\n')
@@ -1019,7 +1033,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   text = codeReferencesAsCitations(text)
   text = await withLinksThatOpen(tx, chat.projectId, text)
   const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId, chatId: chat.id, messageId: message.id }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
-  text = fitText(withoutProposalIds(removeAgentChatMarkers(text, resolved.dropped)), AGENT_CHAT_LIMITS.textChars)
+  text = fitText(withoutProposalIds(removeAgentChatMarkers(text, resolved.dropped)), message.isSummary ? AGENT_CHAT_LIMITS.summaryChars : AGENT_CHAT_LIMITS.textChars)
   const citations = resolved.citations
     .filter((c) => text.includes(c.marker))
     .map((c) => {

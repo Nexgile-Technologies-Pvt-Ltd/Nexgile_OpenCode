@@ -442,6 +442,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.agentChats.steps', 'LIV-1'],
   ['specs.agentChats.helper', 'LIV-3'],
   ['specs.agentChats.stopHelper', 'LIV-3'],
+  ['specs.agentChats.memory', 'LIV-6'],
+  ['specs.agentChats.goOn', 'LIV-6'],
+  ['specs.agentChats.correctSummary', 'LIV-6'],
   ['specs.agentChats.changes', 'EDT-1'],
   ['specs.agentChats.decideChanges', 'EDT-1'],
   ['specs.agentChats.shares', 'AGT-6'],
@@ -2529,6 +2532,10 @@ function agentRows(c: PlatformConfig): Limit[] {
     // AGT-6: chats shared on work items
     { what: 'Ask the agent chats shared on one work item', key: 'work item', limit: num(AGENT_CHAT_LIMITS.sharedChatsPerItem), window: 'at once', over: '422 `limit_reached` (`details.limit`: `shared_chats_per_item`): unshare one first', owner: 'AGT-6' },
     { what: 'Text of the copy of a chat shared on a work item', key: 'shared chat', limit: `${num(AGENT_CHAT_LIMITS.sharedChatChars)} characters`, window: '—', over: '422 `limit_reached` (`details.limit`: `shared_chat_chars`): start a new chat', owner: 'AGT-6' },
+    // LIV-6: what the agent still knows of a chat, and going on in a new one
+    { what: 'What the agent gets of an Ask the agent chat with a question (the summary with which it began, and the newest messages)', key: 'chat', limit: `${num(AGENT_CHAT_LIMITS.historyChars)} characters`, window: '—', over: 'older messages are left out: the chat has a line where the agent begins to read', owner: 'LIV-6' },
+    { what: 'How full an Ask the agent chat is, by that or by its messages, when the panel offers once to go on in a new one', key: 'chat', limit: `${num(AGENT_CHAT_LIMITS.goOnPercent)} %`, window: '—', over: 'the offer is shown until the person answers it', owner: 'LIV-6' },
+    { what: 'The summary with which an Ask the agent chat begins that goes on from another one', key: 'chat', limit: `${num(AGENT_CHAT_LIMITS.summaryChars)} characters`, window: '—', over: "the model's is cut at the end of a line; the person's correction is refused: 400 `validation_failed`", owner: 'LIV-6' },
     // AGT-5: a person's chat history
     { what: 'Ask the agent chats a person pins in a project', key: 'person and project', limit: num(AGENT_CHAT_LIMITS.pinnedChats), window: 'at once', over: '422 `limit_reached` (`details.limit`: `pinned_chats`): unpin one first', owner: 'AGT-5' },
     { what: 'The title of an Ask the agent chat (Rename)', key: 'chat', limit: `${num(AGENT_CHAT_LIMITS.titleChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'AGT-5' },

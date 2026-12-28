@@ -157,6 +157,7 @@ interface ChatExportRow {
   user_id: string
   title: string
   context: Record<string, unknown>
+  continued_from: string | null
   created_at: Date
   updated_at: Date
   pinned_at: Date | null
@@ -192,6 +193,8 @@ interface MessageExportRow {
   plan_only: boolean
   todo: unknown
   step_count: number
+  is_summary: boolean
+  edited_at: Date | null
   created_at: Date
   finished_at: Date | null
 }
@@ -267,13 +270,13 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
       org_id,
       async (tx) => {
         const chats = await tx.named('specs.agent_chat.export_chats')<ChatExportRow>`
-          select id, org_id, project_id, user_id, title, context, created_at, updated_at, pinned_at, archived_at, last_read_at, model_connection, model_id
+          select id, org_id, project_id, user_id, title, context, continued_from, created_at, updated_at, pinned_at, archived_at, last_read_at, model_connection, model_id
           from spec_agent_chats where org_id = ${tx.orgId} and user_id = ${ctx.userId} and deleted_at is null
           order by created_at, id`
         const rows = await tx.named('specs.agent_chat.export_messages')<MessageExportRow>`
           select m.id, m.org_id, m.chat_id, m.role, m.text, m.status, m.error_code, m.citations, m.proposals, m.tools_unreachable,
                  m.cost_usd::text as cost_usd, m.model, m.model_fallback, m.context, m.refs, m.questions, m.answers, m.attachments, m.skill_ids,
-                 m.delivery, m.steered_into, m.queued_at, m.plan_only, m.todo, m.step_count, m.created_at, m.finished_at
+                 m.delivery, m.steered_into, m.queued_at, m.plan_only, m.todo, m.step_count, m.is_summary, m.edited_at, m.created_at, m.finished_at
           from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
           where m.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
           order by m.created_at, m.id`
@@ -315,6 +318,8 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
         userId: c.user_id,
         title: c.title,
         context: c.context,
+        // LIV-6: the chat it goes on from
+        continuedFrom: c.continued_from,
         createdAt: iso(c.created_at),
         updatedAt: iso(c.updated_at),
         // AGT-5: the person's own order of their chats
@@ -358,6 +363,9 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           // LIV-1: the agent's to-do list for an answer (null: none), and its steps
           todo: m.todo ?? null,
           stepCount: m.step_count,
+          // LIV-6: it belongs to the summary with which the chat begins, and when the person corrected that
+          isSummary: m.is_summary,
+          editedAt: m.edited_at ? iso(m.edited_at) : null,
           steps: (byMessage.get(m.id) ?? []).map((s) => ({
             position: s.position,
             kind: s.kind,
