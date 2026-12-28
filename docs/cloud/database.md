@@ -1887,6 +1887,9 @@ The base tables:
   answers that recorded their skills are counted once by the migration. Expand only.
 - `0481_studio_tries_step.sql` (SBX-2, [try a draft](../agents/try-a-draft.md#one-step-with-code-alone)) lets a try be one of a single step:
   `studio_tries.start_kind` takes the word `step`, and the new column `start_step` names the step in the workflow of `start_id`. Expand only.
+- `0482_difference_checks_asked.sql` (DFT-6, [drift-checks.md](../specs/drift-checks.md)) adds `checks_asked_at` to
+  `spec_project_repositories`: when a person last answered the offer to be told of differences while the repository was connected, so that the
+  offer comes once for each repository. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
