@@ -22,13 +22,16 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { Plus, Zap } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { hostedRepositories } from '../database/model'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { actionWords, addRecommendedProblem, AUTOMATIONS_REFRESH_MS, entryNeedsKnowledgeFile, loadKnowledgeFileOptions, rightsOf, timeIsPast, triggersOf, triggersText, type KnowledgeFileOption } from './model'
+import { AutomationsHome } from './AutomationsHome'
 import { LINK_BUTTON, PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
 import { RecommendedSection, UpdateBadge, type AddProblem, type RecommendedListState, type RecommendedSectionProps } from './RecommendedParts'
+import { useRecommended } from './use-recommended'
 
 export interface AutomationsListViewProps {
   orgSlug: string
@@ -130,24 +133,6 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
   const [repositories, setRepositories] = useState<ReadonlyMap<string, string>>(new Map())
   // AUTO-2.2: the repositories a code push entry may be added for (not removed), null until read
   const [connected, setConnected] = useState<Array<{ id: string; fullName: string }> | null>(null)
-  const [recommended, setRecommended] = useState<RecommendedListState>({ status: 'loading' })
-  const [adding, setAdding] = useState<string | null>(null)
-  const addingRef = useRef(false)
-  const [problems, setProblems] = useState<Record<string, AddProblem>>({})
-  const [added, setAdded] = useState<RecommendedSectionProps['added']>(null)
-  // SYNC-1.2: the entry whose first check is being confirmed
-  const [confirming, setConfirming] = useState<RecommendedSectionProps['confirming']>(null)
-  // SYNC-5: the knowledge files an entry may check against, read once an entry the person may add asks for one
-  const [knowledgeFiles, setKnowledgeFiles] = useState<KnowledgeFileOption[] | null>(null)
-  const needsFiles = recommended.status === 'ready' && recommended.canManage && recommended.items.some((e) => entryNeedsKnowledgeFile(e) && e.added.length === 0)
-  useEffect(() => {
-    if (!needsFiles) return
-    let live = true
-    void loadKnowledgeFileOptions(client, org.orgId, project.id).then((files) => live && setKnowledgeFiles(files ?? []))
-    return () => {
-      live = false
-    }
-  }, [needsFiles, client, org.orgId, project.id])
   const load = useCallback(async () => {
     try {
       const answer = await client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } })
@@ -156,18 +141,10 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
       setState({ status: 'error', error })
     }
   }, [client, org.orgId, project.id])
-  const loadRecommended = useCallback(async () => {
-    try {
-      const answer = await client.call('specs.automations.recommended', { params: { orgId: org.orgId, projectId: project.id } })
-      setRecommended({ status: 'ready', items: answer.items, canManage: answer.canManage })
-    } catch (error) {
-      setRecommended({ status: 'error', problem: specsProblem(error) })
-    }
-  }, [client, org.orgId, project.id])
   useEffect(() => {
     void load()
-    void loadRecommended()
-  }, [load, loadRecommended])
+  }, [load])
+  const recommended = useRecommended(client, org.orgId, project.id, load)
   // what a colleague made, turned off or a trigger ran; a list that is shown stays when it cannot be read again
   usePeriodicRefresh(() => {
     void client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } }).then(
@@ -190,50 +167,6 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
     }
   }, [client, org.orgId, project.id])
 
-  // Add: one at a time; the new automation is off, and the page says where to turn it on
-  const add = async (entryId: string, repositoryId: string | null, firstRun = false, knowledgeFileId: string | null = null) => {
-    if (addingRef.current) return
-    // SYNC-5: an entry that checks against a knowledge file is not asked for without one
-    const entry = recommended.status === 'ready' ? recommended.items.find((e) => e.id === entryId) : undefined
-    if (entry && entryNeedsKnowledgeFile(entry) && !knowledgeFileId) {
-      setAdded(null)
-      setProblems((p) => ({ ...p, [entryId]: { key: 'specs.automations.recommended.errors.knowledgeFile', knowledgeFile: true, name: entry.name } }))
-      return
-    }
-    addingRef.current = true
-    setAdding(entryId)
-    setAdded(null)
-    const listed = recommended.status === 'ready' ? recommended.items : []
-    const name = listed.find((e) => e.id === entryId)?.name
-    // this entry's last problem goes, and those of entries no longer listed (said once, above the list)
-    setProblems((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== entryId && listed.some((e) => e.id === id))))
-    try {
-      const answer = await client.call(
-        'specs.automations.addRecommended',
-        { params: { orgId: org.orgId, projectId: project.id, entryId }, body: { ...(repositoryId ? { repositoryId } : {}), ...(firstRun ? { firstRun: true } : {}), ...(knowledgeFileId ? { knowledgeFileId } : {}) } },
-        { idempotencyKey: createIdempotencyKey() },
-      )
-      const run = answer.firstRun
-      setAdded({
-        automationId: answer.automation.id,
-        name: answer.automation.name,
-        ...(firstRun ? { firstRun: run ? { runId: run.id, skipped: run.status === 'skipped' } : null } : {}),
-      })
-      setConfirming(null)
-      await Promise.all([load(), loadRecommended()])
-    } catch (error) {
-      const found = addRecommendedProblem(error)
-      setProblems((p) => ({ ...p, [entryId]: { ...found, ...(name !== undefined ? { name } : {}) } }))
-      // the question goes with a refusal, which is said under the entry; Add asks again
-      setConfirming(null)
-      // the project has it already, or the app no longer offers it: show the lists as they are now
-      if (found.automationId || found.offered === false) await Promise.all([load(), loadRecommended()])
-    } finally {
-      addingRef.current = false
-      setAdding(null)
-    }
-  }
-
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="automations">
       {state.status === 'loading' && <SkeletonRows rows={3} label={t('specs.automations.loading')} />}
@@ -244,22 +177,10 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
           <RecommendedSection
             orgSlug={org.slug}
             projectKey={project.key}
-            state={recommended}
             canSetRisky={rightsOf(project.myRole).canSetRisky}
             automations={state.items}
             repositories={connected}
-            knowledgeFiles={knowledgeFiles}
-            adding={adding}
-            problems={problems}
-            added={added}
-            confirming={confirming}
-            onAdd={(entryId, repositoryId, firstRun, knowledgeFileId) => void add(entryId, repositoryId, firstRun, knowledgeFileId ?? null)}
-            onConfirm={(entryId, repositoryId) => {
-              setAdded(null)
-              setConfirming({ entryId, repositoryId })
-            }}
-            onCancelConfirm={() => setConfirming(null)}
-            onRetry={() => void loadRecommended()}
+            {...recommended.parts}
           />
         </div>
       )}
@@ -268,5 +189,7 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
 }
 
 export default function AutomationsPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectAutomations key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+  // LRN-1: on the new screens the page begins with the numbers and the six lines
+  const Page = useNewScreens() ? AutomationsHome : ProjectAutomations
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <Page key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
 }

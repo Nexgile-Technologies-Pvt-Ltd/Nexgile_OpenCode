@@ -59,10 +59,17 @@ export function askedMonth(month: string | undefined, nowMs: number): { month: s
 /** The first day (UTC) of the small bars, whose last is today. Pure. */
 export const firstBarDay = (nowMs: number): Date => new Date((Math.floor(nowMs / DAY_MS) - (AUTOMATION_BAR_DAYS - 1)) * DAY_MS)
 
+/**
+ * Whether a run (`r`) waits for a person now: for the decision on a call, or in the cloud, where the coding agent asks something or
+ * stopped without a result (the run itself reads "running" then). The few cloud runs that wait are read once, over their index.
+ */
+const waitsNow = (tx: OrgTx) => tx.fragment`(r.status = 'waiting' or (r.status = 'running' and r.id = any(array(
+  select c.automation_run_id from work_item_runs c where c.org_id = ${tx.orgId} and c.status = 'needs_you' and c.automation_run_id is not null))))`
+
 /** Which runs (`r`) a figure counts. */
 function figureFilter(tx: OrgTx, of: AutomationRunsOf) {
   if (of === 'ended_well') return tx.fragment`r.status = 'succeeded'`
-  if (of === 'waited') return tx.fragment`(r.status <> 'skipped' and exists (select 1 from automation_pending_calls c where c.org_id = r.org_id and c.run_id = r.id))`
+  if (of === 'waited') return tx.fragment`(r.status <> 'skipped' and (exists (select 1 from automation_pending_calls c where c.org_id = r.org_id and c.run_id = r.id) or ${waitsNow(tx)}))`
   if (of === 'cost') return tx.fragment`(r.status <> 'skipped' and r.cost_usd > 0)`
   return tx.fragment`r.status <> 'skipped'`
 }
@@ -92,9 +99,9 @@ export async function automationFigures(
   const [waited] = await tx.named('automations.figures_waited')<{ now: number; before: number; open: number }>`
     select count(*) filter (where r.created_at >= ${m.start} and r.created_at < ${m.next})::int as now,
       count(*) filter (where r.created_at >= ${m.startBefore} and r.created_at < ${m.start})::int as before,
-      count(*) filter (where r.status = 'waiting')::int as open
+      count(*) filter (where ${waitsNow(tx)})::int as open
     from automation_runs r
-    where ${ofProject(tx, projectId)} and (r.created_at >= ${m.startBefore} or r.status = 'waiting') and ${figureFilter(tx, 'waited')}`
+    where ${ofProject(tx, projectId)} and (r.created_at >= ${m.startBefore} or ${waitsNow(tx)}) and ${figureFilter(tx, 'waited')}`
   const [found] = opts.differences
     ? await tx.named('automations.figures_found')<{ any: number; now: number; before: number }>`
         select count(*)::int as "any", count(*) filter (where d.created_at >= ${m.start} and d.created_at < ${m.next})::int as now,
@@ -143,14 +150,14 @@ export async function automationFacts(tx: OrgTx, rows: readonly AutomationRow[],
   const ids = uuidArray(rows.map((r) => r.id))
   const counted = await tx.named('automations.facts')<CountedFacts>`
     with r as (
-      select automation_id, status, cost_usd, test, created_at, floor(extract(epoch from (created_at - ${firstDay}::timestamptz)) / 86400)::int as day
-      from automation_runs
-      where org_id = ${tx.orgId} and automation_id = any(${ids}::uuid[]) and status <> 'skipped' and (created_at >= ${since} or status = 'waiting')
+      select r.automation_id, r.cost_usd, r.test, r.created_at, ${waitsNow(tx)} as waits, floor(extract(epoch from (r.created_at - ${firstDay}::timestamptz)) / 86400)::int as day
+      from automation_runs r
+      where r.org_id = ${tx.orgId} and r.automation_id = any(${ids}::uuid[]) and r.status <> 'skipped' and (r.created_at >= ${since} or ${waitsNow(tx)})
     ), days as (
       select automation_id, jsonb_object_agg(day::text, n) as days
       from (select automation_id, day, count(*)::int as n from r where day between 0 and ${AUTOMATION_BAR_DAYS - 1} group by 1, 2) d group by 1
     )
-    select r.automation_id as "automationId", count(*) filter (where created_at >= ${m.start})::int as runs, count(*) filter (where status = 'waiting')::int as waiting,
+    select r.automation_id as "automationId", count(*) filter (where created_at >= ${m.start})::int as runs, count(*) filter (where waits)::int as waiting,
       coalesce(sum(cost_usd) filter (where created_at >= ${m.start}), 0)::float8 as usd,
       count(*) filter (where created_at >= ${today} and not test)::int as today, coalesce((array_agg(d.days))[1], '{}') as days
     from r left join days d on d.automation_id = r.automation_id group by r.automation_id`

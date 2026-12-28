@@ -67,6 +67,7 @@
  *   '<KEY>/automations'                  the project's automations (SAG-04)
  *   '<KEY>/automations/new'              a new automation (SAG-04)
  *   '<KEY>/automations/<id>'             an automation: its settings and its runs (SAG-04)
+ *   '<KEY>/automations/runs'             the runs of all of them, behind a number of the month (LRN-1)
  *   '<KEY>/automations/runs/<runId>'     a run of an automation (SAG-04)
  *   '<KEY>/tests'                        the project's test cases (TST-1), with the list's filters in `?…`
  *   '<KEY>/tests/cases/<n>'              a test case, `TC-<n>` (TST-1)
@@ -232,6 +233,8 @@ export type SpecsRoute =
   | { page: 'automations'; key: string }
   | { page: 'automation'; key: string; automationId: string | null }
   | { page: 'automationRun'; key: string; runId: string }
+  /** LRN-1: the runs of the project's automations behind a number of the month. */
+  | { page: 'automationRuns'; key: string }
   /** TST-1: the project's test cases, and one case by its number (`TC-12` is 12). */
   | { page: 'tests'; key: string }
   | { page: 'testCase'; key: string; number: number }
@@ -421,7 +424,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'automations') {
     if (third === undefined) return { page: 'automations', key }
     if (third === 'new') return fourth === undefined ? { page: 'automation', key, automationId: null } : NOT_FOUND
-    if (third === 'runs') return fourth !== undefined && UUID.test(fourth) ? { page: 'automationRun', key, runId: fourth.toLowerCase() } : NOT_FOUND
+    if (third === 'runs') {
+      if (fourth === undefined) return { page: 'automationRuns', key }
+      return UUID.test(fourth) ? { page: 'automationRun', key, runId: fourth.toLowerCase() } : NOT_FOUND
+    }
     return fourth === undefined && UUID.test(third) ? { page: 'automation', key, automationId: third.toLowerCase() } : NOT_FOUND
   }
   if (second === 'settings') {
@@ -981,6 +987,15 @@ export function automationsPath(orgSlug: string, key: string): string {
 /** An automation (SAG-04); null: the page that makes a new one. */
 export function automationPath(orgSlug: string, key: string, automationId: string | null): string {
   return `${automationsPath(orgSlug, key)}/${automationId === null ? 'new' : enc(automationId)}`
+}
+
+/** The runs of the project's automations behind a number of a month (LRN-1): `of` which, `month` (`YYYY-MM`) without this one. */
+export function automationRunsPath(orgSlug: string, key: string, filter: { of?: string; month?: string | null; automationId?: string | null } = {}): string {
+  const q = new URLSearchParams()
+  if (filter.of && filter.of !== 'runs') q.set('of', filter.of)
+  if (filter.month) q.set('month', filter.month)
+  if (filter.automationId) q.set('automation', filter.automationId)
+  return `${automationsPath(orgSlug, key)}/runs${q.size > 0 ? `?${q}` : ''}`
 }
 
 /** A run of an automation (SAG-04). */

@@ -31,6 +31,7 @@ const SearchPage = lazy(() => import('./search/SearchPage'))
 const AskAgentPage = lazy(() => import('./agent/chat/AskAgentPage'))
 const AutomationPage = lazy(() => import('./automations/AutomationPage'))
 const AutomationRunPage = lazy(() => import('./automations/AutomationRunPage'))
+const AutomationRunsPage = lazy(() => import('./automations/AutomationRunsPage'))
 const AutomationsPage = lazy(() => import('./automations/AutomationsPage'))
 const ConnectAgentPage = lazy(() => import('./connect-agent/ConnectAgentPage'))
 const FeedbackInboxPage = lazy(() => import('./feedback/FeedbackInboxPage'))
@@ -282,6 +283,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <AutomationsPage key={`${route.key}/automations`} projectKey={route.key} />
     case 'automation':
       return <AutomationPage key={`${route.key}/automations/${route.automationId ?? 'new'}`} projectKey={route.key} automationId={route.automationId} />
+    case 'automationRuns':
+      return <AutomationRunsPage key={`${route.key}/automations/runs`} projectKey={route.key} />
     case 'automationRun':
       return <AutomationRunPage key={`${route.key}/automations/runs/${route.runId}`} projectKey={route.key} runId={route.runId} />
     case 'items':

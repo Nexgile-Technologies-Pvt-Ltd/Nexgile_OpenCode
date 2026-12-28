@@ -332,6 +332,38 @@ describe('the numbers of the month', () => {
     await setFlag('specs.drift_differences', true)
   })
 
+  test('a cloud task whose agent asks something waits for a person: in the number, in its list and on its automation, until somebody answers it', async () => {
+    const p = await project()
+    const repositoryId = await repository(p)
+    const workspaceId = await workspace(P.admin, repositoryId)
+    const id = await automation(p, { action: { type: 'cloud_task', prompt: 'Build it.' } })
+    const month = monthsAgo(0)
+    const [asks, works, old] = await seed([
+      { automationId: id, status: 'running', cost: null },
+      { automationId: id, status: 'running', cost: null },
+      // since two months: it still waits, although no number of this month counts it
+      { automationId: id, status: 'running', cost: null, at: Date.parse(`${monthsAgo(2)}-10T10:00:00Z`) },
+    ])
+    const cloud = async (runId: string, status: 'running' | 'needs_you') => {
+      const item = await w.call(P.admin, 'POST', `${org()}/spec-projects/${p}/work-items`, { title: `Item of ${status}` })
+      expect(item.status).toBe(201)
+      await w.t.admin`
+        insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, requested_by, source, automation_run_id, budget_usd, status)
+        values (${Bun.randomUUIDv7()}, ${A}, ${p}, ${item.body.id}, ${workspaceId}, ${repositoryId}, ${P.admin.userId}, 'automation', ${runId}, 1, ${status})`
+    }
+    await cloud(asks!.id, 'needs_you')
+    await cloud(works!.id, 'running')
+    await cloud(old!.id, 'needs_you')
+    expect((await overview(p)).figures.waited).toEqual({ now: 1, before: 0, open: 2 })
+    expect(await whole(p, 'waited', month)).toMatchObject({ ids: [asks!.id], total: 1 })
+    expect(await facts(p, id)).toMatchObject({ runs: 2, waiting: 2 })
+    // answered: it works again; one that ended waits for nobody, whatever its cloud run said last
+    await w.t.admin`update work_item_runs set status = 'running' where automation_run_id = ${asks!.id}`
+    await w.t.admin`update automation_runs set status = 'canceled', finished_at = now() where id = ${old!.id}`
+    expect((await overview(p)).figures.waited).toEqual({ now: 0, before: 0, open: 0 })
+    expect(await facts(p, id)).toMatchObject({ runs: 2, waiting: 0 })
+  })
+
   test('failed or refused three times in a row: why the last time; a run that ended well clears it', async () => {
     const p = await project()
     const id = await automation(p)

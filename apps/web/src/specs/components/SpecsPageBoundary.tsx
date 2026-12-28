@@ -26,7 +26,7 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   design: 'design', designDoc: 'design', designComponent: 'design', databaseImport: 'design', uploadedCode: 'design',
   codeUses: 'design', unusedCode: 'design', configTables: 'design', configTable: 'design', recovery: 'design',
   skills: 'skills', skill: 'skills', knowledge: 'knowledge', oldSpecs: 'knowledge', knowledgeFile: null, documentFile: null,
-  ask: 'ask', waitingTexts: 'ask', automations: 'automations', automation: 'automations', automationRun: 'automations',
+  ask: 'ask', waitingTexts: 'ask', automations: 'automations', automation: 'automations', automationRun: 'automations', automationRuns: 'automations',
   securityFindings: 'security', securityFinding: 'security', openPoints: 'openPoints', openPoint: 'openPoints', oddities: 'openPoints',
   questionSets: 'questionSets', questionSet: 'questionSets', questionAnswers: 'questionSets', topics: 'topics',
   sourcesToCheck: 'sourcesToCheck', sourceQuestions: 'sourcesToCheck', requirementsWithoutSource: null, stageList: 'specs',

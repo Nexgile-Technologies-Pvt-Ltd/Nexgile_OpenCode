@@ -7,6 +7,46 @@ its settings and its logs are the "Automations" section of
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#automations) (SAG-04); what to do when runs fail is the
 runbook [specs-automations.md](../runbooks/specs-automations.md).
 
+## From idea to live code
+
+On the new screens (the switch `specs.new_screens`) the Automations page of a project starts with six lines (LRN-1). Switched on one
+after the other, they take what people ask for from a piece of feedback to code that is live, and keep the documents true meanwhile. A
+person still decides at each step.
+
+| Line | Starts | What it does | It needs | The Recommended automation behind it |
+|---|---|---|---|---|
+| **Sort new feedback** | When feedback arrives | Proposes the theme a piece of feedback belongs to and the work item that covers it | An AI connection | [Triage feedback](#triage-feedback-fb-3) |
+| **Decide what to do with it** | Every weekday at 06:00 (UTC), for themes that grew | Prepares the decision about each in a few lines (raise the work item, fix it now, write a requirement, or not now), which waits for somebody to approve it | An AI connection | [Decide on feedback](#decide-on-feedback-and-build-it-lrn-1) |
+| **Build it** | When a work item is made with the label "build it" | Builds the item in the cloud, on a branch of its own, and opens a pull request | A repository, and a cloud workspace of the person who switches it on with one of the project's repositories | [Build it](#decide-on-feedback-and-build-it-lrn-1) |
+| **Compare code and documents** | When code is pushed that a document links to | Reports each place where code and documents say something else | A repository whose host tells Nexgile of pushes, and an AI connection | [Detect code drift](#recommended) |
+| **Keep the design in step** | When requirements or a design are changed | Proposes what the other document needs now | An AI connection | [Requirements and design in step](#requirements-and-design-in-step-sync-22) |
+| **Weekly notes of what changed** | Fridays at 16:00 (UTC) | Writes what became ready in the week | An AI connection | [Release notes each Friday](#recommended) |
+
+**Switching one on** takes two presses. The first shows in a few sentences what the line does, what a run may cost and how many may start
+in a day; the one thing to fill in is the most a month may cost ([the limit of a month](#restrictions)). The second, **Switch on**, makes
+the automation, which runs as the person who pressed it. **Compare code and documents** gets one automation for each repository, and starts
+with a first check of the documents that link to code. A line that was on before is switched on again with one press, with what it kept.
+**Switching it off** starts nothing new; its runs, its limits and its notes stay.
+
+- **A line that is not possible yet** says what is missing, with a link to the place where it is added. Its switch cannot be pressed.
+- **Who may:** Editors and above. **Build it** opens pull requests by itself, so only Owners and Admins of the project switch it on (an
+  Editor may switch it off). Everybody else sees the lines, who switched each last, and whom to ask.
+- **An automation that you made yourself** and that does the same counts as the line's: the line is on, the switch switches yours, and no
+  second one is made. It is told by what starts it and what it is to do, not by its name.
+- **A line that waits:** once its month's limit or its runs of the day are used up, it says until when. **One that failed three times in a
+  row** has an orange line with the reason of the last time and a button to that run.
+- Next to each line: its runs of the month, how many wait for you, what they cost, and a bar for each of the last 14 days.
+
+**The numbers** on top are those of all the project's automations in this month (calendar months in UTC), each beside the month before: the
+runs, how many ended well, how many had to wait for a person, and the cost, with the months' limits together when every automation that is
+on has one. A run that was skipped is in none of them. A run whose cost nobody knows is said beside the cost, not counted as free. Once the
+comparison of code and documents has found something, a fifth number says how many differences automations and pull requests found. Each of
+the first four opens **the runs behind it** (`/o/<organisation>/specs/<KEY>/automations/runs`), which can be filtered by month and by
+automation. Runs are kept for 90 days, so older months are not offered.
+
+Below the lines are your other automations, one row each with the same facts, and the [Recommended](#recommended) ones that are none of the
+six lines.
+
 ## Where they are
 
 - **A project's automations**: the project's **Automations** tab (`/o/<organisation>/specs/<KEY>/automations`). Every
@@ -595,9 +635,10 @@ work item that already covers it and the theme's new brief ([feedback.md](feedba
 
 ### Decide on feedback and Build it (LRN-1)
 
-- **Decide on feedback** looks at the themes of the project's [feedback](feedback.md) each working day at 06:00 UTC. For
-  each theme that grew and that nobody decided about, it says in one or two sentences what the project should do and
-  asks you to make it **Planned** or **Declined**: every such change waits for a person's yes. It has no skill of its own.
+- **Decide on feedback** looks each working day at 06:00 (UTC) at the themes of the project's [feedback](feedback.md) that
+  grew since the day before, and prepares the decision about each in a few lines: what covers it already, and what the agent
+  would do (raise the work item, fix it now, write a requirement, or not now). Each of these briefs waits under **Needs
+  attention** until somebody who may triage feedback approves it.
 - **Build it** starts a [cloud task](run-in-cloud.md) on each work item that is made with the label **build it**, in a
   cloud workspace of the person it runs as, and opens a pull request for a person to review. Its settings let the agent
   work without asking and open pull requests, so only Owners and Admins of the project can add it: an Editor reads so on

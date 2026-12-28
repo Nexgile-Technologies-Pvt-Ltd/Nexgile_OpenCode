@@ -6,7 +6,7 @@
  *   figures as the Recommended automation's own dialog (keyboard, axe, 320 px), before anything is spent; a Viewer sees
  *   nothing. **Not now** by the Owner takes it from the Editor's open page too, stays after a reload and is in the
  *   project's activity. In a second project the check's switch hides the offer, and one press turns the check on: the
- *   next push that changes the linked file starts a run.
+ *   next push that changes the linked file starts a run. LRN-1: it is the line **Compare code and documents** then.
  * - The card (runner containers): a recovery run ends in Ana's chat with a design proposed. Nothing is offered while
  *   there is no document; once she created and accepted it, the card shows under that answer without a reload, also after
  *   a later answer. The report's tool said the check was off. **Turn on** by keyboard: the automation is on, as Ana.
@@ -19,7 +19,7 @@ import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIC = 'viewer@acme.test'
@@ -133,6 +133,16 @@ test("RPO-13: the Design page's line: what the check costs before it is turned o
   await expect(ana).toHaveURL(new RegExp(`/automations/${items[0]!.id}$`))
   await openShown(ana, team, designPage(team, 'DLB'), ana.locator('[data-design-doc="todo"]'))
   await expect(line(ana)).toHaveCount(0)
+
+  // LRN-1: on the new screens it is the line Compare code and documents, on since Ana's press; the first project's is off
+  await setNewScreens(team, true)
+  const compare = ana.locator('[data-automation-line="compare"]')
+  await openShown(ana, team, `${specsPaths.project(team.orgSlug, 'DLB')}/automations`, compare)
+  await expect(compare.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
+  await expect(compare.locator('[data-line-switched]')).toContainText('by Eddie Editor')
+  await expect(compare.locator('[data-line-runs]')).toContainText('2 runs')
+  await openShown(ana, team, `${specsPaths.project(team.orgSlug, 'DLA')}/automations`, compare)
+  await expect(compare.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
 })
 
 // ── the card, in the chat of a run ──────────────────────────────────────────

@@ -104,6 +104,8 @@ describe('matchSpecsRoute', () => {
     ['NEX/automations/new', { page: 'automation', key: 'NEX', automationId: null }],
     ['NEX/automations/00000000-0000-4000-8000-00000000a001', { page: 'automation', key: 'NEX', automationId: '00000000-0000-4000-8000-00000000a001' }],
     ['NEX/automations/00000000-0000-4000-8000-00000000A001', { page: 'automation', key: 'NEX', automationId: '00000000-0000-4000-8000-00000000a001' }],
+    // LRN-1: the runs behind a number of the month (which are the query string)
+    ['NEX/automations/runs', { page: 'automationRuns', key: 'NEX' }],
     ['NEX/automations/runs/00000000-0000-4000-8000-00000000a001', { page: 'automationRun', key: 'NEX', runId: '00000000-0000-4000-8000-00000000a001' }],
     // SPC-14: search (the words are the query string)
     ['search', { page: 'search' }],
@@ -214,7 +216,7 @@ describe('matchSpecsRoute', () => {
     'NEX/feedback/themes/', 'NEX/feedback/themes/THM-0', 'NEX/feedback/themes/FB-1', 'NEX/feedback/themes/THM-1/x', 'NEX/feedback/THM-1',
     'NEX/knowledge/', 'NEX/knowledge/x', 'nex/knowledge',
     'NEX/ask/', 'NEX/ask/x', 'nex/ask',
-    'NEX/automations/', 'NEX/automations/x', 'NEX/automations/new/x', 'NEX/automations/runs', 'NEX/automations/runs/', 'NEX/automations/runs/new',
+    'NEX/automations/', 'NEX/automations/x', 'NEX/automations/new/x', 'NEX/automations/runs/', 'NEX/automations/runs/new',
     'NEX/automations/00000000-0000-4000-8000-00000000a001/x', 'NEX/automations/runs/00000000-0000-4000-8000-00000000a001/x', 'NEX/automations/00000000-0000-4000-8000-00000000a001a', 'nex/automations',
     'search/', 'search/x', 'Search',
     'NEX/tests/', 'NEX/tests/x', 'NEX/tests/cases', 'NEX/tests/cases/', 'NEX/tests/cases/0', 'NEX/tests/cases/012', 'NEX/tests/cases/1234567890',
