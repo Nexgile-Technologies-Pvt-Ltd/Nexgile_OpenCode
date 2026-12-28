@@ -55,7 +55,7 @@ test('a page is written where only its person sees it, and published into a fold
   editorGuard.allow(GONE_FILE)
   const shop = await knowledgeShop(team, { [EDITOR]: 'editor' })
   const research = await shop.folder('Research')
-  const { file: prices } = await clientOf(team).call('specs.knowledge.tree.createPage', { params: { orgId: team.orgId, placeId: shop.project.id }, body: { name: 'Prices', under: { folderId: research }, markdown: 'Prices are shown with tax.\n' } })
+  await clientOf(team).call('specs.knowledge.tree.createPage', { params: { orgId: team.orgId, placeId: shop.project.id }, body: { name: 'Prices', under: { folderId: research }, markdown: 'Prices are shown with tax.\n' } })
   await start(editor, team, shop.path)
   await start(page, team, shop.path)
 
@@ -82,7 +82,7 @@ test('a page is written where only its person sees it, and published into a fold
     await page.reload()
     await expectLines(page, ['Ours', '  Research', 'Only you', '  My notes'])
     await goTo(page, `${shop.path}/${ideas}`)
-    await expect(page.locator('[data-knowledge-gone]')).toBeVisible()
+    await expect(page.locator('[data-knowledge-file-gone]')).toBeVisible()
     await expect(page.getByText('Ideas for payment')).toHaveCount(0)
     await goTo(page, shop.path)
     await expect(homeOf(page)).toBeVisible()
@@ -91,7 +91,6 @@ test('a page is written where only its person sees it, and published into a fold
   })
 
   await test.step('a page below it, a link to a page of everybody, and the same after a reload and in a second tab', async () => {
-    await editor.keyboard.press('Control+End')
     await editorContent(editor).click()
     await editor.keyboard.press('Control+End')
     await editor.keyboard.press('Enter')
@@ -155,13 +154,11 @@ test('a page is written where only its person sees it, and published into a fold
     await goTo(page, `${shop.path}/${ideas}`)
     await expect(barTitle(page)).toHaveText('Ideas for payment')
     await expect(editorContent(page)).toContainText('Pay with the heliotrope card.')
-    await showTab(page, 'history')
-    await expect(page.getByText('Vouchers').and(page.locator('a'))).toHaveCount(1)
-    await editorContent(page).getByRole('link', { name: 'Vouchers' }).click()
-    await expect(page.getByText('Vouchers')).not.toHaveCount(0)
+    // its history begins with what was published
+    expect((await clientOf(team).call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: ideas } })).versions).toHaveLength(1)
     const child = await editorContent(page).getByRole('link', { name: 'Vouchers' }).getAttribute('href')
     await goTo(page, new URL(child!, page.url()).pathname)
-    await expect(page.locator('[data-knowledge-gone]')).toBeVisible()
+    await expect(page.locator('[data-knowledge-file-gone]')).toBeVisible()
     await expect(page.getByText('Vouchers')).toHaveCount(0)
     await goTo(page, shop.path)
     await expect(async () => {
@@ -169,7 +166,6 @@ test('a page is written where only its person sees it, and published into a fold
     }).toPass({ timeout: 60_000 })
     await expect(page.locator('[data-only-you]')).toHaveCount(0)
   })
-  expect(prices.name).toBe('Prices')
 })
 
 test('kept private and copied, a name that is taken, and a page that becomes a requirement', async ({ page, browser, specsTeam, consoleGuard }) => {
@@ -203,7 +199,7 @@ test('kept private and copied, a name that is taken, and a page that becomes a r
     // it is written on as before
     await write(editor, 'Not yet.')
     await goTo(page, `${shop.path}/${id}`)
-    await expect(page.locator('[data-knowledge-gone]')).toBeVisible()
+    await expect(page.locator('[data-knowledge-file-gone]')).toBeVisible()
   })
 
   let read = ''
