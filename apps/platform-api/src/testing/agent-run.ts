@@ -91,7 +91,7 @@ import {
   type TestsAction,
 } from '@nexgile/platform-client'
 import { isHostAllowed, normalizeDomainPattern } from '@nexgile/shared/sandbox/settings'
-import { buildTestExecutionPrompt } from '@nexgile/shared/specs/test-execution-prompt'
+import { buildTestExecutionPrompt, type TestExecutionPromptData } from '@nexgile/shared/specs/test-execution-prompt'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import { RUN_TESTS_SOURCE } from '@nexgile/spec-model/skills/run-tests'
 import {
@@ -132,6 +132,7 @@ import { mayOnTests } from './authz.ts'
 import { readExecution, readRun, type ExecutionRow, type RunRow } from './run-store.ts'
 import { ruleTestsOn } from './rule-tests.ts'
 import { testAccountsForTurn } from './test-accounts.ts'
+import { dataForAgent, usesRealData } from './test-data/for-agent.ts'
 import { environmentsInWorkspace } from './test-environments.ts'
 import type { KeyServices } from '../modules/keys/index.ts'
 import { mayManageRun, recordEvidenceChange, updateTestExecution } from './runs.ts'
@@ -173,6 +174,8 @@ export const BLOCKED_COMMENTS = {
     `**Expected:** the test agent runs the case and records a result. **Actual:** the agent was stopped at the time limit (${minutes} minutes) before it recorded a result. **Environment:** Run with agent. **Evidence:** the recording attached, as far as it got.`,
   cost: (usd: number) =>
     `**Expected:** the test agent runs the case and records a result. **Actual:** the agent was stopped at the cost limit (${usd.toFixed(2)} USD for one execution) before it recorded a result. **Environment:** Run with agent. **Evidence:** the recording attached, as far as it got.`,
+  realData: () =>
+    '**Expected:** the test agent runs the case and records a result. **Actual:** the case uses real data, which no AI model may read, so the agent did not start. A person has to run it, or the case needs made-up rows. **Environment:** Run with agent. **Evidence:** none.',
   noRecord: () =>
     '**Expected:** the test agent runs the case and records a result. **Actual:** the agent ended its turn without recording a result. **Environment:** Run with agent. **Evidence:** the recording attached.',
 } as const
@@ -196,8 +199,8 @@ export interface TestAgentEnv {
    * agent to them (specs/agent-jobs/person-scope.ts). Absent: every connected repository, as before.
    */
   personScope?: PersonScopeCheck
-  /** PLT-17's objects (the evidence). */
-  objects: Pick<ObjectsService, 'putFromServer' | 'delete'>
+  /** PLT-17's objects (the evidence, and the rows of test data). */
+  objects: Pick<ObjectsService, 'putFromServer' | 'delete' | 'read'>
   /** TST-3's service context (the Blocked results, the evidence's activity and audit rows, this module's events). */
   tests: () => TestsEnv
   /** The Specs MCP address the turn's session records through (`SPECS_AGENT_MCP_URL`). */
@@ -625,6 +628,8 @@ interface Turn extends TurnRepositories {
   skill: string
   /** #793: the approved digest and the `secret:` values a project admin set; absent when the project set none. */
   testAccounts?: SpecTestAccounts
+  /** OLD-8: the rows that the case uses; read once the runner is there. */
+  testData?: TestExecutionPromptData[]
 }
 
 type PhaseOne = { kind: 'skip' } | { kind: 'ended'; row: AgentRunRow } | ({ kind: 'go' } & Turn)
@@ -679,6 +684,11 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
       const execution = await readExecution(tx, row.executionIds[row.position] as string)
       const runnable = execution !== null && execution.runId === row.runId && execution.result === 'untested' && (manage || execution.testerId === null || execution.testerId === row.startedBy)
       if (!execution || !runnable) {
+        const ended = await advanceInTx(env, tx, ctx, row, row.position)
+        return ended ? { kind: 'ended', row: ended } : { kind: 'skip' }
+      }
+      if (await usesRealData(tx, execution.caseId)) {
+        await updateTestExecution(tx, env.tests(), agentActorOf({ startedBy: row.startedBy, row }), execution.id, { version: execution.version, result: 'blocked', comment: BLOCKED_COMMENTS.realData() }, { manage }, { ownWords: true })
         const ended = await advanceInTx(env, tx, ctx, row, row.position)
         return ended ? { kind: 'ended', row: ended } : { kind: 'skip' }
       }
@@ -832,6 +842,11 @@ async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<
     if (environments && productionEnvironment(environments, row.environmentUrl, row.browserEnvironment)) return void (await endRun(env, row.orgId, row.id, 'failed', 'production_environment'))
   }
   await env.db.withOrg(row.orgId, (tx) => tx.named('tests.agent_run.workspace')`update test_agent_runs set workspace_id = ${workspaceId} where org_id = ${tx.orgId} and id = ${row.id}`, { name: 'tests.agent_run.workspace' })
+  try {
+    turn.testData = await env.db.withOrg(row.orgId, (tx) => dataForAgent(tx, env.objects, turn.execution.caseId), { name: 'tests.agent_run.test_data' })
+  } catch (err) {
+    return unreachable(env, ctx, turn, err, `test_data:${detailOf(err)}`)
+  }
   let token: string
   try {
     token = (
@@ -882,6 +897,7 @@ export function turnRequest(env: Pick<TestAgentEnv, 'config' | 'mcpUrl' | 'idleM
     environmentUrl: turn.row.environmentUrl,
     browserEnvironment: turn.row.browserEnvironment,
     notes: turn.row.notes,
+    testData: turn.testData ?? [],
     variant: turn.variant,
     fileBugs: true,
     minutes: Math.round(env.config.executionTimeoutMs / 60_000),
@@ -1478,7 +1494,7 @@ export function testAgentEnvOf(deps: {
   flags: { isEnabled(key: 'specs.tests_agent' | 'specs.tests' | 'specs.open_repository' | 'specs.lost_programs', ctx: { orgId: string; userId?: string }): boolean }
   runnerCalls: RunnerCallDeps
   runners: Pick<RunnerServices, 'createAgentWorkspace' | 'renewAgentNetwork' | 'setAgentWorkspaceRepositories'>
-  objects: Pick<ObjectsService, 'putFromServer' | 'delete'>
+  objects: Pick<ObjectsService, 'putFromServer' | 'delete' | 'read'>
   tests: () => TestsEnv
   keys?: Pick<KeyServices, 'decryptForOrg'>
   /** BRN-4: the GitHub App, to ask which repositories a person can open (null: nothing private is read with the setting on). */

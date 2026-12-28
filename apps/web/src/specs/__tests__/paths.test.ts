@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, cloudRunPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, featurePath, featuresPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, oldSystemPath, lostProgramPath, lostProgramsPath, measurementsPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specPlanPath, epicsPath, specOfPath, specPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
+import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, cloudRunPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, epicsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -128,6 +128,8 @@ describe('matchSpecsRoute', () => {
     // TST-5.2: the bugs (the filters are the query string) and one bug by its number
     ['NEX/tests/bugs', { page: 'testBugs', key: 'NEX' }],
     ['NEX/tests/links', { page: 'testLinks', key: 'NEX' }],
+    ['NEX/tests/data', { page: 'testData', key: 'NEX' }],
+    ['NEX/tests/data/01A2273D-97A2-7000-9E62-918F72541F10', { page: 'testDataSet', key: 'NEX', setId: '01a2273d-97a2-7000-9e62-918f72541f10' }],
     ['NEX/tests/ai', { page: 'aiTestSets', key: 'NEX' }],
     ['NEX/tests/ai/01A2273D-97A2-7000-9E62-918F72541F10', { page: 'aiTestSet', key: 'NEX', setId: '01a2273d-97a2-7000-9e62-918f72541f10' }],
     ['NEX/tests/bugs/7', { page: 'testBug', key: 'NEX', number: 7 }],
@@ -219,7 +221,7 @@ describe('matchSpecsRoute', () => {
     'NEX/demands/', 'NEX/demands/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/demands',
     'NEX/releases/', 'NEX/releases/new', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/design', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/compare/x', 'nex/releases',
     'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/01a2273d-97a2-7000-9e62-918f72541cb1/x',
-    'NEX/tests/links/1', 'NEX/tests/ai/1', 'NEX/tests/ai/01a2273d-97a2-7000-9e62-918f72541f10/x', 'NEX/tests/bugs/0', 'NEX/tests/bugs/BUG-1', 'NEX/tests/bugs/1/x', 'NEX/tests/bugs/01', 'NEX/tests/bugs/1234567890',
+    'NEX/tests/links/1', 'NEX/tests/data/1', 'NEX/tests/data/01a2273d-97a2-7000-9e62-918f72541f10/x', 'NEX/tests/ai/1', 'NEX/tests/ai/01a2273d-97a2-7000-9e62-918f72541f10/x', 'NEX/tests/bugs/0', 'NEX/tests/bugs/BUG-1', 'NEX/tests/bugs/1/x', 'NEX/tests/bugs/01', 'NEX/tests/bugs/1234567890',
     'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
     'NEX/history/', 'NEX/history/x', 'nex/history',
     'NEX/features/', 'NEX/features/Checkout', 'NEX/features/checkout.md', 'NEX/features/-x', 'NEX/features/../x', `NEX/features/${'a'.repeat(65)}`, 'NEX/features/web/checkout', 'nex/features', 'NEX/features/checkout/second-look/x', 'NEX/features/Checkout/second-look',
@@ -315,6 +317,7 @@ describe('paths', () => {
     expect(testRunPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541cb0', '?execution=x')).toBe('/o/acme-dev/specs/NEX/tests/runs/01a2273d-97a2-7000-9e62-918f72541cb0?execution=x')
     expect(testRunPath('acme-dev', 'NEX', 'a/b')).toBe('/o/acme-dev/specs/NEX/tests/runs/a%2Fb')
     expect(testLinksPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/tests/links')
+    expect([testDataPath('acme-dev', 'NEX', '?new=made_up'), testDataSetPath('acme-dev', 'NEX', 's1', '?table=2')]).toEqual(['/o/acme-dev/specs/NEX/tests/data?new=made_up', '/o/acme-dev/specs/NEX/tests/data/s1?table=2'])
     expect(aiTestSetsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/tests/ai')
     expect(aiTestSetPath('acme-dev', 'NEX', 's1', '?run=r1')).toBe('/o/acme-dev/specs/NEX/tests/ai/s1?run=r1')
     expect(testLinksPath('acme-dev', 'NEX', 'd1')).toBe('/o/acme-dev/specs/NEX/tests/links?feature=d1')

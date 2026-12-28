@@ -43385,6 +43385,9 @@
                     "mayWrite": {
                       "type": "boolean"
                     },
+                    "mayManage": {
+                      "type": "boolean"
+                    },
                     "real": {
                       "type": "string",
                       "enum": [
@@ -43398,6 +43401,7 @@
                     "items",
                     "enabled",
                     "mayWrite",
+                    "mayManage",
                     "real"
                   ],
                   "additionalProperties": false
@@ -96642,6 +96646,29 @@
                                         },
                                         "isMore": {
                                           "type": "boolean"
+                                        },
+                                        "related": {
+                                          "maxItems": 12,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "table": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "rows": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "table",
+                                              "rows"
+                                            ],
+                                            "additionalProperties": false
+                                          }
                                         }
                                       },
                                       "required": [
@@ -96955,6 +96982,29 @@
                                         },
                                         "isMore": {
                                           "type": "boolean"
+                                        },
+                                        "related": {
+                                          "maxItems": 12,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "table": {
+                                                "type": "string",
+                                                "maxLength": 60
+                                              },
+                                              "rows": {
+                                                "type": "integer",
+                                                "minimum": 0,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "table",
+                                              "rows"
+                                            ],
+                                            "additionalProperties": false
+                                          }
                                         }
                                       },
                                       "required": [
@@ -97040,6 +97090,41 @@
                 "type": "object",
                 "properties": {
                   "items": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "setId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "table": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 12
+                        },
+                        "rows": {
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        }
+                      },
+                      "required": [
+                        "setId",
+                        "table",
+                        "rows"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "was": {
                     "maxItems": 10,
                     "type": "array",
                     "items": {
@@ -100444,6 +100529,29 @@
                                   },
                                   "isMore": {
                                     "type": "boolean"
+                                  },
+                                  "related": {
+                                    "maxItems": 12,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "table": {
+                                          "type": "string",
+                                          "maxLength": 60
+                                        },
+                                        "rows": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "table",
+                                        "rows"
+                                      ],
+                                      "additionalProperties": false
+                                    }
                                   }
                                 },
                                 "required": [

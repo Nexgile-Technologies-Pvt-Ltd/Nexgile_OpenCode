@@ -282,6 +282,8 @@ export const TestDataCase = z.strictObject({
   /** The values that the rule reads, as it counts them (days, not the date). */
   reads: z.array(z.strictObject({ column: z.string().max(P.nameChars), since: z.enum(['days', 'years']).nullable(), value: z.string().max(P.valueChars).nullable() })).max(100),
   isMore: z.boolean(),
+  /** How many rows of the tables that link to this one are the row's own. */
+  related: z.array(z.strictObject({ table: z.string().max(P.nameChars), rows: Count })).max(P.tables).optional(),
 })
 export type TestDataCase = z.infer<typeof TestDataCase>
 
@@ -349,6 +351,8 @@ export const TestDataSetList = z.strictObject({
   enabled: z.boolean(),
   /** Whether the caller may make sets, and whether they may bring real data in: an owner, where the organisation allows it. */
   mayWrite: z.boolean(),
+  /** Whether the caller may delete the sets of others too. */
+  mayManage: z.boolean(),
   real: z.enum(['allowed', 'off', 'owners_only']),
 })
 export type TestDataSetList = z.infer<typeof TestDataSetList>
@@ -423,8 +427,11 @@ export type TestDataRows = z.infer<typeof TestDataRows>
 
 export const TestDataDownloadQuery = z.strictObject({ format: z.enum(['csv', 'sql']), table: z.coerce.number().int().min(0).max(P.tables).optional() })
 
+const CaseRows = z.array(z.strictObject({ setId: Id, table: z.number().int().min(0).max(P.tables), rows: z.array(Count).min(1).max(TEST_DATA_LIMITS.caseRows) })).max(10)
 export const TestCaseDataBody = z.strictObject({
-  items: z.array(z.strictObject({ setId: Id, table: z.number().int().min(0).max(P.tables), rows: z.array(Count).min(1).max(TEST_DATA_LIMITS.caseRows) })).max(10),
+  items: CaseRows,
+  /** What the case named when the caller read it: somebody else's change meanwhile is a 409 `conflict` then, and not lost. */
+  was: CaseRows.optional(),
 })
 export type TestCaseDataBody = z.input<typeof TestCaseDataBody>
 export const TestCaseData = z.strictObject({

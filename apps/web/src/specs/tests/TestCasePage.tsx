@@ -63,6 +63,7 @@ import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments } from '../items/ItemAttachments'
 import { CaseRules } from './CaseRules'
+import { CaseTestData } from './data/CaseTestData'
 import { CaseRuns } from './CaseRuns'
 import { CaseVariants } from './CaseVariants'
 import { writtenMarkWords } from '../variants/model'
@@ -118,6 +119,8 @@ export interface TestCaseViewProps {
   attachments?: ReactNode
   /** The rules it checks (DBR-7). */
   rules?: ReactNode
+  /** The rows of test data that it uses (OLD-8). */
+  testData?: ReactNode
   /** The case in every run (TST-3.3). */
   runs?: ReactNode
   /** SCP-10: the variants of the project; none in a project without them. */
@@ -653,6 +656,7 @@ export function TestCaseView(props: TestCaseViewProps) {
       </div>
 
       {props.rules}
+      {props.testData}
 
       {tc.bugs.length > 0 && (
         <section aria-labelledby={id('bugs-h')} className={panel} data-case-bugs="">
@@ -960,6 +964,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
               <CaseRules orgId={org.orgId} projectId={project.id} caseId={tc.id} at={{ orgSlug: org.slug, projectKey: project.key }} canEdit={testsRights(state.allowed).write} client={client} onChanged={() => void eventList.refresh()} />
             ) : null
           }
+          testData={onPartsOnly(project) ? null : <CaseTestData orgId={org.orgId} projectId={project.id} caseId={tc.id} at={{ orgSlug: org.slug, projectKey: project.key }} place="case" client={client} onChanged={() => void eventList.refresh()} />}
           // SGN-7: test runs are of no part of a project, so there is nothing to read for somebody who has only one
           runs={onPartsOnly(project) ? null : <CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} variants={variants} client={client} />}
           variants={variants}
