@@ -45,7 +45,7 @@ import { createPlan } from '../../old-specs/service.ts'
 import { insertRun } from '../../recovery/store.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { codeKey, decidingLines, rulesWithCode } from '../../rule-verdicts/evidence.ts'
-import { insertVerdicts } from '../../rule-verdicts/store.ts'
+import { insertVerdicts, type NewVerdict } from '../../rule-verdicts/store.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { registerWordChangesJobs, startWordChanges } from '../env.ts'
@@ -1047,6 +1047,9 @@ describe('rules that are written again', () => {
     // the first two that write, and then those that read what they wrote, before the last ones are written
     expect([steps().slice(0, 3), steps().indexOf('check') < steps().lastIndexOf('write')]).toEqual([['write', 'write', 'check'], true])
     expect(whileSlow).toEqual(['write'])
+    // no agent is paid to read the few that are left while more of them are being written
+    const jobs = (await w.t.admin`select step, cardinality(text_ids) as n from word_change_jobs where change_id = ${id} order by created_at, id`) as Array<{ step: string; n: number }>
+    expect(jobs.slice(-2)).toEqual([{ step: 'write', n: 2 }, { step: 'check', n: 5 }])
   })
 
   test('a name in braces that went is no answer; a rule that nobody can read is left to a person', async () => {
@@ -1162,7 +1165,7 @@ describe('what people and agents said of a rule', () => {
     const run = { id: Bun.randomUUIDv7(), projectId: s.projectId }
     const [area, proposed] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
     const code = new Map((await inOrg((tx) => rulesWithCode(tx, s.projectId, [f.id]))).map((r) => [r.text, codeKey(decidingLines(r.evidence))]))
-    const read = { under: 'Requirements', position: 0, anchor: null, code: [], state: 'agrees', reason: null } as const
+    const read: Pick<NewVerdict, 'under' | 'position' | 'anchor' | 'code' | 'state' | 'reason'> = { under: 'Requirements', position: 0, anchor: null, code: [], state: 'agrees', reason: null }
     await inOrg(async (tx) => {
       await insertRun(tx, { ...run, kind: 'write', state: 'planned', filesPerArea: 60, withCovered: false, withTests: false, withUnused: false, repositoryIds: null, budgetUsd: 5, createdBy: P.owner.userId, createdAt: at })
       await tx.named('test.recovery')`insert into recovery_areas (id, org_id, project_id, run_id, position, repository_name, name, paths, files) values (${area}, ${A}, ${s.projectId}, ${run.id}, 1, ${REPO}, 'Fees', '["cobol"]', 1)`
