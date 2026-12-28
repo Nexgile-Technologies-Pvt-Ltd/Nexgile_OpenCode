@@ -20,7 +20,8 @@ import { KeyBadge } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { searchPath } from '../paths'
 import { openSearchResult } from './jump'
-import { BOX_RESULTS, fromFirstMark, hasOnlyFilters, isSearchShortcut, KIND_KEYS, resultPlace, searchableQuery, searchShortcutLabel } from './model'
+import { BOX_RESULTS, fromFirstMark, hasOnlyFilters, KIND_KEYS, resultPlace, searchableQuery, searchShortcutLabel } from './model'
+import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
 import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
 
@@ -198,19 +199,11 @@ export function SearchBox({ client = platform, shortcutBadge = false }: { client
     }
   }, [])
 
-  // Ctrl+Shift+F anywhere in Specs, before the editor sees it
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!isSearchShortcut(event, isMac)) return
-      event.preventDefault()
-      event.stopPropagation()
-      input.current?.focus()
-      input.current?.select()
-      setOpen(true)
-    }
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => document.removeEventListener('keydown', onKeyDown, true)
-  }, [])
+  useSearchShortcut(() => {
+    input.current?.focus()
+    input.current?.select()
+    setOpen(true)
+  })
 
   // new results: nothing chosen yet
   useEffect(() => setActive(-1), [state.query])

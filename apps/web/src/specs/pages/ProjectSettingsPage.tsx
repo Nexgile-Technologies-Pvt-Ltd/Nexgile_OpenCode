@@ -105,7 +105,8 @@ import { projectHistoryPath, projectPath, projectSettingsPath, searchPath, specs
 import { projectAllows, visibleSettingsTabs } from '../permissions'
 import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type ProjectValues } from '../project-form'
 import { useProjectPeople } from '../project-people'
-import { isSearchShortcut, searchShortcutLabel } from '../search/model'
+import { searchShortcutLabel } from '../search/model'
+import { useSearchShortcut } from '../search/search-shortcut'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ProjectLoading, WithProject, type ProjectControls } from './ProjectHomePage'
 import { VisibilityField } from './NewProjectPage'
@@ -512,17 +513,8 @@ function SettingsBar({ org, project, client, controls }: { org: CurrentOrg; proj
   const [archiving, setArchiving] = useState(false)
   const isPrivate = project.visibility === 'private'
   const openSearch = () => navigateShell(searchPath(org.slug, `project:${project.key} `))
-  useEffect(() => {
-    // The search box of the screens of before listens for its keys itself; here the button stands for it
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!isSearchShortcut(event, isMac)) return
-      event.preventDefault()
-      event.stopPropagation()
-      openSearch()
-    }
-    document.addEventListener('keydown', onKeyDown, true)
-    return () => document.removeEventListener('keydown', onKeyDown, true)
-  })
+  // The search box of the screens of before listens for its keys itself; here the button stands for it
+  useSearchShortcut(openSearch)
   const copyLink = () => void navigator.clipboard.writeText(window.location.href).then(() => toast.success(t('specs.pageBar.settings.copied')), () => toast.error(t('specs.pageBar.settings.copyFailed')))
   return (
     <>
