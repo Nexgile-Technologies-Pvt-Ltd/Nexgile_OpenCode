@@ -1305,7 +1305,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       {isDocked && <div data-chat-end="" />}
       {isDocked && !streaming && offer && onChooseSkill && <SuggestedSkills skills={suggestedSkills(offer.state.skills, offer.categories)} chosen={state.skill} onChoose={onChooseSkill} />}
       {/* one element for both places: the box keeps its focus and its caret when the first question is asked */}
-      <div className={isDocked ? '' : 'contents'} {...(isDocked ? { 'data-chat-dock': '' } : {})}>
+      <div className={isDocked ? 'chat-dock' : 'contents'} {...(isDocked ? { 'data-chat-dock': '' } : {})}>
       {isDocked && working}
       {!props.setup && props.chip}
       {problem !== null && where === 'question' && <ChatProblem problem={problem} />}

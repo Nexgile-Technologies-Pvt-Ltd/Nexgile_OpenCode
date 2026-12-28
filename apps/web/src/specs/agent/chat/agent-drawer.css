@@ -169,7 +169,7 @@
 /* #1854: in a chat that is under way the box keeps its place at the lower end, over what is read there. The chat fills the panel, so that
    the box stands there from the second question on, however short the chat is. In a low window (a phone on its side, a large zoom) it
    would leave no room for the chat: there it follows the text. */
-[data-agent-drawer-body]:has([data-chat-dock]) {
+[data-agent-drawer-body]:has(.chat-dock) {
   display: flex;
   flex-direction: column;
   /* whether what sticks to the end stands on this space or over it differs between browsers */
@@ -248,7 +248,7 @@
   }
 
   /* what gets the focus is not left under the box */
-  [data-chat-column]:has([data-chat-dock]) > :not([data-chat-dock]) :is(a, button, summary, input, textarea, select, [tabindex]) {
+  [data-chat-column]:has(.chat-dock) > :not([data-chat-dock]) :is(a, button, summary, input, textarea, select, [tabindex]) {
     scroll-margin-block-end: 18rem;
   }
 }
