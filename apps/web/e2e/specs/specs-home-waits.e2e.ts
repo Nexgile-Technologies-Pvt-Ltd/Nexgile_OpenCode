@@ -65,6 +65,10 @@ const suggestHourly = (team: SpecsTeam, design: string) =>
   clientOf(team).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: design }, body: { kind: 'replace', anchor: { quote: { exact: 'The job runs every night.' } }, text: 'The job runs every hour.' } })
 
 /** What each button opens, and how the thing is done there by hand. */
+/** The question beside the document, with its **Approve** (PGE-2). */
+const approveOf = (page: Page, file: string) =>
+  page.getByRole('group', { name: en('specs.frame.alert.approve.title', { file }) }).getByRole('button', { name: en('specs.approvals.actions.approve'), exact: true })
+
 const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; does(page: Page): Promise<void> }>> = {
   urgent_fix: {
     opens: (page) => page.locator('[data-urgent-fix]'),
@@ -146,9 +150,9 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     },
   },
   approval: {
-    opens: (page) => page.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]'),
+    opens: (page) => approveOf(page, 'requirements.md'),
     async does(page) {
-      await page.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]').click()
+      await approveOf(page, 'requirements.md').click()
       await page.locator('[data-approve-confirm]').click()
       await expect(page.locator('[data-approve-confirm]')).toHaveCount(0)
     },
@@ -259,7 +263,7 @@ test('in real documents the open comment, the passage that differs, the suggesti
   await expect(text.getByText('The job runs every').first()).toBeInViewport(soon)
 
   await press('approval', 'Saved basket')
-  await expect(page.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]')).toBeInViewport({ timeout: 20_000 })
+  await expect(approveOf(page, 'requirements.md')).toBeInViewport({ timeout: 20_000 })
 
   await test.step('a difference with the code: its question, with what each side says', async () => {
     const shop = await basketShop(team, fakeGithub, { [EDITOR]: 'editor' })
