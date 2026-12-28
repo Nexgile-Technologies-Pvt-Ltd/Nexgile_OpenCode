@@ -13,7 +13,7 @@ import { bytesOfDraft, valueOfFile } from '@nexgile/agent-spec/files'
 import { idFrom } from '@nexgile/agent-spec/edit'
 import { PACKAGE_LIMITS, SkillSchema } from '@nexgile/agent-spec/schema'
 import { secretsInWords } from '@nexgile/agent-spec/secrets'
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_TEXT_LIMITS as L, type StudioProjectTexts, type StudioSaved, type StudioText, type StudioTextAt, type StudioTextList, type StudioTextNew, type StudioTextSecret, type StudioTextTake } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
@@ -108,7 +108,7 @@ export async function writeText(env: StudioEnv, tx: OrgTx, by: Writer, id: strin
 /** For good. The projects that have it keep it as a skill of their own. */
 export async function deleteText(env: StudioEnv, tx: OrgTx, by: Writer, id: string): Promise<void> {
   if (!(await db.lockText(tx, id, 'change'))) throw noText()
-  const { projects } = (await db.findText(tx, id))!
+  const { projects } = (await forNobody(tx, () => db.findText(tx, id)))!
   await db.deleteText(tx, id)
   await record(env, tx, by, 'studio.text.deleted', id, { projects })
 }

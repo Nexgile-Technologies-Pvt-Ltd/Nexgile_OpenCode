@@ -12,10 +12,11 @@
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
 import type { Conflict, TextFiles } from '@nexgile/agent-spec/merge'
-import { STUDIO_PROJECT_LIMITS as L, type StudioConflict, type StudioFileInput, type StudioMadeBy, type StudioProject, type StudioSaveConflict, type StudioSaved } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_LIMITS as L, type StudioConflict, type StudioFileInput, type StudioMadeBy, type StudioProject, type StudioProjectAccessKind, type StudioSaveConflict, type StudioSaved } from '@nexgile/platform-client'
 import { STUDIO_WRITERS_MAX, type AuditAction, type AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { insertEntry, newProjectsAre } from '../access/store.ts'
 import { askGit } from '../git/links.ts'
 import { packageReading } from '../reading/index.ts'
 import { checkPackage, packageFile, readSent, refuseLimit, type PackageFile } from './files.ts'
@@ -92,19 +93,28 @@ export async function knownVersion(tx: OrgTx, projectId: string, version: number
 
 export async function createProject(
   env: StudioEnv, tx: OrgTx, actor: StudioActor, input: { title: string; description: string; files: readonly StudioFileInput[]; message: string },
-  { writtenBy = [], copiedFrom }: { /** Everybody beside `actor` whose words these files bring in, as in `saveVersion`. */ writtenBy?: ReadonlyArray<string | null>; copiedFrom?: { projectId: string; version: number } } = {},
+  { writtenBy = [], copiedFrom, access }: {
+    /** Everybody beside `actor` whose words these files bring in, as in `saveVersion`. */
+    writtenBy?: ReadonlyArray<string | null>
+    copiedFrom?: { projectId: string; version: number }
+    /** Who sees it (ORG-1). Left out: what the organisation says about new projects. Whoever makes it manages it. */
+    access?: StudioProjectAccessKind | undefined
+  } = {},
 ): Promise<StudioProject> {
   const { files } = await readSent(input.files, [])
   const size = checkPackage(new Map(files.map((file) => [file.path, file])))
   if ((await countProjects(tx)) >= L.projects) refuseLimit('projects', `An organisation can have at most ${L.projects} projects. Delete one that nobody needs.`)
   const id = Bun.randomUUIDv7()
   const at = new Date(env.now())
-  await insertProject(tx, { id, title: input.title, description: input.description, userId: actor.userId, at }, size)
+  const seenBy = access ?? (await newProjectsAre(tx))
+  await insertProject(tx, { id, title: input.title, description: input.description, userId: actor.userId, at, access: seenBy }, size)
+  // before anything else: a project of some people is there only for the people it names
+  if (actor.userId) await insertEntry(tx, { projectId: id, who: { kind: 'person', id: actor.userId }, may: 'manage', how: 'made', by: actor.userId, at })
   await insertVersion(tx, id, {
     version: 1, madeBy: 'person', writtenBy, createdBy: actor.userId, createdAt: at, message: input.message, basedOn: null, joined: false, restoredFrom: null, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: size.count,
   })
   await writeFiles(tx, id, 1, [], files)
-  await record(env, tx, actor, 'studio.project.created', id, { files: size.count, sizeBytes: size.sizeBytes, ...(copiedFrom && { copiedFrom }) })
+  await record(env, tx, actor, 'studio.project.created', id, { files: size.count, sizeBytes: size.sizeBytes, ...(copiedFrom && { copiedFrom }), ...(seenBy === 'people' && { access: seenBy }) })
   return projectJson((await findProject(tx, id))!)
 }
 

@@ -5,6 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_LINK_LIMITS, type StudioLinkAsk, type StudioLinkDay } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS as L, type StudioTestRuntime, type StudioRuntime, type StudioRuntimeNumbers, type StudioRuntimeState } from '@nexgile/platform-client'
+import { textList } from '../lists.ts'
 
 /** A clock that is wrong by less than this is not worth a word: nothing of ours needs it. */
 const CLOCK_SHOWN_MS = 60_000
@@ -37,7 +38,14 @@ export function stateOf(r: Pick<RuntimeRow, 'publicKey' | 'takenBackAt' | 'lastS
   return now - (r.lastSeenAt ?? r.pairedAt!).getTime() > L.silentMinutes * 60_000 ? 'silent' : 'connected'
 }
 
-export function runtimeJson(r: RuntimeRow, now: number): StudioRuntime {
+/** What stays hidden from the person who asks of what a Runtime says: packages of projects that are shut to them (ORG-1, `shutReleases`). */
+export interface Hidden {
+  digests: ReadonlySet<string>
+  packages: ReadonlySet<string>
+}
+export const NOTHING_HIDDEN: Hidden = { digests: new Set(), packages: new Set() }
+
+export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING_HIDDEN): StudioRuntime {
   const said = 'areas' in r.said ? r.said : null
   return {
     id: r.id,
@@ -53,7 +61,7 @@ export function runtimeJson(r: RuntimeRow, now: number): StudioRuntime {
     clockBehindMs: Math.abs(r.clockBehindMs) > CLOCK_SHOWN_MS ? r.clockBehindMs : null,
     takes: said?.takes ?? [],
     health: said?.health ?? null,
-    areas: said?.areas.map((area) => ({ ...area, models: area.models ?? [] })) ?? [],
+    areas: said?.areas.map((area) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [] })) ?? [],
   }
 }
 
@@ -169,8 +177,8 @@ interface Counts {
 const sums = (tx: OrgTx) => tx.fragment`
   sum(started)::float8 as started, sum(done)::float8 as done, sum(failed)::float8 as failed, sum(canceled)::float8 as canceled, sum(overdue)::float8 as overdue, trim_scale(sum(cost_usd))::text as "costUsd"`
 
-export async function readNumbers(tx: OrgTx, runtimeId: string, from: string, to: string): Promise<StudioRuntimeNumbers> {
-  const within = tx.fragment`from studio_runtime_numbers where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and day between ${from}::date and ${to}::date`
+export async function readNumbers(tx: OrgTx, runtimeId: string, from: string, to: string, hidden: Hidden): Promise<StudioRuntimeNumbers> {
+  const within = tx.fragment`from studio_runtime_numbers where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and day between ${from}::date and ${to}::date and package <> all(${textList(tx, [...hidden.packages])})`
   const days = await tx.named('studio.runtimes.numbers_days')<Counts & { day: string }>`select to_char(day, 'YYYY-MM-DD') as day, ${sums(tx)} ${within} group by day order by day desc`
   const packages = await tx.named('studio.runtimes.numbers_packages')<Counts & { area: string; package: string }>`
     select area, package, ${sums(tx)} ${within} group by area, package order by sum(started) desc, area, package limit ${L.packages + 1}`

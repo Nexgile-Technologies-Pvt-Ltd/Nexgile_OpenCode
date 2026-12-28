@@ -262,6 +262,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), releaseId: crypto.randomUUID(), name: 'Refunds', version: '1.4.0', actorName: 'A development owner', ...(type === 'studio.release.decided' ? { what: 'approved' } : {}) }
     case 'studio.agents.nobody':
       return { personName: 'Kim Example', count: 4 }
+    case 'studio.access.let_in':
+      return { projectId: crypto.randomUUID(), name: 'Payroll', actorName: 'A development owner', may: 'look' }
     default:
       return {}
   }

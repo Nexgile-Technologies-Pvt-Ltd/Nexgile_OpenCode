@@ -105,7 +105,7 @@ function NotTested({ client, params, report }: Pick<ReleasePageProps, 'client' |
 const reviewOf = (releaseId: string): string => `release.review.${releaseId}`
 
 /** The second person: a sentence, and yes or no. */
-function Review({ client, params, details: { release, report, needs, editors, mayNotReview }, onDone, onChanged }: Pick<ReleasePageProps, 'client' | 'params'> & { details: StudioReleaseDetails; onDone(words: string, holds: StudioReleaseState): void; onChanged(): void }) {
+function Review({ client, params, isOfSome, details: { release, report, needs, editors, mayNotReview }, onDone, onChanged }: Pick<ReleasePageProps, 'client' | 'params' | 'isOfSome'> & { details: StudioReleaseDetails; onDone(words: string, holds: StudioReleaseState): void; onChanged(): void }) {
   const { t } = useTranslation()
   const [words, setWords] = useUnsentText(reviewOf(release.id))
   const [wroteNone, setWroteNone] = useState(false)
@@ -116,7 +116,7 @@ function Review({ client, params, details: { release, report, needs, editors, ma
   const form = useRef<HTMLFormElement>(null)
   const missing = needs.filter(({ ok, code }) => !ok && code !== 'key')
   const isMissing = isTouched && words.trim() === ''
-  if (mayNotReview !== null) return mayNotReview === 'not_open' ? null : <p data-may-not-review={mayNotReview}>{t(NOT[mayNotReview])}</p>
+  if (mayNotReview !== null) return mayNotReview === 'not_open' ? null : <p data-may-not-review={mayNotReview}>{t(isOfSome && mayNotReview === 'role' ? 'studio.releases.review.not.roleOfSome' : NOT[mayNotReview])}</p>
   const decide = (step: 'approve' | 'refuse') => {
     setTouched(true)
     // two buttons, and none that Enter presses
@@ -211,7 +211,7 @@ export function ReleasePage({ id, onState, ...shared }: ReleasePageProps & { id:
   )
 }
 
-export function OneRelease({ client, params, orgSlug, isPersonal, heading, hrefOf, onMove, onSay, newest, details, onChanged }: ReleasePageProps & { details: StudioReleaseDetails; /** Reads it again. */ onChanged(): void }) {
+export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, heading, hrefOf, onMove, onSay, newest, details, onChanged }: ReleasePageProps & { details: StudioReleaseDetails; /** Reads it again. */ onChanged(): void }) {
   const { t } = useTranslation()
   const [isTakingBack, setTakingBack] = useState(false)
   const { busy, error: refused, run } = useStep(onChanged)
@@ -272,7 +272,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, heading, hrefO
 
       {isLive && needs.some(({ ok }) => !ok) && (
         <Part title={t('studio.releases.missing.title')} name="missing">
-          <Needs needs={needs.filter(({ ok }) => !ok)} named={{ name: release.package, version: release.version }} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} keyHref={hrefOf({ page: 'key' })} />
+          <Needs needs={needs.filter(({ ok }) => !ok)} named={{ name: release.package, version: release.version }} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} isOfSome={isOfSome} keyHref={hrefOf({ page: 'key' })} />
         </Part>
       )}
       {isLive && needs.some((need) => need.code === 'check' && need.warnings > 0) && (
@@ -293,7 +293,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, heading, hrefO
         </Part>
       )}
       {isLive && !forTests && <NotTested client={client} params={params} report={report} />}
-      {isLive && state === 'asked' && <Part title={t('studio.releases.review.title')} name="review"><Review key={release.id} client={client} params={params} details={details} onDone={done} onChanged={onChanged} /></Part>}
+      {isLive && state === 'asked' && <Part title={t('studio.releases.review.title')} name="review"><Review key={release.id} client={client} params={params} isOfSome={isOfSome} details={details} onDone={done} onChanged={onChanged} /></Part>}
       {isLive && state === 'approved' && (
         <Part title={t('studio.releases.sign.title')} name="sign">
           {may.sign ? <Sign client={client} params={params} release={release} isReady={needs.every(({ ok }) => ok)} keyHref={hrefOf({ page: 'key' })} onDone={done} onChanged={onChanged} /> : <p data-may-not-sign="">{t('studio.releases.sign.notForRole')}</p>}

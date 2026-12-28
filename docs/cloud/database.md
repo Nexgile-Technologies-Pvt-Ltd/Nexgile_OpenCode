@@ -1757,6 +1757,12 @@ The base tables:
   tenant convention, with `area_limit`: what people decided should happen with a feedback theme, one row for each decision and
   at most one of a theme without `ended_at`. Rows go with their theme and project; a deleted work item, spec or person is set to
   null. Expand only.
+- `0445_studio_project_access.sql` (ORG-1, [members of a project](../agents/project-members.md)) lets a project of Studio be seen by only some
+  people. `studio_projects.access` says by whom, `studio_project_people` names the people and groups with what each may do, `org_groups` and
+  `org_group_members` are the groups that an organisation makes, and `studio_access_settings` says who sees a new project. The restrictive policies
+  `project_access` hide the rows of a project from a person who does not see it (`studio_projects_shut()`), on each table that belongs to a
+  project. A job without a person, and `forNobody`, see all of them. Every project that is there stays open, and whoever made it manages it.
+  Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

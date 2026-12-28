@@ -111,6 +111,8 @@ export const StudioStorePutIn = z.strictObject({
   description: StudioProjectDescription.min(1),
   area: StudioStoreArea,
   note: words(L.note).default(''),
+  /** Only some people see the project (ORG-1), and the person says that everybody may see and copy this version of it. Without it: 409 `private_project`. */
+  ofPrivate: z.boolean().default(false),
 })
 export type StudioStorePutIn = z.input<typeof StudioStorePutIn>
 

@@ -4,6 +4,7 @@
  *
  * - **A version is a copy.** What happens to the project that it comes from, or to the entry, changes no project that was made from it.
  * - **Nobody but its author and the approvers knows of what is not approved.** For everybody else it is 404.
+ * - **A project of some people** (ORG-1) is put in by whoever manages it, who says that everybody may see it. The entry never names it to the others.
  * - **The words keep their authors.** Whoever wrote something in a version cannot approve the release of a project that begins with it, or
  *   that took a newer version of it (STU-8).
  *
@@ -12,7 +13,7 @@
 import type { ReadyId } from '@nexgile/agent-spec/app-store'
 import type { OrgTx } from '@nexgile/db'
 import {
-  STUDIO_STORE_LIMITS as L, type StudioComparison, type StudioFileInput, type StudioProject, type StudioProjectOrigin, type StudioSaved, type StudioStoreEntry, type StudioStoreList,
+  STUDIO_PROJECT_RIGHTS, STUDIO_STORE_LIMITS as L, type StudioComparison, type StudioFileInput, type StudioProject, type StudioProjectOrigin, type StudioSaved, type StudioStoreEntry, type StudioStoreList,
 } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -22,6 +23,7 @@ import { createProject, knownVersion, openProject, saveVersion, type StudioActor
 import { readFiles as readProject } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { writersSinceRelease } from '../releases/service.ts'
+import { noProjectRight } from '../rights.ts'
 import * as db from './store.ts'
 
 /** Who asks. `approves`: has the right `studio.store.approve`. */
@@ -115,10 +117,17 @@ export interface PutIn {
   description: string
   area: db.VersionRow['area']
   note: string
+  /** The person knows that only some people see the project, and that everybody sees what is in the store. */
+  ofPrivate: boolean
 }
 
 export async function putIn(env: StudioEnv, tx: OrgTx, by: Caller, input: PutIn): Promise<StudioStoreEntry> {
-  await openProject(tx, input.projectId)
+  const project = await openProject(tx, input.projectId)
+  // ORG-1: everybody sees what is in the store, so this is for whoever says who sees the project, and they have to mean it
+  if (project.access === 'people') {
+    if (project.entry !== STUDIO_PROJECT_RIGHTS.length) throw noProjectRight('studio.project.share', project.id)
+    if (!input.ofPrivate) throw conflict('private_project', 'Only some people see this project. Everybody in the organisation can see and copy what is in the store. Say that you want that.')
+  }
   await knownVersion(tx, input.projectId, input.version)
   const shelved = await packageReading().shelve({ files: textsOf(await readProject(tx, input.projectId, input.version)), people: await db.membersOf(tx) })
   if (!shelved) throw new ApiError('limit_reached', 'This project is too large to be checked for the store.', { details: { limit: 'studio_store_check', reason: 'too_large' } })

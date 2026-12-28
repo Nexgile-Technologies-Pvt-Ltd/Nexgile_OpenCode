@@ -7,9 +7,12 @@
  * whoever answers for a release does not have to run the organisation.
  */
 import type { OrgTx } from '@nexgile/db'
-import { mayApproveReleaseOf, personalSpaceAllows, STUDIO_ACTIONS, type StudioReleaseApproval, type StudioAction } from '@nexgile/platform-client'
+import { mayApproveReleaseOf, personalSpaceAllows, STUDIO_ACTIONS, studioRightAllows, type OrgRole, type StudioAction, type StudioProjectAccessKind, type StudioReleaseApproval } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { memberAllows, POLICY, type Standing } from '../authz/policy.ts'
+import { grantOf, NO_PROJECT_RIGHT } from '../authz/studio-project.ts'
+import { uuidArray } from '../modules/storage/lifecycle.ts'
+import { reaches } from './access/store.ts'
 import { textList } from './lists.ts'
 
 /** What an approver does (`STUDIO_APPROVER_ACTIONS`). */
@@ -17,6 +20,9 @@ export type ApproverAction = 'studio.entry.approve' | 'studio.release.approve' |
 
 /** Which rows of `memberships m` have the right to approve this: `memberAllows` as a condition of a query. */
 export const approves = (tx: OrgTx, action: ApproverAction) => tx.fragment`(m.role = any(${textList(tx, POLICY[action] as readonly string[])}) or m.studio_approver)`
+
+/** The same for one project: in one that only some people see, the approvers among them (ORG-1). */
+export const approvesIn = (tx: OrgTx, projectId: string, action: Exclude<ApproverAction, 'studio.store.approve'>) => tx.fragment`(${approves(tx, action)} and ${reaches(tx, projectId, 'release')})`
 
 /** The actions of Studio that this member has in the space, in the order of `STUDIO_ACTIONS`. */
 export function studioActionsOf(member: Standing, personal: boolean): StudioAction[] {
@@ -30,6 +36,23 @@ export async function releaseApprovalOf(tx: OrgTx): Promise<{ personal: boolean;
     from organizations o where o.id = ${tx.orgId}`
   if (!row) throw new Error('the organisation of the transaction is not there')
   return { personal: row.personal, releaseApproval: row.personal ? 'personal_space' : row.approvers > 1 ? 'possible' : 'one_approver' }
+}
+
+/** The person's role allows the action and their right on the project does not (ORG-1), where a handler finds that out itself. */
+export const noProjectRight = (action: string, projectId: string): AuthzRefusal =>
+  new AuthzRefusal(action, 'project_right', 'forbidden', { message: NO_PROJECT_RIGHT, details: { reason: 'project_right' }, target: { studio_project_id: projectId } })
+
+/**
+ * For a request that names several projects: 403 when the person's right on one of them does not allow the action. One that is shut to them is
+ * passed over: the caller does not find it either, and says so.
+ */
+export async function requireInProjects(tx: OrgTx, action: StudioAction, projectIds: readonly string[], { userId, role }: { userId: string; role: OrgRole }): Promise<void> {
+  const rows = await tx.named('studio.rights_in_projects')<{ id: string; access: StudioProjectAccessKind; may: number | null }>`
+    select p.id::text as id, r.access, r.may::int as may from unnest(${uuidArray([...new Set(projectIds)])}::uuid[]) p(id) cross join lateral studio_project_right(p.id, ${userId}::uuid) r`
+  for (const { id, access, may } of rows) {
+    const grant = grantOf(access, may, role)
+    if (grant && !studioRightAllows(grant, action)) throw noProjectRight(action, id)
+  }
 }
 
 /**

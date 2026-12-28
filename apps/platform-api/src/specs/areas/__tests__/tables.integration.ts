@@ -38,7 +38,8 @@ const WITHOUT: Record<string, string> = {
   shared_requirements: 'the same: whether a place of use is one to decide does not depend on who reads it',
   spec_projects: 'its name and key, which the person sees; `specs/reads.ts` and the agent\'s prompt leave out its description for them',
   spec_project_members: 'who works on the project, which every person with a role there sees',
-  studio_files: 'a project of Studio, which is no project of Specs and has no parts: every member with the right sees all of it',
+  studio_files: 'a project of Studio, which is no project of Specs and has no parts: whoever may see the project sees all of it (studio/access/)',
+  studio_project_people: 'who may see a project of Studio, which each of them sees',
   studio_runtime_orders: 'a try or the tests of a project of Studio (STU-12): the same',
   studio_tries: 'the same (STU-10)',
   studio_versions: 'the same',
@@ -130,6 +131,12 @@ const AS_OWNER: Record<string, string> = {
   guest_area_documents: 'ids of the documents that a guest is given with a feature; inviting one is for those who manage the project',
   open_comment_threads: 'how many threads of these documents are open, those for members only counted too, for an approval of a document that the route read first as the person',
   guest_agent_use: 'how much a guest has used the agent, asked by the agent for the person who asks it',
+  // projects of Studio that only some people see (ORG-1), which are no projects of Specs
+  studio_project_rights: 'the decision itself: which projects of Studio a person has a right on, and which, by id',
+  studio_project_right: 'the same for one project, for the check before each request',
+  studio_project_shut_to: 'whether one project is shut to a person: yes or no, for the list of their notifications',
+  studio_projects_shut: 'the ids of the projects that are shut to the reader, for the policies `project_access`, which only take away',
+  studio_projects_open: 'whether the organisation has a project that is shut to the reader: yes or no, for the same policies',
   // a step of an organisation's setup, which is nothing of a project
   my_setup_handovers: 'the steps of a setup handed to the signed-in person, with the name of the organisation: it reads nothing of a project',
   // Studio, which has no parts

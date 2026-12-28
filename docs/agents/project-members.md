@@ -1,0 +1,115 @@
+# Members of a project, and private projects
+
+At first everybody in the organisation sees a project of Studio. Whoever manages a project can show it to **only the people below** instead: to people, to
+groups that were made here, and to groups from the company's directory. For everybody else that project does not exist: not in a list, a search, a number, an
+error or an email.
+
+Switch: `studio.gaps.org` ([kill switches](../runbooks/kill-switches.md)). While it is off, nobody can change who sees a project, and what is private stays private.
+
+The code is in `apps/platform-api/src/studio/access`, the schemas are in `packages/platform-client/src/schemas/studio-access.ts` and `studio-projects.ts`, the pages in
+`apps/web/src/studio/access`.
+
+## The pages
+
+- **Project → Who may see it…** opens the list of a project. Everybody who sees the project can read it. Whoever manages the project changes it.
+- **Access to projects**, on the start page of Studio for Owners and Admins (`/o/<organisation>/studio/access`), has who sees a new project, the groups, and the projects that the
+  person does not see.
+
+A project that only some people see has a mark beside its name, in the list and on its own page.
+
+## The four rights
+
+| Right | What it allows |
+| --- | --- |
+| Look at it (`look`) | read all of it: the procedure, the rules, the tests, the versions, the tries and the releases |
+| Change it (`change`) | also change it, try it, run its tests, work on it with the assistant, ask for a release |
+| Approve releases (`release`) | also approve entries of the business map and releases, sign or take back a release, start a release in a Runtime |
+| Manage the project (`manage`) | also say who sees the project, connect it with Git, put it into the [app store](app-store.md), delete it |
+
+A right on a project never allows more than the person's [role in the organisation](../cloud/organisations-and-roles.md): a Viewer who may "change" a project still only reads it, and
+the list says so beside the name. Of several rights (their own, and those of their groups) a person has the highest.
+
+| The project is seen by | Who may do what |
+| --- | --- |
+| everybody in the organisation | The role decides, as before. Whoever stands in the list with `manage`, and every Owner and Admin, also manages the project |
+| only the people below | Only the list counts, for Owners and Admins too |
+
+`studioRightAllows` in `packages/platform-client/src/schemas/studio-projects.ts` says which action needs which right. The service and the pages both ask it. An action that it does not
+know is refused.
+
+- Whoever makes a project manages it. Whoever makes a project private and stands in no entry becomes its manager with that.
+- Somebody has to manage a project. The last person who can is not taken away, also not by deleting a group or by taking a person out of one (409 `last_manager`). A Viewer does not count.
+  When people leave the company, or the directory changes a group, nobody can be asked: then an Owner or Admin gives themselves access.
+- A change says what the person saw before (`was`). When somebody else was faster, the answer is 409 `changed_meanwhile` and the page shows how it is now.
+
+## New projects
+
+The organisation chooses who sees a new project: everybody (as before), or only the person who makes it, until they add others. Whoever makes one can choose the other. Projects that are
+there already stay as they are. [A new project from this one](projects.md#a-new-project-from-this-one) is private when the first one is: only whoever made the copy sees it at first.
+
+## Groups
+
+A group is made under **Access to projects** with a name and a description, and Owners and Admins put people in it. A person can be in several. Groups that the company's
+[directory](../cloud/directory.md) sends are there too and are changed only in the directory. When the directory cannot be reached, the groups stay as they were last.
+
+A group that is deleted, in Studio or in the directory, is gone from every project that named it. A person who leaves the organisation loses all of it at once.
+
+## Owners and Admins
+
+They do not see a private project either, unless they stand in its list. Under **Projects that you don't see** they find its name and who manages it, nothing else, and can give themselves
+a right with a reason. Then:
+
+- the project's list shows them, with "gave themselves access" and the reason, for everybody who sees the project;
+- everybody who manages it gets a [notification](../cloud/notifications.md) (`studio.access.let_in`), up to 50 people;
+- the audit log has `studio.access.let_in` with the reason.
+
+## Every place
+
+The rule holds in the database: a restrictive policy (`project_access`) on `studio_projects` and on each table that belongs to a project hides the rows from whoever does not see the
+project, so a query that forgets to ask cannot show them. `authorize()` then asks for the right that the action needs.
+
+| Place | For whoever does not see the project |
+| --- | --- |
+| Each route below `/studio/projects/:projectId` | 404, as for an id that never was |
+| Lists, searches, the agents of all projects with what is noted about them, the progress on Home, shared texts, the assistant and its tools | not there, and not counted |
+| Notifications and emails | none are sent, and earlier ones are gone from the list |
+| A link in an old email or an invitation | the page says that the project is not there |
+| The number of a release that a private project has already, a folder in Git that belongs to one | said without the name of the project |
+| [Runtimes](releases.md) | whoever may work in the area Runtime sees every package that runs there. For others a package of a private project is left out, also of the sums |
+| The app store | an entry never names the project behind it. To put a private project there needs `manage` and a yes that everybody may read that version |
+| The export of a person's data | their own rows, without the name of a project that they don't see |
+| The export of the organisation | what the person who asks for it can see, and how many private projects were left out |
+
+Who may act but has too low a right on the project hears 403 `forbidden` with `details.reason: project_right`.
+
+A page that is open when a right is taken away notices within 10 seconds: it says that the project is not there, and an answer that the assistant is still writing stops.
+
+**Git is outside.** Whoever can open the repository that a project is [connected to](git.md) reads the files there. The page says so when a private project has a connection.
+
+Jobs of the service see all projects. In code that acts for a person but has to know about every project (is this number free, who manages it), `forNobody` of `@nexgile/db` says so.
+
+## The routes
+
+All of them need a session and, except for the settings that everybody reads, the switch.
+
+| Route | Who | What it does |
+| --- | --- | --- |
+| `GET …/studio/projects/:projectId/access` | who sees the project | who sees it, the list, and where the project can be read elsewhere |
+| `PUT …/projects/:projectId/access` | manager | everybody, or only the list |
+| `GET …/projects/:projectId/access/find?q=` | manager | people and groups that fit, up to 20 |
+| `POST …/projects/:projectId/access/people` | manager | adds a person or a group |
+| `PATCH`, `DELETE …/access/people/:entryId` | manager | another right, or none |
+| `GET`, `PATCH …/studio/access` | everybody reads, Owners and Admins change | who sees a new project |
+| `GET …/studio/access/shut` | Owner, Admin | the projects that are shut to them |
+| `POST …/studio/access/shut/:projectId` | Owner, Admin | gives themselves a right, with a reason |
+| `…/studio/groups` and below | Owner, Admin | the groups and their people |
+
+Limits: 1,000 people and groups for a project, 500 groups that an organisation makes, 5,000 people in a group ([limits](../cloud/limits.md)).
+
+Audit: `studio.access.set`, `.given`, `.changed`, `.taken_away`, `.let_in`, `.new_projects`, `studio.group.created`, `.changed`, `.deleted`, `.person_added`, `.person_removed`
+([audit log](../cloud/audit-log.md)).
+
+## Tests
+
+`apps/platform-api/src/studio/access/__tests__`: `every-route` asks each route of Studio about a private project and fails for a new route that has no case; `project-access`, `groups` and
+`places` have the rights, the groups and every other place. In the browser: `apps/web/e2e/studio/members.e2e.ts`.

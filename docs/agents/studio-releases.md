@@ -120,6 +120,8 @@ A version that came from [Git](git.md) has the person as its author who pushed i
 it, and nobody does either when the account of a writer is deleted. Then the second person has to say that they did not write it, this is kept in the audit log, and the person who asked for the release
 cannot approve it.
 
+In a project that [only some people see](project-members.md), only those of them can approve who also have the right to approve releases there, Owners and Admins too.
+
 Approving, signing, making a key and allowing an exception need a sign-in that is at most 15 minutes old. Refusing, withdrawing and taking
 back do not: whoever stops something should not have to look for a password first.
 
@@ -136,6 +138,7 @@ Everybody hears in the app and by email, and can switch each of the two off in t
 | It was refused | whoever asked for it, and whoever had approved it | the same |
 | It was taken back | whoever asked for it, approved it and signed it | the same |
 
+- Of a project that only some people see, nobody else hears anything, and earlier notices are gone from the list of whoever does not see it any more.
 - Nobody hears of what they did themselves. A request that is withdrawn, one that is outdated and a step that the server refused tell nobody.
 - A release only for tests waits for nobody, so nobody hears that somebody asked for one.
 - A notice names the project, the version and who did it. What somebody wrote, what the tests found and the names of files are on the page of

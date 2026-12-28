@@ -3736,6 +3736,33 @@ function studioProjectFixture(request: { params?: Record<string, string>; query?
   }
 }
 
+/** ORG-1: a project of A that only its maker and one group see. The group and what it is for are A's secrets too. */
+async function aShutProject(ctx: TwoOrgContext): Promise<{ projectId: string; groupId: string; entryId: string; userId: string; ids: string[] }> {
+  const p = await aStudioProject(ctx)
+  const { userId } = ctx.members.A.editor
+  const [groupId, entryId, name] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-group-${++n}`]
+  const { admin } = ctx.world.t
+  await admin`delete from org_groups where org_id = ${A(ctx)} and id not in (select id from org_groups where org_id = ${A(ctx)} order by id desc limit 50)`
+  await admin`insert into org_groups (id, org_id, name, description, created_by) values (${groupId}, ${A(ctx)}, ${name}, 'what a secret group of A does', ${userId})`
+  await admin`insert into org_group_members (org_id, group_id, user_id, added_by) values (${A(ctx)}, ${groupId}, ${userId}, ${userId})`
+  await admin`insert into studio_project_people (id, org_id, project_id, group_id, may, how, added_by) values (${entryId}, ${A(ctx)}, ${p.projectId}, ${groupId}, 'look', 'added', ${userId})`
+  await admin`update studio_projects set access = 'people' where id = ${p.projectId}`
+  return { projectId: p.projectId, groupId, entryId, userId: ctx.members.A.viewer.userId, ids: [...p.ids, groupId, entryId, name, 'what a secret group of A does'] }
+}
+
+/** ORG-1: a fixture of a route about who sees a project, or about a group. */
+function studioAccessFixture(request: { of: 'project' | 'entry' | 'group' | 'person' | 'org'; body?: (shut: { groupId: string; userId: string }) => unknown; query?: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const shut = await aShutProject(ctx)
+      const { projectId, groupId, entryId, userId } = shut
+      const ofOne: Record<string, string> = request.of === 'org' ? {} : request.of === 'project' ? { projectId } : request.of === 'entry' ? { projectId, entryId } : request.of === 'group' ? { groupId } : { groupId, userId }
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...ofOne }, ...(request.query && { query: request.query }), ...(request.body && { body: request.body(shut) }) })
+      return { input: make(A(ctx)), ids: shut.ids, ...(request.of !== 'org' && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** ONT-6: a fixture of a route of the business map of a project of A, with one entry whose words only A knows. */
 function studioMapFixture(request: { entry?: true; query?: Record<string, string>; body?: (entry: { id: string; digest: string; revision: number }) => unknown } = {}): IsolationFixture {
   return {
@@ -6399,6 +6426,25 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.projects.update': studioProjectFixture({ body: { title: 'Renamed by B' } }),
   'studio.projects.delete': studioProjectFixture(),
   'studio.projects.bringBack': studioProjectFixture({ deleted: true }),
+  // ORG-1: who sees a project, the groups, and the projects that are shut
+  'studio.access.get': studioAccessFixture({ of: 'project' }),
+  'studio.access.open': studioAccessFixture({ of: 'project', body: () => ({ access: 'everyone', was: 'people' }) }),
+  'studio.access.find': studioAccessFixture({ of: 'project', query: { q: 'a-secret' } }),
+  'studio.access.add': studioAccessFixture({ of: 'project', body: ({ userId }) => ({ kind: 'person', id: userId, may: 'look' }) }),
+  'studio.access.change': studioAccessFixture({ of: 'entry', body: () => ({ may: 'change', was: 'look' }) }),
+  'studio.access.remove': studioAccessFixture({ of: 'entry' }),
+  'studio.access.settings': studioAccessFixture({ of: 'org' }),
+  'studio.access.updateSettings': studioAccessFixture({ of: 'org', body: () => ({ newProjects: 'people' }) }),
+  'studio.access.shut': studioAccessFixture({ of: 'org' }),
+  'studio.access.letIn': studioAccessFixture({ of: 'project', body: () => ({ may: 'manage', reason: 'By B' }) }),
+  'studio.groups.list': studioAccessFixture({ of: 'org' }),
+  'studio.groups.create': studioAccessFixture({ of: 'org', body: () => ({ name: 'Made by B' }) }),
+  'studio.groups.get': studioAccessFixture({ of: 'group' }),
+  'studio.groups.find': studioAccessFixture({ of: 'group' }),
+  'studio.groups.update': studioAccessFixture({ of: 'group', body: () => ({ name: 'Renamed by B' }) }),
+  'studio.groups.delete': studioAccessFixture({ of: 'group' }),
+  'studio.groups.add': studioAccessFixture({ of: 'person' }),
+  'studio.groups.remove': studioAccessFixture({ of: 'person' }),
   'studio.versions.list': studioProjectFixture(),
   'studio.versions.sittings': studioProjectFixture(),
   'studio.versions.save': studioProjectFixture({ body: { base: 2, files: [{ path: 'agents/by-b.yaml', content: 'id: by-b\n' }] } }),

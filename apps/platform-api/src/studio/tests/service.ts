@@ -46,7 +46,7 @@ async function knownSet(tx: OrgTx, projectId: string, setId: string): Promise<Se
 
 export async function testsOf(tx: OrgTx, projectId: string, withLocked: boolean): Promise<StudioTests> {
   const project = await openProject(tx, projectId)
-  const [sets, counts, owners] = [await listSets(tx, projectId), await countCases(tx, projectId), await deciders(tx, L.owners)]
+  const [sets, counts, owners] = [await listSets(tx, projectId), await countCases(tx, projectId), await deciders(tx, projectId, L.owners)]
   const ready = await readyCases(tx, sets.filter(({ tests }) => tests.kind === 'rule').map(({ id }) => id))
   const asked = []
   for (const { id, tests } of sets) {
@@ -122,16 +122,16 @@ export async function makeAgain(env: StudioEnv, tx: OrgTx, actor: Person, projec
 // ── sets ─────────────────────────────────────────────────────────────────────
 
 /** Whoever answers for a set has to be able to answer. */
-async function checkOwner(tx: OrgTx, userId: string): Promise<void> {
-  if (!(await isDecider(tx, userId))) throw refuse('ownerId', 'The owner of a set decides who was right, so it has to be somebody who may approve in Studio: an Owner, an Admin, or a member whom one of them lets approve.')
+async function checkOwner(tx: OrgTx, projectId: string, userId: string): Promise<void> {
+  if (!(await isDecider(tx, projectId, userId))) throw refuse('ownerId', 'The owner of a set decides who was right, so it has to be somebody who may approve in this project: an Owner, an Admin, or a member whom one of them lets approve.')
 }
 
 export async function createSet(env: StudioEnv, tx: OrgTx, actor: Person, projectId: string, { title, tests, ownerId }: StudioTestSetCreate): Promise<StudioTestSet> {
   await checkTested(tx, await openProject(tx, projectId), tests)
   await holdProject(tx, projectId)
   if ((await listSets(tx, projectId)).length >= L.sets) throw new ApiError('limit_reached', `A project can have at most ${L.sets} sets of cases.`, { details: { limit: 'studio_test_sets_per_project', max: L.sets } })
-  if (ownerId === undefined && !(await isDecider(tx, actor.userId))) throw refuse('ownerId', 'Say who answers for this set: an Owner, an Admin or a Studio approver.')
-  await checkOwner(tx, ownerId ?? actor.userId)
+  if (ownerId === undefined && !(await isDecider(tx, projectId, actor.userId))) throw refuse('ownerId', 'Say who answers for this set: an Owner, an Admin or a Studio approver.')
+  await checkOwner(tx, projectId, ownerId ?? actor.userId)
   const id = Bun.randomUUIDv7()
   await insertSet(tx, projectId, { id, title, tests, ownerId: ownerId ?? actor.userId, secret: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex'), userId: actor.userId, at: new Date(env.now()) })
   await record(env, tx, actor, 'studio.tests.set_created', projectId, { setId: id, tests: `${tests.kind}/${tests.id}`, ownerId: ownerId ?? actor.userId })
@@ -148,7 +148,7 @@ export async function updateSet(env: StudioEnv, tx: OrgTx, actor: Person, projec
   const set = await knownSet(tx, projectId, setId)
   const changed = { ...(to.title !== undefined && to.title !== set.title && { title: to.title }), ...(to.ownerId !== undefined && to.ownerId !== set.owner?.id && { ownerId: to.ownerId }) }
   if (Object.keys(changed).length > 0) {
-    if (changed.ownerId) await checkOwner(tx, changed.ownerId)
+    if (changed.ownerId) await checkOwner(tx, projectId, changed.ownerId)
     await changeSet(tx, setId, changed, new Date(env.now()))
     await record(env, tx, actor, 'studio.tests.set_changed', projectId, { setId, changed: Object.keys(changed) as Array<'title' | 'ownerId'>, ownerId: changed.ownerId ?? set.owner?.id ?? null })
   }

@@ -709,6 +709,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
+  'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx, data.kind === 'declined' ? data.connectionName : undefined),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -1293,6 +1294,19 @@ function agentsOfNobodyEmail(data: NotificationPayload<'studio.agents.nobody'>, 
     heading: subject,
     paragraphs: [{ key: `${P}.studio.agents.nobody.body`, params }],
     action: { label: { key: `${P}.studio.agents.nobody.action` }, href: `${orgPath(ctx)}/studio/agents?owner=nobody` },
+    reason: reason(ctx),
+  }
+}
+
+/** ORG-1: that an Owner or Admin let themselves into a project that the recipient manages. Why is read on its members page. */
+function studioLetInEmail(data: NotificationPayload<'studio.access.let_in'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.access.let_in.subject`, params } : { key: `${P}.studio.access.let_in.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.access.let_in.${data.may}`, params }, { key: `${P}.studio.access.let_in.body`, params }],
+    action: { label: { key: `${P}.studio.access.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/members` },
     reason: reason(ctx),
   }
 }

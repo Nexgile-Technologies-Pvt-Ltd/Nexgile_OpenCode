@@ -12,7 +12,6 @@ import { bytesOfDraft } from '@nexgile/agent-spec/files'
 import type { Validity } from '@nexgile/agent-spec/schema'
 import { STUDIO_ASSISTANT_LIMITS as L, type StudioChange } from '@nexgile/platform-client'
 import type { SpecsMcpToolInput, SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
-import { roleAllows } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { questionsCardOf } from '../../specs/agent-chat/questions.ts'
 import { currentMap, fileOf } from '../ontology/catch-up.ts'
@@ -29,7 +28,7 @@ import { formatHelp } from './format-help.ts'
 import { documentLinesOf, entryLines, fileOfFound, foundEntries, missingLines, partsOf, type FoundEntry } from './found.ts'
 import { isTest, layOver, type Changes, type DraftCheck, type Proposed, type Refused } from './propose.ts'
 import { readFound, type Found } from './reading.ts'
-import { findChat, findMessage, isStreaming, lockChat, readDraft, roleOf, storeQuestions, takeRound, writeDraft } from './store.ts'
+import { findChat, findMessage, isStreaming, lockChat, mayStillChange, readDraft, storeQuestions, takeRound, writeDraft } from './store.ts'
 
 /** The answer that a token was made for. */
 export interface StudioTurnRef {
@@ -85,8 +84,7 @@ export async function inTurn<T>(env: ToolsEnv, turn: StudioTurnRef, name: string
   return env.db.withOrg(
     turn.orgId,
     async (tx) => {
-      const role = await roleOf(tx, turn.userId)
-      if (!role || !roleAllows(role, 'studio.package.edit')) throw new ToolRefusal('forbidden', 'The person may not change this project any more. Stop here.')
+      if (!(await mayStillChange(tx, turn.userId, turn.projectId))) throw new ToolRefusal('forbidden', 'The person may not change this project any more. Stop here.')
       const chat = await findChat(tx, turn.chatId)
       if (!chat || chat.userId !== turn.userId || chat.projectId !== turn.projectId || !(await isStreaming(tx, turn.messageId))) throw new ToolRefusal('forbidden', ENDED)
       return work(tx)

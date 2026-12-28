@@ -7,11 +7,13 @@ import { createJobQueue } from '@nexgile/db'
 import { personalSpaceAllows, type STUDIO_TESTS_ROUTES } from '@nexgile/platform-client'
 import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
+import { allowsInProject } from '../../authz/studio-project.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
-import { actorOf } from '../projects/routes.ts'
+import { actorOf, standingIn } from '../projects/routes.ts'
 import type { StudioEnv } from '../projects/service.ts'
+import { noProjectRight } from '../rights.ts'
 import { casesOf, createSet, decide, keepPast, lock, lookPast, makeAgain, removeSet, testFiles, testsOf, updateSet } from './service.ts'
 
 /** Each of them reads the whole package. */
@@ -28,7 +30,7 @@ const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction o
 export function studioTestsHandlers(deps: AppDeps): Handlers<typeof STUDIO_TESTS_ROUTES> {
   const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
   /** Whether the caller may read locked cases. */
-  const readsLocked = (ctx: RequestContext): boolean => memberAllows(orgScope(ctx), 'studio.entry.approve') && personalSpaceAllows('studio.entry.approve')
+  const readsLocked = (ctx: RequestContext): boolean => allowsInProject(standingIn(ctx), 'studio.entry.approve') && personalSpaceAllows('studio.entry.approve')
 
   return {
     'studio.tests.get': {
@@ -42,6 +44,7 @@ export function studioTestsHandlers(deps: AppDeps): Handlers<typeof STUDIO_TESTS
     'studio.tests.files': {
       authz: VIEW, rateLimit: PAGES, audit: { none: 'reading the locked cases writes studio.tests.locked_read; reading the others changes nothing' },
       handle(ctx, { params, query }) {
+        if (query.part === 'locked' && !readsLocked(ctx) && memberAllows(standingIn(ctx), 'studio.entry.approve')) throw noProjectRight('studio.entry.approve', params.projectId)
         if (query.part === 'locked' && !readsLocked(ctx)) throw new AuthzRefusal('studio.entry.approve', 'role', 'forbidden', { message: 'These cases are locked. Only Owners, Admins and Studio approvers read them, so that the people who improve the agent do not know them.' })
         return testFiles(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, query.part)
       },

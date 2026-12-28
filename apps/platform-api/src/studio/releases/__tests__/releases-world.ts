@@ -64,7 +64,7 @@ export interface ReleasesWorld {
   call(who: Person, method: string, id: string, rest: string, body?: unknown): Promise<Answer>
   signing(who: Person, method: string, rest?: string, body?: unknown): Promise<Answer>
   /** The files of the newest version, as they are signed. */
-  files(id: string): Promise<{ version: number; files: PackageFiles }>
+  files(id: string, who?: Person): Promise<{ version: number; files: PackageFiles }>
   /** A project of A's editor with every entry of its map approved. */
   approved(files?: StudioFileInput[]): Promise<string>
   /** The same, with tests that passed: only the request is missing. */
@@ -106,9 +106,9 @@ export async function releasesWorld(tag: string): Promise<ReleasesWorld> {
     m,
     call: (who, method, id, rest, body) => m.w.call(who, method, `${base}/projects/${id}${rest}`, body),
     signing: (who, method, rest = '', body) => m.w.call(who, method, `${base}/signing${rest}`, body),
-    async files(id) {
-      const { version } = StudioProject.parse(await ok(m.w.call(A.viewer, 'GET', `${base}/projects/${id}`)))
-      const { files } = StudioPackage.parse(await ok(m.w.call(A.viewer, 'GET', `${base}/projects/${id}/versions/${version}/package`)))
+    async files(id, who = A.viewer) {
+      const { version } = StudioProject.parse(await ok(m.w.call(who, 'GET', `${base}/projects/${id}`)))
+      const { files } = StudioPackage.parse(await ok(m.w.call(who, 'GET', `${base}/projects/${id}/versions/${version}/package`)))
       return { version, files: new Map(files.map(({ path, content }) => [path, new TextEncoder().encode(content)])) }
     },
     async approved(files = REFUND) {
@@ -140,7 +140,7 @@ export async function releasesWorld(tag: string): Promise<ReleasesWorld> {
     page: async (id, who = A.admin) => StudioReleasePage.parse(await ok(world.call(who, 'GET', id, '/release'))),
     missing: async (id) => (await world.page(id)).needs.filter((need) => !need.ok).map(({ code }) => code),
     async ask(id, body = {}, who = A.editor) {
-      const { version } = await world.files(id)
+      const { version } = await world.files(id, who)
       return StudioRelease.parse(await ok(world.call(who, 'POST', id, '/releases', { version, words: 'A lower limit for refunds.', ...body }), 201))
     },
     get: async (id, releaseId, who = A.admin) => StudioReleaseDetails.parse(await ok(world.call(who, 'GET', id, `/releases/${releaseId}`))),

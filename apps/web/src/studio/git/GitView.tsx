@@ -6,10 +6,10 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { useTranslation } from 'react-i18next'
 import { LoadingRows } from '../../shell/LoadingState'
 import { CARD } from '../layout'
-import { roleAllows } from '@nexgile/platform-client'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { mayInProject } from '../access/access-words'
 import { Findings } from '../canvas/Findings'
 import { Problem, SCROLLS } from '../changes/parts'
 import type { ProjectViewProps } from '../project/views'
@@ -29,7 +29,7 @@ export default function GitView({ project, version, findings, mayEdit, onReload 
   const press = usePress()
   const [isDisconnecting, setDisconnecting] = useState(false)
   const connection = git?.connection ?? null
-  const mayManage = roleAllows(org.role, 'studio.git.manage')
+  const mayManage = mayInProject(org, project, 'studio.git.manage')
 
   useEffect(() => {
     void store.read()

@@ -11,7 +11,8 @@ with all of the words in the name or the description, and the words stand in the
 
 **Project**, beside the name, holds what a person does with the project as a whole: its name and description, [a new project from this
 one](#a-new-project-from-this-one), and [deleting it](#deleting). A Viewer does not have this menu. **Deleted projects**, below the list on the
-start page, shows those that can still be brought back. Another name is no new version: the page goes on saying when the newest version was saved,
+start page, shows those that can still be brought back. **Who may see it…** opens [the members of the project](project-members.md): everybody in the
+organisation, or only some people and groups. Another name is no new version: the page goes on saying when the newest version was saved,
 and by whom.
 
 The code is in `apps/platform-api/src/studio/projects`, the schemas are in `packages/platform-client/src/schemas/studio-projects.ts`, and
@@ -106,12 +107,13 @@ time loses nothing: its save answers 409 `same_place_changed` with every file th
 
 **Project → New project from this one** makes a project whose first version has the files of the version that the page shows. It is the way on for
 a project that has no room for another version, and for a second agent that begins like the first one. Everything else stays where it is: the
-versions before, the releases, the test sets, the tries, the chats and the connection to Git. Two rules go along, so that a copy is no way around
+versions before, the releases, the test sets, the tries, the chats and the connection to Git. Three rules go along, so that a copy is no way around
 the [second person](studio-releases.md#the-second-person):
 
 - **Who wrote it.** Everybody who changed the files since the last release that was signed up to this version counts as an author of the first version of
   the new project, and cannot approve its first release. Without a release of the old project that is everybody who changed it. An author whom nobody
   knows any more stays an unknown author.
+- **Who sees it.** The copy of a project that [only some people see](project-members.md) is private too, and only whoever made it sees it at first.
 - **Who approved the map.** The approvals of the [business map](map-review.md) stay in the old project: they were given there. The release page of the new one asks
   for them again.
 
@@ -191,8 +193,8 @@ one place. `packages/agent-spec/src/merge` does all of this without a server, so
 
 ## The routes
 
-All of them are under `/api/v1/orgs/:orgId/studio/projects` and need a session. Every member reads; Owners, Admins and Editors change. A
-project of another organisation answers 404. As long as the switch `studio.enabled` is off, each of them answers 403 `feature_disabled`.
+All of them are under `/api/v1/orgs/:orgId/studio/projects` and need a session. Every member reads; Owners, Admins and Editors change, as far as the
+[members of the project](project-members.md) allow it. A project of another organisation answers 404, and so does one that is shut to the person. As long as the switch `studio.enabled` is off, each of them answers 403 `feature_disabled`.
 
 | Route | What it does |
 | --- | --- |
@@ -256,7 +258,7 @@ on in [a new project from this one](#a-new-project-from-this-one), or [delete](#
 ## Deleting
 
 A project with a published [release](studio-releases.md) stays until somebody takes the release back. Any other one can be deleted by anybody
-who may edit, and brought back for 30 days. A request to a deleted project answers 404 with `reason: project_deleted`, by whom and when, so
+who may edit, and brought back for 30 days. A project that only some people see is deleted and brought back by whoever manages it. A request to a deleted project answers 404 with `reason: project_deleted`, by whom and when, so
 an open page can offer to bring it back.
 
 Then the daily job `studio.projects.purge` deletes it with all its versions, from an hour after the last moment at which somebody can bring it

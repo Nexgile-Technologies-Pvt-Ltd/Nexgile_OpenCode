@@ -79,7 +79,10 @@ function Form({ client, project, version, onClose, entry }: PutInProps & { entry
   const [description, setDescription] = useState(last?.description ?? project.description)
   const [area, setArea] = useState<StudioStoreArea | ''>(last?.area ?? '')
   const [note, setNote] = useState('')
-  const [missing, setMissing] = useState<readonly ('title' | 'description' | 'area')[]>([])
+  /** Everybody finds in the store what only some people see in the project (ORG-1). */
+  const isShut = project.access === 'people'
+  const [isForAll, setIsForAll] = useState(false)
+  const [missing, setMissing] = useState<readonly ('title' | 'description' | 'area' | 'forAll')[]>([])
   const once = useOnce()
   const { busy, error, run } = useStep(undefined, storeProblem)
   const mayApprove = memberAllows(org, 'studio.store.approve')
@@ -90,11 +93,11 @@ function Form({ client, project, version, onClose, entry }: PutInProps & { entry
   }, [missing, id])
   const send = () => {
     const about = { title: nameOf(title), description: textOf(description), area, note: textOf(note) }
-    const without = (['title', 'description', 'area'] as const).filter((field) => about[field] === '')
+    const without = [...(['title', 'description', 'area'] as const).filter((field) => about[field] === ''), ...(isShut && !isForAll ? ['forAll'] as const : [])]
     setMissing(without)
     if (without.length > 0) return
     void run('putIn', async ({ isThere }) => {
-      const body = { projectId: project.id, version, ...(entry && { entryId: entry.id }), ...about, area: about.area as StudioStoreArea }
+      const body = { projectId: project.id, version, ...(entry && { entryId: entry.id }), ...about, area: about.area as StudioStoreArea, ...(isShut && { ofPrivate: true as const }) }
       const put = await once(body, (idempotencyKey) => client.call('studio.store.putIn', { params: { orgId }, body }, { idempotencyKey }))
       if (isThere()) navigateShell(studioStoreEntryPath(slug, put.id, { version: put.newest && put.open ? String(put.open.number) : null }))
     })
@@ -121,6 +124,18 @@ function Form({ client, project, version, onClose, entry }: PutInProps & { entry
           {missing.includes('area') && <p id={`${id}-area-missing`} className="text-label-sm text-destructive">{t('studio.store.putIn.areaMissing')}</p>}
         </div>
         {entry && <WordsField name="store-note" label={t('studio.store.note.new')} hint={t('studio.store.note.hint')} value={note} maxLength={STUDIO_STORE_LIMITS.note} disabled={busy !== null} onChange={setNote} />}
+        {isShut && (
+          <div className="flex min-w-0 flex-col gap-1">
+            <label className="flex min-w-0 cursor-pointer items-start gap-2.5 text-label-sm">
+              <input
+                type="checkbox" checked={isForAll} disabled={busy !== null} aria-required="true" aria-invalid={missing.includes('forAll') || undefined} aria-describedby={missing.includes('forAll') ? `${id}-all-missing` : undefined}
+                onChange={(event) => { setIsForAll(event.target.checked); setMissing([]) }} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" data-store-of-private=""
+              />
+              <span className="min-w-0 wrap-anywhere">{t('studio.access.store.forAll')}</span>
+            </label>
+            {missing.includes('forAll') && <p id={`${id}-all-missing`} className="text-label-sm text-destructive">{t('studio.access.store.forAllMissing')}</p>}
+          </div>
+        )}
       </div>
       <Refused error={error}>{refusal && <Places refusal={refusal} hrefOf={(file, line) => studioProjectPath(slug, project.id, 'code', { file, line: line === null ? null : String(line) })} />}</Refused>
     </SettingsDialog>

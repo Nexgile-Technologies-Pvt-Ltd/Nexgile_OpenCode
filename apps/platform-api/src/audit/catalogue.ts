@@ -127,6 +127,8 @@ import {
   TEST_RESULTS,
   TEST_RESULT_SOURCES,
   SPECS_AREA_ROLES,
+  STUDIO_ACCESS_KINDS,
+  STUDIO_ACCESS_LIMITS,
   STUDIO_GIT_MODES,
   STUDIO_CASE_BECAUSE,
   STUDIO_GIT_PROBLEMS,
@@ -135,6 +137,8 @@ import {
   STUDIO_TEST_RULES,
   STUDIO_WHO_WAS_RIGHT,
   STUDIO_MADE_BY,
+  STUDIO_PROJECT_ACCESS,
+  STUDIO_PROJECT_RIGHTS,
   THEME_STATUSES,
   EMPTY_THEME_CASE,
   THEME_CASE_OPEN_STATES,
@@ -6289,8 +6293,8 @@ export const AUDIT_ACTIONS = {
   // STU-2: Studio's projects (ids, numbers of versions and counts; never a title, a path or a text of the package).
   'studio.project.created': {
     targetType: 'studio_project',
-    details: z.strictObject({ files: Count, sizeBytes: Bytes, copiedFrom: z.strictObject({ projectId: Uuid, version: Count }).optional() }),
-    description: 'A person made a project in Studio, empty, with the files of its first version, or as a copy of a version of another project (`copiedFrom`).',
+    details: z.strictObject({ files: Count, sizeBytes: Bytes, copiedFrom: z.strictObject({ projectId: Uuid, version: Count }).optional(), access: z.literal('people').optional() }),
+    description: 'A person made a project in Studio, empty, with the files of its first version, or as a copy of a version of another project (`copiedFrom`). `access`: only its maker sees it at first.',
     sample: { files: 12, sizeBytes: 48_211, copiedFrom: { projectId: '0192f0c1-1111-7000-8000-000000000001', version: 7 } },
   },
   'studio.project.described': {
@@ -6328,6 +6332,68 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ versions: Count, left: Count, freedBytes: Count }),
     description: 'A project was full, so before the next change was saved, versions from the middle of old sittings were put into the next version that stays: how many, how many versions are left, and how many bytes that freed. One row for all of them.',
     sample: { versions: 500, left: 4500, freedBytes: 1048576 },
+  },
+
+  // ORG-1: who sees a project and what they may do in it (ids and rights; never a title or a name).
+  'studio.access.set': {
+    targetType: 'studio_project',
+    details: z.strictObject({ access: z.enum(STUDIO_PROJECT_ACCESS), was: z.enum(STUDIO_PROJECT_ACCESS) }),
+    description: 'A person who manages a project said who sees it: everybody in the organisation (`everyone`), or only the people and groups that it names (`people`).',
+    sample: { access: 'people', was: 'everyone' },
+  },
+  'studio.access.given': {
+    targetType: 'studio_project',
+    details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, may: z.enum(STUDIO_PROJECT_RIGHTS), was: z.enum(STUDIO_PROJECT_RIGHTS).nullable() }),
+    description: "A person, a group of the organisation or a group of the company's directory got a right on a project, or another one than before (`was`). It never gives more than the role in the organisation does.",
+    sample: { kind: 'group', whoId: '0192f0c1-1111-7000-8000-000000000003', may: 'change', was: null },
+  },
+  'studio.access.taken_away': {
+    targetType: 'studio_project',
+    details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, was: z.enum(STUDIO_PROJECT_RIGHTS) }),
+    description: 'A person took the right on a project away from a person or a group.',
+    sample: { kind: 'person', whoId: '0192f0c1-1111-7000-8000-000000000004', was: 'look' },
+  },
+  'studio.access.let_in': {
+    targetType: 'studio_project',
+    details: z.strictObject({ may: z.enum(STUDIO_PROJECT_RIGHTS), was: z.enum(STUDIO_PROJECT_RIGHTS).nullable(), reason: z.string().max(STUDIO_ACCESS_LIMITS.reason) }),
+    description: 'An owner or admin gave themselves a right on a project that only some people see, and said why. The project shows it, and whoever manages it was told.',
+    sample: { may: 'look', was: null, reason: 'Whoever managed it has left the company.' },
+  },
+  'studio.access.new_projects': {
+    targetType: 'organization',
+    details: z.strictObject({ access: z.enum(STUDIO_PROJECT_ACCESS), was: z.enum(STUDIO_PROJECT_ACCESS) }),
+    description: 'An owner or admin said whether everybody sees a new project, or its maker alone at first (`people`). The projects that are there stay as they are.',
+    sample: { access: 'people', was: 'everyone' },
+  },
+  'studio.group.created': {
+    targetType: 'org_group',
+    details: z.strictObject({}),
+    description: 'An owner or admin made a group of people in the organisation.',
+    sample: {},
+  },
+  'studio.group.changed': {
+    targetType: 'org_group',
+    details: z.strictObject({ changed: z.array(z.enum(['name', 'description'])).max(2) }),
+    description: 'An owner or admin changed the name or the description of a group.',
+    sample: { changed: ['name'] },
+  },
+  'studio.group.deleted': {
+    targetType: 'org_group',
+    details: z.strictObject({ people: Count, projects: Count }),
+    description: 'An owner or admin deleted a group. Its people lost the right that they had through it on `projects` projects.',
+    sample: { people: 14, projects: 2 },
+  },
+  'studio.group.person_added': {
+    targetType: 'org_group',
+    details: z.strictObject({ userId: Uuid }),
+    description: 'An owner or admin put a person into a group.',
+    sample: { userId: '0192f0c1-1111-7000-8000-000000000004' },
+  },
+  'studio.group.person_removed': {
+    targetType: 'org_group',
+    details: z.strictObject({ userId: Uuid }),
+    description: 'An owner or admin took a person out of a group.',
+    sample: { userId: '0192f0c1-1111-7000-8000-000000000004' },
   },
 
   // STU-11: a project's folder in a repository (never its name, the folder's or a file's).

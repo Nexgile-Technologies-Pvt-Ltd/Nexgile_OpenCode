@@ -28,6 +28,8 @@ export interface NeedsProps {
   orgSlug: string
   projectId: string
   isPersonal: boolean
+  /** Only some people see the project: an Admin who is not among them can't approve it (ORG-1). */
+  isOfSome?: boolean | undefined
   keyHref: string
   /** Below the check. The page of a request has a part of its own for them. */
   warnings?: ReactNode
@@ -83,7 +85,7 @@ export function Warnings({ needs, orgSlug, projectId, isOpen = false }: Pick<Nee
   )
 }
 
-export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref, warnings, places }: NeedsProps) {
+export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome = false, keyHref, warnings, places }: NeedsProps) {
   const { t } = useTranslation()
   const elsewhere = elsewhereWords(t, needs, named?.name ?? '')
   const sentence = (need: StudioReleaseNeed): string => {
@@ -104,7 +106,7 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref, w
           : t('studio.releases.need.owners.missing', { count: need.left, number: formatNumber(need.left), all: formatNumber(need.total), names: formatList(need.waiting.slice(0, NAMED)) })
       case 'second_person':
         // approved already, and it stays so when whoever could have done it has left
-        return need.ok && need.people === 0 ? t('studio.releases.need.person.done') : need.ok ? t('studio.releases.need.person.ok', { count: need.people, number: formatNumber(need.people) }) : t(isPersonal ? 'studio.releases.need.person.alone' : 'studio.releases.need.person.missing')
+        return need.ok && need.people === 0 ? t('studio.releases.need.person.done') : need.ok ? t('studio.releases.need.person.ok', { count: need.people, number: formatNumber(need.people) }) : t(isPersonal ? 'studio.releases.need.person.alone' : isOfSome ? 'studio.releases.need.person.missingOfSome' : 'studio.releases.need.person.missing')
       case 'key': return t(need.ok ? 'studio.releases.need.key.ok' : 'studio.releases.need.key.missing')
     }
   }

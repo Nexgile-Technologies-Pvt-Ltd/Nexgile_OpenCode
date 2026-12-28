@@ -29,6 +29,13 @@ export async function closeStudio(request: APIRequestContext, org: StudioOrg): P
   await reads(request, org, false)
 }
 
+/** A group of new parts of Studio (plan #1959, `studio.gaps.<group>`), off by default like Studio. Close what a test opened. */
+export async function setGaps(request: APIRequestContext, org: StudioOrg, group: 'org', on: boolean): Promise<void> {
+  const key = `studio.gaps.${group}` as const
+  await setFlag(key, on ? '--allow-org' : '--remove-allow-org', org.slug)
+  await expect.poll(async () => (await platformClient(request).call('flags.org', { params: { orgId: org.id } })).flags[key], { timeout: 30_000 }).toBe(on)
+}
+
 /**
  * Turns Studio off when a test is over. The page goes first: an open page asks for its project again every few seconds,
  * and a 403 in this moment would fail a test that had passed.

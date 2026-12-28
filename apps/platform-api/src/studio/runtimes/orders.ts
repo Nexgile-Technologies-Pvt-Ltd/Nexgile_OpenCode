@@ -8,7 +8,7 @@
  *
  * What the person typed in and what came back are encrypted with the organisation's key, and go after 30 days (jobs.ts).
  */
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_TEST_RUNTIME_LIMITS as OURS } from '@nexgile/platform-client'
 import { STUDIO_LINK_LIMITS, StudioLinkOrder, type StudioLinkAnswer, type StudioLinkFailure, type StudioLinkOrderKind } from '@nexgile/agent-spec/studio-link'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -92,9 +92,10 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   if (!area!.isTest) refuse('area_not_for_tests', 'A draft runs only in an area that is marked for tests, and this one is for real work.')
   const at = new Date(env.now())
   const rowId = runtime.isLent ? await standIn(tx, runtime, at) : runtimeId
-  const [count] = await tx.named('studio.orders.count')<{ open: number; today: number }>`
+  // those of projects that are shut to the person take their place too
+  const [count] = await forNobody(tx, () => tx.named('studio.orders.count')<{ open: number; today: number }>`
     select count(*) filter (where state in ('waiting', 'taken'))::int as open, count(*) filter (where created_at > ${new Date(at.getTime() - DAY_MS)})::int as today
-    from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${rowId} and (${runtime.isLent} or state in ('waiting', 'taken'))`
+    from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${rowId} and (${runtime.isLent} or state in ('waiting', 'taken'))`)
   if (runtime.isLent) checkOurs(count!)
   else if (count!.open >= OPEN_ORDERS) refuse('too_many_orders', `This Runtime has ${OPEN_ORDERS} orders that did not end. Wait for one of them, or stop one.`)
 
@@ -155,8 +156,8 @@ export async function stopOrder(env: Pick<OrderEnv, 'audit' | 'now'>, tx: OrgTx,
 
 /** Every order that this Runtime did not end: its key was taken back, or another program took its place. */
 export async function failOpenOrders(tx: OrgTx, runtimeId: string, why: OrderFailure, at: Date): Promise<void> {
-  const gone = await tx.named('studio.orders.fail_open')<{ id: string }>`
-    update studio_runtime_orders set state = 'failed', failed = ${why}, taken_until = null, ended_at = ${at} where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and state in ('waiting', 'taken') returning id`
+  const gone = await forNobody(tx, () => tx.named('studio.orders.fail_open')<{ id: string }>`
+    update studio_runtime_orders set state = 'failed', failed = ${why}, taken_until = null, ended_at = ${at} where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and state in ('waiting', 'taken') returning id`)
   await tellWaiting(tx, gone.map(({ id }) => id))
 }
 

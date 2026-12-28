@@ -28,6 +28,8 @@ export interface ReleasesProps {
   params: { orgId: string; projectId: string }
   orgSlug: string
   isPersonal: boolean
+  /** Only some people see the project (ORG-1). */
+  isOfSome?: boolean
   heading: RefObject<HTMLHeadingElement>
   hrefOf(to: Partial<ReleasesPlace>): string
   /** The person goes to another page of the view, so the focus goes to its heading. */
@@ -103,7 +105,7 @@ function AllReleases({ client, params, first, next, hrefOf, onMove }: Pick<Relea
   )
 }
 
-export function Overview({ client, params, orgSlug, isPersonal, heading, hrefOf, onMove, onArrived, onChanged, onSay, page, model, list, onAsked }: ReleasesProps & {
+export function Overview({ client, params, orgSlug, isPersonal, isOfSome, heading, hrefOf, onMove, onArrived, onChanged, onSay, page, model, list, onAsked }: ReleasesProps & {
   page: StudioReleasePage
   /** Of the newest version, which the page is about. */
   model: PackageModel
@@ -124,7 +126,7 @@ export function Overview({ client, params, orgSlug, isPersonal, heading, hrefOf,
     onSay(t('studio.releases.done.allowed'))
     onChanged()
   }, [client, params, report, onSay, onChanged, t])
-  const shared = { orgSlug, projectId: params.projectId, isPersonal, keyHref: hrefOf({ page: 'key' }), named }
+  const shared = { orgSlug, projectId: params.projectId, isPersonal, isOfSome, keyHref: hrefOf({ page: 'key' }), named }
   return (
     <>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">

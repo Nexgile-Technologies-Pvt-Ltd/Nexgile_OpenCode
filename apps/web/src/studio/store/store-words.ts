@@ -31,6 +31,7 @@ const REASONS: Readonly<Record<string, string>> = {
   withdrawn: 'studio.store.refused.withdrawn', waiting: 'studio.store.refused.waiting', nothing_new: 'studio.store.refused.nothingNew', decided: 'studio.store.refused.decided',
   in_store: 'studio.store.refused.inStore', no_origin: 'studio.store.refused.noOrigin', has_it: 'studio.store.refused.hasIt', not_kept: 'studio.store.refused.notKept',
   newer_version: 'studio.store.refused.newerVersion', same_place_changed: 'studio.store.refused.samePlace',
+  private_project: 'studio.store.refused.privateProject',
 }
 const LIMITS: Readonly<Record<string, string>> = {
   studio_store_entries: 'studio.store.refused.entries', studio_store_bytes: 'studio.store.refused.bytes', studio_store_check: 'studio.store.refused.check',

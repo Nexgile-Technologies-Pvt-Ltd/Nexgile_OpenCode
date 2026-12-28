@@ -7,6 +7,9 @@
  * the agents that they answer for with the lists of agents that they keep, `studio-agents.json` (LIB-1). The files, the entries, the cases and the
  * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
  *
+ * A project that is shut to the person now (ORG-1) has no title in it. What they did there is theirs and stays: of a chat, what they wrote
+ * themselves and their documents, without the answers and the draft, which are the project's.
+ *
  * The chats with the assistant (STU-3) are for their own person only, so this export alone has them (`studio-chats.json`), and they go
  * with the person's account. So does their id among those who wrote something for a version of somebody else (`written_by`), also in the store: there they are
  * nobody whom one can name any more, as the author of a version is.
@@ -24,7 +27,7 @@ export const STUDIO_ORG_DELETION_STEP = 'studio.org'
 interface VersionRow {
   org_id: string
   project_id: string
-  title: string
+  title: string | null
   version: number
   made_by: string
   created_at: Date
@@ -34,7 +37,7 @@ interface VersionRow {
 interface DecisionRow {
   org_id: string
   project_id: string
-  title: string
+  title: string | null
   kind: string
   entry_id: string
   decision: string
@@ -46,7 +49,7 @@ interface DecisionRow {
 interface TestDecisionRow {
   org_id: string
   project_id: string
-  title: string
+  title: string | null
   tests: string
   case_id: string
   who_was_right: string | null
@@ -94,11 +97,15 @@ interface ChatRow {
   id: string
   org_id: string
   project_id: string
-  project: string
+  /** Null: it is shut to the person. */
+  project: string | null
   title: string
   created_at: Date
   updated_at: Date
 }
+
+/** The title of the project `p`, unless it is shut to the person. */
+const titleFor = (tx: OrgTx, userId: string) => tx.fragment`case when studio_project_shut_to(p.org_id, p.id::text, ${userId}) then null else p.title end`
 
 export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> {
   const orgs = await ctx.db.withUser(
@@ -121,30 +128,30 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
       ...(await ctx.db.withOrg(
         org_id,
         (tx) => tx.named('studio.export_mine')<VersionRow>`
-          select v.org_id, v.project_id, p.title, v.version, v.made_by, v.created_at, v.message
+          select v.org_id, v.project_id, ${titleFor(tx, ctx.userId)} as title, v.version, v.made_by, v.created_at, v.message
           from studio_versions v join studio_projects p on p.org_id = v.org_id and p.id = v.project_id
           where v.org_id = ${tx.orgId} and v.created_by = ${ctx.userId} order by v.created_at, v.project_id, v.version`,
-        { name: 'studio.export', userId: ctx.userId },
+        { name: 'studio.export' },
       )),
     )
     decisions.push(
       ...(await ctx.db.withOrg(
         org_id,
         (tx) => tx.named('studio.export_decisions')<DecisionRow>`
-          select d.org_id, d.project_id, p.title, d.kind, d.entry_id, d.decision, d.decided_at, d.note, d.version
+          select d.org_id, d.project_id, ${titleFor(tx, ctx.userId)} as title, d.kind, d.entry_id, d.decision, d.decided_at, d.note, d.version
           from studio_map_decisions d join studio_projects p on p.org_id = d.org_id and p.id = d.project_id
           where d.org_id = ${tx.orgId} and d.person_id = ${ctx.userId} order by d.decided_at, d.id`,
-        { name: 'studio.export', userId: ctx.userId },
+        { name: 'studio.export' },
       )),
     )
     tests.push(
       ...(await ctx.db.withOrg(
         org_id,
         (tx) => tx.named('studio.export_test_decisions')<TestDecisionRow>`
-          select c.org_id, c.project_id, p.title, s.title as tests, c.case_id, c.who_was_right, c.decided_at, c.note
+          select c.org_id, c.project_id, ${titleFor(tx, ctx.userId)} as title, s.title as tests, c.case_id, c.who_was_right, c.decided_at, c.note
           from studio_test_cases c join studio_test_sets s on s.org_id = c.org_id and s.id = c.set_id join studio_projects p on p.org_id = c.org_id and p.id = c.project_id
           where c.org_id = ${tx.orgId} and c.decided_by = ${ctx.userId} order by c.decided_at, c.set_id, c.case_id`,
-        { name: 'studio.export', userId: ctx.userId },
+        { name: 'studio.export' },
       )),
     )
     releases.push(
@@ -158,7 +165,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
             ('published', r.published_by, r.published_at, null),
             ('taken_back', r.taken_back_by, r.taken_back_at, r.taken_back_words)) as s (step, person, at, words)
           where r.org_id = ${tx.orgId} and s.person = ${ctx.userId} order by s.at, r.id, s.step`,
-        { name: 'studio.export', userId: ctx.userId },
+        { name: 'studio.export' },
       )),
     )
     texts.push(
@@ -191,7 +198,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
-    chats.push(...(await ctx.db.withOrg(org_id, (tx) => chatsOf(tx, ctx.userId), { name: 'studio.export', userId: ctx.userId })))
+    chats.push(...(await ctx.db.withOrg(org_id, (tx) => chatsOf(tx, ctx.userId), { name: 'studio.export' })))
   }
   ctx.archive.addRedactedJson(
     'studio-versions.json',
@@ -234,17 +241,18 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
 
 async function chatsOf(tx: OrgTx, userId: string): Promise<Array<Record<string, unknown>>> {
   const chats = await tx.named('studio.export_chats')<ChatRow>`
-    select c.id, c.org_id, c.project_id, p.title as project, c.title, c.created_at, c.updated_at
+    select c.id, c.org_id, c.project_id, ${titleFor(tx, userId)} as project, c.title, c.created_at, c.updated_at
     from studio_chats c join studio_projects p on p.org_id = c.org_id and p.id = c.project_id
     where c.org_id = ${tx.orgId} and c.user_id = ${userId} and c.deleted_at is null order by c.created_at, c.id`
   const all: Array<Record<string, unknown>> = []
   for (const chat of chats) {
-    const draft = await readDraft(tx, chat.id)
+    const isShut = chat.project === null
+    const draft = isShut ? null : await readDraft(tx, chat.id)
     const documents = await listDocuments(tx, chat.id)
     const texts = await readDocumentTexts(tx, documents)
     all.push({
       id: chat.id, orgId: chat.org_id, projectId: chat.project_id, project: chat.project, title: chat.title, createdAt: chat.created_at.toISOString(), updatedAt: chat.updated_at.toISOString(),
-      messages: (await listMessages(tx, chat.id)).map(({ id, role, status, text, questions, answers, note, model, costUsd, createdAt }) => ({ id, role, status, text, questions, answers, note, model, costUsd, createdAt: createdAt.toISOString() })),
+      messages: (await listMessages(tx, chat.id)).filter(({ role }) => !isShut || role === 'person').map(({ id, role, status, text, questions, answers, note, model, costUsd, createdAt }) => ({ id, role, status, text, questions, answers, note, model, costUsd, createdAt: createdAt.toISOString() })),
       documents: documents.map(({ name, messageId }, index) => ({ name, messageId, text: texts[index] })),
       draft: draft && draft.files.length > 0 ? { baseVersion: draft.baseVersion, summary: draft.summary, files: draft.files.map(([path, content]) => ({ path, content })) } : null,
     })

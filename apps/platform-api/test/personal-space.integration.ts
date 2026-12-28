@@ -147,6 +147,8 @@ describe('what a space of one person cannot have', () => {
       ['org.delete', 'DELETE', base, { confirmSlug: space.slug }],
       ['org.sso.manage', 'GET', `${base}/domains`],
       ['studio.release.approve', 'POST', `${base}/studio/projects/${crypto.randomUUID()}/releases/${crypto.randomUUID()}/refuse`, { words: 'Not this one.' }],
+      ['studio.project.share', 'PUT', `${base}/studio/projects/${crypto.randomUUID()}/access`, { access: 'people', was: 'everyone' }],
+      ['studio.people.manage', 'GET', `${base}/studio/groups`],
       ['org.update', 'PATCH', base, { name: 'Mine' }],
       ['org.update', 'PATCH', base, { slug: slug('mine') }],
     ]
@@ -155,8 +157,8 @@ describe('what a space of one person cannot have', () => {
       expect([action, method, path, res.status]).toEqual([action, method, path, 403])
       expect(res.body.error).toMatchObject({ code: 'forbidden', details: { reason: 'personal_space' } })
     }
-    // Every action the list names was tried
-    expect([...new Set(refused.map(([action]) => action))].filter((a) => a !== 'org.update').sort()).toEqual([...PERSONAL_SPACE_BLOCKED_ACTIONS].sort())
+    // Every action the list names was tried, but the one that only a directory's own token can do
+    expect([...new Set(['directory.sync', ...refused.map(([action]) => action)])].filter((a) => a !== 'org.update').sort()).toEqual([...PERSONAL_SPACE_BLOCKED_ACTIONS].sort())
 
     const denied = await denials(space.id)
     expect(denied.map((d) => d.reason)).toEqual(refused.map(() => 'personal_space'))

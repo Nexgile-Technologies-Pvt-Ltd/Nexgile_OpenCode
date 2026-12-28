@@ -92,6 +92,11 @@ Whoever wrote something in the version of the store counts as an author of your 
 An owner or an admin takes a project out of the store. Nobody finds it any more, and nobody can make a project from it. **Projects that were made from it stay as
 they are.** It can come back, or be deleted for good.
 
+## A project that only some people see
+
+Everybody in the organisation can read and use what is in the store. So a version of a [private project](project-members.md) is put there only by somebody who manages the project, and
+only after they said that everybody may read it (`ofPrivate`; without it 409 `private_project`). The entry never names the project behind it to people who do not see it.
+
 ## Limits
 
 | | |

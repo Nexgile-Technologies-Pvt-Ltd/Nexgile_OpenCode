@@ -8,7 +8,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { StudioCaseState, StudioPerson, StudioSaid, StudioTestCase, StudioTested } from '@nexgile/platform-client'
 import { textList, uuidList } from '../lists.ts'
-import { approves } from '../rights.ts'
+import { approvesIn } from '../rights.ts'
 import { person } from '../projects/store.ts'
 import { APOSTROPHES } from './search.ts'
 
@@ -39,19 +39,19 @@ interface RawSet extends Omit<SetRow, 'tests' | 'owner' | 'reading'> {
 
 const setOf = ({ kind, tested, ownerId, ownerName, reading, ...row }: RawSet): SetRow => ({ ...row, tests: { kind, id: tested }, owner: person(ownerId, ownerName), reading: parsed(reading) })
 
-const setsWith = (tx: OrgTx) => tx.fragment`
+const setsWith = (tx: OrgTx, projectId: string) => tx.fragment`
   s.id, s.title, s.tests_kind as kind, s.tests_id as tested, m.user_id as "ownerId", u.display_name as "ownerName", s.secret, s.reading::text as reading, s.created_at as "createdAt", s.updated_at as "updatedAt"
   from studio_test_sets s
-  left join memberships m on m.org_id = s.org_id and m.user_id = s.owner_id and ${approves(tx, 'studio.entry.approve')}
+  left join memberships m on m.org_id = s.org_id and m.user_id = s.owner_id and ${approvesIn(tx, projectId, 'studio.entry.approve')}
   left join users u on u.id = m.user_id`
 
 export async function listSets(tx: OrgTx, projectId: string): Promise<SetRow[]> {
-  const rows = await tx.named('studio.tests.sets')<RawSet>`select ${setsWith(tx)} where s.org_id = ${tx.orgId} and s.project_id = ${projectId} order by s.created_at, s.id`
+  const rows = await tx.named('studio.tests.sets')<RawSet>`select ${setsWith(tx, projectId)} where s.org_id = ${tx.orgId} and s.project_id = ${projectId} order by s.created_at, s.id`
   return rows.map(setOf)
 }
 
 export async function findSet(tx: OrgTx, projectId: string, id: string): Promise<SetRow | null> {
-  const [row] = await tx.named('studio.tests.set')<RawSet>`select ${setsWith(tx)} where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.id = ${id}`
+  const [row] = await tx.named('studio.tests.set')<RawSet>`select ${setsWith(tx, projectId)} where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.id = ${id}`
   return row ? setOf(row) : null
 }
 
@@ -73,16 +73,16 @@ export async function deleteSet(tx: OrgTx, projectId: string, id: string): Promi
 }
 
 /** Who decides about cases, locks them and reads the locked ones, by name. Whoever answers for a set is one of them. */
-export async function deciders(tx: OrgTx, limit: number): Promise<StudioPerson[]> {
+export async function deciders(tx: OrgTx, projectId: string, limit: number): Promise<StudioPerson[]> {
   const rows = await tx.named('studio.tests.people')<{ id: string; name: string | null }>`
     select m.user_id as id, u.display_name as name from memberships m join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and ${approves(tx, 'studio.entry.approve')} order by u.display_name, m.user_id limit ${limit}`
+    where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.entry.approve')} order by u.display_name, m.user_id limit ${limit}`
   return rows.map(({ id, name }) => person(id, name)!)
 }
 
-export async function isDecider(tx: OrgTx, userId: string): Promise<boolean> {
+export async function isDecider(tx: OrgTx, projectId: string, userId: string): Promise<boolean> {
   const rows = await tx.named('studio.tests.is_decider')`
-    select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and ${approves(tx, 'studio.entry.approve')}`
+    select 1 from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} and ${approvesIn(tx, projectId, 'studio.entry.approve')}`
   return rows.length > 0
 }
 

@@ -17,11 +17,12 @@ import {
   type StudioMapRefusal, type StudioMapReviewers, type StudioMapSettings, type StudioMapState,
 } from '@nexgile/platform-client'
 import type { z } from 'zod'
+import type { ProjectStanding } from '../../authz/studio-project.ts'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import { holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
-import { approves, releaseApprovalOf } from '../rights.ts'
+import { approvesIn, releaseApprovalOf } from '../rights.ts'
 import { currentMap, fileOf, holdMap, known, partOfKind, personOf, writtenAs } from './catch-up.ts'
 import {
   approvalsOf, approvedSince, countEntries, countFiltered, decisionsOf, digestOf, facetsOf, insertDecisions, itemJson, listEntries, readEntries, readEntry, reviewersOf, setHead, writeEntries, type ListFilter, type ListPlace, type MapHead, type MapRow,
@@ -79,7 +80,7 @@ function placeOf(cursor: string | undefined): ListPlace | null {
   throw new ApiError('validation_failed', 'This is no place in the list.', { details: { reason: 'after' } })
 }
 
-export async function mapList(tx: OrgTx, projectId: string, caller: Pick<Caller, 'role'>, query: z.output<typeof StudioMapQuery>): Promise<StudioMapList> {
+export async function mapList(tx: OrgTx, projectId: string, caller: ProjectStanding, query: z.output<typeof StudioMapQuery>): Promise<StudioMapList> {
   const project = await openProject(tx, projectId)
   const place = placeOf(query.after)
   const head = await currentMap(tx, project)
@@ -91,14 +92,14 @@ export async function mapList(tx: OrgTx, projectId: string, caller: Pick<Caller,
   const { states: counted, ...facets } = await facetsOf(tx, projectId, states)
   return {
     version: project.version, entries: page.map(itemJson), next: last ? cursorOf(last) : null, total: await countFiltered(tx, projectId, filter), states: counted, facets,
-    settings: { peopleForFinal: await peopleForFinal(tx, head), approvers: await approversIn(tx) },
+    settings: { peopleForFinal: await peopleForFinal(tx, head), approvers: await approversIn(tx, projectId) },
     mayDecide: mayDecide(caller),
   }
 }
 
-/** How many people of the organisation may approve. */
-async function approversIn(tx: OrgTx): Promise<number> {
-  const [row] = await tx.named('studio.map.approvers')<{ n: number }>`select count(*)::int as n from memberships m where m.org_id = ${tx.orgId} and ${approves(tx, 'studio.entry.approve')}`
+/** How many people may approve in the project. */
+async function approversIn(tx: OrgTx, projectId: string): Promise<number> {
+  const [row] = await tx.named('studio.map.approvers')<{ n: number }>`select count(*)::int as n from memberships m where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.entry.approve')}`
   return row?.n ?? 0
 }
 
@@ -209,7 +210,7 @@ async function approvalOf(at: Situation, body: { seen: string; note: string }): 
   const { env, tx, caller, project, head, key, row } = at
   if (row.digest !== null && body.seen !== row.digest) refuse({ reason: 'changed', last: await lastDecision(at) })
   const responsible = ownerOf(row.entry)
-  const owner = responsible?.startsWith('person:') ? await ownerPersonOf(tx, responsible) : null
+  const owner = responsible?.startsWith('person:') ? await ownerPersonOf(tx, project.id, responsible) : null
   const given = row.digest === null ? [] : await approvalsOf(tx, project.id, key, row.digest, row.countsFrom)
   const problems = problemsOf(row.entry.kind, row.entry.content)
   const today = earliestToday(env.now())
@@ -262,11 +263,11 @@ function changedContent(entry: MapEntry, sent: Record<string, unknown>): EntryCo
   return { id: entry.content.id, ...fields, title: typeof fields.title === 'string' ? fields.title : '', ...(source !== undefined && { source }) }
 }
 
-/** Refuses an owner that nobody could be: a person who is not here, or who may not approve. */
-export async function checkOwner(tx: OrgTx, owner: string): Promise<void> {
+/** Refuses an owner that nobody could be: a person who is not here, or who may not approve in this project. */
+export async function checkOwner(tx: OrgTx, projectId: string, owner: string): Promise<void> {
   if (!OwnerSchema.safeParse(owner).success) refuse({ reason: 'no_such_owner' })
   if (!owner.startsWith('person:')) return
-  const person = await ownerPersonOf(tx, owner)
+  const person = await ownerPersonOf(tx, projectId, owner)
   if (!person) refuse({ reason: 'no_such_owner' })
   if (!mayDecide(person)) refuse({ reason: 'owner_may_not' })
 }
@@ -274,7 +275,7 @@ export async function checkOwner(tx: OrgTx, owner: string): Promise<void> {
 async function giveEntry(at: Situation, owner: string): Promise<Outcome> {
   const { tx, row } = at
   if (owner === row.entry.content.owner) refuse({ reason: 'same_owner' })
-  await checkOwner(tx, owner)
+  await checkOwner(tx, at.project.id, owner)
   return rewrite(at, writtenAs(row.entry, { ...row.entry.content, owner }, personOf(at.caller.userId), at.at.toISOString()), `${titled(row.entry)} has another owner`)
 }
 
@@ -283,7 +284,7 @@ async function stopEntry(at: Situation, reason: string): Promise<Outcome> {
   const owner = ownerOf(row.entry)
   const holds = row.entry.state === 'approved' || row.entry.inUse !== undefined
   if (!holds || row.removed) refuse({ reason: 'nothing_to_stop' })
-  if (owner?.startsWith('person:') && (await ownerPersonOf(at.tx, owner))?.id !== caller.userId) refuse({ reason: 'other_owner' })
+  if (owner?.startsWith('person:') && (await ownerPersonOf(at.tx, at.project.id, owner))?.id !== caller.userId) refuse({ reason: 'other_owner' })
   const by: Actor = { kind: 'person', id: owner?.startsWith('person:') ? (owner as `person:${string}`) : nameInPackage(caller), roles: owner ? [owner] : [] }
   const stopped = markOutdated(row.entry, { by, at: at.at.toISOString(), reason })
   if (!stopped.ok) refuse({ reason: 'no_owner' })

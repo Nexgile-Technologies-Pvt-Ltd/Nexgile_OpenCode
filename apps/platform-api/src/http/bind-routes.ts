@@ -54,6 +54,7 @@ import { GUEST_PROJECT_ROUTES } from '../authz/guest-project-routes.ts'
 import { HANDOVER_ROUTES } from '../authz/handover-routes.ts'
 import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
 import { isOAuthScope, isScope, scopesCover } from '../authz/scopes.ts'
+import { studioProjectOf } from '../authz/studio-project.ts'
 import { ReadersToCheck } from '../knowledge/readers/fresh.ts'
 import { recordBreakGlass } from '../modules/sso/break-glass.ts'
 import type { PlatformConfig } from '../config.ts'
@@ -975,7 +976,8 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         throw new ApiError('internal', undefined, { cause: new Error(`Organisation route asked about an unknown action (${route.id})`) })
       }
       const orgId = (input.params as { orgId: string }).orgId
-      const resource = orgRule.resource?.(input as never)
+      // ORG-1: whatever is below a project of Studio is about that project
+      const resource = orgRule.resource?.(input as never) ?? studioProjectOf(route, input.params) ?? undefined
       const target: AuthzTarget = resource ? { orgId, resource } : { orgId }
       bindAuthorizer(ctx, deps.authorizer)
       const guests = orgRule.guests ? { guests: route.method === 'GET' ? ('read' as const) : ('write' as const) } : {}
@@ -1008,7 +1010,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           target,
           async (scope) => {
             await breakGlass(scope)
-            return { orgId: scope.orgId, role: scope.role, ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}), ...(scope.handover ? { handover: scope.handover } : {}) }
+            return { orgId: scope.orgId, role: scope.role, ...(scope.studioProject && { studioProject: scope.studioProject }), ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}), ...(scope.handover ? { handover: scope.handover } : {}) }
           },
           { name: `authz.${route.id}`, ...guests, areas, projectGuests, ...handover },
         )

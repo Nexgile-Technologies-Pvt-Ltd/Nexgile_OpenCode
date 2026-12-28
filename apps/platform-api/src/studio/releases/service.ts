@@ -19,13 +19,14 @@ import {
 } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
-import { memberAllows, roleAllows, type Standing } from '../../authz/policy.ts'
+import { memberAllows } from '../../authz/policy.ts'
+import { allowsInProject, type ProjectStanding } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
 import { approvedHere } from '../ontology/catch-up.ts'
 import { callerOf, nameInPackage } from '../ontology/view.ts'
 import { holdProject, openProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { person, readFiles, type ProjectRow } from '../projects/store.ts'
-import { releaseApprovalOf, requireSecondPerson } from '../rights.ts'
+import { noProjectRight, releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { releasesChanged } from '../runtimes/releases.ts'
 import { casesAsTests } from '../tests/service.ts'
 import { changesSinceRelease, type Change } from './editors.ts'
@@ -43,8 +44,8 @@ import type { Looked, ShownReport, Texts } from './tasks.ts'
 import { lastRun, placesOf, workPlacesOf } from './test-runs-view.ts'
 import { runRelease } from './run.ts'
 
-/** Somebody who is signed in, with their role in the organisation. */
-export type ReleaseActor = StudioActor & Standing & { userId: string }
+/** Somebody who is signed in, with their role in the organisation and their right on the project. */
+export type ReleaseActor = StudioActor & ProjectStanding & { userId: string }
 
 const DAY_MS = 86_400_000
 /** The clocks of two machines differ. */
@@ -91,7 +92,7 @@ async function editorsOf(tx: OrgTx, projectId: string, upTo: number): Promise<Ed
 }
 
 /** Whether this person may approve the release of this version, as `approve` decides it, apart from what is missing for it. For their list of what waits. */
-export async function mayApproveVersion(tx: OrgTx, actor: Standing & { userId: string }, projectId: string, release: Pick<ReleaseRow, 'projectVersion' | 'askedBy'>): Promise<boolean> {
+export async function mayApproveVersion(tx: OrgTx, actor: ProjectStanding & { userId: string }, projectId: string, release: Pick<ReleaseRow, 'projectVersion' | 'askedBy'>): Promise<boolean> {
   if (!mayApprove(actor)) return false
   const editors = await editorsOf(tx, projectId, release.projectVersion)
   return !editors.ids.includes(actor.userId) && (editors.json.unknown.length === 0 || release.askedBy !== actor.userId)
@@ -150,7 +151,7 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
   const reasons = looks.flatMap((one, index) => reasonsWith(one, days).map((reason, nth) => (approvedReport !== null && index + nth === 0 ? { ...reason, message: `${reason.message} ${ASK_AGAIN}` } : reason)))
   const editors = await editorsOf(tx, project.id, project.version)
   const { personal } = await releaseApprovalOf(tx)
-  const others = personal ? [] : await othersOf(tx, editors.ids)
+  const others = personal ? [] : await othersOf(tx, project.id, editors.ids)
   const named = looked.package
   return {
     project, digest, files, looked, editors, others,
@@ -158,22 +159,22 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
     facts: {
       digest, package: named, errors: looked.errors, findings: looked.findings, warnings: looked.warnings, warned: looked.warned, notApproved: looked.notApproved,
       map: await approvedHere(tx, project), reasons: newest ? reasons : null, numbers: named ? await numbersOf(tx, named.name, project.id) : [],
-      owners: await ownersIn(env, tx, project.id, files), isPersonal: personal, others: others.length, isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
+      owners: await ownersIn(env, tx, project.id, files), isPersonal: personal, others: others.length, isOfSome: project.access === 'people', isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
     },
   }
 }
 
 // ── the page ─────────────────────────────────────────────────────────────────
 
-const mayEdit = (role: OrgRole): boolean => roleAllows(role, 'studio.package.edit')
-const mayApprove = (member: Standing): boolean => memberAllows(member, 'studio.release.approve')
-const mayManage = (role: OrgRole): boolean => roleAllows(role, 'studio.runtime.manage')
+const mayEdit = (actor: ProjectStanding): boolean => allowsInProject(actor, 'studio.package.edit')
+const mayApprove = (actor: ProjectStanding): boolean => allowsInProject(actor, 'studio.release.approve')
+const mayManage = (actor: ProjectStanding): boolean => allowsInProject(actor, 'studio.runtime.manage')
 const beforeJson = (before: Published | null) => before && { id: before.id, version: before.version, digest: before.digest, projectVersion: before.projectVersion }
 
-/** Everybody with the right to release, and whose own versions are in the way of some. */
-async function approversOf(tx: OrgTx, { ids, json: { people } }: Editors): Promise<StudioReleaseApprover[]> {
+/** Everybody with the right to release the project, and whose own versions are in the way of some. */
+async function approversOf(tx: OrgTx, projectId: string, { ids, json: { people } }: Editors): Promise<StudioReleaseApprover[]> {
   const versions = new Map(people.map((one) => [one.person.id, one.versions]))
-  return (await approversByName(tx, ids, L.approvers)).map(({ id, name, role }) => ({ person: person(id, name)!, role, versions: versions.get(id) ?? (ids.includes(id) ? 1 : 0) }))
+  return (await approversByName(tx, projectId, ids, L.approvers)).map(({ id, name, role }) => ({ person: person(id, name)!, role, versions: versions.get(id) ?? (ids.includes(id) ? 1 : 0) }))
 }
 
 export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string): Promise<StudioReleasePage> {
@@ -189,13 +190,13 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     needsForTests: needsFor(facts, true),
     before: beforeJson(editors.before),
     editors: editors.json,
-    approvers: facts.isPersonal ? [] : await approversOf(tx, editors),
+    approvers: facts.isPersonal ? [] : await approversOf(tx, projectId, editors),
     places: await workPlacesOf(env, tx),
     report: report?.shown ?? null,
     tests: { places: await placesOf(env, tx), last: await lastRun(env, tx, projectId) },
     open: open.toSorted((a, b) => Number(a.forTests) - Number(b.forTests)).map((row) => releaseJson(row, digest)),
     may: {
-      ask: mayEdit(actor.role), askForTests: mayManage(actor.role), addReport: mayEdit(actor.role),
+      ask: mayEdit(actor), askForTests: mayManage(actor), addReport: mayEdit(actor),
       allow: mayApprove(actor) && !facts.isPersonal && !editors.ids.includes(actor.userId),
     },
   }
@@ -228,7 +229,7 @@ export async function detailsOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor,
     editors: isLive ? editors.json : { people: [], unknown: [] },
     report: row.forTests ? null : row.reportId === null || row.reportId === at?.report?.row.id ? (at?.report?.shown ?? null) : await shownReport(env, tx, projectId, row.reportId),
     mayNotReview: reviewRefusal(actor, row, isLive, editors, at?.facts.isPersonal ?? false),
-    may: { sign: isLive && row.state === 'approved' && mayManage(actor.role), takeBack: row.state === 'published' && mayManage(actor.role), withdraw: isOpen(row) && mayEdit(actor.role) },
+    may: { sign: isLive && row.state === 'approved' && mayManage(actor), takeBack: row.state === 'published' && mayManage(actor), withdraw: isOpen(row) && mayEdit(actor) },
   }
 }
 
@@ -263,7 +264,10 @@ const json = async (tx: OrgTx, projectId: string, id: string, digest: string): P
 const cannot = (message: string): ApiError => new ApiError('validation_failed', message, { details: { reason: 'cannot_release' } })
 
 export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, body: { version: number; words: string; forTests: boolean; to?: string | undefined }): Promise<StudioRelease> {
-  if (body.forTests && !mayManage(actor.role)) throw new AuthzRefusal('studio.runtime.manage', 'role', 'forbidden', { message: 'Only Owners and Admins release for tests: no second person looks at such a release.' })
+  if (body.forTests && !mayManage(actor)) {
+    if (memberAllows(actor, 'studio.runtime.manage')) throw noProjectRight('studio.runtime.manage', projectId)
+    throw new AuthzRefusal('studio.runtime.manage', 'role', 'forbidden', { message: 'Only Owners and Admins release for tests: no second person looks at such a release.' })
+  }
   const project = await holdProject(tx, projectId)
   if (body.version !== project.version) throw refuseStep('newer_version', 'Somebody changed the project meanwhile. Look at what is new, then ask again.', { version: project.version })
   const at = await lookAt(env, tx, project)

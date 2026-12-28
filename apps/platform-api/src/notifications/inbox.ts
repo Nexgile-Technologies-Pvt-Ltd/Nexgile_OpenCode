@@ -2,7 +2,7 @@
  * A person's own notifications and preferences (PLT-12 step 11), always through `Db.withUser`: the `user_own`
  * policies show only their rows, and every read joins `memberships`, so leaving an organisation hides its
  * notifications (they come back if the person rejoins before the 90-day retention). A guest of an organisation (SGN-2)
- * sees those about the documents given to them now.
+ * sees those about the documents given to them now. One about a project of Studio is there only while the project is not shut to the person (ORG-1).
  */
 import type { Db, Tx } from '@nexgile/db'
 import { isNotificationType, notificationTypeSpec, type NotificationChannel, type NotificationType } from './catalogue.ts'
@@ -66,7 +66,8 @@ export function decodeListCursor(cursor: string | undefined): ListCursor | null 
 
 /** The notifications `n` of organisations the person belongs to now, about a document they see as a guest, or of a project they have a role on as one (SGN-10). */
 const theirs = (tx: Tx, userId: string) => tx.fragment`(
-  exists (select 1 from memberships m where m.org_id = n.org_id and m.user_id = ${userId})
+  (exists (select 1 from memberships m where m.org_id = n.org_id and m.user_id = ${userId})
+    and case when n.type like 'studio.%' then not studio_project_shut_to(n.org_id, n.payload ->> 'projectId', ${userId}) else true end)
   or (n.resource_type = 'spec_document' and exists (select 1 from guest_own_documents() g where g.org_id = n.org_id and g.document_id::text = n.resource_id))
   or exists (select 1 from guest_role_projects() g where g.org_id = n.org_id and g.project_id::text = n.payload ->> 'projectId')
   or (n.resource_type = 'spec_document' and guest_role_document(n.org_id, n.resource_id)))`

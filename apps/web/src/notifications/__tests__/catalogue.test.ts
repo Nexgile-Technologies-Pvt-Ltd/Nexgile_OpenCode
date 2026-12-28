@@ -47,11 +47,11 @@ describe('the catalogue and its words', () => {
 
   test('the notices of Studio are listed only where Studio is open (#1580)', () => {
     const ofStudio = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter(type => type.startsWith('studio.'))
-    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.agents.nobody'])
+    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.agents.nobody'])
     // who answers for an agent is a new part of Studio, with a switch of its own (LIB-1)
-    expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided'])
+    expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in'])
     for (const space of [{ studio: false }, { studio: true, personal: true }, { studio: false, personal: true }]) expect(ofStudio(space)).toEqual([])
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 3)
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 4)
   })
 
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {
@@ -232,6 +232,23 @@ describe("a version of a skill in the organisation's library (#1308)", () => {
     // a newer server's word, or no version: the skill alone
     expect(said('decided', { decision: 'moved' })).toEqual(['release-notes', null])
     expect(said('waits', { version: '3' })).toEqual(['release-notes', null])
+  })
+})
+
+describe('somebody who let themselves into a project (ORG-1)', () => {
+  test('the project, and who may do what in it now', () => {
+    const lines = (more: object = {}) => linesOf({ type: 'studio.access.let_in', payload: { projectId: 'p', name: 'Refunds', actorName: 'Ada', may: 'look', ...more } }, { somebody: 'Somebody', locale: 'en' })
+    const said = (more: object = {}) => {
+      const { key, values } = lines(more).detail!
+      return (en as Record<string, string>)[key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name]))
+    }
+    expect(lines().subject).toBe('Refunds')
+    const all = ['look', 'change', 'release', 'manage'].map(may => said({ may }))
+    expect(new Set(all).size).toBe(4)
+    for (const one of all) expect(one).toStartWith('Ada ')
+    expect(said({ actorName: null })).toStartWith('Somebody ')
+    // a newer server's word: the project alone
+    expect(lines({ may: 'everything' })).toEqual({ subject: 'Refunds', detail: null })
   })
 })
 

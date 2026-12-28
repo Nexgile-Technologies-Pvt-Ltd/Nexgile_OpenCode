@@ -186,6 +186,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const detail of ['full', 'minimal'] as const) {
     one('studio.release.waits', { ...SAMPLE_PAYLOADS['studio.release.waits'], actorName: null }, { ...ctx, detail })
     for (const what of ['approved', 'refused', 'signed', 'taken_back'] as const) one('studio.release.decided', { ...SAMPLE_PAYLOADS['studio.release.decided'], what }, { ...ctx, detail })
+    one('studio.agents.nobody', SAMPLE_PAYLOADS['studio.agents.nobody'], { ...ctx, detail })
+    for (const may of ['look', 'change', 'release', 'manage'] as const) one('studio.access.let_in', { ...SAMPLE_PAYLOADS['studio.access.let_in'], may, actorName: may === 'look' ? null : 'Ada Admin' }, { ...ctx, detail })
   }
   for (const standsInFor of ['Kim Example', null]) {
     one('specs.review.requested', { ...SAMPLE_PAYLOADS['specs.review.requested'], standsInFor }, ctx)
@@ -344,8 +346,8 @@ describe('every type', () => {
 
 describe("a person's personal space (ADR 0014)", () => {
   // Nobody is invited to a personal space, joins it, leaves it on a day somebody set or is its guest, it has no single sign-on and it is not deleted by itself
-  // (PERSONAL_SPACE_BLOCKED_ACTIONS), and who asks for documents there would ask themselves, so these emails are never about one and keep the organisation's wording
-  const neverPersonal = (type: string) => type === 'invitation.received' || type.startsWith('join_request.') || type.startsWith('role_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type.startsWith('sso.') || type.startsWith('guest.')
+  // (PERSONAL_SPACE_BLOCKED_ACTIONS), nobody shares a project of Studio there, and who asks for documents would ask themselves, so these emails are never about one and keep the organisation's wording
+  const neverPersonal = (type: string) => type === 'invitation.received' || type.startsWith('join_request.') || type.startsWith('role_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type.startsWith('sso.') || type.startsWith('guest.') || type === 'studio.agents.nobody' || type.startsWith('studio.access.')
   const STORED = 'Stored-Name-Of-The-Space'
   const VARIANT = /_personalSpace(_(?:one|other))?$/
   const personal = (o: Partial<RenderContext> = {}) => ctxRecording({ personal: true, orgName: STORED, orgSlug: 'personal-abcdefghijkl', ...o }).ctx

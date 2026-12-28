@@ -1,16 +1,20 @@
 /** Makes a project: its name, and what it begins with, which is nothing or a template (STU-4, TMS-2). */
-import { useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_LIMITS, type StudioProjectAccessKind } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
+import { useGap } from '../gaps'
+import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
 import { studioProjectPath, studioStorePath } from '../paths'
+import { FIELD } from '../release/parts'
 import { studioProblem } from '../studio-errors'
 import { BEGINNINGS, filesOf, type Beginning } from './beginning'
 import { nameOf } from './name'
@@ -42,10 +46,33 @@ export function BeginningChoice({ chosen, disabled, onChoose }: { chosen: Beginn
   )
 }
 
+/** Who sees the project from its first moment (ORG-1). Null: the person did not choose, so it is as the organisation says. */
+function WhoSees({ client, orgId, chosen, disabled, onChoose }: { client: StudioClient; orgId: string; chosen: StudioProjectAccessKind | null; disabled: boolean; onChoose(access: StudioProjectAccessKind): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const read = useCallback((signal: AbortSignal) => client.call('studio.access.settings', { params: { orgId } }, { signal }), [client, orgId])
+  const { value } = useRead(read)
+  // Without an answer nothing is offered that may not be so: the service makes it as the organisation says
+  const now = chosen ?? value?.newProjects
+  if (!now) return null
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className="text-label-sm font-medium">{t('studio.access.who.label')}</label>
+      <select id={id} value={now} disabled={disabled} onChange={(event) => onChoose(event.target.value as StudioProjectAccessKind)} className={`${FIELD} h-10`} data-new-project-access="">
+        <option value="everyone">{t('studio.access.who.everyone')}</option>
+        <option value="people">{t('studio.access.who.onlyMe')}</option>
+      </select>
+    </div>
+  )
+}
+
 export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: StudioClient; orgId: string; orgSlug: string; onClose(): void }) {
   const { t } = useTranslation()
   const [title, setTitle] = useState('')
   const [beginning, setBeginning] = useState<Beginning>('empty')
+  const [access, setAccess] = useState<StudioProjectAccessKind | null>(null)
+  const { personal } = useCurrentOrg()
+  const hasAccess = useGap('org', orgId) && !personal
   const [error, setError] = useState<unknown>(null)
   const [isMissing, setIsMissing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -64,7 +91,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
     try {
       const files = await filesOf(beginning, wanted)
       const message = beginning === 'empty' ? '' : t('studio.templates.message', { template: t(BEGINNINGS[beginning].title) })
-      const body = { title: wanted, files, message }
+      const body = { title: wanted, files, message, ...(access && { access }) }
       const { id } = await once(body, (idempotencyKey) => client.call('studio.projects.create', { params: { orgId }, body }, { idempotencyKey }))
       if (now.isThere()) navigateShell(studioProjectPath(orgSlug, id))
     } catch (caught) {
@@ -89,6 +116,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
         ref={field} id="studio-project-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={STUDIO_PROJECT_LIMITS.title} dir="auto" autoFocus autoComplete="off"
         error={isMissing ? t('studio.projects.titleMissing') : null} onChange={(event) => { setTitle(event.target.value); setIsMissing(false) }}
       />
+      {hasAccess && <WhoSees client={client} orgId={orgId} chosen={access} disabled={busy} onChoose={setAccess} />}
       <p className="text-label-sm text-secondary">{t('studio.templates.more')} <ShellLink href={studioStorePath(orgSlug)} className="font-medium text-accent underline underline-offset-2" data-new-project-store="">{t('studio.home.toStore')}</ShellLink></p>
       <BeginningChoice chosen={beginning} disabled={busy} onChoose={setBeginning} />
       {problem && !problem.silent && <RequestError problem={problem} />}

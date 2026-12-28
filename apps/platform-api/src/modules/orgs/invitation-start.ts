@@ -2,7 +2,8 @@
  * What an invited person sees first (docs/cloud/organisations-and-roles.md#what-they-see-first): a spec, or an agent of
  * Studio, that whoever invites them names. The first page shows it to the new member in their first week.
  *
- * Every member sees Studio's agents. A spec is in a project, and a member of the organisation can at most read the
+ * Every member sees Studio's agents, except those that only some people see (ORG-1): whoever invites gives access to one of those in the
+ * project itself, and until then the new member's first page leaves it out. A spec is in a project, and a member of the organisation can at most read the
  * projects that are open to all: so whoever accepts an invitation that names a spec gets a role on its project, Editor for
  * an Editor and Viewer for a Viewer of a private one. Only owners and administrators invite (`member.invite`), and they
  * manage the members of every project, so nothing is given that they could not give on the project's own page. An
@@ -11,6 +12,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { INVITATION_START_LIMIT as LIMIT, type InvitableRole, type InvitationStartChoice, type InvitationStartRef, type OrgHomeWelcomeEntry, type SpecsRole } from '@nexgile/platform-client'
 import { roleAllows } from '../../authz/policy.ts'
+import { allowsInProject, studioProjectGrant } from '../../authz/studio-project.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { effectiveRole, findOpenProject, roleAllowsSpecs, viewableProjectCondition } from '../../specs/authz.ts'
@@ -37,11 +39,11 @@ export async function invitationStarts(tx: OrgTx, deps: Deps, person: HomePerson
         order by s.updated_at desc, s.id limit ${LIMIT.spec}`
     : []
   const agents = isOn(deps, tx, person.userId, 'agent')
-    ? await tx.named('orgs.invite_start_agents')<{ id: string; name: string }>`
-        select id, left(title, 200) as name from studio_projects where org_id = ${tx.orgId} and deleted_at is null
+    ? await tx.named('orgs.invite_start_agents')<{ id: string; name: string; isPrivate: boolean }>`
+        select id, left(title, 200) as name, access = 'people' as "isPrivate" from studio_projects where org_id = ${tx.orgId} and deleted_at is null
         order by updated_at desc, id limit ${LIMIT.agent}`
     : []
-  return [...specs.map((s) => ({ kind: 'spec' as const, ...s })), ...agents.map((a) => ({ kind: 'agent' as const, ...a, place: null, isPrivate: false }))]
+  return [...specs.map((s) => ({ kind: 'spec' as const, ...s })), ...agents.map((a) => ({ kind: 'agent' as const, ...a, place: null }))]
 }
 
 /** The project of a spec that is still there and can be changed; null otherwise. */
@@ -100,7 +102,8 @@ async function startOf(tx: OrgTx, deps: Deps, person: HomePerson, { kind, id }: 
   if (!isOn(deps, tx, person.userId, kind)) return null
   if (kind === 'agent') {
     const agent = (await tx.named('home.welcome_agent')<{ name: string }>`select left(title, 200) as name from studio_projects where org_id = ${tx.orgId} and id = ${id} and deleted_at is null`)[0]
-    return agent ? { kind, studioProjectId: id, name: agent.name, mayWrite: roleAllows(person.role, 'studio.package.edit') } : null
+    const standing = { role: person.role, studioProject: await studioProjectGrant(tx, id, person.userId, person.role) }
+    return agent ? { kind, studioProjectId: id, name: agent.name, mayWrite: allowsInProject(standing, 'studio.package.edit') } : null
   }
   const spec = (await tx.named('home.welcome_spec')<{ projectId: string; projectKey: string; projectName: string; specSlug: string; specName: string }>`
     select p.id::text as "projectId", p.key as "projectKey", left(p.name, 200) as "projectName", s.slug as "specSlug", left(s.title, 200) as "specName"

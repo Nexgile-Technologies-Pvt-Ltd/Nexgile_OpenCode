@@ -5,12 +5,12 @@ import { compareNumbers, missingFor, needsFor, type ReleaseFacts } from '../need
 const digest = 'a'.repeat(64)
 const finding = (file: string) => ({ code: 'WRITE_NOT_APPROVED', severity: 'error' as const, file, path: ['state'], message: 'This action is a draft.', fix: 'Let its owner approve it.' })
 const READY: ReleaseFacts = {
-  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], warnings: 0, warned: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, reasons: [], numbers: [], owners: { nobody: [], total: 2 }, isPersonal: false, others: 1, isApproved: false, hasKey: true,
+  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], warnings: 0, warned: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, reasons: [], numbers: [], owners: { nobody: [], total: 2 }, isOfSome: false, isPersonal: false, others: 1, isApproved: false, hasKey: true,
 }
 const needs = (change: Partial<ReleaseFacts> = {}, forTests = false) => needsFor({ ...READY, ...change }, forTests)
 const missing = (change: Partial<ReleaseFacts>, forTests = false) => needs(change, forTests).filter(({ ok }) => !ok).map((need) => (StudioReleaseNeed.parse(need), expect(need.message).toMatch(/\.$/), need.code))
 type Number = Partial<ReleaseFacts['numbers'][number]> & { version: string }
-const HERE = { digest: 'b'.repeat(64), forTests: false, isOurs: true, project: 'Refund a customer' }
+const HERE = { digest: 'b'.repeat(64), forTests: false, isOurs: true, project: 'Refund a customer', isShut: false }
 const numberNeed = (version: string, numbers: Number[] = [], forTests = false) => {
   const need = needs({ package: { name: 'refund', version }, numbers: numbers.map((one) => ({ ...HERE, ...one })) }, forTests).find(({ code }) => code === 'number')
   if (need?.code !== 'number') throw new Error('no need')

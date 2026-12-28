@@ -43,11 +43,14 @@
  * `STUDIO_APPROVER_ACTIONS` with any role, and an auditor (`memberships.auditor`) those of `AUDITOR_ACTIONS` (`memberAllows`,
  * policy.ts).
  *
+ * What is about a project of Studio (`studio_project`) is asked twice: the role as above, and then the person's right on the
+ * project (studio-project.ts), which only takes away. A project that is shut to them is answered as one that is not there.
+ *
  * A role on a part of a project (SGN-7, docs/adr/0027-project-areas.md) counts only on the routes of `area-routes.ts`:
  * the resolver of a project's object gives it there (`OrgTx.areasOf`) and answers 404 anywhere else.
  */
 import { sqlState, type Db, type FileReader, type OrgTx } from '@nexgile/db'
-import { PERSONAL_SPACE_BLOCKED_ACTIONS, type OrgRole, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { PERSONAL_SPACE_BLOCKED_ACTIONS, studioRightAllows, type OrgRole, type SetupHandoverStepName } from '@nexgile/platform-client'
 import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import { isOwnClient } from '../modules/oauth/own-clients.ts'
@@ -56,8 +59,9 @@ import { guestProjects, guestStay, type GuestStay } from './guest.ts'
 import { heldStep, type HeldStep } from './handover.ts'
 import { memberAllows, POLICY } from './policy.ts'
 import { scopesCover } from './scopes.ts'
+import { NO_PROJECT_RIGHT, STUDIO_PROJECT, studioProjectGrant, type StudioProjectGrant } from './studio-project.ts'
 
-export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource' | 'suspended' | 'sso_required' | 'personal_space'
+export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource' | 'suspended' | 'sso_required' | 'personal_space' | 'project_right'
 
 export type Decision = Allowed | Denied
 
@@ -66,6 +70,8 @@ export interface Allowed {
   role: OrgRole
   /** The member approves in Studio, whatever their role (`memberAllows`). */
   studioApprover?: true
+  /** What they may do in the project of Studio that this is about (ORG-1). */
+  studioProject?: StudioProjectGrant
   /** An owner let in without the organisation's enforced identity provider (PLT-18 break-glass). */
   breakGlass?: BreakGlass
 }
@@ -205,13 +211,15 @@ const PERSONAL_SPACE_BLOCKED: ReadonlySet<string> = new Set(PERSONAL_SPACE_BLOCK
 /**
  * The error a denial is answered with: 404, 403 `org_suspended` for a suspended organisation (OPS-13), 403
  * `sso_required` with `details.signInUrl` (PLT-18), 403 `forbidden` with `details.reason: 'personal_space'` for what
- * a personal space cannot do (ADR 0014), else 403.
+ * a personal space cannot do (ADR 0014), 403 with `project_right` for what the person's right on a project of Studio does not
+ * allow (ORG-1), else 403.
  */
 export function deniedError(decision: Denied, forbiddenMessage?: string): ApiError {
   if (decision.status === 404) return new ApiError('not_found')
   if (decision.reason === 'suspended') return new ApiError('org_suspended')
   if (decision.reason === 'sso_required') return new ApiError('sso_required', undefined, { details: { signInUrl: decision.signInUrl ?? '/sign-in' } })
   if (decision.reason === 'personal_space') return new ApiError('forbidden', 'A personal space is yours alone: it has no other members, and it stays with your account.', { details: { reason: 'personal_space' } })
+  if (decision.reason === 'project_right') return new ApiError('forbidden', NO_PROJECT_RIGHT, { details: { reason: 'project_right' } })
   return new ApiError('forbidden', forbiddenMessage)
 }
 
@@ -313,8 +321,15 @@ export async function decide(
   const scopes = scopesOf(principal)
   // Rights are the intersection: the role must allow the action and a scope must cover it.
   if (scopes && !scopesCover(scopes, action)) return denied('scope', 403)
-  if (memberAllows({ role, studioApprover, auditor }, action)) return allowed(role)
   const resource = target.resource
+  if (memberAllows({ role, studioApprover, auditor }, action)) {
+    if (resource?.type !== STUDIO_PROJECT) return allowed(role)
+    // ORG-1: the role allows it in the organisation; the project can allow less
+    const grant = resource.orgId === target.orgId ? await studioProjectGrant(tx, resource.id, isServiceToken(principal) ? null : userId, role) : null
+    if (!grant) return denied('resource', 404)
+    return studioRightAllows(grant, action) ? { ...allowed(role), studioProject: grant } : denied('project_right', 403)
+  }
+  if (resource?.type === STUDIO_PROJECT) return denied('role', 403)
   if (!resource) return denied(POLICY[action] === 'resource' ? 'resource' : 'role', 403)
   if (resource.orgId !== target.orgId) return denied('resource', 404)
   const resolver = grants.get(resource.type)
@@ -332,6 +347,8 @@ export interface OrgScope {
   role: OrgRole
   /** The member approves in Studio, whatever their role (`memberAllows`). */
   studioApprover?: true
+  /** What the caller may do in the project of Studio of the route (ORG-1): set on every route below one. */
+  studioProject?: StudioProjectGrant
   /** Set for a guest of the organisation (SGN-2): only on a route whose `authz` says `guests: true`. */
   guest?: GuestStay
   /** Set for a guest with a role on a whole project (SGN-10): only on a route of `GUEST_PROJECT_ROUTES`, and then without `guest`. */
@@ -508,7 +525,7 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
             refusal = decision
             return undefined
           }
-          return run(tx, { orgId: target.orgId, role: decision.role, tx, ...(decision.studioApprover && { studioApprover: true }), ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
+          return run(tx, { orgId: target.orgId, role: decision.role, tx, ...(decision.studioApprover && { studioApprover: true }), ...(decision.studioProject && { studioProject: decision.studioProject }), ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
         },
         { userId, files: fileReaderOf(principal), name: opts?.name ?? `authz.${action}`, isServiceToken: isServiceToken(principal), areas: opts?.areas === true },
       )

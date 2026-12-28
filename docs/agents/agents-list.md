@@ -40,7 +40,9 @@ list and says so. A release that was taken back is no last release any more. Whe
 
 ## Who sees it
 
-Everybody who may see the projects of the organisation. Nobody sees an agent of another organisation. Projects that were deleted are not in it.
+Everybody who may see the projects of the organisation. Nobody sees an agent of another organisation, or one of a
+[project that is shut to them](project-members.md): its agents are in no line, no number, no choice of a filter and no file, and
+whoever may only look at a project notes nothing about its agents. Projects that were deleted are not in it.
 
 ## Large organisations
 

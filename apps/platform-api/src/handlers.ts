@@ -82,6 +82,7 @@ import { oauthHandlers } from './modules/oauth/handlers.ts'
 import { legalHandlers } from './legal/handlers.ts'
 import { subprocessorListHandlers } from './legal/subprocessor-handlers.ts'
 import { mcpHandlers } from './mcp/route.ts'
+import { studioAccessHandlers } from './studio/access/routes.ts'
 import { studioAssistantHandlers } from './studio/assistant/routes.ts'
 import { studioAgentHandlers } from './studio/agents/routes.ts'
 import { studioStoreHandlers } from './studio/store/routes.ts'
@@ -182,6 +183,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...agentLimitsHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),
+      ...studioAccessHandlers(deps),
       ...studioAssistantHandlers(deps),
       ...studioDocumentHandlers(deps),
       ...studioStoreHandlers(deps),

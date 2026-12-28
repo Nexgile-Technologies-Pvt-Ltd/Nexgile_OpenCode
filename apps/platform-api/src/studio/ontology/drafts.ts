@@ -92,7 +92,7 @@ export async function entriesOfService(tx: OrgTx, projectId: string, ref: string
 export async function putDrafts(env: StudioEnv, tx: OrgTx, actor: MapActor, projectId: string, { from, finds, documents, standing, only }: Drafts): Promise<StudioMapDrafted> {
   const project = await holdProject(tx, projectId)
   await holdMap(tx, project)
-  if (standing?.owner !== undefined) await checkOwner(tx, standing.owner)
+  if (standing?.owner !== undefined) await checkOwner(tx, projectId, standing.owner)
   const rows = await readEntries(tx, projectId)
   const at = new Date(env.now())
   const taken = await readable(finds)

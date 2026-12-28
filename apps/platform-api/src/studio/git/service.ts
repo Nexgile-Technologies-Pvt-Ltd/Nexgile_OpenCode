@@ -79,7 +79,11 @@ export async function connectGit(env: GitServiceEnv, tx: OrgTx, actor: Person, p
   if (!branch) throw conflict('This repository has no branch yet. Make a first commit there, a README for example.', { reason: 'no_branch' })
 
   const [other] = await overlappingLinks(tx, projectId, { repositoryId, branch, folder })
-  if (other) throw conflict(`The project "${other.title}" is connected to this folder, or to one in it or around it.`, { reason: 'folder_taken', project: { id: other.id, title: other.title }, folder: other.folder })
+  if (other) throw conflict(`${other.project ? `The project "${other.project.title}"` : 'Another project'} is connected to this folder, or to one in it or around it.`, {
+    reason: 'folder_taken', project: other.project,
+    // a folder is often named after its project
+    folder: other.project && other.folder,
+  })
 
   const now = await findLink(tx, projectId)
   const samePlace = now?.repositoryId === repositoryId && now.branch === branch && now.folder === folder

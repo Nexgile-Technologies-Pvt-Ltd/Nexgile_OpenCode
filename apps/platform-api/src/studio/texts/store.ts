@@ -1,5 +1,5 @@
 /** The shared texts in the database (#1771; migration 0393_studio_texts.sql says what the rows mean). Rules are in service.ts. Every function runs in the caller's organisation transaction. */
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import type { StudioTextInfo, StudioTextUse, StudioTextVersion } from '@nexgile/platform-client'
 import { person } from '../projects/store.ts'
 
@@ -105,13 +105,14 @@ export async function addVersion(tx: OrgTx, id: string, v: NewVersion, keep: num
   await insertVersion(tx, id, v)
   await tx.named('studio.texts.advance')`update studio_texts set version = ${v.version} where org_id = ${tx.orgId} and id = ${id}`
   if (v.version <= keep) return
-  await tx.named('studio.texts.forget')`
+  // a project that is shut to the person has its version too
+  await forNobody(tx, () => tx.named('studio.texts.forget')`
     delete from studio_text_versions v using studio_texts t
     where v.org_id = ${tx.orgId} and v.text_id = ${id} and t.org_id = v.org_id and t.id = v.text_id
       and v.version <= (select o.version from studio_text_versions o where o.org_id = v.org_id and o.text_id = v.text_id order by o.version desc offset ${keep} limit 1)
       and not exists (select 1 from studio_text_uses u where u.org_id = v.org_id and u.text_id = v.text_id and u.version = v.version)
       and not exists (select 1 from studio_projects p join studio_files f on f.org_id = p.org_id and f.project_id = p.id and f.to_version is null and f.path = 'skills/' || t.name || '/SKILL.md'
-        where p.org_id = v.org_id and f.sha256 = v.sha256)`
+        where p.org_id = v.org_id and f.sha256 = v.sha256)`)
 }
 
 export async function deleteText(tx: OrgTx, id: string): Promise<void> {

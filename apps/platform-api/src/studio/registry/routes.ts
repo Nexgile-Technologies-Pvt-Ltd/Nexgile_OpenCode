@@ -10,6 +10,7 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { runExportFileName } from '../../testing/run-csv.ts'
 import { actorOf } from '../projects/routes.ts'
+import { requireInProjects } from '../rights.ts'
 import { agentPage } from './agent.ts'
 import { registryCsv } from './csv.ts'
 import { cardRules } from './env.ts'
@@ -57,7 +58,16 @@ export function studioRegistryHandlers(deps: AppDeps): Handlers<typeof STUDIO_RE
       },
     },
     'studio.registry.agent': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => agentPage(orgScope(ctx).tx, params.projectId, params.agent, deps.now()) },
-    'studio.registry.note': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => note(env, orgScope(ctx).tx, actorOf(ctx), body) },
+    'studio.registry.note': {
+      authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS,
+      async handle(ctx, { body }) {
+        const { tx, role } = orgScope(ctx)
+        const by = actorOf(ctx)
+        const projects = body.agents.flatMap((ref) => ('projectId' in ref ? [ref.projectId] : []))
+        await requireInProjects(tx, 'studio.package.edit', projects, { userId: by.userId, role })
+        return note(env, tx, by, body)
+      },
+    },
     'studio.registry.makeFolder': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => makeFolder(env, orgScope(ctx).tx, actorOf(ctx), body) },
     'studio.registry.renameFolder': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => renameFolder(env, orgScope(ctx).tx, actorOf(ctx), params.folderId, body) },
     'studio.registry.deleteFolder': {

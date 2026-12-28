@@ -52,10 +52,12 @@ const ADMINS = [
   'studio.runtime.manage',
   'studio.git.manage',
   'studio.store.approve',
+  // ORG-1: make groups, find projects that only some people see, and say what a new project is
+  'studio.people.manage',
 ] as const
 
-/** Creating a workspace (PLT-07) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1): every role but the view-only one. */
-const WRITERS = ['workspace.create', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit'] as const
+/** Creating a workspace (PLT-07) and a spec project (SPC-01), publishing a skill (SAG-03), building in Studio (STU-1), saying who sees a project there that they manage (ORG-1): every role but the view-only one. */
+const WRITERS = ['workspace.create', 'specs.project.create', 'skills.publish', 'studio.project.create', 'studio.package.edit', 'studio.project.share'] as const
 
 /** The actions each role has on its organisation without a resource grant, sorted. */
 export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {
@@ -107,7 +109,7 @@ export function memberAllows(member: MemberStanding, action: string): boolean {
  * Studio (STU-1), and it is deleted with its owner's account, not by itself. The server refuses these with 403 `forbidden`, `details.reason: 'personal_space'` (`decide()` reads
  * this list; `role-actions.test.ts` checks every name is an action); the web app hides their pages and buttons.
  */
-export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['directory.sync', 'guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'studio.release.approve']
+export const PERSONAL_SPACE_BLOCKED_ACTIONS: readonly string[] = ['directory.sync', 'guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'studio.people.manage', 'studio.project.share', 'studio.release.approve']
 
 /** True when `action` is possible in a personal space at all (the role still has to allow it). */
 export function personalSpaceAllows(action: string): boolean {

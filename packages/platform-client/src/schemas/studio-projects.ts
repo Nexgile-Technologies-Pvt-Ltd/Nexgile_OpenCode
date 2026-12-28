@@ -76,6 +76,39 @@ export const StudioMessage = line(L.message)
 export const StudioPerson = z.strictObject({ id: Id, name: z.string().max(200).nullable() })
 export type StudioPerson = z.infer<typeof StudioPerson>
 
+/**
+ * Who sees a project (ORG-1, schemas/studio-access.ts): everybody in the organisation, whose role says what they may do there, or only the
+ * people and groups that it names.
+ */
+export const STUDIO_PROJECT_ACCESS = ['everyone', 'people'] as const
+export type StudioProjectAccessKind = (typeof STUDIO_PROJECT_ACCESS)[number]
+/**
+ * What somebody may do in a project, as far as their role in the organisation allows it. Each has the ones before it: look at it, change
+ * it, approve in its business map and its releases, and say who sees it (and connect it with Git and delete it).
+ */
+export const STUDIO_PROJECT_RIGHTS = ['look', 'change', 'release', 'manage'] as const
+export type StudioProjectRight = (typeof STUDIO_PROJECT_RIGHTS)[number]
+/** Whether `has` holds `needed`: each right has the ones before it. */
+export const studioRightHolds = (has: StudioProjectRight, needed: StudioProjectRight): boolean => STUDIO_PROJECT_RIGHTS.indexOf(has) >= STUDIO_PROJECT_RIGHTS.indexOf(needed)
+
+/** The right on a project that an action on it needs, besides the role in the organisation that allows it. */
+const NEEDS: Readonly<Record<string, StudioProjectRight>> = {
+  'studio.project.view': 'look',
+  'studio.package.edit': 'change',
+  'studio.entry.approve': 'release',
+  'studio.release.approve': 'release',
+  // it signs a release and takes one back
+  'studio.runtime.manage': 'release',
+  'studio.git.manage': 'manage',
+  'studio.project.share': 'manage',
+}
+/** Whether the right on a project is enough for an action on it. An action that nobody thought of here is refused. */
+export function studioRightAllows({ access = 'everyone', may = 'manage' }: { access?: StudioProjectAccessKind | undefined; may?: StudioProjectRight | undefined }, action: string): boolean {
+  // to delete a project of some people is for whoever manages it; one that is for everybody is deleted by who may make one, as ever
+  const needed = action === 'studio.project.create' ? (access === 'people' ? 'manage' : 'change') : NEEDS[action]
+  return needed !== undefined && studioRightHolds(may, needed)
+}
+
 export const StudioProject = z.strictObject({
   id: Id,
   title: z.string(),
@@ -91,6 +124,10 @@ export const StudioProject = z.strictObject({
   updatedBy: StudioPerson.nullable(),
   /** Null unless it was deleted. It can be brought back until `goneAt`. */
   deleted: z.strictObject({ at: Timestamp, by: StudioPerson.nullable(), goneAt: Timestamp }).nullable(),
+  /** Who sees it. Left out by a server from before ORG-1: everybody. */
+  access: z.enum(STUDIO_PROJECT_ACCESS).optional(),
+  /** What the person who asks may do in it, as far as their role allows it. Left out as `access` is: all that the role allows. */
+  may: z.enum(STUDIO_PROJECT_RIGHTS).optional(),
 })
 export type StudioProject = z.infer<typeof StudioProject>
 
@@ -165,6 +202,11 @@ export const StudioProjectCreate = z
     message: StudioMessage.default(''),
     /** Begins with the files of this version of another project instead. Those who changed them since its last release count as writers here too. */
     from: z.strictObject({ projectId: Id, version: VersionNumber }).optional(),
+    /**
+     * Who sees it from its first moment. Left out: as the organisation says (`studio.access.settings`). A copy of a project that only some
+     * people see is for its maker alone at first, whatever stands here.
+     */
+    access: z.enum(STUDIO_PROJECT_ACCESS).optional(),
   })
   .refine((body) => body.from === undefined || body.files.length === 0, 'give the files or the project to begin with, not both')
 export type StudioProjectCreate = z.input<typeof StudioProjectCreate>

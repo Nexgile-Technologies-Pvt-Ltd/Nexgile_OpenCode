@@ -2,10 +2,12 @@
  * A project with the files of its newest version (STU-2's routes). A version never changes, so its files are read once: reading again asks
  * for the project only, and for the files when somebody saved a newer version.
  *
- * `read` is for a person who waits: it says that it reads, and what went wrong. `look` is for a page that stays up to date by itself.
+ * `read` is for a person who waits: it says that it reads, and what went wrong. `look` is for a page that stays up to date by itself. A project
+ * that is not there any more, or not for this person (ORG-1), goes from the page with everything of it.
  */
 import type { StudioProject } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { codeOf, reasonOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
 import { isPassing } from '../studio-errors'
 
@@ -62,19 +64,23 @@ export class ProjectStore {
     await this.read()
   }
 
-  /** Asks without a word whether there is something newer. Nothing is drawn again when there is not. */
-  look(): Promise<void> {
+  /**
+   * Asks without a word whether there is something newer. Nothing is drawn again when there is not. `withFiles` false: for a view in which a
+   * newer version waits until the person comes back to it. What they may do in the project changes at once all the same.
+   */
+  look(withFiles = true): Promise<void> {
     if (this.reading) return this.reading
-    return this.looking ??= this.ask(false).finally(() => { this.looking = null })
+    return this.looking ??= this.ask(false, withFiles).finally(() => { this.looking = null })
   }
 
-  private async ask(isAwaited: boolean): Promise<void> {
+  private async ask(isAwaited: boolean, withFiles = true): Promise<void> {
     const params = { orgId: this.orgId, projectId: this.projectId }
     /** Somebody waits for the read after this look. */
     const still = () => ({ reading: !isAwaited && this.reading !== null })
     try {
-      const project = await this.client.call('studio.projects.get', { params })
+      const said = await this.client.call('studio.projects.get', { params })
       let { open } = this.snapshot
+      const project = !withFiles && open && open.version !== said.version ? { ...open.project, access: said.access, may: said.may } : said
       if (open?.version !== project.version) {
         const { version, files } = await this.client.call('studio.versions.package', { params: { ...params, version: project.version } })
         const encoder = new TextEncoder()
@@ -87,7 +93,8 @@ export class ProjectStore {
       if (!isSame) this.set({ open: { ...open, project }, error: null, ...still() })
     } catch (error) {
       if (!isAwaited && isPassing(error) && ++this.missed < MISSED_LOOKS) return
-      this.set({ ...this.snapshot, error, ...still() })
+      const isGone = codeOf(error) === 'not_found' && reasonOf(error) !== 'project_deleted'
+      this.set({ open: isGone ? null : this.snapshot.open, error, ...still() })
     }
   }
 

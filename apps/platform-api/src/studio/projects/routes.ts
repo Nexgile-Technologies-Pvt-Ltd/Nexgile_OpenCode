@@ -7,6 +7,7 @@ import type { STUDIO_PROJECT_ROUTES } from '@nexgile/platform-client'
 import { STUDIO_PROJECT_LIMITS as L } from '@nexgile/platform-client'
 import { auditActor } from '../../audit/route-hook.ts'
 import { orgScope } from '../../authz/authorize.ts'
+import type { ProjectStanding } from '../../authz/studio-project.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -40,6 +41,13 @@ export function actorOf(ctx: RequestContext): StudioActor & { userId: string } {
   }
 }
 
+/** Their place in the organisation, and what they may do in the project of the route (ORG-1). */
+export function standingIn(ctx: RequestContext): ProjectStanding {
+  const { role, studioApprover, studioProject } = orgScope(ctx)
+  if (!studioProject) throw new Error('this route is about no project of Studio')
+  return { role, studioApprover, studioProject }
+}
+
 export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PROJECT_ROUTES> {
   const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
   /** A version of a project that is not deleted. */
@@ -60,7 +68,14 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       authz: CREATE,
       rateLimit: CHANGES,
       audit: OWN_ROWS,
-      handle: (ctx, { body: { from, ...input } }) => (from ? copyProject(env, orgScope(ctx).tx, actorOf(ctx), from, input) : createProject(env, orgScope(ctx).tx, actorOf(ctx), input)),
+      handle(ctx, { body: { from, access, ...input } }) {
+        const { tx, orgId } = orgScope(ctx)
+        const actor = actorOf(ctx)
+        if (access !== undefined && !deps.flags.isEnabled('studio.gaps.org', { orgId, userId: actor.userId })) {
+          throw new ApiError('feature_disabled', 'Projects for some people only are not open yet.', { details: { flag: 'studio.gaps.org' } })
+        }
+        return from ? copyProject(env, tx, actor, from, { ...input, access }) : createProject(env, tx, actor, input, { access })
+      },
     },
     'studio.projects.get': {
       authz: VIEW,

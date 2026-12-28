@@ -27,11 +27,11 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
 /**
  * ADR 0014: the types a personal space is never sent. `authorize()` refuses there what they report
  * (`PERSONAL_SPACE_BLOCKED_ACTIONS`: inviting a member, single sign-on, deleting the space alone), it has nobody to hand a
- * step of its setup to, no guests (SGN-2), nobody to pass things on to (SGN-9), to stand in (SGN-8) or to approve a release (#1580), and each of their sentences speaks of an organisation or of its
+ * step of its setup to, no guests (SGN-2), nobody to pass things on to (SGN-9), to stand in (SGN-8), to approve a release (#1580) or to share a project of Studio with (ORG-1), and each of their sentences speaks of an organisation or of its
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.agents.nobody', 'studio.release.decided', 'studio.release.waits'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.release.decided', 'studio.release.waits'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), and the one about agents of nobody only where the list says who answers for them (LIB-1). */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean } | null | undefined): readonly T[] {
@@ -225,6 +225,14 @@ const studioReleaseDetail = (what: unknown, payload: Record<string, unknown>, { 
   return key && version ? { key, values: { version, actorName: personName(payload.actorName, somebody) } } : null
 }
 
+/** ORG-1: an Owner or Admin gave themselves a right on a project that was shut to them. The project is the item's subject. */
+const STUDIO_ACCESS_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['look', 'web.notifications.inbox.studioAccess.look'],
+  ['change', 'web.notifications.inbox.studioAccess.change'],
+  ['release', 'web.notifications.inbox.studioAccess.release'],
+  ['manage', 'web.notifications.inbox.studioAccess.manage'],
+])
+
 /** A step of the setup that can be handed over (`SETUP_HANDOVER_STEPS`). */
 const isStep = (step: unknown): step is string => step === 'sign_in' || step === 'git' || step === 'limits'
 
@@ -259,6 +267,10 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   },
   'skills.version.waits': (payload, words) => skillVersionDetail('waits', payload, words),
   'skills.version.decided': (payload, words) => skillVersionDetail(payload.decision, payload, words),
+  'studio.access.let_in': (payload, { somebody }) => {
+    const key = STUDIO_ACCESS_KEYS.get(payload.may)
+    return key ? { key, values: { actorName: personName(payload.actorName, somebody) } } : null
+  },
   'studio.release.waits': (payload, words) => studioReleaseDetail('waits', payload, words),
   'studio.release.decided': (payload, words) => studioReleaseDetail(payload.what, payload, words),
   'studio.agents.nobody': ({ count, personName: name }, { somebody }) => typeof count === 'number' ? { key: 'web.notifications.inbox.agentsOfNobody', values: { count, name: personName(name, somebody) } } : null,

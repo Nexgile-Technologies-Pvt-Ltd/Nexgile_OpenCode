@@ -7,7 +7,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import { EmptyState } from '../EmptyState'
 import { Map as MapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { memberAllows, type StudioMapDecide, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
+import type { StudioMapDecide, StudioMapEntry, StudioMapItem, StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { useGap } from '../gaps'
@@ -15,6 +15,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
+import { mayInProject } from '../access/access-words'
 import type { StudioClient } from '../home-store'
 import { focusLater, tellElsewhere, useShown, useStillAt, type TakeFocus } from '../meanwhile'
 import { studioProjectPath } from '../paths'
@@ -50,7 +51,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const place = useMemo(() => placeOf(search), [search])
   const { filters, entry: openKey, page } = place
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
-  const mayDecide = memberAllows(org, 'studio.entry.approve')
+  const mayDecide = mayInProject(org, project, 'studio.entry.approve')
   const takesInServices = useGap('cnx', org.orgId)
 
   const list = useMemo(() => new MapStore(client, params.orgId, params.projectId, keptCount('map')), [client, params])

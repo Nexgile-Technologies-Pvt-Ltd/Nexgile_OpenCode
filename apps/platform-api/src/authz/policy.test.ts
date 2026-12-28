@@ -52,6 +52,8 @@ const MATRIX: Record<Action, string> = {
   'studio.runtime.manage': '✓ ✓ · ·',
   'studio.git.manage': '✓ ✓ · ·',
   'studio.store.approve': '✓ ✓ · ·',
+  'studio.project.share': '✓ ✓ ✓ ·',
+  'studio.people.manage': '✓ ✓ · ·',
   'specs.project.view': 'R R R R',
   'specs.project.manage': 'R R R R',
   'specs.project.delete': 'R R R R',

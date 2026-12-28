@@ -553,6 +553,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
 async function writeTableFile(ctx: ExportPartContext, table: string, file: TableFile): Promise<number> {
   const encoder = new TextEncoder()
   const limit = file.pageRows ?? TABLE_PAGE_ROWS
+  const ofStudio = Object.hasOwn(STUDIO_TABLE_FILES, table)
   let after: Row | null = null
   let rows = 0
   let done = false
@@ -562,7 +563,7 @@ async function writeTableFile(ctx: ExportPartContext, table: string, file: Table
         controller.close()
         return
       }
-      const page: Row[] = await ctx.db.withOrg(ctx.orgId!, (tx) => file.page(tx, after, limit), { name: `privacy.export_t_${table}`, files: { userId: ctx.userId } })
+      const page: Row[] = await ctx.db.withOrg(ctx.orgId!, (tx) => file.page(tx, after, limit), { name: `privacy.export_t_${table}`, files: { userId: ctx.userId }, ...(ofStudio && { userId: ctx.userId }) })
       if (page.length < limit) done = true
       if (page.length === 0) {
         controller.close()
@@ -585,10 +586,21 @@ async function writeTableFile(ctx: ExportPartContext, table: string, file: Table
   return rows
 }
 
+/** ORG-1: how many projects of Studio are not in the export, because the person who asked is none of those who may see them. */
+async function noteShutProjects(ctx: ExportPartContext): Promise<void> {
+  const [row] = await ctx.db.withOrg(
+    ctx.orgId!,
+    (tx) => tx.named('privacy.export_shut_projects')<{ n: number }>`select count(*)::int as n from studio_projects_shut()`,
+    { name: 'privacy.export_shut_projects', userId: ctx.userId },
+  )
+  if (row!.n > 0) ctx.note('tables', `projects of Studio not included: ${row!.n}, which only some people see. An Owner or Admin can give themselves access in Studio, and then ask for the export again`)
+}
+
 /** The `tables/<table>.jsonl` files of an organisation export; counts `tables.<table>` rows for each. */
 export async function tablesPart(ctx: ExportPartContext): Promise<void> {
   for (const [table, file] of Object.entries(TABLE_FILES)) {
     if (ctx.signal.aborted) throw new Error('the job was taken over')
     ctx.count(`tables.${table}`, await writeTableFile(ctx, table, file))
   }
+  await noteShutProjects(ctx)
 }

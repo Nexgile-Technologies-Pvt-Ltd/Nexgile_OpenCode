@@ -2,8 +2,10 @@
  * What an organisation notes about its agents, in the database (LIB-1; migration 0441_studio_registry.sql says what the rows mean). Rules are in
  * notes.ts and outside.ts. Every function runs in the caller's organisation transaction, but `dueOrganizations` and `dueCards`, which look over all organisations for the job.
  */
-import type { OrgTx, Tx } from '@nexgile/db'
+import { forNobody, type OrgTx, type Tx } from '@nexgile/db'
 import type { StudioAgentCard, StudioAgentDoes, StudioOutsideAgent, StudioRegistryFilters } from '@nexgile/platform-client'
+import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { entryOf, SHARERS } from '../access/store.ts'
 import { textList } from '../lists.ts'
 
 /** One change at a time in an organisation: two people who note something about the same agents are told apart, and no limit is passed by two at once. */
@@ -118,13 +120,36 @@ export async function isMember(tx: OrgTx, userId: string): Promise<boolean> {
   return (await tx.named('studio.registry.is_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${userId}`).length > 0
 }
 
-/** Nobody answers for the agents of this person from now on. The answer is how many they are. */
-export async function clearOwner(tx: OrgTx, userId: string, at: Date): Promise<number> {
-  const [row] = await tx.named('studio.registry.owner_left')<{ n: number }>`
+/** The agents of somebody who left: the project of each of them, and how many are of other platforms. */
+export interface LeftAgents {
+  projects: string[]
+  outside: number
+}
+
+/** Nobody answers for the agents of this person from now on, also in projects that are shut to whoever takes them out. */
+export async function clearOwner(tx: OrgTx, userId: string, at: Date): Promise<LeftAgents> {
+  const [row] = await forNobody(tx, () => tx.named('studio.registry.owner_left')<LeftAgents>`
     with own as (update studio_registry_notes set owner_id = null, revision = revision + 1, changed_by = null, changed_at = ${at} where org_id = ${tx.orgId} and owner_id = ${userId} returning project_id),
     outside as (update studio_registry_outside set owner_id = null, revision = revision + 1, changed_by = null, changed_at = ${at} where org_id = ${tx.orgId} and owner_id = ${userId} returning 1)
-    select ((select count(*) from own join studio_projects p on p.org_id = ${tx.orgId} and p.id = own.project_id and p.deleted_at is null) + (select count(*) from outside))::int as n`
-  return row!.n
+    select coalesce((select array_agg(p.id::text) from own join studio_projects p on p.org_id = ${tx.orgId} and p.id = own.project_id and p.deleted_at is null), '{}') as projects,
+      (select count(*) from outside)::int as outside`)
+  return row!
+}
+
+/**
+ * Who hears that nobody answers for these agents, and for how many of them (ORG-1): the Owners and Admins, of those that they see, and in a
+ * project of some people whoever manages it.
+ */
+export function whoHears(tx: OrgTx, { projects, outside }: LeftAgents): Promise<Array<{ id: string; agents: number }>> {
+  return forNobody(tx, () => tx.named('studio.registry.who_hears')<{ id: string; agents: number }>`
+    with gone as (select p.id, p.access from unnest(${uuidArray(projects)}::uuid[]) g(id) join studio_projects p on p.org_id = ${tx.orgId} and p.id = g.id),
+    heard as (
+      select m.user_id::text as id, case when m.role in ('owner', 'admin') then ${outside}::int else 0 end + (select count(*)::int from gone left join studio_project_rights(m.org_id, m.user_id) r on r.project_id = gone.id
+        where case when gone.access = 'people' then r.may = 4 or (r.may is not null and m.role in ('owner', 'admin')) else m.role in ('owner', 'admin') end) as agents
+      from memberships m where m.org_id = ${tx.orgId} and (m.role in ('owner', 'admin') or (m.role = any(${textList(tx, SHARERS)})
+        and exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id in (select id from gone where access = 'people') and e.may = 'manage' and ${entryOf(tx)})))
+    )
+    select id, agents from heard where agents > 0 order by id`)
 }
 
 // ── agents of other platforms ────────────────────────────────────────────────
@@ -272,11 +297,14 @@ export const heardOfAgents = (tx: OrgTx): Promise<HeardRow[]> =>
     select runtime_id as "runtimeId", area, package, agent, known_since as "knownSince", last_used_at as "lastUsedAt", asked_at as "askedAt", answers, took_ms as "tookMs", since, problem
     from studio_runtime_agents where org_id = ${tx.orgId}`
 
-/** The project from which each package was released last for the real work, or for tests when it never was for the real work. */
+/**
+ * The project from which each package was released last for the real work, or for tests when it never was for the real work. Also one that is
+ * shut to the person: then its numbers belong to no line that they see, and not to another project with the same package.
+ */
 export const projectsOfPackages = (tx: OrgTx): Promise<Array<{ package: string; projectId: string }>> =>
-  tx.named('studio.registry.packages')<{ package: string; projectId: string }>`
+  forNobody(tx, () => tx.named('studio.registry.packages')<{ package: string; projectId: string }>`
     select distinct on (r.package) r.package, r.project_id as "projectId" from studio_releases r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
-    where r.org_id = ${tx.orgId} and r.state in ('published', 'taken_back') order by r.package, r.for_tests, r.published_at desc, r.id desc`
+    where r.org_id = ${tx.orgId} and r.state in ('published', 'taken_back') order by r.package, r.for_tests, r.published_at desc, r.id desc`)
 
 // ── the page of one agent ────────────────────────────────────────────────────
 

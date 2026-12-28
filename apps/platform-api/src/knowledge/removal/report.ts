@@ -5,7 +5,7 @@
  * deleted since shows as it is now. Whose conversation it is stands there instead of its title, and a restricted finding
  * has none either: an Admin may not see what is in them. Neither has another knowledge file that they may not read (SRC-6).
  */
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import { feedbackKey, openPointKey, type KnowledgeRemoval, type KnowledgeRemovalDetail, type KnowledgeRemovalPlace, type KnowledgeRemovalPlaceKind, type SpecsSearchResult } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
@@ -113,11 +113,14 @@ type NamesOf = (tx: OrgTx, ids: readonly string[], viewerId: string) => Promise<
 const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   spec: (tx, ids) => tx.named('knowledge.removals.specs')<Named>`select id::text as id, title, 's/' || slug as path, deleted_at is not null as gone from specs where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   // only its own person may open a conversation
-  chat: (tx, ids, viewerId) => tx.named('knowledge.removals.chats')<Named>`
+  chat: async (tx, ids, viewerId) => [...(await tx.named('knowledge.removals.chats')<Named>`
     select c.id::text as id, case when c.user_id = ${viewerId} then c.title end as title, case when c.user_id = ${viewerId} then 'ask?chat=' || c.id end as path, c.deleted_at is not null as gone, u.display_name as person
-    from spec_agent_chats c left join users u on u.id = c.user_id where c.org_id = ${tx.orgId} and c.id = any(${uuids(ids)}::uuid[])
-    union all select c.id::text, case when c.user_id = ${viewerId} then c.title end, case when c.user_id = ${viewerId} then '/studio/projects/' || c.project_id || '/assistant?chat=' || c.id end, c.deleted_at is not null, u.display_name
-    from studio_chats c left join users u on u.id = c.user_id where c.org_id = ${tx.orgId} and c.id = any(${uuids(ids)}::uuid[])`,
+    from spec_agent_chats c left join users u on u.id = c.user_id where c.org_id = ${tx.orgId} and c.id = any(${uuids(ids)}::uuid[])`),
+  // one in a project that is shut to the viewer (ORG-1) is there all the same
+  ...(await forNobody(tx, () => tx.named('knowledge.removals.studio_chats')<Named>`
+    select c.id::text as id, case when o.own then c.title end as title, case when o.own then '/studio/projects/' || c.project_id || '/assistant?chat=' || c.id end as path, c.deleted_at is not null as gone, u.display_name as person
+    from studio_chats c cross join lateral (select c.user_id = ${viewerId} and not studio_project_shut_to(c.org_id, c.project_id::text, ${viewerId}) as own) o
+      left join users u on u.id = c.user_id where c.org_id = ${tx.orgId} and c.id = any(${uuids(ids)}::uuid[])`))],
   work_item: (tx, ids) => tx.named('knowledge.removals.items')<Named>`
     select w.id::text as id, w.title, 'items/' || p.key || '-' || w.number as path from work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id where w.org_id = ${tx.orgId} and w.id = any(${uuids(ids)}::uuid[])`,
   test_case: (tx, ids) => tx.named('knowledge.removals.cases')<Named>`select id::text as id, title, 'tests/cases/' || number as path, deleted_at is not null as gone from test_cases where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
@@ -157,7 +160,10 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   // its page opens for the people on its list only
   finding: (tx, ids) => tx.named('knowledge.removals.findings')<Named>`select id::text as id, null as title, 'security/' || id as path from restricted_findings where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   skill: (tx, ids) => tx.named('knowledge.removals.skills')<Named>`select id::text as id, name as title, '/specs/skills-library/' || id as path from library_skills where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
-  studio_project: (tx, ids) => tx.named('knowledge.removals.studio')<Named>`select id::text as id, title, '/studio/projects/' || id as path, deleted_at is not null as gone from studio_projects where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  // ORG-1: of one that only some people see, the others hear only that it is there
+  studio_project: (tx, ids) => tx.named('knowledge.removals.studio')<Named>`
+    select id::text as id, title, '/studio/projects/' || id as path, deleted_at is not null as gone from studio_projects where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])
+    union all select h.id::text, null, null, false from studio_projects_shut() as h(id) where h.id = any(${uuids(ids)}::uuid[])`,
   // a title that nobody approved is for who put it in
   studio_store: (tx, ids) => tx.named('knowledge.removals.studio_store')<Named>`
     select e.id::text as id, (select v.title from studio_store_versions v where v.org_id = e.org_id and v.entry_id = e.id and v.state = 'approved' order by v.number desc limit 1) as title,

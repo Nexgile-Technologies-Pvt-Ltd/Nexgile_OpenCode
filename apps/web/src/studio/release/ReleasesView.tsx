@@ -87,7 +87,7 @@ export default function ReleasesView({ project, version, read, client = platform
     moving.current = null
   }, [])
   const newest = useMemo(() => ({ version, model: read.package.model }), [version, read])
-  const shared = { client, params, orgSlug: org.slug, isPersonal: org.personal, heading, hrefOf, onMove, onArrived, onSay }
+  const shared = { client, params, orgSlug: org.slug, isPersonal: org.personal, isOfSome: project.access === 'people', heading, hrefOf, onMove, onArrived, onSay }
   return (
     <div className={SCROLLS} data-keeps-place="page" data-releases-view={place.release ? 'release' : where}>
       <div className={PAGE_STACK}>

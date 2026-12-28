@@ -6,9 +6,10 @@
  * takes the project for a while (`takeLease`), works until `done` has caught up with `asked`, and lets go. A second job that finds it taken
  * ends at once, because the first one sees the higher number.
  */
-import type { JobQueue, OrgTx } from '@nexgile/db'
+import { forNobody, type JobQueue, type OrgTx } from '@nexgile/db'
 import type { StudioGitDecide, StudioGitMode, StudioGitProblem, StudioGitProblemCode } from '@nexgile/platform-client'
 import type { z } from 'zod'
+import { uuidList } from '../lists.ts'
 
 export const SYNC_JOB = 'studio.git.sync'
 
@@ -116,16 +117,23 @@ const overlap = (a: string, b: string): boolean => a === b || a === '' || b === 
 
 /**
  * The other projects whose folder is this one, or is in it or around it: each would read the other's files as its own. A project that was
- * deleted lets its folder go. One project at a time is connected with a repository, so that no two of them both find it free.
+ * deleted lets its folder go. One project at a time is connected with a repository, so that no two of them both find it free. Of one that is
+ * shut to the person, `project` is null: they hear that the folder is taken, and not by what.
  */
-export async function overlappingLinks(tx: OrgTx, projectId: string, at: Pick<NewLink, 'repositoryId' | 'branch' | 'folder'>): Promise<Array<{ id: string; title: string; folder: string }>> {
+export async function overlappingLinks(tx: OrgTx, projectId: string, at: Pick<NewLink, 'repositoryId' | 'branch' | 'folder'>): Promise<Array<{ project: { id: string; title: string } | null; folder: string }>> {
   await tx.named('studio.git.connect_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-git:${at.repositoryId}`}, 0))`
-  const others = await tx.named('studio.git.folders')<{ id: string; title: string; folder: string; deleted: boolean }>`
-    select p.id, p.title, l.folder, (p.deleted_at is not null) as deleted from studio_git_links l join studio_projects p on p.org_id = l.org_id and p.id = l.project_id
-    where l.org_id = ${tx.orgId} and l.repository_id = ${at.repositoryId} and l.branch = ${at.branch} and l.project_id <> ${projectId} order by l.folder`
-  const taken = others.filter(({ folder }) => overlap(folder, at.folder))
-  for (const { id, deleted } of taken) if (deleted) await deleteLink(tx, id)
-  return taken.filter(({ deleted }) => !deleted).map(({ id, title, folder }) => ({ id, title, folder }))
+  const taken = await forNobody(tx, async () => {
+    const others = await tx.named('studio.git.folders')<{ id: string; folder: string; deleted: boolean }>`
+      select p.id, l.folder, (p.deleted_at is not null) as deleted from studio_git_links l join studio_projects p on p.org_id = l.org_id and p.id = l.project_id
+      where l.org_id = ${tx.orgId} and l.repository_id = ${at.repositoryId} and l.branch = ${at.branch} and l.project_id <> ${projectId} order by l.folder`
+    const near = others.filter(({ folder }) => overlap(folder, at.folder))
+    for (const { id, deleted } of near) if (deleted) await deleteLink(tx, id)
+    return near.filter(({ deleted }) => !deleted)
+  })
+  if (taken.length === 0) return []
+  const seen = await tx.named('studio.git.folder_projects')<{ id: string; title: string }>`select id, title from studio_projects where org_id = ${tx.orgId} and id = any(${uuidList(tx, taken.map(({ id }) => id))})`
+  const projects = new Map(seen.map((one) => [one.id, one]))
+  return taken.map(({ id, folder }) => ({ project: projects.get(id) ?? null, folder }))
 }
 
 // ── what is wanted, and who does it ──────────────────────────────────────────

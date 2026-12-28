@@ -1491,6 +1491,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sso.providers.update` (PATCH /api/v1/orgs/:orgId/sso/providers/:providerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.settings.update` (PATCH /api/v1/orgs/:orgId/sso/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `storage.usage` (GET /api/v1/orgs/:orgId/storage/usage) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
+| `studio.access.add` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/access/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.access.change` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/access/people/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.access.find` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/access/find) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.access.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/access) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.access.letIn` (POST /api/v1/orgs/:orgId/studio/access/shut/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.access.open` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/access) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.access.remove` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/access/people/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.access.settings` (GET /api/v1/orgs/:orgId/studio/access) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.access.shut` (GET /api/v1/orgs/:orgId/studio/access/shut) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.access.updateSettings` (PATCH /api/v1/orgs/:orgId/studio/access) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.agents.list` (GET /api/v1/orgs/:orgId/studio/agents) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | #1770 |
 | `studio.assistant.accept` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/draft/accept) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.addDocument` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/documents) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | STU-3 |
@@ -1511,6 +1521,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.git.disconnect` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.look` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/look) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
+| `studio.groups.add` (PUT /api/v1/orgs/:orgId/studio/groups/:groupId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.groups.create` (POST /api/v1/orgs/:orgId/studio/groups) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.groups.delete` (DELETE /api/v1/orgs/:orgId/studio/groups/:groupId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.groups.find` (GET /api/v1/orgs/:orgId/studio/groups/:groupId/find) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.groups.get` (GET /api/v1/orgs/:orgId/studio/groups/:groupId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.groups.list` (GET /api/v1/orgs/:orgId/studio/groups) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.groups.remove` (DELETE /api/v1/orgs/:orgId/studio/groups/:groupId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.groups.update` (PATCH /api/v1/orgs/:orgId/studio/groups/:groupId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.home.get` (GET /api/v1/orgs/:orgId/studio) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-1 |
 | `studio.map.approve` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/approvals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.checks` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/checks) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
@@ -2787,6 +2805,10 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Shared texts | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `studio_texts`) | #1771 |
 | Characters of a shared text, and of the words that say when to read it | text | 50,000 and 2,000 | — | 400 `validation_failed` | #1771 |
 | Versions of a shared text that are kept | text | 30 | — | the oldest one goes, but none that a project has | #1771 |
+| People and groups that a project names | project | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_access_entries`) | ORG-1 |
+| Groups that an organisation makes, and people in one of them | organisation; group | 500; 5,000 | — | 422 `limit_reached` (`details.limit`: `org_groups` or `org_group_people`) | ORG-1 |
+| Characters of the name of a group, of the words about it, and of the reason to let oneself into a project | request | 100, 500 and 200 | — | 400 `validation_failed` | ORG-1 |
+| People and groups on one page of a list, and those that a search answers with | answer | 100 and 20 | — | the page says that there are more | ORG-1 |
 | Models that work on the same input side by side | request | 4 | — | 400 `validation_failed` | STU-10 |
 | Tries in the list | project | 50 | — | the newest ones are there, and the page says that there are more | STU-10 |
 | What people say to a try while it runs, and one answer | try | 100 and 1 MiB | — | 422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`) | STU-10 |

@@ -367,6 +367,14 @@ describe('the routes', () => {
     }
     expect((await g.connect(second, { folder: '' })).body.error.details.reason).toBe('folder_taken')
     expect((await g.connect(second, { folder: 'taken/one-more' })).status).toBe(200)
+    // of a project that is shut to the person, neither its name nor its folder is said
+    const { editor } = g.c.members.A
+    const people = `/api/v1/orgs/${g.A}/studio/projects/${first}/access`
+    expect((await g.w.call(editor, 'PUT', people, { access: 'people', was: 'everyone' })).status).toBe(200)
+    const quiet = await g.connect(second, { folder: 'taken' })
+    expect([quiet.status, quiet.body.error.details]).toEqual([409, { reason: 'folder_taken', project: null, folder: null }])
+    expect(quiet.text).not.toContain('First')
+    expect((await g.w.call(editor, 'PUT', people, { access: 'everyone', was: 'people' })).status).toBe(200)
     // of two at the same moment, one gets it
     const [third, fourth] = [await g.project([], 'Third'), await g.project([], 'Fourth')]
     const both = await Promise.all([g.connect(third, { folder: 'race' }), g.connect(fourth, { folder: 'race/in-it' })])

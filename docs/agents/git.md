@@ -124,6 +124,10 @@ last, with its words and its author, and a problem and its decision stay as they
 | `PUT …/git` connects, `DELETE …/git` ends it | `studio.git.manage` |
 | `POST …/git/look`, `POST …/git/decide` | `studio.package.edit` |
 
+Each of them also needs the right on the project: to look at it, to manage it, to change it ([members](project-members.md)). Whoever can open the repository reads
+the files there, also of a project that only some people see. The page says so. When a folder belongs to such a project, whoever cannot see it hears only that the
+folder is taken.
+
 Connecting, disconnecting and each decision are in the audit log, without a text of a package.
 
 ## Trying it

@@ -12,7 +12,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
-import { actorOf } from '../projects/routes.ts'
+import { actorOf, standingIn } from '../projects/routes.ts'
 import type { ReleaseEnv } from './env.ts'
 import { setKey, signingOf, updateSigning } from './keys.ts'
 import { allow, approve, askFor, detailsOf, fileOfRelease, keepReport, pageOf, refuse, releasesOf, sign, statementToSign, takeBack, withdraw, type ReleaseActor } from './service.ts'
@@ -36,7 +36,7 @@ export function studioReleaseHandlers(deps: AppDeps): Handlers<typeof STUDIO_REL
     audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db), notifier: deps.notifier, namesOwners: (orgId) => deps.flags.isEnabled('studio.gaps.lib', { orgId }),
     encryptForOrg: (tx, c, plaintext) => deps.keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => deps.keys.decryptForOrg(tx, c, value),
   }
-  const who = (ctx: RequestContext): ReleaseActor => ({ ...actorOf(ctx), role: orgScope(ctx).role, studioApprover: orgScope(ctx).studioApprover })
+  const who = (ctx: RequestContext): ReleaseActor => ({ ...actorOf(ctx), ...standingIn(ctx) })
   /** A step that lets something out: the person at the keyboard has to be the one who signed in. */
   const lately = (ctx: RequestContext): void => requireRecentAuth(ctx, L.recentMinutes * 60)
 

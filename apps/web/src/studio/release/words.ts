@@ -16,6 +16,8 @@ export const percentWords = (percent: number): string => numberFormat(activeLang
 export function elsewhereWords(t: TFunction, needs: readonly StudioReleaseNeed[], name: string): string | null {
   const from = needs.find((need) => need.code === 'number')?.elsewhere
   if (!from) return null
+  // a project that is shut to the person, and not one that is gone
+  if (from.shut) return t('studio.releases.need.number.elsewhereShut', { name, version: from.version })
   return from.project === null ? t('studio.releases.need.number.elsewhereGone', { name, version: from.version }) : t('studio.releases.need.number.elsewhere', { name, version: from.version, project: from.project })
 }
 

@@ -6,7 +6,7 @@ import { STUDIO_STEPS, StudioProgress } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { PROJECT_VIEWS } from '../../paths'
 import { AgentRow } from '../../start/AgentsHere'
-import { ALSO_VIEWS, newerWords, nextStep, progressWords, STEP_VIEWS } from '../progress'
+import { ALSO_VIEWS, MENU_VIEWS, newerWords, nextStep, progressWords, STEP_VIEWS } from '../progress'
 import { StepBar } from '../StepBar'
 
 setupI18n()
@@ -54,8 +54,8 @@ describe('how far a project is', () => {
 
 describe('the header', () => {
   const bar = (progress: StudioProgress | null, view: 'picture' | 'code' = 'picture') => renderToStaticMarkup(<I18nextProvider i18n={i18n}><StepBar orgSlug="acme-dev" projectId={ID} view={view} progress={progress} /></I18nextProvider>)
-  test('every view has one place: a step, or a link above the steps', () => {
-    expect([...Object.values(STEP_VIEWS), ...ALSO_VIEWS].toSorted()).toEqual([...PROJECT_VIEWS].toSorted())
+  test('every view has one place: a step, a link above the steps, or the menu', () => {
+    expect([...Object.values(STEP_VIEWS), ...ALSO_VIEWS, ...MENU_VIEWS].toSorted()).toEqual([...PROJECT_VIEWS].toSorted())
   })
   test('a step says that it is done, the open one is marked, and the next one can be found', () => {
     const html = bar(made())

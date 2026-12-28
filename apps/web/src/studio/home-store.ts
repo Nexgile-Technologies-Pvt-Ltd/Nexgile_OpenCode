@@ -3,6 +3,7 @@
  * kept. A press of Retry while a read runs joins it, and an answer that comes after the page is gone changes nothing.
  */
 import type { PlatformClient, StudioHome, StudioProject } from '@nexgile/platform-client'
+import { isPassing } from './studio-errors'
 
 export type StudioClient = Pick<PlatformClient, 'call'>
 
@@ -43,6 +44,19 @@ export class StudioHomeStore {
       }
     })()
     return this.running
+  }
+
+  /** Asks without a word whether something is new. Nothing is drawn again when nothing is, and a network that is away for a moment is nothing to tell. */
+  async look(): Promise<void> {
+    if (this.running || !this.snapshot.home) return
+    const before = this.snapshot
+    try {
+      const { projects } = await this.client.call('studio.projects.list', { params: { orgId: this.orgId } })
+      // a press meanwhile has the newer answer
+      if (this.snapshot === before && JSON.stringify(projects) !== JSON.stringify(before.projects)) this.set({ ...before, projects })
+    } catch (error) {
+      if (this.snapshot === before && !isPassing(error)) this.set({ ...before, error })
+    }
   }
 
   private set(next: StudioHomeSnapshot): void {

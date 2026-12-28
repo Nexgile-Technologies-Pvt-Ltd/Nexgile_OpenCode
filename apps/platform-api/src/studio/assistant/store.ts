@@ -5,15 +5,16 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatAnswers, type AgentChatQuestion, type OrgRole, type StudioAnswerError, type StudioAssistantNote, type StudioChatDocument, type StudioChatMessage, type StudioChatSummary, type StudioDocumentReading } from '@nexgile/platform-client'
+import { allowsInProject, studioProjectGrant } from '../../authz/studio-project.ts'
 import type { Changes } from './propose.ts'
 
 /** `pg_notify` of each change of an answer: `<chatId>:<messageId>:<seq>`. */
 export const STUDIO_CHAT_CHANNEL = 'studio_chat'
 
-/** The person's role in the organisation, for what goes on after the request that asked for it. */
-export async function roleOf(tx: OrgTx, userId: string): Promise<OrgRole | null> {
+/** Whether the person may change the project still, for what goes on after the request that asked for it: their role and their right on it can be taken away. */
+export async function mayStillChange(tx: OrgTx, userId: string, projectId: string): Promise<boolean> {
   const [member] = await tx.named('studio.assistant.member')<{ role: OrgRole }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${userId}`
-  return member?.role ?? null
+  return member !== undefined && allowsInProject({ ...member, studioProject: await studioProjectGrant(tx, projectId, userId, member.role) }, 'studio.package.edit')
 }
 
 // ── chats ────────────────────────────────────────────────────────────────────

@@ -42,6 +42,7 @@ export function studioProblem(error: unknown): StudioProblem {
   const status = statusOf(error)
   if (code === 'feature_disabled') return { key: 'web.flags.disabled', switchedOff: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
+  if (reasonOf(error) === 'project_right') return { key: 'studio.errors.projectRight' }
   if (code === 'forbidden' || status === 403) return { key: 'studio.errors.notAllowed' }
   if (reasonOf(error) === 'put_together') return { key: 'studio.errors.putTogether', values: { version: detailNumber(error, 'into') ?? '' } }
   if (reasonOf(error) === 'has_releases') return { key: 'studio.errors.hasReleases' }

@@ -139,5 +139,6 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'skills.version.decided', category: 'organization', defaults: { inApp: true, email: false }, mandatory: false, titleKey: 'web.notifications.types.skills.version.decided.title' },
   { type: 'studio.release.waits', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.release.waits.title' },
   { type: 'studio.release.decided', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.release.decided.title' },
+  { type: 'studio.access.let_in', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.access.let_in.title' },
   { type: 'studio.agents.nobody', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.agents.nobody.title' },
 ]

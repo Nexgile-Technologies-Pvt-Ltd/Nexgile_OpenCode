@@ -61,6 +61,8 @@ export const ROLE_ACTION_NAMES = [
   'studio.runtime.manage',
   'studio.git.manage',
   'studio.store.approve',
+  'studio.project.share',
+  'studio.people.manage',
 ] as const
 
 /**

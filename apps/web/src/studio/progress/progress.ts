@@ -8,9 +8,11 @@ import type { ProjectView } from '../paths'
 import type { Answer } from '../changes/use-read'
 import { useKept } from '../tests/use-kept'
 
-/** Where each step is done. The other views of a project help with all of them (`ALSO_VIEWS`). */
+/** Where each step is done. The other views of a project help with all of them (`ALSO_VIEWS`), or are about the project itself (`MENU_VIEWS`). */
 export const STEP_VIEWS: Readonly<Record<StudioStep, ProjectView>> = { procedure: 'picture', rules: 'map', try: 'try', tests: 'tests', release: 'releases' }
 export const ALSO_VIEWS: readonly ProjectView[] = ['assistant', 'documents', 'tables', 'code', 'versions', 'git']
+/** Few people need these, so the way to them is in the menu of the project. */
+export const MENU_VIEWS: readonly ProjectView[] = ['members']
 
 /** The first step that is not done. Null: all of them are. */
 export const nextStep = ({ done }: Pick<StudioProgress, 'done'>): StudioStep | null => STUDIO_STEPS.find((step) => !done.includes(step)) ?? null

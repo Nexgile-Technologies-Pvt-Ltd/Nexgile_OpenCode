@@ -46,6 +46,7 @@ import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { STUDIO_ROUTES } from './schemas/studio.ts'
+import { STUDIO_ACCESS_ROUTES } from './schemas/studio-access.ts'
 import { STUDIO_ASSISTANT_ROUTES } from './schemas/studio-assistant.ts'
 import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
 import { STUDIO_AGENT_ROUTES } from './schemas/studio-agents.ts'
@@ -355,6 +356,7 @@ export const ROUTES = {
   ...AGENT_LIMITS_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_ROUTES,
+  ...STUDIO_ACCESS_ROUTES,
   ...STUDIO_ASSISTANT_ROUTES,
   ...STUDIO_DOCUMENT_ROUTES,
   ...STUDIO_STORE_ROUTES,

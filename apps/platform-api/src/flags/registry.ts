@@ -55,11 +55,14 @@ export const SPECS_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id
 /** Every route id starting `studio.` (STU-1), so later Studio routes are covered without editing this file. */
 export const STUDIO_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id) => id.startsWith('studio.'))
 
+/** Who sees a project of Studio, and the groups of the organisation (ORG-1). */
+const STUDIO_ACCESS_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => id.startsWith('studio.access.') || id.startsWith('studio.groups.'))
+
 /**
  * The new parts of Studio, a switch for each group (BAS-1; docs/agents/new-parts.md). A route that a group adds stands in `routes` here:
  * while the group is off, the platform refuses it. Work that begins in another place asks `flags.isEnabled('studio.gaps.<group>', …)`.
  */
-const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly string[] }> = {
+const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly string[]; enforcedIn?: string }> = {
   cht: { about: 'Talk with an agent: a chat beside the cases: writing to an agent on the canvas, and what a package says about a chat.', routes: [] },
   chn: { about: 'Where people already are: agents that answer in Teams, Slack and Telegram, as far as Studio sets them up.', routes: [] },
   kbs: { about: 'Knowledge bases: collections of documents that agents search, and the pages that show what a search finds.', routes: [] },
@@ -70,7 +73,11 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   saf: { about: 'Safe content: rules for texts that hold for everybody.', routes: [] },
   qua: { about: 'Quality: judges, marks and samples, before and after a release.', routes: [] },
   obs: { about: 'Operations: what agents do and cost, and who hears when something is wrong.', routes: [] },
-  org: { about: 'Large organisations: units, rights for each project and budgets.', routes: [] },
+  org: {
+    about: 'Large organisations: units, rights for each project and budgets. While it is off, nobody makes a project that only some people see, or changes who sees one, and one that is there stays shut.',
+    routes: STUDIO_ACCESS_ROUTE_IDS,
+    enforcedIn: 'studio/projects/routes.ts (who sees a new project)',
+  },
   opn: { about: 'Open for others: interfaces for programs, pipelines and agents of other makers.', routes: [] },
   flw: { about: 'Flows: new steps, new starts and new ways to repair a flow.', routes: [] },
   sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
@@ -2602,6 +2609,7 @@ export const FLAGS = [
     created: '2026-12-28',
     expires: '2027-06-20',
     gates: { routes: STUDIO_GAPS[group].routes },
+    ...(STUDIO_GAPS[group].enforcedIn && { enforcedIn: STUDIO_GAPS[group].enforcedIn }),
   })),
 ] as const satisfies readonly FlagDefinition[]
 

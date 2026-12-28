@@ -510,6 +510,41 @@ describe('questions', () => {
   })
 })
 
+describe('a right on the project that is taken away while the assistant writes', () => {
+  test('ends the page at once, and the assistant changes and reads nothing more', async () => {
+    const id = await world.project()
+    const { admin } = world.c.members.A
+    const people = async (method: string, rest = '', body?: unknown) => {
+      const said = await world.w.call(editor, method, `/api/v1/orgs/${world.A}/studio/projects/${id}/access${rest}`, body)
+      expect([said.status, said.text.slice(0, 300)]).toEqual([expect.any(Number), expect.not.stringContaining('"error"')])
+      return said.body
+    }
+    await people('PUT', '', { access: 'people', was: 'everyone' })
+    await people('POST', '/people', { kind: 'person', id: admin.userId, may: 'change' })
+    const late: ToolSaid[] = []
+    let goOn = () => {}
+    const waits = new Promise<void>((resolve) => (goOn = resolve))
+    world.model = async (turn) => {
+      turn.say('The first step ')
+      await waits
+      turn.say('has a secret.')
+      for (const ask of [() => turn.call('read_package', {}), () => proposes([TITLE])(turn)]) late.push(await ask().catch((error: Error) => ({ isError: true, result: { code: 'gone' }, text: error.message })))
+      turn.done('It has a secret.')
+    }
+    const { chatId } = await world.send(admin, id, 'What does it do?')
+    const page = await world.stream(admin, id, chatId)
+    await until('the first words', () => page.deltas.map(({ text }) => text).join(''), (text) => text === 'The first step ')
+    const entry = (await people('GET')).entries.find((one: { who: { id: string } }) => one.who.id === admin.userId)
+    await people('DELETE', `/people/${entry.id}`)
+    goOn()
+    await until('the late calls', () => late, ({ length }) => length === 2)
+    expect(late.map(({ isError }) => isError)).toEqual([true, true])
+    await until('the end of the stream', () => page.isOver, (isOver) => isOver, 10_000)
+    expect(page.deltas.map(({ text }) => text).join('')).toBe('The first step ')
+    expect((await world.call(admin, 'GET', id, `/chats/${chatId}`)).status).toBe(404)
+  })
+})
+
 describe('Stop', () => {
   test('ends the answer within two seconds, and what was there stays', async () => {
     const id = await world.project()

@@ -2,13 +2,13 @@
  * Releases, test reports and signing keys in the database (STU-8; migration studio_releases.sql says what the rows mean). Rules are in
  * service.ts. Every function runs in the caller's organisation transaction.
  */
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import { digestOfSums } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_LIMITS, type StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
 import { uuidList } from '../lists.ts'
 import { filesOf, person, type ProjectRow } from '../projects/store.ts'
-import { approves } from '../rights.ts'
+import { approvesIn } from '../rights.ts'
 import type { CameBack, ChangedBy } from './editors.ts'
 
 // ── releases ─────────────────────────────────────────────────────────────────
@@ -109,16 +109,34 @@ export interface ReleasedNumber {
   forTests: boolean
   /** It was released from the project that is asked about. */
   isOurs: boolean
-  /** The title of the project. Null: the project is deleted. */
+  /** The title of the project. Null: the project is deleted, or `isShut`. */
   project: string | null
+  /** Its project is there, and shut to the person who asks: they hear that the number is taken, and not by what. */
+  isShut: boolean
 }
 /** Every number that the organisation gave a package, also one that was taken back. The first one is what Runtimes have now: the newest that is still published. */
-export function numbersOf(tx: OrgTx, name: string, projectId: string): Promise<ReleasedNumber[]> {
-  return tx.named('studio.releases.numbers')<ReleasedNumber>`
-    select r.version, r.digest, r.for_tests as "forTests", coalesce(r.project_id = ${projectId}, false) as "isOurs", p.title as project
+export async function numbersOf(tx: OrgTx, name: string, projectId: string): Promise<ReleasedNumber[]> {
+  // a number is taken in the whole organisation, also by a project that is shut to the person
+  const rows = await forNobody(tx, () => tx.named('studio.releases.numbers')<Omit<ReleasedNumber, 'project' | 'isShut'> & { projectId: string | null }>`
+    select r.version, r.digest, r.for_tests as "forTests", coalesce(r.project_id = ${projectId}, false) as "isOurs", p.id as "projectId"
     from studio_releases r left join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
     where r.org_id = ${tx.orgId} and r.package = ${name} and r.state in ('published', 'taken_back')
-    order by r.state = 'published' desc, r.published_at desc, r.id desc`
+    order by r.state = 'published' desc, r.published_at desc, r.id desc`)
+  const ids = [...new Set(rows.flatMap((row) => row.projectId ?? []))]
+  const seen = ids.length === 0 ? [] : await tx.named('studio.releases.titles')<{ id: string; title: string }>`select id, title from studio_projects where org_id = ${tx.orgId} and id = any(${uuidList(tx, ids)})`
+  const titles = new Map(seen.map(({ id, title }) => [id, title]))
+  return rows.map(({ projectId: from, ...row }) => ({ ...row, project: (from && titles.get(from)) ?? null, isShut: from !== null && !titles.has(from) }))
+}
+
+/** Releases of projects that are shut to the person who asks: the digests, and the names of packages that nothing else has. For what Runtimes say of the packages that they have. */
+export async function shutReleases(tx: OrgTx): Promise<{ digests: ReadonlySet<string>; packages: ReadonlySet<string> }> {
+  const all = () => tx.named('studio.releases.known')<{ digest: string; package: string }>`select distinct digest, package from studio_releases where org_id = ${tx.orgId} and state in ('published', 'taken_back')`
+  const [some] = await forNobody(tx, () => tx.named('studio.releases.any_shut')`
+    select 1 from studio_projects where org_id = ${tx.orgId} and access = 'people' union all select 1 from studio_releases where org_id = ${tx.orgId} and was_private limit 1`)
+  if (!some) return { digests: new Set(), packages: new Set() }
+  const [whole, seen] = [await forNobody(tx, all), await all()]
+  const [digests, packages] = [new Set(seen.map(({ digest }) => digest)), new Set(seen.map((one) => one.package))]
+  return { digests: new Set(whole.flatMap(({ digest }) => (digests.has(digest) ? [] : digest))), packages: new Set(whole.flatMap((one) => (packages.has(one.package) ? [] : one.package))) }
 }
 
 /** One signature at a time in an organisation, so that two projects never give one number to different files. */
@@ -246,18 +264,18 @@ export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<st
   return new Map(rows.map(({ id, name }) => [id, name]))
 }
 
-/** Who may approve a release and is none of `without`. */
-export async function othersOf(tx: OrgTx, without: readonly string[]): Promise<string[]> {
+/** Who may approve a release of the project and is none of `without`. */
+export async function othersOf(tx: OrgTx, projectId: string, without: readonly string[]): Promise<string[]> {
   const rows = await tx.named('studio.releases.others')<{ id: string }>`
-    select m.user_id as id from memberships m where m.org_id = ${tx.orgId} and ${approves(tx, 'studio.release.approve')}
+    select m.user_id as id from memberships m where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')}
       and m.user_id <> all(${uuidList(tx, without)})`
   return rows.map(({ id }) => id)
 }
 
-/** Who may approve a release, by name. Those of `last` come behind all others. */
-export function approversByName(tx: OrgTx, last: readonly string[], limit: number): Promise<Array<{ id: string; name: string | null; role: OrgRole }>> {
+/** Who may approve a release of the project, by name. Those of `last` come behind all others. */
+export function approversByName(tx: OrgTx, projectId: string, last: readonly string[], limit: number): Promise<Array<{ id: string; name: string | null; role: OrgRole }>> {
   return tx.named('studio.releases.approvers')<{ id: string; name: string | null; role: OrgRole }>`
-    select m.user_id as id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and ${approves(tx, 'studio.release.approve')}
+    select m.user_id as id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')}
     order by m.user_id = any(${uuidList(tx, last)}), lower(u.display_name), m.user_id limit ${limit}`
 }
 

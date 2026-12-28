@@ -6,6 +6,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { ORG_HOME_LIMITS, workItemKey, type OrgHomeWaitingEntry, type WORK_ITEM_PR_CHECKS, type WORK_ITEM_PR_REVIEWS } from '@nexgile/platform-client'
 import { memberAllows, roleAllows, type Standing } from '../../authz/policy.ts'
+import { allowsInProject, studioProjectGrant } from '../../authz/studio-project.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { effectiveRole, findLiveProject, viewableProjectCondition } from '../../specs/authz.ts'
 import { deputiesNow } from '../../specs/deputies/store.ts'
@@ -241,7 +242,9 @@ async function releases(tx: OrgTx, person: HomePerson) {
     limit ${RELEASES}`
   const items: Entry[] = []
   for (const { id, projectId, askedByName, state, name, version, at, ...row } of rows) {
-    if (state === 'asked' && !(await mayApproveVersion(tx, person, projectId, row))) continue
+    // the role allows it, and in a project of some people their right on it has to as well
+    const here = { ...person, studioProject: await studioProjectGrant(tx, projectId, person.userId, person.role) }
+    if (!(state === 'asked' ? await mayApproveVersion(tx, here, projectId, row) : allowsInProject(here, 'studio.runtime.manage'))) continue
     items.push({ kind: 'release', at: iso(at), step: state === 'asked' ? 'approve' : 'sign', studioProjectId: projectId, releaseId: id, name, version, askedBy: askedByName })
   }
   return { total: items.length, items }

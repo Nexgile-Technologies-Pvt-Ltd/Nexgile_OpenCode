@@ -7,7 +7,7 @@ import { serverNow } from '../../server-clock'
 import { LoadingRows } from '../../shell/LoadingState'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Lock } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { roleAllows, type StudioProgress } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
@@ -23,6 +23,8 @@ import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
+import { mayInProject } from '../access/access-words'
+import { useGap } from '../gaps'
 import type { UndoHistory } from '../edit/edit-store'
 import type { StudioClient } from '../home-store'
 import { studioPath, studioProjectPath, type ProjectView } from '../paths'
@@ -31,7 +33,7 @@ import { StepBar } from '../progress/StepBar'
 import { studioProblem } from '../studio-errors'
 import { checkFiles } from './check'
 import { leadsNowhere } from './link'
-import { ProjectMenu } from './ProjectMenu'
+import { ProjectMenu, type ProjectAction } from './ProjectMenu'
 import { ProjectStore, type OpenProject } from './project-store'
 import { TitleOfView, titleOfView, useViewTitle } from './title'
 import { VIEWS } from './views'
@@ -47,6 +49,10 @@ export interface OpenProjectViewProps {
   view: ProjectView
   orgSlug: string
   mayEdit: boolean
+  /** The person's role would let them change it, and their right on this project does not. */
+  onlyLooks?: boolean
+  /** The page of who may see it can be opened. */
+  hasMembers?: boolean
   onReload(): Promise<void>
   history: UndoHistory
   /** How far it is. Null while nobody knows. */
@@ -55,7 +61,7 @@ export interface OpenProjectViewProps {
   note?: ReactNode
 }
 
-export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, history, progress = null, menu, note }: OpenProjectViewProps) {
+export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = false, hasMembers = false, onReload, history, progress = null, menu, note }: OpenProjectViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { project, version, files } = open
@@ -90,7 +96,14 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, histor
           <p className="min-w-0 text-label-sm text-secondary wrap-anywhere">
             {progress && <span dir="auto" className="font-medium text-foreground" data-project-progress="">{[progressWords(t, progress), newerWords(t, progress)].filter(Boolean).join('. ')}. </span>}
             <span data-project-version={version}>{by ? t('studio.project.versionBy', { version, name: by, time: formatDateTime(project.updatedAt) }) : t('studio.project.version', { version, time: formatDateTime(project.updatedAt) })}</span>
+            {onlyLooks && <span data-project-only-looks="">. {t('studio.access.onlyLooks')}</span>}
           </p>
+          {project.access === 'people' && (
+            <p className="inline-flex items-center gap-1.5 text-label-sm font-medium" data-project-shut="">
+              <Lock aria-hidden="true" className="size-3.5 shrink-0 text-accent" />
+              {hasMembers ? <ShellLink href={studioProjectPath(orgSlug, project.id, 'members')} className="text-accent hover:text-foreground">{t('studio.access.badge')}</ShellLink> : t('studio.access.badge')}
+            </p>
+          )}
         </div>
         <StepBar orgSlug={orgSlug} projectId={project.id} view={view} progress={progress} />
       </header>
@@ -153,6 +166,8 @@ function NoProject() {
 
 /** How often a live view looks for what others have saved. They should see each other's changes within five seconds. */
 const LOOK_MS = 3_000
+/** How often any other view asks whether the project is still there for the person, and what they may do in it: it changes within ten seconds. */
+const RIGHTS_MS = 6_000
 
 export default function ProjectPage({ projectId, view, client = platform }: { projectId: string; view: ProjectView; client?: StudioClient }) {
   const { t } = useTranslation()
@@ -174,13 +189,13 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
     }
   }, [store])
 
+  const hasAccess = useGap('org', org.orgId) && !org.personal
   const progress = useProgress(client, org.orgId, { project: projectId, version: open?.version, place: view }).value?.projects[0] ?? null
   const { isLive } = VIEWS[view]
   useEffect(() => {
-    if (!isLive) return
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void store.look()
-    }, LOOK_MS)
+      if (document.visibilityState === 'visible') void store.look(isLive === true)
+    }, isLive ? LOOK_MS : RIGHTS_MS)
     return () => clearInterval(timer)
   }, [store, isLive])
 
@@ -191,8 +206,12 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   }, [switchedOff, org.orgId])
   if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
 
-  const mayEdit = roleAllows(org.role, 'studio.package.edit')
+  const may = (action: string) => open !== null && mayInProject(org, open.project, action)
+  const mayEdit = may('studio.package.edit')
   const isDeleted = reasonOf(error) === 'project_deleted'
+  const actions: ProjectAction[] = [
+    ...(mayEdit ? ['describe', 'texts'] as const : []), ...(hasAccess ? ['members'] as const : []), ...(roleAllows(org.role, 'studio.project.create') ? ['copy'] as const : []), ...(may('studio.project.create') ? ['putIn', 'delete'] as const : []),
+  ]
   const bringBack = async () => {
     await client.call('studio.projects.bringBack', { params: { orgId: org.orgId, projectId } })
     await store.readAfter()
@@ -215,8 +234,8 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       {!open && error === null && <LoadingRows label={t('studio.project.loading')} className="p-4 sm:p-6" />}
       {open && !isDeleted && (
         <OpenProjectView
-          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onReload={() => store.read()} history={history} progress={progress}
-          menu={mayEdit && <ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
+          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && roleAllows(org.role, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} history={history} progress={progress}
+          menu={<ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} actions={actions} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
           note={mayEdit && (
             <Suspense>
               <OriginNote client={client} project={open.project} version={open.version} onTaken={() => store.readAfter()} />

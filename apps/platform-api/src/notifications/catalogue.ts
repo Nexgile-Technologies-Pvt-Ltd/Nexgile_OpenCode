@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -182,6 +182,8 @@ const StudioReleasePayload = z.strictObject({
   version: z.string().min(1).max(60),
   actorName: Display.nullable(),
 })
+/** ORG-1: a project of Studio, for the people who may see it: checked when the notice is made, and again before its email is sent. */
+const ofStudioProject = { action: 'studio.project.view' as const, of: (p: { projectId: string }, orgId: string): ResourceRef => ({ type: 'studio_project', id: p.projectId, orgId }) }
 /** No document at all: somebody who is no member is not told. */
 // SGN-10: the project a guest's access is about, and how many days before its end somebody is asked
 const GuestProjectOf = { projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/) }
@@ -1416,6 +1418,7 @@ export const NOTIFICATION_TYPES = {
     owner: 'STU-8',
     payload: StudioReleasePayload,
     defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
   },
   // STU-8 (#1580): what became of a release: to whoever asked for it, and to whoever approved or signed one that somebody
   // else refuses or takes back. Batched: the approval and the signature often come within a minute.
@@ -1425,6 +1428,16 @@ export const NOTIFICATION_TYPES = {
     payload: StudioReleasePayload.extend({ what: z.enum(['approved', 'refused', 'signed', 'taken_back']) }),
     defaults: { inApp: true, email: true },
     batch: true,
+    resource: ofStudioProject,
+  },
+  // ORG-1: an Owner or Admin let themselves into a project of Studio that was shut to them: to the people who manage it. The reason that
+  // they gave is read on the project's members page.
+  'studio.access.let_in': {
+    category: 'agents',
+    owner: 'ORG-1',
+    payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), may: z.enum(STUDIO_PROJECT_RIGHTS) }),
+    defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
   },
   // LIB-1 (#2076): somebody who answered for agents left: to the Owners and Admins, once. How many agents, never which ones.
   'studio.agents.nobody': {

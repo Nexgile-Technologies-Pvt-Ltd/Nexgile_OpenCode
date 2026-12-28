@@ -1,8 +1,7 @@
 /** The answers of Studio's assistant while they are written (STU-3), as the chats of Specs send theirs (specs/agent-chat/events.ts). */
-import { roleAllows } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { AnswerStreams, type AnswerSource, type AnswerStreamsDeps } from '../../specs/agent-chat/streams.ts'
-import { findChat, findMessage, lastAnswer, messageJson, roleOf, STUDIO_CHAT_CHANNEL, type MessageRow } from './store.ts'
+import { findChat, findMessage, lastAnswer, mayStillChange, messageJson, STUDIO_CHAT_CHANNEL, type MessageRow } from './store.ts'
 
 const STUDIO_CHATS: AnswerSource<MessageRow> = {
   name: 'studio.assistant',
@@ -15,8 +14,7 @@ const STUDIO_CHATS: AnswerSource<MessageRow> = {
   latest: lastAnswer,
   async read(tx, { id, userId }, at) {
     const chat = await findChat(tx, id)
-    const role = await roleOf(tx, userId)
-    if (chat?.userId !== userId || !role || !roleAllows(role, 'studio.package.edit')) return null
+    if (chat?.userId !== userId || !(await mayStillChange(tx, userId, chat.projectId))) return null
     const followed = at && !at.done ? await findMessage(tx, at.messageId) : null
     const latest = await lastAnswer(tx, id)
     const answers = [followed?.chatId === id && followed.role === 'assistant' ? followed : null, latest?.id === followed?.id ? null : latest]

@@ -194,7 +194,7 @@ export const StudioReleaseNeed = z.discriminatedUnion('code', [
    * mistake. `elsewhere`: what Runtimes have now under this name was released from another project, and this version takes its place there.
    * Two projects may do that, and whoever approves has to know it. `project`: its title, null when the project is deleted.
    */
-  need('number', { problem: z.enum(['none', 'taken', 'draft', 'missing']), lowerThan: PackageVersion.nullable(), elsewhere: z.strictObject({ version: PackageVersion, project: z.string().nullable() }).nullable() }),
+  need('number', { problem: z.enum(['none', 'taken', 'draft', 'missing']), lowerThan: PackageVersion.nullable(), elsewhere: z.strictObject({ version: PackageVersion, project: z.string().nullable(), shut: z.literal(true).optional() }).nullable() }),
   /**
    * Somebody answers for each agent of the package (docs/agents/agents-list.md). Only where the organisation wants that (LIB-1): else it is not
    * in the list. `waiting`: the agents for which nobody answers, the first ones.

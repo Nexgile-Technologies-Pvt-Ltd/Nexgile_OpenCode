@@ -6,42 +6,42 @@ import { PACKAGE_PARTS, readPart, type Source } from '@nexgile/agent-spec/schema
 import {
   STUDIO_MAP_LIMITS as L, type OrgRole, type StudioMapBlock, type StudioMapChange, type StudioMapDecision, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource, type StudioPerson,
 } from '@nexgile/platform-client'
-import { memberAllows, type Standing } from '../../authz/policy.ts'
+import { allowsInProject, studioProjectGrant, type ProjectStanding } from '../../authz/studio-project.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { person } from '../projects/store.ts'
 import { fileOf, partOfKind } from './catch-up.ts'
 import { approvalsOf, decisionsOf, readEntries, readEntry, sourceNames, stateOf, type GivenApproval, type MapRow } from './store.ts'
 
 /** The person who looks at the map, or decides. */
-export interface Caller extends Standing {
+export interface Caller extends ProjectStanding {
   userId: string
   /** The address with which this person signs in: `person:mia@acme.test` in a package. Null when they have none. */
   email: string | null
 }
 
-export const mayDecide = (member: Standing): boolean => memberAllows(member, 'studio.entry.approve')
+export const mayDecide = (one: ProjectStanding): boolean => allowsInProject(one, 'studio.entry.approve')
 
-export async function callerOf(tx: OrgTx, userId: string, { role, studioApprover }: Standing): Promise<Caller> {
+export async function callerOf(tx: OrgTx, userId: string, { role, studioApprover, studioProject }: ProjectStanding): Promise<Caller> {
   const [row] = await tx.named('studio.map.caller')<{ email: string | null }>`select primary_email::text as email from users where id = ${userId}`
-  return { userId, role, studioApprover, email: row?.email ?? null }
+  return { userId, role, studioApprover, studioProject, email: row?.email ?? null }
 }
 
 /** How a package names this person. An address with a character that a package does not take is replaced by the id. */
 export const nameInPackage = ({ email, userId }: Pick<Caller, 'email' | 'userId'>): `person:${string}` =>
   `person:${email && /^[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}$/.test(email) ? email.toLowerCase() : userId}`
 
-export interface OwnerPerson extends Standing {
+export interface OwnerPerson extends ProjectStanding {
   id: string
   name: string | null
 }
 
-/** The member of the organisation that `person:…` names, or null when there is none (any more). */
-export async function ownerPersonOf(tx: OrgTx, owner: string): Promise<OwnerPerson | null> {
+/** The member of the organisation that `person:…` names, with their right on the project, or null when there is none (any more). */
+export async function ownerPersonOf(tx: OrgTx, projectId: string, owner: string): Promise<OwnerPerson | null> {
   const name = owner.slice('person:'.length)
-  const [row] = await tx.named('studio.map.owner')<OwnerPerson>`
+  const [row] = await tx.named('studio.map.owner')<Omit<OwnerPerson, 'studioProject'>>`
     select u.id, u.display_name as name, m.role, m.studio_approver as "studioApprover" from memberships m join users u on u.id = m.user_id
     where m.org_id = ${tx.orgId} and (lower(u.primary_email::text) = lower(${name}) or u.id::text = lower(${name}))`
-  return row ?? null
+  return row ? { ...row, studioProject: await studioProjectGrant(tx, projectId, row.id, row.role) } : null
 }
 
 /** The first day that is over nowhere on earth: an entry is refused as past only when its last day is over for everybody. */
@@ -174,7 +174,7 @@ export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey,
   const row = given ?? (await readEntry(tx, projectId, key))
   if (!row) throw new Error(`no row for ${key.kind}/${key.id}`)
   const { entry } = row
-  const owner = typeof entry.content.owner === 'string' && entry.content.owner.startsWith('person:') ? await ownerPersonOf(tx, entry.content.owner) : null
+  const owner = typeof entry.content.owner === 'string' && entry.content.owner.startsWith('person:') ? await ownerPersonOf(tx, projectId, entry.content.owner) : null
   const problems = problemsOf(entry.kind, entry.content)
   const approvals = row.digest !== null && entry.state !== 'approved' && !row.removed ? await approvalsOf(tx, projectId, key, row.digest, row.countsFrom) : []
   const closed = await closedDocuments(tx, caller, row, [entry.content, ...(entry.inUse ? [entry.inUse.content] : []), ...(entry.proposals ?? []).map((one) => one.content)])

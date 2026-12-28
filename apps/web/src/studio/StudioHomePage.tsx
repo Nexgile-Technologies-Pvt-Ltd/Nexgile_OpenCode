@@ -10,9 +10,10 @@
 import { LoadingRows } from '../shell/LoadingState'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Check, Info, Minus, Plus, ScrollText, Server, Store, type LucideIcon } from 'lucide-react'
+import { Bot, Check, Info, Minus, Plus, ScrollText, Server, Store, UsersRound, type LucideIcon } from 'lucide-react'
 import { roleAllows, type StudioAction, type StudioHome } from '@nexgile/platform-client'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../pages/page-parts'
+import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { settingsPath } from '../settings/registry'
 import { FeatureDisabledPage } from '../shell/FlagGate'
 import { flagsStore } from '../shell/flags'
@@ -23,11 +24,12 @@ import { navigateShell, useShellSearch } from '../shell/router'
 import { ShellLink } from '../shell/ShellLink'
 import { STUDIO_PAGE } from './layout'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE } from '../pages/page-headings'
+import { useGap } from './gaps'
 import { Problem } from './changes/parts'
 import { DeletedProjects } from './project/DeletedProjects'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
-import { studioAgentsPath, studioRuntimesPath, studioSearchPath, studioStartPath, studioStorePath, studioTextsPath } from './paths'
+import { studioAccessPath, studioAgentsPath, studioRuntimesPath, studioSearchPath, studioStartPath, studioStorePath, studioTextsPath } from './paths'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
 
@@ -48,6 +50,8 @@ export interface StudioHomeViewProps {
   orgSlug: string
   /** Whether the person may invite a second owner or admin (the Members page is theirs). */
   mayInvite: boolean
+  /** Whether the person may say who sees new projects, and make groups (ORG-1). */
+  mayShare?: boolean
   onRetry(): void
   onNew(): void
   /** The words that are searched among the projects. */
@@ -108,7 +112,7 @@ function WayTo({ href, icon: Icon, name, children }: { href: string; icon: Lucid
   )
 }
 
-export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, search, onSearch, deleted }: StudioHomeViewProps) {
+export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false, onRetry, onNew, search, onSearch, deleted }: StudioHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { home, projects, error, reading } = snapshot
@@ -126,6 +130,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, s
           <WayTo href={studioAgentsPath(orgSlug)} icon={Bot} name="agents">{t('studio.home.agents')}</WayTo>
           <WayTo href={studioTextsPath(orgSlug)} icon={ScrollText} name="texts">{t('studio.texts.title')}</WayTo>
           <WayTo href={studioRuntimesPath(orgSlug)} icon={Server} name="runtimes">{t('studio.home.runtimes')}</WayTo>
+          {mayShare && <WayTo href={studioAccessPath(orgSlug)} icon={UsersRound} name="access">{t('studio.access.org.title')}</WayTo>}
           {projects.length > 0 && mayCreate && (
             <SecondaryButton onClick={onNew} className={HEADER_ACTION} data-studio-new="">
               <Plus className="size-4 shrink-0" aria-hidden="true" />{t('studio.projects.new')}
@@ -166,6 +171,9 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, s
   )
 }
 
+/** A project that is taken away from the person is gone from the list within ten seconds. */
+const LOOK_MS = 8_000
+
 export default function StudioHomePage({ client = platform }: { client?: StudioClient }) {
   const org = useCurrentOrg()
   const store = useMemo(() => new StudioHomeStore(client, org.orgId), [client, org.orgId])
@@ -176,12 +184,15 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
     if (switchedOff) void flagsStore.load(org.orgId)
   }, [switchedOff, org.orgId])
   const [isMaking, setIsMaking] = useState(false)
+  // What somebody else shares or takes away, makes or deletes, shows without a reload
+  usePeriodicRefresh(() => void store.look(), LOOK_MS)
+  const hasAccess = useGap('org', org.orgId) && !org.personal
   const search = new URLSearchParams(useShellSearch()).get('search')?.slice(0, 200) ?? ''
   if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
   return (
     <>
       <StudioHomeView
-        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words), { replace: true })}
+        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} mayShare={hasAccess && roleAllows(org.role, 'studio.people.manage')} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words), { replace: true })}
         deleted={<DeletedProjects client={client} orgId={org.orgId} orgSlug={org.slug} />}
       />
       {isMaking && <NewProjectDialog client={client} orgId={org.orgId} orgSlug={org.slug} onClose={() => setIsMaking(false)} />}

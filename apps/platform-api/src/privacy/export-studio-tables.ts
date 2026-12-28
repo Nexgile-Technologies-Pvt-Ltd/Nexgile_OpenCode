@@ -5,6 +5,9 @@
  * app store of the organisation with what each project was made from (#1775), its shared texts (#1771), and what it noted about its agents (LIB-1), as
  * `tables/studio_*.jsonl`. A private key is in none of them, and a signed file is what the files, the report and the statement make.
  *
+ * They are read for the person who asked: a project that only some people see (ORG-1) and what hangs on it is left out when they are none of
+ * them, and the notes of the export say how many there are (`shutProjectsNote`).
+ *
  * What a checksum or a signature is about is written as it is (`exact`): a business system often has a column that is called `token`, and the
  * rule that hides secrets would change it. A package holds no secrets, and whoever may ask for the export reads all of this in Studio.
  * The types only of export-tables.ts are used here: it takes these in.
@@ -17,11 +20,37 @@ const number = (after: Row | null, key: string) => (after ? (after[key] as numbe
 
 export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   studio_projects: {
-    columns: ['id', 'org_id', 'title', 'description', 'version', 'file_count', 'size_bytes', 'stored_bytes', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'deleted_by'],
+    columns: ['id', 'org_id', 'title', 'description', 'version', 'file_count', 'size_bytes', 'stored_bytes', 'created_by', 'created_at', 'updated_at', 'deleted_at', 'deleted_by', 'access'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_projects')<Row>`
-      select id, org_id, title, description, version, file_count, size_bytes, stored_bytes::float8 as stored_bytes, created_by, created_at, updated_at, deleted_at, deleted_by
+      select id, org_id, title, description, version, file_count, size_bytes, stored_bytes::float8 as stored_bytes, created_by, created_at, updated_at, deleted_at, deleted_by, access
       from studio_projects where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
+  },
+  // ORG-1: who may see and change it, with the groups that the organisation made
+  studio_project_people: {
+    columns: ['id', 'org_id', 'project_id', 'user_id', 'group_id', 'directory_group_id', 'may', 'how', 'reason', 'added_by', 'added_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_project_people')<Row>`
+      select id, org_id, project_id, user_id, group_id, directory_group_id, may, how, reason, added_by, added_at
+      from studio_project_people where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
+      order by id limit ${limit}`,
+  },
+  org_groups: {
+    columns: ['id', 'org_id', 'name', 'description', 'created_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_groups')<Row>`
+      select id, org_id, name::text as name, description, created_by, created_at, updated_at
+      from org_groups where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  org_group_members: {
+    columns: ['org_id', 'group_id', 'user_id', 'added_by', 'added_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_group_members')<Row>`
+      select org_id, group_id, user_id, added_by, added_at from org_group_members where org_id = ${tx.orgId}
+        and (${id(after, 'group_id')}::uuid is null or (group_id, user_id) > (${id(after, 'group_id')}::uuid, ${id(after, 'user_id')}::uuid))
+      order by group_id, user_id limit ${limit}`,
+  },
+  studio_access_settings: {
+    columns: ['org_id', 'new_projects', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_access_settings')<Row>`
+      select org_id, new_projects, updated_by, updated_at from studio_access_settings where org_id = ${tx.orgId} and ${after === null} limit ${limit}`,
   },
   studio_versions: {
     columns: ['org_id', 'project_id', 'version', 'made_by', 'created_by', 'created_at', 'message', 'based_on', 'joined', 'restored_from', 'file_count', 'size_bytes', 'changed_count', 'written_by', 'stands_for', 'kept_for'],
@@ -212,12 +241,12 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   studio_releases: {
-    columns: ['id', 'org_id', 'project_id', 'project_version', 'package', 'version', 'digest', 'for_tests', 'state', 'before_id', 'report_id', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'statement', 'signed_with', 'published_by', 'published_at', 'file_digest', 'file_bytes', 'taken_back_by', 'taken_back_at', 'taken_back_words'],
+    columns: ['id', 'org_id', 'project_id', 'project_version', 'package', 'version', 'digest', 'for_tests', 'state', 'before_id', 'report_id', 'asked_by', 'asked_at', 'asked_words', 'reviewed_by', 'reviewed_at', 'reviewed_words', 'statement', 'signed_with', 'published_by', 'published_at', 'file_digest', 'file_bytes', 'taken_back_by', 'taken_back_at', 'taken_back_words', 'was_private'],
     // this is what was signed
     exact: ['statement'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_releases')<Row>`
       select id, org_id, project_id, project_version, package, version, digest, for_tests, state, before_id, report_id, asked_by, asked_at, asked_words, reviewed_by, reviewed_at, reviewed_words,
-        convert_from(statement, 'UTF8') as statement, signed_with, published_by, published_at, file_digest, file_bytes, taken_back_by, taken_back_at, taken_back_words
+        convert_from(statement, 'UTF8') as statement, signed_with, published_by, published_at, file_digest, file_bytes, taken_back_by, taken_back_at, taken_back_words, was_private
       from studio_releases where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },

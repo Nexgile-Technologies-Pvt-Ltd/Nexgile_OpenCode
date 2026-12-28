@@ -68,6 +68,7 @@ an agent said or a credential.
 | `privacy.breach_notice` | security | OPS-07 | owners | on | on | Mandatory, and sent to an organisation in its deletion grace period too. An operator sends it when a security incident affected the organisation's data (`bun run admin breach-notice`, [data-breach.md](../runbooks/data-breach.md)): the incident's reference, when it was found and the kinds of data; the details follow from support. Once per incident and organisation. |
 | `skills.version.waits` | organization | SAG-03 | owners and admins, but not the person who published it | on | on | A version of a skill waits for a review in the [Skills library](../specs/skills-library.md#who-is-told). Once a day for each skill while nobody has decided. |
 | `skills.version.decided` | organization | SAG-03 | the person who published the version | on | off | Somebody else approved or rejected it. |
+| `studio.access.let_in` | agents | ORG-1 | everybody who manages the project of Studio, up to 50, but not the person who did it | on | on | An Owner or Admin gave themselves access to a project that was shut to them ([members of a project](../agents/project-members.md)). |
 
 The `specs.*` types are added by SPC-04, SPC-05, SPC-07 and SPC-10 with the rows they are about; those products send
 them through `SpecsNotifier` (`producers.ts`), which refuses any other type.

@@ -4,7 +4,7 @@
  */
 import { lazy, Suspense, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, Ellipsis, Pencil, ScrollText, Store, Trash2 } from 'lucide-react'
+import { Copy, Ellipsis, Pencil, ScrollText, Store, Trash2, UsersRound } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@radix-ui/react-dropdown-menu'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { STUDIO_PROJECT_LIMITS as L, type StudioProject } from '@nexgile/platform-client'
@@ -26,7 +26,7 @@ import { nameOf, textOf } from './name'
 const PutInDialog = lazy(() => import('../store/PutInDialog').then(({ PutInDialog: dialog }) => ({ default: dialog })))
 const ProjectTextsDialog = lazy(() => import('../texts/ProjectTextsDialog').then(({ ProjectTextsDialog: dialog }) => ({ default: dialog })))
 
-export type ProjectAction = 'describe' | 'texts' | 'copy' | 'putIn' | 'delete'
+export type ProjectAction = 'describe' | 'texts' | 'members' | 'copy' | 'putIn' | 'delete'
 
 export interface ProjectMenuProps {
   client: StudioClient
@@ -39,6 +39,8 @@ export interface ProjectMenuProps {
   /** The project is another one now, or gone: the page reads it again. */
   onChanged(): Promise<void>
 }
+/** The one that is a page of its own. The others open a dialog. */
+type DialogAction = Exclude<ProjectAction, 'members'>
 
 interface About {
   title: string
@@ -91,7 +93,7 @@ function AboutDialog({ name, heading, text, button, title: first, description: b
   )
 }
 
-export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project, version, files, onChanged }: ProjectMenuProps & { action: ProjectAction; onClose(): void }) {
+export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project, version, files, onChanged }: ProjectMenuProps & { action: DialogAction; onClose(): void }) {
   const { t } = useTranslation()
   const once = useOnce()
   const press = usePress()
@@ -116,7 +118,7 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
     case 'copy':
       return (
         <AboutDialog
-          name="studio-copy-project" heading={t('studio.project.copy.heading')} text={t('studio.project.copy.text', { version })} button={t('studio.projects.make')}
+          name="studio-copy-project" heading={t('studio.project.copy.heading')} text={`${t('studio.project.copy.text', { version })}${project.access === 'people' ? ` ${t('studio.access.copy')}` : ''}`} button={t('studio.projects.make')}
           title={t('studio.project.copy.name', { name: title }).slice(0, L.title)} description={description} onClose={onClose}
           send={async (about) => {
             const body = { ...about, message: t('studio.project.copy.message', { name: title, version }), from: { projectId: project.id, version } }
@@ -145,22 +147,32 @@ export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project
   }
 }
 
-export function ProjectMenu(props: ProjectMenuProps) {
+/** `actions`: what the person may do. Without any there is no menu. */
+export function ProjectMenu({ actions, ...props }: ProjectMenuProps & { actions: readonly ProjectAction[] }) {
   const { t } = useTranslation()
-  const [action, setAction] = useState<ProjectAction | null>(null)
-  const entry = (name: ProjectAction, Icon: typeof Copy, label: string, colour = '') => (
-    <DropdownMenuItem className={`${menuRow} ${colour}`} data-project-action={name} onSelect={(event) => { focusMenuButton(event); setAction(name) }}>
+  const [action, setAction] = useState<DialogAction | null>(null)
+  const entry = (name: ProjectAction, Icon: typeof Copy, label: string, colour = '') => actions.includes(name) && (
+    <DropdownMenuItem
+      className={`${menuRow} ${colour}`} data-project-action={name}
+      onSelect={(event) => {
+        if (name === 'members') return navigateShell(studioProjectPath(props.orgSlug, props.project.id, 'members'))
+        focusMenuButton(event)
+        setAction(name)
+      }}
+    >
       <Icon aria-hidden="true" className="size-4 shrink-0" />{label}
     </DropdownMenuItem>
   )
+  if (actions.length === 0 && !action) return null
   return (
     <>
       <SpecMenu label={t('studio.project.menu')} icon={Ellipsis} align="end">
         {entry('describe', Pencil, t('studio.project.about.heading'))}
         {entry('texts', ScrollText, t('studio.texts.title'))}
+        {entry('members', UsersRound, t('studio.access.menu'))}
         {entry('copy', Copy, t('studio.project.copy.heading'))}
         {entry('putIn', Store, t('studio.store.putIn.menu'))}
-        <DropdownMenuSeparator className="mx-2 my-1 h-px bg-border" />
+        {actions.includes('delete') && actions.length > 1 && <DropdownMenuSeparator className="mx-2 my-1 h-px bg-border" />}
         {entry('delete', Trash2, t('studio.project.delete.menu'), 'text-destructive! data-[highlighted]:bg-destructive/10!')}
       </SpecMenu>
       {action && <ProjectDialog {...props} action={action} onClose={() => setAction(null)} />}

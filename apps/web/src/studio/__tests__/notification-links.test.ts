@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { InboxItem } from '../../notifications/inbox-store'
 import { linkFor } from '../../notifications/links'
-import { studioReleaseLink } from '../notification-links'
+import { studioAccessLink, studioReleaseLink } from '../notification-links'
 
 const [PROJECT, RELEASE] = ['0195d8a4-6c1e-7a00-8000-0000000000f1', '0195d8a4-6c1e-7a00-8000-0000000000f2']
 const ORG = { slug: 'acme-dev' }
@@ -22,5 +22,12 @@ describe('a release', () => {
   test('an id that is none leads to the page above, and never anywhere else', () => {
     expect(link({ projectId: PROJECT.toUpperCase(), releaseId: '../../settings' })).toBe(`/o/acme-dev/studio/projects/${PROJECT}/releases`)
     for (const payload of [null, {}, { projectId: '../../../account', releaseId: RELEASE }, { projectId: `${PROJECT}/map`, releaseId: RELEASE }, { projectId: 7 }]) expect(link(payload)).toBe('/o/acme-dev/studio')
+  })
+})
+
+describe('somebody who let themselves into a project', () => {
+  test('leads to the people of the project, and an id that is none to Studio', () => {
+    expect(linkFor({ type: 'studio.access.let_in', payload: { projectId: PROJECT, name: 'Refunds', actorName: 'Ada', may: 'look' } } as unknown as InboxItem, ORG)).toBe(`/o/acme-dev/studio/projects/${PROJECT}/members`)
+    for (const payload of [null, {}, { projectId: '../../../account' }, { projectId: 7 }]) expect(studioAccessLink({ payload } as Pick<InboxItem, 'payload'>, ORG)).toBe('/o/acme-dev/studio')
   })
 })

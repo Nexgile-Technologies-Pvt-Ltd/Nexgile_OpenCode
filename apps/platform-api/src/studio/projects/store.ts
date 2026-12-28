@@ -2,8 +2,9 @@
  * Studio's projects in the database (STU-2; migration 0357_studio_projects.sql says how versions share their files). Rules are in
  * service.ts. Every function runs in the caller's organisation transaction.
  */
-import type { OrgTx } from '@nexgile/db'
-import { STUDIO_PROJECT_LIMITS as L, type StudioFile, type StudioFileChange, type StudioFileInfo, type StudioMadeBy, type StudioPerson, type StudioProject, type StudioVersion } from '@nexgile/platform-client'
+import { forNobody, type OrgTx } from '@nexgile/db'
+import { STUDIO_PROJECT_LIMITS as L, type OrgRole, type StudioFile, type StudioFileChange, type StudioFileInfo, type StudioMadeBy, type StudioPerson, type StudioProject, type StudioProjectAccessKind, type StudioVersion } from '@nexgile/platform-client'
+import { grantOf } from '../../authz/studio-project.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { intList, textList } from '../lists.ts'
 import type { PackageFile } from './files.ts'
@@ -31,6 +32,10 @@ export interface ProjectRow {
   deletedAt: Date | null
   deletedBy: string | null
   deletedByName: string | null
+  /** Who sees it (ORG-1), and what the reader of the transaction has there: an entry of its members page, 1 to 4, and a role in the organisation. */
+  access: StudioProjectAccessKind
+  entry: number | null
+  role: OrgRole | null
 }
 
 export const projectJson = (p: ProjectRow): StudioProject => ({
@@ -45,13 +50,15 @@ export const projectJson = (p: ProjectRow): StudioProject => ({
   updatedAt: p.updatedAt.toISOString(),
   updatedBy: person(p.updatedBy, p.updatedByName),
   deleted: p.deletedAt ? { at: p.deletedAt.toISOString(), by: person(p.deletedBy, p.deletedByName), goneAt: new Date(p.deletedAt.getTime() + L.deletedDays * DAY_MS).toISOString() } : null,
+  ...(p.role && grantOf(p.access, p.entry, p.role)),
 })
 
 const projectsWith = (tx: OrgTx) => tx.fragment`
   p.id, p.title, p.description, p.version, p.file_count as "fileCount", p.size_bytes as "sizeBytes", p.stored_bytes::float8 as "storedBytes",
   p.created_at as "createdAt", p.created_by as "createdBy", c.display_name as "createdByName", p.updated_at as "updatedAt",
-  v.created_by as "updatedBy", u.display_name as "updatedByName", p.deleted_at as "deletedAt", p.deleted_by as "deletedBy", d.display_name as "deletedByName"
-  from studio_projects p join studio_versions v on v.org_id = p.org_id and v.project_id = p.id and v.version = p.version
+  v.created_by as "updatedBy", u.display_name as "updatedByName", p.deleted_at as "deletedAt", p.deleted_by as "deletedBy", d.display_name as "deletedByName",
+  p.access, mine.may::int as entry, (select m.role from memberships m where m.org_id = ${tx.orgId} and m.user_id = studio_reader()) as role
+  from studio_projects p left join studio_project_rights(${tx.orgId}, studio_reader()) mine on mine.project_id = p.id join studio_versions v on v.org_id = p.org_id and v.project_id = p.id and v.version = p.version
     left join users c on c.id = p.created_by left join users u on u.id = v.created_by left join users d on d.id = p.deleted_by`
 
 /** What was deleted before this goes for good (`jobs.ts`). Nobody can bring it back, because parts of it may be gone already. */
@@ -75,10 +82,13 @@ export async function lockProject(tx: OrgTx, id: string): Promise<ProjectRow | n
   return held ? findProject(tx, id) : null
 }
 
-/** How many projects count for the limit. One new project at a time in an organisation, so that two of them cannot both be the last. */
+/**
+ * How many projects count for the limit: also those that are shut to the person, of whom the count alone is asked. One new project at a time
+ * in an organisation, so that two of them cannot both be the last.
+ */
 export async function countProjects(tx: OrgTx): Promise<number> {
   await tx.named('studio.projects.count_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-projects:${tx.orgId}`}, 0))`
-  const [row] = await tx.named('studio.projects.count')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and deleted_at is null`
+  const [row] = await forNobody(tx, () => tx.named('studio.projects.count')<{ n: number }>`select count(*)::int as n from studio_projects where org_id = ${tx.orgId} and deleted_at is null`)
   return row!.n
 }
 
@@ -87,10 +97,10 @@ export interface PackageSize {
   sizeBytes: number
 }
 
-export async function insertProject(tx: OrgTx, p: { id: string; title: string; description: string; userId: string | null; at: Date }, size: PackageSize): Promise<void> {
+export async function insertProject(tx: OrgTx, p: { id: string; title: string; description: string; userId: string | null; at: Date; access: StudioProjectAccessKind }, size: PackageSize): Promise<void> {
   await tx.named('studio.projects.insert')`
-    insert into studio_projects (id, org_id, title, description, version, file_count, size_bytes, stored_bytes, created_by, created_at, updated_at)
-    values (${p.id}, ${tx.orgId}, ${p.title}, ${p.description}, 1, ${size.count}, ${size.sizeBytes}, ${size.sizeBytes}, ${p.userId}, ${p.at}, ${p.at})`
+    insert into studio_projects (id, org_id, title, description, version, file_count, size_bytes, stored_bytes, created_by, created_at, updated_at, access)
+    values (${p.id}, ${tx.orgId}, ${p.title}, ${p.description}, 1, ${size.count}, ${size.sizeBytes}, ${size.sizeBytes}, ${p.userId}, ${p.at}, ${p.at}, ${p.access})`
 }
 
 /** Another name is no new version: when the project changed last, and by whom, stays what the newest version says. */

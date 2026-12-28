@@ -11,6 +11,8 @@
  *   texts                          the shared texts (#1771)
  *   texts/new                      the form for a new one
  *   texts/:textId                  one of them
+ *   access                         who sees new projects, the groups, and the projects that are shut to an Owner or Admin (ORG-1)
+ *   access/groups/:groupId         the people of a group
  *   store/:entryId                 one that the organisation put in, in its newest version or in `?version=`
  *   projects/:projectId            a project, seen as a picture (STU-4)
  *   projects/:projectId/:view      the same project in another view, one of `PROJECT_VIEWS`, such as its business map (ONT-6) or the assistant (STU-3)
@@ -19,10 +21,10 @@
  */
 
 /** The ways to look at a project, in the order of the page. The first one has the short address. A new one also goes into `project/views.ts`. */
-export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git'] as const
+export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'agents' } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'agents' } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -49,6 +51,11 @@ export function matchStudioRoute(rest: string): StudioRoute {
     if (parts.length === 2 && isId(parts[1]!)) return { page: 'text', textId: parts[1]!.toLowerCase() }
     return { page: 'notFound' }
   }
+  if (parts[0] === 'access') {
+    if (parts.length === 1) return { page: 'access' }
+    if (parts.length === 3 && parts[1] === 'groups' && isId(parts[2]!)) return { page: 'group', groupId: parts[2]!.toLowerCase() }
+    return { page: 'notFound' }
+  }
   const [area, projectId = '', view = PROJECT_VIEWS[0], ...more] = parts
   if (area === 'projects' && isId(projectId) && isView(view) && more.length === 0) return { page: 'project', projectId: projectId.toLowerCase(), view }
   return { page: 'notFound' }
@@ -58,6 +65,8 @@ export const studioPath = (orgSlug: string): string => `/o/${encodeURIComponent(
 /** The start page with the projects that `search` finds. */
 export const studioSearchPath = (orgSlug: string, search: string): string => `${studioPath(orgSlug)}${search.trim() && `?${new URLSearchParams({ search: search.trim() })}`}`
 export const studioStartPath = (orgSlug: string): string => `${studioPath(orgSlug)}/start`
+export const studioAccessPath = (orgSlug: string): string => `${studioPath(orgSlug)}/access`
+export const studioGroupPath = (orgSlug: string, groupId: string): string => `${studioAccessPath(orgSlug)}/groups/${groupId}`
 export const studioRuntimesPath = (orgSlug: string): string => `${studioPath(orgSlug)}/runtimes`
 
 type Place = Readonly<Record<string, string | null | undefined>>

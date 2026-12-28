@@ -98,8 +98,10 @@ export function connectProblem(error: unknown): StudioProblem {
     case 'no_branch':
       return { key: 'studio.git.errors.noBranch' }
     case 'folder_taken': {
-      const { project, folder } = detailsOf(error) as { project?: { title?: string }; folder?: string }
-      return folder ? { key: 'studio.git.errors.folderTaken', values: { project: project?.title ?? '', folder } } : { key: 'studio.git.errors.repositoryTaken', values: { project: project?.title ?? '' } }
+      const { project, folder } = detailsOf(error) as { project?: { title?: string } | null; folder?: string | null }
+      // a project that is shut to the person: neither its name nor its folder is said
+      if (!project) return { key: 'studio.git.errors.folderTakenShut' }
+      return folder ? { key: 'studio.git.errors.folderTaken', values: { project: project.title ?? '', folder } } : { key: 'studio.git.errors.repositoryTaken', values: { project: project.title ?? '' } }
     }
     default:
       return studioProblem(error)

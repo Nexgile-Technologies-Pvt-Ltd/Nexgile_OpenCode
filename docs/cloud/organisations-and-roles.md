@@ -38,6 +38,8 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `studio.release.approve` (approve a release, never one of a version the person edited; STU-1) | ✓ | ✓ | approver | approver |
 | `studio.runtime.manage` (work in the area Runtime, enter service accounts, place an agent; STU-1) | ✓ | ✓ | | |
 | `studio.git.manage` (connect a Studio project with a repository, disconnect it; STU-11, [Studio and Git](../agents/git.md)) | ✓ | ✓ | | |
+| `studio.project.share` (say who sees a Studio project that the person manages; ORG-1, [members of a project](../agents/project-members.md)) | ✓ | ✓ | ✓ | |
+| `studio.people.manage` (groups, who sees new Studio projects, access to a project that is shut to them; ORG-1) | ✓ | ✓ | | |
 | `studio.store.approve` (approve what is put in the app store, take it out again; #1775, [App store](../agents/app-store.md)) | ✓ | ✓ | approver | approver |
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |

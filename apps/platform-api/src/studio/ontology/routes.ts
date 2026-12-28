@@ -8,7 +8,7 @@ import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
-import { actorOf } from '../projects/routes.ts'
+import { actorOf, standingIn } from '../projects/routes.ts'
 import type { StudioEnv } from '../projects/service.ts'
 import { putChecks } from './checks.ts'
 import { compareWith, entriesOfService, putDrafts } from './drafts.ts'
@@ -33,14 +33,14 @@ const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction o
 export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROUTES> {
   const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
   const files: ServiceFileEnv = { ...env, db: deps.db, rules: deps.serviceFiles }
-  const caller = (ctx: RequestContext) => callerOf(orgScope(ctx).tx, actorOf(ctx).userId, orgScope(ctx))
+  const caller = (ctx: RequestContext) => callerOf(orgScope(ctx).tx, actorOf(ctx).userId, standingIn(ctx))
 
   return {
     'studio.map.list': {
       authz: VIEW,
       rateLimit: READS,
       audit: null,
-      handle: (ctx, { params, query }) => mapList(orgScope(ctx).tx, params.projectId, orgScope(ctx), query),
+      handle: (ctx, { params, query }) => mapList(orgScope(ctx).tx, params.projectId, standingIn(ctx), query),
     },
     'studio.map.settings': {
       authz: DECIDE,

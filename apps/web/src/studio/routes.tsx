@@ -23,6 +23,8 @@ const AgentsPage = lazy(() => import('./agents/AgentsPage'))
 const StorePage = lazy(() => import('./store/StorePage'))
 const ReadyPage = lazy(() => import('./store/LookPage').then(({ ReadyPage: page }) => ({ default: page })))
 const EntryPage = lazy(() => import('./store/LookPage').then(({ EntryPage: page }) => ({ default: page })))
+const AccessPage = lazy(() => import('./access/AccessPage'))
+const GroupPage = lazy(() => import('./access/GroupPage'))
 const TextsPage = lazy(() => import('./texts/TextsPage'))
 const NewTextPage = lazy(() => import('./texts/TextPage').then(({ NewTextPage: page }) => ({ default: page })))
 const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page }) => ({ default: page })))
@@ -44,6 +46,10 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.store.loadingOne')} />}><ReadyPage readyId={route.readyId} /></Suspense>
     case 'storeEntry':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.store.loadingOne')} />}><EntryPage key={route.entryId} entryId={route.entryId} /></Suspense>
+    case 'access':
+      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.access.loading')} />}><AccessPage /></Suspense>
+    case 'group':
+      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.access.loading')} />}><GroupPage groupId={route.groupId} /></Suspense>
     case 'texts':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.texts.loading')} />}><TextsPage /></Suspense>
     case 'newText':

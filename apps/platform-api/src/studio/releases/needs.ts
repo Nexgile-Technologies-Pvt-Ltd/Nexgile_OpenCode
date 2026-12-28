@@ -23,6 +23,8 @@ export interface ReleaseFacts {
   isPersonal: boolean
   /** How many people may approve a release and changed nothing in this one. */
   others: number
+  /** Only some people see the project (ORG-1): others with the right to release are no help until they are among them. */
+  isOfSome: boolean
   /** A second person has approved exactly these files. It stays so when they leave or lose the right: it is about what they saw. */
   isApproved: boolean
   hasKey: boolean
@@ -71,7 +73,7 @@ function numberNeed({ package: named, numbers, digest }: ReleaseFacts, forTests:
   // a release for tests is none that others are compared with, except by those that are only for tests too
   const counted = numbers.filter((one) => forTests || !one.forTests)
   const now = counted[0]
-  const elsewhere = now && !now.isOurs ? { version: now.version, project: now.project } : null
+  const elsewhere = now && !now.isOurs ? { version: now.version, project: now.project, ...(now.isShut && { shut: true as const }) } : null
   const need = (problem: 'none' | 'taken' | 'draft' | 'missing', message = '', lowerThan: string | null = null): StudioReleaseNeed => ({ code: 'number', ok: problem === 'none', message, problem, lowerThan, elsewhere })
   if (!named) return need('missing', 'The package does not say its name and its version. Write both into "agent-package.yaml", for example version: "1.0.0".')
   const { name, version } = named
@@ -91,14 +93,17 @@ function ownersNeed({ owners }: ReleaseFacts): StudioReleaseNeed[] {
   return [{ code: 'owners', ok: nobody.length === 0, message, waiting: nobody.slice(0, L.entries), left: nobody.length, total }]
 }
 
-function personNeed({ isPersonal, others, isApproved }: ReleaseFacts): StudioReleaseNeed {
+const NOBODY = 'Nobody can approve this: everybody with the right to release has changed something in it.'
+function personNeed({ isPersonal, others, isApproved, isOfSome }: ReleaseFacts): StudioReleaseNeed {
   if (isApproved) return { code: 'second_person', ok: true, message: '', people: 0 }
   const ok = !isPersonal && others > 0
   const message = ok
     ? ''
     : isPersonal
       ? 'You are alone in your personal space, and a release for the real work needs a second person. Make the project in an organisation, or release it for tests only.'
-      : 'Nobody can approve this: everybody with the right to release has changed something in it. Invite another Owner or Admin, make a member a Studio approver (Settings, Members), or release it for tests only.'
+      : isOfSome
+        ? `${NOBODY} Only some people see this project. Give somebody else the right to approve its releases (the project's page Members), or release it for tests only.`
+        : `${NOBODY} Invite another Owner or Admin, make a member a Studio approver (Settings, Members), or release it for tests only.`
   return { code: 'second_person', ok, message, people: isPersonal ? 0 : others }
 }
 
