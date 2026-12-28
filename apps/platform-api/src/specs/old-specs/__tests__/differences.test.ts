@@ -95,7 +95,7 @@ describe('the rules that are looked for', () => {
   const at = T(100)
   const known = (more: Partial<KnownRule> = {}): KnownRule => ({ id: 'k1', ruleId: 'r1', textKey: 'x', state: 'waiting', planFileId: null, version: null, tries: 0, error: null, run: null, lookedAt: null, ...more })
   const now = (more: Partial<RuleNow> = {}): RuleNow => ({ id: 'r1', textKey: 'x', differs: false, ...more })
-  const file = (more: Partial<ComparedFile> = {}): ComparedFile => ({ id: 'f1', state: 'done', version: 1, comparedAt: T(10), ...more })
+  const file = (more: Partial<ComparedFile> = {}): ComparedFile => ({ id: 'f1', state: 'done', version: 1, comparedAt: T(10), copyOf: null, characters: 900, ...more })
   const sorted = (k: KnownRule | null, n: RuleNow | null = now(), files = [file()], isWorking = false) => {
     const { changed, gone, rules } = sortRules(k ? [k] : [], n ? [n] : [], files, { isWorking, at })
     // what is not written is what is known
@@ -126,6 +126,11 @@ describe('the rules that are looked for', () => {
     expect(sorted(only, now(), [file(), file({ id: 'f2', comparedAt: T(60) })])).toMatchObject({ state: 'waiting', isWritten: true, row: { lookedAt: T(50), tries: 0 } })
     // not one that is not compared
     expect(sorted(only, now(), [file(), file({ id: 'f2', state: 'failed', comparedAt: T(60) }), file({ id: 'f3', comparedAt: null })])).toMatchObject({ state: 'only_code' })
+    // a near-copy that came later: only one with words of its own is something to look through
+    const copy = (characters: number) => file({ id: 'f2', comparedAt: T(60), copyOf: 'original', characters })
+    expect(sorted(only, now(), [file(), copy(0)])).toMatchObject({ state: 'only_code' })
+    expect(sorted(only, now(), [file(), copy(40)])).toMatchObject({ state: 'waiting' })
+    expect(filesToSearch([{ lookedAt: null }], [file(), copy(0)]).map((f) => f.id)).toEqual(['f1'])
     expect(filesToSearch([{ lookedAt: T(50) }], [file(), file({ id: 'f2', comparedAt: T(60) }), file({ id: 'f3', state: 'waiting', comparedAt: T(60) })]).map((f) => f.id)).toEqual(['f2'])
     expect(filesToSearch([{ lookedAt: T(50) }, { lookedAt: null }], [file(), file({ id: 'f2', comparedAt: T(60) })]).map((f) => f.id)).toEqual(['f1', 'f2'])
   })

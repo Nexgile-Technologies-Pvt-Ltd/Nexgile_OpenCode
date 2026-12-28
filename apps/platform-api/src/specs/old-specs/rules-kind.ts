@@ -132,7 +132,6 @@ async function textsOfFiles(tx: OrgTx, rows: readonly FileRow[], rules: readonly
       continue
     }
     const found = await textToCompare(tx, passages, row)
-    // a near-copy that says nothing of its own says what its original says
     if (!found?.text.trim() || found.version !== row.version) continue
     read += found.text.length
     const own = row.copyOf === null ? ((await passages.of(row.fileId))?.passages ?? []) : found.text.split(/\n{2,}/).map((text) => ({ headingPath: [], text }))

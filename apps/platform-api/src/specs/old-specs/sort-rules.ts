@@ -34,7 +34,13 @@ export interface ComparedFile {
   state: string
   version: number | null
   comparedAt: Date | null
+  /** The file it nearly equals, and how much it says that this one does not. */
+  copyOf: string | null
+  characters: number
 }
+/** A near-copy without words of its own says what its original says: nobody has to look through it. */
+const hasOwnWords = (f: Pick<ComparedFile, 'copyOf' | 'characters'>) => f.copyOf === null || f.characters > 0
+const searchedSince = (f: ComparedFile): number => (f.state === 'done' && hasOwnWords(f) ? (f.comparedAt?.getTime() ?? 0) : 0)
 
 export interface SortedRules {
   /** Rules with what is to be written of them: new ones (`id` null), and those that changed. */
@@ -50,7 +56,7 @@ export function sortRules(known: readonly KnownRule[], now: readonly RuleNow[], 
   const byRule = new Map(known.map((k) => [k.ruleId, k]))
   const there = new Set(now.map((r) => r.id))
   const byId = new Map(files.map((f) => [f.id, f]))
-  const newest = Math.max(0, ...files.map((f) => (f.state === 'done' ? (f.comparedAt?.getTime() ?? 0) : 0)))
+  const newest = Math.max(0, ...files.map(searchedSince))
   const changed: SortedRules['changed'] = []
   const rules = now.map((r): SortedRules['rules'][number] => {
     const row = byRule.get(r.id)
@@ -94,10 +100,10 @@ export function nextRules<R extends Pick<KnownRule, 'state' | 'lookedAt' | 'trie
   return from.filter((r) => r.tries === tries).slice(0, Math.max(1, Math.floor(L.rulesPerRun / 3 ** tries)))
 }
 
-/** The files that a run looks through: all that were compared, or for rules that were looked for already those that were compared since. */
+/** The files that a run looks through: all that were compared and say something of their own, or for rules that were looked for already those of them that were compared since. */
 export function filesToSearch<F extends ComparedFile>(rules: ReadonlyArray<Pick<KnownRule, 'lookedAt'>>, files: readonly F[]): F[] {
   const since = Math.min(...rules.map((r) => r.lookedAt?.getTime() ?? 0))
-  return files.filter((f) => f.state === 'done' && (f.comparedAt?.getTime() ?? 0) > since)
+  return files.filter((f) => searchedSince(f) > since)
 }
 
 export const rulesLeft = (rules: ReadonlyArray<Pick<KnownRule, 'state'>>): number => rules.filter((r) => r.state === 'waiting' || r.state === 'looking').length

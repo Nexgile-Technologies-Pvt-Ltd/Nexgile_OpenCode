@@ -947,11 +947,33 @@ describe('the runs that look for the rules in the files', () => {
     const both = but({ fee: () => ['F1', 'F2'].map((file) => ({ file, quote: SAYS.fee.text, says: 'differs', kind: 'value', title: 'What does a reminder cost?' })) })
     scripted.answer = both
     const s = await insurance()
-    await add(s, 'handbook-2005.pdf', handbook('Handbook'))
-    await add(s, 'handbook-2009.pdf', `${handbook('Handbook')}\n\nPrinted again in 2009.\n`)
+    await add(s, 'handbook-2005.pdf', `${handbook('Handbook')}\n\nThe edition of 2005 has a red cover.\n`)
+    await add(s, 'handbook-2009.pdf', `${handbook('Handbook')}\n\nThe edition of 2009 has a blue cover.\n`)
     await findCopies()
     const { id } = await whole(s)
+    expect(filesSearched(requests.at(-1)!.prompt)).toHaveLength(2)
     expect((await differences(s, id, 'open', 'value')).filter((d) => says(d) === SAYS.fee.text).map((d) => d.handbook!.files.length)).toEqual([2])
+  })
+
+  test('a near-copy without words of its own comes later: it is in every difference, and no rule is looked for again', async () => {
+    const s = await begun(reader())
+    await settle()
+    const before = await known(s)
+    expect(before.commission).toEqual(['only_code', 0, null])
+    w.clock.now += 60_000
+    await add(s, 'handbook-copy.pdf', handbook('Handbook').replace('# Handbook', '# Handbook\n'))
+    await findCopies()
+    const from = requests.length
+    await started(s, s.id)
+    await later(4)
+    expect(asks(from)).toEqual([])
+    expect(await known(s)).toEqual(before)
+    expect(await read(s, s.id, P.editor)).toMatchObject({ state: 'done', counts: { copy: 1 }, rules: { all: 10, looked: 10, failed: 0 } })
+    expect((await about(s, s.id, 'fee')).handbook!.files).toHaveLength(2)
+    // and nobody is told of a file that nobody can find anything in
+    await change(s.file, `${handbook()}\n\nPrinted again.\n`)
+    await settle()
+    expect(requests.at(-1)!.prompt).not.toContain('more files')
   })
 
   test('a rule or a file that changes, and a rule that is answered already, while an agent has them: nothing old is said of what is new', async () => {
