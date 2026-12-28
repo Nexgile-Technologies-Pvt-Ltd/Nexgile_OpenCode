@@ -4715,7 +4715,7 @@ export interface ApiRoutes {
       waiting: number
     }
   }
-  /** One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document. */
+  /** One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document, and without its text for whoever changes documents. */
   'knowledge_bases.document': {
     params: {
       area: string
@@ -4749,7 +4749,7 @@ export interface ApiRoutes {
       texts: Array<{
         place: string
         text: string
-      }>
+      }> | null
       hasFile: boolean
       people?: Array<{
         id: string

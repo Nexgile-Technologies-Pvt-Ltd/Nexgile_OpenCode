@@ -7,7 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { fieldsOf, MOST_FIELDS, saidFields, type WrittenField } from '../fields.ts'
+import { fieldsOf, LONGEST_LIST, LONGEST_NAME, MOST_FIELDS, saidFields, type WrittenField } from '../fields.ts'
 import { readerName } from '../words.ts'
 import type { OfDocument } from './BaseDocumentPage.tsx'
 import { Refused } from './Refused.tsx'
@@ -66,18 +66,18 @@ export function AboutDocument({ area, base, document, at, refresh }: OfDocument)
           {(shared) => <input {...shared} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />}
         </Field>
         <Field field="address" label={t('bases.about.address')} hint={t('bases.about.address.more')} error={wrong.address ? t('bases.about.address.wrong') : null}>
-          {(shared) => <input {...shared} type="url" value={address} maxLength={2000} onChange={(event) => setAddress(event.target.value)} />}
+          {(shared) => <input {...shared} inputMode="url" autoCapitalize="none" spellCheck={false} value={address} maxLength={2000} onChange={(event) => setAddress(event.target.value)} />}
         </Field>
         <Choices field="fields" label={t('bases.about.fields')} hint={t('bases.about.fields.more')} error={wrong.field === null || wrong.field === undefined ? null : t('bases.about.fields.wrong', { number: wrong.field + 1 })}>
           {written.map((one, index) => (
             <div key={index} data-line={index} className="mb-2 flex flex-wrap items-end gap-2">
               <label className="min-w-0 flex-1 basis-32 text-label">
                 <span className="mb-1 block text-secondary">{t('bases.about.field')}</span>
-                <input value={one.name} maxLength={100} onChange={(event) => change(index, { name: event.target.value })} className={FIELD} />
+                <input value={one.name} maxLength={LONGEST_NAME} onChange={(event) => change(index, { name: event.target.value })} className={FIELD} />
               </label>
               <label className="min-w-0 flex-2 basis-40 text-label">
                 <span className="mb-1 block text-secondary">{t('bases.about.values')}</span>
-                <input value={one.values} maxLength={2000} onChange={(event) => change(index, { values: event.target.value })} className={FIELD} />
+                <input value={one.values} maxLength={LONGEST_LIST} onChange={(event) => change(index, { values: event.target.value })} className={FIELD} />
               </label>
               <Button aria-label={t('bases.about.remove', { number: index + 1 })} onClick={() => setWritten(written.filter((_, at) => at !== index))}>
                 {t('starts.form.takeOut')}

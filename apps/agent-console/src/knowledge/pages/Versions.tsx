@@ -161,11 +161,10 @@ function Compared({ area, base, from, to }: OfBase & { from: number; to: number 
   const { data } = known
   const go = (asked: { from?: number; to?: number; after?: string }): void => address.go(basePath(area.id, base.id, 'versions', { from: asked.from ?? from, to: asked.to ?? to, after: asked.after }))
   const isGone = known.error?.reason === 'is_gone'
-  const mayRead = base.may.search
   return (
     <section aria-labelledby={id}>
       <h2 id={id} className="mb-2 text-label-lg font-semibold">
-        {t('bases.compare', { from, to })}
+        {from === 0 ? t('bases.compare.all', { version: to }) : t('bases.compare', { from, to })}
       </h2>
       <p className="mb-3 text-label">
         <Link to={basePath(area.id, base.id, 'versions')} className="underline underline-offset-2">
@@ -195,13 +194,9 @@ function Compared({ area, base, from, to }: OfBase & { from: number; to: number 
                         {MARK[what]}
                       </span>
                       <div className="min-w-0 wrap-anywhere">
-                        {mayRead ? (
-                          <Link to={documentPath(area.id, base.id, what === 'removed' ? { name, version: from } : { name, version: to, ...(what === 'changed' && isOtherText && { from }) })} className="font-medium underline-offset-2 hover:underline">
-                            <bdi>{visible(title)}</bdi>
-                          </Link>
-                        ) : (
-                          <bdi className="font-medium">{visible(title)}</bdi>
-                        )}
+                        <Link to={documentPath(area.id, base.id, what === 'removed' ? { name, version: from } : { name, version: to, ...(what === 'changed' && isOtherText && { from }) })} className="font-medium underline-offset-2 hover:underline">
+                          <bdi>{visible(title)}</bdi>
+                        </Link>
                         <span className="block text-secondary">
                           {t(what === 'changed' && !isOtherText ? 'bases.compare.aboutOnly' : WHAT[what])}
                           {name !== title && (

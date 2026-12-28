@@ -19,7 +19,7 @@ import { splitHead } from './head.ts'
 import { baseFor, BaseRefused, editionFor, versionFor } from './allowed.ts'
 import { actorOf, madeByOf, ofVersion } from './of-version.ts'
 import { tellBaseOwners } from './owners.ts'
-import { type Asker, type BaseRights, mayMake, NO_RIGHTS, readerOf, rightsOf, seesAll } from './rights.ts'
+import { type Asker, type BaseRights, mayMake, mayRead, NO_RIGHTS, readerOf, rightsOf, seesAll } from './rights.ts'
 import type { BaseUser } from './users.ts'
 
 /** So many documents come or go with one change. */
@@ -364,26 +364,30 @@ export class KnowledgeBases {
     }, 'bases.documents')
   }
 
-  /** One document with its text as it stands in a version. */
-  document(areaId: string, asker: Asker, id: string, name: string, version?: number): Promise<BaseDocumentRow & { inVersion: number; texts: Array<{ place: string; text: string }> }> {
+  /**
+   * One document with its text as it stands in a version. `texts` null: this one changes documents, and may not read this one. They still see that it is there, as in the
+   * list, so that they can say again who may read it, or take it out.
+   */
+  document(areaId: string, asker: Asker, id: string, name: string, version?: number): Promise<BaseDocumentRow & { inVersion: number; texts: Array<{ place: string; text: string }> | null }> {
     return this.parts.store.inArea(areaId, async (tx) => {
-      const { row, edition } = await this.readable(tx, asker, id, name, version)
-      return { ...row, inVersion: edition, texts: await readDocumentParts(tx, row.id) }
+      const { base, may } = await baseFor(tx, asker, id, 'search', { orElse: 'change' })
+      const { row, edition } = await this.documentIn(tx, { base, may, name, version, reader: may.change ? null : readerOf(asker) })
+      return { ...row, inVersion: edition, texts: may.search && mayRead(row.readers, readerOf(asker)) ? await readDocumentParts(tx, row.id) : null }
     }, 'bases.document')
   }
 
   /** The file of which the text was read, as somebody gave it. Null: it is not here any more, or the document never had one. */
   file(areaId: string, asker: Asker, id: string, name: string, version?: number): Promise<FileRow | null> {
     return this.parts.store.inArea(areaId, async (tx) => {
-      const { row } = await this.readable(tx, asker, id, name, version)
+      const { row } = await this.documentIn(tx, { ...(await baseFor(tx, asker, id, 'search')), name, version, reader: readerOf(asker) })
       return typeof row.about.file === 'string' ? getFile(tx, row.about.file) : null
     }, 'bases.file')
   }
 
-  private async readable(tx: AreaTx, asker: Asker, id: string, name: string, version: number | undefined): Promise<{ row: BaseDocumentRow; edition: number }> {
-    const { base, may } = await baseFor(tx, asker, id, 'search')
+  /** `reader` null: whoever reads it. */
+  private async documentIn(tx: AreaTx, { base, may, name, version, reader }: { base: BaseRow; may: BaseRights; name: string; version: number | undefined; reader: string[] | null }): Promise<{ row: BaseDocumentRow; edition: number }> {
     const edition = await editionFor(tx, base, may, version)
-    const row = edition === 0 ? null : await getBaseDocument(tx, base.shelf, { name, edition, reader: readerOf(asker) })
+    const row = edition === 0 ? null : await getBaseDocument(tx, base.shelf, { name, edition, reader })
     if (!row) throw new BaseRefused('not_there', 'There is no such document in this version, or it is not for you.')
     return { row, edition }
   }

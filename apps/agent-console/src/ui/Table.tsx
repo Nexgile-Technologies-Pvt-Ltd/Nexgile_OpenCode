@@ -20,7 +20,7 @@ export function Table({ label, columns, children }: { label: string; columns: re
           <thead role="rowgroup" className="max-sm:sr-only">
             <tr role="row" className="text-secondary">
               {columns.map(({ id, name, isUnseen, className = '' }) => (
-                <th key={id} role="columnheader" scope="col" className={`px-3 py-2 text-start align-bottom font-normal first:ps-4 last:pe-4 ${className}`}>
+                <th key={id} role="columnheader" scope="col" className={`border-0 px-3 py-2 text-start align-bottom font-normal first:ps-4 last:pe-4 ${className}`}>
                   {isUnseen ? <span className="sr-only">{name}</span> : name}
                 </th>
               ))}
@@ -41,7 +41,8 @@ export const Row = ({ children, ...rest }: { children: ReactNode; [data: `data-$
   </tr>
 )
 
-const CELL = 'px-3 py-3 text-start sm:first:ps-4 sm:last:pe-4 max-sm:block max-sm:p-0 empty:max-sm:hidden'
+/** The row has the line, and a cell has none of its own (`style.css`). */
+const CELL = 'border-0 px-3 py-3 text-start sm:first:ps-4 sm:last:pe-4 max-sm:block max-sm:p-0 empty:max-sm:hidden'
 
 /** What the row is about. */
 export const RowName = ({ className = '', children }: { className?: string; children: ReactNode }) => (

@@ -1,11 +1,13 @@
 /** How a knowledge base is searched, as a person writes it: what is wrong in it, and what of it is sent. The Runtime says no to the same (`packages/agent-runtime/src/search/settings.ts`). */
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
-import { valuesIn } from './fields.ts'
+import { areValues, isFieldName, listOf, valuesIn } from './fields.ts'
 
 export type HowSearched = Answer<'knowledge_bases.settings'>
 export type Settings = HowSearched['settings']
 export type Condition = Settings['where'][number]
+/** What the last change asked for, also while all documents are read again for it. The next change goes on from there. */
+export const wantedOf = ({ settings, rebuild }: HowSearched): Settings => rebuild?.settings ?? settings
 
 export const WAYS = ['both', 'meaning', 'words'] as const satisfies ReadonlyArray<Settings['by']>
 export const KINDS = ['equals', 'not_equals', 'one_of', 'begins_with', 'at_least', 'at_most', 'more', 'less', 'is_not_empty', 'is_empty'] as const satisfies ReadonlyArray<Condition['is']>
@@ -31,7 +33,7 @@ export const NEW_CONDITION: WrittenCondition = { field: '', is: 'equals', values
 
 export const writtenOf = ({ limit, draftUsd, length, shared, where, ...rest }: Settings): WrittenSettings => ({
   ...rest, limit: String(limit), draftUsd: String(draftUsd), length: String(length), shared: String(shared),
-  where: where.map(({ values, ...one }) => ({ ...one, values: values.map((value) => (value.includes(',') ? `"${value}"` : value)).join(', ') })),
+  where: where.map(({ values, ...one }) => ({ ...one, values: listOf(values) })),
 })
 
 /** A whole number, else null. */
@@ -39,7 +41,6 @@ const whole = (text: string): number | null => (/^\d{1,6}$/.test(text.trim()) ? 
 /** `1,5` is one and a half too, as it is written in German. */
 const money = (text: string): number | null => (/^\d{1,5}([.,]\d{1,4})?$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : null)
 
-const FIELD_NAME = /^\p{L}[\p{L}\p{M}\p{N} _.-]{0,99}$/u
 const HAS_ORDER = /^(-?\d{1,30}(\.\d{1,30})?|\d{4}-\d{2}-\d{2}([T ].*)?)$/i
 
 export interface WrongSettings {
@@ -53,10 +54,10 @@ export interface WrongSettings {
 
 function wrongWhere(where: readonly WrittenCondition[]): WrongSettings['where'] {
   for (const [at, { field, is, values, today }] of where.entries()) {
-    if (!FIELD_NAME.test(field.trim())) return { at, text: 'bases.how.wrong.field' }
+    if (!isFieldName(field.trim())) return { at, text: 'bases.how.wrong.field' }
     if (isBare(is) || (today && mayBeToday(is))) continue
     const all = valuesIn(values)
-    if (all.length === 0) return { at, text: 'bases.how.wrong.value' }
+    if (!areValues(all)) return { at, text: 'bases.how.wrong.value' }
     if (isInOrder(is) && !all.every((value) => HAS_ORDER.test(value))) return { at, text: 'bases.how.wrong.order' }
   }
 }

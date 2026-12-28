@@ -4,7 +4,7 @@
  */
 import { useId, useRef } from 'react'
 import { addressOf, ApiError } from '../../api/client.ts'
-import { noticedTexts } from '../../files/words.ts'
+import { isNotInText, noticedTexts } from '../../files/words.ts'
 import { OutsideBox } from '../../inbox/pages/Values.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
@@ -21,6 +21,8 @@ import { type OneBase, type OneDocument, readerName } from '../words.ts'
 import { AboutDocument, ReadersOfDocument } from './DocumentDialogs.tsx'
 import { Differences, DocumentText } from './DocumentText.tsx'
 import { Refused } from './Refused.tsx'
+
+type Texts = NonNullable<OneDocument['texts']>
 
 interface PageOfDocument extends AskedDocument {
   area: AreaOfMe
@@ -43,7 +45,7 @@ export function BaseDocumentPage({ area, me, base: id, name, version, from }: Pa
   const params = { area: area.id, base: id }
   const known = useAnswer('knowledge_bases.document', { params, query: { name, ...(version !== null && { version }) } })
   const { data } = known
-  // whoever may read the document sees the base too
+  // whoever sees the document sees the base too
   const ofBase = useAnswer('knowledge_bases.get', { params })
   const base = ofBase.data
   const isNotThere = known.error instanceof ApiError && known.error.code === 'not_found'
@@ -68,8 +70,13 @@ export function BaseDocumentPage({ area, me, base: id, name, version, from }: Pa
           )}
           {base?.may.change && isNewest && <Ways area={area} me={me} base={base} document={data} at={known.at} refresh={refresh} />}
           <About document={data} of={id} area={area.id} seesReaders={base?.may.change === true} />
-          {from !== null && from !== data.inVersion && <Compared area={area.id} base={id} name={name} from={from} document={data} />}
-          {(from === null || from === data.inVersion) && <Text document={data} area={area.id} base={id} />}
+          {data.texts === null ? (
+            <Notice>{t('bases.document.notForYou')}</Notice>
+          ) : from !== null && from !== data.inVersion ? (
+            <Compared area={area.id} base={id} name={name} from={from} document={data} texts={data.texts} />
+          ) : (
+            <Text document={data} texts={data.texts} area={area.id} base={id} />
+          )}
         </>
       )}
     </Page>
@@ -84,12 +91,23 @@ function BackToBase({ area, id, title }: { area: string; id: string; title: stri
   )
 }
 
+const Notes = ({ notes }: { notes: readonly string[] }) =>
+  notes.length > 0 && (
+    <ul className="ms-4 list-disc break-words">
+      {notes.map((note) => (
+        <li key={note}>{note}</li>
+      ))}
+    </ul>
+  )
+
 function About({ document, of, area, seesReaders }: { document: OneDocument; of: string; area: string; seesReaders: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
   const { address: here } = useConsole()
   const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, fields, hasFile, readers, people } = document
-  const lacks = noticed === null ? notes.map(visible) : noticedTexts(texts, noticed)
+  // a document from before there were codes has only the sentences for the agent
+  const lacks = noticed === null ? notes.map(visible) : noticedTexts(texts, noticed.filter(isNotInText))
+  const others = noticed === null ? [] : noticedTexts(texts, noticed.filter((one) => !isNotInText(one)))
   const known = Object.entries(fields)
   return (
     <div className="mb-6 max-w-3xl space-y-3 text-label">
@@ -112,14 +130,16 @@ function About({ document, of, area, seesReaders }: { document: OneDocument; of:
           </>
         )}
       </p>
-      {(isInPart || lacks.length > 0) && (
-        <Notice title={t(isInPart ? 'bases.document.notes' : 'bases.document.noticed')}>
-          <ul className="ms-4 list-disc break-words">
-            {lacks.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
+      {isInPart && (
+        <Notice title={t(lacks.length > 0 ? 'bases.document.notes' : 'bases.document.inPart')}>
+          <Notes notes={lacks} />
         </Notice>
+      )}
+      {others.length > 0 && (
+        <div>
+          <p className="font-medium">{t('bases.document.noticed')}</p>
+          <Notes notes={others} />
+        </div>
       )}
       {(known.length > 0 || (seesReaders && readers)) && (
         <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
@@ -152,7 +172,7 @@ function About({ document, of, area, seesReaders }: { document: OneDocument; of:
   )
 }
 
-function Text({ document: { name, title, texts, type, inVersion, version }, area, base }: { document: OneDocument; area: string; base: string }) {
+function Text({ document: { name, title, type, inVersion, version }, texts, area, base }: { document: OneDocument; texts: Texts; area: string; base: string }) {
   const { t } = useTexts()
   const id = useId()
   return (
@@ -175,7 +195,7 @@ function Text({ document: { name, title, texts, type, inVersion, version }, area
 }
 
 /** Beside an older version. One in which the document was not there yet has no text of it. */
-function Compared({ area, base, name, from, document }: { area: string; base: string; name: string; from: number; document: OneDocument }) {
+function Compared({ area, base, name, from, document, texts }: { area: string; base: string; name: string; from: number; document: OneDocument; texts: Texts }) {
   const { t } = useTexts()
   const id = useId()
   const older: Shown<OneDocument> = useAnswer('knowledge_bases.document', { params: { area, base }, query: { name, version: from } })
@@ -196,7 +216,7 @@ function Compared({ area, base, name, from, document }: { area: string; base: st
         <KnownPart known={older} isSecond>
           {older.data && (
             <OutsideBox source={visible(document.title)} note={t('documents.outside')}>
-              <Differences before={older.data.texts} after={document.texts} />
+              <Differences before={older.data.texts ?? []} after={texts} />
             </OutsideBox>
           )}
         </KnownPart>

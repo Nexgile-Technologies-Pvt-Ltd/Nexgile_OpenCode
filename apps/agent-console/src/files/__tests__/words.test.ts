@@ -1,9 +1,9 @@
 /** What the page says about files, in both languages. */
 import { describe, expect, test } from 'bun:test'
-import type { NoteCode, Unreadable } from '@nexgile/agent-runtime/documents'
+import { LEFT_OUT, type NoteCode, type Unreadable } from '@nexgile/agent-runtime/documents'
 import { textsOf } from '../../i18n/all.ts'
 import type { FileProblem } from '../sending.ts'
-import { aboutFileOfCase, holdsText, iconOf, limitsText, noticedTexts, problemOfCode, problemOfFile, recognisedText, standingOf, whyText } from '../words.ts'
+import { aboutFileOfCase, holdsText, iconOf, isNotInText, limitsText, noticedTexts, problemOfCode, problemOfFile, recognisedText, standingOf, whyText } from '../words.ts'
 
 const MB = 1024 * 1024
 const EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -124,6 +124,8 @@ describe('what an agent got of a file', () => {
       const other = whyText(texts, 'something new')
       for (const why of Object.keys(whys)) expect(whyText(texts, why)).not.toBe(other)
     }
+    // what makes a document one that was read in part
+    expect(Object.keys(codes).filter((code) => isNotInText({ code, count: 1 })).toSorted()).toEqual([...LEFT_OUT].toSorted())
     expect([noticedTexts(en, [{ code: 'something_new', count: 2 }]), holdsText(en, [{ what: 'something_new', count: 2 }])]).toEqual([[], ''])
   })
 })

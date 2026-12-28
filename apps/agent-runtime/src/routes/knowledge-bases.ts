@@ -471,16 +471,16 @@ export const knowledgeBaseRoutes = [
     path: `${ONE}/document`,
     who,
     feature,
-    summary: 'One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document.',
+    summary: 'One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document, and without its text for whoever changes documents.',
     params: BasePath,
     query: ofDocument,
-    answer: Document.extend({ inVersion: z.int(), /** What it says, part by part. The text comes from outside. */ texts: z.array(z.object({ place: z.string(), text: z.string() })), hasFile: z.boolean(), /** The people among its readers, by their names. Not there for whoever does not change documents. */ people: z.array(z.object({ id: z.string(), name: z.string().nullable() })).optional() }),
+    answer: Document.extend({ inVersion: z.int(), /** What it says, part by part. The text comes from outside. Null: this one changes documents, but may not read this one. */ texts: z.array(z.object({ place: z.string(), text: z.string() })).nullable(), /** Whether its file is there, to be saved. */ hasFile: z.boolean(), /** The people among its readers, by their names. Not there for whoever does not change documents. */ people: z.array(z.object({ id: z.string(), name: z.string().nullable() })).optional() }),
     errors: ['conflict'],
     async handle(ctx) {
       const { name, version } = ctx.query
       const sees = await seesReaders(ctx)
       const document = await asked(ctx.runtime.bases.document(...at(ctx), name, version))
-      const file = await asked(ctx.runtime.bases.file(...at(ctx), name, version))
+      const file = document.texts && (await asked(ctx.runtime.bases.file(...at(ctx), name, version)))
       return { ...documentOf(document, sees), inVersion: document.inVersion, texts: document.texts, hasFile: file?.state === 'ready', ...(sees && { people: await peopleAmong(ctx, document.readers ?? []) }) }
     },
   }),

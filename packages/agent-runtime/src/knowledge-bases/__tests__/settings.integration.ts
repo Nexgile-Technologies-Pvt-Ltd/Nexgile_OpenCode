@@ -246,7 +246,7 @@ describe('Settings are a part of a version', () => {
     expect((await events()).at(-1)).toMatchObject({ type: 'base.search_changed', details: { before: { by: 'both', length: 1600 }, after: { by: 'words', length: 300 }, index: 'none' } })
     await bring({ long: 'A refund is paid. '.repeat(40) })
     expect(await cuts()).toEqual(['long 300/0 {[1,)}'])
-    expect((await w.bases.document(AREA, EDDIE, base, 'long')).texts.length).toBeGreaterThan(2)
+    expect((await w.bases.document(AREA, EDDIE, base, 'long')).texts?.length).toBeGreaterThan(2)
   })
 
   test('going back brings the settings back, too', async () => {
@@ -361,7 +361,7 @@ describe('Another length of the parts', () => {
     await settle()
     expect(await get()).toMatchObject({ settings: { length: 400 }, rebuild: null })
     expect((await cuts()).filter((one) => one.includes('400'))).toEqual(['changes 400/0 {[3,)}', 'comes 400/0 {[3,)}', 'stays 400/0 {[3,)}'])
-    expect((await w.bases.document(AREA, EDDIE, base, 'changes')).texts[0]!.text).toBe('A refund for a year.')
+    expect((await w.bases.document(AREA, EDDIE, base, 'changes')).texts?.[0]?.text).toBe('A refund for a year.')
     // nothing lies about
     expect((await w.sql`select 1 from knowledge_rereads r where r.base_id = ${base}`).length).toBe(0)
     expect((await w.sql`select 1 from search_documents d join knowledge_bases b on b.shelf_id = d.shelf_id where b.id = ${base} and isempty(d.editions)`).length).toBe(0)
@@ -398,7 +398,7 @@ describe('Another length of the parts', () => {
     await settle()
     expect((await get()).rebuild).toBeNull()
     const { texts, about } = await w.bases.document(AREA, EDDIE, base, 'short')
-    expect(texts.map(({ text }) => text)).toEqual(['A refund for a week.'])
+    expect(texts?.map(({ text }) => text)).toEqual(['A refund for a week.'])
     expect(about.notes).toEqual([expect.stringContaining('could not be read again') as never])
   })
 
@@ -441,7 +441,7 @@ describe('Another length of the parts', () => {
     expect((await refused(set({ shared: 1_700 }))).code).toBe('bad_settings')
     await set({ length: 200, shared: 100 })
     await bring({ long: Array.from({ length: 40 }, (_, at) => `Sentence number ${at} is here.`).join(' ') })
-    const { texts } = await w.bases.document(AREA, EDDIE, base, 'long')
+    const texts = (await w.bases.document(AREA, EDDIE, base, 'long')).texts!
     expect(texts.length).toBeGreaterThan(5)
     for (let i = 1; i < texts.length; i++) expect(texts[i - 1]!.text).toContain(texts[i]!.text.slice(0, 25))
   })

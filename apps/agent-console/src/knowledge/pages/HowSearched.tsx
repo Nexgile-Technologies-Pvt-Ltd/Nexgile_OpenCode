@@ -12,7 +12,8 @@ import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Switch } from '../../ui/Switch.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
-import { changedIn, type Condition, differentIn, type HowSearched as How, isBare, KINDS, mayBeToday, MOST_CONDITIONS, needsReading, NEW_CONDITION, type SettingName, type Settings, WAYS, type WrittenCondition, type WrittenSettings, writtenOf, type WrongSettings, wrongSettings } from '../searching.ts'
+import { LONGEST_LIST, LONGEST_NAME } from '../fields.ts'
+import { changedIn, type Condition, differentIn, type HowSearched as How, isBare, KINDS, mayBeToday, MOST_CONDITIONS, needsReading, NEW_CONDITION, type SettingName, type Settings, WAYS, type WrittenCondition, type WrittenSettings, writtenOf, type WrongSettings, wantedOf, wrongSettings } from '../searching.ts'
 import { makerName, type OneBase } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { Refused } from './Refused.tsx'
@@ -97,27 +98,28 @@ function Form({ area, base, how, known, refresh }: { area: string; base: OneBase
   const { client } = useConsole()
   /** What the person began with. */
   const [first, setFirst] = useState(how)
-  const [written, setWritten] = useState<WrittenSettings>(() => writtenOf(how.settings))
+  const [written, setWritten] = useState<WrittenSettings>(() => writtenOf(wantedOf(how)))
+  const [isKept, setIsKept] = useState(false)
   const [wrong, setWrong] = useState<WrongSettings>({})
   const form = useRef<HTMLDivElement>(null)
   const focusOn = useFocusAfterDrawing()
   const isWrong = Object.keys(wrongSettings(written)).length > 0
-  const changed = isWrong ? null : changedIn(first.settings, written)
-  // of a base from before there were settings, one that is kept as it stands is a change too
+  const [before, now] = [wantedOf(first), wantedOf(how)]
+  const changed = isWrong ? null : changedIn(before, written)
   const isDirty = changed === null || Object.keys(changed).length > 0
-  const others = first.seen === how.seen ? [] : differentIn(first.settings, how.settings)
-  const takeNew = (now: How): void => {
-    setFirst(now)
-    setWritten(writtenOf(now.settings))
+  const others = differentIn(before, now)
+  const takeNew = (): void => {
+    setFirst(how)
+    setWritten(writtenOf(now))
     setWrong({})
+    setIsKept(false)
   }
-  useEffect(() => {
-    // nobody has begun to change anything, so the page shows what holds
-    if (first.seen !== how.seen && !isDirty) takeNew(how)
-  }, [how.seen, isDirty])
+  // this person has just changed them, or has not begun to: the page shows what holds
+  if (first.seen !== how.seen && (isKept || !isDirty)) takeNew()
   const waits = base.needsApproval && !base.may.approve
   const isReading = changed !== null && needsReading(changed)
-  const kept = useRef<{ isReading: boolean }>({ isReading: false })
+  /** As it was sent: afterwards there is no difference any more. */
+  const sentReading = useRef(false)
   return (
     <div>
       <div ref={form}>
@@ -147,28 +149,31 @@ function Form({ area, base, how, known, refresh }: { area: string; base: OneBase
                 if (field) focusOn(() => form.current?.querySelector<HTMLElement>(found.where && field === 'where' ? `[data-condition="${found.where.at}"] input` : `[data-field="${field}"] input`))
                 return field === undefined
               }}
-              onOpen={() => (kept.current = { isReading })}
+              onOpen={() => (sentReading.current = isReading)}
               send={() => client('knowledge_bases.set_settings', { params: { area, base: base.id }, body: { ...changed!, seen: how.seen } })}
               failed={(failure) => <Refused failure={failure} />}
               refresh={() => void refresh()}
               at={known.at}
-              hasArrived={() => changed !== null && differentIn({ ...(how.rebuild?.settings ?? how.settings), ...changed }, how.rebuild?.settings ?? how.settings).length === 0}
-              said={() => t(kept.current.isReading ? 'bases.how.said.reads' : waits ? 'bases.how.said.waits' : 'bases.how.said')}
-              onDone={() => void refresh().then(() => setFirst((was) => ({ ...was, seen: '' })))}
+              hasArrived={() => changed !== null && differentIn({ ...now, ...changed }, now).length === 0}
+              said={() => t(sentReading.current ? 'bases.how.said.reads' : waits ? 'bases.how.said.waits' : 'bases.how.said')}
+              onDone={() => {
+                setIsKept(true)
+                void refresh()
+              }}
               goesAway
             >
               {changed && (
                 <ul className="list-disc space-y-1 ps-5 text-label">
                   {(Object.keys(changed) as SettingName[]).map((name) => (
                     <li key={name} className="wrap-anywhere">
-                      {t('bases.how.fromTo', { setting: t(NAMES[name]), before: valueText(texts, name, first.settings), after: valueText(texts, name, { ...first.settings, ...changed }) })}
+                      {t('bases.how.fromTo', { setting: t(NAMES[name]), before: valueText(texts, name, now), after: valueText(texts, name, { ...now, ...changed }) })}
                     </li>
                   ))}
                 </ul>
               )}
               <p className="text-label">{t(isReading ? 'bases.how.keep.reads' : waits ? 'bases.how.keep.waits' : 'bases.how.keep.more')}</p>
             </ReasonDialog>
-            <Button onClick={() => takeNew(how)}>{t(others.length > 0 ? 'bases.how.takeNew' : 'bases.how.undo')}</Button>
+            <Button onClick={takeNew}>{t(others.length > 0 ? 'bases.how.takeNew' : 'bases.how.undo')}</Button>
           </>
         )}
       </div>
@@ -340,7 +345,7 @@ function Conditions({ where, wrong, onChange }: { where: readonly WrittenConditi
             <div className="flex flex-wrap items-end gap-2">
               <label className="min-w-0 flex-1 basis-32 text-label">
                 <span className="mb-1 block text-secondary">{t('bases.about.field')}</span>
-                <input value={one.field} maxLength={100} aria-invalid={wrong?.at === at} onChange={(event) => change(at, { field: event.target.value })} className={FIELD} />
+                <input value={one.field} maxLength={LONGEST_NAME} aria-invalid={wrong?.at === at} onChange={(event) => change(at, { field: event.target.value })} className={FIELD} />
               </label>
               <label className="min-w-0 flex-1 basis-32 text-label">
                 <span className="mb-1 block text-secondary">{t('bases.how.compared')}</span>
@@ -355,7 +360,7 @@ function Conditions({ where, wrong, onChange }: { where: readonly WrittenConditi
               {!isBare(one.is) && !(one.today && mayBeToday(one.is)) && (
                 <label className="min-w-0 flex-2 basis-40 text-label">
                   <span className="mb-1 block text-secondary">{t('bases.about.values')}</span>
-                  <input value={one.values} maxLength={2000} aria-invalid={wrong?.at === at} onChange={(event) => change(at, { values: event.target.value })} className={FIELD} />
+                  <input value={one.values} maxLength={LONGEST_LIST} aria-invalid={wrong?.at === at} onChange={(event) => change(at, { values: event.target.value })} className={FIELD} />
                 </label>
               )}
               <Button aria-label={t('bases.how.where.remove', { number: at + 1 })} onClick={() => onChange(where.filter((_, index) => index !== at))}>

@@ -128,7 +128,7 @@ describe('A knowledge base', () => {
   })
 
   test('that gets the name of a deleted one goes on with its numbers, so an address of an old record opens nothing else', async () => {
-    const opened = (version: number) => w.bases.document(AREA, SVEN, base, 'limits', version).then(({ texts }) => texts.map(({ text }) => text).join())
+    const opened = (version: number) => w.bases.document(AREA, SVEN, base, 'limits', version).then(({ texts }) => texts?.map(({ text }) => text).join())
     await make()
     await change([text('limits', 'We refund 80 euros.')])
     await change([text('limits', 'We refund 95 euros.')])
@@ -189,7 +189,7 @@ describe('Documents', () => {
     expect(titles).toEqual([['page', 'taxis'], ['pdf', 'Hotels'], ['prices', 'prices'], ['word', 'Travel rules']])
     for (const [key, name, bytes, words] of files) {
       const { texts, about } = await w.bases.document(AREA, SVEN, base, key)
-      expect(texts.map(({ text }) => text).join('\n')).toContain(words)
+      expect(texts?.map(({ text }) => text).join('\n')).toContain(words)
       expect(about.bytes).toBe(bytes.length)
       const file = await w.bases.file(AREA, SVEN, base, key)
       expect(file!.name).toBe(name)
@@ -269,7 +269,7 @@ describe('Documents', () => {
     await make()
     const now = async (name = 'limits') => {
       const { title, about: { address }, texts } = await w.bases.document(AREA, EDDIE, base, name)
-      return [title, address, texts.map(({ text }) => text).join()]
+      return [title, address, texts?.map(({ text }) => text).join()]
     }
     await change([text('limits', 'We refund 80 euros.', { title: 'The limits', address: 'https://intranet.acme.test/limits' })])
     await change([text('limits', 'We refund 85 euros.')])
@@ -568,7 +568,14 @@ describe('Readers of a document', () => {
     expect(await refused(w.bases.file(AREA, SVEN, base, 'board'))).toBe('not_there')
     // an editor sees that it is there, and reads it only with the right to
     expect(await names(EDDIE)).toEqual(['board', 'hers', 'open'])
-    expect(await refused(w.bases.document(AREA, EDDIE, base, 'board'))).toBe('not_there')
+    expect(await w.bases.document(AREA, EDDIE, base, 'board')).toMatchObject({ title: 'board', readers: ['role:finance-head'], texts: null })
+    expect((await w.bases.document(AREA, EDDIE, base, 'open')).texts).toHaveLength(1)
+    expect(await refused(w.bases.file(AREA, EDDIE, base, 'board'))).toBe('not_there')
+    // an administrator changes every base, and reads those that name one of their roles
+    expect((await w.bases.document(AREA, ADA, base, 'open')).texts).toBeNull()
+    expect(await refused(w.bases.file(AREA, ADA, base, 'open'))).toBe('not_allowed')
+    // whoever only sees which bases there are gets no document
+    expect(await refused(w.bases.document(AREA, BRITTA, base, 'open'))).toBe('not_allowed')
     // nobody but the person herself: a key is no person
     expect((await w.searching.search(AREA, ROBOT, base, { question: 'note for Sven', by: 'words' })).parts).toEqual([])
     // the next text keeps its readers, unless the change says others

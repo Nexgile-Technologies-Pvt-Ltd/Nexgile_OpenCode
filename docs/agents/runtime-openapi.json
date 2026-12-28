@@ -37884,7 +37884,7 @@
     "/api/v1/areas/{area}/knowledge-bases/{base}/document": {
       "get": {
         "operationId": "knowledge_bases.document",
-        "summary": "One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document.",
+        "summary": "One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document, and without its text for whoever changes documents.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"knowledge\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -38048,23 +38048,30 @@
                       "maximum": 9007199254740991
                     },
                     "texts": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "place": {
-                            "type": "string"
-                          },
-                          "text": {
-                            "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "place": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "place",
+                              "text"
+                            ],
+                            "additionalProperties": false
                           }
                         },
-                        "required": [
-                          "place",
-                          "text"
-                        ],
-                        "additionalProperties": false
-                      }
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "hasFile": {
                       "type": "boolean"

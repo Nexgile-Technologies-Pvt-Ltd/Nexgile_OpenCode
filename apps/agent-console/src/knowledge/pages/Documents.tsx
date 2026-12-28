@@ -1,6 +1,6 @@
 /** What is in a knowledge base: how documents come into it, those that nobody could read, and the list of all others, with the way to take some or all of them out. */
 import { useEffect, useId, useRef, useState } from 'react'
-import { kindName, noticedTexts } from '../../files/words.ts'
+import { isNotInText, kindName, noticedTexts } from '../../files/words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
@@ -36,6 +36,8 @@ interface Looked {
 }
 /** A page of the list. The Runtime takes no more names in one change, so that many can be chosen one by one. */
 const [ON_A_PAGE, MOST_CHOSEN] = [50, 200]
+/** In a question. */
+const MOST_NAMED = 5
 
 export function Documents(of: OfBase) {
   const { area, me, base } = of
@@ -57,7 +59,8 @@ export function Documents(of: OfBase) {
           {arrived.length > 0 && <ArrivedCard desk={desk} arrived={arrived} />}
           <DropPlace desk={desk} isFirst={isNothingYet} />
           {adding && <AddingCard desk={desk} adding={adding} needsApproval={base.needsApproval && !may.approve} />}
-          {base.unreadable > 0 && <Unreadable {...of} />}
+          {/* the card above names those that this person has just added, and nobody reads them twice */}
+          {base.unreadable > (adding?.count.unreadable ?? 0) && <Unreadable {...of} />}
         </>
       )}
       {!may.change && !may.search ? (
@@ -233,19 +236,18 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
               </Cell>
             )}
             <RowName className={may.change ? 'max-sm:pe-10' : ''}>
-              <Title document={document} to={may.search ? documentPath(area.id, base.id, { name: document.name, version: version === base.inUse ? null : version }) : null} />
+              <Title document={document} to={documentPath(area.id, base.id, { name: document.name, version: version === base.inUse ? null : version })} />
               {document.isInPart && (
                 <span className="mt-1 block text-destructive">
-                  {t('bases.document.inPart')}
-                  {document.noticed && document.noticed.length > 0 && `: ${noticedTexts(texts, document.noticed).join(', ')}`}
+                  {[t('bases.document.inPart'), noticedTexts(texts, (document.noticed ?? []).filter(isNotInText)).join(', ')].filter(Boolean).join(': ')}
                 </span>
               )}
             </RowName>
-            <Cell of="kind">
+            <Cell of="kind" className="sm:whitespace-nowrap">
               {kindName(t, document.type)} <span className="text-secondary">{sizeOf(language, document.bytes)}</span>
             </Cell>
-            <Cell of="since">{t('bases.version.short', { version: document.version })}</Cell>
-            {may.change && <Cell of="readers">{document.readers ? <Pill tone="info">{t('bases.readers.some', { readers: document.readers.map((one) => (one.startsWith('person:') ? t('bases.reader.onePerson') : readerName(texts, one))).join(', ') })}</Pill> : t('bases.readers.all')}</Cell>}
+            <Cell of="since" className="sm:whitespace-nowrap">{t('bases.version.short', { version: document.version })}</Cell>
+            {may.change && <Cell of="readers" className="sm:min-w-48">{document.readers ? <Pill tone="info">{t('bases.readers.some', { readers: document.readers.map((one) => (one.startsWith('person:') ? t('bases.reader.onePerson') : readerName(texts, one))).join(', ') })}</Pill> : t('bases.readers.all')}</Cell>}
           </Row>
         ))}
       </Table>
@@ -293,13 +295,13 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
           >
             <p className="text-label">{t(base.needsApproval && !may.approve ? 'bases.takeOut.waits' : 'bases.takeOut.more')}</p>
             {chosen !== 'every' && (
-              <ul className="max-h-40 list-disc overflow-y-auto ps-5 text-label">
-                {[...chosen].slice(0, 20).map((name) => (
+              <ul className="list-disc ps-5 text-label">
+                {[...chosen].slice(0, MOST_NAMED).map((name) => (
                   <li key={name} className="wrap-anywhere">
                     <bdi>{visible(documents.find((one) => one.name === name)?.title ?? name)}</bdi>
                   </li>
                 ))}
-                {chosen.size > 20 && <li>{t('bases.andMore', { count: chosen.size - 20 })}</li>}
+                {chosen.size > MOST_NAMED && <li>{t('bases.andMore', { count: chosen.size - MOST_NAMED })}</li>}
               </ul>
             )}
           </ReasonDialog>
@@ -309,17 +311,12 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
   )
 }
 
-function Title({ document: { name, title }, to }: { document: Pick<List['documents'][number], 'name' | 'title'>; to: string | null }) {
-  const text = <bdi>{visible(title)}</bdi>
+function Title({ document: { name, title }, to }: { document: Pick<List['documents'][number], 'name' | 'title'>; to: string }) {
   return (
     <>
-      {to === null ? (
-        <span className="font-medium">{text}</span>
-      ) : (
-        <Link to={to} className="font-medium underline-offset-2 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
-          {text}
-        </Link>
-      )}
+      <Link to={to} className="font-medium underline-offset-2 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+        <bdi>{visible(title)}</bdi>
+      </Link>
       {/* two files with the same name in two folders: the path says which is which */}
       {name !== title && (
         <span className="block text-secondary">
