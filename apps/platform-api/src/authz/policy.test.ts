@@ -31,6 +31,7 @@ const MATRIX: Record<Action, string> = {
   'api_token.service.manage': '✓ ✓ · ·',
   'billing.manage': '✓ · · ·',
   'org.sso.manage': '✓ · · ·',
+  'test_data.real': '✓ · · ·',
   'directory.sync': '✓ ✓ · ·',
   'workspace.list': '✓ ✓ ✓ ✓',
   'workspace.create': '✓ ✓ ✓ ·',

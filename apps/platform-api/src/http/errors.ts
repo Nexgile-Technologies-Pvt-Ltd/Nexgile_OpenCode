@@ -51,6 +51,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   project_open: 'The whole organisation can read this project, so a role on a part of it would not limit anybody.',
   limit_reached: 'A limit has been reached.',
   invalid_feedback: 'A field of the feedback is not accepted: see details.field and details.rule.',
+  invalid_test_data: 'The test data is not accepted: see details.field and details.rule.',
   invalid_test_case: 'A field of the test case is not accepted: see details.field and details.rule.',
   invalid_test_run: 'A field of the test run is not accepted: see details.field and details.rule.',
   cases_not_active: 'A run takes Active test cases only: see details.cases.',

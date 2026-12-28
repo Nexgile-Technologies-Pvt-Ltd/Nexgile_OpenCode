@@ -98,6 +98,7 @@ import { defineRoute } from '../define.ts'
 import { Id, noBidiControls, Timestamp } from './common.ts'
 import { ATTACHMENT_LIMITS, AttachmentList } from './specs-attachments.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
+import { SPECS_TEST_DATA_ROUTES } from './specs-test-data.ts'
 import { SPECS_TEST_IMPORT_ROUTES, TestCaseOrigin } from './specs-test-imports.ts'
 import { SPECS_TEST_RULE_ROUTES } from './specs-test-rules.ts'
 import { RULE_TEST_LIMITS, TEST_SYSTEMS, TestSystemName, type TestSystem } from './specs-rule-tests.ts'
@@ -1346,6 +1347,7 @@ export const SPECS_TESTS_ROUTES = {
     scope: 'org',
   }),
   ...SPECS_TEST_IMPORT_ROUTES,
+  ...SPECS_TEST_DATA_ROUTES,
   ...SPECS_TEST_RULE_ROUTES,
   'specs.testCases.criteria': defineRoute({
     id: 'specs.testCases.criteria',

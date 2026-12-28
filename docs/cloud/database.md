@@ -1775,6 +1775,11 @@ The base tables:
   right in a folder. `area_hidden_files_of` keeps its rule and answers at once for who has no part of a project, which every question
   about knowledge files asks: 5 ms less for each. Expand only.
 - `0448_knowledge_pages_in_pages_index.sql` builds the unique index of `page_id` `concurrently`: a note is the page of one folder.
+- `0450_test_data.sql` (OLD-8, [../specs/test-data.md](../specs/test-data.md)) adds four tables on the tenant convention:
+  `test_data_sets` (a set of test data: how it was made, how far it is, its plan and seed, or what its uploaded columns hold and what
+  was decided for each), `test_data_files` (the uploads, for as long as they are there), `test_data_tables` (the finished tables: columns,
+  how many rows, and where in the object storage they start) and `test_case_data` (which rows a test case uses). No row of a table is in
+  the database, so none is in its backups. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

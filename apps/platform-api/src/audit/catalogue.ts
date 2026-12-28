@@ -119,6 +119,8 @@ import {
   TEST_BUG_LINK_ORIGINS,
   TEST_BUG_STATUSES,
   TEST_CASE_FIELDS,
+  TEST_DATA_USED_BY,
+  TEST_DATA_WAYS,
   THEME_VERDICT_SOURCES,
   THEME_VERDICT_ANSWERS,
   THEME_VERDICTS,
@@ -744,6 +746,12 @@ export const AUDIT_ACTIONS = {
     targetType: ORG,
     details: z.strictObject({ enabled: z.boolean() }),
     description: "The recordings of meetings are kept beside their transcripts from now on, or deleted once the transcript is there (DRD-14).",
+    sample: { enabled: true },
+  },
+  'org.real_test_data_changed': {
+    targetType: ORG,
+    details: z.strictObject({ enabled: z.boolean() }),
+    description: 'The owners may bring the data of real people into tests from now on, or not any more (OLD-8).',
     sample: { enabled: true },
   },
   'org.domain_join_changed': {
@@ -3510,6 +3518,43 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, versions: Count }),
     description: 'Uploaded code was deleted from a project, with its files, its repository and every version.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', versions: 2 },
+  },
+  // OLD-8: test data. Never its name, a heading, a value, or the reason for real data.
+  'specs.test_data.created': {
+    targetType: 'test_data',
+    details: z.strictObject({ projectId: Uuid, way: z.enum(TEST_DATA_WAYS), tables: Count, usedBy: z.enum(TEST_DATA_USED_BY), keepUntil: z.iso.date().nullable() }),
+    description: 'Someone began a set of test data in a project: how it is made (`real` is the data of real people, which only an owner brings in), how many tables it has, who may use it, and its last day.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', way: 'harmless', tables: 2, usedBy: 'project', keepUntil: '2027-03-31' },
+  },
+  'specs.test_data.kept': {
+    targetType: 'test_data',
+    details: z.strictObject({ projectId: Uuid, way: z.enum(TEST_DATA_WAYS), tables: Count, rows: Count }),
+    description: 'A set of test data can be used by tests from now on: a person kept it, or the files of an owner with real data were read. The uploaded files are deleted.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', way: 'harmless', tables: 2, rows: 1_840 },
+  },
+  'specs.test_data.updated': {
+    targetType: 'test_data',
+    details: z.strictObject({ projectId: Uuid, way: z.enum(TEST_DATA_WAYS), fields: z.array(z.enum(['name', 'usedBy', 'keepUntil'])).max(3), usedBy: z.enum(TEST_DATA_USED_BY), keepUntil: z.iso.date().nullable() }),
+    description: 'Someone changed a set of test data: which fields, and who may use it and its last day as they are now.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', way: 'real', fields: ['keepUntil'], usedBy: 'editors', keepUntil: '2027-01-15' },
+  },
+  'specs.test_data.deleted': {
+    targetType: 'test_data',
+    details: z.strictObject({ projectId: Uuid, way: z.enum(TEST_DATA_WAYS), reason: z.enum(['person', 'expired', 'unkept']) }),
+    description: 'A set of test data was deleted with its rows and files: by a person, after its last day, or since nobody kept it for a week.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', way: 'real', reason: 'expired' },
+  },
+  'specs.test_data.used': {
+    targetType: 'test_case',
+    details: z.strictObject({ projectId: Uuid, caseId: Uuid, sets: Count, rows: Count }),
+    description: 'Someone chose the rows of test data that a test case uses: from how many sets, and how many rows.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', caseId: '01a2273d-97a2-7000-9e62-918f72541ca0', sets: 1, rows: 2 },
+  },
+  'specs.test_data.downloaded': {
+    targetType: null,
+    details: z.strictObject({ projectId: Uuid, way: z.enum(TEST_DATA_WAYS), format: z.enum(['csv', 'sql']), tables: Count, rows: Count }),
+    description: 'Someone downloaded test data, a whole set or the rows of a test case, as CSV or SQL. For rows of several sets `way` is `real` when one of them is.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', way: 'made_up', format: 'csv', tables: 1, rows: 6 },
   },
   // SGN-3: Word files and PDFs of documents. Never a title, a text or a file's name.
   'specs.document_file.made': {

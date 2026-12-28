@@ -100,6 +100,8 @@ export const ERROR_CODES = {
   // TST-1: tests.
   /** A test case field breaks TST-1's limits (`details.field` such as `body.steps.2.action`, `details.rule`, `details.max`). */
   invalid_test_case: { status: 422, i18nKey: 'specs.tests.errors.invalid' },
+  /** OLD-8: test data that cannot be: the plan, the decisions about columns, a day or a row (`details.field`, `details.rule`, `details.problems`). */
+  invalid_test_data: { status: 422, i18nKey: 'specs.tests.data.errors.invalid' },
   /** TST-3: a test run's field breaks its limits (`details.field`: `body.name` or `body.environment`, `details.rule`, `details.max`). */
   invalid_test_run: { status: 422, i18nKey: 'specs.tests.runs.errors.invalid' },
   /** TST-3: cases a run cannot take: Draft, Deprecated or deleted (`details.cases`: `{ caseId, key, reason }`). */

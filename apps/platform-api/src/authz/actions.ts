@@ -43,6 +43,8 @@ export const ROLE_ACTION_NAMES = [
   'specs.project.create',
   // SPC-14: searching Specs; the search itself keeps to the projects the person can view (their project roles).
   'specs.search',
+  // OLD-8: say that the organisation allows real data in tests, and bring it in (owners).
+  'test_data.real',
   // SAG-04: Pause all automations of the organisation, and resume them (owners and admins).
   'automations.pause',
   // SAG-03: the organisation's Skills Library: read it and install a skill for yourself (every member), publish

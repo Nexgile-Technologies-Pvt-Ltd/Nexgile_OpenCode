@@ -678,6 +678,13 @@ describe('the registry', () => {
       'specs.codeUploads.addVersion': 'specs.code_uploads',
       'specs.codeUploads.part': 'specs.code_uploads',
       'specs.codeUploads.complete': 'specs.code_uploads',
+      // OLD-8: making test data and using it (reading, downloading and deleting it is not behind it)
+      'specs.testData.create': 'specs.test_data',
+      'specs.testData.setPlan': 'specs.test_data',
+      'specs.testData.decide': 'specs.test_data',
+      'specs.testData.keep': 'specs.test_data',
+      'specs.testData.update': 'specs.test_data',
+      'specs.testData.setOfCase': 'specs.test_data',
       'specs.returnedFiles.read': 'specs.returned_files',
       'specs.returnedFiles.add': 'specs.returned_files',
       // DRD-8: changing what is known of a file's pictures (reading it is not behind it)

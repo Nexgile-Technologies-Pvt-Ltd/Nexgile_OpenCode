@@ -108,6 +108,7 @@ import { testBugsEnvOf, testsJobEnv } from './testing/routes.ts'
 import { registerLostProgramJobs } from './specs/lost-programs/session.ts'
 import { configureTestAgent, registerTestAgentJobs, testAgentEnvOf } from './testing/agent-run.ts'
 import { registerRulePointsJob } from './testing/rule-sightings.ts'
+import { registerTestDataJobs } from './testing/test-data/routes.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { registerDifferences, registerDifferencesExportPart, startDifferencePushes } from './drift/differences/index.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
@@ -827,6 +828,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCodeImportJobs(registry, () => codeImportsEnv(deps), () => comparisonEnv(deps))
     const removeComparisonPushes = registerComparisonPushes(deps.git.bus, comparisonEnv(deps))
     deps.lifecycle.onShutdown('specs.code_imports.pushes', async () => removeComparisonPushes())
+    // OLD-8: uploaded test data looked at and made harmless, and the sweep of what its time deletes
+    registerTestDataJobs(registry, () => deps)
     // IMP-9: what a project has on SAP or Salesforce, read from its repositories, and each upgrade held against the vendor's notes
     registerPlatformUpgradeJobs(registry, () => platformEnv(deps))
     // SGN-3: the files people ask for, each made by a process of its own, and the daily sweep of the old ones

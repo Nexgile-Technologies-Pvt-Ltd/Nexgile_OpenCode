@@ -188,6 +188,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.members.update` (PATCH /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.personalData.get` (GET /api/v1/orgs/:orgId/settings/personal-data) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
 | `orgs.personalData.set` (PUT /api/v1/orgs/:orgId/settings/personal-data) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-6 |
+| `orgs.realTestData.get` (GET /api/v1/orgs/:orgId/settings/real-test-data) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-8 |
+| `orgs.realTestData.set` (PUT /api/v1/orgs/:orgId/settings/real-test-data) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-8 |
 | `orgs.refuseSecretFiles.get` (GET /api/v1/orgs/:orgId/settings/refuse-secret-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-9 |
 | `orgs.refuseSecretFiles.set` (PUT /api/v1/orgs/:orgId/settings/refuse-secret-files) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-9 |
 | `orgs.restore` (POST /api/v1/orgs/:orgId/restore) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
@@ -1325,6 +1327,20 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.testCases.importTools` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases/imports) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-7 |
 | `specs.testCases.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-cases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
 | `specs.testCases.update` (PATCH /api/v1/orgs/:orgId/test-cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-1 |
+| `specs.testData.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-data) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/test-data) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.decide` (PUT /api/v1/orgs/:orgId/test-data/:setId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.delete` (DELETE /api/v1/orgs/:orgId/test-data/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.download` (GET /api/v1/orgs/:orgId/test-data/:setId/download) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.downloadOfCase` (GET /api/v1/orgs/:orgId/test-cases/:caseId/test-data/download) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.get` (GET /api/v1/orgs/:orgId/test-data/:setId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.keep` (POST /api/v1/orgs/:orgId/test-data/:setId/keep) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-data) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.ofCase` (GET /api/v1/orgs/:orgId/test-cases/:caseId/test-data) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.rows` (GET /api/v1/orgs/:orgId/test-data/:setId/tables/:table/rows) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.setOfCase` (PUT /api/v1/orgs/:orgId/test-cases/:caseId/test-data) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.setPlan` (PUT /api/v1/orgs/:orgId/test-data/:setId/plan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.testData.update` (PATCH /api/v1/orgs/:orgId/test-data/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.testExecutions.attachments` (GET /api/v1/orgs/:orgId/test-executions/:executionId/attachments) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testExecutions.get` (GET /api/v1/orgs/:orgId/test-executions/:executionId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testExecutions.update` (PATCH /api/v1/orgs/:orgId/test-executions/:executionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
@@ -1888,6 +1904,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.testCases.create` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `specs.testCases.import` | request | 10 MiB | — | 413 `payload_too_large` | DBR-7 |
 | A request body of `specs.testCases.update` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
+| A request body of `specs.testData.create` | request | 1 MiB | — | 413 `payload_too_large` | SPC-01 |
+| A request body of `specs.testData.setPlan` | request | 1 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.testRuns.importResults` | request | 2 MiB | — | 413 `payload_too_large` | RUL-8 |
 | A request body of `specs.unusedCode.checkList` | request | 14,046,552 bytes | — | 413 `payload_too_large` | DBR-8 |
 | A request body of `specs.unusedCode.importList` | request | 14,046,552 bytes | — | 413 `payload_too_large` | DBR-8 |
@@ -2041,6 +2059,8 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `figma_picture` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | DSI-5 |
 | One object of class `relay_file` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | SRC-10 |
 | One object of class `studio_try_file` | object | 20 MiB, kept 30 days | — | 413 `payload_too_large` | FIL-1 |
+| One object of class `test_data_upload` | object | 50 MiB, kept 1 day | — | 413 `payload_too_large` | OLD-8 |
+| One object of class `test_data` | object | 200 MiB, kept until deleted | — | 413 `payload_too_large` | OLD-8 |
 
 ## Notifications and email
 

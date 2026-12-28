@@ -30,6 +30,7 @@ import { FIGMA_PICTURE_OBJECT_CLASS } from '../../specs/frames/object-class.ts'
 import { SPEC_DOCUMENT_FILE_OBJECT_CLASS, WORD_TEMPLATE_OBJECT_CLASS } from '../../specs/doc-files/object-classes.ts'
 import { RELAY_FILE_OBJECT_CLASS } from '../../relay/object-class.ts'
 import { STUDIO_TRY_FILE_OBJECT_CLASS } from '../../studio/tries/object-class.ts'
+import { TEST_DATA_OBJECT_CLASS, TEST_DATA_UPLOAD_OBJECT_CLASS } from '../../testing/test-data/object-class.ts'
 
 export const MiB = 1024 * 1024
 export const GiB = 1024 * MiB
@@ -66,6 +67,8 @@ export const OBJECT_CLASS_NAMES = [
   'figma_picture',
   'relay_file',
   'studio_try_file',
+  'test_data_upload',
+  'test_data',
 ] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
 
@@ -281,6 +284,8 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   relay_file: RELAY_FILE_OBJECT_CLASS,
   // FIL-1: a file to try a draft with; a Runtime fetches it for a try, and it goes after 30 days
   studio_try_file: STUDIO_TRY_FILE_OBJECT_CLASS,
+  test_data_upload: TEST_DATA_UPLOAD_OBJECT_CLASS,
+  test_data: TEST_DATA_OBJECT_CLASS,
 }
 
 export type ObjectClassRegistry = Readonly<Record<string, ObjectClassSpec>>

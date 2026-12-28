@@ -1666,6 +1666,17 @@ export const FLAGS = [
     enforcedIn: 'specs/code-imports/uploads.ts (readArchiveVersion: the job), routes.ts (what a runner’s Git asks)',
   },
   {
+    key: 'specs.test_data',
+    description:
+      'Test data made up, made harmless or real (OLD-8): while off, no set is made, changed, kept or used by a test case (403 feature_disabled), and an upload that waits fails, with its files deleted. What is there can still be read, downloaded and deleted, and what is over is still deleted.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.testData.create', 'specs.testData.update', 'specs.testData.setPlan', 'specs.testData.decide', 'specs.testData.keep', 'specs.testData.setOfCase'] },
+    enforcedIn: 'testing/test-data/service.ts (workOnSet: the job)',
+  },
+  {
     key: 'specs.contracts',
     description:
       "API contracts of a spec (DSI-1): while off, no OpenAPI or AsyncAPI file is added to a spec, renamed or replaced (feature_disabled), and the agent neither drafts nor takes one over. Contracts that exist can still be read and edited as text, compared, checked, exported, imported, approved with the Design phase and deleted.",

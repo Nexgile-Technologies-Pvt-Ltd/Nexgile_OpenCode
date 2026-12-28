@@ -97,6 +97,8 @@ import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type
 import { createSender, makeSenderSecret } from '../src/feedback/senders.ts'
 import { insertLink } from '../src/feedback/store.ts'
 import { addTestCaseComment, createTestCase, type TestsEnv } from '../src/testing/service.ts'
+import { testDataEnv } from '../src/testing/test-data/routes.ts'
+import { createSet as createTestData, setDataOfCase } from '../src/testing/test-data/service.ts'
 import { createTestRun, updateTestExecution } from '../src/testing/runs.ts'
 import { createFrozenRelease } from '../src/specs/releases/freeze.ts'
 import { freezeEnv } from '../src/specs/releases/routes.ts'
@@ -2358,6 +2360,33 @@ function testCaseFixture(
   }
 }
 
+/** OLD-8: a set of made-up test data of A's project, which A's test case uses. */
+function testDataFixture(
+  make: (d: { projectId: string; setId: string; caseId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aTestCase(ctx)
+      const env = testDataEnv(ctx.world.deps)
+      const actor = { userId: ctx.members.A.owner.userId, source: 'person' as const }
+      const setId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const plan = { day: '2026-12-28', tables: [{ name: 'a secret table', columns: [{ name: 'number', type: 'id' as const, shape: 'A-000' }, { name: 'a secret column', type: 'choice' as const, values: ['A secret value'] }], rows: 2 }], rules: [] }
+          const { set } = await createTestData(tx, env, actor, c.projectId, { way: 'made_up', name: 'A secret set of test data', plan, usedBy: 'project' })
+          // as it is when somebody kept it, but for its rows in the object storage
+          await tx.named('test.keep')`update test_data_sets set state = 'ready' where org_id = ${ctx.orgA.id} and id = ${set.id}`
+          await setDataOfCase(tx, env, actor, { projectId: c.projectId, caseId: c.caseId }, { items: [{ setId: set.id, table: 0, rows: [0] }] })
+          return set.id
+        },
+        { userId: actor.userId },
+      )
+      const input = make({ projectId: c.projectId, setId, caseId: c.caseId }, ctx)
+      return { input, ids: [...c.ids, setId, 'A secret set of test data', 'a secret table', 'a secret column', 'A secret value'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** DSI-7: a test set of A with one run. */
 function aiTestSetFixture(make: (s: { projectId: string; setId: string; resultId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -4236,6 +4265,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'orgs.keepRecordings.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.keepRecordings.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.refuseSecretFiles.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
+  'orgs.realTestData.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.realTestData.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.personalData.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.personalData.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { policy: Object.fromEntries(PERSONAL_DATA_KINDS.map((kind) => [kind, 'allow'])) } }, ids: [] }) },
   'orgs.delete': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { confirmSlug: ctx.orgA.slug } }, ids: [] }) },
@@ -6006,6 +6037,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCases.comments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   'specs.testCases.comment': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { body: 'Written by B' } })),
   'specs.testCases.attachments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
+  // OLD-8: A's test data; B's members get 404, nothing of A (no name, column or value), and nothing is made, kept, changed or deleted
+  'specs.testData.list': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId } })),
+  'specs.testData.create': testDataFixture((d, ctx) => ({
+    params: { orgId: A(ctx), projectId: d.projectId },
+    body: { way: 'made_up', name: 'Made by B', plan: { day: '2026-12-28', tables: [{ name: 't', columns: [{ name: 'c', type: 'id', shape: 'B-000' }], rows: 1 }], rules: [] } },
+  })),
+  'specs.testData.get': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), setId: d.setId } })),
+  'specs.testData.rows': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), setId: d.setId, table: '0' } })),
+  'specs.testData.download': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), setId: d.setId }, query: { format: 'sql' } })),
+  'specs.testData.setPlan': testDataFixture((d, ctx) => ({
+    params: { orgId: A(ctx), setId: d.setId },
+    body: { version: 1, plan: { day: '2026-12-28', tables: [{ name: 't', columns: [{ name: 'c', type: 'id', shape: 'B-000' }], rows: 1 }], rules: [] } },
+  })),
+  'specs.testData.decide': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), setId: d.setId }, body: { version: 1, decisions: [{ person: null, columns: [{ rule: 'keep', known: false }] }] } })),
+  'specs.testData.keep': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), setId: d.setId }, body: { version: 1 } })),
+  'specs.testData.update': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), setId: d.setId }, body: { version: 1, name: 'Renamed by B' } })),
+  'specs.testData.delete': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), setId: d.setId } })),
+  'specs.testData.ofCase': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), caseId: d.caseId } })),
+  'specs.testData.setOfCase': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), caseId: d.caseId }, body: { items: [] } })),
+  'specs.testData.downloadOfCase': testDataFixture((d, ctx) => ({ params: { orgId: A(ctx), caseId: d.caseId }, query: { format: 'sql' } })),
   // SCP-4: A's releases; B's members get 404, nothing of A (no name, note, document or state), and nothing is frozen, changed or deleted
   'specs.releases.list': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId } })),
   'specs.releases.create': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { name: 'Made by B', kind: 'baseline', freeze: true } })),

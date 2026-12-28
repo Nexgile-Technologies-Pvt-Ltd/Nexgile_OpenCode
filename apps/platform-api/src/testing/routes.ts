@@ -55,6 +55,7 @@ import { createRegressionCase } from './regression.ts'
 import { addTestBugComment, createTestBug, deleteTestBug, linkBugWorkItem, mayWriteWorkItems, recordResult, unlinkBugWorkItem, updateTestBug, type TestBugsEnv } from './bugs.ts'
 import { testImportHandlers } from './imports/routes.ts'
 import { testRuleHandlers } from './rule-routes.ts'
+import { testDataHandlers } from './test-data/routes.ts'
 import { RULE_TESTS_FLAG, TEST_CASE_RULES_FLAG, type RuleTestsEnv } from './rule-tests.ts'
 import { runExportFileName, testRunCsv } from './run-csv.ts'
 import { allExecutions, caseExecutions, executionJson, listExecutions, listRuns, nextUntestedId, readExecution, readRun, runAnswerJson, type ExecutionRow, type RunRow } from './run-store.ts'
@@ -221,6 +222,7 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
   return {
     ...testImportHandlers(deps),
     ...testRuleHandlers(deps),
+    ...testDataHandlers(deps),
 
     'specs.testCases.list': {
       authz: readProject,

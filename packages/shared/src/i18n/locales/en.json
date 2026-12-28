@@ -29022,6 +29022,7 @@
   "specs.tests.criterion.toCheck": "{{tests}}, {{n}} to check",
   "specs.tests.criterion.toCheckLabel_one": "{{tests}}. The criterion has other words since {{count}} of them was linked to it.",
   "specs.tests.criterion.toCheckLabel_other": "{{tests}}. The criterion has other words since {{count}} of them were linked to it.",
+  "specs.tests.data.errors.invalid": "This test data cannot be made like this. Look at what is marked.",
   "specs.tests.delete.confirm_one": "Delete 1 test case",
   "specs.tests.delete.confirm_other": "Delete {{count}} test cases",
   "specs.tests.delete.deleting": "Deleting…",

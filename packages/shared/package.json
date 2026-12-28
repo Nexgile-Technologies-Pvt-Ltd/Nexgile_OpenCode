@@ -389,6 +389,7 @@
     "./specs/comment-kind": "./src/specs/comment-kind.ts",
     "./specs": "./src/specs/index.ts",
     "./personal-data": "./src/personal-data/index.ts",
+    "./test-data": "./src/test-data/index.ts",
     "./specs/types": "./src/specs/reexports/types.ts",
     "./specs/ears": "./src/specs/reexports/ears.ts",
     "./specs/placeholders": "./src/specs/reexports/placeholders.ts",

@@ -1343,6 +1343,9 @@
   "test_case_criteria": {
     "optional": true
   },
+  "test_case_data": {
+    "optional": true
+  },
   "test_case_events": {
     "optional": true
   },
@@ -1368,6 +1371,15 @@
     "optional": true
   },
   "test_counters": {
+    "optional": true
+  },
+  "test_data_files": {
+    "optional": true
+  },
+  "test_data_sets": {
+    "optional": true
+  },
+  "test_data_tables": {
     "optional": true
   },
   "test_execution_events": {

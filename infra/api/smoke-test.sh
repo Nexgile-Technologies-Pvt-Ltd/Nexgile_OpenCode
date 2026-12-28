@@ -119,4 +119,15 @@ case "$package" in
   *) fail "the process for packages answered: $(printf '%s' "$package" | cut -c1-200)" ;;
 esac
 
+echo "== uploaded test data, in a process of its own"
+uploaded="$(docker run --rm --network none "$IMAGE" bun -e '
+  const child = Bun.spawn(["bun", "src/testing/test-data/child.ts"], { env: { PATH: process.env.PATH }, serialization: "advanced", ipc(answer) { console.log(JSON.stringify(answer)); child.kill() } })
+  child.send({ id: 1, task: "look", files: [{ name: "customers", hasHeadings: true, bytes: new TextEncoder().encode("id,email\n1,a@example.org\n2,b@example.org\n") }] })
+  await child.exited' | tail -n 1)" \
+  || fail "the process for test data did not answer"
+case "$uploaded" in
+  *'"ok":true'*'"kind":"email"'*) echo "the process reads the columns of a table" ;;
+  *) fail "the process for test data answered: $(printf '%s' "$uploaded" | cut -c1-200)" ;;
+esac
+
 echo "platform-api image smoke test passed"
