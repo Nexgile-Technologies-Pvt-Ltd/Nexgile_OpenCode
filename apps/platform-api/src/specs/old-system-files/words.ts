@@ -153,6 +153,10 @@ export function headLines(data: OldSystemData, t: Translate): HeadLine[] {
   ]
 }
 
+/** A name as a part of a file's name: "Prämien & Straße" is "pramien-strasse"; empty when it has no Latin letter and no number. */
+export const slugOf = (name: string): string =>
+  name.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().replaceAll('ß', 'ss').replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '')
+
 export const titleOf = (data: OldSystemData, t: Translate): string => t('specs.oldSystemFiles.file.title', { system: data.system.name })
 /** The name of a rule in a text: its id, else the beginning of its words. */
 export const ruleName = (r: Pick<DataRule, 'ref' | 'text'>): string => r.ref ?? (r.text.length <= 60 ? r.text : `${r.text.slice(0, 59)}…`)

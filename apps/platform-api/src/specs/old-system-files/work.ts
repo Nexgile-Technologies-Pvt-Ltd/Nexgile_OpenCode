@@ -31,7 +31,7 @@ import type { Content, OldSystemData } from './form.ts'
 import { FORM_FILES } from './object-classes.ts'
 import { MAKE_ATTEMPTS, MAKE_JOB } from './service.ts'
 import { dropOldest, lockPublications, madeFirst, namesInFiles, publicationBefore, takePublication, writeFailed, writeReady, type FileRow, type PublicationRow, type StoredChanges } from './store.ts'
-import { STILL } from './words.ts'
+import { slugOf, STILL } from './words.ts'
 import type { WriteJob, Written } from './writer.ts'
 
 const L = OLD_SYSTEM_FILE_LIMITS
@@ -178,8 +178,7 @@ async function sha256Of(path: string): Promise<string> {
 
 /** "policy-administration-2026-12-28": from when the content is, so that two of one content have one name. */
 function fileName({ system, madeAt }: OldSystemData): string {
-  const slug = system.name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
-  return `${slug || system.project.toLowerCase()}-${madeAt.slice(0, 10)}`
+  return `${slugOf(system.name) || system.project.toLowerCase()}-${madeAt.slice(0, 10)}`
 }
 
 type Paths = Partial<Record<OldSystemForm, { path: string; ending: string; contentType: string }>>

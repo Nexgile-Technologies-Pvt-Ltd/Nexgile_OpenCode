@@ -7,7 +7,7 @@
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import type { Translate } from '../doc-files/words.ts'
 import type { DataDifference, DataRule, OldSystemData } from './form.ts'
-import { headLines, languageOf, minute, number, ruleName, shortCommit, STILL, titleOf, Words } from './words.ts'
+import { headLines, languageOf, minute, number, ruleName, shortCommit, slugOf, STILL, titleOf, Words } from './words.ts'
 
 // eslint-disable-next-line no-control-regex
 const CONTROLS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
@@ -41,7 +41,7 @@ interface Page {
 
 /** The folder names of the areas: "012-late-payment". */
 const fileOf = (name: string, nth: number, all: number): string => {
-  const slug = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '')
+  const slug = slugOf(name)
   return `areas/${String(nth + 1).padStart(String(all).length, '0')}${slug ? `-${slug}` : ''}.html`
 }
 

@@ -17,7 +17,7 @@ import { dataSchema, OldSystemData } from '../form.ts'
 import { html, pagesOf } from '../pages.ts'
 import { RULES, volumesOf } from '../pdf.ts'
 import { workbookOf } from '../sheets.ts'
-import { headLines, languageOf } from '../words.ts'
+import { headLines, languageOf, slugOf } from '../words.ts'
 import { readExcel } from './read-excel.ts'
 import { content, data, difference, HARD_TEXTS, rule, uid } from './world.ts'
 
@@ -199,6 +199,10 @@ describe('pages', () => {
   test('areas with the same name, or a name without letters, have pages of their own', () => {
     const d = data(4, { areas: [0, 1, 2].map((i) => ({ id: uid(2, i), name: i === 2 ? '保険料' : 'fees', title: 'Fees', version: 1, rules: 1, confirmed: 0, differences: 0 })), rules: [0, 1, 2].map((i) => rule(i, uid(2, i))), differences: [] })
     expect([...pages(d).keys()].filter((p) => p.startsWith('areas/'))).toEqual(['areas/1-fees.html', 'areas/2-fees.html', 'areas/3.html'])
+  })
+
+  test('the name of a file has only signs that every computer takes, and no hyphen at its ends', () => {
+    expect(['Prämien & Straße', '  ../../etc/passwd ', 'Policy administration (2009)', '保険料', '', 'CON', `${'a'.repeat(59)} b`].map(slugOf)).toEqual(['pramien-strasse', 'etc-passwd', 'policy-administration-2009', '', '', 'con', 'a'.repeat(59)])
   })
 })
 
