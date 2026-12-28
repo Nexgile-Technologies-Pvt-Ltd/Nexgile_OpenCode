@@ -1,0 +1,347 @@
+/**
+ * Brings the memory of an area to its service, and what is to go away out of it (#2083). What there is to do stands in this database, written by a
+ * trigger in the transaction of whoever changed an entry: so nothing is lost while the service does not answer, and a program that ends at any place
+ * leaves the rest to the next one. An entry counts as kept there when the service has shown it with our text, and as deleted when it was asked again.
+ */
+import { Ones, pause } from '../../clock/index.ts'
+import type { Clock } from '../../contracts/index.ts'
+import { addAreaEvent } from '../../record/index.ts'
+import {
+  type AreaTx, type Carried, clearMemoryOutside, countKeptOutside, countLeftOutside, countMemoryOutside, doubtUnseenMemory, dropMemoryOutside, endMemoryService, fillMemoryOutside, isMemoryOnItsWay, livingOutside, noteCarried, noteMemoryServiceAway, type CarriedRow,
+  type EntryToCarry, settleTroubles, type Store, takeMemoryToCarry, takeMemoryToDelete, useMemoryService,
+} from '../../store/index.ts'
+import { forEachOf, forgetThere } from './forget.ts'
+import { HIDDEN, LONG } from '../memory.ts'
+import { keyOfEntry, type MemoryService, type OutsideEntry, ServiceProblem, type StandingEntry } from './service.ts'
+import type { MemoryServices, OpenService } from './services.ts'
+
+/** Without a bell, so often somebody looks for what is due. */
+const LOOK_EVERY_MS = 5_000
+/** A program that has ended in the middle keeps its entries from the others for so long. */
+const HELD_MS = 180_000
+/** One request. Nobody waits for it. */
+const REQUEST_MS = 30_000
+/** So many entries at the same time, for one area. */
+const SIDE_BY_SIDE = 8
+const FILL_AT_ONCE = 1_000
+const CLEAR_AT_ONCE = 20_000
+/** How long the next look waits after each one in vain. */
+const AGAIN_MS = [2_000, 5_000, 15_000, 60_000, 120_000, 300_000, 600_000]
+/** After so many in vain, about ten minutes, the operators hear of it. */
+const TELL_AFTER = 6
+const TELL_AFTER_MS = 10 * 60_000
+/** So long an entry can still appear that the service was given and has not shown: its answer was lost, or it needs a while. */
+const APPEARS_WITHIN_MS = 120_000
+/** What nobody has read since then is asked for once more: somebody may have deleted it in the service. */
+const LOOK_AGAIN_MS = 7 * 86_400_000
+const LOOK_AGAIN_AT_ONCE = 200
+/** What the operators see is counted that often when nothing happens. */
+const COUNT_EVERY_MS = 60_000
+/** So many memories stand in one line of the record. */
+const NAMED = 20
+
+export const MEMORY_SERVICE_TROUBLES = { away: 'memory.service_away', notDeleted: 'memory.service_keeps', changed: 'memory.service_changed' } as const
+
+export interface MemoryCarrierParts {
+  store: Store
+  clock: Clock
+  services: MemoryServices
+  /** All of them: what is to be deleted goes also where somebody has switched this part off. */
+  areas(): readonly string[]
+  /** Somebody has stopped the area or everything, or the part is off there: then no text of it leaves. What is to be deleted still is. */
+  isStopped(areaId: string): Promise<boolean>
+  /** What of a text may leave the network, by the rules of the area. Null: nothing. */
+  forOutside(areaId: string, text: string): Promise<string | null>
+  /** The last entry is gone, and nobody needs the key any more. In the transaction that says so. */
+  onOver(tx: AreaTx, kind: string): Promise<void>
+  /** Hears of everything else that went wrong. It is tried again at the next look. */
+  onError(areaId: string, error: unknown): void
+  onState?(areaId: string, what: 'away' | 'answers' | 'moved' | 'over', details: string): void
+  /** Tests: another time for one request. */
+  requestMs?: number
+}
+
+type LimitedService = { [Method in 'write' | 'read' | 'correct' | 'delete' | 'list']: (...args: Parameters<MemoryService[Method]> extends [...infer Given, AbortSignal] ? Given : never) => ReturnType<MemoryService[Method]> }
+type Limited = Omit<OpenService, 'service'> & { service: LimitedService }
+
+/** What has happened in one round, for the record. */
+interface Round {
+  deleted: number
+  memories: Set<string>
+  /** Something was done, so the numbers are others now. */
+  isNews: boolean
+}
+
+export class MemoryCarrier {
+  private bell = Promise.withResolvers<void>()
+  /** Until when nobody asks the service of an area, and how often in a row it was in vain. */
+  private readonly paused = new Map<string, { until: number; times: number }>()
+  private readonly told = new Map<string, number>()
+  private readonly me = `carrier-${Bun.randomUUIDv7()}`
+
+  constructor(private readonly parts: MemoryCarrierParts) {}
+
+  /** Something was written or deleted, or there are other settings: look now. `isNew`: with another key or another address nobody waits either. */
+  ring(areaId?: string, isNew = false): void {
+    if (areaId !== undefined && isNew) this.paused.delete(areaId)
+    this.bell.resolve()
+  }
+
+  async run(signal: AbortSignal): Promise<void> {
+    const { areas, clock, onError } = this.parts
+    const works = new Ones(signal)
+    while (!signal.aborted) {
+      this.bell = Promise.withResolvers()
+      for (const areaId of areas()) void works.run(areaId, () => this.round(areaId, signal).catch((error: unknown) => void (signal.aborted || onError(areaId, error))))
+      const over = new AbortController()
+      await Promise.race([this.bell.promise, pause(clock, LOOK_EVERY_MS, AbortSignal.any([signal, over.signal])).catch(() => {})])
+      over.abort()
+    }
+    await works.all()
+  }
+
+  /** All that is due in this area, until there is nothing left or the service does not answer. */
+  async round(areaId: string, signal: AbortSignal): Promise<void> {
+    const { store, clock, services } = this.parts
+    const found = await store.inArea(areaId, (tx) => services.open(tx, areaId), 'memory_service.open')
+    if (!found) return void this.paused.delete(areaId)
+    if ((this.paused.get(areaId)?.until ?? 0) > clock.now().getTime()) return
+    const open = { ...found, service: this.limited(found.service, signal) }
+    const { row } = open
+    const round: Round = { deleted: 0, memories: new Set(), isNews: false }
+    try {
+      let hasAsked = true
+      if (row.state === 'leaving') hasAsked = await this.leave(areaId, open, signal)
+      else {
+        const isStopped = await this.parts.isStopped(areaId)
+        if (row.state === 'moving') await this.fill(areaId, open, signal)
+        await forEachOf(Array.from({ length: SIDE_BY_SIDE }, (_, one) => one), async () => {
+          while (!signal.aborted && (await this.deleteSome(areaId, open, round)));
+          while (!isStopped && !signal.aborted && (await this.carryOne(areaId, open, round)));
+        }, SIDE_BY_SIDE)
+      }
+      if (signal.aborted) return
+      if (hasAsked) await this.answered(areaId, open)
+      if (row.state === 'moving') await this.moved(areaId, open, round)
+      if (row.state === 'used') await store.inArea(areaId, (tx) => doubtUnseenMemory(tx, row.id, { before: new Date(clock.now().getTime() - LOOK_AGAIN_MS), most: LOOK_AGAIN_AT_ONCE }), 'memory_service.look_again')
+    } catch (error) {
+      if (signal.aborted) return
+      if (!(error instanceof ServiceProblem)) throw error
+      await this.notAnswering(areaId, open, error)
+      round.isNews = true
+    } finally {
+      if (round.deleted > 0) await this.record(areaId, open, 'memory.deleted_there', { entries: round.deleted, left: 0, memories: [...round.memories].slice(0, NAMED).join(', ') })
+      if (round.isNews || row.state === 'leaving' || clock.now().getTime() - (this.told.get(areaId) ?? 0) >= COUNT_EVERY_MS) await this.tell(areaId, open)
+    }
+  }
+
+  private async fill(areaId: string, { row }: Limited, signal: AbortSignal): Promise<void> {
+    for (let some = FILL_AT_ONCE; some === FILL_AT_ONCE && !signal.aborted; ) some = await this.parts.store.inArea(areaId, (tx) => fillMemoryOutside(tx, row.id, { now: this.parts.clock.now(), most: FILL_AT_ONCE }), 'memory_service.fill')
+  }
+
+  /** False: nothing is due. */
+  private async carryOne(areaId: string, open: Limited, round: Round): Promise<boolean> {
+    const { store, clock } = this.parts
+    const now = clock.now()
+    const [one] = await store.inArea(areaId, (tx) => takeMemoryToCarry(tx, open.row.id, { holder: this.me, now, until: new Date(now.getTime() + HELD_MS), most: 1 }), 'memory_service.take')
+    if (!one) return false
+    round.isNews = true
+    try {
+      await this.note(areaId, open, one, await this.carry(areaId, open, one))
+    } catch (error) {
+      // it is for whoever comes next, at once
+      await this.note(areaId, open, one, {}).catch(() => {})
+      throw error
+    }
+    return true
+  }
+
+  /** What has become of an entry. A step that cannot be done twice is written down before the next one. */
+  private async carry(areaId: string, open: Limited, one: EntryToCarry): Promise<Carried> {
+    const { service, row: { space } } = open
+    const later = (): Carried => ({ after: this.again(one.tries), isInVain: true })
+    if (one.state === 'doubt') return this.shown(one, one.there === null ? null : await service.read(space, one.there), one.version)
+
+    /** It stays in this database, and what the service has of it goes. */
+    const stays = async (): Promise<Carried> => {
+      if (one.there !== null) await service.delete(space, [one.there])
+      return { state: 'stays', of: one.newest, there: null, version: null, sent: null }
+    }
+    // the rules can have changed since it was written
+    if (!(await this.mayLeave(areaId, one))) return stays()
+
+    const entry: OutsideEntry = { key: keyOfEntry(one), version: one.newest, text: one.text, about: one.about, memory: one.memory, package: one.package, agent: one.agent, at: one.at, until: one.until }
+    let { there } = one
+    if (there === null && one.triedAt !== null) {
+      // somebody has begun to send it, and the answer was lost
+      there = await this.findByKey(open, entry)
+      if (there === null && this.parts.clock.now().getTime() - one.triedAt.getTime() < APPEARS_WITHIN_MS) return later()
+      await this.note(areaId, open, one, there === null ? { triedAt: this.parts.clock.now(), goesOn: true } : { there, sent: null, goesOn: true })
+    }
+    if (there === null || one.sent !== one.newest) {
+      try {
+        if (there === null) there = await service.write(space, entry)
+        else if (!(await service.correct(space, there, entry))) return { state: 'missing', of: one.newest }
+      } catch (error) {
+        // this one text, and not the service
+        if (error instanceof ServiceProblem && error.code === 'refused') return stays()
+        // it has said that it did not take it, so nobody has to look for it
+        if (there === null && error instanceof ServiceProblem && error.code !== 'away') await this.note(areaId, open, one, { there: null })
+        throw error
+      }
+      await this.note(areaId, open, one, { there, sent: one.newest, goesOn: true })
+    }
+    const found = await service.read(space, there)
+    // it shows an entry only after a while, or the text of before for a while
+    if (found === null || (found.text !== one.text && one.version !== null && one.tries < TELL_AFTER)) return later()
+    return this.shown(one, found, one.newest)
+  }
+
+  private async mayLeave(areaId: string, { text, field, subject }: EntryToCarry): Promise<boolean> {
+    const isWhole = async (one: string): Promise<boolean> => (await this.parts.forOutside(areaId, one)) === one
+    const isDigest = field === null || subject.startsWith(HIDDEN) || subject.startsWith(LONG)
+    return (await isWhole(text)) && (isDigest || (await isWhole(subject)))
+  }
+
+  private shown(one: EntryToCarry, found: StandingEntry | null, version: number | null): Carried {
+    if (found === null) return { state: 'missing', of: one.newest }
+    return found.text === one.text ? { state: 'there', of: version ?? one.newest, version, sent: null, seenAt: this.parts.clock.now() } : { state: 'differs', of: one.newest, sent: null }
+  }
+
+  private async findByKey({ service, row: { space } }: Limited, { key, about, memory }: OutsideEntry): Promise<string | null> {
+    for (let page = 1; ; page++) {
+      const { entries, more } = await service.list({ space, about, memory }, page)
+      const found = entries.find((one) => one.key === key)
+      if (found || !more) return found?.id ?? null
+    }
+  }
+
+  /** What is to be deleted about one subject, with the proof. False: nothing is due. */
+  private async deleteSome(areaId: string, open: Limited, round: Round): Promise<boolean> {
+    const { store, clock } = this.parts
+    const now = clock.now()
+    const taken = await store.inArea(areaId, (tx) => takeMemoryToDelete(tx, open.row.id, { holder: this.me, now, until: new Date(now.getTime() + HELD_MS) }), 'memory_service.take_deleted')
+    if (!taken) return false
+    round.isNews = true
+    const { about, rows } = taken
+    const giveBack = async (carried: (row: CarriedRow) => Carried): Promise<void> => {
+      for (const row of rows) await this.note(areaId, open, row, carried(row))
+    }
+    try {
+      // what it was given and has not shown yet can still appear there
+      const late = rows.flatMap(({ there, triedAt, seenAt }) => (triedAt !== null && (there === null || seenAt === null) ? [triedAt.getTime() + APPEARS_WITHIN_MS] : [])).filter((until) => until > now.getTime())
+      const left = await forgetThere(open.service, { space: open.row.space, about }, { ids: rows.flatMap(({ there }) => there ?? []), stay: (keys) => store.inArea(areaId, (tx) => livingOutside(tx, open.row.id, keys), 'memory_service.living') })
+      if (left > 0) await giveBack(({ tries }) => ({ after: this.again(tries), isInVain: true }))
+      else if (late.length > 0) await giveBack(() => ({ after: new Date(Math.min(...late)) }))
+      else {
+        const gone = await store.inArea(areaId, (tx) => dropMemoryOutside(tx, open.row.id, this.me, rows), 'memory_service.deleted')
+        round.deleted += gone
+        for (const { memory } of rows) round.memories.add(memory)
+      }
+    } catch (error) {
+      await giveBack(() => ({})).catch(() => {})
+      throw error
+    }
+    return true
+  }
+
+  /** All entries are there, and agents read from the service from now on. */
+  private async moved(areaId: string, { row, title }: Limited, round: Round): Promise<void> {
+    const { store, clock, onState } = this.parts
+    const moved = await store.inArea(areaId, async (tx) => {
+      const used = await useMemoryService(tx, row.id, clock.now())
+      if (!used) return null
+      const { there, stays, differs, missing } = await countMemoryOutside(tx, row.id)
+      const numbers = { entries: used.entries, there, stays, differs: differs + missing }
+      await addAreaEvent(tx, clock, { type: 'memory.moved', v: 1, actor: { kind: 'system' }, details: { service: row.kind, ...numbers } })
+      return numbers
+    }, 'memory_service.moved')
+    if (!moved) return
+    round.isNews = true
+    onState?.(areaId, 'moved', `${title}: ${moved.there} of ${moved.entries}`)
+  }
+
+  /** Agents read from this database again. The service deletes everything that this area has there, and is asked again. False: nobody has asked it yet. */
+  private async leave(areaId: string, open: Limited, signal: AbortSignal): Promise<boolean> {
+    const { store, clock, onOver, onState } = this.parts
+    const { row, service, title } = open
+    const now = clock.now().getTime()
+    const all = await store.inArea(areaId, async (tx) => ((await isMemoryOnItsWay(tx, row.id, { now: new Date(now), lostSince: new Date(now - APPEARS_WITHIN_MS) })) ? null : countLeftOutside(tx, row.id)), 'memory_service.count')
+    // another program has something in its hands still
+    if (all === null) return false
+    const left = await forgetThere(service, { space: row.space }, { ids: [], stay: () => Promise.resolve([]) })
+    if (left > 0) {
+      const times = (this.paused.get(areaId)?.times ?? 0) + 1
+      this.paused.set(areaId, { until: this.again(times - 1).getTime(), times })
+      return true
+    }
+    for (let some = 1; some > 0 && !signal.aborted; ) some = await store.inArea(areaId, (tx) => clearMemoryOutside(tx, row.id, CLEAR_AT_ONCE), 'memory_service.clear')
+    if (signal.aborted) return true
+    const isOver = await store.inArea(areaId, async (tx) => {
+      if (!(await endMemoryService(tx, row.id, { at: clock.now(), deleted: all, givenUp: null }))) return false
+      await onOver(tx, row.kind)
+      await addAreaEvent(tx, clock, { type: 'memory.moved_back', v: 1, actor: { kind: 'system' }, details: { service: row.kind, deleted: all, left: 0 } })
+      return true
+    }, 'memory_service.over')
+    if (isOver) onState?.(areaId, 'over', title)
+    return true
+  }
+
+  private note(areaId: string, { row }: Limited, one: CarriedRow, carried: Carried): Promise<boolean> {
+    return this.parts.store.inArea(areaId, (tx) => noteCarried(tx, row.id, one, this.me, carried), 'memory_service.note')
+  }
+
+  private again = (tries: number): Date => new Date(this.parts.clock.now().getTime() + AGAIN_MS[Math.min(tries, AGAIN_MS.length - 1)]!)
+
+  /** The service, with a time limit for each request, and an end when the program ends. */
+  private limited(service: MemoryService, signal: AbortSignal): LimitedService {
+    const over = (): AbortSignal => AbortSignal.any([signal, AbortSignal.timeout(this.parts.requestMs ?? REQUEST_MS)])
+    return {
+      write: (space, entry) => service.write(space, entry, over()),
+      read: (space, id) => service.read(space, id, over()),
+      correct: (space, id, entry) => service.correct(space, id, entry, over()),
+      delete: (space, ids) => service.delete(space, ids, over()),
+      list: (within, page) => service.list(within, page, over()),
+    }
+  }
+
+  private async answered(areaId: string, { row, title }: Limited): Promise<void> {
+    const { store, services, onState } = this.parts
+    if (row.state !== 'leaving') this.paused.delete(areaId)
+    services.answers(areaId)
+    if (row.awaySince !== null && (await store.inArea(areaId, (tx) => noteMemoryServiceAway(tx, row.id, null), 'memory_service.answers'))) onState?.(areaId, 'answers', title)
+  }
+
+  private async notAnswering(areaId: string, { row, title }: Limited, { message, waitMs }: ServiceProblem): Promise<void> {
+    const { store, clock, onState } = this.parts
+    const times = (this.paused.get(areaId)?.times ?? 0) + 1
+    this.paused.set(areaId, { times, until: Math.max(this.again(Math.min(times, 4)).getTime(), clock.now().getTime() + (waitMs ?? 0)) })
+    if (await store.inArea(areaId, (tx) => noteMemoryServiceAway(tx, row.id, { since: clock.now(), why: message }), 'memory_service.away')) onState?.(areaId, 'away', `${title}: ${message}`)
+  }
+
+  private async record(areaId: string, { row }: Limited, type: string, details: Record<string, string | number>): Promise<void> {
+    const { store, clock } = this.parts
+    await store.inArea(areaId, (tx) => addAreaEvent(tx, clock, { type, v: 1, actor: { kind: 'system' }, details: { service: row.kind, ...details } }), 'memory_service.record')
+  }
+
+  /** What the operators see: that the service is away for some time, that it goes on showing what it has deleted, and what somebody has changed there. */
+  private async tell(areaId: string, open: Limited): Promise<void> {
+    const { store, clock, services } = this.parts
+    this.told.set(areaId, clock.now().getTime())
+    await store.inArea(areaId, async (tx) => {
+      const now = clock.now()
+      const at = await services.open(tx, areaId)
+      const about = { service: open.row.kind }
+      const [row, title] = [at?.row ?? null, open.title]
+      const counts = row && (await countMemoryOutside(tx, row.id))
+      const waiting = counts ? counts.waits + counts.goes : 0
+      const isLong = row?.awaySince != null && now.getTime() - row.awaySince.getTime() >= TELL_AFTER_MS
+      await settleTroubles(tx, MEMORY_SERVICE_TROUBLES.away, isLong ? [{ about, message: `Nothing goes to the memory service ${title} now. ${row!.awayWhy} Agents go on with what this database has, ${waiting} ${waiting === 1 ? 'entry waits' : 'entries wait'}, and nothing is lost.` }] : [], now, { firstWordsStay: true })
+      const kept = row ? await countKeptOutside(tx, row.id, TELL_AFTER) : 0
+      const isKept = kept > 0 || (row?.state === 'leaving' && (this.paused.get(areaId)?.times ?? 0) >= TELL_AFTER && row.awaySince === null)
+      await settleTroubles(tx, MEMORY_SERVICE_TROUBLES.notDeleted, isKept ? [{ about, message: `The memory service ${title} still shows ${kept > 0 ? `${kept} ${kept === 1 ? 'entry' : 'entries'}` : 'entries'} that it was told to delete. The Runtime goes on asking. Ask the company behind the service.` }] : [], now)
+      const changed = counts ? counts.differs + counts.missing : 0
+      await settleTroubles(tx, MEMORY_SERVICE_TROUBLES.changed, changed > 0 ? [{ about, message: `${changed} ${changed === 1 ? 'entry was' : 'entries were'} changed or deleted in the memory service ${title}, and not by this Runtime. An administrator decides on the page "Memory" what holds.` }] : [], now)
+    }, 'memory_service.tell')
+  }
+}

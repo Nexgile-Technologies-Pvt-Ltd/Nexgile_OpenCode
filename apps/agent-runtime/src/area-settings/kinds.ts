@@ -15,7 +15,9 @@ import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, pro
 import { alertsKind } from './alerts.ts'
 import { channelsKind } from './channels.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
+import { memoryServicesKind } from './memory-services.ts'
 import { modelConnectionsKind, problemsWith } from './model-connections.ts'
+import { modelUsers } from './model-users.ts'
 import type { WorkLook } from '../work-look.ts'
 import type { SettingOfPages } from './names.ts'
 
@@ -109,6 +111,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       needs: (_id, would, now) => (would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
     }),
     doorRequestsPerMinute: most('doorRequestsPerMinute'),
+    memoryServices: memoryServicesKind({ areas }, clock, rules),
     modelConnections: modelConnectionsKind({ areas, models, development }, clock, rules),
     models: keyedKind<ModelChoice>({
       key: /^[a-z0-9][a-z0-9-]{0,63}$/,
@@ -125,6 +128,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       },
       fits: (id, value, now, key) => problemsWith(now('modelConnections') as ModelSettings['connections'], key!, value, byId.get(id)?.modelLabels ?? []),
       write: (value) => withoutMissing(value),
+      ...(around?.activeReleases && { users: modelUsers(around.activeReleases) }),
       needs(_id, would, now, key) {
         if (isSameReserve(would)) return [{ path: [], message: key === 'main' ? 'is the same model on the same connection as the reserve, so both would be down at the same time' : SAME_RESERVE }]
         return key === JUDGE && !would.judge && (now('content') as ContentPolicy).topics.length > 0 ? [{ path: [], message: 'is needed by the subjects of "content", which it looks for in texts' }] : []

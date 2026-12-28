@@ -10,7 +10,7 @@ import { addAreaEvent } from '../record/index.ts'
 import {
   addSetting, addSettingProposal, type AreaTx, endSettingProposal, getNewestSetting, getSetting, getSettingProposal, holdSettings, listOlderSettings, type SettingProposal, type SettingRow, sha256, type Store, unsaveableIn,
 } from '../store/index.ts'
-import { inFile, isInstead, isOfFileAlone, kindOf, limitOf, type NamedKind, type SettingKinds, type SettingProblem, type SettingUsers, withChange, withoutChange } from './kinds.ts'
+import { inFile, isInstead, isOfFileAlone, kindOf, limitOf, type NamedKind, type SettingDoubt, type SettingKinds, type SettingProblem, type SettingUsers, withChange, withoutChange } from './kinds.ts'
 import type { LiveSettings, StoredSetting } from './live.ts'
 import { checkSeal, sealSetting } from './seal.ts'
 
@@ -57,12 +57,14 @@ export type SettingRefusal =
   | 'other_value'
   /** Something works with it and could not go on, such as a release. The message names it. */
   | 'in_use'
+  /** Something speaks against it, and it is allowed all the same: `doubts` say what, and the person says that they know (`knows`). */
+  | 'to_confirm'
 
 export type SettingAnswer =
   | { kind: 'changed'; number: number }
   /** It holds when a second administrator has agreed. */
   | { kind: 'waits'; proposal: string }
-  | { kind: 'refused'; code: SettingRefusal; message: string; problems?: SettingProblem[]; /** Of `behind`: the change that holds now. */ now?: number | null }
+  | { kind: 'refused'; code: SettingRefusal; message: string; problems?: SettingProblem[]; /** Of `to_confirm`. */ doubts?: SettingDoubt[]; /** Of `behind`: the change that holds now. */ now?: number | null }
 
 export interface SettingChange {
   name: string
@@ -70,9 +72,11 @@ export interface SettingChange {
   replaces: number | null
   reason: string
   by: string
+  /** The codes of the doubts that the person has read, and wants the change all the same. */
+  knows?: readonly string[]
 }
 
-const refuse = (code: SettingRefusal, message: string, more: { problems?: SettingProblem[]; now?: number | null } = {}): SettingAnswer & { kind: 'refused' } => ({ kind: 'refused', code, message, ...more })
+const refuse = (code: SettingRefusal, message: string, more: { problems?: SettingProblem[]; doubts?: SettingDoubt[]; now?: number | null } = {}): SettingAnswer & { kind: 'refused' } => ({ kind: 'refused', code, message, ...more })
 const same = (a: Json | null, b: Json | null): boolean => canonicalJson(a) === canonicalJson(b)
 export const settingDigest = (value: Json | null): string => sha256(canonicalJson(value))
 
@@ -189,16 +193,18 @@ export class SettingsDesk {
       if (newest ? same(newest.value, input.value) && checkSeal(this.options.keys, areaId, newest) === 'right' : input.value === null) return refuse('unchanged', 'This value holds already.')
       const needed = await this.neededBy(tx, areaId, checked.named, users, newest, input.value)
       if (needed) return needed
+      const { unknown, knew } = await this.doubtsOf(tx, areaId, checked.named, users, newest, input.value, input.knows)
+      if (unknown) return unknown
       const at = clock.now()
       const isForTwo = await this.needsSecond(tx, areaId, checked.named, newest, input.value)
       if (isTried) return isForTwo ? { kind: 'waits', proposal: '' } : { kind: 'changed', number: place.next }
       if (isForTwo) {
         const id = Bun.randomUUIDv7()
         await addSettingProposal(tx, { id, name: input.name, value: input.value, replaces: input.replaces, backTo: input.backTo, by: input.by, at, reason: input.reason })
-        await addAreaEvent(tx, clock, { type: 'setting.proposed', v: 1, actor: { kind: 'person', id: input.by }, details: { proposal: id, name: input.name, value: settingDigest(input.value), replaces: input.replaces, reason: input.reason } })
+        await addAreaEvent(tx, clock, { type: 'setting.proposed', v: 1, actor: { kind: 'person', id: input.by }, details: { proposal: id, name: input.name, value: settingDigest(input.value), replaces: input.replaces, reason: input.reason, ...(knew.length === 0 ? {} : { knew }) } })
         return { kind: 'waits', proposal: id }
       }
-      await this.add(tx, areaId, checked, newest, { number: place.next, name: input.name, value: input.value, replaces: input.replaces, backTo: input.backTo, by: input.by, approvedBy: null, at, reason: input.reason })
+      await this.add(tx, areaId, checked, newest, { number: place.next, name: input.name, value: input.value, replaces: input.replaces, backTo: input.backTo, by: input.by, approvedBy: null, at, reason: input.reason }, knew)
       await also?.(tx)
       return { kind: 'changed', number: place.next }
     }, 'settings.change')
@@ -207,7 +213,7 @@ export class SettingsDesk {
   }
 
   /** A second administrator agrees. `digest`: of the value that this person has looked at. */
-  async agree(areaId: string, id: string, by: string, digest: string): Promise<SettingAnswer> {
+  async agree(areaId: string, id: string, by: string, digest: string, knows: readonly string[] = []): Promise<SettingAnswer> {
     const { store, clock } = this.options
     const found = await store.inArea(areaId, (tx) => getSettingProposal(tx, { id }), 'settings.proposal')
     if (!found) return refuse('not_there', 'There is no such proposal.')
@@ -232,7 +238,9 @@ export class SettingsDesk {
       if ('refused' in checked) return checked.refused
       const needed = await this.neededBy(tx, areaId, checked.named, users, newest, proposal.value)
       if (needed) return needed
-      await this.add(tx, areaId, checked, newest, { number: place.next, name: proposal.name, value: proposal.value, replaces: proposal.replaces, backTo: proposal.backTo, by: proposal.by, approvedBy: by, at, reason: proposal.reason })
+      const { unknown, knew } = await this.doubtsOf(tx, areaId, checked.named, users, newest, proposal.value, knows)
+      if (unknown) return unknown
+      await this.add(tx, areaId, checked, newest, { number: place.next, name: proposal.name, value: proposal.value, replaces: proposal.replaces, backTo: proposal.backTo, by: proposal.by, approvedBy: by, at, reason: proposal.reason }, knew)
       await endSettingProposal(tx, id, { state: 'approved', by, at, reason: null, number: place.next })
       return { kind: 'changed', number: place.next }
     }, 'settings.agree')
@@ -331,6 +339,14 @@ export class SettingsDesk {
     return problems.length > 0 ? refuse('in_use', problems.map(({ message }) => message).join(' ')) : null
   }
 
+  /** What speaks against it and does not forbid it. `unknown`: the person has not said yet that they know all of it. `knew`: what they knew, for the record. */
+  private async doubtsOf(tx: AreaTx, areaId: string, named: NamedKind, users: SettingUsers<unknown> | null, newest: SettingRow | null, value: Json | null, knows: readonly string[] = []): Promise<{ unknown: (SettingAnswer & { kind: 'refused' }) | null; knew: string[] }> {
+    const change = { key: named.key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, { value }) }
+    const doubts = (await users?.doubts?.(tx, change, (name) => this.options.live.ownOf(areaId, name))) ?? []
+    const isAllKnown = doubts.every(({ code }) => knows.includes(code))
+    return { unknown: isAllKnown ? null : refuse('to_confirm', doubts.map(({ message }) => message).join(' '), { doubts }), knew: [...new Set(doubts.map(({ code }) => code))] }
+  }
+
   /** What held until now. Undefined: nothing, or nobody knows it, because the Runtime has not written the newest row. */
   private before = (areaId: string, named: NamedKind, newest: SettingRow | null): unknown =>
     newest && checkSeal(this.options.keys, areaId, newest) !== 'right' ? undefined : this.held(areaId, named, newest)
@@ -341,11 +357,11 @@ export class SettingsDesk {
     return reading?.ok ? withChange(named, areaId, reading.value) : withoutChange(named, areaId)?.value
   }
 
-  private async add(tx: AreaTx, areaId: string, { named, write }: { named: NamedKind; write?: (tx: AreaTx, by: string) => Promise<void> }, newest: SettingRow | null, row: Omit<SettingRow, 'keyId' | 'seal'>): Promise<void> {
+  private async add(tx: AreaTx, areaId: string, { named, write }: { named: NamedKind; write?: (tx: AreaTx, by: string) => Promise<void> }, newest: SettingRow | null, row: Omit<SettingRow, 'keyId' | 'seal'>, knew: readonly string[]): Promise<void> {
     await addSetting(tx, { ...row, ...sealSetting(this.options.keys, areaId, row) })
     const { kind, key } = named
     if (kind.keyed && kind.apply) {
-      await kind.apply(tx, { areaId, key: key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, row), by: row.approvedBy ?? row.by, at: row.at })
+      await kind.apply(tx, { areaId, key: key!, before: this.before(areaId, named, newest), after: this.held(areaId, named, row), number: row.number, by: row.approvedBy ?? row.by, at: row.at })
     }
     // another copy of the program can have done it a moment ago, and what stands there since then is newer
     if (!isInstead(named, newest?.value ?? null)) await write?.(tx, row.approvedBy ?? row.by)
@@ -353,7 +369,7 @@ export class SettingsDesk {
       type: 'setting.changed',
       v: 1,
       actor: { kind: 'person', id: row.approvedBy ?? row.by },
-      details: { number: row.number, name: row.name, value: settingDigest(row.value), replaces: row.replaces, reason: row.reason, ...(row.backTo === null ? {} : { backTo: row.backTo }), ...(row.approvedBy === null ? {} : { proposedBy: row.by }) },
+      details: { number: row.number, name: row.name, value: settingDigest(row.value), replaces: row.replaces, reason: row.reason, ...(row.backTo === null ? {} : { backTo: row.backTo }), ...(row.approvedBy === null ? {} : { proposedBy: row.by }), ...(knew.length === 0 ? {} : { knew: [...knew] }) },
     })
   }
 

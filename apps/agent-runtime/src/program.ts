@@ -118,6 +118,7 @@ import { createTries } from './tries-part.ts'
 import { TrySystems } from './try-systems.ts'
 import { VERSION } from './version.ts'
 import { memoryPart } from './memory-part.ts'
+import { createMemoryServices, MemoryServicePages } from './memory-services.ts'
 import { watchPart } from './watch-part.ts'
 import { createWorkers } from './workers-part.ts'
 
@@ -217,6 +218,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'areaSettings' | 'store' | 'r
   files: Part
   /** Null while no area has it switched on. */
   search: Part | null
+  memoryServices: Part
   knowledge: Part | null
   /** Which of several programs with one database this is. */
   programId: string
@@ -230,7 +232,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'areaSettings' | 'store' | 'r
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, base.organizationRulesPart, base.areaSettingsPart, ...(base.studioRulesPart ? [base.studioRulesPart] : []), base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.otherAgents, base.repairs, base.files, base.startKeeper, base.budgets, base.usage, base.conversations, base.programs, base.alerts, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch, base.quality, ...(base.knowledge ? [base.knowledge] : []), ...(base.search ? [base.search] : [])]), countingPart(base), memoryPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
+  return [telemetry, base.organizationRulesPart, base.areaSettingsPart, ...(base.studioRulesPart ? [base.studioRulesPart] : []), base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.otherAgents, base.repairs, base.files, base.startKeeper, base.budgets, base.usage, base.conversations, base.programs, base.alerts, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch, base.quality, ...(base.knowledge ? [base.knowledge] : []), ...(base.search ? [base.search] : []), base.memoryServices]), countingPart(base), memoryPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
 }
 
 export interface Program {
@@ -402,7 +404,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const rules = serverRules(settings)
     const { studioRules, part: studioRulesPart } = (await createStudioRules({ settings, store, clock, log })) ?? { studioRules: undefined, part: null }
     const { organizationRules, connect: connectRules } = await createOrganizationRules({ settings, store, clock, log })
-    const { areaSettings, settingsDesk, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log, serverRules: rules, studioRules, above: (name, value) => organizationRules.above(name, value), connections: { needsOf: (area) => releases.connectionNeeds(area), bring: (area, name, after) => savedConnections.bring(area, name, after) } })
+    const { areaSettings, settingsDesk, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log, serverRules: rules, studioRules, above: (name, value) => organizationRules.above(name, value), connections: { needsOf: (area) => releases.connectionNeeds(area), activeReleases: (area) => releases.activeReleases(area), bring: (area, name, after) => savedConnections.bring(area, name, after) } })
     const organizationRulesPart = connectRules(areaSettings)
     connectionsNow.andSaved(areaSettings)
     await putConnections(connectionsNow, settings, store, log, clock.now())
@@ -444,7 +446,13 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const vendors = await createModels({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, releases, rules: studioRules, whyNot, clock, machineClock, log })
     const modelTests = createModelTests({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, whyNot, clock, machineClock, log })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
-    const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), rules: studioRules, outside: companyChecks.outside, clock, machineClock, log }, options.search)
+    const memoryServices = createMemoryServices({ settings, areaSettings, secrets, network, store, stops, policyOf: rulesOutside.policyOf, meanings, outside: companyChecks.outside, clock, log })
+    const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), memoryServices: memoryServices.services, rules: studioRules, outside: companyChecks.outside, clock, machineClock, log }, options.search)
+    // whoever compares meanings reads it now, and it goes to the service of the area
+    const memoryWritten = (area: string): void => {
+      search.memoryWritten()
+      memoryServices.ring(area)
+    }
     const knowledge = createKnowledge({ settings, areaSettings, store, files, search, models: tape ? vendors : models, labelsOf: labelsOfAgents(releases), releases, stops, clock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
     const areaAccess = createAreaAccess({ settings, store, network, secrets, clock })
@@ -471,7 +479,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const approvedPages = new StoredPages({ store, clock })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: approvedPages, ownersOf: (area) => areaSettings.of(area, 'pageOwners') })
     const live = createLiveTalks({ settings, areaSettings, store, content, log })
-    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, harm, models, stops, releases, facts, workers, code, calculations, hashKeys: hashKeysOf(settings, secrets), live, files, search, clock, log, ...(tape ? { around: tape } : options.aroundFunctions ? { around: { functions: options.aroundFunctions } } : {}) })
+    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, harm, models, stops, releases, facts, workers, code, calculations, hashKeys: hashKeysOf(settings, secrets), live, files, search, memoryServices: memoryServices.services, memoryWritten, clock, log, ...(tape ? { around: tape } : options.aroundFunctions ? { around: { functions: options.aroundFunctions } } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const [secretsOf, secretsOfConnection] = [eventSecrets(settings, secrets), connectionEventSecrets(connectionsNow, settings, secrets)]
     const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, clock, log, studioRules, onMore: () => line.onWaits() })
@@ -512,7 +520,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       },
     }
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, organizationRulesPart, studioRulesPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, otherAgents: otherAgentsPart, repairs: repairsPart, door: doorPart, budgets: budgetsPart, usage: usagePart, quality: qualityPart, channels: channelsPart, conversations: conversationsPart, programs: programsPart, alerts: alertsPart, files: filesPart, search: search.part, knowledge: knowledge.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, secretEnds, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, organizationRulesPart, studioRulesPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, otherAgents: otherAgentsPart, repairs: repairsPart, door: doorPart, budgets: budgetsPart, usage: usagePart, quality: qualityPart, channels: channelsPart, conversations: conversationsPart, programs: programsPart, alerts: alertsPart, files: filesPart, search: search.part, memoryServices: memoryServices.part, knowledge: knowledge.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, secretEnds, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
     const keptSecrets = new KeptSecrets({
       store, clock, keys: settings.encryptionKeys,
       async look(connection, value) {
@@ -527,8 +535,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const savedChannels = new SavedChannels({ settings, areaSettings, store, desk: settingsDesk, secrets, channels, setAsking, clock })
     const modelConnections = new ModelConnections({ settings, areaSettings, desk: settingsDesk, store, keys: modelKeys, azure, clock })
     const mcpServers = new McpServers({ settings, now: connectionsNow, rules, connectors, desk: settingsDesk, secrets, kept: keptSecrets, people: personAccess, fetch: network.fetch, clock, log })
-    const memory = new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys, search: search.memory, onWritten: search.memoryWritten })
-    const runtime: Runtime = { settings, areaSettings, settingsDesk, organizationRules, store, pages, memory, memoryProposals: new ProposalDesk({ store, clock, content, keys: settings.encryptionKeys, onWritten: search.memoryWritten }), ownMemory: new OwnMemory({ store, clock, content, keys: settings.encryptionKeys, desk: memory, peopleOf: (area) => settings.areas.find(({ id }) => id === area)?.memory.people ?? {} }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => {
+    const memory = new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys, search: search.memory, onWritten: memoryWritten })
+    const memoryServicePages = new MemoryServicePages({ ...memoryServices, settings, areaSettings, settingsDesk, secrets, network, store, clock, machineClock })
+    const runtime: Runtime = { settings, areaSettings, settingsDesk, organizationRules, store, pages, memory, memoryServices, memoryServicePages, memoryProposals: new ProposalDesk({ store, clock, content, keys: settings.encryptionKeys, onWritten: memoryWritten }), ownMemory: new OwnMemory({ store, clock, content, keys: settings.encryptionKeys, desk: memory, peopleOf: (area) => settings.areas.find(({ id }) => id === area)?.memory.people ?? {} }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => {
       const active = await releases.activeRelease(area, name)
       const shape = active?.pkg.workflows[workflow]?.kept?.[of]
       return shape ? { shape, release: active!.digest } : null

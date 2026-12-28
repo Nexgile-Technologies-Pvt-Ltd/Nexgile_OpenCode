@@ -16,8 +16,9 @@ export const QUESTIONS: TextFile[] = [
 ]
 export const makeQuestions = (request: APIRequestContext, org: StudioOrg, title = 'Questions about sales') => makeProject(request, org, title, QUESTIONS)
 
-/** The real Runtime of apps/agent-runtime/src/__tests__/tables-runtime-program.ts, connected with the organisation. */
-export const startTablesRuntime = (request: APIRequestContext, org: StudioOrg, name = 'Berlin'): Promise<ConnectedRuntime> => startConnected(request, org, 'tables-runtime-program.ts', name)
+/** A real Runtime of apps/agent-runtime/src/__tests__ with databases for tests, connected with the organisation: one that looks at tables, or one that asks them. */
+export const startTablesRuntime = (request: APIRequestContext, org: StudioOrg, name = 'Berlin', file: 'tables-runtime-program.ts' | 'questions-runtime-program.ts' = 'tables-runtime-program.ts'): Promise<ConnectedRuntime> =>
+  startConnected(request, org, file, name)
 
 export const askedOf = (request: APIRequestContext, org: StudioOrg, project: Project): Promise<StudioAsked> =>
   platformClient(request).call('studio.tables.asked', { params: { orgId: org.id, projectId: project.id } })

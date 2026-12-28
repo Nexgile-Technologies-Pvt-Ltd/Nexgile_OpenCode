@@ -49,7 +49,7 @@ const readyOf = async (browser: TestBrowser, name = 'to-dos') => (await ask(brow
 const usesOf = async (browser: TestBrowser, name: string) => (await ask(browser, 'GET', `${LIST}/${name}/uses`)).body.packages
 const changesOf = async (browser: TestBrowser, name: string, before?: number) => (await ask(browser, 'GET', `${LIST}/${name}/changes${before === undefined ? '' : `?before=${before}`}`)).body
 /** Of a connection that nobody has used, whose settings allow everything. */
-const ALL = { allows: { actions: null, starts: null, only: {} }, people: null, usedAt: null, fields: {}, isMadeUp: true }
+const ALL = { allows: { actions: null, starts: null, only: {} }, actsFor: null, people: null, usedAt: null, fields: {}, isMadeUp: true }
 const testOf = (browser: TestBrowser, name = 'to-dos') => ask(browser, 'POST', `${LIST}/${name}/test`)
 const troubles = async (browser: TestBrowser) => (await ask(browser, 'GET', `${AREA}/troubles`)).body.troubles.filter(({ code }: { code: string }) => code === 'connection.account')
 const written = (title: string) => (apps.state('todoist').tasks as Array<{ content: string }>).filter(({ content }) => content === title).length

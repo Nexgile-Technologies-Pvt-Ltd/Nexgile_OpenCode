@@ -5,7 +5,7 @@
  *   agent workspace (scope `all`, or `selected` with that workspace), filtered by the organisation's Allowed models,
  *   by connection name; the default (the default connection's default model when allowed, else its first allowed
  *   one, else none). A project without an agent workspace yet lists no `selected` connection. Anyone who may read the
- *   project reads it (a viewer too); a member outside the private project, a person of another organisation and a
+ *   project reads it (a viewer too), but a guest is told of no connection and chooses no model; a member outside the private project, a person of another organisation and a
  *   project of another organisation get 404; signed out 401.
  * - Starting and updating a chat take an offered model or null (the default); a model of another connection, of a
  *   connection that does not reach the workspace, of no connection, or outside Allowed models is refused 400
@@ -27,11 +27,13 @@ import { AgentChat, AgentChatDetail, AgentModels, SentAgentChatMessage, type Age
 import type { SpecAgentChatEvent, SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { setDefaultAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
+import { guestRows } from '../../../../test/helpers/guests.ts'
 import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig } from '../../../config.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import type { ExportPartContext } from '../../../privacy/export-job.ts'
+import type { WorkspaceRow } from '../../../modules/runners/store.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { agentChatEnvOf, configureAgentChat } from '../env.ts'
 import { MODEL_NOT_ALLOWED, modelByWord, modelOfAutomation, quickModelOf } from '../models.ts'
@@ -138,7 +140,9 @@ beforeAll(async () => {
   const deps: AgentChatTurnsDeps = {
     runnerCalls: runner.deps,
     runners: {
-      async createAgentWorkspace() {
+      // a guest reads no code, so their answers have a workspace of their own (BRN-4)
+      async createAgentWorkspace({ accessKey }) {
+        if (accessKey) return { id: workspaceId } as WorkspaceRow
         throw new Error('the projects of this test have their agent workspace')
       },
       async setAgentWorkspaceRepositories() {
@@ -385,6 +389,31 @@ describe('choosing the model of a chat', () => {
       expect((await api.call(who, 'PATCH', chatPath(chat.id), { model: choice('nope', 'x') })).status).toBe(404)
     }
     expect((await detail(P.editor, chat.id)).chat.model).toBeNull()
+  })
+
+  test('SGN-10: a guest of the project learns of no connection, chooses no model, and is answered by the default, also in a chat that names one from before', async () => {
+    const guest = await w.signIn(`agm-guest-${Date.now().toString(36)}@client.test`)
+    await guestRows(w.t.admin, { orgId: A, projectId, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+    await w.t.admin`insert into org_guest_settings (org_id, enabled, ai_enabled, ai_answers, updated_at) values (${A}, true, true, 5, now())
+      on conflict (org_id) do update set enabled = true, ai_enabled = true, ai_answers = 5`
+    try {
+      expect(await models(guest)).toEqual({ default: null, models: [] })
+      for (const model of [choice(FAST, 'deepseek-chat'), choice(MAIN, 'claude-main'), choice('nope', 'x')]) expect(errorOf(await api.call(guest, 'POST', chatsPath(), { model }))).toEqual(notAllowed)
+      const chat = await newChat(guest)
+      expect(errorOf(await api.call(guest, 'PATCH', chatPath(chat.id), { model: choice(FAST, 'deepseek-chat'), title: 'Not written' }))).toEqual(notAllowed)
+      expect((await detail(guest, chat.id)).chat).toMatchObject({ model: null, title: chat.title })
+      let t = await turn(guest, chat.id)
+      expect([t.req, t.answer.modelFallback]).toEqual([{ llmConnection: null, model: null }, undefined])
+
+      await w.t.admin`update spec_agent_chats set model_connection = ${FAST}, model_id = 'deepseek-chat' where id = ${chat.id}`
+      t = await turn(guest, chat.id, 'And now?')
+      expect([t.req, t.answer.modelFallback]).toEqual([{ llmConnection: null, model: null }, true])
+      // a member of the same project still chooses
+      expect(listed(await models(P.viewer))).toContain(`${FAST}/deepseek-chat`)
+    } finally {
+      await w.t.admin`delete from org_guest_settings where org_id = ${A}`
+      await w.t.admin`delete from org_guests where org_id = ${A} and user_id = ${guest.userId}`
+    }
   })
 
   test('two changes at once: both answer 200 and the chat holds one of them', async () => {

@@ -1,0 +1,71 @@
+import { describe, expect, test } from 'bun:test'
+import { filesOfReady, READY_IDS } from '../../app-store/index.ts'
+import { type PackageFiles, readPackage } from '../../files/index.ts'
+import { examplesOf, madeUpFor, trialOf } from '../index.ts'
+
+function read(files: PackageFiles) {
+  const opened = readPackage(files)
+  if (!opened.ok) throw new Error(JSON.stringify(opened.problems))
+  return opened.package.model
+}
+const changed = (files: PackageFiles, path: string, change: (text: string) => string): PackageFiles => new Map([...files, [path, new TextEncoder().encode(change(new TextDecoder().decode(files.get(path))))]])
+
+describe('the ready projects', () => {
+  test.each([...READY_IDS])('%s can be active in a trial, and somebody can start it by hand with an example', async (id) => {
+    const pkg = read(await filesOfReady(id))
+    const { systems, obstacles, starts } = trialOf(pkg)
+    expect(obstacles).toEqual([])
+    expect(systems.filter(({ madeUp }) => madeUp === null)).toEqual([])
+    expect(starts[0]!.example).not.toBeNull()
+    const { start, examples } = examplesOf(pkg)
+    expect(Object.keys(start)).toEqual(systems.map(({ name }) => name))
+    for (const { id: of, workflow, input } of examples) expect(pkg.tests[of]).toMatchObject({ workflow, input })
+  })
+})
+
+test('a system is made up by what it is, and one that is a system of the company alone is left out', () => {
+  const of = (name: string, kind: string, app?: string) => madeUpFor(name, { kind, app } as Parameters<typeof madeUpFor>[1])
+  expect([of('ledgerly', 'http'), of('desk', 'servicenow'), of('crm', 'app', 'hubspot')]).toEqual(['ledgerly', 'servicenow', 'hubspot'])
+  expect([of('erp', 'http'), of('ledgerly', 'sql'), of('to-dos', 'app', 'todoist'), of('files', 'sharepoint'), of('tools', 'mcp'), of('code', 'worker'), of('other', 'a2a')]).toEqual(Array(7).fill(null))
+})
+
+test('what no trial can have is said', async () => {
+  const files = await filesOfReady('help-answers')
+  const withBase = read(changed(files, 'connections.yaml', (yaml) => `${yaml}\n  rules: { kind: knowledge, base: refund-rules, access: itself }\n`))
+  expect(trialOf(withBase)).toMatchObject({ obstacles: ['knowledge_base'], systems: [] })
+  const agent = 'agents/help-desk.yaml'
+  expect(trialOf(read(changed(files, agent, (yaml) => `${yaml}\nmodel_labels: [eu]\n`))).obstacles).toEqual(['model_label'])
+  const withCode = { ...read(files), python: { sum: {} } } as unknown as Parameters<typeof trialOf>[0]
+  expect(trialOf(withCode).obstacles).toEqual(['code'])
+})
+
+describe('an example', () => {
+  test('is one in which nobody is asked something, if there is one', async () => {
+    const pkg = read(await filesOfReady('leave-request'))
+    const asks = examplesOf(pkg).examples.map(({ id }) => pkg.tests[id]!.answers !== undefined)
+    expect(asks).toEqual([...asks].sort((a, b) => Number(a) - Number(b)))
+    expect(asks[0]).toBeFalse()
+  })
+
+  test('is none when something else has to be arranged for it, or when its systems hold something else than those of the first', async () => {
+    const files = await filesOfReady('it-tickets')
+    const pkg = read(files)
+    // each of its tests has a ticket of its own
+    expect(examplesOf(pkg).examples).toHaveLength(1)
+    for (const more of ['faults: [{ connection: desk, fault: error_500 }]', 'at: "2027-01-11T09:00:00Z"']) {
+      const without = read(changed(files, 'tests/a-team.yaml', (yaml) => `${yaml}\n${more}\n`))
+      expect(examplesOf(without).examples.map(({ id }) => id)).not.toContain('a-team')
+    }
+  })
+
+  test('is none when it needs a system that is left out', async () => {
+    const pkg = read(await filesOfReady('it-tickets'))
+    const left = { ...pkg, connections: { ...pkg.connections!, connections: { desk: { ...pkg.connections!.connections.desk!, kind: 'sql' as const } } } }
+    expect(examplesOf(left)).toEqual({ start: {}, examples: [] })
+    expect(trialOf(left)).toMatchObject({ systems: [{ name: 'desk', madeUp: null }], starts: [{ example: null }] })
+  })
+
+  test('there are at most ten', async () => {
+    expect(examplesOf(read(await filesOfReady('leave-request'))).examples).toHaveLength(10)
+  })
+})

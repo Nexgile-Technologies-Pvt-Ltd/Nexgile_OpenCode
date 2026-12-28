@@ -8,11 +8,13 @@
  * - What takes too long to wait for is answered in the browser's place: sleep, the problems of the place, the limit, the end.
  * - A failed request, a slow one, the switch turned off meanwhile; and the operators' list, also with 1,000 trials.
  */
+import { randomBytes } from 'node:crypto'
+import { get } from 'node:http'
 import type { APIRequestContext, Page, Route } from '@playwright/test'
 import { STUDIO_TRIAL_PARTS, type StudioTrial, type StudioTrialLook, type TrialForOperators } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signInNew, test } from '../support/fixtures.ts'
-import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
+import { deleteOrg, expect, signInNew, test, type TestOrg } from '../support/fixtures.ts'
+import { recordOrg, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -48,7 +50,7 @@ test.afterEach(async ({ page, org }) => {
   await leaveStudio(page, org)
 })
 
-test('from the page of the Runtimes to a trial, into its Console, and to its end', async ({ page, org, context }) => {
+test('from the page of the Runtimes to a trial, into its Console, and to its end', async ({ page, org, context, requestGuard }) => {
   test.setTimeout(240_000)
   await page.goto(`${studioPaths.home(org.slug)}/runtimes`)
   await page.locator('[data-trial-link]').click()
@@ -96,10 +98,11 @@ test('from the page of the Runtimes to a trial, into its Console, and to its end
   // Its Console: a tab of its own, at its own address, and nobody signs in again
   const [console_] = await Promise.all([context.waitForEvent('page'), press(page, 'open').click()])
   await expect(console_).toHaveURL(/^http:\/\/[a-z0-9-]+\.trials\.localhost:\d+\/areas\/trial/, { timeout: 30_000 })
-  await expect(console_.getByRole('button', { name: org.owner.email }).or(console_.locator('main'))).toBeVisible({ timeout: 30_000 })
+  await expect(console_.getByRole('link', { name: 'Runs' }).first()).toBeVisible({ timeout: 30_000 })
   await expect(console_.getByRole('button', { name: 'Sign in' })).toHaveCount(0)
   await console_.screenshot({ path: test.info().outputPath('console.png') })
-  const its = new URL(console_.url()).origin
+  const its = new URL(console_.url())
+  requestGuard.allow(its.origin)
   await console_.close()
 
   // Among the Runtimes it is marked, and what is done with it is on its own page
@@ -127,7 +130,9 @@ test('from the page of the Runtimes to a trial, into its Console, and to its end
   await expectNoSeriousViolations(page)
   await shot(page, 'ended')
   // nothing answers at its address any more
-  expect((await fetch(`${its}/areas/trial`, { redirect: 'manual' })).status).toBe(404)
+  // browsers know every name below .localhost, and Node only the word itself
+  const gone = await new Promise<number>((answered, failed) => get({ host: '127.0.0.1', port: its.port, path: '/areas/trial', headers: { host: its.host, accept: 'text/html' } }, (response) => { response.resume(); answered(response.statusCode!) }).on('error', failed))
+  expect(gone).toBe(404)
 })
 
 test('an editor asks and ends their own, a Viewer looks, and another organisation finds nothing', async ({ page, org, addMember, signInAs, browser }) => {
@@ -145,6 +150,7 @@ test('an editor asks and ends their own, a Viewer looks, and another organisatio
     // two people press at the same moment, each on their own page: there is one
     await signInAs(editors, 'editor@acme.test', trialPath(org))
     await page.goto(trialPath(org))
+    for (const theirs of [editors, page]) await expect(press(theirs, 'ask')).toBeVisible()
     await Promise.all([press(editors, 'ask').click(), press(page, 'ask').click()])
     for (const theirs of [editors, page]) await expect(inState(theirs, 'making').or(inState(theirs, 'ready'))).toBeVisible()
     const { trial } = await look(page.request, org)
@@ -243,7 +249,7 @@ test('a slow answer, a failed one, a refusal in words, and the switch turned off
   const failing = (answer: Parameters<Route['fulfill']>[0]) => page.route(address, (route) => (route.request().method() === 'POST' ? route.fulfill(answer) : route.fallback()))
   await failing({ status: 500, json: { error: { code: 'internal_error', message: 'x', requestId: 'req_e2e' } } })
   await press(page, 'ask').click()
-  await expect(card(page).getByRole('alert').or(card(page).locator('.web-error-reference'))).not.toHaveCount(0)
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('web.common.unexpected') })).toBeVisible()
   await expect(press(page, 'ask')).toBeEnabled()
   await page.unrouteAll({ behavior: 'wait' })
   await failing({ status: 422, json: { error: { code: 'limit_reached', message: 'x', requestId: 'req_e2e', details: { limit: 'studio_trials', max: 20 } } } })
@@ -265,14 +271,18 @@ test('an operator of Nexgile sees the trials of all organisations, gives one mor
   test.setTimeout(240_000)
   const { trial } = await ask(page.request, org)
   const context = await browser.newContext()
+  let own: TestOrg | null = null
   try {
     const theirs = await context.newPage()
     await signInNew(theirs, OPERATOR)
-    // they have a space of their own, where the switch is off
-    const { memberships } = await platformClient(context.request).call('me.get')
-    const own = memberships[0]!
-    await openStudio(context.request, { id: own.orgId, slug: own.slug })
-    await theirs.goto(trialPath({ id: own.orgId, slug: own.slug }))
+    // in an organisation of their own, where the switch is off
+    const slug = `operators-${randomBytes(4).toString('hex')}`
+    const { org: { id, name } } = await platformClient(context.request).call('orgs.create', { body: { name: 'Operators', slug } })
+    const { user } = await platformClient(context.request).call('me.get', {})
+    own = { id, slug, name, owner: { email: OPERATOR, userId: user.id } }
+    recordOrg(own)
+    await openStudio(context.request, own)
+    await theirs.goto(trialPath(own))
     const list = theirs.locator('[data-trial-operators][data-ready]')
     await expect(list).toBeVisible()
     await expect(card(theirs)).toHaveCount(0)
@@ -320,6 +330,7 @@ test('an operator of Nexgile sees the trials of all organisations, gives one mor
     await theirs.goto('about:blank')
   } finally {
     await context.close()
+    if (own) await deleteOrg(own)
   }
 })
 

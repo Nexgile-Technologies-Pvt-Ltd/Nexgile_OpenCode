@@ -11,6 +11,7 @@ export const SETTINGS_OF_PAGES = {
   connections: 'many',
   content: 'one',
   doorRequestsPerMinute: 'one',
+  memoryServices: 'many',
   modelConnections: 'many',
   models: 'many',
   observationDays: 'one',

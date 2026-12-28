@@ -55,6 +55,7 @@ import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
 import type { Part } from './parts.ts'
 import type { Programs } from './programs-part.ts'
+import type { MemoryServicePages, MemoryServicesInProgram } from './memory-services.ts'
 import type { SearchInProgram } from './search-part.ts'
 import type { ReplayClock } from './recording/clock.ts'
 import type { Tape } from './recording/tape.ts'
@@ -91,6 +92,9 @@ export interface Runtime {
   readonly pages: PageDesk
   /** What agents remember, for the people who look after it. */
   readonly memory: MemoryDesk
+  /** Where it is kept: in this database, or in a service of another company (MEM-3). */
+  readonly memoryServices: MemoryServicesInProgram
+  readonly memoryServicePages: MemoryServicePages
   /** What was found worth keeping in cases, and waits for a person. */
   readonly memoryProposals: ProposalDesk
   /** The part of it that is about whoever is signed in, for themselves. */

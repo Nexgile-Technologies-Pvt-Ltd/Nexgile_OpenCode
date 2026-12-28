@@ -2,7 +2,7 @@
 export type { ReleaseChange, ReleaseChanges } from './changes.ts'
 export { problemsInArchive, sayProblem } from './check-archive.ts'
 export type { Comparison } from './compare.ts'
-export { basesOf, connectionsOf, featuresOf, isByMeaning, labelsMissing, modelsOf } from './check.ts'
+export { agentsWithTools, basesOf, connectionsOf, featuresOf, isByMeaning, labelsMissing, modelsOf } from './check.ts'
 export { ReleaseFolder } from './folder.ts'
 export { holdRunThatGoesOn } from './held-runs.ts'
 export { type ConnectionNeed, sayNeeds } from './needed.ts'

@@ -47,7 +47,7 @@ const config = loadConfig({
   STUDIO_TRIALS_RUNNER_TLS_CA_FILE: join(folder, 'ca.crt'), STUDIO_TRIALS_RUNNER_TLS_CA_KEY_FILE: join(folder, 'ca.key'),
 })
 const lines: string[] = []
-const machines = trialMachinesFor(config, config.trials!, createLogger({ level: 'debug', write: (line: string) => void lines.push(line) } as Parameters<typeof createLogger>[0]))
+const machines = trialMachinesFor(config, config.trials!, createLogger({ env: 'test', version: 'test', format: 'json', level: 'debug', write: (line) => void lines.push(line) }))
 
 describe('a machine of a trial on Fly.io', () => {
   const secret = JSON.stringify({ door: 'd'.repeat(40), models: 'm'.repeat(40), code: 'made-up-code' })

@@ -4,7 +4,7 @@
  * runs for it, nothing is read, and its agents compare words as before. docs/agents/search.md is the page. The same models find what agents
  * remember in areas that have the part `memory` (#2081).
  */
-import { MemoryReader, MemorySearch } from '@nexgile/agent-runtime/agent-memory'
+import { MemoryReader, MemorySearch, type MemoryServices } from '@nexgile/agent-runtime/agent-memory'
 import { asksPerson, CheckAway, type ContentChecksOptions, createContentChecks, forgottenValues, heldHarms, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
 import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Json, Stops } from '@nexgile/agent-runtime/contracts'
@@ -38,6 +38,8 @@ interface Base {
   /** Finds the names and addresses that an area hides. */
   meanings: MeaningFinder
   labelsOf: LabelsOfAgents
+  /** Where areas keep their memory with another company (MEM-3): it finds what the question is about. */
+  memoryServices: Pick<MemoryServices, 'near' | 'nearHere'>
   /** What the units in Studio say about models (ORG-3). */
   rules?: Pick<StudioRules, 'whyNotModelIn'>
   /** The servers of the company, which look at what goes to any model. */
@@ -77,7 +79,7 @@ export interface SearchInProgram {
   part: Part | null
 }
 
-export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, rules, outside, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, memoryServices, rules, outside, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const remembers = (area: string): boolean => hasFeature(settings, area, 'memory')
   const memories = settings.areas.map(({ id }) => id).filter(remembers)
@@ -153,7 +155,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     onError: (areaId, error) => log.warn('memory_not_read', { area: areaId, ...errorWords(error) }),
     ...counted,
   })
-  const memory = new MemorySearch({ store, clock, modelOf, questions, onWithout, isOn: remembers, hasPgvector: (areaId) => search.hasPgvector(areaId) })
+  const memory = new MemorySearch({ store, clock, modelOf, questions, onWithout, services: memoryServices, isOn: remembers, hasPgvector: (areaId) => search.hasPgvector(areaId) })
 
   /** The model that sorts takes half a gigabyte of memory, so only a base that wants it has it there before the first question. */
   const warmSorting = async (): Promise<void> => {

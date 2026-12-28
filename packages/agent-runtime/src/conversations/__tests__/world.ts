@@ -73,7 +73,7 @@ export class TalkWorld {
     w.outside.content = content.check
     w.outside.reveal = content.reveal
     w.outside.settledTo = content.settledTo!
-    w.outside.gateway = { act: (...args) => this.gateway.act(...args) }
+    w.outside.gateway = { act: (request, signal) => this.gateway.act(request, signal) }
     this.files = new Files({ store: w.t.store, keys: KEYS, clock: w.clock, rulesOf: () => this.fileRules ?? USUAL_FILE_RULES, onError: (error) => void w.warnings.push(String(error)) })
     this.program = this.newProgram({ content })
     this.rounds = this.program.keeper.run(this.stopped.signal)

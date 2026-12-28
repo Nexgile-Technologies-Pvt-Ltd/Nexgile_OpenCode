@@ -54,7 +54,9 @@ export interface InterpreterBase {
   /** Who reads the text of scans and photos and shows them to models that can see, and who looks into every file before anybody has it. */
   files: PicturesOfCases & Pick<CasePicturesOptions, 'pages' | 'papers' | 'shower' | 'shownToModels'> & Required<Pick<WrittenFilesOptions, 'isOn' | 'lookOf'>> & WrittenFilesOptions['files'] & { office: OpensOldFiles | null; printer: Printer; shower: Pick<PageShower, 'count'> }
   /** Finds what agents remember by its meaning, and hears of new entries. */
-  search: { memory: NonNullable<AgentMemoryOptions['search']>; memoryWritten(): void }
+  search: { memory: NonNullable<AgentMemoryOptions['search']> }
+  memoryServices: NonNullable<AgentMemoryOptions['services']>
+  memoryWritten(areaId: string): void
   clock: Clock
   log: Log
   /** What stands around the calls of functions, the runs that a step starts and what is kept between runs, such as a recording. */
@@ -90,7 +92,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     files,
     writtenFiles: new StoredWrittenFiles({ store, keys: base.settings.encryptionKeys, clock, files: base.files, isOn: (area) => base.files.isOn(area), printer: base.files.printer, countPages: (pdf, signal) => base.files.shower.count(pdf, 'pdf', signal), office: base.files.office, lookOf: base.files.lookOf, isTest: base.settings.development !== null }),
     pictures: new StoredCasePictures({ store, keys: base.settings.encryptionKeys, clock, content: base.content, pages, papers, shower, shownToModels }),
-    memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, onWritten: base.search.memoryWritten }),
+    memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys, search: base.search.memory, services: base.memoryServices, onWritten: base.memoryWritten }),
     kept: base.around?.kept?.(kept) ?? kept,
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel }),
     journal, events, runs: base.around?.runs?.(runs) ?? runs,

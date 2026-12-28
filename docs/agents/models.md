@@ -324,6 +324,16 @@ A person who presses **Test**, and the command `try-models`, ask two more small 
 
 Only the first two say whether a model [may step in](#the-test-of-a-model). The program by itself asks no more than those, so the other lines stay as a person has seen them last. When a question brings nothing, such as when the vendor takes no more requests for a minute, its line stays as the test before found it, with its date, or says that it was not tested.
 
+### A model that calls no tools
+
+An agent that reads, acts, asks a rule or another agent, remembers, opens a skill or a file, calculates or writes files does all of that by calling tools. With a model that calls none it only talks. So the Runtime looks at each change of the models of a role, on the page and over HTTP:
+
+- When the new model called no tool in its last test, and an agent of an active release with this role has tools, the change is not made. The answer says which model it is, when it was tested and which agents could not do their work. The test with the values of the role counts first, and without one the newest test of the model with other values.
+- An administrator who wants it all the same ticks **I know this, and want the change all the same**, and saves again. The [record](record.md) keeps that they knew. The same is asked of whoever goes back to such a model, and of the second administrator where [two have to agree](area-settings.md).
+- The same holds for the models for [easy and hard requests](#easy-requests-go-to-a-cheaper-model). It is not asked for one that only steps in, because [none does without a good test](#the-test-of-a-model).
+- A model that nobody has tested is no reason to stop: press **Test** before you save. A list in the settings file is not asked about either.
+- While such a model has the role, its row on the page says for which agents it does not work.
+
 ### Labels
 
 A label says something about a connection that an agent can ask for: where its data goes, or what the contract says.

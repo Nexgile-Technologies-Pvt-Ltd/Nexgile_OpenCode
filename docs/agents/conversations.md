@@ -137,6 +137,7 @@ A model that cannot send its answer in pieces sends it whole, and it appears at 
 
 - The call of the model ends. What it has said until then is paid, and counted by its length, because a vendor names the numbers only at the end.
 - What was shown stays, with the state `stopped`, and the agent knows in the next message how far it came. Nothing is added to it later.
+- A read that is at work is broken off, in a database too: nobody waits for its result.
 - An action that has begun in another system is not broken off. It comes to its end, and the answer shows it as done. An action that waits for an approval is not done any more, and the question to the approver is withdrawn.
 - The next message can be sent at once. It is answered when such an action has come to its end.
 

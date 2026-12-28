@@ -82,8 +82,8 @@ when `studio.gaps.cht` is on for your organisation.
 3. **Compare up to three models.** "Compare with another model" gives a second column. Each model gets the same messages and has a conversation of its own: it knows
    its own answers and not those of the others. Under each answer stand its price, the time until its first word and the whole time. The time in which the agent waited for you is not in the first word.
    When one model fails, the others go on, and **Send again** asks this one alone.
-4. **Look at what it did.** Under each answer stand the tools that ran, with what they got and gave. A number in the answer opens its source. "1 source is
-   missing" means: the agent read something, and no sentence of its answer names it.
+4. **Look at what it did.** Under each answer stand the tools that ran, with what they got and gave. The answer to a [question about tables](questions.md#what-the-person-sees) stands there as people
+   will see it: the lines or the chart, the file, and how it was asked. A number in the answer opens its source. "1 source is missing" means: the agent read something, and no sentence of its answer names it.
 5. **See what it was told.** "Show everything the model reads" has the instructions, all messages and the tools of the last call, as the model got them, after the [content checks](content-checks.md).
 6. **Say yes and no for everybody.** An approval or a question stands under the answer. What is booked is booked in the systems for tests.
 7. **Stop** ends an answer at once. What was written until then stays, and the agent knows at the next message that it was stopped.

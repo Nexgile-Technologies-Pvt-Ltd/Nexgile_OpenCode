@@ -38,7 +38,7 @@ describe('the settings file', () => {
     const { id, written, ...area } = read().areas[0]!
     const pages = Object.keys(SETTINGS_OF_PAGES)
     // the models of an area, and its own connections to them, stand beside `areas`
-    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'models', 'modelConnections'].toSorted())
+    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'memoryServices', 'models', 'modelConnections'].toSorted())
     expect(Object.keys(kinds())).toEqual(pages)
     expect([id, written]).toEqual(['finance', ['name', 'timeZone', 'roles', 'models.main', 'models.reserve']])
   })
@@ -84,6 +84,7 @@ describe('the kinds', () => {
     ],
     content: [{}, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }], topics: [{ name: 'Law', about: 'A question about the law' }] }],
     doorRequestsPerMinute: [1, 100_000],
+    memoryServices: [{ address: 'https://api.mem0.ai', key: 'stored', textsLeaveTheNetwork: true }, { address: 'https://memory.acme.example', key: { vault: 'agents/memory#key' }, textsLeaveTheNetwork: true }],
     modelConnections: [
       { kind: 'anthropic', key: 'stored' },
       { kind: 'azure-openai', address: 'https://contoso-eu.openai.azure.com', access: { tenant: 'contoso', clientId: 'loan-agents', certificate: 'stored', password: 'stored' }, api: 'chat', firstAnswerWithin: 60, labels: ['eu'] },
@@ -99,7 +100,7 @@ describe('the kinds', () => {
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()
-    const keyOf = (name: string) => (name === 'channels' ? 'teams' : 'main')
+    const keyOf = (name: string) => ({ channels: 'teams', memoryServices: 'mem0' })[name] ?? 'main'
     for (const [name, values] of Object.entries(samples) as Array<[keyof typeof samples, Json[]]>) {
       const { read: take, write } = all[name] as { read(area: string, value: Json, key: string | null): { ok: true; value: any } | { ok: false }; write(value: any): Json }
       for (const value of values) {

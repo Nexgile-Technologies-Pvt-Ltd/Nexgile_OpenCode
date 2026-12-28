@@ -213,6 +213,8 @@ const NEWS = '01950000-0000-7000-8000-000000000003'
 const [READ, WITHOUT_VECTOR, UNREAD] = [1, 2, 3].map((number) => ({ memory: 'read-memory-of-sales', number })) as [store.MemoryEntryKey, store.MemoryEntryKey, store.MemoryEntryKey]
 const EVERY_AGENT = { package: null, agent: null }
 /** What a model has found for `memory-of-sales`, and waits for a yes. */
+/** The memory service of sales, and an entry that stands there. */
+const [SERVICE, CARRIED] = ['service-of-sales', { memory: 'memory-of-sales', number: 1 }]
 const PROPOSAL = { id: 'proposal-of-sales', requestKey: 'propose/1', caseId: 'c', kind: 'wishes', text: 'Wants mails.', sentence: 'Please write mails.', place: 'letter', said: 'd', keepMs: 1_000, overAt: null, against: null, at, expiresAt: new Date('2030-01-01') }
 const VECTOR = Array.from({ length: 384 }, () => 1 / Math.sqrt(384))
 const WORK = { document: NEWS, model: 'm', startsAfter: 0, shelf: SHELF, title: 'Handbook', digest: 'same parts' }
@@ -499,6 +501,35 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getMemoryProposal: { call: (tx) => store.getMemoryProposal(tx, PROPOSAL.id), answer: null },
   decideMemoryProposal: { call: (tx) => store.decideMemoryProposal(tx, PROPOSAL.id, { decision: 'refused', person: 'p', at }), answer: undefined },
   deleteMemoryProposals: { call: (tx) => store.deleteMemoryProposals(tx, ['memory-of-sales']), answer: 0 },
+  // memory-service.ts
+  getMemoryService: { call: (tx) => store.getMemoryService(tx), answer: null },
+  beginMemoryService: { call: (tx) => store.beginMemoryService(tx, { id: 'service-of-finance', kind: 'mem0', setting: 1, space: 'finance', at }), answer: undefined },
+  setMemoryService: { call: (tx) => store.setMemoryService(tx, 'mem0', 2), answer: undefined },
+  leaveMemoryService: { call: (tx) => store.leaveMemoryService(tx, 'mem0', at), answer: undefined },
+  fillMemoryOutside: { call: (tx) => store.fillMemoryOutside(tx, SERVICE, { now: at, most: 10 }), answer: 0 },
+  useMemoryService: { call: (tx) => store.useMemoryService(tx, SERVICE, at), answer: null },
+  endMemoryService: { call: (tx) => store.endMemoryService(tx, SERVICE, { at, deleted: 1, givenUp: null }), answer: false },
+  noteMemoryServiceAway: { call: (tx) => store.noteMemoryServiceAway(tx, SERVICE, { since: at, why: 'It answers 503.' }), answer: false },
+  takeMemoryToCarry: { call: (tx) => store.takeMemoryToCarry(tx, SERVICE, { holder: 'p', until: at, now: at, most: 10 }), answer: [] },
+  takeMemoryToDelete: { call: (tx) => store.takeMemoryToDelete(tx, SERVICE, { holder: 'p', until: at, now: at }), answer: null },
+  livingOutside: { call: (tx) => store.livingOutside(tx, SERVICE, [CARRIED]), answer: [] },
+  noteCarried: { call: (tx) => store.noteCarried(tx, SERVICE, CARRIED, 'p', { state: 'there', of: 1 }), answer: false },
+  isMemoryOnItsWay: { call: (tx) => store.isMemoryOnItsWay(tx, SERVICE, { now: at, lostSince: new Date(0) }), answer: false },
+  dropMemoryOutside: { call: (tx) => store.dropMemoryOutside(tx, SERVICE, 'p', [CARRIED]), answer: 0 },
+  clearMemoryOutside: { call: (tx) => store.clearMemoryOutside(tx, SERVICE, 10), answer: 0 },
+  knownMemoryOutside: { call: (tx) => store.knownMemoryOutside(tx, SERVICE), answer: null },
+  countMemoryOutside: { call: (tx) => store.countMemoryOutside(tx, SERVICE), answer: { waits: 0, there: 0, doubt: 0, stays: 0, differs: 0, missing: 0, goes: 0 } },
+  countLeftOutside: { call: (tx) => store.countLeftOutside(tx, SERVICE), answer: 0 },
+  outsideOfMemory: { call: (tx) => store.outsideOfMemory(tx, SERVICE, 'memory-of-sales'), answer: [] },
+  memoryByOutside: { call: (tx) => store.memoryByOutside(tx, SERVICE, ['there-of-sales'], { now: at }), answer: [] },
+  aboutOfMemory: { call: (tx) => store.aboutOfMemory(tx, 'memory-of-sales'), answer: null },
+  doubtMemoryOutside: { call: (tx) => store.doubtMemoryOutside(tx, SERVICE, 'memory-of-sales', [1]), answer: undefined },
+  doubtUnseenMemory: { call: (tx) => store.doubtUnseenMemory(tx, SERVICE, { before: new Date('2031-01-01'), most: 10 }), answer: 0 },
+  endMemoryOutside: { call: (tx) => store.endMemoryOutside(tx, new Date('2031-01-01')), answer: undefined },
+  listMemoryDifferences: { call: (tx) => store.listMemoryDifferences(tx, SERVICE, { limit: 10 }), answer: [] },
+  sendMemoryAgain: { call: (tx) => store.sendMemoryAgain(tx, SERVICE, [CARRIED]), answer: [] },
+  countKeptOutside: { call: (tx) => store.countKeptOutside(tx, SERVICE, 0), answer: 0 },
+  countOpenMemory: { call: (tx) => store.countOpenMemory(tx, at), answer: 0 },
   // memory-seen.ts
   noteMemoryUse: { call: (tx) => store.noteMemoryUse(tx, 'memory-of-sales', [1], at), answer: undefined },
   countMemory: { call: (tx) => store.countMemory(tx, { times: [], idleSince: new Date('2031-01-01'), now: at }), answer: { months: [], idle: 0 } },
@@ -1660,6 +1691,11 @@ beforeAll(async () => {
     await store.holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['C-1'], tryCase: null }, 'memory-of-sales')
     await store.addMemoryEntry(tx, 'memory-of-sales', { text: 'Wants paper.', by: { runId, requestKey: 'remember/1' }, at, until: new Date('2030-01-01') }, null)
     await store.addMemoryProposal(tx, 'memory-of-sales', { ...PROPOSAL, runId })
+    await store.beginMemoryService(tx, { id: SERVICE, kind: 'mem0', setting: 1, space: 'space-of-sales', at })
+    await store.fillMemoryOutside(tx, SERVICE, { now: at, most: 10 })
+    await store.takeMemoryToCarry(tx, SERVICE, { holder: 'p', until: new Date('2030-01-01'), now: at, most: 10 })
+    await store.noteCarried(tx, SERVICE, CARRIED, 'p', { state: 'there', of: 1, there: 'there-of-sales', version: 1, seenAt: at })
+    await store.useMemoryService(tx, SERVICE, at)
     await store.putLegalHold(tx, { id: 'hold-of-sales', kind: 'memory', target: 'memory-of-sales', reason: 'A case at court.', person: 'p', at })
     await store.holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['C-2'], tryCase: null }, 'leaving-memory-of-sales')
     await store.addMemoryEntry(tx, 'leaving-memory-of-sales', { text: 'Wants mail.', by: { runId, requestKey: 'remember/2' }, at, until: new Date('2030-01-01') }, null)
@@ -2023,6 +2059,9 @@ describe('no function reaches a row of another area', () => {
       expect([(await store.getLegalHold(tx, { kind: 'memory', target: 'memory-of-sales' }))?.id, await store.listHeldMemory(tx, 'memory-of-sales')]).toEqual(['hold-of-sales', [1]])
       expect((await store.listOpenMemoryDeletions(tx)).map(({ id }) => id)).toEqual(['deletion-of-sales'])
       expect((await store.listMemoriesAbout(tx, [{ field: 'customer', subject: 'c-1', anyCase: true }])).length).toBe(1)
+      expect(await store.getMemoryService(tx)).toMatchObject({ id: SERVICE, kind: 'mem0', setting: 1, space: 'space-of-sales', state: 'used', entries: 1, awaySince: null })
+      expect([await store.outsideOfMemory(tx, SERVICE, CARRIED.memory), await store.knownMemoryOutside(tx, SERVICE), await store.memoryByOutside(tx, SERVICE, ['there-of-sales'], { now: at })]).toEqual([[{ number: 1, state: 'there', there: 'there-of-sales', version: 1, seenAt: at }], 'there-of-sales', [{ ...CARRIED, there: 'there-of-sales' }]])
+      expect([await store.livingOutside(tx, SERVICE, [CARRIED]), await store.aboutOfMemory(tx, CARRIED.memory), await store.countLeftOutside(tx, SERVICE)]).toEqual([[CARRIED], 'customer:C-1', 1])
       const ofSales = { ...EVERY_AGENT, memories: ['memory-of-sales'] }
       expect([(await store.getMemoryProposal(tx, PROPOSAL.id))?.text, (await store.listMemoryProposals(tx, ofSales, { now: at, limit: 10 })).length, await store.countMemoryProposals(tx, ofSales, at), await store.listProposingAgents(tx, at), [...(await store.memoryProposalsOf(tx, ids.runId, ['propose/1'])).values()], (await store.readMemoryProposals(tx, 'memory-of-sales', at)).waiting.length])
         .toEqual([PROPOSAL.text, 1, 1, [{ package: 'refunds', agent: 'reader' }], [PROPOSAL.id], 1])

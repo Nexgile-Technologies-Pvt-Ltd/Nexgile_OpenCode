@@ -1,9 +1,9 @@
 /** The models of an area by their roles, with all that says whether and for whom each one can work (MDL-2). `routes/models.ts` gives it out. */
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import type { ConnectionSettings, LevelModel, ModelChoice, ModelSettings } from '@nexgile/agent-runtime/models'
-import { DRAFT_ROLE, EMBEDDING_ROLE, isRoleOfSearch, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs } from '@nexgile/agent-runtime/models'
+import { DRAFT_ROLE, EMBEDDING_ROLE, isRoleOfSearch, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn } from '@nexgile/agent-runtime/models'
 import { type HeldRules, notAllowed } from '@nexgile/agent-runtime/organization-rules'
-import { labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
+import { agentsWithTools, labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
 import { getArea, type LevelsOfMonth, levelsSince, listSettingProposals, modelFacts, type ModelStateRow, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
 import { firstDayOf, monthOf } from '@nexgile/agent-runtime/usage'
@@ -25,7 +25,7 @@ export interface NotFor {
   package: string
   /** Null: all agents of the package that have this role. */
   agent: string | null
-  why: 'labels' | 'tests'
+  why: 'labels' | 'tests' | 'tools'
   labels: string[]
 }
 
@@ -222,7 +222,7 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       // each agent has a limit for its money, so a first one without a price does the work of nobody
       staysOut: index === 0 ? (prices || role === EMBEDDING_ROLE ? null : 'no_price') : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,
       notAllowed: notAllowed(allowed, model, promised(name, connection)),
-      notFor: [...lacking, ...tested.flatMap((release) => (index === 0 || release.with[index - 1] ? [] : [{ package: release.package, agent: null, why: 'tests' as const, labels: [] }]))],
+      notFor: [...lacking, ...(index === 0 && test && toolsIn(test)?.calls === false ? users.flatMap(({ pkg }) => agentsWithTools(pkg, role).map((agent) => ({ package: pkg.manifest.name, agent, why: 'tools' as const, labels: [] }))) : []), ...tested.flatMap((release) => (index === 0 || release.with[index - 1] ? [] : [{ package: release.package, agent: null, why: 'tests' as const, labels: [] }]))],
     }
   })
 }

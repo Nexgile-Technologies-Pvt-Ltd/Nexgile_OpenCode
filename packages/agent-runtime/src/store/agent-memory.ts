@@ -6,6 +6,7 @@
  */
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import { deleteMemoryProposals } from './memory-proposals.ts'
+import { endMemoryOutside } from './memory-service.ts'
 
 /** Whose memory it is. `subject`: the first one is written, and each of them finds it. */
 export interface MemoryOwner {
@@ -191,6 +192,7 @@ export async function deleteOldMemory(tx: AreaTx, now: Date): Promise<number> {
   const gone = await sql<{ isFirst: boolean }>`
     delete from agent_memory_entries e using jsonb_to_recordset(${old}::text::jsonb) as o(id text, number int)
     where e.area_id = ${tx.area} and e.memory_id = o.id and e.number = o.number returning (e.version = 1) as "isFirst"`
+  await endMemoryOutside(tx, now)
   await sql`delete from agent_memory_proposals where area_id = ${tx.area} and expires_at <= ${now} and not proposal_is_held(area_id, memory_id, case_id)`
   await sql`
     delete from agent_memories m where m.area_id = ${tx.area} and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)

@@ -5,12 +5,18 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { approval, area, question, step } from '../../__tests__/made-up'
 import type { TryArea } from '../../start'
 import { modelWords, numbersOf, placeIn, sourceWords } from '../chat-words'
-import { answerIn, isBusy, isOpenTry, passagesOf, proposalsFor, rolesFor, talkersOf, toldIn, toolOf, turnsOf, unnamedIn } from '../talk'
+import { answerIn, isBusy, isOpenTry, namedOrLast, passagesOf, proposalsFor, rolesFor, talkersOf, toldIn, toolOf, turnsOf, unnamedIn } from '../talk'
 import { AGENT, answer, asked, id, MODEL, OF_RULES, RULES, source, talk, tool, turn } from './made-up'
 
 setupI18n()
 const t = i18n.getFixedT('en')
 const INVOICE = tool({ key: 'invoice' })
+
+test('of the tables that were read, those stand under the answer that it names, or the last one when it is over', () => {
+  const [first, second, failed] = [tool({ key: 'a' }), tool({ key: 'b' }), tool({ key: 'c', state: 'failed', output: null })]
+  const shown = (sources: readonly string[], isWritten: boolean) => namedOrLast({ tools: [first, second, failed], sources: sources.map((key) => source({ key })) }, isWritten, ({ key }) => key).map(({ found }) => found)
+  expect([shown(['a'], true), shown(['b', 'a'], false), shown([], true), shown([], false), shown(['c'], false)]).toEqual([['a'], ['a', 'b'], [], ['b'], ['b']])
+})
 
 describe('an answer', () => {
   test('is what stands in the try, without the entry that says what the model was told', () => {

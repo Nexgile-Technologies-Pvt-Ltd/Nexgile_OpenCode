@@ -107,8 +107,11 @@ export interface ActionGateway {
    *   The refusal `unavailable` only says that nothing was done now, and not what an earlier try of the same request did: ask again.
    * - Cancel: before the call to the system it stops, and nothing happens. After the call it is not cut off: it ends as `done`, `failed`
    *   or `unknown`, and only then the promise rejects with the reason of `signal`.
+   *
+   * `enough`: whoever asked does not want the answer any more. A read ends then, in the system too where that is possible, and is `failed` with
+   * `canceled` in the record. An action does not hear it.
    */
-  act(request: ActionRequest, signal?: AbortSignal): Promise<ActionResult>
+  act(request: ActionRequest, signal?: AbortSignal, enough?: AbortSignal): Promise<ActionResult>
 }
 
 /** The codes with which the gateway refuses, by the step that refuses. A connector or a check may bring others. */

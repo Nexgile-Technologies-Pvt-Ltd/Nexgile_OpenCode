@@ -98,6 +98,10 @@ function write(areas: string[], to: string | undefined, settings: Settings, area
       if (not) output.err(`${areaId}: ${row.name} is left out. The change ${row.number} ${reasonOf(not)}.`)
       // "null": the file holds, as it is
       if (not || !kind || row.value === null) continue
+      if (kind.kind.onPagesAlone) {
+        output.err(`${areaId}: ${row.name} stays with the Console, because the settings file cannot say it. Without the part "settings" it does not hold.`)
+        continue
+      }
       const reading = kind.kind.read(areaId, row.value, kind.key)
       if (reading.ok) changes.push({ areaId, name: row.name, value: kind.kind.write(withChange(kind, areaId, reading.value)) })
     }
@@ -113,6 +117,7 @@ function write(areas: string[], to: string | undefined, settings: Settings, area
   }
   for (const areaId of areas) {
     for (const name of Object.keys(SETTINGS_OF_PAGES) as SettingOfPages[]) {
+      if (kinds[name].onPagesAlone) continue
       if (!isDeepStrictEqual(read[name].ofFile(areaId), changes.some((one) => one.areaId === areaId && one.name.split('.')[0] === name) ? areaSettings.of(areaId, name) : kinds[name].ofFile(areaId))) throw new Error(`${areaId}: ${name} would be another value in the file than now`)
     }
   }

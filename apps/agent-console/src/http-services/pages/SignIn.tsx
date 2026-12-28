@@ -3,9 +3,10 @@ import { type ReactNode, useId } from 'react'
 import type { Texts } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Segments } from '../../ui/Segments.tsx'
+import { Tick } from '../../ui/Tick.tsx'
 import { canShowCertificate, CERTIFICATE, type Draft, fieldsOfWay, type Form, isShown, SHOWS_CERTIFICATE, waysOf, YES } from '../form.ts'
 import { type FormWords, hintIn, labelIn, OF_SERVICE } from '../words.ts'
-import { Fields, type FieldsProps, FormGrid, Tick } from './Fields.tsx'
+import { Fields, type FieldsProps, FormGrid } from './Fields.tsx'
 
 export interface WayFieldsProps extends Pick<FieldsProps, 'change' | 'wrong' | 'words'> {
   form: Form

@@ -192,8 +192,9 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
         ? `${problemText(texts, test.problem, connection)}${isNext ? ` ${t('models.staysOut')}` : ''}`
         : t(writes ? 'models.test.good' : 'models.test.good.search', { time: secondsIn(language, test.ms) })
   const at = test && Date.parse(test.at)
-  const notFor = isNext ? (known?.notFor ?? []) : (known?.notFor ?? []).filter(({ why }) => why === 'labels')
+  const notFor = isNext ? (known?.notFor ?? []) : (known?.notFor ?? []).filter(({ why }) => why !== 'tests')
   const [byTests, byLabels] = [notFor.filter(({ why }) => why === 'tests'), notFor.filter(({ why }) => why === 'labels')]
+  const byTools = notFor.filter(({ why }) => why === 'tools')
   return (
     <div className="space-y-1">
       <p className="flex items-baseline gap-2">
@@ -213,7 +214,7 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
       {staysOut === 'no_price' && <p className={`text-label font-medium${isNext ? '' : ' text-destructive'}`}>{t(isNext ? 'models.noPrice' : 'models.noPrice.first')}</p>}
       {known?.stopped && <p className="text-label font-medium text-destructive wrap-anywhere">{t('models.stopped', { who: visible(known.stopped.by ?? t('shell.somebody')), reason: visible(known.stopped.reason) })}</p>}
       {known?.away && <p className="text-label font-medium">{t(`models.away.${known.away.reason}`, { since: clockIn(language, Date.parse(known.away.since), timeZone), next: clockIn(language, Date.parse(known.away.nextTryAt), timeZone) })}</p>}
-      {(byLabels.length > 0 || byTests.length > 0) && (
+      {notFor.length > 0 && (
         <details className="text-label">
           <summary className="cursor-pointer font-medium pointer-coarse:py-2">{t(known?.moreNotFor ? 'models.notFor.more' : 'models.notFor', { count: notFor.length })}</summary>
           <ul className="mt-1 list-disc space-y-1 ps-5 text-secondary">
@@ -222,6 +223,7 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
                 {t('models.notFor.labels', { agent: visible(one.agent ?? ''), package: visible(one.package), labels: namesIn(texts, one.labels), count: one.labels.length })}
               </li>
             ))}
+            {byTools.length > 0 && <li className="wrap-anywhere">{t('models.notFor.tools', { agents: namesIn(texts, byTools.map((one) => `${one.agent} (${one.package})`)), count: byTools.length })}</li>}
             {byTests.length > 0 && <li className="wrap-anywhere">{t('models.notFor.tests', { packages: namesIn(texts, byTests.map((one) => one.package)) })}</li>}
           </ul>
         </details>

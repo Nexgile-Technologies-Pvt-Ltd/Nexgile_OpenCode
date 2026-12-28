@@ -9,6 +9,7 @@ import { Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { personName, type Proposal, readValue, type Setting, settingName, writtenValue } from '../words.ts'
 import { Differences, Value } from './Differences.tsx'
+import { useKnown } from './known.tsx'
 import { Refused } from './Refused.tsx'
 
 export interface SettingButtonProps {
@@ -38,6 +39,7 @@ export function useSending({ me, setting, proposals }: SettingButtonProps) {
   /** From when the dialog opened: a newer change does not take its place while somebody writes. */
   const [seen, setSeen] = useState(setting)
   const [isBehind, setBehind] = useState(false)
+  const known = useKnown()
   const done = useRef<Done | null>(null)
   const before = useRef<number | null>(null)
   const mineWaits = (reason: string): boolean => proposals.some((one) => one.name === setting.name && one.by.id === me && one.reason === reason)
@@ -45,10 +47,13 @@ export function useSending({ me, setting, proposals }: SettingButtonProps) {
   return {
     /** Nobody changes it while another change of it waits. */
     offBecause: proposals.some((one) => one.name === setting.name) ? waitsId(setting.name) : null,
+    /** For the body: what the person has read and ticked. */
+    knows: known.knows,
     isNew: numberOf(seen) !== numberOf(setting),
     open() {
       setSeen(setting)
       setBehind(false)
+      known.begin()
       done.current = null
     },
     /** `send` is given the number of the change that this one replaces: the one that the dialog shows now. */
@@ -75,7 +80,7 @@ export function useSending({ me, setting, proposals }: SettingButtonProps) {
     said: (): string => (done.current?.state === 'waits' ? t('changes.said.waits') : t('changes.said.changed')),
     failed: (failure: Failure) => (
       <div className="space-y-3">
-        <Refused failure={failure} />
+        {known.asks(failure) ?? <Refused failure={failure} />}
         {newest && <Newer setting={setting} />}
       </div>
     ),
@@ -142,7 +147,7 @@ export function ChangeSetting(props: SettingButtonProps) {
       isReady={isReady}
       send={(reason) => {
         const read = readValue(texts, text, isNumber)
-        return sending.send((replaces) => client('settings.set', { params: { area, name: setting.name }, body: { value: read.ok ? read.value : null, replaces, reason } }))
+        return sending.send((replaces) => client('settings.set', { params: { area, name: setting.name }, body: { value: read.ok ? read.value : null, replaces, reason, ...sending.knows() } }))
       }}
       failed={sending.failed}
       refresh={refresh}
@@ -196,7 +201,7 @@ export function GoBack({ to, words, onOpen, onClose, onDone, ...props }: GoBackP
         onOpen?.()
       }}
       onClose={onClose}
-      send={(reason) => sending.send((replaces) => client('settings.back', { params: { area, name: setting.name }, body: { to, replaces, reason } }))}
+      send={(reason) => sending.send((replaces) => client('settings.back', { params: { area, name: setting.name }, body: { to, replaces, reason, ...sending.knows() } }))}
       failed={sending.failed}
       refresh={refresh}
       at={at}

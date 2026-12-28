@@ -816,7 +816,7 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   'specs.projects.opened': async () => {
     const s = await specsScene()
     const out = await s.c.call('specs.projects.opened', { params: { orgId: s.orgId, projectId: s.projectId }, query: { documents: s.projectId } })
-    expect(out).toEqual({ documents: [], workItems: [] })
+    expect(out).toEqual({ documents: [], workItems: [], files: [] })
     return out
   },
   'specs.projects.wait': async () => {

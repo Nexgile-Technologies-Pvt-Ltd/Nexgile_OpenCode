@@ -26,6 +26,7 @@ Without it nothing here holds: its pages and routes are not there, and the file 
 | `connections.<name>` | [A business system](connections.md) that agents may use, without its secret. Every kind with the switch `connections`, but [an MCP server](mcp.md#a-connection-that-a-page-saves) with `mcp` and [an agent of another platform](other-agents.md#add-an-agent-on-the-page) with `a2a` | Beside the file. A name of the file stays with the file until a page [takes it over](connections.md#take-one-over-from-the-settings-file). One that a release needs is not taken away | To lead an existing one to another address, to let it sign in in another way, or to let tests reach it | Gets the new value |
 | `content` | [What happens with personal data, keys and hidden orders in texts](content-checks.md), and with [harmful content](harmful-content.md) | Only stricter than the file, or than the usual rules where the file says nothing | To allow more than now | Gets the new value |
 | `doorRequestsPerMinute` | [Requests of an agent of another kit](open-door.md#too-many-requests) in a minute | No more than the file. Any value where the file says nothing | To allow more than now | Gets the new value |
+| `memoryServices.<service>` | [The memory service of another company](memory.md#a-memory-service-of-another-company) in which the memory of the area is kept: its address, where its key lies, and the yes to texts that leave the network. Only with the switch `memory`, and only on the page: the file cannot name one | Any value | Only where the file says so (`twoPeople`) | Reads from it as soon as all entries are there |
 | `modelConnections.<name>` | [A provider of models](models.md#providers-on-the-page), without its key. Only with the switch `models` | Beside the file: a name of the file stays with the file | To lead an existing one to another address, region, project or location, or to give it another label | Gets the new value |
 | `models.<role>` | [Which model does what](models.md): `models.main`, `models.reserve`, `models.judge` and others, with the ones that step in and the values. The connection stands in the file or is a `modelConnections.<name>`. With the part `models`, [a page of its own](models.md#the-page-models) shows and changes them | Any value | No | Goes on with the one that it began with. When it [has to wait](agent-step.md#a-model-that-is-away) for a repair, or for a vendor that stays away, it takes the one of now |
 | `observationDays` | So long measurements of runs stay | No more than the file. Any value where the file says nothing | To keep them for longer than now | Gets the new value |
@@ -58,7 +59,7 @@ A value that this version of the Runtime cannot use holds nowhere: a name from a
 - Each change has a number, its reason, who made it and when. **Nothing is changed or deleted later.** To go back means a new change with the old value, or with "What the settings file says".
 - Whoever saves says which change they have seen. When somebody else was faster, they are told, see that change, and nothing is written over.
 - Where a second administrator is needed, the change waits as a proposal. It shows the differences. Nobody agrees to their own. Only one proposal waits for a setting at a time; whoever made it can take it back, and any other administrator can refuse it.
-- Each of these steps stands in the [record](record.md) of the area: `setting.changed`, `setting.proposed`, `setting.proposal_refused`, `setting.proposal_withdrawn`. The record has the digest of the value, and the list has the value.
+- Each of these steps stands in the [record](record.md) of the area: `setting.changed`, `setting.proposed`, `setting.proposal_refused`, `setting.proposal_withdrawn`. The record has the digest of the value, and the list has the value. Whoever has said that they know what speaks against a change has that in it too, under `knew`.
 
 **No secret is ever stored here.** A value with the shape of a key or a password, or a field with such a name, is refused. Secrets belong to connections, to the bots of [channels](channels.md) and to [providers of models](models.md#providers-on-the-page), and are [stored encrypted](secrets.md).
 
@@ -103,6 +104,7 @@ A refusal has a word for programs in `reason`:
 | `unchanged` | 409 | It holds already |
 | `other_value` | 409 | The proposal is not the one that was looked at |
 | `in_use` | 409 | Something works with it and could not go on, such as a release that needs a connection. `message` names it |
+| `to_confirm` | 409 | Something speaks against it and does not forbid it, such as a [model that calls no tools](models.md#a-model-that-calls-no-tools) for agents that have some. `fields` say what, each under a name such as `knows.no_tools`. The same request with `"knows": ["no_tools"]` makes the change |
 
 ## A new setting
 

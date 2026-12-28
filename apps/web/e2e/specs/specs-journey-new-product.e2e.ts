@@ -10,6 +10,7 @@
  * - Two other tests do steps 7 and 11, what is wrong put right and the approval: one with the keyboard alone, one with a finger at 390 pixels.
  */
 import type { Locator, Page } from '@playwright/test'
+import type { ProjectWaitKind } from '@nexgile/platform-client'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { NEEDS_LOCAL_STACK, localStack, mailMessage, waitForMail } from '../support/notifications.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
@@ -45,6 +46,9 @@ const menu = (page: Page, place: string) => page.locator(`nav[data-project-menu]
 const dock = (page: Page) => page.locator('[data-review-dock]')
 const question = (page: Page) => page.locator('[data-chat-question]').filter({ visible: true })
 const runDialog = (page: Page) => page.locator('dialog[data-settings-dialog="run-in-cloud"]')
+
+/** The button of what waits on the home: of this kind, with these words. */
+const waiting = (page: Page, kind: ProjectWaitKind, words = '') => page.locator(`[data-waits] [data-wait-kind="${kind}"]`).filter({ hasText: words }).locator('[data-wait-go]').first()
 
 /** What **Go on** of the first steps leads to, once `id` is the next one. */
 async function goOn(page: Page, id: string): Promise<void> {
@@ -213,8 +217,8 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
     })
 
     await test.step('5. the idea written down, with help; she leaves while the agent writes', async () => {
-      await openShown(rosa, team, specsPaths.project(org.slug, KEY), rosa.locator('[data-waits] [data-wait-go]').first())
-      await rosa.locator('[data-waits] [data-wait-go]').first().click()
+      await openShown(rosa, team, specsPaths.project(org.slug, KEY), waiting(rosa, 'suggestion'))
+      await waiting(rosa, 'suggestion').click()
       await expect(dock(rosa)).toBeVisible({ timeout: 45_000 })
       expect(new URL(rosa.url()).pathname).toBe(pageOf('requirements'))
     })
@@ -241,9 +245,8 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       rosa = later
       await rosa.setViewportSize({ width: 1440, height: 900 })
       await rosa.goto(specsPaths.project(org.slug, KEY))
-      const waits = rosa.locator('[data-waits] [data-wait-go]').first()
-      await expect(waits).toBeVisible({ timeout: 120_000 })
-      await waits.click()
+      await expect(waiting(rosa, 'suggestion')).toBeVisible({ timeout: 120_000 })
+      await waiting(rosa, 'suggestion').click()
       await expect(dock(rosa)).toBeVisible({ timeout: 60_000 })
       expect(new URL(rosa.url()).pathname).toBe(pageOf('requirements'))
     })
@@ -284,7 +287,7 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
       await expect(tim.locator('[data-comment-thread-item]').filter({ hasText: QUESTION })).toBeVisible({ timeout: 20_000 })
 
       await rosa.goto(specsPaths.project(org.slug, KEY))
-      await rosa.locator('[data-waits]').filter({ hasText: QUESTION }).locator('[data-wait-go]').first().click()
+      await waiting(rosa, 'comment', QUESTION).click()
       const thread = rosa.locator('[data-comment-thread-view]').filter({ visible: true })
       await expect(thread).toContainText(QUESTION, { timeout: 30_000 })
       await thread.locator('[data-comment-input]').last().fill(ANSWER)

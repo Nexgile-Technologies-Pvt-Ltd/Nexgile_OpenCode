@@ -36,6 +36,8 @@ function assertDone(deed: MemoryDeed): void {
 const WAIT_MS = 1_500
 async function begun(runtime: Runtime, area: string, deletion: BegunDeletion): Promise<z.output<typeof Begun>> {
   const until = performance.now() + WAIT_MS
+  // where a service of another company has it too, it deletes it at once
+  runtime.memoryServices.ring(area)
   await deleteOnward(runtime, area, () => performance.now() > until)
   const { entries, held, proposals, id } = deletion
   return { entries, held, proposals, left: (await runtime.memory.deletions(area)).find((one) => one.id === id)?.left ?? 0 }
@@ -140,10 +142,10 @@ export const memoryRoutes = [
       more: z.boolean(),
       /**
        * Why only words were compared. `no_model`: the settings name none. `not_ready`: the entries have not been read yet. `away`, `late`: the model
-       * did not answer, or not in time. `kept`: the rules of the area keep the question from it. `no_vector`: it has nothing for this question.
+       * did not answer, or not in time. `kept`: the rules of the area keep the question from it. `service_away`: the area keeps its memory in a service of another company, which did not answer in time. `no_vector`: it has nothing for this question.
        * `only_codes`: the question has only numbers and signs. `too_many`: the database has no index for that many entries. Null: the meaning was compared, too.
        */
-      without: z.enum(['no_model', 'not_ready', 'away', 'late', 'kept', 'no_vector', 'only_codes', 'too_many']).nullable(),
+      without: z.enum(['no_model', 'not_ready', 'away', 'late', 'kept', 'no_vector', 'only_codes', 'too_many', 'service_away']).nullable(),
       /** The memories whose subject has these words in its name, such as the number of a customer. The first ten. */
       about: z.array(z.object({ ...Memory, entries: z.number(), changedAt: Time })),
       moreAbout: z.boolean(),
@@ -411,19 +413,21 @@ export const memoryRoutes = [
       count: z.number(),
       held: z.number(),
       agents: z.number(),
+      /** The memory service of another company that has the entries too, by its name. Null: they are in the database of the Runtime alone. */
+      alsoAt: z.string().nullable(),
       next: z.string().nullable(),
       /** Of the area. All times of the page stand in it. */
       timeZone: z.string(),
     }),
     async handle({ runtime, area, caller, query }) {
       const person = ownPerson(caller)
-      const [found, proposals] = await Promise.all([runtime.ownMemory.list(area, person, { after: query.after ?? null, limit: LIMIT }), query.after ? [] : runtime.ownMemory.waiting(area, person)])
+      const [alsoAt, found, proposals] = await Promise.all([runtime.memoryServices.desk.keptAt(area), runtime.ownMemory.list(area, person, { after: query.after ?? null, limit: LIMIT }), query.after ? [] : runtime.ownMemory.waiting(area, person)])
       if (found.count + proposals.length === 0) assertHere(caller, area)
       const page = found.entries.slice(0, LIMIT)
       const last = page.at(-1)
       const names = await namesIn(runtime, area, peopleIn(page))
       return {
-        foundBy: found.values, isSetUp: Object.keys(peopleOf(runtime, area)).length > 0, entries: page.map((one) => ownOf(one, names)), proposals: proposals.map(proposalOf), count: found.count, held: found.held, agents: found.agents,
+        foundBy: found.values, isSetUp: Object.keys(peopleOf(runtime, area)).length > 0, entries: page.map((one) => ownOf(one, names)), proposals: proposals.map(proposalOf), count: found.count, held: found.held, agents: found.agents, alsoAt,
         next: last && found.entries.length > LIMIT ? entryCursor(last.at, { memory: last.id, number: last.number }) : null, timeZone: zoneOf(runtime, area),
       }
     },

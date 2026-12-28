@@ -61,8 +61,8 @@ test('a code works once, for a minute, and only for whoever asked for it', async
   expect((await change(late)).body.error).toBe('invalid_grant')
 })
 
-test.each([{ client_id: 'other' }, { redirect_uri: 'https://elsewhere.example.com/sign-in/callback' }, { response_type: 'token' }, { code_challenge_method: 'plain' }, { state: '' }, { nonce: '' }, { code_challenge: '' }])('nobody is sent on with %o', (changed) => {
-  expect(ask(changed as Record<string, string>)).toBeNull()
+test.each([{ client_id: 'other' }, { redirect_uri: 'https://elsewhere.example.com/sign-in/callback' }, { response_type: 'token' }, { code_challenge_method: 'plain' }, { state: '' }, { nonce: '' }, { code_challenge: '' }] as Record<string, string>[])('nobody is sent on with %o', (changed) => {
+  expect(ask(changed)).toBeNull()
 })
 
 test('a renewal says what the person may do now, also after a new machine took over', async () => {

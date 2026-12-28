@@ -19,7 +19,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { startFakeLlmServer, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server.ts'
@@ -661,7 +661,15 @@ describe.skipIf(!platformModeRunnable)('the volume and the keys at start (RUN-04
       expect(await conn.invoke<unknown>('settings:setupLlmConnection', { slug: 'anthropic-run04', credential: ANTHROPIC_KEY })).toEqual({ success: true })
       const before = readFileSync(credentialsFile(dirs))
       const filler = join(mountPoint, 'filler')
-      spawnSync('dd', ['if=/dev/zero', `of=${filler}`, 'bs=1M', 'count=32'], { stdio: 'ignore' })
+      const fill = () => spawnSync('dd', ['if=/dev/zero', `of=${filler}`, 'bs=4k', 'count=8192', 'oflag=append', 'conv=notrunc'], { stdio: 'ignore' })
+      fill()
+      // the runner still tidies up after its start: what it gives back is taken as well, or the small file of the key fits
+      for (let quiet = 0; quiet < 4; quiet++) {
+        await Bun.sleep(250)
+        if (statfsSync(mountPoint).bavail === 0) continue
+        fill()
+        quiet = -1
+      }
       const failed = await conn.invoke<{ success: boolean; error?: string }>('settings:setupLlmConnection', { slug: 'anthropic-run04', credential: `${ANTHROPIC_KEY}-second` })
       expect(failed.success).toBe(false)
       expect(failed.error).toMatch(/ENOSPC|no space/i)

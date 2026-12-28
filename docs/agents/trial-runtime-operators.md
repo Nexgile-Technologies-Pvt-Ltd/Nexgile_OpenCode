@@ -47,7 +47,7 @@ So one trial costs less than 30 US dollars with the usual settings, and `STUDIO_
    - passes the header `Host` on as it came. The platform knows a trial by it.
    - sends `X-Nexgile-Edge-Secret` with these requests too, where [`PLATFORM_EDGE_SECRET`](../cloud/platform-api.md) is set.
    - keeps no answer, and does not cut off a connection that stays open (the Console listens for news).
-4. **Set the variables** below, for every process of the platform: those that answer requests hold the door, and those with `PLATFORM_ROLE=worker` or `all` make the machines. The program does not start with a wrong one, and says which.
+4. **Set the variables** below, for every process of the platform: those that answer requests hold the door, and those with `worker` in `PLATFORM_ROLE` make the machines. The program does not start with a wrong one, and says which.
 5. **Do the [first trial](#the-first-trial)**, then offer it to one organisation after the other:
 
    ```sh

@@ -469,6 +469,13 @@ exports[`every event has a sentence in every language en 1`] = `
     Result: texts Ada Example, Ada Example"
 ,
   
+"memory.used: “Letter reader” looked into its memory and read 2 entries from earlier cases.
+    (plain)
+    Found: 1 by words alone: the memory service did not answer in time
+    With: words letters
+    Result: texts Ada Example, Ada Example"
+,
+  
 "memory.proposed: A model found 1 thing in this case that “Letter reader” could keep for later cases.
     (plain)
     Not kept, because this is a try: kind How · text Ada Example wants paper. · sentence Ada Example: on paper · place "
@@ -2431,6 +2438,13 @@ exports[`every event has a sentence in every language de 1`] = `
 "memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
     (plain)
     Gefunden: 1 nur nach Wörtern: die Frage hatte nur Nummern
+    Mit: words letters
+    Ergebnis: texts Ada Example, Ada Example"
+,
+  
+"memory.used: „Letter reader“ hat in das eigene Gedächtnis gesehen und 2 Einträge aus früheren Fällen gelesen.
+    (plain)
+    Gefunden: 1 nur nach Wörtern: der Gedächtnis-Dienst hat nicht rechtzeitig geantwortet
     Mit: words letters
     Ergebnis: texts Ada Example, Ada Example"
 ,

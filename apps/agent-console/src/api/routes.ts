@@ -7462,7 +7462,7 @@ export interface ApiRoutes {
         likeness: number | null
       }>
       more: boolean
-      without: "no_model" | "not_ready" | "away" | "late" | "kept" | "no_vector" | "only_codes" | "too_many" | null
+      without: "no_model" | "not_ready" | "away" | "late" | "kept" | "no_vector" | "only_codes" | "too_many" | "service_away" | null
       about: Array<{
         id: string
         package: string
@@ -7799,6 +7799,7 @@ export interface ApiRoutes {
       count: number
       held: number
       agents: number
+      alsoAt: string | null
       next: string | null
       timeZone: string
     }
@@ -7997,6 +7998,166 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: null
+  }
+  /** Where the memory of the area is kept: in the database of the Runtime, or in a service of another company, who has said yes to that and why, and how far the entries are on their way. */
+  'memory.service': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      entries: number
+      service: {
+        id: string
+        title: string
+        address: string | null
+        state: "moving" | "used" | "leaving"
+        since: string
+        counts: {
+          there: number
+          waiting: number
+          kept: number
+          changed: number
+          deleting: number
+        }
+        key: "kept" | "missing" | "elsewhere"
+        keyGivenAt: string | null
+        away: {
+          since: string
+          why: string
+        } | null
+        change: {
+          by: {
+            id: string
+            name: string | null
+          }
+          approvedBy: {
+            id: string
+            name: string | null
+          } | null
+          at: string
+          reason: string
+        } | null
+        isBroken: boolean
+      } | null
+      last: {
+        title: string
+        overAt: string
+        deleted: number
+        left: number | null
+      } | null
+      offers: Array<{
+        id: string
+        title: string
+        address: string
+        keyAt: string
+        change: number | null
+      }>
+      waits: {
+        by: {
+          id: string
+          name: string | null
+        }
+      } | null
+      canChange: boolean
+      timeZone: string
+    }
+  }
+  /** Tries a memory service of another company with a made-up entry, and then brings the memory of the area there. Refused (`bad_request`) with what is wrong, such as `key`, `away` or `changes`, when it does not do what it should. It is a change of the setting `memoryServices.<service>`, with its reason in the record. */
+  'memory.connect_service': {
+    params: {
+      area: string
+      service: string
+    }
+    query: undefined
+    body: {
+      address: string
+      key: {
+        value: string
+      } | {
+        vault: string
+      } | {
+        aws: string
+      } | {
+        azure: string
+      }
+      textsLeaveTheNetwork: true
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "connected" | "waits"
+    }
+  }
+  /** Gives another key for the memory service of the area. It has to open the same account: a key with which the entries of the area cannot be seen is refused (`other_account`). No route gives a key out again. */
+  'memory.give_service_key': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      value: string
+    }
+    answer: null
+  }
+  /** Entries that somebody has changed or deleted in the memory service of the area, and not here, 50 at a time. Agents do not get one that was deleted there, and of one that was changed they get the text that stands here. */
+  'memory.service_differences': {
+    params: {
+      area: string
+    }
+    query: {
+      after?: string
+    }
+    body: undefined
+    answer: {
+      entries: Array<{
+        id: string
+        package: string
+        agent: string
+        about: {
+          field: string
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        } | null
+        number: number
+        text: string
+        is: "changed" | "deleted"
+      }>
+      next: string | null
+    }
+  }
+  /** Says what holds where somebody has changed or deleted entries in the memory service. `write`: what stands here is written there once more. `delete`: they are deleted here too. What has to stay for a legal case stays. */
+  'memory.settle_differences': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      entries: Array<{
+        memory: string
+        number: number
+      }>
+      how: "write" | "delete"
+      reason: string
+    }
+    answer: {
+      done: number
+      held: number
+    }
+  }
+  /** Ends the way back out of a memory service that does not delete, for example because its contract has ended. What stands there still is not asked for any more, and how much that is stays in the record. */
+  'memory.give_up_service': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      left: number
+    }
   }
   /** What workflows keep between their runs, the value that changed last first, 50 at a time. Without those of tries. */
   'kept.list': {
@@ -8391,7 +8552,7 @@ export interface ApiRoutes {
       more: boolean
     }
   }
-  /** Changes a setting. It holds in every running copy of the Runtime within five seconds, without a restart. `replaces` is the number of its newest change, so that nobody writes over a change that they have not seen. Where another administrator has to agree, the answer is `waits`, and nothing holds yet. */
+  /** Changes a setting. It holds in every running copy of the Runtime within five seconds, without a restart. `replaces` is the number of its newest change, so that nobody writes over a change that they have not seen. When something speaks against it that does not forbid it, such as a model without tools for agents that have some, the answer is `to_confirm`, and the same request with `knows` does it all the same. Where another administrator has to agree, the answer is `waits`, and nothing holds yet. */
   'settings.set': {
     params: {
       area: string
@@ -8402,6 +8563,7 @@ export interface ApiRoutes {
       value: unknown
       replaces: number | null
       reason: string
+      knows?: Array<string>
     }
     answer: {
       state: "changed" | "waits"
@@ -8409,7 +8571,7 @@ export interface ApiRoutes {
       proposal: string | null
     }
   }
-  /** Goes back to the value of an older change of this setting, or with `"to": 0` to what the settings file says. That is a new change with the old value: nothing is deleted. Where another administrator has to agree, the answer is `waits`, and nothing holds yet. */
+  /** Goes back to the value of an older change of this setting, or with `"to": 0` to what the settings file says. That is a new change with the old value: nothing is deleted. When something speaks against it that does not forbid it, such as a model without tools for agents that have some, the answer is `to_confirm`, and the same request with `knows` does it all the same. Where another administrator has to agree, the answer is `waits`, and nothing holds yet. */
   'settings.back': {
     params: {
       area: string
@@ -8420,6 +8582,7 @@ export interface ApiRoutes {
       to: number
       replaces: number | null
       reason: string
+      knows?: Array<string>
     }
     answer: {
       state: "changed" | "waits"
@@ -8456,7 +8619,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** Agrees to the change of another administrator. From then on it holds. Nobody agrees to their own. */
+  /** Agrees to the change of another administrator. From then on it holds. Nobody agrees to their own. When something speaks against it that does not forbid it, such as a model without tools for agents that have some, the answer is `to_confirm`, and the same request with `knows` does it all the same. */
   'settings.approve': {
     params: {
       area: string
@@ -8465,6 +8628,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       digest: string
+      knows?: Array<string>
     }
     answer: {
       state: "changed" | "waits"
@@ -8621,7 +8785,7 @@ export interface ApiRoutes {
           notFor: Array<{
             package: string
             agent: string | null
-            why: "labels" | "tests"
+            why: "labels" | "tests" | "tools"
             labels: Array<string>
           }>
           moreNotFor: boolean
@@ -8667,7 +8831,7 @@ export interface ApiRoutes {
             notFor: Array<{
               package: string
               agent: string | null
-              why: "labels" | "tests"
+              why: "labels" | "tests" | "tools"
               labels: Array<string>
             }>
             moreNotFor: boolean
@@ -8712,7 +8876,7 @@ export interface ApiRoutes {
             notFor: Array<{
               package: string
               agent: string | null
-              why: "labels" | "tests"
+              why: "labels" | "tests" | "tools"
               labels: Array<string>
             }>
             moreNotFor: boolean
@@ -8757,7 +8921,7 @@ export interface ApiRoutes {
             notFor: Array<{
               package: string
               agent: string | null
-              why: "labels" | "tests"
+              why: "labels" | "tests" | "tools"
               labels: Array<string>
             }>
             moreNotFor: boolean
@@ -14735,6 +14899,12 @@ my_memory.delete POST ~/my-memory/delete -
 memory.proposals GET ~/memory-proposals operator,auditor
 memory.answer_proposal POST ~/memory-proposals/{proposal} operator
 my_memory.refuse_proposal POST ~/my-memory/proposals/{proposal}/refuse -
+memory.service GET ~/memory-service operator,auditor
+memory.connect_service PUT ~/memory-service/{service} administrator
+memory.give_service_key PUT ~/memory-service-key administrator
+memory.service_differences GET ~/memory-service-differences operator,auditor
+memory.settle_differences POST ~/memory-service-differences/settle administrator
+memory.give_up_service POST ~/memory-service-give-up administrator
 kept.list GET ~/kept operator,auditor
 kept.get GET ~/kept/{kept} operator,auditor
 kept.correct PUT ~/kept/{kept} operator

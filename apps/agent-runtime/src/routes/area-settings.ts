@@ -82,10 +82,10 @@ const Result = z.object({
 
 const CODES: Record<SettingRefusal, HttpErrorCode> = {
   unknown: 'not_found', not_there: 'not_found', only_in_file: 'forbidden', locked: 'forbidden', own: 'forbidden', too_large: 'too_large', not_usable: 'bad_request', looser: 'bad_request',
-  unchanged: 'conflict', behind: 'conflict', waits_already: 'conflict', other_value: 'conflict', in_use: 'conflict',
+  unchanged: 'conflict', behind: 'conflict', waits_already: 'conflict', other_value: 'conflict', in_use: 'conflict', to_confirm: 'conflict',
 }
-export const settingRefusal = ({ code, message, problems }: SettingAnswer & { kind: 'refused' }): HttpError =>
-  new HttpError(CODES[code], message, { reason: code, ...(problems ? { fields: problems.map(({ path, message: words }) => ({ field: ['value', ...path].join('.'), message: words })) } : {}) })
+export const settingRefusal = ({ code, message, problems, doubts }: SettingAnswer & { kind: 'refused' }): HttpError =>
+  new HttpError(CODES[code], message, { reason: code, ...(problems ? { fields: problems.map(({ path, message: words }) => ({ field: ['value', ...path].join('.'), message: words })) } : doubts ? { fields: doubts.map((doubt) => ({ field: `knows.${doubt.code}`, message: doubt.message })) } : {}) })
 
 function resultOf(answer: SettingAnswer): z.input<typeof Result> {
   if (answer.kind === 'refused') throw settingRefusal(answer)
@@ -133,8 +133,11 @@ const params = z.object({ area: z.string(), name: SettingName })
 const ofProposal = z.object({ area: z.string(), proposal: Id })
 const Why = reason('says nothing: write why, for the record')
 const Replaces = Number_.nullable()
+/** After the refusal `to_confirm`, whose `fields` name them (`knows.no_tools`): the person has read what speaks against the change, and wants it. The record keeps it. */
+const Knows = z.array(z.string().regex(/^[a-z_]{1,40}$/, 'is not the name of a doubt')).max(10).optional()
 const READS = { kind: 'roles', roles: ['administrator', 'auditor'] } as const
 const CHANGES = { kind: 'roles', roles: ['administrator'], people: true } as const
+const DOUBTS = 'When something speaks against it that does not forbid it, such as a model without tools for agents that have some, the answer is `to_confirm`, and the same request with `knows` does it all the same.'
 const AGREES = 'Where another administrator has to agree, the answer is `waits`, and nothing holds yet.'
 
 export const areaSettingRoutes = [
@@ -225,12 +228,12 @@ export const areaSettingRoutes = [
     path: '/api/v1/areas/:area/settings/:name',
     feature: 'settings',
     who: CHANGES,
-    summary: `Changes a setting. It holds in every running copy of the Runtime within five seconds, without a restart. \`replaces\` is the number of its newest change, so that nobody writes over a change that they have not seen. ${AGREES}`,
+    summary: `Changes a setting. It holds in every running copy of the Runtime within five seconds, without a restart. \`replaces\` is the number of its newest change, so that nobody writes over a change that they have not seen. ${DOUBTS} ${AGREES}`,
     params,
-    body: z.strictObject({ value: Value.refine((value) => value !== undefined && value !== null, 'is missing. To go back to the settings file, there is /back with "to": 0'), replaces: Replaces, reason: Why }),
+    body: z.strictObject({ value: Value.refine((value) => value !== undefined && value !== null, 'is missing. To go back to the settings file, there is /back with "to": 0'), replaces: Replaces, reason: Why, knows: Knows }),
     errors: ['conflict', 'too_large'],
     answer: Result,
-    handle: async ({ runtime, area, caller, params: { name }, body }) => resultOf(await runtime.settingsDesk.change(area, { name, value: body.value as Json, replaces: body.replaces, reason: body.reason, by: personOf(caller).id })),
+    handle: async ({ runtime, area, caller, params: { name }, body }) => resultOf(await runtime.settingsDesk.change(area, { name, value: body.value as Json, replaces: body.replaces, reason: body.reason, by: personOf(caller).id, ...(body.knows && { knows: body.knows }) })),
   }),
   route({
     id: 'settings.back',
@@ -238,12 +241,12 @@ export const areaSettingRoutes = [
     path: '/api/v1/areas/:area/settings/:name/back',
     feature: 'settings',
     who: CHANGES,
-    summary: `Goes back to the value of an older change of this setting, or with \`"to": 0\` to what the settings file says. That is a new change with the old value: nothing is deleted. ${AGREES}`,
+    summary: `Goes back to the value of an older change of this setting, or with \`"to": 0\` to what the settings file says. That is a new change with the old value: nothing is deleted. ${DOUBTS} ${AGREES}`,
     params,
-    body: z.strictObject({ to: z.int().min(0).max(2_147_483_647), replaces: Replaces, reason: Why }),
+    body: z.strictObject({ to: z.int().min(0).max(2_147_483_647), replaces: Replaces, reason: Why, knows: Knows }),
     errors: ['conflict'],
     answer: Result,
-    handle: async ({ runtime, area, caller, params: { name }, body }) => resultOf(await runtime.settingsDesk.goBack(area, { name, ...body, by: personOf(caller).id })),
+    handle: async ({ runtime, area, caller, params: { name }, body }) => resultOf(await runtime.settingsDesk.goBack(area, { name, to: body.to, replaces: body.replaces, reason: body.reason, ...(body.knows && { knows: body.knows }), by: personOf(caller).id })),
   }),
   route({
     id: 'settings.proposals',
@@ -265,12 +268,12 @@ export const areaSettingRoutes = [
     path: '/api/v1/areas/:area/settings/proposals/:proposal/approve',
     feature: 'settings',
     who: CHANGES,
-    summary: 'Agrees to the change of another administrator. From then on it holds. Nobody agrees to their own.',
+    summary: 'Agrees to the change of another administrator. From then on it holds. Nobody agrees to their own. ' + DOUBTS,
     params: ofProposal,
-    body: z.strictObject({ digest: z.string().regex(/^[0-9a-f]{64}$/, 'is not the digest of a value') }),
+    body: z.strictObject({ digest: z.string().regex(/^[0-9a-f]{64}$/, 'is not the digest of a value'), knows: Knows }),
     errors: ['conflict'],
     answer: Result,
-    handle: async ({ runtime, area, caller, params: { proposal }, body }) => resultOf(await runtime.settingsDesk.agree(area, proposal, personOf(caller).id, body.digest)),
+    handle: async ({ runtime, area, caller, params: { proposal }, body }) => resultOf(await runtime.settingsDesk.agree(area, proposal, personOf(caller).id, body.digest, body.knows)),
   }),
   route({
     id: 'settings.refuse',

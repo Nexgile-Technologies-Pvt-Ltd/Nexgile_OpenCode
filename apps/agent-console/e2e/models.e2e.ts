@@ -386,6 +386,93 @@ test('whether a model takes pictures is said of the model and not of its place',
   expect((await saved()).setting.value.next[0]).not.toHaveProperty('sees')
 })
 
+/** A model that answers and calls no tool, at the first place of the list, tested and not saved yet. */
+async function muteFirst(page: Page): Promise<void> {
+  await role(page).getByRole('button', { name: 'Add a model' }).click()
+  await dialog(page).getByRole('combobox', { name: 'Connection' }).selectOption({ label: await dialog(page).getByRole('option', { name: /^azure:/ }).innerText() })
+  await dialog(page).getByLabel('Name of the model').fill('mute')
+  await dialog(page).getByRole('textbox', { name: 'What it reads' }).fill('1')
+  await dialog(page).getByRole('textbox', { name: 'What it writes' }).fill('2')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await dialog(page).waitFor({ state: 'detached' })
+  await handle(page, 4).press('Home')
+  await expect(order(page).first()).toHaveText(/^mute/)
+  await role(page).getByRole('button', { name: 'Test all' }).click()
+  await hears(page, 'The tests are over: 3 of 4 are good.')
+}
+const doubt = (page: Page) => dialog(page).getByRole('alert')
+const KNOWN = 'I know this, and want the change all the same.'
+
+test('a model that calls no tools gets the role of agents with tools only after “I know this”, and going back to it asks again', async ({ context, bench }) => {
+  await bench.tell('models', { at: 'azure/mute', plan: { kind: 'text', text: ['ready'] } })
+  await bench.tell('testedBookings', { area: 'whistle', models: ['large'] })
+  const { page, saved } = await open(bench, context, 'whistle')
+  await muteFirst(page)
+  await role(page).getByRole('button', { name: 'Save' }).click()
+  await dialog(page).getByLabel(REASON).fill('Cheaper')
+  await dialog(page).getByRole('button', { name: 'Save now' }).click()
+  await expect(doubt(page)).toContainText('The model calls no tools, and agents with this role need them.')
+  await expect(doubt(page)).toContainText(/"mute" on "azure" did not call the tool of its test on .* cannot do the work without calling them: .*"refund-booker" of bookings/)
+  await expectAccessible(page)
+  // pressing again without a word changes nothing
+  await dialog(page).getByRole('button', { name: 'Save now' }).click()
+  await expect(doubt(page)).toContainText('The model calls no tools')
+  expect((await saved()).models[0].model).toBe('large')
+  await dialog(page).getByLabel(KNOWN).focus()
+  await page.keyboard.press('Space')
+  await expect(dialog(page).getByLabel(KNOWN)).toBeChecked()
+  await dialog(page).getByRole('button', { name: 'Save now' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await hears(page, 'Saved.')
+  expect((await saved()).models[0].model).toBe('mute')
+  await row(page, 1).getByText(/^Not for every agent/).click()
+  await expect(row(page, 1)).toContainText(/refund-booker \(bookings\).* have tools, and this model called none in its test\./)
+  await expectAccessible(page)
+
+  // it is taken off again, and whoever goes back to it reads the same
+  const change = (await saved()).setting.change.number
+  await handle(page, 1).press('End')
+  await save(page, 'It could not work')
+  await page.goto(`${bench.address}/areas/whistle/changes/${change}`)
+  await main(page).getByRole('button', { name: 'Go back to this' }).click()
+  await dialog(page).getByLabel(REASON).fill('Once more')
+  await dialog(page).getByRole('button', { name: 'Take this value again' }).click()
+  await expect(doubt(page)).toContainText('The model calls no tools')
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  expect((await saved()).models[0].model).toBe('large')
+})
+
+test('where two people have to agree, the second one reads it too, in German', async ({ context, browser, bench }) => {
+  await bench.tell('models', { at: 'azure/mute', plan: { kind: 'text', text: ['ready'] } })
+  await bench.tell('testedBookings', { area: 'chime', models: ['large'] })
+  const { page, saved } = await open(bench, context, 'chime')
+  await muteFirst(page)
+  await role(page).getByRole('button', { name: 'Save' }).click()
+  await dialog(page).getByLabel(REASON).fill('Cheaper')
+  await dialog(page).getByRole('button', { name: 'Save now' }).click()
+  await dialog(page).getByLabel(KNOWN).check()
+  await dialog(page).getByRole('button', { name: 'Save now' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  const another = await browser.newContext()
+  try {
+    const second = await open(bench, another, 'chime', { name: 'Ada Second' })
+    await second.page.goto(`${bench.address}/areas/chime/changes`)
+    await second.page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+    await main(second.page).getByRole('button', { name: 'Zustimmen' }).click()
+    await dialog(second.page).getByRole('button', { name: 'Jetzt zustimmen' }).click()
+    await expect(doubt(second.page)).toContainText('Das Modell ruft keine Werkzeuge auf, und Agenten mit dieser Rolle brauchen sie.')
+    await expectAccessible(second.page)
+    expect((await saved()).models[0].model).toBe('large')
+    await dialog(second.page).getByLabel('Ich weiß das und möchte die Änderung trotzdem.').check()
+    await dialog(second.page).getByRole('button', { name: 'Jetzt zustimmen' }).click()
+    await expect(dialog(second.page)).toHaveCount(0)
+    expect((await saved()).models[0].model).toBe('mute')
+  } finally {
+    await another.close()
+  }
+})
+
 test('who may see it and who may change it, asked of the page and of the routes', async ({ context, browser, bench }) => {
   const { page, api } = await open(bench, context, 'loom')
   // the area has the part "models" and not the part "settings"

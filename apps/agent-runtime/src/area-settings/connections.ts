@@ -23,6 +23,7 @@ import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/
 import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSchema, keepPlace, OF_THE_FILE, secretNames, setConnection } from '../connectors-part.ts'
 import { type AreaSettings, type McpServersSettings, readValue, type Settings } from '../settings.ts'
 import { allowsMore, identityOf, isOfMachine, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
+import type { ActiveReleases } from './model-users.ts'
 
 /** Of one area, those of the file included. */
 const MOST_CONNECTIONS = 300
@@ -104,10 +105,12 @@ export type NeedsOf = (areaId: string) => Promise<(tx: AreaTx, connection: strin
 /** Reads the secrets of a connection of the file, for a page that takes it over. */
 export type BringSecrets = NonNullable<KeyedKind<ConnectionSettings>['bring']>
 
-/** What the program knows only later: `needsOf`, `bring`. Without them, nothing asks who needs a connection, and nobody copies a secret. */
+/** What the program knows only later. Without `needsOf` and `bring`, nothing asks who needs a connection, and nobody copies a secret. */
 export interface AroundConnections {
   needsOf?: NeedsOf
   bring?: BringSecrets
+  /** The releases whose agents work with the models of the area. Without it, nobody asks who needs a model that calls tools. */
+  activeReleases?: ActiveReleases
 }
 
 export function connectionsKind({ areas, development, folder }: Pick<Settings, 'areas' | 'development' | 'folder'>, clock: Pick<Clock, 'now'>, rules: ServerRules = serverRules({ areas, development }), { needsOf, bring }: AroundConnections = {}): KeyedKind<ConnectionSettings> {
