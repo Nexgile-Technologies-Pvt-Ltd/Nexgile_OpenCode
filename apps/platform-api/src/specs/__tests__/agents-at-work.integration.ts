@@ -205,7 +205,7 @@ describe('the states', () => {
     for (const [n, [of, expected]] of rows.entries()) expect([of, items.find((i) => i.id === `cloud_run:${made[n]}`)]).toEqual([of, expect.objectContaining(expected)])
     // the parts of a run that are off show no step
     await flag('specs.run_steps', false)
-    expect(new Set((await listOf(P.mia, p)).items.map((i) => (i.kind === 'cloud_run' ? i.step : 'none')))).toEqual(new Set([null, 'starting']))
+    expect(new Set<unknown>((await listOf(P.mia, p)).items.map((i) => (i.kind === 'cloud_run' ? i.step : 'none')))).toEqual(new Set([null, 'starting']))
     await flag('specs.run_steps', true)
   })
 
