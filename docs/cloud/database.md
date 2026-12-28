@@ -1734,6 +1734,10 @@ The base tables:
   empty until the file is here. Items and files of before keep reading as they did. Expand only.
 - `0437_feedback_senders_indexes.sql` builds their indexes `concurrently`: a sender's items by time, a one-time address, and
   the items that hold somebody's id.
+- `0438_private_areas_faster.sql` ([ADR 0036](../adr/0036-private-areas.md)) changes no rule: the policies `private_area` of what
+  hangs on a file or a document ask a function, `private_file_shut` or `private_document_shut`, which PostgreSQL does not
+  plan again for each table a statement names. An organisation where nobody has a private area gets its lists as fast as
+  before 0429.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

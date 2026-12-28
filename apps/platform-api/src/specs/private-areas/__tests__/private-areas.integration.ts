@@ -204,6 +204,8 @@ describe('everybody else', () => {
       ['nobody', as({})],
       ['a service token that Pia made', as({ userId: pia, isServiceToken: true })],
       ['Pia, for what others get too', as({ userId: pia, privateAreas: 'nobody' })],
+      // Its files are kept from everybody else by the readers of a source too: here only the area keeps what hangs on them
+      ['work that reads the files of every source, for others too', as({ files: 'platform', privateAreas: 'nobody' })],
       ['a guest with a role on the project', as({ userId: p.guestId })],
       ['the guest, reading what was given to them', (fn: (tx: OrgTx) => Promise<Record<string, number>>) => p.w.t.db.withGuest(p.A, p.guestId, fn)],
       ['another organisation', as({ userId: p.P.outsider.userId }, p.B)],
