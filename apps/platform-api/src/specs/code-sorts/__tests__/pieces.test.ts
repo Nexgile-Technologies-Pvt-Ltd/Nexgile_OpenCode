@@ -144,18 +144,30 @@ describe('batches and money', () => {
   test('the estimate: a range, then what the jobs cost', () => {
     const left = { looks: 200, chars: 1_000_000, thirds: 0 }
     expect(estimateOf({ looks: 0, chars: 0, thirds: 0 }, [])).toBeNull()
-    expect(estimateOf(left, [])).toEqual({ lowUsd: 1.15, highUsd: 11.5, measured: false })
-    const job = { chars: 10_000, costUsd: 0.02 }
+    expect(estimateOf(left, [])).toEqual({ lowUsd: 0.12, highUsd: 2.33, measured: false })
+    const job = { chars: 10_000, pieces: 10, costUsd: 0.02 }
     expect(estimateOf(left, Array(MEASURED_FROM - 1).fill(job))!.measured).toBe(false)
-    const known = estimateOf(left, Array(MEASURED_FROM).fill(job))!
-    expect(known.measured).toBe(true)
-    // 0.002 US dollars for 1,000 characters, with the third looks and a part more or less
-    expect([known.lowUsd, known.highUsd]).toEqual([1.61, 2.99])
+    // as much for each token as these jobs, with the third looks and a part more or less
+    expect(estimateOf(left, Array(MEASURED_FROM).fill(job))).toEqual({ lowUsd: 0.54, highUsd: 0.99, measured: true })
     // only third looks are left: no fourth one follows them
-    expect(estimateOf({ looks: 5, chars: 100_000, thirds: 5 }, [])).toEqual({ lowUsd: 0.1, highUsd: 1, measured: false })
+    expect(estimateOf({ looks: 5, chars: 100_000, thirds: 5 }, [])).toEqual({ lowUsd: 0.01, highUsd: 0.12, measured: false })
     expect(ASSUMED.low).toBeLessThan(ASSUMED.high)
-    // jobs that read nothing say nothing
-    expect(estimateOf(left, Array(5).fill({ chars: 0, costUsd: 1 }))!.measured).toBe(false)
+  })
+
+  test('the estimate: each piece gets an answer, so long pieces cost less than as many characters in short ones, also when it is measured on the others', () => {
+    const [long, short] = [{ looks: 20, chars: 400_000, thirds: 0 }, { looks: 2_000, chars: 400_000, thirds: 0 }]
+    expect(estimateOf(short, [])!.highUsd).toBeGreaterThan(10 * estimateOf(long, [])!.highUsd)
+    const ofShort = Array(4).fill({ chars: 6_000, pieces: 30, costUsd: 0.0075 }) as Array<{ chars: number; pieces: number; costUsd: number }>
+    expect(estimateOf(short, ofShort)!.highUsd).toBeGreaterThan(10 * estimateOf(long, ofShort)!.highUsd)
+  })
+
+  test('the estimate holds what a real sorting cost (bench/old-systems)', () => {
+    const holds = (left: { looks: number; chars: number }, cost: number) => {
+      const { lowUsd, highUsd } = estimateOf({ ...left, thirds: 0 }, [])!
+      expect([lowUsd <= cost, cost <= highUsd]).toEqual([true, true])
+    }
+    // three modules of an old accounting program in Perl: 36 pieces of up to 250 lines, 22 of them read by a third agent
+    holds({ looks: 72, chars: 258_636 }, 0.0565)
   })
 })
 
