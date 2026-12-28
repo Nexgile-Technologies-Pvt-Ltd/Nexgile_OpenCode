@@ -6,10 +6,11 @@
  *   there. Row-level security leaves out what somebody with a part of the project, or a guest, does not see.
  * - A kind answers its count and the first `limit` of its entries. Its own order is the order of the whole list, so the first five of
  *   everything are among the first five of each.
+ * - An old system that does not go on by itself (OLD-1) is an entry too: whoever opens the project another day finds the way back to it.
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { DEMAND_LIMITS, HOME_PAGE_ALERTS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type HomePageAlert, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, HOME_PAGE_ALERTS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
 import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
@@ -26,6 +27,7 @@ import { answersOf, notHidden } from '../page-alerts/answers.ts'
 import { alertsReader, findAlerts, type AlertsReader } from '../page-alerts/read.ts'
 import { questionSetsOn } from '../question-sets/flag.ts'
 import { MEETING_POINTS_FLAG } from '../meetings/store.ts'
+import { waitingSystems } from '../old-system/waiting.ts'
 import { ruleChecksOn } from '../rule-checks/service.ts'
 import { queueOf } from '../rule-checks/store.ts'
 import { mayAccept, seenJson } from '../skill-learning/proposals.ts'
@@ -61,6 +63,8 @@ export interface WaitReader {
   offers: ReadonlySet<ProjectWaitKind>
   /** The same for the alerts of their pages. */
   alerts: AlertsReader
+  /** The switches as they are for this person. */
+  isOn(flag: FlagKey): boolean
   logger: Pick<Logger, 'warn'>
 }
 
@@ -82,6 +86,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     meeting: deps.flags.isEnabled(MEETING_POINTS_FLAG, at),
     // who may write it; the others tell who looks after the page, and that is this person
     page_alert: may('document.edit') && !who.seesNoCode,
+    old_system: may('document.edit') && !who.seesNoCode,
     suggestion: may('suggestion.decide'),
     status_proposal: may('workItem.write'),
     // what people said in chats and comments of the whole project, as its page: nothing for a guest, or for somebody with a part of it
@@ -93,6 +98,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     now: new Date(deps.now()),
     offers: new Set(PROJECT_WAIT_KINDS.filter((kind) => offered[kind])),
     alerts: alertsReader(deps, orgId, { userId: who.userId, seesPart: who.seesNoCode }),
+    isOn: (flag) => deps.flags.isEnabled(flag, at),
     logger: deps.logger,
   }
 }
@@ -545,6 +551,14 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       verdict: r.verdict,
       jobId: r.jobId,
     }))
+  },
+
+  /** One entry for each that waits for a person, with the step that is next. */
+  async old_system(q) {
+    const { tx, project, reader } = q
+    const env = { now: () => reader.now.getTime(), logger: reader.logger, flagEnabled: reader.isOn }
+    const systems = await waitingSystems(env, tx, project.id, reader.userId, (id) => isAsked(q, id))
+    return foundAll(q, systems.map(({ id, name, step, since }): ProjectWait => ({ id: `old_system:${id}`, kind: 'old_system', ...weighed('old_system'), title: name, person: null, byAgent: false, since: iso(since), dueOn: null, systemId: id, step })))
   },
 
   /** Those that this person may accept: a new automation runs as the person it is for, so for the others it does not wait. */

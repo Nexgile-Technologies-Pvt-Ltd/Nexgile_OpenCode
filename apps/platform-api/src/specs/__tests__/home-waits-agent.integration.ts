@@ -128,6 +128,7 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   difference: { title: 'How long is a basket kept?', asked: 'decide', fact: /The code says "90 days"/, link: /\/differences\/\d+$/ },
   page_alert: { title: null, asked: 'have test cases drafted, or write them', fact: /- The page: "Count the stock: [^"]+"\n- What is open: 2 criteria have no test$/m, link: /\/s\/[^/]+\/requirements\?alert=untested$/ },
   status_proposal: { title: 'Keep the basket', asked: 'review it and say yes or no', fact: /the check says that the code does it/i, link: /\/items\?check=[0-9a-f-]{36}&proposal=[0-9a-f-]{36}$/ },
+  old_system: { title: 'The old till', asked: 'open it, and do the step that is next', fact: /The step that is next: read$/im, link: /\/old-system\?system=[0-9a-f-]{36}&step=read$/ },
   suggestion: { title: 'The basket', asked: 'review it and say yes or no', fact: /- 1 suggestion$/m, link: /\/s\/[^/]+\/design\?suggestion=[0-9a-f-]{36}$/ },
   meeting: { title: 'Weekly', asked: 'review it and say yes or no', fact: /- 1 decision$/m, link: /\/knowledge\/[0-9a-f-]{36}\?panel=meeting$/ },
   skill_proposal: { title: 'Write requirements', asked: 'read it', fact: /The proposal: change this skill\n- What was seen: "People asked for the case that it fails\."\n- Seen in 10 places$/m, link: /\/automations\?sheet=proposal:[0-9a-f-]{36}$/ },

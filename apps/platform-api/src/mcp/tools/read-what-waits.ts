@@ -43,6 +43,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   difference: 'a difference: two places do not say the same',
   meeting: 'what a meeting decided, which is on no page yet',
   page_alert: 'something that is not finished on a page they look after',
+  old_system: 'an old system whose reading does not go on without a person',
   suggestion: 'suggestions to change a document',
   status_proposal: 'a proposal to change the status of a work item, after a check against the code',
   skill_proposal: 'something that the agents learned from the work here, and propose',
@@ -56,6 +57,7 @@ const ACTION_WORDS: Readonly<Record<ProjectWaitAction, string>> = {
   unblock: 'say how it goes on',
   draft_tests: 'have test cases drafted, or write them',
   ask_approval: 'read it once more, and ask for its approval',
+  go_on: 'open it, and do the step that is next',
 }
 
 const CHANGE_WORDS: Readonly<Record<SkillProposalKind, string>> = {
@@ -117,6 +119,8 @@ function facts(wait: ProjectWait): string[] {
       return [many(wait.waiting, 'decision', 'decisions')]
     case 'page_alert':
       return [`the page: ${inDocument(wait.document)}`, `what is open: ${ALERT_WORDS[wait.alert](wait.count)}`]
+    case 'old_system':
+      return [`the step that is next: ${wait.step}`]
     case 'suggestion':
       return [`in ${inDocument(wait.document)}`, many(wait.pending, 'suggestion', 'suggestions')]
     case 'status_proposal':

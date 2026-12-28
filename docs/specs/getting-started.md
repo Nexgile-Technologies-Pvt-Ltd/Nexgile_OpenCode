@@ -338,7 +338,9 @@ The order is always the same, for everybody and for the agent:
 3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
    agent says what is wrong with a text.
 4. **A page that you look after is not finished** ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria without a test, a
-   source that changed, a design that is out of date, a page that is ready for approval; in this order.
+   source that changed, a design that is out of date, a page that is ready for approval; in this order. After them an
+   [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It is
+   not there while an agent works on it, when its steps go on by themselves, and once its rules are published.
 5. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
    [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it,
    and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
@@ -355,6 +357,7 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 | **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, or a page whose source or requirements changed |
 | **Unblock** | your blocked work item |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
+| **Go on** | the old system, with its next step open |
 | **Ask for approval** | the page that is ready, with that alert first; there the button asks whom |
 
 - **Not today** puts a line off until your next day begins, where you are: at 23:59 that is a minute, at 00:01 the whole day. It is

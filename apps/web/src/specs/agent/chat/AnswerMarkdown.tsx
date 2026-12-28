@@ -43,10 +43,12 @@ function Chip({ citation, place, onCiteHere }: { citation: AgentChatCitation; pl
     )
   }
   if (citation.kind === 'code') {
-    // a file on GitHub: a new tab, with nothing of this page passed on
+    // a file on GitHub: a new tab, with nothing of this page passed on. A path that does not fit loses its folders first: several files of an answer often lie in one
+    const name = label.lastIndexOf('/', label.length - (citation.release?.length ?? 0) - 1)
     return (
       <a href={href} className={`${className} underline-offset-2 hover:underline`} data-citation="code" title={label} target="_blank" rel="noopener noreferrer">
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 shrink-[999] truncate">{label.slice(0, name)}</span>
+        <span className="min-w-0 truncate" data-citation-file="">{label.slice(name)}</span>
       </a>
     )
   }

@@ -172,6 +172,11 @@ at once; those with finished specs and without a text are chosen already. The ag
 newest 20 in the order in which they were finished, and the code of the project's repositories. Without a finished spec that has a
 design and without a repository there is nothing to write from: the page says so, and no document is made.
 
+[Reverse engineering](reverse-engineering.md) writes a design for each feature that it finds in the code. That document is the design of
+the feature from the start: one that is proposed for a piece of the system and called `<feature>-design` or "<feature> design" gets the
+scope Feature when it is created, or when its feature is, and the feature has no other. (QAL-2, `featureOfProposedDesign` in
+`agent-chat/proposals.ts`.)
+
 **When a spec is finished** and has a design that somebody wrote, the agent brings these up to date, each in one run beside the one for
 the feature's own document:
 

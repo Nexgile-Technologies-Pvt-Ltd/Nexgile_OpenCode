@@ -11,6 +11,7 @@ import type { PlatformClient } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { showSpecSidePanel } from '../editor/registries'
+import { showPlace } from '../editor/reveal'
 import { installCommentHighlights, selectionAnchor } from './CommentHighlights'
 import { onSearchJump } from '../search/jump'
 import { threadOfSearch, type Translate } from './model'
@@ -46,14 +47,10 @@ export function startComment(store: CommentStore, draft: NewThreadDraft | 'tooLo
 export function showThreadText(editor: Pick<Editor, 'isDestroyed' | 'view'> | null, store: CommentStore, id: string, behavior: ScrollBehavior = 'smooth'): boolean {
   const range = store.placed().get(id)
   if (!editor || editor.isDestroyed || !range) return false
-  try {
-    const at = editor.view.domAtPos(range.from)
-    // its own highlight first: the text may stand in one long block (an API contract, DSI-1)
-    const node = editor.view.dom.querySelector<HTMLElement>(`[data-comment-thread="${CSS.escape(id)}"]`) ?? (at.node.nodeType === 1 ? (at.node as HTMLElement) : at.node.parentElement)
-    node?.scrollIntoView?.({ block: 'center', behavior })
-  } catch {
-    // a position the view has not drawn yet
-  }
+  // its own highlight first: the text may stand in one long block (an API contract, DSI-1)
+  const highlight = editor.view.dom.querySelector<HTMLElement>(`[data-comment-thread="${CSS.escape(id)}"]`)
+  if (highlight) highlight.scrollIntoView?.({ block: 'center', behavior })
+  else showPlace(editor.view, range.from, behavior)
   return true
 }
 

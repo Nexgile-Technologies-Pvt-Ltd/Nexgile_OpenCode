@@ -75,6 +75,7 @@ import { SpecPhaseSchema } from './specs-approvals.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
 import type { PageAlertKind } from './specs-page-alerts.ts'
+import { OLD_SYSTEM_STEPS } from './specs-old-system.ts'
 import { DIFFERENCE_PLACE_KINDS } from './specs-differences.ts'
 import { RuleCertaintyCounts } from './specs-feature-rules.ts'
 import { LearningSeen, SKILL_PROPOSAL_KINDS } from './specs-skill-proposals.ts'
@@ -388,6 +389,7 @@ export const PROJECT_WAIT_KINDS = [
   'contract_clause',
   'difference',
   'page_alert',
+  'old_system',
   'meeting',
   'suggestion',
   'status_proposal',
@@ -408,7 +410,7 @@ export const PROJECT_WAIT_WEIGHTS = ['urgent', 'stops_others', 'differs', 'unfin
 export type ProjectWaitWeight = (typeof PROJECT_WAIT_WEIGHTS)[number]
 
 /** What the person does with it: the word on its button. */
-export const PROJECT_WAIT_ACTIONS = ['decide', 'answer', 'review', 'settle', 'read', 'unblock', 'draft_tests', 'ask_approval'] as const
+export const PROJECT_WAIT_ACTIONS = ['decide', 'answer', 'review', 'settle', 'read', 'unblock', 'draft_tests', 'ask_approval', 'go_on'] as const
 export type ProjectWaitAction = (typeof PROJECT_WAIT_ACTIONS)[number]
 
 /** `<kind>:<id>`: what it is about, so that it is the same entry each time it is read. */
@@ -483,6 +485,8 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   }),
   /** `count`: how many criteria, sources or finished specs it is about. */
   z.strictObject({ ...WaitFields, kind: z.literal('page_alert'), alert: z.enum(HOME_PAGE_ALERTS), document: WaitDocument, count: z.number().int().min(1) }),
+  /** OLD-1: an old system that does not go on without a person. `title` is its name, `step` the one that is next. */
+  z.strictObject({ ...WaitFields, kind: z.literal('old_system'), systemId: Id, step: z.enum(OLD_SYSTEM_STEPS) }),
   z.strictObject({ ...WaitFields, kind: z.literal('suggestion'), document: WaitDocument, suggestionId: Id, pending: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('status_proposal'), proposalId: Id, jobId: Id, key: z.string().max(40), verdict: z.enum(['done', 'partial']) }),
   /** `title` is the name of the skill or the automation; `saw` the one sentence about what was seen, `seen` in how many places. */

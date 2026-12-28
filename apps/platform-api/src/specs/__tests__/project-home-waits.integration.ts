@@ -131,6 +131,7 @@ describe('the list', () => {
       ['approval', 'stops_others', 'review'],
       ['difference', 'differs', 'decide'],
       ['page_alert', 'unfinished', 'draft_tests'],
+      ['old_system', 'unfinished', 'go_on'],
       ['status_proposal', 'proposed', 'review'],
       ['suggestion', 'proposed', 'review'],
       ['meeting', 'proposed', 'review'],
@@ -148,6 +149,7 @@ describe('the list', () => {
     expect([of.rule_check.waiting, of.expert_question.waiting, of.expert_question.toRead, of.restricted_text.waiting]).toEqual([1, 2, 0, 1])
     expect(of.difference).toMatchObject({ title: 'How long is a basket kept?', sides: [{ kind: 'requirement', value: '30 days' }, { kind: 'code', value: '90 days' }], document: { kind: 'requirements' }, anchor: '1.1', threadId: null })
     expect(of.page_alert).toMatchObject({ title: null, person: null, byAgent: false, alert: 'untested', count: 2, document: { kind: 'requirements', specName: 'Count the stock' } })
+    expect(of.old_system).toMatchObject({ title: 'The old till', systemId: made.old_system, step: 'read', person: null, byAgent: false })
     expect(of.suggestion).toMatchObject({ title: 'The basket', pending: 1, byAgent: true, document: { kind: 'design' } })
     expect(of.meeting).toMatchObject({ title: expect.stringMatching(/^Weekly \d+$/), waiting: 1, fileId: expect.any(String), byAgent: true, person: null })
     expect(of.status_proposal).toMatchObject({ title: 'Keep the basket', verdict: 'done', proposalId: made.status_proposal })
@@ -545,11 +547,13 @@ describe('somebody was faster', () => {
     await w.t.admin`update drift_differences set state = 'code_wrong', decided_at = now(), decided_by = ${e} where id = ${made.difference}`
     // an alert of a page has no name on it: it is gone because its cause is
     await w.t.admin`update spec_documents set criterion_ids = '{}' where kind = 'requirements' and spec_id in (select id from specs where project_id = ${p} and title = 'Count the stock')`
+    // neither has the step of an old system: here somebody took the system away
+    await ok(w.call(P.editor, 'DELETE', at(p, `/old-system/${made.old_system}`)), 204)
     const [{ name }] = (await w.t.admin`select display_name as name from users where id = ${e}`) as [{ name: string }]
     for (const entry of entries) {
       const state = await stateOf(P.mia, p, entry)
       const isOwn = ['rule_check', 'expert_question', 'restricted_text'].includes(entry.split(':')[0]!)
-      expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: entry.startsWith('page_alert:') ? null : { by: name, byMe: false, at: expect.any(String) } }])
+      expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: /^(?:page_alert|old_system):/.test(entry) ? null : { by: name, byMe: false, at: expect.any(String) } }])
     }
     expect((await allOf(P.mia, p)).length).toBe(3)
     // the editor did it, and is told so

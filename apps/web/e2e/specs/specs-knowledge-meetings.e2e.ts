@@ -248,6 +248,19 @@ test('another page for a decision, a contradiction with both sides, and what was
     await expect(page.locator('[data-comment-thread-view]')).toContainText('THE SYSTEM SHALL not pay back the shipping costs')
     await expect(page.locator('.document-tree')).toContainText('Broken items')
   })
+
+  await test.step('taken, the statement says what was decided, and its source is the minute in which it was said', async () => {
+    const thread = page.locator('[data-comment-thread-view]')
+    const { documentId } = shop.pages.Refunds!
+    const sources = async () =>
+      (await clientOf(team).call('specs.sources.list', { params: { orgId: team.orgId, documentId } })).items.filter((s) => s.state === 'active' && s.anchorText.includes('not pay back')).map((s) => [s.anchorText, s.spoken?.second])
+    await thread.locator('[data-offer-main]').click()
+    await expect(thread.locator('[data-offer-waits]')).toBeVisible()
+    await thread.locator('[data-offer-accept]').click()
+    await expect.poll(sources).toEqual([['THE SYSTEM SHALL not pay back the shipping costs', 202]])
+    await page.locator('.frame-panel').getByRole('tab', { name: en('specs.frame.connections') }).click()
+    await expect(page.locator('.frame-panel [data-source-kind="knowledge"]').filter({ hasText: 'we do not pay it back any more' }).locator('[data-source-headings]')).toContainText('3:22')
+  })
 })
 
 test('who reads only has no buttons, who is asked has them, and another organisation finds nothing', async ({ browser, specsTeam }) => {

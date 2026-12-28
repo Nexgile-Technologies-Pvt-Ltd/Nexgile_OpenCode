@@ -1,7 +1,7 @@
 /**
  * SHL-3 (#1873): "Waits for you" on a project's home, on the local stack.
  *
- * - One of each of the 16 kinds: the button of the first line is pressed again and again. Each opens the place where the thing is
+ * - One of each of the 17 kinds: the button of the first line is pressed again and again. Each opens the place where the thing is
  *   done with one press, the thing is done there, and coming back its line is gone, without a reload, until nothing waits.
  * - In real documents: the open comment, the two sides of a difference, the suggestion and the approval stand in view, two of them in
  *   the same document.
@@ -174,6 +174,16 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     opens: (page) => alertCard(page, 'untested'),
     does: (page) => putAside(page, 'untested', 'not_a_problem'),
   },
+  old_system: {
+    // OLD-1: the old system with the step that is next; what is no old system after all is taken away
+    opens: (page) => page.locator('[data-old-step-work="read"]'),
+    async does(page) {
+      await page.locator('[data-page-bar-menu]').click()
+      await page.locator('[data-bar-entry="delete"]').click()
+      await page.locator('dialog[open]').getByRole('button', { name: en('specs.oldSystem.delete.save') }).click()
+      await expect(page.locator('[data-old-system]')).toHaveCount(0)
+    },
+  },
   status_proposal: {
     opens: (page) => page.locator('[data-proposal-reject]'),
     async does(page) {
@@ -206,7 +216,7 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'page_alert', 'status_proposal', 'meeting', 'skill_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
 test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
@@ -618,13 +628,13 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   await suggestHourly(team, real.design)
   for (const [width, height] of [[1440, 900], [1280, 800], [720, 450], [640, 400], [390, 844], [320, 700]] as const) {
     await page.setViewportSize({ width, height })
-    await openShown(page, team, url, read(page, 17))
+    await openShown(page, team, url, read(page, 18))
     expect(await wrongIn(card(page), width < 640), `the home at ${width} pixels`).toEqual([])
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await expectNoSeriousViolations(page, { include: 'section[data-waits]' })
     }
-    await openShown(page, team, `${url}/waits`, rows(page).nth(16))
+    await openShown(page, team, `${url}/waits`, rows(page).nth(17))
     expect(await wrongIn(page.locator('[data-waits-page]'), false), `the list at ${width} pixels`).toEqual([])
     expect(await sideways(page)).toBeLessThanOrEqual(0)
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -636,7 +646,7 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   expect(new Set(await kinds(page)), 'every kind is on it').toEqual(new Set(PROJECT_WAIT_KINDS))
 
   await page.setViewportSize({ width: 1280, height: 800 })
-  await openShown(page, team, url, read(page, 17))
+  await openShown(page, team, url, read(page, 18))
   // by keyboard: the two buttons of each line, in their order
   await rows(page).first().locator('[data-wait-put]').focus()
   for (let i = 0; i < 5; i++) {
@@ -660,5 +670,5 @@ test('from 320 to 1440 pixels and with zoom, light and dark, long names, by keyb
   await expect.poll(async () => (await chats()).length, soon).toBe(1)
   await expect(page.locator('[data-agent-drawer]')).toContainText(w('walk.prompt_other', { count: 5 }))
   // the list is there beside it, as it was: the agent decides nothing
-  await expect(read(page, 17)).toBeVisible()
+  await expect(read(page, 18)).toBeVisible()
 })

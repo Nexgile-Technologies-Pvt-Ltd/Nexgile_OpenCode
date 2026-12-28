@@ -6,7 +6,7 @@
  * Left out are a retired document, and one that describes a past release (RPO-10): the map shows the product as it is.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { DesignBlockDetails, DesignScopeName } from '@nexgile/platform-client'
+import type { DesignBlockDetails, DesignMapDocument, DesignMapWaiting, DesignScopeName } from '@nexgile/platform-client'
 import { DESIGN_MAP_LIMITS, DESIGN_REGISTRY_LIMITS } from '@nexgile/platform-client'
 import { parseItemMention } from '@nexgile/spec-editor/mentions'
 import { decisionFieldsOf } from '@nexgile/spec-model/project-docs'
@@ -185,4 +185,16 @@ export async function readMap(tx: OrgTx, projectId: string, options: MapOptions)
     }),
     points: options.oddities ? await pointsOf(tx, projectId, options.oddities) : [],
   }
+}
+
+/** Which of these texts have suggestions that wait, in the order they came in: a map without a box can have all of its boxes there. */
+export async function waitingIn(tx: OrgTx, documents: readonly DesignMapDocument[]): Promise<DesignMapWaiting[]> {
+  if (documents.length === 0) return []
+  const rows = await tx.named('specs.design_map.waiting')<{ documentId: string; suggestionId: string; count: number }>`
+    select g.document_id as "documentId", (array_agg(g.id order by g.created_at, g.id))[1] as "suggestionId", count(*)::int as count
+    from spec_suggestions g
+    where g.org_id = ${tx.orgId} and g.status = 'pending' and g.document_id = any(array(select v::uuid from jsonb_array_elements_text((${{ v: documents.map((d) => d.id) }}::jsonb) -> 'v') as v))
+    group by g.document_id`
+  const found = new Map(rows.map(({ documentId, ...r }) => [documentId, r]))
+  return documents.flatMap((document) => (found.has(document.id) ? [{ document, ...found.get(document.id)! }] : []))
 }

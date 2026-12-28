@@ -44,6 +44,8 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
       return `${project}/knowledge/${enc(wait.fileId)}?panel=meeting`
     case 'page_alert':
       return `${at(wait.document)}?alert=${wait.alert}`
+    case 'old_system':
+      return `${project}/old-system?${new URLSearchParams({ system: wait.systemId, step: wait.step })}`
     case 'suggestion':
       return `${at(wait.document)}?suggestion=${enc(wait.suggestionId)}`
     case 'status_proposal':

@@ -59,9 +59,11 @@ interface ReadingLine {
 export function readingLines(answer: DesignMapFromCode): ReadingLine[] {
   const hasRepository = answer.read + answer.notRead.length > 0
   if (!hasRepository) return [{ key: 'specs.designMap.fromCode.noRepository' }]
+  // what waits or was rejected was found too, and the lines below say so
+  const isAll = answer.waiting + answer.rejected === 0
   const lines: Array<ReadingLine | false> = [
     answer.suggested.length > 0 && { key: 'specs.designMap.fromCode.suggested', values: { count: answer.suggested.length } },
-    answer.suggested.length === 0 && answer.read > 0 && { key: answer.known > 0 ? 'specs.designMap.fromCode.upToDate' : 'specs.designMap.fromCode.nothing', values: { count: answer.known } },
+    answer.suggested.length === 0 && answer.read > 0 && (isAll || answer.known > 0) && { key: !isAll ? 'specs.designMap.fromCode.partly' : answer.known > 0 ? 'specs.designMap.fromCode.upToDate' : 'specs.designMap.fromCode.nothing', values: { count: answer.known } },
     answer.waiting > 0 && { key: 'specs.designMap.fromCode.waiting', values: { count: answer.waiting } },
     answer.rejected > 0 && { key: 'specs.designMap.fromCode.rejected', values: { count: answer.rejected } },
     answer.notRead.length > 0 && { key: 'specs.designMap.fromCode.notRead', values: { names: formatList(answer.notRead.map((r) => r.fullName)) } },
@@ -73,6 +75,30 @@ export function readingLines(answer: DesignMapFromCode): ReadingLine[] {
 /** Every document the map knows, by its id. */
 export function documentsOf(system: DesignMap | null): ReadonlyMap<string, DesignMapDocument> {
   return new Map(system ? [...system.boxes.flatMap((b) => b.documents), ...system.features.map((f) => f.document), ...system.others, ...system.documents].map((d) => [d.id, d]) : [])
+}
+
+/** The ways to the suggestions of each text: the first one's review leads to the others. */
+export function WaitingLinks({ waiting, at }: { waiting: DesignMap['waiting']; at: { orgSlug: string; projectKey: string } }) {
+  const { t } = useTranslation()
+  return (
+    <ul>
+      {waiting.map(({ document, suggestionId, count }) => {
+        const href = documentHref(at, document)
+        return href && <li key={document.id}><ShellLink href={suggestionHref(href, suggestionId)} data-map-waiting-in={document.id}>{t('specs.designMap.fromCode.read', { title: document.title, count })}</ShellLink></li>
+      })}
+    </ul>
+  )
+}
+
+/** What a map says of the suggestions that wait in its texts: nothing of them is drawn yet. */
+export function Waiting({ waiting, at }: { waiting: DesignMap['waiting']; at: { orgSlug: string; projectKey: string } }) {
+  const { t } = useTranslation()
+  return (
+    <div data-map-waiting={waiting.reduce((n, w) => n + w.count, 0)}>
+      <p>{t('specs.designMap.waiting', { count: waiting.reduce((n, w) => n + w.count, 0) })}</p>
+      <WaitingLinks waiting={waiting} at={at} />
+    </div>
+  )
 }
 
 export function CodeReadingCard({ reading, at, system, mayConnect }: { reading: CodeReading; at: { orgSlug: string; projectKey: string }; system: DesignMap | null; mayConnect: boolean }) {
@@ -92,6 +118,7 @@ export function CodeReadingCard({ reading, at, system, mayConnect }: { reading: 
       <div>
         {problem && <SpecsProblemNotice problem={problem} onRetry={problem.retryable ? run : undefined} />}
         {answer && readingLines(answer).map((line) => <p key={line.key} data-map-code-line={line.key.split('.').at(-1)}>{t(line.key, line.values)}</p>)}
+        {answer && answer.waiting > 0 && waits.length === 0 && system && system.waiting.length > 0 && <WaitingLinks waiting={system.waiting} at={at} />}
         {waits.length > 0 && <ul>{waits.map((w) => <li key={w.id}><ShellLink href={w.href} data-map-code-document={w.id}>{t('specs.designMap.fromCode.read', { title: w.title, count: w.count })}</ShellLink></li>)}</ul>}
         {answer && answer.read + answer.notRead.length === 0 && mayConnect && <p><ShellLink href={projectSettingsPath(at.orgSlug, at.projectKey, 'repositories')} data-map-connect="">{t('specs.designMap.fromCode.connect')}</ShellLink></p>}
       </div>

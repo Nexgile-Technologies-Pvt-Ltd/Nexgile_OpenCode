@@ -27,6 +27,7 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   difference: { weight: 'differs', action: 'decide' },
   meeting: { weight: 'proposed', action: 'review' },
   page_alert: { weight: 'unfinished', action: 'read' },
+  old_system: { weight: 'unfinished', action: 'go_on' },
   suggestion: { weight: 'proposed', action: 'review' },
   status_proposal: { weight: 'proposed', action: 'review' },
   skill_proposal: { weight: 'proposed', action: 'read' },
@@ -60,9 +61,10 @@ export const weighedAlert = (alert: HomePageAlert): Said => ({ ...weighed('page_
 /** What the order needs of an entry. */
 export type Placed = Pick<ProjectWait, 'weight' | 'since' | 'id'> & Partial<Pick<Extract<ProjectWait, { kind: 'difference' }>, 'sides'> & Pick<Extract<ProjectWait, { kind: 'page_alert' }>, 'alert'>>
 
-/** Its place among those of the same weight: a difference with the code, one between two pages, a flag; and the alerts of a page in their order. */
+/** Its place among those of the same weight: a difference with the code, one between two pages, a flag; the alerts of a page in their order, then an old system. */
 function rankOf(wait: Placed): number {
   if (wait.alert !== undefined) return HOME_PAGE_ALERTS.indexOf(wait.alert)
+  if (wait.weight === 'unfinished') return HOME_PAGE_ALERTS.length
   if (wait.weight !== 'differs') return 0
   return wait.sides === undefined ? 2 : wait.sides.some((s) => s.kind === 'code') ? 0 : 1
 }

@@ -31,7 +31,7 @@ import { KindBars } from '../old-specs/KindBars'
 import { oldSpecsSearch } from '../old-specs/model'
 import { PublishStep } from '../old-system-files/PublishStep'
 import { WithProject } from '../pages/ProjectHomePage'
-import { codeForOldSystemPath, featuresPath, oldSpecsPlanPath, oldSystemPath, ownDocPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, wordChangesPath } from '../paths'
+import { codeForOldSystemPath, featuresPath, forOldSystem, oldSpecsPlanPath, oldSystemPath, ownDocPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, wordChangesPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { usd } from '../recovery/model'
 import { RunView } from '../recovery/RunView'
@@ -84,7 +84,7 @@ function ExpertsStep({ org, project, client, params, system, seq, onChanged }: {
     <SampleWork
       {...{ org, project, client, params, seq, onChanged }}
       systemId={system.id}
-      beside={plan !== null && compared!.compared > 0 ? <KindBars kinds={compared!.kinds} same={compared!.same} hrefOf={(kind, state) => `${plan}${oldSpecsSearch({ show: 'differs', kind, state })}`} /> : null}
+      beside={plan !== null && compared!.compared > 0 ? <KindBars kinds={compared!.kinds} same={compared!.same} hrefOf={(kind, state) => `${plan}${oldSpecsSearch({ show: 'differs', kind, state }, forOldSystem(system.id))}`} /> : null}
       below={
         <section className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
           <h3 className="text-label-lg font-semibold">{t('specs.oldSystem.experts.sent')}</h3>
@@ -96,10 +96,10 @@ function ExpertsStep({ org, project, client, params, system, seq, onChanged }: {
   )
 }
 
-/** The suggestions of agents in a new document: the review bar there goes on to the next document that has some. */
-const acceptPath = (orgSlug: string, key: string, doc: { kind: string; name: string }) => `${ownDocPath(orgSlug, key, doc)}${withReviewFilters('', { ...NO_REVIEW_FILTERS, source: 'agent' })}`
+/** The suggestions of agents in a new document: the review bar there goes on to the next document that has some, and back here after the last. */
+const acceptPath = (orgSlug: string, key: string, systemId: string, doc: { kind: string; name: string }) => `${ownDocPath(orgSlug, key, doc)}${withReviewFilters(forOldSystem(systemId), { ...NO_REVIEW_FILTERS, source: 'agent' })}`
 
-function WriteStep({ org, project, client, numbers, seq, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; numbers: OldSystemStepOf<'write'>['numbers']; seq: number; onChanged(): void }) {
+function WriteStep({ org, project, client, systemId, numbers, seq, starting, onStarting, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; systemId: string; numbers: OldSystemStepOf<'write'>['numbers']; seq: number; starting: string | null; onStarting(id: string | null): void; onChanged(): void }) {
   const { t } = useTranslation()
   const { session } = useSession()
   const { query, onQuery } = useRunQuery()
@@ -114,11 +114,11 @@ function WriteStep({ org, project, client, numbers, seq, onChanged }: { org: Cur
         {numbers.toAccept > 0 && <Fact name="toAccept" label={t('specs.oldSystem.write.toAccept')}>{formatNumber(numbers.toAccept)}</Fact>}
       </Facts>
       <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm">
-        {numbers.firstToAccept && <ShellLink href={acceptPath(org.slug, project.key, numbers.firstToAccept)} className={SPECS_LINK_WRAP} data-old-step-accept="">{t('specs.oldSystem.next.accept')}</ShellLink>}
+        {numbers.firstToAccept && <ShellLink href={acceptPath(org.slug, project.key, systemId, numbers.firstToAccept)} className={SPECS_LINK_WRAP} data-old-step-accept="">{t('specs.oldSystem.next.accept')}</ShellLink>}
         <ShellLink href={featuresPath(org.slug, project.key)} className={SPECS_LINK_WRAP}>{t('specs.oldSystem.write.more')}</ShellLink>
         <ShellLink href={recoveryPath(org.slug, project.key, numbers.runId ?? undefined)} className={SPECS_LINK_WRAP} data-old-step-more="">{t('specs.oldSystem.write.runs')}</ShellLink>
       </div>
-      {numbers.runId && session && <RunView key={numbers.runId} org={org} project={project} client={client} runId={numbers.runId} userId={session.user.id} seq={seq} query={query} onQuery={onQuery} onChanged={onChanged} />}
+      {numbers.runId && session && <RunView key={numbers.runId} org={org} project={project} client={client} runId={numbers.runId} userId={session.user.id} seq={seq} query={query} isStarting={starting === numbers.runId} onStarted={() => onStarting(null)} onQuery={onQuery} onChanged={onChanged} />}
     </div>
   )
 }
@@ -190,14 +190,13 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   const onGo = async (next: OldSystemNext) => {
     if (next.action !== 'plan') {
       showStep(next.step)
-      // a recovery run asks by itself, with its areas beside the question
-      if (next.step !== 'write' && next.step !== 'check') setStarting(next.id)
+      setStarting(next.id)
       return
     }
     await send(async () => {
       const options = { idempotencyKey: createIdempotencyKey() }
       if (next.step === 'sort') await client.call('specs.codeSorts.create', { params, body: { repositoryIds: next.repositoryIds } }, options)
-      else await client.call('specs.recovery.create', { params, body: next.step === 'check' ? { kind: 'check' } : { repositoryIds: next.repositoryIds } }, options)
+      else setStarting((await client.call('specs.recovery.create', { params, body: next.step === 'check' ? { kind: 'check' } : { repositoryIds: next.repositoryIds } }, options)).id)
       readAgain()
       showStep(next.step === 'sort' ? 'read' : next.step)
     })
@@ -268,7 +267,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
               {isOther && <SkeletonRows rows={5} label={t('specs.oldSystem.loading')} />}
               {system && step && (
                 <>
-                  <NextStep system={system} mayStart={allows('start')} mayBudget={allows('budget')} userId={userId} acceptHref={toAccept ? acceptPath(org.slug, project.key, toAccept) : null} onGo={onGo} onShow={showStep} onAuto={() => setDialog('auto')} />
+                  <NextStep system={system} mayStart={allows('start')} mayBudget={allows('budget')} userId={userId} acceptHref={toAccept ? acceptPath(org.slug, project.key, system.id, toAccept) : null} onGo={onGo} onShow={showStep} onAuto={() => setDialog('auto')} />
                   <SpecsProblemNotice problem={refused} />
                   <StepCards steps={steps} open={open} panelId={`${id}-step`} mayAct={allows('start')} userId={userId} onOpen={(next) => go({ step: next })} />
                   <section id={`${id}-step`} aria-labelledby={`${id}-title`} aria-busy={busy || undefined} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-old-step-work={open}>
@@ -338,9 +337,9 @@ function StepWork({ org, project, client, params, system, view, open, seq, filte
       return <SortStep client={client} params={params} system={system} sortIds={numbers.sortIds} seq={seq} filter={filter} onFilter={onFilter} starting={starting} offered={system.next?.id ?? null} onStarting={onStarting} onChanged={onChanged} />
     }
     case 'write':
-      return <WriteStep org={org} project={project} client={client} numbers={stepOf(system, 'write').numbers} seq={seq} onChanged={onChanged} />
+      return <WriteStep org={org} project={project} client={client} systemId={system.id} numbers={stepOf(system, 'write').numbers} seq={seq} starting={starting} onStarting={onStarting} onChanged={onChanged} />
     case 'check':
-      return <CheckStep org={org} project={project} client={client} numbers={stepOf(system, 'check').numbers} seq={seq} onChanged={onChanged} />
+      return <CheckStep org={org} project={project} client={client} numbers={stepOf(system, 'check').numbers} seq={seq} starting={starting} onStarting={onStarting} onChanged={onChanged} />
     case 'compare':
       return <CompareStep client={client} params={params} project={project} orgSlug={org.slug} system={system} handbooks={view.handbooks} mayChange={mayChange} seq={seq} starting={starting} offered={system.next?.id ?? null} onStarting={onStarting} onSaved={onSaved} onChanged={onChanged} />
     case 'experts':

@@ -82,6 +82,31 @@ describe('the words still stand', () => {
   })
 })
 
+describe('the words were changed and are as they were again', () => {
+  // what stayed of them, or nothing: at the start, at the end, on both sides, in the middle
+  for (const other of ['fast in a second', 'soon enough', 'fast and good enough', 'quick', 'slow']) {
+    test(`"${other}" meanwhile`, () => {
+      const doc = open()
+      const anchor = anchorOf(doc, 'fast enough', 'check the prices ')
+      A.applyMarkdown(doc, TEXT.replace('prices fast enough', `prices ${other}`), KIND, 'test')
+      expect(now(doc, anchor)).toBeNull()
+      A.applyMarkdown(doc, TEXT, KIND, 'test')
+      expect(now(doc, anchor)).toBe('fast enough')
+      const { from, to } = A.findQuote(doc, KIND, { exact: 'fast enough', prefix: 'check the prices ', suffix: '' })
+      expect(A.unchangedPassages(doc, KIND, [anchor])).toEqual([{ from: from!, to: to! }])
+    })
+  }
+
+  test('a copy of them with all that is around them, at another place, is not these words', () => {
+    const doc = open()
+    const anchor = anchorOf(doc, LOG, 'say so\n', '\nTHE SYSTEM SHALL check the prices')
+    const criteria = TEXT.slice(TEXT.indexOf('1. WHEN a price'), TEXT.indexOf('### Requirement 2'))
+    A.applyMarkdown(doc, `${TEXT.replace(LOG, 'THE SYSTEM SHALL write it to a file')}\n### Requirement 3: Prices of the shop\n\n#### Acceptance Criteria\n\n${criteria}`, KIND, 'test')
+    expect(A.findQuote(doc, KIND, anchor.quote).count).toBe(1)
+    expect(now(doc, anchor)).toBeNull()
+  })
+})
+
 describe('the words are others', () => {
   const changed: Array<[string, (tr: Transaction, at: { from: number; to: number }) => void]> = [
     ['a word in the middle', (tr, { from }) => tr.insertText('ly', from + 4)],

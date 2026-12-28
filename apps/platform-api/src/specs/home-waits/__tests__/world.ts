@@ -24,9 +24,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'page_alert', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'old_system', 'page_alert', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'page_alert', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -97,6 +97,27 @@ export async function anUntestedPage(sql: Admin, o: WaitsFor, of: { at?: Date; t
   return { id: alertIdOf(spec.documentId, 'untested'), specId: spec.id, documentId: spec.documentId }
 }
 
+/** One of GitHub that the project is connected to; `connection`: the project's own row of it. */
+async function aRepository(sql: Admin, o: WaitsFor): Promise<{ repository: string; connection: string }> {
+  const [installation, repository, connection] = [id(), id(), id()]
+  await sql`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${installation}, ${o.orgId}, 'github', ${installation}, ${`shop-${++n}`}, 'Organization')`
+  await sql`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+    values (${repository}, ${o.orgId}, ${installation}, 'github', ${repository}, ${`shop-${n}/web`}, 'main', false, ${`https://github.com/shop-${n}/web`}, ${`https://github.com/shop-${n}/web.git`}, now())`
+  await sql`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${connection}, ${o.orgId}, ${o.projectId}, ${repository})`
+  return { repository, connection }
+}
+
+/** An old system whose code nobody had read yet: the first step waits for whoever edits the project. */
+export async function anOldSystem(sql: Admin, o: WaitsFor, of: { at?: Date; name?: string; autoBudgetUsd?: number } = {}): Promise<string> {
+  const system = id()
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const { connection } = await aRepository(sql, o)
+  await sql`insert into old_systems (id, org_id, project_id, name, auto_budget_usd, auto_by, auto_at, created_by, created_at, updated_at)
+    values (${system}, ${o.orgId}, ${o.projectId}, ${of.name ?? 'The old till'}, ${of.autoBudgetUsd ?? null}, ${of.autoBudgetUsd ? o.other : null}, ${of.autoBudgetUsd ? at : null}, ${o.other}, ${at}, ${at})`
+  await sql`insert into old_system_repositories (id, org_id, project_id, system_id, repository_id) values (${id()}, ${o.orgId}, ${o.projectId}, ${system}, ${connection})`
+  return system
+}
+
 /** Between a requirement and its design, or (`code`) between a requirement and the code. */
 export async function aDifference(sql: Admin, o: WaitsFor, documents: { requirement: string; design?: string }, of: { at?: Date; question?: string } = {}): Promise<string> {
   const difference = id()
@@ -111,11 +132,7 @@ export async function aDifference(sql: Admin, o: WaitsFor, documents: { requirem
     await sql`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, document_id, anchor, says, value)
       values (${o.orgId}, ${o.projectId}, ${difference}, 2, 'design', ${documents.design}, 'overview', 'It is kept for 90 days.', '90 days')`
   } else {
-    const [installation, repository] = [id(), id()]
-    await sql`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${installation}, ${o.orgId}, 'github', ${installation}, ${`shop-${++n}`}, 'Organization')`
-    await sql`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
-      values (${repository}, ${o.orgId}, ${installation}, 'github', ${repository}, ${`shop-${n}/web`}, 'main', false, ${`https://github.com/shop-${n}/web`}, ${`https://github.com/shop-${n}/web.git`}, now())`
-    await sql`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${id()}, ${o.orgId}, ${o.projectId}, ${repository})`
+    const { repository } = await aRepository(sql, o)
     await sql`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, repository_id, commit_sha, path, line_from, line_to, says, value)
       values (${o.orgId}, ${o.projectId}, ${difference}, 2, 'code', ${repository}, ${'a'.repeat(40)}, 'src/basket.ts', 12, 12, 'const DAYS = 90', '90 days')`
   }
@@ -161,6 +178,7 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
   if (!real) await aSuggestion(sql, o, design, { at: at.suggestion, source: 'agent' })
   out.meeting = await aMeeting(sql, o, { at: at.meeting, ...real?.meeting && { fileId: real.meeting } })
   out.skill_proposal = await aSkillProposal(sql, o, { at: at.skill_proposal })
+  out.old_system = await anOldSystem(sql, o, { at: at.old_system })
   out.page_alert = (await anUntestedPage(sql, o, { at: at.page_alert })).id
   out.difference = await aDifference(sql, o, { requirement: spec.documentId }, { at: at.difference })
 

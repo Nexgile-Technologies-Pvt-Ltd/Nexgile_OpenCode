@@ -8,7 +8,7 @@ import { cut, firstLine } from '../words.ts'
 const at = (minute: number) => new Date(Date.UTC(2027, 0, 4, 9, minute)).toISOString()
 
 describe('the order', () => {
-  test('each kind has a weight and one of the eight words', () => {
+  test('each kind has a weight and one of the words for a button', () => {
     expect(Object.keys(WAIT_TABLE).toSorted()).toEqual([...PROJECT_WAIT_KINDS].toSorted())
     for (const kind of PROJECT_WAIT_KINDS) {
       expect(PROJECT_WAIT_WEIGHTS).toContain(WAIT_TABLE[kind].weight)
@@ -36,13 +36,14 @@ describe('the order', () => {
     const alert = (kind: HomePageAlert, minute: number) => ({ id: `page_alert:${kind}`, weight: weighedAlert(kind).weight, alert: kind, since: at(minute) })
     const entries = [
       { id: 'suggestion:1', weight: weighed('suggestion').weight, since: at(0) },
+      { id: 'old_system:1', weight: weighed('old_system').weight, since: at(0) },
       ...HOME_PAGE_ALERTS.toReversed().map((kind, i) => alert(kind, i)),
       { id: 'comment:1', weight: weighed('comment', { isFlag: true }).weight, since: at(1) },
       { id: 'difference:pages', weight: differs, since: at(2), sides: [{ kind: 'requirement' as const, value: null }, { kind: 'design' as const, value: null }] },
       { id: 'difference:code', weight: differs, since: at(9), sides: [{ kind: 'requirement' as const, value: null }, { kind: 'code' as const, value: null }] },
       { id: 'approval:1', weight: weighed('approval').weight, since: at(10) },
     ]
-    expect(inOrder(entries).map((e) => e.id)).toEqual(['approval:1', 'difference:code', 'difference:pages', 'comment:1', ...HOME_PAGE_ALERTS.map((kind) => `page_alert:${kind}`), 'suggestion:1'])
+    expect(inOrder(entries).map((e) => e.id)).toEqual(['approval:1', 'difference:code', 'difference:pages', 'comment:1', ...HOME_PAGE_ALERTS.map((kind) => `page_alert:${kind}`), 'old_system:1', 'suggestion:1'])
     expect(HOME_PAGE_ALERTS.map((kind) => [weighedAlert(kind).weight, weighedAlert(kind).action])).toEqual([['unfinished', 'draft_tests'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'read'], ['unfinished', 'ask_approval']])
     // the same order as the cards beside the page
     expect(HOME_PAGE_ALERTS.map((kind) => PAGE_ALERT_KINDS.indexOf(kind))).toEqual([3, 4, 5, 6, 7])

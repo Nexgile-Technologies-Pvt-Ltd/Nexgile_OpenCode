@@ -52,7 +52,7 @@ function Told({ result, place, onRead }: { result: HelperResult | undefined; pla
       <h4 id={id} className="font-medium text-foreground/80">{t('specs.agent.chat.helpers.told')}</h4>
       {result?.status === 'ready' ? (
         // a long one scrolls in itself, as the list of steps does
-        <div role="region" aria-labelledby={id} tabIndex={0} className={`max-h-80 min-w-0 overflow-y-auto overscroll-contain rounded-sm border-s border-border ps-3 pe-1 ${PRESSED}`}>
+        <div role="region" aria-labelledby={id} tabIndex={0} className={`relative max-h-80 min-w-0 overflow-y-auto overscroll-contain rounded-sm border-s border-border ps-3 pe-1 ${PRESSED}`}>
           {result.told.result ? <AnswerMarkdown text={result.told.result} citations={result.told.citations} place={place} /> : <p>{t('specs.agent.chat.helpers.line.empty')}</p>}
         </div>
       ) : result?.status === 'failed' ? (

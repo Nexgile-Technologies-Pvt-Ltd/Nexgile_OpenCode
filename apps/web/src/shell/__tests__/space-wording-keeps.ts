@@ -249,6 +249,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.project.form.visibilityOrganisationHint': 'team',
   'specs.project.form.visibilityPrivateHint': 'team',
   'specs.project.home.emptyAskAdmin': 'team',
+  'specs.project.repositories.missingWho': 'team',
   'specs.project.new.notAllowed': 'team',
   'specs.project.repositories.connectGitWho': 'team',
   'specs.skillsLibrary.publish.forbidden': 'team',

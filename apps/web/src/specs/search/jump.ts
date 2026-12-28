@@ -21,6 +21,7 @@ import type { Node as PmNode } from '@tiptap/pm/model'
 import type { SpecsSearchResult } from '@nexgile/platform-client'
 import { navigateShell } from '../../shell/router'
 import { uncoverText } from '../editor/document-frame'
+import { showPlace } from '../editor/reveal'
 import { markedWords } from './model'
 
 /** How long the block and the words stay highlighted. */
@@ -226,14 +227,8 @@ export function goToSearchBlock(editor: JumpEditor, block: number, words: readon
   uncoverText()
   const target = hits[0]?.from ?? Math.min(at + 1, doc.content.size)
   const clear = markBlock(editor, block, words, SEARCH_HIGHLIGHT_MS, timers, tr => tr.setSelection(TextSelection.near(tr.doc.resolve(target))).scrollIntoView())
-  try {
-    // the section's start in the middle of the window, not at its edge
-    const dom = editor.view.domAtPos(target)
-    const element = dom.node.nodeType === 1 ? (dom.node as HTMLElement) : dom.node.parentElement
-    element?.scrollIntoView?.({ block: 'center' })
-  } catch {
-    // a position the view has not drawn yet
-  }
+  // the section's start in the middle of the window, not at its edge
+  showPlace(editor.view, target)
   return clear
 }
 

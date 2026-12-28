@@ -1,6 +1,7 @@
 /**
  * LIV-5: the sources of suggestions whose decision is undone (decision-undos.ts). A decision makes the sources that wait count, or deletes
  * them, and takes away those whose place they take (source-rows.ts). `keepSources` reads them before it, `restoreSourcesInTx` has them wait again.
+ * RVW-4: the change of a finding that is taken back is withdrawn, and `takeSourcesBackInTx` ends what it named.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
@@ -71,6 +72,46 @@ export async function keepReplaced(tx: OrgTx, documentId: string, kept: KeptSour
   return { ...kept, replaced }
 }
 
+type TextsOfUndo = Pick<UndoneSources, 'documentId' | 'kind' | 'before' | 'after'>
+
+/** Puts sources that count again (`rows`, as they were) at their places in the text of now: nobody followed these while they did not count. */
+async function standAgain(tx: OrgTx, rows: ReadonlyArray<{ id: string; anchor: string; text: string }>, of: TextsOfUndo): Promise<void> {
+  if (rows.length === 0) return
+  const at = followRememberedAnchors(rows.map(({ anchor, text }) => ({ anchor, text, gone: false })), sourceAnchorsOf(of.before, of.kind), sourceAnchorsOf(of.after, of.kind))
+  await tx.named('specs.sources.count_again_at')`
+    update requirement_sources r set anchor = c.anchor, anchor_text = c.text, anchor_gone_at = case when c.gone then now() end
+    from jsonb_to_recordset((${{ v: rows.map(({ id }, i) => ({ id, ...at[i]! })) }}::jsonb) -> 'v') as c (id uuid, anchor text, text text, gone boolean)
+    where r.org_id = ${tx.orgId} and r.id = c.id`
+}
+
+/** Whether sources that these suggestions named count now. */
+export async function sourcesCountWith(tx: OrgTx, suggestionIds: readonly string[]): Promise<boolean> {
+  if (suggestionIds.length === 0) return false
+  const rows = await tx.named('specs.sources.counts_with')<{ counts: boolean }>`
+    select exists (select 1 from requirement_sources where org_id = ${tx.orgId} and suggestion_id = any(${uuidArray(suggestionIds)}::uuid[]) and activated_at is not null and removed_at is null) as counts`
+  return rows[0]!.counts
+}
+
+/**
+ * RVW-4: the sources of accepted suggestions that are taken back (`taken`, as they were decided) count no more, as if `userId` had taken
+ * them away. An older source of the same place that gave way to one of them since its file changed (`closeTakenOver`) counts again.
+ */
+export async function takeSourcesBackInTx(tx: OrgTx, userId: string, taken: ReadonlyArray<{ id: string; decidedAt: Date | null }>, of: TextsOfUndo, now: Date): Promise<void> {
+  await tx.readFilesAs('platform', async () => {
+    const rows = await tx.named('specs.sources.gave_way')<{ id: string; anchor: string; text: string }>`
+      update requirement_sources o set removed_at = null
+      from requirement_sources n join jsonb_to_recordset((${{ v: taken.map(({ id, decidedAt }) => ({ id, at: decidedAt?.toISOString() ?? null })) }}::jsonb) -> 'v') as s (id uuid, at timestamptz) on s.id = n.suggestion_id
+      where n.org_id = ${tx.orgId} and n.document_id = ${of.documentId} and n.kind = 'knowledge' and n.activated_at is not null and n.removed_at is null
+        and o.org_id = n.org_id and o.document_id = n.document_id and o.anchor = n.anchor and o.id <> n.id and o.kind = 'knowledge' and o.removed_by is null and date_trunc('milliseconds', o.removed_at) = date_trunc('milliseconds', s.at)
+        and exists (select 1 from requirement_source_files f where f.org_id = o.org_id and f.source_id = o.id and f.now_file_id = n.file_id)
+      returning o.id, o.anchor, o.anchor_text as text`
+    await tx.named('specs.sources.taken_back')`
+      update requirement_sources set removed_at = ${now}, removed_by = ${userId}
+      where org_id = ${tx.orgId} and document_id = ${of.documentId} and suggestion_id = any(${uuidArray(taken.map((s) => s.id))}::uuid[]) and activated_at is not null and removed_at is null`
+    await standAgain(tx, rows, of)
+  })
+}
+
 export interface UndoneSources {
   documentId: string
   kind: SpecDocumentKind
@@ -108,14 +149,7 @@ export async function restoreSourcesInTx(tx: OrgTx, kept: KeptSources, decidedAt
   const rows = back.length === 0 ? [] : await tx.named('specs.sources.count_again')<{ id: string; anchor: string; text: string }>`
     update requirement_sources set removed_at = null where org_id = ${tx.orgId} and id = any(${uuidArray(back)}::uuid[]) and removed_at = ${decidedAt}
     returning id, anchor, anchor_text as text`
-  if (rows.length > 0) {
-    // nobody followed their places while they did not count
-    const at = followRememberedAnchors(rows.map(({ anchor, text }) => ({ anchor, text, gone: false })), sourceAnchorsOf(of.before, of.kind), sourceAnchorsOf(of.after, of.kind))
-    await tx.named('specs.sources.count_again_at')`
-      update requirement_sources r set anchor = c.anchor, anchor_text = c.text, anchor_gone_at = case when c.gone then now() end
-      from jsonb_to_recordset((${{ v: rows.map(({ id }, i) => ({ id, ...at[i]! })) }}::jsonb) -> 'v') as c (id uuid, anchor text, text text, gone boolean)
-      where r.org_id = ${tx.orgId} and r.id = c.id`
-  }
+  await standAgain(tx, rows, of)
   if (kept.turnedDown.length > 0 && kept.rows.every(({ row }) => of.undone.has(String(row.suggestion_id)))) {
     await tx.named('specs.lost_programs.not_turned_down')`
       update lost_program_screens s set turned_down = array(select t from unnest(s.turned_down) t where t <> all(array(select jsonb_array_elements_text(c.seen))) order by 1)

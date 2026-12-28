@@ -244,6 +244,16 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
   const state = query.state ?? 'open'
   const differences = useDifferences(client, params, { kind: query.kind, state }, { version: `${version} ${JSON.stringify(plan?.rules)} ${seq}`, isOn: isNew && plan !== null })
 
+  // what one file says otherwise is a list of its own, with the open point of each
+  const ofKinds = isNew && query.show === 'differs' && query.file === null
+  // the list of a kind stands under its bars: whoever comes for it, or presses a bar, sees it
+  const list = useRef<HTMLDivElement>(null)
+  const isListed = ofKinds && differences.numbers !== null
+  useEffect(() => {
+    const at = list.current
+    if (isListed && at && at.getBoundingClientRect().top > window.innerHeight / 2) at.scrollIntoView({ block: 'start' })
+  }, [isListed, query.kind])
+
   const path = oldSpecsPlanPath(org.slug, project.key, planId)
   const hrefOf = (q: Partial<OldSpecsQuery>) => `${path}${oldSpecsSearch(q, search)}`
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
@@ -251,8 +261,6 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
   const { found, otherwise, notFound, notLooked } = plan.onlyOld
   const only = { found, otherwise, not_found: notFound, not_looked: notLooked }
   const ofFile = query.file === null ? null : (plan.files.find((f) => f.id === query.file) ?? null)
-  // what one file says otherwise is a list of its own, with the open point of each
-  const ofKinds = isNew && query.show === 'differs' && query.file === null
   const differencesHref: DifferencesHref = (kind, s) => hrefOf({ show: 'differs', kind, state: s })
   return (
     <div className="flex min-w-0 flex-col gap-5" data-old-specs-plan={plan.id}>
@@ -267,12 +275,14 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
       {isNew && plan.state !== 'draft' && differences.numbers && (
         <KindBars kinds={differences.numbers.kinds} same={differences.numbers.same} kind={ofKinds ? query.kind : null} hrefOf={differencesHref} />
       )}
-      <SpecsSubNav
-        name="old-specs"
-        label={t('specs.oldSpecs.show.label')}
-        current={query.show}
-        links={(['files', 'differs', 'only_old'] as const).map((show) => ({ id: show, label: t(show === 'files' ? 'specs.oldSpecs.show.files' : show === 'differs' ? 'specs.oldSpecs.show.differs' : 'specs.oldSpecs.show.onlyOld'), href: hrefOf({ show }), icon: SHOW_ICONS[show] }))}
-      />
+      <div ref={list} className="min-w-0 scroll-mt-4">
+        <SpecsSubNav
+          name="old-specs"
+          label={t('specs.oldSpecs.show.label')}
+          current={query.show}
+          links={(['files', 'differs', 'only_old'] as const).map((show) => ({ id: show, label: t(show === 'files' ? 'specs.oldSpecs.show.files' : show === 'differs' ? 'specs.oldSpecs.show.differs' : 'specs.oldSpecs.show.onlyOld'), href: hrefOf({ show }), icon: SHOW_ICONS[show] }))}
+        />
+      </div>
       {query.show === 'files' && <Files key={query.verdict ?? ''} plan={plan} at={at} query={query} hrefOf={hrefOf} busy={busy} onReplaced={onReplaced} />}
       {ofKinds && (differences.numbers ? (
         <Differences client={client} params={params} at={at} kind={query.kind} state={state} numbers={differences.numbers} read={differences} hrefOf={differencesHref} mayDecide={differences.numbers.mayDecide} onChanged={readAgain} />
