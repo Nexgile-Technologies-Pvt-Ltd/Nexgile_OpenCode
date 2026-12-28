@@ -139,6 +139,7 @@ import {
   type BrowserTakeoverStatus,
 } from '@nexgile/shared/protocol'
 import { CHROMIUM_IDLE_CLOSE_MS, ChromiumHost, type ChromiumLauncher } from './chromium'
+import { unlessItHangs, type HungPageLimits } from './hung-page'
 import { cdpEmulationOf, emulate } from './emulation'
 import {
   DEFAULT_WAIT_POLL_MS,
@@ -284,6 +285,8 @@ export interface HeadlessBrowserPaneManagerOptions {
   /** Which files a page may be given; the workspace's folders under server-core's rules by default. */
   uploadRules?: (workspaceId: string | null) => UploadRules
   viewport?: { width: number; height: number }
+  /** When a page that does not answer counts as hung (`HUNG_PAGE_LIMITS`; short in tests). */
+  hungPage?: HungPageLimits
   now?: () => number
   parkAfterMs?: number
   chromiumIdleCloseMs?: number
@@ -866,7 +869,14 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     try {
       const live = await this.use(instance)
       await this.recheckSite(instance, live)
-      return await work(live, instance)
+      return await unlessItHangs(work(live, instance), {
+        ask: () => live.scripts.evaluate('1'),
+        stopScript: () => {
+          this.log.warn(`[browser-host] a script without an end was stopped id=${instance.id} host=${hostForLog(live.page.url())}`)
+          return live.scripts.send('Runtime.terminateExecution')
+        },
+        waits: () => this.cards.hasOpenDialog(instance),
+      }, this.options.hungPage)
     } finally {
       instance.busy--
       instance.lastUsedAt = this.now()
