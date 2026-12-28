@@ -6,6 +6,7 @@
 import type { Json } from '../contracts/index.ts'
 import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey } from './case-keys.ts'
 import { BadEvent } from './event-schemas.ts'
+import { opinionsOf } from './judged.ts'
 import { type PersonText, textsIn } from './person-text.ts'
 import { PrivatePartLost } from './private-part.ts'
 import { openRow, readCaseKey } from './run-record.ts'
@@ -26,7 +27,7 @@ export type FoundPlace =
   | { in: 'hidden'; sign: string }
   | { in: 'name'; runId: string }
   | { in: 'event'; runId: string; number: number; type: string }
-  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply' | 'scan' | 'summary'; name: string }
+  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply' | 'scan' | 'summary' | 'judge' | 'mark'; name: string }
 
 export interface FoundCase {
   areaId: string
@@ -180,6 +181,12 @@ async function lookInto({ store, keys }: FindOptions, areaId: string, run: RunOf
       // without the key of the case it was said above
       else if (caseKey) seen.notRead.push({ ...about(`${what} ${number} of the conversation ${name}`), message: 'its bytes are lost' })
     }
+  }
+
+  for (const one of await opinionsOf(store, { areaId, runId }, caseKey)) {
+    const [what, name] = one.by === 'judge' ? (['judge', one.title] as const) : (['mark', one.personId] as const)
+    if (one.text !== null) add(seen, texts, one.text, { in: 'row', runId, what, name })
+    else if (one.isLost && caseKey) seen.notRead.push({ ...about(`what ${name} said of the run`), message: 'its bytes are lost' })
   }
 
   // what a program has read from the scans and photos that belong to the run

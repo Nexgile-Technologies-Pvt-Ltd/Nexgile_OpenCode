@@ -69,6 +69,7 @@ describe('the kinds', () => {
     models: [{ connection: 'house', model: 'small' }, { connection: 'other', model: 'x', price: undefined }].map((one) => JSON.parse(JSON.stringify(one)) as Json),
     observationDays: [1, 36_500],
     pageOwners: [[], ['finance-lead', 'it']],
+    quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()

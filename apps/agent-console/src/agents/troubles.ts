@@ -35,6 +35,8 @@ export const TROUBLES = [
   'model.not_set_up',
   'model.not_tested',
   'pages.nobody',
+  'quality.fell',
+  'quality.low',
   'record.not_kept',
   'record.wrong',
   'release.key_ends_soon',

@@ -1,0 +1,79 @@
+/** One judge looks at the work of an agent in one run (QUA-2). It is asked as in a test of the package, with nothing that is known to be right. */
+import { type AnyJudge, judgeOf, readyJudge } from '@nexgile/agent-spec/judges'
+import { type AgentPackage, modelLabelsOf, type PackageJudge, type PackageTest } from '@nexgile/agent-spec/schema'
+import type { ContentChecks, Decimal, Json, JsonObject, ModelClient } from '../contracts/index.ts'
+import { type Judge, judgeRun, modelJudge } from '../evals/index.ts'
+import type { NewScore } from '../store/index.ts'
+import type { JudgeOfSetting } from './setting.ts'
+import type { Sides, WorkOfAgent } from './work-of-run.ts'
+
+/** `none`: this judge has no result for this run, and asking again changes nothing. */
+export type SaidOfWork = Omit<NewScore, 'judge' | 'model' | 'reason' | 'costUsd'> & { reason: string | null; costUsd: Decimal }
+
+/** Why there is no result, when that can pass: nobody writes a score down for it, and the run is judged later. */
+export const PASSES = new Set(['judge_away', 'no_judge'])
+
+/** The file of a judge, wherever it stands. Null: this release has no such judge. */
+export function fileOfJudge(pkg: Pick<AgentPackage, 'judges'>, { judge, ready, version }: JudgeOfSetting): PackageJudge | null {
+  if (judge !== undefined) return Object.hasOwn(pkg.judges, judge) ? pkg.judges[judge]! : null
+  const found = readyJudge(ready!, version!)
+  return found && { id: found.id, title: found.title, ready: found.id, version: found.version }
+}
+export function howOfJudge(pkg: Pick<AgentPackage, 'judges'>, setting: JudgeOfSetting): AnyJudge | null {
+  const file = fileOfJudge(pkg, setting)
+  return file && judgeOf(file)
+}
+
+export interface JudgeWorkOptions {
+  areaId: string
+  caseId: string
+  runId: string
+  agent: string
+  workflow: string
+  /** With the money for it. */
+  models: Pick<ModelClient, 'call'>
+  modelOf(role: string): string | null
+  content: Pick<ContentChecks, 'check' | 'reveal'>
+}
+
+const NONE = { least: 0, most: 1, goodFrom: 1 }
+const none = (title: string, problem: string): SaidOfWork => ({ title, result: null, ...NONE, problem, reason: null, costUsd: '0' })
+
+export async function judgeWork(pkg: AgentPackage, setting: JudgeOfSetting, work: WorkOfAgent, options: JudgeWorkOptions, signal: AbortSignal): Promise<SaidOfWork> {
+  const { agent, workflow, runId, areaId } = options
+  const file = fileOfJudge(pkg, setting)
+  const how = file && judgeOf(file)
+  if (!file || !how) return none(file?.title ?? setting.judge ?? setting.ready!, 'no_such_judge')
+  const isTalk = work.workflow === null
+  // in a conversation there is one answer, and it is a text
+  const { of: _, ...whole } = file
+  const alone: AgentPackage = { ...pkg, judges: { [file.id]: { ...(isTalk ? whole : file), for: 'every_test' } } }
+  const judge = checked(modelJudge(options.models, () => areaId, options.modelOf), options)
+  // a judge can look at a field of what the agent writes, or at what the whole workflow gives. Whichever has it
+  for (const [test, sides] of [[{ agent }, work.agent], [{ workflow }, work.workflow]] as Array<[Pick<PackageTest, 'agent' | 'workflow'>, Sides | null]>) {
+    if (!sides) continue
+    const judged = await judgeRun(alone, { id: 'real-work', title: 'Real work', input: {}, expect: {}, ...test }, work.files, { evidence: async () => work.evidence, reveal: async (_run, value) => (await options.content.reveal({ areaId, caseId: options.caseId, value })).value }, runId, sides, judge, signal)
+    if (!judged) continue
+    const [result] = judged.results
+    if (!result) return none(how.title, 'nothing_there')
+    const { title, least, most, goodFrom, reason, costUsd } = result
+    return { title, result: result.result, least, most, goodFrom, problem: result.result === null ? judged.problem!.code : null, reason, costUsd }
+  }
+  return none(how.title, 'does_not_fit')
+}
+
+export const labelsOfJudge = (pkg: AgentPackage): string[] => modelLabelsOf(Object.values(pkg.agents))
+
+/** What goes to a model that judges keeps to the rules of the area, as what goes to every other model. */
+function checked(judge: Judge, { areaId, caseId, content }: JudgeWorkOptions): Pick<Judge, 'rate'> {
+  return {
+    async rate(input, signal) {
+      const { answer, told, read, input: given } = input
+      const value = { answer, input: given, told, read: (read ?? []) as unknown as Json }
+      const found = await content.check<JsonObject>({ areaId, caseId, place: 'to_model', value, notForHarm: ['/told'], ...(input.labels?.length && { modelLabels: input.labels }) }, signal)
+      if (found.verdict !== 'pass') return { kind: 'none', code: 'refused_by_rules', message: 'The rules of this area do not let it go to a model.', asked: 0, costUsd: '0' }
+      const clean = found.value as unknown as typeof value
+      return judge.rate({ ...input, answer: clean.answer, input: clean.input, told: clean.told, read: read && (clean.read as unknown as typeof read) }, signal)
+    },
+  }
+}

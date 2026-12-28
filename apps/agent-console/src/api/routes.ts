@@ -1682,6 +1682,278 @@ export interface ApiRoutes {
       isNew: boolean
     }
   }
+  /** How good the work of each agent is: the average of its judged runs of the last seven days from 1 to 5, by how much that changed, and what somebody has to know. What is judged is a setting with the name `quality.<id>`. */
+  'quality.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      today: string
+      locked: boolean
+      twoPeople: boolean
+      agents: Array<{
+        id: string | null
+        package: string
+        packageTitle: string | null
+        agent: string
+        agentTitle: string | null
+        setting: {
+          judges: Array<{
+            id: string
+            title: string
+          }>
+          percent: number
+          atLeast: number
+          atMost: number
+          money: string
+          warnUnder: number | null
+        } | null
+        locked: boolean
+        twoPeople: boolean
+        runs: number
+        judged: number
+        average: number | null
+        change: {
+          by: number
+          since: string | null
+        } | null
+        warnings: Array<{
+          why: "under"
+          day: string
+          days: number
+          average: number
+          judged: number
+          limit: number
+        } | {
+          why: "fell"
+          day: string
+          version: string
+          since: string
+          average: number
+          judged: number
+          before: number
+        }>
+        isUnsure: boolean
+        newest: {
+          day: string
+          chosen: number
+          judged: number
+          waits: number
+          leftOut: number
+          noResult: number
+          problem: string | null
+        } | null
+        spentToday: string
+      }>
+    }
+  }
+  /** The scores of one agent day by day, with the releases that came in between, what each judge said, and how often people and judges say the same. */
+  'quality.days': {
+    params: {
+      area: string
+    }
+    query: {
+      package: string
+      agent: string
+      days?: number
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      from: string
+      to: string
+      warnUnder: number | null
+      days: Array<{
+        day: string
+        average: number | null
+        runs: number
+        chosen: number
+        judged: number
+        waits: number
+        leftOut: number
+        noResult: number
+        problem: string | null
+        marksGood: number
+        marksBad: number
+        warned: "under" | "fell" | null
+        versions: Array<{
+          version: string
+          average: number | null
+          judged: number
+          runs: number
+        }>
+      }>
+      releases: Array<{
+        version: string
+        day: string
+        at: string
+      }>
+      judges: Array<{
+        id: string
+        title: string
+        average: number
+        judged: number
+        low: number
+      }>
+      people: {
+        good: number
+        bad: number
+        compared: number
+        agreed: number
+      }
+    }
+  }
+  /** The runs that were judged, the newest day first, with what each judge said. `low`: only those that a judge did not find good. */
+  'quality.runs': {
+    params: {
+      area: string
+    }
+    query: {
+      package?: string
+      agent?: string
+      low?: "true" | "false"
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      runs: Array<{
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        agent: string
+        agentTitle: string | null
+        day: string
+        version: string
+        why: "sample" | "mark" | "repair"
+        state: "waits" | "judged" | "none" | "left"
+        problem: string | null
+        score: number | null
+        isLow: boolean
+        judges: Array<{
+          id: string
+          title: string
+          result: number | null
+          least: number
+          most: number
+          goodFrom: number
+          problem: string | null
+          model: string | null
+          reason: string | null
+          at: string
+        }>
+        words: "shown" | "hidden" | "others_data"
+      }>
+      next: string | null
+    }
+  }
+  /** The agents whose work can be judged, the judges that can look at it, how many of its runs end well on a day, and what one judgement is going to cost. */
+  'quality.choices': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      agents: Array<{
+        package: string
+        packageTitle: string
+        agent: string
+        agentTitle: string
+        runsADay: number
+        judges: Array<{
+          judge: {
+            judge?: string
+            ready?: string
+            version?: number
+          }
+          id: string
+          title: string
+          about: string | null
+          role: string | null
+          isMissing: boolean
+          costUsd: number | null
+        }>
+      }>
+    }
+  }
+  /** What judges and people say about one run. Whoever has only a role that a package names gets their own mark alone, of a run that works in their name. */
+  'quality.run': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      judged: Array<{
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        agent: string
+        agentTitle: string | null
+        day: string
+        version: string
+        why: "sample" | "mark" | "repair"
+        state: "waits" | "judged" | "none" | "left"
+        problem: string | null
+        score: number | null
+        isLow: boolean
+        judges: Array<{
+          id: string
+          title: string
+          result: number | null
+          least: number
+          most: number
+          goodFrom: number
+          problem: string | null
+          model: string | null
+          reason: string | null
+          at: string
+        }>
+        words: "shown" | "hidden" | "others_data"
+      }>
+      marks: Array<{
+        by: {
+          id: string
+          name: string | null
+        }
+        good: boolean
+        why: string | null
+        at: string
+        isMine: boolean
+      }>
+      mayMark: boolean
+    }
+  }
+  /** Says whether a run was good, with one line why. A person has one mark for a run, and a new one takes the place of the old one. The work in a run with a bad mark is always judged, where the area judges it. */
+  'quality.mark': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: {
+      good: boolean
+      why?: string
+    }
+    answer: null
+  }
+  /** Takes the own mark of a run back. */
+  'quality.unmark': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** The installed releases, the newest first, with the number of their open runs, and the space that all of them take. */
   'releases.list': {
     params: {
@@ -8767,6 +9039,13 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'costs.list': { method: 'GET', path: '/api/v1/areas/{area}/costs', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'budgets.list': { method: 'GET', path: '/api/v1/areas/{area}/budgets', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'budgets.give': { method: 'POST', path: '/api/v1/areas/{area}/budgets/{budget}/more', roles: ['administrator'] },
+  'quality.list': { method: 'GET', path: '/api/v1/areas/{area}/quality', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'quality.days': { method: 'GET', path: '/api/v1/areas/{area}/quality/days', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'quality.runs': { method: 'GET', path: '/api/v1/areas/{area}/quality/runs', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'quality.choices': { method: 'GET', path: '/api/v1/areas/{area}/quality/choices', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'quality.run': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/quality', roles: ['*'] },
+  'quality.mark': { method: 'PUT', path: '/api/v1/areas/{area}/runs/{run}/mark', roles: ['*'] },
+  'quality.unmark': { method: 'DELETE', path: '/api/v1/areas/{area}/runs/{run}/mark', roles: ['*'] },
   'releases.list': { method: 'GET', path: '/api/v1/areas/{area}/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'releases.install': { method: 'POST', path: '/api/v1/areas/{area}/releases', roles: ['operator'], file: 'application/gzip' },
   'releases.get': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },

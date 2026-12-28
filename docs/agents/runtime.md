@@ -221,7 +221,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
 | `outside_index` | An index for the search outside of this Runtime |
 | `programs` | [Other programs follow runs, and are called](programs.md) when one waits for a person or is over |
-| `quality` | Judging the answers of agents |
+| `quality` | [Scores for real work](quality.md): a sample of the runs that are over is judged each day, people say what they think of a run, and somebody is warned when the work becomes worse |
 | `runs` | Finding and comparing runs by everything in them. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
 | `settings` | [Settings of the area that administrators change in the Console](area-settings.md), with every change in a list and a way back |

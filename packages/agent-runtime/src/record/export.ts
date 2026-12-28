@@ -8,9 +8,10 @@ import { canonicalJson } from '../ledger/key.ts'
 import { type AreaEventRow, followAreaEvents, listRecordLists, listRunEvents, listRunRecordEnds, listRunsOfList, type RunEventRow, type Store } from '../store/index.ts'
 import type { RuntimeKeys } from './case-keys.ts'
 import { asWritten } from './event-schemas.ts'
+import { opinionsOf } from './judged.ts'
 import { listFile } from './lists.ts'
 import { openCase, type OpenedCase, openRow } from './run-record.ts'
-import { spokenIn, summariesIn } from './talk.ts'
+import { type SpokenTurn, spokenIn, summariesIn } from './talk.ts'
 
 export type IsLeftOut = (event: RunEvent, number: number) => boolean
 
@@ -122,8 +123,13 @@ async function exportRun({ store, keys, leftOut }: ExportOptions, run: Omit<RunS
     await writeLine({ kind: 'summary', areaId: run.areaId, runId: run.runId, conversation: conversationId, person: personId, number, upTo, by, at: at.toISOString(), ...(holds ? { holds: holds as unknown as Json } : { holds: null, lost: true }) })
   }
   const spoken = await spokenIn(store, run, opened?.caseKey ?? null)
-  if (!spoken) return
-  const { conversationId, personId, number, messages, title } = spoken
+  if (spoken) await writeSpoken(run, spoken, writeLine)
+  for (const { at, isLost, ...one } of await opinionsOf(store, run, opened?.caseKey ?? null)) {
+    await writeLine({ kind: 'opinion', areaId: run.areaId, runId: run.runId, ...one, at: at.toISOString(), ...(isLost ? { lost: true } : {}) })
+  }
+}
+
+async function writeSpoken(run: Omit<RunScope, 'releaseDigest'>, { conversationId, personId, number, messages, title }: SpokenTurn, writeLine: (value: Json) => Promise<void> | void): Promise<void> {
   for (const { by, at, text, sources } of messages) {
     const line = { kind: 'message', areaId: run.areaId, runId: run.runId, conversation: conversationId, person: personId, number, by, at: at.toISOString(), text, sources: sources as unknown as Json }
     await writeLine({ ...line, ...(title !== null && by === 'person' ? { title } : {}), ...(text === null ? { lost: true } : {}) })

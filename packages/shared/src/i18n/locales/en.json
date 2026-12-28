@@ -39556,6 +39556,8 @@
   "studio.runtimes.trouble.model.not_tested": "A model in a list has no good test",
   "studio.runtimes.trouble.other": "Something has to be repaired ({{code}})",
   "studio.runtimes.trouble.pages.nobody": "Approved documents have no owner here",
+  "studio.runtimes.trouble.quality.fell": "A release made the work of an agent worse",
+  "studio.runtimes.trouble.quality.low": "The work of an agent has a low score",
   "studio.runtimes.trouble.record.not_kept": "The record could not be signed or copied",
   "studio.runtimes.trouble.record.wrong": "The record of a run was changed",
   "studio.runtimes.trouble.release.key_ends_soon": "The time of a release key ends soon, or is over",

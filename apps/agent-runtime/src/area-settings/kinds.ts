@@ -6,6 +6,7 @@ import { type Budget, BUDGET_ID, budgetSchema } from '@nexgile/agent-runtime/bud
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { choiceProblems, isSameReserve, labelProblems, type ModelChoice, modelChoice, PART_MODELS, SAME_RESERVE } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
+import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, readValue, type Settings } from '../settings.ts'
 import { connectionsKind, type ServerRules } from './connections.ts'
@@ -105,6 +106,24 @@ export function areaSettingKinds({ areas, models, development }: Pick<Settings, 
       isInFile: isInFile('pageOwners'),
       read: (_id, value) => readValue(AREA_VALUES.pageOwners, value),
       write: (value) => [...value],
+    }),
+    // a judge decides about nothing. What it reads goes to a model that the settings file names, and what it may cost stands in the setting
+    quality: keyedKind<Quality>({
+      key: QUALITY_ID,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: (id) => byId.get(id)?.quality ?? {},
+      read: (_id, value) => readValue(qualitySchema, value),
+      write: (value) => withoutMissing(value),
+      needs(_id, would, now, key) {
+        const own = Object.hasOwn(would, key) ? would[key]! : undefined
+        const same = own && Object.keys(would).find((other) => other !== key && would[other]!.package === own.package && would[other]!.agent === own.agent)
+        return [
+          ...(same === undefined ? [] : [{ path: ['agent'], message: `has judges already, in the setting "quality.${same}"` }]),
+          ...(own?.judges.some(({ ready }) => ready !== undefined) && !(JUDGE in (now('models') as object)) ? [{ path: ['judges'], message: 'needs a model that judges: "models.judge"' }] : []),
+        ]
+      },
     }),
   } satisfies Record<SettingOfPages, SettingKind>
 }

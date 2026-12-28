@@ -58,6 +58,8 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'model.not_set_up': 'studio.runtimes.trouble.model.not_set_up',
   'model.not_tested': 'studio.runtimes.trouble.model.not_tested',
   'pages.nobody': 'studio.runtimes.trouble.pages.nobody',
+  'quality.fell': 'studio.runtimes.trouble.quality.fell',
+  'quality.low': 'studio.runtimes.trouble.quality.low',
   'record.not_kept': 'studio.runtimes.trouble.record.not_kept',
   'record.wrong': 'studio.runtimes.trouble.record.wrong',
   'release.key_ends_soon': 'studio.runtimes.trouble.release.key_ends_soon',

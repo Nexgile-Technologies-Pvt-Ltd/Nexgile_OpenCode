@@ -125,12 +125,12 @@ const HELPER = { package: 'helpdesk', agent: 'refunds' }
 
 /** Installs and activates it. `change`: as `testRelease` has it. */
 export async function helpdeskIn(program: Program, change: Parameters<typeof installedRelease>[1] = {}, areaId = 'finance'): Promise<string> {
-  const { releases, identities } = program.runtime
+  const { releases, identities, clock } = program.runtime
   const releaseId = await installedRelease(program, { files: helpdeskFiles(), models: { main: 'made-up', reserve: 'made-up-too' }, ...change }, areaId)
   const result = await releases.activate({ areaId, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
   if (result.kind === 'refused') throw new Error(result.message)
   const sponsor = await addPerson(program, 'Sponsor', { [areaId]: ['builder'] })
-  const given = await identities.put(areaId, { kind: 'agent', package: HELPER.package, id: HELPER.agent, sponsor: sponsor.id, until: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'test' })
+  const given = await identities.put(areaId, { kind: 'agent', package: HELPER.package, id: HELPER.agent, sponsor: sponsor.id, until: new Date(clock.now().getTime() + 30 * 86_400_000).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'test' })
   if (given.kind === 'refused') throw new Error(given.message)
   return releaseId
 }

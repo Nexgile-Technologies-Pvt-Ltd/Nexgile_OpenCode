@@ -26,6 +26,7 @@ Without it nothing here holds: its pages and routes are not there, and the file 
 | `models.<role>` | [Which model does what](models.md): `models.main`, `models.reserve`, `models.judge` and others, with the ones that step in and the values. The connection has to stand in the file. With the part `models`, [a page of its own](models.md#the-page-models) shows and changes them | Any value | No | Goes on with the one that it began with |
 | `observationDays` | So long measurements of runs stay | No more than the file. Any value where the file says nothing | To keep them for longer than now | Gets the new value |
 | `pageOwners` | The roles that say [which documents agents may decide with](knowledge.md#who-approves-a-page) | Any value | Always | Gets the new value |
+| `quality.<name>` | Whose work is [judged after it is over](quality.md): by which judges, how much of it, for how much money, and when somebody is warned. Only with the switch `quality` | Any value | No | Does not notice it. A run that waits for its judges gets the new value |
 
 Everything else stands in the file alone: who has which role, other kinds of connections, the place of a secret, folders, the switches of new parts, and the keys of the installation. A page cannot change it, and its route answers 403 `only_in_file`.
 

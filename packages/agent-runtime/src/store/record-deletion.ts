@@ -8,6 +8,7 @@ import type { RecordListRun } from './record-lists.ts'
 import { forgetMemoryOf } from './agent-memory.ts'
 import { forgetAsked } from './asked-back.ts'
 import { forgetTurns, holdConversationOfCase } from './conversations.ts'
+import { forgetScores } from './quality.ts'
 import { forgetReadPages } from './read-pages.ts'
 import { forgetNotes } from './source-answers.ts'
 import { endTeams } from './teams.ts'
@@ -50,6 +51,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetNotes(tx, runIds)
   await forgetReadPages(tx, runIds)
   await forgetTurns(tx, runIds)
+  await forgetScores(tx, runIds)
 }
 
 /** What the start of these runs brought for the systems that they call: such a header can name a customer. */
@@ -90,6 +92,7 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   await forgetNotes(tx, runs)
   await forgetReadPages(tx, runs)
   await forgetTurns(tx, runs)
+  await forgetScores(tx, runs)
   await forgetMemoryOf(tx, caseId, runs)
   return { runs, wasForgotten: before.was }
 }
@@ -111,6 +114,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetNotes(tx, runs)
   await forgetReadPages(tx, runs)
   await forgetTurns(tx, runs)
+  await forgetScores(tx, runs)
   await forgetMemoryOf(tx, caseId, runs)
   return runs
 }

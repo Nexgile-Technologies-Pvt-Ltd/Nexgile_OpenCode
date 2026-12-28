@@ -21,6 +21,7 @@ import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { KnowledgeBases } from '@nexgile/agent-runtime/knowledge-bases'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
+import type { QualityDesk } from '@nexgile/agent-runtime/quality'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -124,6 +125,7 @@ export interface Runtime {
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
   readonly budgets: BudgetDesk
+  readonly quality: QualityDesk
   /** What people say to agents, and what these answer. */
   readonly conversations: Conversations
   /** Brings what is said there to the windows of people while it is written. */
