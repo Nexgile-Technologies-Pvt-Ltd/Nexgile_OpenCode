@@ -116,6 +116,7 @@
  *   '<KEY>/upgrades'                     what the project has on SAP and Salesforce, and the vendors' upgrades (IMP-9)
  *   '<KEY>/upgrades/<upgradeId>'         one of them: what the vendor's notes touch
  *   '<KEY>/measurements'                 what was measured of the system that runs today, and the targets set from it (IMP-8)
+ *   '<KEY>/results'                      how long it takes, how much comes back, how much is tested and what agents cost (SHL-5; a page of the new screens)
  *   '<KEY>/lost-programs'                the programs whose source is lost (DBR-10)
  *   '<KEY>/lost-programs/<id>'           one of them: its screens, what is still to be looked at, its document
  *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
@@ -167,6 +168,8 @@ export type SpecsRoute =
   | { page: 'search' }
   /** The organisation's Skills Library (SAG-03), and one skill of it (a UUID). */
   | { page: 'skillsLibrary' }
+  /** SHL-5: the six numbers over all projects that the person sees as a whole. */
+  | { page: 'orgResults' }
   | { page: 'standards' }
   | { page: 'qualityQuestions' }
   /** SCP-12: the topics projects are checked for. */
@@ -289,6 +292,8 @@ export type SpecsRoute =
   /** SHL-2: the list that a number of the project's home counts. */
   | { page: 'stageList'; key: string; stage: ProjectStageList }
   | { page: 'waits'; key: string }
+  /** SHL-5: the six numbers of a project. */
+  | { page: 'results'; key: string }
   /** SCP-12: the topics of the project. */
   | { page: 'topics'; key: string }
   | { page: 'questionSets'; key: string }
@@ -422,6 +427,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (first === 'my-work' && parts.length === 1) return { page: 'myWork' }
   if (first === 'connect-agent' && parts.length === 1) return { page: 'connectAgent' }
   if (first === 'search' && parts.length === 1) return { page: 'search' }
+  if (first === 'results' && parts.length === 1) return { page: 'orgResults' }
   if (first === 'standards' && parts.length === 1) return { page: 'standards' }
   if (first === 'quality-questions' && parts.length === 1) return { page: 'qualityQuestions' }
   if (first === 'topics' && parts.length === 1) return { page: 'orgTopics' }
@@ -552,6 +558,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
   if (second === 'differences') return third !== undefined && fourth === undefined && /^[1-9][0-9]{0,8}$/.test(third) ? { page: 'difference', key, number: Number(third) } : NOT_FOUND
+  if (second === 'results') return third === undefined ? { page: 'results', key } : NOT_FOUND
   if (second === 'waits') return third === undefined ? { page: 'waits', key } : NOT_FOUND
   if (second === 'oddities') return third === undefined ? { page: 'oddities', key } : NOT_FOUND
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
@@ -1276,6 +1283,10 @@ export function platformUpgradePath(orgSlug: string, key: string, upgradeId: str
 export function measurementsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/measurements`
 }
+
+/** The six numbers of a project, and those over all projects (SHL-5). */
+export const resultsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/results`
+export const orgResultsPath = (orgSlug: string): string => `${specsHomePath(orgSlug)}/results`
 
 /** The programs of a project whose source is lost (DBR-10). */
 export function lostProgramsPath(orgSlug: string, key: string): string {

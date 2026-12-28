@@ -5673,6 +5673,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // EDT-8: A's project's skill ratings
   'specs.skills.ratings': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: {} })),
   // LRN-2: how often the skills of A's project are used, and one of them
+  // SHL-5: the six numbers of A's project, what they were counted from and its file, and those over A's projects
+  'specs.results.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.results.rows': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: 'agreed' } })),
+  'specs.results.file': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.results.org': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aSpecProject(ctx)).ids }) },
+  'specs.results.orgFile': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aSpecProject(ctx)).ids }) },
   'specs.skills.uses': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.skills.usesOf': skillFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId, documentId: d.id } })),
   'specs.skills.addBuiltin': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { source: 'writing-rules/design' } })),

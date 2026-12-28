@@ -1222,6 +1222,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.repositoryTemplates.list` (GET /api/v1/orgs/:orgId/repository-templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
 | `specs.repositoryTemplates.rule` (PUT /api/v1/orgs/:orgId/repository-name-rule) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
 | `specs.repositoryTemplates.update` (PUT /api/v1/orgs/:orgId/repository-templates/:templateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.results.file` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/results-file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
+| `specs.results.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/results) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
+| `specs.results.org` (GET /api/v1/orgs/:orgId/spec-results) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
+| `specs.results.orgFile` (GET /api/v1/orgs/:orgId/spec-results/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
+| `specs.results.rows` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/results/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
 | `specs.retirement.bringBack` (POST /api/v1/orgs/:orgId/documents/:documentId/retirement/bring-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
 | `specs.retirement.change` (PATCH /api/v1/orgs/:orgId/documents/:documentId/retirement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
 | `specs.retirement.decide` (POST /api/v1/orgs/:orgId/documents/:documentId/retirement/decision) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
@@ -2375,6 +2380,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | How far away the day is on which a feature is retired | plan | 10 years | — | 400 `validation_failed` | IMP-11 |
 | Open specs, places in the code and test cases that the page of a feature lists before it is retired | feature | 100, 200 and 100 | — | the first are listed, and the page says how many there are | IMP-11 |
 | Retired features that the feature tree lists | project | 500 | — | the ones retired last are listed; the others keep their pages | IMP-11 |
+| Projects in the results of an organisation | organisation and person | 500 | — | the first by name are listed, and the page says how many more there are; the six numbers are over all of them | SHL-5 |
+| How far back the results go | period | 10 years | — | 400 `validation_failed` | SHL-5 |
 | Looks at what changed since the rules were read, at work | project | 1 | — | 409 `conflict` (`details.reason`: `recheck_active`) | RUL-7 |
 | Changed files of one feature that are compared | feature document | 300 | — | the feature is not compared, and the page says so | RUL-7 |
 | Changed files one look compares | look | 2,000 | — | the features after that wait for the next look | RUL-7 |

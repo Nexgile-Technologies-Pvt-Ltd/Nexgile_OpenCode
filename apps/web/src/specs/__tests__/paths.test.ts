@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, cloudRunPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackConnectPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath, wordChangesPath } from '../paths'
+import { orgResultsPath, resultsPath, aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, cloudRunPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackConnectPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath, wordChangesPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -117,6 +117,9 @@ describe('matchSpecsRoute', () => {
     // LRN-1: the runs behind a number of the month (which are the query string)
     ['NEX/automations/runs', { page: 'automationRuns', key: 'NEX' }],
     ['NEX/automations/runs/00000000-0000-4000-8000-00000000a001', { page: 'automationRun', key: 'NEX', runId: '00000000-0000-4000-8000-00000000a001' }],
+    // SHL-5: the results of a project and over all projects (the period is the query string)
+    ['NEX/results', { page: 'results', key: 'NEX' }],
+    ['results', { page: 'orgResults' }],
     // SPC-14: search (the words are the query string)
     ['search', { page: 'search' }],
     // TST-1: the test cases (the filters are the query string) and one case by its number
@@ -228,6 +231,7 @@ describe('matchSpecsRoute', () => {
     'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
     'NEX/history/', 'NEX/history/x', 'nex/history',
     'NEX/features/', 'NEX/features/Checkout', 'NEX/features/checkout.md', 'NEX/features/-x', 'NEX/features/../x', `NEX/features/${'a'.repeat(65)}`, 'NEX/features/web/checkout', 'nex/features', 'NEX/features/checkout/second-look/x', 'NEX/features/Checkout/second-look',
+    'NEX/results/agreed', 'results/NEX', 'NEX/results/',
     'NEX/skills/', 'NEX/skills/Write', 'NEX/skills/SKILL.md', 'NEX/skills/-x', 'NEX/skills/../x', `NEX/skills/${'a'.repeat(65)}`, 'NEX/skills/x/SKILL.md', 'nex/skills',
     'NEX/feedback/', 'NEX/feedback/FB-0', 'NEX/feedback/fb-1', 'NEX/feedback/NEX-1', 'NEX/feedback/FB-1234567890', 'NEX/feedback/FB-1/edit',
     'NEX/feedback/themes/', 'NEX/feedback/themes/THM-0', 'NEX/feedback/themes/FB-1', 'NEX/feedback/themes/THM-1/x', 'NEX/feedback/THM-1',
@@ -288,6 +292,8 @@ describe('paths', () => {
     expect(ownDocPath('acme-dev', 'NEX', { kind: 'feature', name: 'returns' }, 'th_1')).toBe('/o/acme-dev/specs/NEX/features/returns?thread=th_1')
     expect(standardsPath('acme-dev')).toBe('/o/acme-dev/specs/standards')
     expect(orgKnowledgePath('acme-dev')).toBe('/o/acme-dev/settings/knowledge')
+    expect(resultsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/results')
+    expect(orgResultsPath('acme-dev')).toBe('/o/acme-dev/specs/results')
     expect(skillsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/skills')
     expect(skillPath('acme-dev', 'NEX', 'write-api-errors')).toBe('/o/acme-dev/specs/NEX/skills/write-api-errors')
     expect(featuresPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/features')

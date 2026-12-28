@@ -101,6 +101,7 @@ import { SPECS_CONTENTS_ROUTES } from './schemas/specs-contents.ts'
 import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
 import { SPECS_LOST_PROGRAM_ROUTES } from './schemas/specs-lost-programs.ts'
 import { SPECS_MEASUREMENT_ROUTES } from './schemas/specs-measurements.ts'
+import { SPECS_RESULT_ROUTES } from './schemas/specs-results.ts'
 import { SPECS_SHARED_REQUIREMENT_ROUTES } from './schemas/specs-shared-requirements.ts'
 import { SPECS_PLATFORM_ROUTES } from './schemas/specs-platform-upgrades.ts'
 import { SPECS_PARITY_RUN_ROUTES } from './schemas/specs-parity-runs.ts'
@@ -278,6 +279,7 @@ export const ROUTES = {
   ...SPECS_PLACE_ROUTES,
   ...SPECS_PARITY_RUN_ROUTES,
   ...SPECS_MEASUREMENT_ROUTES,
+  ...SPECS_RESULT_ROUTES,
   ...SPECS_SHARED_REQUIREMENT_ROUTES,
   ...SPECS_PLATFORM_ROUTES,
   ...SPECS_CLOSING_ROUTES,

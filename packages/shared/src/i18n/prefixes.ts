@@ -314,6 +314,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   retirement: 'specs',
   // What was measured of the system that runs today, and the targets set from it (#1031, IMP-8).
   measurements: 'specs',
+  // SHL-5: the six numbers of a project and of an organisation, on their page, in the copied text and in the PDF.
+  results: 'specs',
   // Programs whose source is lost: their screens, what is still to be looked at, their document (#1021, DBR-10).
   lostPrograms: 'specs',
   cutover: 'specs',

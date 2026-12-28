@@ -130,6 +130,8 @@ const SharedRequirementPage = lazy(() => import('./shared-requirements/SharedReq
 const PlatformUpgradesPage = lazy(() => import('./platform-upgrades/UpgradesPage'))
 const PlatformUpgradePage = lazy(() => import('./platform-upgrades/UpgradePage'))
 const MeasurementsPage = lazy(() => import('./measurements/MeasurementsPage'))
+const ResultsPage = lazy(() => import('./results/ResultsPage'))
+const OrgResultsPage = lazy(async () => ({ default: (await import('./results/ResultsPage')).OrgResultsPage }))
 const LostProgramsPage = lazy(() => import('./lost-programs/LostProgramsPage'))
 const LostProgramPage = lazy(() => import('./lost-programs/LostProgramPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
@@ -157,7 +159,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
   const hasOwnSearch = route.page === 'home' || route.page === 'start' || route.page === 'search' || route.page === 'knowledgeNote' || route.page === 'newProject' || route.page === 'newProgramme' || route.page === 'myWork'
-    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || route.page === 'orgTopics' || route.page === 'orgControls' || route.page === 'compareSystems' || route.page === 'comparison' || 'key' in route
+    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || route.page === 'orgTopics' || route.page === 'orgControls' || route.page === 'compareSystems' || route.page === 'comparison' || route.page === 'orgResults' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
       <div className="relative flex min-h-full min-w-0" data-specs-area="">
@@ -225,6 +227,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <ConnectAgentPage />
     case 'skillsLibrary':
       return <SkillsLibraryPage />
+    case 'orgResults':
+      return <OrgResultsPage />
     case 'standards':
       return <StandardsPage />
     case 'qualityQuestions':
@@ -371,6 +375,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <StageListPage key={`${route.key}/progress/${route.stage}`} projectKey={route.key} stage={route.stage} />
     case 'waits':
       return <WaitsPage key={`${route.key}/waits`} projectKey={route.key} />
+    case 'results':
+      return <ResultsPage key={`${route.key}/results`} projectKey={route.key} />
     case 'openPoints':
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
     case 'oddities':

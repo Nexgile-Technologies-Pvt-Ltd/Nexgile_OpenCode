@@ -75,6 +75,7 @@ import type {
   SPECS_PARITY_RUN_ROUTES,
   SPECS_LOST_PROGRAM_ROUTES,
   SPECS_MEASUREMENT_ROUTES,
+  SPECS_RESULT_ROUTES,
   SPECS_SHARED_REQUIREMENT_ROUTES,
   SPECS_PLATFORM_ROUTES,
   SPECS_SIGNATURE_ROUTES,
@@ -200,6 +201,7 @@ import { productMergeHandlers } from './product-merges/routes.ts'
 import { parityRunHandlers } from './parity/runs/routes.ts'
 import { lostProgramHandlers } from './lost-programs/routes.ts'
 import { measurementHandlers } from './measurements/routes.ts'
+import { resultHandlers } from './results/routes.ts'
 import { sharedRequirementHandlers } from './shared-requirements/routes.ts'
 import { platformUpgradeHandlers } from './platform-upgrades/routes.ts'
 import { signatureHandlers } from './signatures/routes.ts'
@@ -280,6 +282,7 @@ export function specsHandlers(
     typeof SPECS_RECOVERY_ROUTES &
     typeof SPECS_PARITY_RUN_ROUTES &
     typeof SPECS_MEASUREMENT_ROUTES &
+    typeof SPECS_RESULT_ROUTES &
     typeof SPECS_SHARED_REQUIREMENT_ROUTES &
     typeof SPECS_LOST_PROGRAM_ROUTES &
     typeof SPECS_PLATFORM_ROUTES &
@@ -391,6 +394,7 @@ export function specsHandlers(
     ...recoveryHandlers(deps),
     ...parityRunHandlers(deps),
     ...measurementHandlers(deps),
+    ...resultHandlers(deps),
     ...sharedRequirementHandlers(deps),
     ...lostProgramHandlers(deps),
     ...platformUpgradeHandlers(deps),

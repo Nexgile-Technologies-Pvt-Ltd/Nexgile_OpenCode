@@ -1955,6 +1955,9 @@ The base tables:
   test case, the suggestion and the people are set to null. Expand only.
 - `0500_studio_files_of_any_kind.sql` (LIB-2, [../agents/skills.md](../agents/skills.md)) lets `studio_files` hold files that are no text, as bytes
   behind a mark, each up to 1 MB. Expand only.
+- `0501_release_criteria.sql` (SHL-5, [measurements.md](../specs/measurements.md#results)) adds `criteria_count` and `criteria_passed` to
+  `spec_releases`: how many acceptance criteria a frozen release had and how many of them had a passed test at that moment. The first person
+  who asks for the results writes them, or the job `specs.release_criteria.catch_up`; until then both are null. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

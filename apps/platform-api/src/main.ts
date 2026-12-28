@@ -136,6 +136,7 @@ import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
 import { registerKindsFromLabelsJob } from './specs/comment-kinds.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
 import { registerDocumentFactsJob, startDocumentFacts } from './specs/document-facts.ts'
+import { registerReleaseCriteriaJob } from './specs/results/release-criteria.ts'
 import { startSearchIndex } from './specs/search/index.ts'
 import { registerSearchJobs, startSearchChunksGauge } from './specs/search/jobs.ts'
 import { handOnAgentJobs, registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
@@ -1283,6 +1284,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.release_fixes.pushes', async () => removeReleaseFixPushes())
     // SHL-2: the facts of documents that no revision told yet, every 10 minutes
     registerDocumentFactsJob(registry)
+    // SHL-5: how many criteria of a release had a passed test, for the releases that nobody asked about yet
+    registerReleaseCriteriaJob(registry)
     // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
     registerSearchJobs(registry)
     // LNG-2: a knowledge file read again in the language a person chose, and the passages indexed before LNG-2

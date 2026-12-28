@@ -14,21 +14,21 @@
  * When a place is added: its entry here, its page in `pageTabs` of `SpecsPageBoundary.tsx`, and its group below.
  */
 import {
-  BadgeCheck, BookOpen, Bot, Boxes, CircleHelp, ClipboardList, FileCheck2, FileText, FlaskConical, GitCompareArrows, GitPullRequestArrow, History, House, Layers3, LayoutGrid,
+  BadgeCheck, BookOpen, Bot, Boxes, ChartLine, CircleHelp, ClipboardList, FileCheck2, FileText, FlaskConical, GitCompareArrows, GitPullRequestArrow, History, House, Layers3, LayoutGrid,
   ListChecks, ListTodo, MessageCircle, MessageCircleQuestion, MessageSquareText, Network, Package, Palette, Scale, ScanSearch, Settings2, ShieldAlert, Sparkles, SquareKanban, Zap, type LucideIcon,
 } from 'lucide-react'
 import type { FlagKey, SpecProjectDetail } from '@nexgile/platform-client'
 import { GUEST_TABS, PART_TABS } from '../areas/places'
 import {
   askPath, automationsPath, changesPath, demandsPath, designPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, parityPath, productPath, programmePath, projectHistoryPath, projectPath,
-  projectSettingsPath, questionSetsPath, oldSystemPath, releasesPath, requirementsPath, scopePath, securityFindingsPath, skillsPath, sourcesToCheckPath, testsPath, toolsPath, topicsPath, workItemsPath,
+  projectSettingsPath, questionSetsPath, oldSystemPath, releasesPath, requirementsPath, resultsPath, scopePath, securityFindingsPath, skillsPath, sourcesToCheckPath, testsPath, toolsPath, topicsPath, workItemsPath,
 } from '../paths'
 import { projectAllows, seesLess, visibleSettingsTabs } from '../permissions'
 import { PROGRAMMES_FLAG } from '../programmes/model'
 
 /** The tabs of before, by which each page of a project says where it belongs. */
 export type ProjectTab = 'programme' | 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'openPoints' | 'questionSets' | 'topics' | 'sourcesToCheck' | 'demands' | 'scope' | 'releases' | 'changes' | 'history' | 'settings'
-export type PlaceId = ProjectTab | 'home' | 'tools' | 'differences' | 'recovery' | 'parity'
+export type PlaceId = ProjectTab | 'home' | 'tools' | 'differences' | 'recovery' | 'parity' | 'results'
 /** The numbers of `specs.projects.counts`. */
 export type PlaceCounter = 'requirements' | 'work' | 'feedback'
 
@@ -140,6 +140,8 @@ export const PLACES: readonly Place[] = [
     shownWhen: ({ project, isOn }) => isOn('specs.drift_checks') && projectAllows(project, 'project.view'),
   },
   { id: 'recovery', name: 'specs.menu.tool.recovery', says: 'specs.menu.tool.recoverySays', also: 'specs.menu.tool.recoveryAlso', icon: ScanSearch, path: (org, { key }) => oldSystemPath(org, key), shownWhen: ({ isOn }) => isOn('specs.recovery_runs') || isOn('specs.code_sorts') },
+  // SHL-5: what somebody asks who pays for the work. A programme has none of its own: its projects have them
+  { id: 'results', name: 'specs.results.title', says: 'specs.menu.tool.resultsSays', also: 'specs.menu.tool.resultsAlso', icon: ChartLine, path: (org, { key }) => resultsPath(org, key), shownWhen: ({ project }) => project.kind !== 'programme' },
   { id: 'parity', name: 'specs.menu.tool.parity', says: 'specs.menu.tool.paritySays', also: 'specs.menu.tool.parityAlso', icon: BadgeCheck, path: (org, { key }) => parityPath(org, key), shownWhen: on('specs.parity') },
 ]
 
@@ -160,7 +162,7 @@ export const MENU_GROUPS: readonly PlaceGroup[] = [
 /** What stands on All tools. */
 export const TOOL_GROUPS: readonly PlaceGroup[] = [
   { id: 'quality', name: 'specs.menu.group.quality', places: ['differences', 'security', 'openPoints', 'sourcesToCheck', 'questionSets', 'topics'] },
-  { id: 'planning', name: 'specs.menu.group.planning', places: ['releases', 'demands', 'scope', 'changes'] },
+  { id: 'planning', name: 'specs.menu.group.planning', places: ['results', 'releases', 'demands', 'scope', 'changes'] },
   { id: 'oldSystems', name: 'specs.menu.group.oldSystems', places: ['recovery', 'parity'] },
   { id: 'history', name: 'specs.menu.group.history', places: ['history', 'ask'] },
 ]
