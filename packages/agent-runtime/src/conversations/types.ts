@@ -226,6 +226,12 @@ export interface MessagesView {
   events: number
 }
 
+/** What a person takes along. */
+export interface WholeConversation extends Pick<MessagesView, 'messages' | 'deleted'> {
+  conversation: ConversationView
+  summary: WholeSummaryView | null
+}
+
 /** By the numbers of the messages of the person: with those after one, with those before one, or with the newest. */
 export type MessagesPage = { after: number; limit?: number } | { before?: number; limit?: number }
 

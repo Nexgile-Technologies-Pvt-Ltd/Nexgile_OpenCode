@@ -156,6 +156,7 @@ const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, 
 const TIMES = { repeatKey: 'k', timeoutMs: 60_000, beginBy: null }
 const TALK = { id: 'talk-of-sales', personId: PERSON, package: 'refunds', agent: 'refund-agent', title: null, beginKey: 'begun', keepMs: 1000, at }
 const TURN = { conversationId: 'talk-of-sales', body: 'digest', said: new Uint8Array([1]), at, isNewer: false }
+const SUMMARY: Omit<store.NewSummary, 'runId'> = { conversationId: TALK.id, isForAll: false, basedOn: null, upTo: 1, waiting: [], messages: 1, by: 'agent', isCorrected: false, body: new Uint8Array([3]), rests: [], at, oldestAt: at }
 const heldOf = ({ runId }: Pick<Ids, 'runId'>): store.HeldTurn => ({ conversationId: TALK.id, number: 1, runId, isNotWanted: false, isAnswered: false, isOver: false, writer: null, shown: null })
 const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
 
@@ -211,7 +212,25 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   letTurnsIn: { call: (tx) => store.letTurnsIn(tx, { most: 10, now: at }), answer: { letIn: [], waiting: 0 } },
   listTurnTools: { call: (tx, ids) => store.listTurnTools(tx, [ids.runId]), answer: [] },
   listTurnApprovals: { call: (tx, ids) => store.listTurnApprovals(tx, [ids.runId]), answer: [] },
+  listTurnsNumbered: { call: (tx) => store.listTurnsNumbered(tx, TALK.id, [1, 2]), answer: [] },
+  statesOfActs: { call: (tx, ids) => store.statesOfActs(tx, [ids.attemptId, 'approval']), answer: [] },
+  listConversationsWithOldTurns: { call: (tx) => store.listConversationsWithOldTurns(tx, new Date('2030-01-01')), answer: [] },
+  listOldTurns: { call: (tx) => store.listOldTurns(tx, TALK.id, new Date('2030-01-01')), answer: [] },
+  listAnswersWithFilesOf: { call: (tx, ids) => store.listAnswersWithFilesOf(tx, TALK.id, [ids.runId]), answer: [] },
+  listSaidTimes: { call: (tx) => store.listSaidTimes(tx, TALK.id, 2), answer: [] },
+  countTurns: { call: (tx) => store.countTurns(tx, TALK.id), answer: { count: 0, first: null } },
+  // for this area there is no such conversation, so nothing is left of it
+  isNothingLeft: { call: (tx) => store.isNothingLeft(tx, TALK.id), answer: true },
   listCaseKeys: { call: (tx, ids) => store.listCaseKeys(tx, [ids.caseId]).then((keys) => keys.size), answer: 0 },
+  // conversation-summaries.ts
+  addSummary: { call: (tx, ids) => store.addSummary(tx, { ...SUMMARY, runId: ids.runId }), answer: null },
+  newestSummary: { call: (tx) => store.newestSummary(tx, TALK.id, false), answer: null },
+  getSummary: { call: (tx) => store.getSummary(tx, TALK.id, 1), answer: null },
+  listSummaries: { call: (tx) => store.listSummaries(tx, TALK.id), answer: [] },
+  listSummariesOfRun: { call: (tx, ids) => store.listSummariesOfRun(tx, ids.runId), answer: [] },
+  listOldSummaries: { call: (tx) => store.listOldSummaries(tx, new Date('2030-01-01')), answer: [] },
+  shortenSummary: { call: (tx) => store.shortenSummary(tx, { conversationId: TALK.id, number: 1 }, { body: new Uint8Array([4]), oldestAt: at }), answer: undefined },
+  deleteSummary: { call: (tx) => store.deleteSummary(tx, { conversationId: TALK.id, number: 1 }), answer: undefined },
   // conversation-events.ts
   holdTurnOfRun: { call: (tx, ids) => store.holdTurnOfRun(tx, ids.runId), answer: null },
   takeWriting: { call: (tx, ids) => store.takeWriting(tx, heldOf(ids), 'me', at), answer: undefined },
@@ -396,6 +415,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
     answer: 'refused',
   },
   getObservations: { call: (tx, ids) => store.getObservations(tx, ids.runId, ['seen']), answer: [] },
+  listKeptObservations: { call: (tx) => store.listKeptObservations(tx, ['seen']), answer: [] },
   runsThatRead: { call: (tx, ids) => store.runsThatRead(tx, ids.runId, ['seen']), answer: [] },
   ownChanges: { call: (tx, ids) => store.ownChanges(tx, ids.runId), answer: [] },
   readForOthers: { call: (tx, ids) => store.readForOthers(tx, ids.runId, null), answer: [] },
@@ -769,6 +789,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteRunRecords: { call: (tx, ids) => store.deleteRunRecords(tx, [ids.runId]), answer: 'refused' },
   markRecordsDeleted: { call: (tx, ids) => store.markRecordsDeleted(tx, [ids.runId], 1), answer: undefined },
   listRunsDeletedBy: { call: (tx) => store.listRunsDeletedBy(tx, 7), answer: [] },
+  forgetRuns: { call: (tx, ids) => store.forgetRuns(tx, ids.caseId, [ids.runId]), answer: [] },
+  letEngineForget: { call: (tx, ids) => store.letEngineForget(tx, [ids.runId]), answer: undefined },
   forgetCase: { call: (tx, ids) => store.forgetCase(tx, ids.caseId), answer: null },
   deleteOldCaseKeys: { call: (tx) => store.deleteOldCaseKeys(tx, new Date('2030-01-01')), answer: undefined },
   listCleanUps: { call: (tx) => store.listCleanUps(tx), answer: [] },
@@ -1010,6 +1032,7 @@ beforeAll(async () => {
     await store.putChatAgents(tx, 'refunds', [{ agent: 'refund-agent', title: 'Refunds', description: null, openTo: ['operator'] }])
     await store.addConversation(tx, { ...TALK, caseId: theirCase, firstRunId: runId, releaseId })
     await store.addTurn(tx, { ...TURN, number: 1, runId, key: 'first' })
+    await store.addSummary(tx, { ...SUMMARY, runId })
     // the second message waits for the answer to the first one
     await store.addStart(tx, { runId: waits, triggerId: null, forPerson: null, accessKey: null, content: null, at, waits: true })
     await store.addTurn(tx, { ...TURN, number: 2, runId: waits, key: 'later' })
@@ -1218,6 +1241,8 @@ describe('no function reaches a row of another area', () => {
       expect([await store.listChatAgents(tx), await store.listConversations(tx, { personId: PERSON }), [await store.getConversation(tx, TALK.id)], [await store.holdConversation(tx, TALK.id)]]).toMatchObject([[{ agent: 'refund-agent', releaseId: ids.releaseId }], [{ ...talk, isAtWork: true }], [talk], [talk]])
       expect([(await store.findConversationOfRun(tx, ids.runId))?.id, await store.findBegun(tx, PERSON, ['begun']), await store.findBegun(tx, 'p', ['begun'])]).toEqual([TALK.id, TALK.id, null])
       expect([(await store.listTurns(tx, TALK.id, {})).map(({ number }) => number), (await store.getTurn(tx, TALK.id, { number: 1 }))?.runId, await store.listOpenRunsOfCase(tx, ids.caseId)]).toEqual([[1, 2], ids.runId, [{ runId: ids.runId, parentRunId: null }]])
+      expect([(await store.listSummaries(tx, TALK.id)).length, (await store.listSummariesOfRun(tx, ids.runId)).length, (await store.newestSummary(tx, TALK.id, false))?.number, await store.countTurns(tx, TALK.id), await store.isNothingLeft(tx, TALK.id), await store.listConversationsWithOldTurns(tx, new Date('2030-01-01')), await store.listKeptObservations(tx, ['seen'])]).toEqual([1, 1, 1, { count: 2, first: 1 }, false, [TALK.id], ['seen']])
+      expect((await store.statesOfActs(tx, [ids.attemptId, 'approval', 'x'])).map(({ state }) => state).sort()).toEqual(['open', 'sent'])
       // the first one waits for a person, so it holds up nothing; the second one has not begun
       expect([await store.listTurnTools(tx, [ids.runId]), await store.listTurnApprovals(tx, [ids.runId])].map((list) => list.length)).toEqual([2, 3])
       expect([(await store.listHiddenValues(tx, 'case-of-sales')).length, (await store.listFilesOfCase(tx, ids.caseId)).length]).toEqual([1, 1])

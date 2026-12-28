@@ -226,7 +226,10 @@ function lastSeen(request: Request): number | undefined {
 }
 
 const TalkFile = z.object({
-  format: z.literal('nexgile.conversation/v1'), conversation: Titled, messages: z.array(Message),
+  format: z.literal('nexgile.conversation/v1'), conversation: Titled,
+  /** So many messages at the beginning are deleted. Left out: none. */
+  deleted: z.int().optional(),
+  messages: z.array(Message),
   /** What the agent hears of the older messages. Left out: it hears every message word for word. */
   summary: WholeSummary.omit({ earlier: true, isNewest: true }).optional(),
 })
@@ -464,7 +467,7 @@ export const conversationRoutes = [
     },
   }),
   route({
-    id: 'conversations.correctSummary',
+    id: 'conversations.correct_summary',
     method: 'PUT',
     path: '/api/v1/areas/:area/conversations/:conversation/summary',
     who: OWN,
@@ -472,6 +475,7 @@ export const conversationRoutes = [
     summary: 'The person writes the summary anew, and the agent goes on from theirs with the next message. The one before stays, and the record names both. "instead": the number of the summary that is corrected. When a newer one has come in between, 409 with "summary_changed".',
     params: ConversationPath,
     body: z.strictObject({ /** One line for each point, at most about 8,000 characters. A line can end with the messages that it comes from: "(message 3)". */ text: z.string(), instead: z.int().min(1) }),
+    errors: ['conflict'],
     answer: Summary,
     example: { body: { text: '- The invoice is INV-2026-119, and not INV-2026-118. (message 2)', instead: 2 }, answer: { ...EXAMPLE_SUMMARY, number: 3, by: 'person', isCorrected: true } },
     async handle({ runtime, area, caller, params, body }) {
@@ -567,7 +571,7 @@ export const conversationRoutes = [
         const { timeZone } = runtime.settings.areas.find(({ id }) => id === area)!
         return new Response(conversationAsMarkdown(found, { language: query.language, timeZone }), { headers: file('text/markdown; charset=utf-8', 'md') })
       }
-      const talk = TalkFile.parse({ format: 'nexgile.conversation/v1', conversation: found.conversation, messages: found.messages.map(messageOf), ...(found.summary && { summary: found.summary }) })
+      const talk = TalkFile.parse({ format: 'nexgile.conversation/v1', conversation: found.conversation, ...(found.deleted > 0 && { deleted: found.deleted }), messages: found.messages.map(messageOf), ...(found.summary && { summary: found.summary }) })
       return new Response(`${JSON.stringify(talk, null, 2)}\n`, { headers: file('application/json', 'json') })
     },
   }),
@@ -606,7 +610,7 @@ export const conversationRoutes = [
     },
   }),
   route({
-    id: 'conversations.readSummary',
+    id: 'conversations.read_summary',
     method: 'GET',
     path: '/api/v1/areas/:area/all-conversations/:conversation/summary',
     who: PEOPLE,

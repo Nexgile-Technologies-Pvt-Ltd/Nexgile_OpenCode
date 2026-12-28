@@ -3224,6 +3224,15 @@ export interface ApiRoutes {
         costUsd: string
         run: string
       }>
+      summary: {
+        number: number
+        messages: number
+        upTo: number
+        by: "agent" | "person"
+        isCorrected: boolean
+        at: string
+      } | null
+      deleted: number
       hasEarlier: boolean
       hasLater: boolean
       events: number
@@ -3245,6 +3254,68 @@ export interface ApiRoutes {
       turn: number
       run: string
       isNew: boolean
+    }
+  }
+  /** What the agent hears in the place of the older messages, when a conversation is long: a summary that a model has written, and the numbers, amounts and days that a program has copied out of them. 404 with "no_such_summary": there is none, because it hears every message word for word. */
+  'conversations.summary': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: {
+      number?: number
+    }
+    body: undefined
+    answer: {
+      number: number
+      messages: number
+      upTo: number
+      by: "agent" | "person"
+      isCorrected: boolean
+      at: string
+      isReadable: boolean
+      isNewest: boolean
+      text: string
+      values: Array<{
+        turn: number
+        by: "person" | "agent"
+        values: Array<string>
+      }>
+      acts: Array<{
+        turn: number
+        action: string
+        title: string
+        input: string | null
+        state: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open"
+      }>
+      earlier: Array<{
+        number: number
+        messages: number
+        upTo: number
+        by: "agent" | "person"
+        isCorrected: boolean
+        at: string
+      }>
+    }
+  }
+  /** The person writes the summary anew, and the agent goes on from theirs with the next message. The one before stays, and the record names both. "instead": the number of the summary that is corrected. When a newer one has come in between, 409 with "summary_changed". */
+  'conversations.correct_summary': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: undefined
+    body: {
+      text: string
+      instead: number
+    }
+    answer: {
+      number: number
+      messages: number
+      upTo: number
+      by: "agent" | "person"
+      isCorrected: boolean
+      at: string
     }
   }
   /** What happens in a conversation, while it happens: the words of an answer as the model writes them, its tools, its sources, and its end. */
@@ -3409,6 +3480,7 @@ export interface ApiRoutes {
         title: string | null
         titleBy: "program" | "person"
       }
+      deleted?: number
       messages: Array<{
         role: "person"
         number: number
@@ -3518,6 +3590,28 @@ export interface ApiRoutes {
         costUsd: string
         run: string
       }>
+      summary?: {
+        number: number
+        messages: number
+        upTo: number
+        by: "agent" | "person"
+        isCorrected: boolean
+        at: string
+        isReadable: boolean
+        text: string
+        values: Array<{
+          turn: number
+          by: "person" | "agent"
+          values: Array<string>
+        }>
+        acts: Array<{
+          turn: number
+          action: string
+          title: string
+          input: string | null
+          state: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open"
+        }>
+      }
     }
   }
   /** The conversations of everybody in the area, the one with the newest message first: who talks with which agent, in which state it is and what it costs, and nothing of what is said. */
@@ -3685,9 +3779,60 @@ export interface ApiRoutes {
         costUsd: string
         run: string
       }>
+      summary: {
+        number: number
+        messages: number
+        upTo: number
+        by: "agent" | "person"
+        isCorrected: boolean
+        at: string
+      } | null
+      deleted: number
       hasEarlier: boolean
       hasLater: boolean
       events: number
+    }
+  }
+  /** The summary of the older messages in the conversation of somebody else, by the same rules as their messages ("conversations.textsFor"). Each look stands in the record of the area. What the area hides stays hidden. */
+  'conversations.read_summary': {
+    params: {
+      area: string
+      conversation: string
+    }
+    query: {
+      number?: number
+    }
+    body: undefined
+    answer: {
+      number: number
+      messages: number
+      upTo: number
+      by: "agent" | "person"
+      isCorrected: boolean
+      at: string
+      isReadable: boolean
+      isNewest: boolean
+      text: string
+      values: Array<{
+        turn: number
+        by: "person" | "agent"
+        values: Array<string>
+      }>
+      acts: Array<{
+        turn: number
+        action: string
+        title: string
+        input: string | null
+        state: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open"
+      }>
+      earlier: Array<{
+        number: number
+        messages: number
+        upTo: number
+        by: "agent" | "person"
+        isCorrected: boolean
+        at: string
+      }>
     }
   }
   /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
@@ -6681,12 +6826,15 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'conversations.end': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/end', roles: null },
   'conversations.messages': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/messages', roles: null },
   'conversations.send': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/messages', roles: null },
+  'conversations.summary': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/summary', roles: null },
+  'conversations.correct_summary': { method: 'PUT', path: '/api/v1/areas/{area}/conversations/{conversation}/summary', roles: null },
   'conversations.events': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/events', roles: null },
   'conversations.stop': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/stop', roles: null },
   'conversations.again': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/again', roles: null },
   'conversations.export': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/export', roles: null },
   'conversations.all': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations', roles: ['operator', 'auditor'] },
   'conversations.read': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations/{conversation}/messages', roles: ['*'] },
+  'conversations.read_summary': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations/{conversation}/summary', roles: ['*'] },
   'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['*'] },
   'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['*'] },
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['*'] },

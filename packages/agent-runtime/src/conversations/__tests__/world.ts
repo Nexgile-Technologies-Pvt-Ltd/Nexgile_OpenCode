@@ -90,6 +90,7 @@ export class TalkWorld {
     const talks = new Conversations({
       store, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args) }, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, messageDays: this.messageDays, summaryDays: this.summaryDays, shownToPeople: this.policy.shownToPeople }), passesOn: () => this.passesOn,
       files: { isOn: () => this.fileRules !== null, whenAllLookedAt: (...args) => this.files.whenAllLookedAt(...args) },
+      engine: { forget: (runId) => w.engine.forget(runId) },
       onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run),
       goOn: async (_area, runId, { person, reason }) => {
         const ended = await w.engine.result(runId)
@@ -216,6 +217,20 @@ export class TalkWorld {
 function taken(result: MessageTaken | TalkRefused): MessageTaken {
   if (result.kind === 'refused') throw new Error(`Refused: ${result.reason}: ${result.message}`)
   return result
+}
+
+/** Every place in the database, of the program and of its engine, that holds this text, also inside of bytes. */
+export async function placesWith(t: TalkWorld, text: string): Promise<string[]> {
+  const tables = (await t.w.sql`
+    select n.nspname as schema, c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where c.relkind = 'r' and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_%' order by 1, 2`) as Array<{ schema: string; name: string }>
+  if (tables.length < 40) throw new Error('These are not all tables')
+  const found: string[] = []
+  for (const { schema, name } of tables) {
+    const [{ n }] = (await t.w.sql.unsafe(`select count(*)::int as n from "${schema}"."${name}" x where position($1 in to_jsonb(x)::text) > 0 or position($2 in to_jsonb(x)::text) > 0`, [text, Buffer.from(text).toString('hex')])) as [{ n: number }]
+    if (n > 0) found.push(`${schema}.${name}`)
+  }
+  return found
 }
 
 export const textOf = ({ parts }: MessageView): string | null => parts.find((part) => part.kind === 'text')?.text ?? null

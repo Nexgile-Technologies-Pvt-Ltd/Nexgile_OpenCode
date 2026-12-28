@@ -18,6 +18,7 @@ import {
   addQuestionFile,
   addRun,
   addStart,
+  addSummary,
   addTurn,
   answerTurn,
   askWorkers,
@@ -48,7 +49,7 @@ import {
   takeCase,
   takeFromBudget,
 } from '../../store/index.ts'
-import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, type ForgettingEngine, setRecordDays } from '../deletion.ts'
+import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, deleteValuesOfRuns, type ForgettingEngine, setRecordDays } from '../deletion.ts'
 import { TalkTexts } from '../../conversations/texts.ts'
 import { exportCase } from '../case-copy.ts'
 import { exportRecords } from '../export.ts'
@@ -133,6 +134,10 @@ async function talk(scope: RunScope, number: number, said: string, answered: str
     if (number === 1) await addConversation(tx, { id: conversationId, personId: 'sam', package: 'refunds', agent: 'reader', caseId, firstRunId: runId, releaseId, title: await texts.closeTitle(scope, key, said), beginKey: conversationId, keepMs: 1000 * DAY_MS, at })
     await addTurn(tx, { conversationId, number, runId, key: `digest ${number}`, body: 'digest', said: await texts.closeSaid(scope, key, { text: said }), at, isNewer: false })
     await answerTurn(tx, { runId, answered: await texts.closeAnswer(scope, key, { text: answered, sources: [{ number: 1, title: `Letter of ${ADA}`, tool: 'read:get-letter', receipt: 'seen-1' }] }), tokens: 7, at })
+    await addSummary(tx, {
+      conversationId, isForAll: false, basedOn: number === 1 ? null : number - 1, upTo: number, waiting: [], messages: number, by: 'agent', isCorrected: false, runId, rests: ['seen-1'], at, oldestAt: at,
+      body: await texts.closeSummary(scope, key, { points: [{ text: `In short: ${said}`, turns: [number], at: at.toISOString() }], kept: [{ turn: number, by: 'person', words: `${said} INV-1`, values: ['INV-1'], at: at.toISOString() }], acts: [] }),
+    })
   })
 }
 
@@ -224,6 +229,7 @@ const TABLES: Record<string, string> = {
   starts: 'x.run_id = $run',
   conversations: 'x.case_id = $case',
   conversation_turns: 'x.run_id = $run',
+  conversation_summaries: 'x.run_id = $run',
   record_list_runs: 'x.run_id = $run',
   question_files: 'x.question_id in (select id from questions where run_id = $run)',
   files: 'x.run_id = $run',
@@ -374,7 +380,7 @@ describe('the personal data of a case', () => {
     expect(rows.worker_calls).toEqual([])
     expect(rows.agent_memory_entries).toEqual([])
     expect(rows.run_tags).toEqual([])
-    expect([rows.conversations, rows.conversation_turns]).toEqual([[], []])
+    expect([rows.conversations, rows.conversation_turns, rows.conversation_summaries]).toEqual([[], [], []])
     const files = await filesWith('Ada')
     expect(files.filter((file) => file.includes(scope.runId))).toEqual([])
     expect(await readdir(join(w.t.folder, 'finance', 'runs'))).toEqual([other.runId])
@@ -412,7 +418,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'worker_calls', 'agent_memory_entries', 'run_tags', 'conversations', 'conversation_turns'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'worker_calls', 'agent_memory_entries', 'run_tags', 'conversations', 'conversation_turns', 'conversation_summaries'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -464,18 +470,21 @@ describe('the personal data of a case', () => {
     await look('Bo Lamont')
     await look('Cy Lamont')
     const row = { in: 'row', runId: run.runId } as const
-    expect(found.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'title', name: `talk-${run.caseId}` }, { ...row, what: 'message', name: '1' }]], [run.caseId, [{ ...row, what: 'reply', name: '1' }]]])
+    expect(found.map(({ caseId, places }) => [caseId, places])).toEqual([[run.caseId, [{ ...row, what: 'title', name: `talk-${run.caseId}` }, { ...row, what: 'message', name: '1' }, { ...row, what: 'summary', name: '1' }]], [run.caseId, [{ ...row, what: 'reply', name: '1' }]]])
 
     const lines: string[] = []
     await exportCase(options, run, (line) => void lines.push(line))
     expect(lines.map((line) => JSON.parse(line) as { kind: string }).filter(({ kind }) => kind === 'message')).toMatchObject([
       { by: 'person', person: 'sam', number: 1, text: 'My neighbour Bo Lamont asks', title: 'My neighbour Bo Lamont asks', sources: [], conversation: `talk-${run.caseId}` }, { by: 'agent', text: 'Cy Lamont knows', sources: [{ title: `Letter of ${ADA}` }] },
     ])
+    expect(lines.map((line) => JSON.parse(line) as { kind: string }).filter(({ kind }) => kind === 'summary')).toEqual([
+      expect.objectContaining({ conversation: `talk-${run.caseId}`, person: 'sam', number: 1, upTo: 1, by: 'agent', holds: { points: [expect.objectContaining({ text: 'In short: My neighbour Bo Lamont asks' })], kept: [expect.objectContaining({ values: ['INV-1'] })], acts: [] } }),
+    ])
     // whoever has no keys, or may not read everything, gets none of it
     for (const more of [{}, { keys: w.keys, leftOut: () => Promise.resolve(() => false) }]) {
       const others: string[] = []
       await exportRecords({ store: w.t.store, ...more }, { areaId: 'finance' }, (line) => void others.push(line))
-      expect(others.filter((line) => line.includes('"kind":"message"') || line.includes('Lamont'))).toEqual([])
+      expect(others.filter((line) => line.includes('"kind":"message"') || line.includes('"kind":"summary"') || line.includes('Lamont'))).toEqual([])
     }
   })
 
@@ -494,6 +503,56 @@ describe('the personal data of a case', () => {
     if (claim.kind === 'claimed') await ledger.settle('finance', claim.attempt.attemptId, { state: 'failed', problem: { code: 'x', message: 'x' } })
     expect(await deletePersonalData(options, 'finance', scope.caseId, by)).toEqual([scope.runId])
     expect(await w.sql`select 1 from area_events`).toHaveLength(1)
+  })
+
+  test('goes in some of its runs, while the case goes on: what stood in their events is a digest, and the record still holds', async () => {
+    const [first, other] = [await fullRun(), await fullRun()]
+    const second = { ...first, runId: 'second' }
+    const { releaseId } = (await w.t.store.inArea('finance', (tx) => getRun(tx, first.runId)))!
+    await w.t.store.inArea('finance', (tx) => addRun(tx, { id: 'second', caseId: first.caseId, releaseId, package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'person', id: 'sam' }, input: { inline: 1 }, at: w.clock.now() }))
+    await w.record.append(finished(second, 'read', { customer: ADA }))
+    await talk(second, 2, `${ADA} asks again`, 'Yes.')
+    const forget = (caseId: string, runIds: string[]) => w.t.store.inArea('finance', (tx) => deleteValuesOfRuns(tx, w.keys, caseId, runIds))
+    // one of them is not over
+    expect(await forget(first.caseId, [first.runId, 'second'])).toBe(false)
+    await end(second)
+    await keep()
+    const [left, ofOthers] = [await rowsOf(second), await rowsOf(other)]
+    const kept = await w.sql`select number, digest, sha256(private) as private from run_events where run_id = ${first.runId} order by number`
+    // a run of another case is not taken, whoever names it
+    expect(await forget(first.caseId, [first.runId, other.runId])).toBe(true)
+
+    const rows = await rowsOf(first)
+    const holds = ['hidden_values', 'conversations', 'conversation_summaries', 'agent_memory_entries']
+    for (const table of Object.keys(TABLES).filter((name) => !holds.includes(name))) expect([table, rows[table]!.filter((row) => row.includes('Ada'))]).toEqual([table, []])
+    expect([rows.conversation_turns, rows.run_tags, JSON.parse(rows.files![0]!).state, JSON.parse(rows.cases![0]!).data_key === null]).toEqual([[], [], 'gone', false])
+    // the row of the case and the summaries of the conversation belong to both, and they have an end of their own
+    const alone = Object.keys(TABLES).filter((table) => !['cases', 'case_signs', 'hidden_values', 'conversations'].includes(table))
+    const after = await rowsOf(second)
+    expect(alone.map((table) => after[table])).toEqual(alone.map((table) => left[table]))
+    expect(await rowsOf(other)).toEqual(ofOthers)
+
+    const marks = await w.sql`select number, digest, private from run_events where run_id = ${first.runId} order by number`
+    expect(marks.map(({ digest }: { digest: string }) => digest)).toEqual(kept.map(({ digest }: { digest: string }) => digest))
+    for (const [index, { private: mark }] of (marks as Array<{ private: Uint8Array | null }>).entries()) expect(mark && Buffer.from(mark).toString('hex')).toBe(kept[index]!.private && `02${Buffer.from(kept[index]!.private).toString('hex')}`)
+    const events = await w.record.read({ ...first, after: 0, limit: 10 })
+    expect(events.map((event) => event.personalDataDeleted ?? false)).toEqual([false, true, true, true, true])
+    expect((await w.record.read({ ...second, after: 0, limit: 10 })).map((event) => event.personalDataDeleted ?? false)).not.toContain(true)
+    expect(await verifyRecord(check, first)).toMatchObject({ events: 5, isDeleted: false, problem: null })
+    expect(await verifyArea(check, 'finance')).toMatchObject({ runs: 3, problems: [] })
+    // the object store and the engine follow with the next cleaning, and a second time changes nothing
+    expect(forgotten).toEqual([])
+    expect(await cleanUp(options, 'finance')).toBe(1)
+    expect(forgotten).toEqual([first.runId])
+    expect(await readdir(join(w.t.folder, 'finance', 'runs'))).toEqual([other.runId])
+    expect(await forget(first.caseId, [first.runId])).toBe(true)
+    expect(await verifyRecord(check, first)).toMatchObject({ problem: null })
+
+    // whoever writes another digest into such a place, or empties it, is seen
+    await w.sql`update run_events set private = '\\x02'::bytea || sha256('Ada'::bytea) where run_id = ${first.runId} and number = 2`
+    expect((await verifyRecord(check, first)).problem).toMatchObject({ code: 'changed', number: 2 })
+    await w.sql`update run_events set private = null where run_id = ${first.runId} and number = 2`
+    expect((await verifyRecord(check, first)).problem).not.toBeNull()
   })
 
   test('goes in several runs of the case, and what comes later is a new case', async () => {

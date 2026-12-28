@@ -3,6 +3,7 @@ import { type ChatSummary, MOST_OF_POINTS, NOTHING_KEPT, oldestIn, pointsIn, tex
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { addSummary, type AreaTx, type ConversationRow, getSummary, listSaidTimes, listSummaries, sha256, type Store, type SummaryRow } from '../store/index.ts'
+import { openIn, statesNow, withStates } from './acts.ts'
 import { refused, type Shown } from './talking.ts'
 import type { TalkTexts } from './texts.ts'
 import type { ConversationsOptions, SummaryView, TalkRefused, WholeSummaryView } from './types.ts'
@@ -35,8 +36,9 @@ export class Summaries {
     const row = number === undefined ? newestOf(rows) : (rows.find((one) => one.number === number) ?? null)
     if (!row) return null
     const holds = await texts.openSummary({ areaId, runId: row.runId }, key, row.body)
+    const states = holds && (await store.inArea(areaId, (tx) => statesNow(tx, openIn(holds)), 'conversations.acts'))
     const pkg = await releases.load(areaId, conversation.releaseDigest)
-    const { points, kept, acts } = holds ?? NOTHING_KEPT
+    const { points, kept, acts } = holds ? withStates(holds, states!) : NOTHING_KEPT
     return {
       ...viewOf(row), isReadable: holds !== null, isNewest: row.number === newestOf(rows)!.number, text: await shown(textOfPoints(points)),
       values: await Promise.all(kept.map(async ({ turn, by, values }) => ({ turn, by, values: await Promise.all(values.map(shown)) }))),
@@ -46,8 +48,9 @@ export class Summaries {
   }
 
   /**
-   * What the person says instead: the next answer goes on from it. `text`: checked already. What a program has copied out of the messages stays
-   * beside it, because it is what stood there, and the agent hears that the correction counts for more.
+   * What the person says instead: the next answer goes on from it. `text`: checked already. The numbers that a program has copied out of the
+   * messages stay beside it, because they stood there, and the agent hears that the correction counts for more. The words around them go: they
+   * would say again what the person has just changed.
    */
   async correct(areaId: string, { id, caseId, personId, package: name, agent }: ConversationRow, text: string, instead: number): Promise<SummaryView | TalkRefused> {
     const { store, clock, keys, texts } = this.options
@@ -58,7 +61,7 @@ export class Summaries {
     if (!row || !key) return NO_SUCH_SUMMARY
     const before = (await texts.openSummary({ areaId, runId: row.runId }, key, row.body)) ?? NOTHING_KEPT
     const at = clock.now()
-    const holds: ChatSummary = { ...before, points: pointsOf(text, before, times, at) }
+    const holds: ChatSummary = { ...before, points: pointsOf(text, before, times, at), kept: before.kept.map((one) => ({ ...one, words: null })) }
     if (withinRoom(holds.points).length < holds.points.length) return TOO_LONG
     const { conversationId, runId, isForAll, upTo, waiting, messages, rests } = row
     const body = await texts.closeSummary({ areaId, runId }, key, holds)
@@ -84,7 +87,8 @@ export class Summaries {
 function pointsOf(text: string, before: ChatSummary, times: ReadonlyArray<{ number: number; saidAt: Date }>, at: Date): ChatSummary['points'] {
   const of = new Map([...before.points.flatMap(({ turns, at: said }) => turns.map((turn) => [turn, said] as const)), ...times.map(({ number, saidAt }) => [number, saidAt.toISOString()] as const)])
   const known = new Map(before.points.map((point) => [textOfPoints([point]), point]))
-  return pointsIn(text, of, at.toISOString()).map((point) => known.get(textOfPoints([point])) ?? point)
+  // nothing of what a person has written is cut off: it has room, or they hear that it has none
+  return pointsIn(text, of, at.toISOString(), Infinity).map((point) => known.get(textOfPoints([point])) ?? point)
 }
 
 const named = ({ number, body }: SummaryRow): { number: number; digest: string } => ({ number, digest: sha256(body) })

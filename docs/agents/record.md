@@ -67,7 +67,7 @@ An auditor who may not see the settings takes the public key once from an admini
 bun run apps/agent-runtime/src/main.ts record export --area finance --out finance.jsonl
 ```
 
-It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone, and `--case` all runs of one case. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file. The file is written as it is read, so its size does not matter to the memory. When the record of a run is deleted after its time while its events are being written, the line `record-deleted` comes after them and says how many are in the file, and which event of the area says that it was deleted. A file that is there is never replaced.
+It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone, and `--case` all runs of one case. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file, and with it what was said in a [conversation](conversations.md): a line `message` for each message and each answer, and a line `summary` for each summary that was made in that run. The file is written as it is read, so its size does not matter to the memory. When the record of a run is deleted after its time while its events are being written, the line `record-deleted` comes after them and says how many are in the file, and which event of the area says that it was deleted. A file that is there is never replaced.
 
 A line with `"formNotKnown": true` is an event that a newer version of the Runtime wrote. It has everything that the event has, as that version wrote it. In the file that the console gives, its personal data is always left out, because this version cannot say whose it is.
 
@@ -129,6 +129,8 @@ bun run apps/agent-runtime/src/main.ts record forget --area finance --case 0193â
 `--case` can stand there several times. Each case is deleted by itself: one that cannot go holds up no other, is named, and the command ends with 1.
 
 It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first, in the Console or with a [stop](stops.md). A run that had failed never goes on after it, also not when an operator lets its step try again before the clean-up of the engine.
+
+A case can also lose the values of some of its runs and go on: the oldest messages of a [conversation](conversations.md#how-long-it-is-kept) go after the `messageDays` of the area. The key of the case stays for the others, so in each event of such a run the personal part itself is deleted, and the digest that it had stands in its place. It is a digest of encrypted bytes, from which nobody can guess anything. With it, the check of the run finds what it found before.
 
 What agents have [remembered out of this case](memory.md#personal-data) goes too. What they remember about the same customer out of other cases stays: an operator deletes it on the page **Memory** of the Console.
 

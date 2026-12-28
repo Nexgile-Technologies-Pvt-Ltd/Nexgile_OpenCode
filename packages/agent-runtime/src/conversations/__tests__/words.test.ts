@@ -60,7 +60,7 @@ describe('the file', () => {
   const conversation = { id: 'c', agentTitle: 'IT Help', title: 'VPN', release: { version: '1.2.0', digest: 'd', since: at }, createdAt: at } as ConversationView
   const said = (text: string): MessageView => ({ role: 'person', number: 1, turn: 1, at, isReadable: true, parts: [{ kind: 'text', text }] })
   const answered = (parts: MessagePart[], more: object = {}): MessageView => ({ role: 'agent', number: 2, turn: 1, at, isReadable: true, parts, state: 'answered', problem: null, canTryAgain: false, release: { version: '1.2.0', digest: 'd' }, isNewer: false, tokens: 0, costUsd: '0', runId: 'r', ...more }) as MessageView
-  const file = (messages: MessageView[], language: 'en' | 'de' = 'en', about = conversation) => conversationAsMarkdown({ conversation: about, messages, summary: null }, { language, timeZone: 'Europe/Berlin' })
+  const file = (messages: MessageView[], language: 'en' | 'de' = 'en', about = conversation) => conversationAsMarkdown({ conversation: about, deleted: 0, messages, summary: null }, { language, timeZone: 'Europe/Berlin' })
   const document = { page: 'p', version: '7', address: 'https://docs.acme.test/vpn', changedAt: null }
 
   test('names the sources of an answer below it, with the version that was read', () => {

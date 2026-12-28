@@ -35,6 +35,13 @@ create policy one_area on conversation_summaries
   using (area_id = current_setting('agent_runtime.area_id', true) or current_setting('agent_runtime.area_id', true) = '*')
   with check (area_id = current_setting('agent_runtime.area_id', true) or current_setting('agent_runtime.area_id', true) = '*');
 
+-- 'engine': the values of the run stay, and what the engine keeps of it goes, because that says more than its own messages do.
+alter table runs drop constraint runs_cleanup_due_check, add constraint runs_cleanup_due_check check (cleanup_due in ('engine', 'values', 'record')) not valid;
+alter table runs validate constraint runs_cleanup_due_check;
+
+-- A run whose values are deleted while its case goes on. Of a run of a forgotten case the row of the case says it too.
+alter table runs add column values_deleted_at timestamptz;
+
 -- What `forget_case` empties of its runs, for whoever forgets some of them.
 create function forget_run_rows(p_area text, p_runs text[]) returns void language plpgsql set search_path = public, pg_temp as $$
 begin
@@ -44,13 +51,16 @@ begin
     error = without_words(error) where area_id = p_area and run_id = any (p_runs);
   delete from question_files f using questions q where f.area_id = p_area and q.area_id = p_area and q.id = f.question_id and q.run_id = any (p_runs);
   update decisions set reason = case when reason is null then null else '[deleted]' end, own_reason = case when own_reason is null then null else '[deleted]' end, wanted = null, saw = '', seen_digest = ''
-    where area_id = p_area and (approval_id in (select id from approvals where area_id = p_area and run_id = any (p_runs)) or question_id in (select id from questions where area_id = p_area and run_id = any (p_runs)));
+    where area_id = p_area and id = any (array(
+      select d.id from approvals a, decisions d where a.area_id = p_area and a.run_id = any (p_runs) and d.area_id = p_area and d.approval_id = a.id union all
+      select d.id from questions q, decisions d where q.area_id = p_area and q.run_id = any (p_runs) and d.area_id = p_area and d.question_id = q.id
+    ));
   update approvals set digest = 'deleted ' || id, request = '{}', request_digest = null, request_size = null, title = '[deleted]', ended_reason = case when ended_reason is null then null else '[deleted]' end
     where area_id = p_area and run_id = any (p_runs);
   update questions set request = '{}', request_digest = null, request_size = null, title = '[deleted]', ended_reason = case when ended_reason is null then null else '[deleted]' end,
     answer = case when answer is null and answer_digest is null then null else 'null'::jsonb end, answer_digest = null, answer_size = null
     where area_id = p_area and run_id = any (p_runs);
-  update runs set cleanup_due = coalesce(cleanup_due, 'values') where area_id = p_area and id = any (p_runs);
+  update runs set values_deleted_at = coalesce(values_deleted_at, now()), cleanup_due = case when cleanup_due = 'record' then cleanup_due else 'values' end where area_id = p_area and id = any (p_runs);
 end
 $$;
 
@@ -77,21 +87,23 @@ $$;
 
 -- Some runs of a case that goes on. The key of the case stays, so the personal fields of their events go themselves. In the place of each stands
 -- the digest that it had (`private-part.ts`): the chain of the run holds as before, and nobody can read or guess what stood there.
--- False: one of them is not over.
-create function forget_runs(p_runs text[]) returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+-- Null: one of them is not over.
+create function forget_runs(p_case text, p_runs text[]) returns text[] language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   a text := area_of_transaction();
+  found_runs text[];
 begin
-  perform 1 from runs where area_id = a and id = any (p_runs) order by id for update;
-  if exists (select 1 from runs where area_id = a and id = any (p_runs) and ended_at is null)
-    or exists (select 1 from action_attempts where area_id = a and run_id = any (p_runs) and ended_at is null) then
-    return false;
+  perform 1 from runs where area_id = a and case_id = p_case and id = any (p_runs) order by id for update;
+  select coalesce(array_agg(id order by id), '{}') into found_runs from runs where area_id = a and case_id = p_case and id = any (p_runs);
+  if exists (select 1 from runs where area_id = a and id = any (found_runs) and ended_at is null)
+    or exists (select 1 from action_attempts where area_id = a and run_id = any (found_runs) and ended_at is null) then
+    return null;
   end if;
-  perform forget_run_rows(a, p_runs);
-  update run_events set private = '\x02'::bytea || sha256(private) where area_id = a and run_id = any (p_runs) and private is not null and get_byte(private, 0) <> 2;
-  return true;
+  perform forget_run_rows(a, found_runs);
+  update run_events set private = '\x02'::bytea || sha256(private) where area_id = a and run_id = any (found_runs) and private is not null and get_byte(private, 0) <> 2;
+  return found_runs;
 end
 $$;
 
-revoke all on function forget_run_rows(text, text[]), forget_runs(text[]) from public;
-grant execute on function forget_runs(text[]) to nexgile_agents;
+revoke all on function forget_run_rows(text, text[]), forget_runs(text, text[]) from public;
+grant execute on function forget_runs(text, text[]) to nexgile_agents;

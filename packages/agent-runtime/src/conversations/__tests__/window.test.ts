@@ -1,6 +1,6 @@
 /** Which messages the model reads word for word, and which ones go into the summary (CHT-5). */
 import { describe, expect, test } from 'bun:test'
-import { fitHistory, MOST_BEFORE, type PastTurn } from '../window.ts'
+import { fitHistory, MOST_BEFORE, type PastTurn, roomFor } from '../window.ts'
 
 const turns = (sizes: readonly number[], waiting: readonly number[] = []): PastTurn[] => sizes.map((size, index) => ({ number: index + 1, size, waits: waiting.includes(index + 1) }))
 const numbers = (some: readonly PastTurn[]): number[] => some.map(({ number }) => number)
@@ -65,5 +65,25 @@ describe('what goes to the model word for word', () => {
       const oldest = words[0]?.number ?? 0
       expect(older.every((turn) => turn.number < oldest || (turn.waits && how.isSummed))).toBe(true)
     }
+  })
+})
+
+describe('the room of each message', () => {
+  const texts = (...sizes: Array<[number, number]>) => sizes.map(([said, answer]) => [{ length: said }, { length: answer }] as const)
+
+  test('is all of it, while there is room', () => {
+    expect(roomFor([])).toEqual([])
+    expect(roomFor(texts([100, 200], [15_000, 10], [10, 20_000], [5, 5]))).toEqual([[100, 200], [15_000, 10], [10, 20_000], [5, 5]])
+  })
+
+  test('for the last one is all of it in any case, and the others keep a beginning and an end', () => {
+    expect(roomFor(texts([100_000, 30_000]))).toEqual([[100_000, 30_000]])
+    expect(roomFor(texts([20_000, 10], [100_000, 5]))).toEqual([[12_000, 10], [100_000, 5]])
+  })
+
+  test('before it, the newer ones come first', () => {
+    // 12,000 for each of the two long ones and 20 for the last one are gone before anybody gets more
+    expect(roomFor(texts([30_000, 0], [20_000, 0], [10, 10]))).toEqual([[12_000 + 7_980, 0], [20_000, 0], [10, 10]])
+    expect(roomFor(texts([30_000, 0], [90_000, 0], [10, 10]))).toEqual([[12_000, 0], [12_000 + 15_980, 0], [10, 10]])
   })
 })

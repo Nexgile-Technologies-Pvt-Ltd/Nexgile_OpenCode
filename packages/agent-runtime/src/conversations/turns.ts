@@ -2,22 +2,25 @@
 import {
   type AnswerReader, type ChatAnswer, type ChatMessage, type ChatSummary, type InputFile, inputInShort, inShort, type KeptAct, NOTHING_KEPT, type OlderMessage, oldestIn, Sources, withoutSigns, withSigns,
 } from '../agent-step/index.ts'
-import type { AttemptState, Clock, Json, RunScope } from '../contracts/index.ts'
+import type { Clock, Json, RunScope } from '../contracts/index.ts'
 import type { CancelRequest, ChatBefore, ChatHistory, ChatTurn, ChatTurns, HeardTurn } from '../interpreter/index.ts'
 import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import {
-  addSummary, answerTurn, type AreaTx, countTurns, getApproval, getAttempt, getSummary, getTurn, type Kept, listKeptObservations, listTalkEvents, listTurnApprovals, listTurns, listTurnsNumbered, listTurnTools, newestSummary,
-  restsOfRun, sha256, statesOfActs, type Store, StoreError, type SummaryRow, type TurnApproval, type TurnRow,
+  addSummary, answerTurn, type AreaTx, countTurns, getApproval, getAttempt, getSummary, getTurn, type Kept, letEngineForget, listKeptObservations, listTalkEvents, listTurnApprovals, listTurns, listTurnsNumbered, listTurnTools, newestSummary,
+  type NewSummary, restsOfRun, sha256, type Store, StoreError, type SummaryRow, type TurnRow,
 } from '../store/index.ts'
+import { openIn, stateOfAct, statesNow, withStates } from './acts.ts'
 import { beginWriting, StoredAnswerReader } from './answer-reader.ts'
 import type { LiveTalks } from './live-talks.ts'
 import { STOPPED } from './sentences.ts'
 import { eventsBetween, shownOf } from './shown.ts'
 import { stateOf } from './states.ts'
 import { TalkTexts } from './texts.ts'
-import { fitHistory, MOST_OF_A_MESSAGE, type PastTurn } from './window.ts'
+import { fitHistory, MOST_OF_A_MESSAGE, type PastTurn, roomFor } from './window.ts'
 
 const PAGE = 50
+
+type Said = ChatMessage['history'][number]
 
 /** What the model reads in the place of an answer that is not there. */
 const NO_ANSWER: Record<Exclude<HeardTurn['end'], 'answered'>, string> = {
@@ -29,7 +32,6 @@ const NO_ANSWER: Record<Exclude<HeardTurn['end'], 'answered'>, string> = {
 const BROKE_OFF = '[This answer broke off here, because something went wrong.]'
 
 /** How an action stands from which nothing more is to be expected. */
-const ENDED: ReadonlySet<KeptAct['state']> = new Set(['done', 'failed', 'refused', 'over', 'withdrawn'])
 
 type Heard = PastTurn & { row: TurnRow; end: HeardTurn['end'] }
 
@@ -97,7 +99,7 @@ export class StoredChatTurns implements ChatTurns {
         observationIds: await listKeptObservations(tx, [...new Set(rests.flat())]),
         ...((summary || older.length > 0) && {
           older: {
-            isForAll, summary: summary?.number ?? null, states: (await statesOfActs(tx, open)).map(({ id, state }) => ({ id, state: stateOfAct(state) })),
+            isForAll, summary: summary?.number ?? null, states: await statesNow(tx, open),
             turns: summed.map(({ number, end }) => ({ number, end })), acts: await actsOf(tx, summed),
             leftOut: isSummed ? null : ([first ?? older[0]!.number, older.at(-1)!.number] as [number, number]),
           },
@@ -109,7 +111,7 @@ export class StoredChatTurns implements ChatTurns {
   /** The actions in a summary of which nobody knew yet how they end. */
   private async openActs(areaId: string, key: Uint8Array | null, summary: SummaryRow): Promise<string[]> {
     const holds = await this.texts.openSummary({ areaId, runId: summary.runId }, key, summary.body)
-    return (holds?.acts ?? []).filter(({ state }) => !ENDED.has(state)).map(({ id }) => id)
+    return openIn(holds ?? NOTHING_KEPT)
   }
 
   async words(scope: RunScope, { conversation, turn }: ChatTurn, before: ChatBefore, { history: { model }, key: name }: { history: ChatHistory; key: string }): Promise<{ message: ChatMessage; files: InputFile[] } | null> {
@@ -123,7 +125,8 @@ export class StoredChatTurns implements ChatTurns {
     const ends = new Map(turns.map(({ number, end }) => [number, end]))
     const oldEnds = new Map(older?.turns.map(({ number, end }) => [number, end]))
     const sources = new Sources()
-    const history: Array<ChatMessage['history'][number]> = []
+    const history: Said[] = []
+    const near: Array<[Extract<Said, { by: 'person' }>, Extract<Said, { by: 'agent' }>]> = []
     const messages: OlderMessage[] = []
     let now: ChatMessage | null = null
     const files: { this: InputFile[]; earlier: InputFile[] } = { this: [], earlier: [] }
@@ -149,12 +152,11 @@ export class StoredChatTurns implements ChatTurns {
         continue
       }
       const text = came.length === 0 ? said.text : [said.text, `[With this came: ${came.map((file) => `"${file.name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n')
-      history.push(
-        { by: 'person', text: inShort(text, MOST_OF_A_MESSAGE), sentAt },
-        { by: 'agent', text: inShort(end === 'answered' ? withSigns(answer!, sources) : await this.unfinished(areaId, conversation, key, row, end!, sources), MOST_OF_A_MESSAGE) },
-      )
+      near.push([{ by: 'person', text, sentAt }, { by: 'agent', text: end === 'answered' ? withSigns(answer!, sources) : await this.unfinished(areaId, conversation, key, row, end!, sources) }])
     }
     if (now === null) return null
+    const rooms = roomFor(near.map(([one, other]) => [one.text, other.text]))
+    history.push(...near.flatMap((both, index) => both.map((one, which) => ({ ...one, text: inShort(one.text, rooms[index]![which]!) }))))
     if (isCut && history[0]) history[0] = { ...history[0], text: `[Earlier messages of this conversation are left out here, because there is no room for them. When you need them, say so.]\n\n${history[0].text}` }
     if (older) {
       now.older = {
@@ -189,10 +191,16 @@ export class StoredChatTurns implements ChatTurns {
     if (!key) return null
     const at = clock.now()
     const body = await this.texts.closeSummary({ areaId, runId }, key, holds)
-    const kept = await store.inArea(areaId, (tx) => addSummary(tx, {
+    const summary: NewSummary = {
       conversationId, isForAll: older!.isForAll, basedOn: before?.number ?? null, upTo, waiting: turns.flatMap(({ number }) => (number < upTo ? [number] : [])), messages: (before?.messages ?? 0) + older!.turns.filter(({ number }) => number <= upTo).length,
       by: 'agent', isCorrected: before?.isCorrected ?? false, runId, body, rests: observationIds, at, oldestAt: new Date(oldestIn(holds) ?? at),
-    }), 'conversations.keep_summary')
+    }
+    const kept = await store.inArea(areaId, async (tx) => {
+      const made = await addSummary(tx, summary)
+      // no row names what the engine keeps of it, so no time would end for it
+      if (!made) await letEngineForget(tx, [runId])
+      return made
+    }, 'conversations.keep_summary')
     return kept && { number: kept.number, digest: sha256(kept.body) }
   }
 
@@ -237,31 +245,12 @@ export class StoredChatTurns implements ChatTurns {
   }
 }
 
-const stateOfAct = (state: AttemptState | TurnApproval['state']): KeptAct['state'] => {
-  switch (state) {
-    case 'given':
-    case 'used':
-      return 'approved'
-    // it was on its way when somebody ended the run
-    case 'claimed':
-    case 'sent':
-      return 'unknown'
-    default:
-      return state
-  }
-}
-
 async function actsOf(tx: AreaTx, turns: readonly Heard[]): Promise<NonNullable<ChatBefore['older']>['acts']> {
   const of = new Map(turns.map(({ row }) => [row.runId, { turn: row.number, at: row.saidAt.toISOString() }]))
   const runIds = [...of.keys()]
   const approvals = (await listTurnApprovals(tx, runIds)).flatMap(({ id, runId, action, state }) => (action === null ? [] : [{ ...of.get(runId)!, id, kind: 'approval' as const, action, state: stateOfAct(state) }]))
   const attempts = (await listTurnTools(tx, runIds)).flatMap(({ id, runId, tool, state }) => (state === 'read' ? [] : [{ ...of.get(runId)!, id, kind: 'attempt' as const, action: tool.id, state: stateOfAct(state) }]))
   return [...approvals, ...attempts].sort((a, b) => a.turn - b.turn)
-}
-
-function withStates(summary: ChatSummary, states: ReadonlyArray<{ id: string; state: KeptAct['state'] }>): ChatSummary {
-  const now = new Map(states.map(({ id, state }) => [id, state]))
-  return { ...summary, acts: summary.acts.map((act) => ({ ...act, state: now.get(act.id) ?? act.state })) }
 }
 
 const nothingLeft = (error: unknown): null => {

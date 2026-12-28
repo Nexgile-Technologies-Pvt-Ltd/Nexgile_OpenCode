@@ -4,8 +4,8 @@
  */
 import { newerThan, isEmptySummary, oldestIn } from '../agent-step/index.ts'
 import type { Clock } from '../contracts/index.ts'
-import { addAreaEvent, deleteValuesOfRuns, type ForgettingEngine, readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { type ConversationRow, deleteSummary, getSummary, holdConversation, type AreaTx, listOldSummaries, listOldTurns, listOpenRunsOfCase, shortenSummary, type Store } from '../store/index.ts'
+import { addAreaEvent, deleteValuesOfRuns, readCaseKey, type RuntimeKeys } from '../record/index.ts'
+import { type ConversationRow, deleteSummary, getSummary, holdConversation, type AreaTx, letEngineForget, listAnswersWithFilesOf, listOldSummaries, listConversationsWithOldTurns, listOldTurns, listOpenRunsOfCase, shortenSummary, type Store } from '../store/index.ts'
 import type { TalkTexts } from './texts.ts'
 
 export interface OldMessagesOptions {
@@ -13,7 +13,6 @@ export interface OldMessagesOptions {
   clock: Clock
   keys: RuntimeKeys
   texts: TalkTexts
-  engine?: ForgettingEngine
 }
 
 /** The conversation, when nobody works on an answer in it: an answer that waits for a person can rest on everything that was said before. */
@@ -22,32 +21,36 @@ async function holdIdle(tx: AreaTx, id: string): Promise<ConversationRow | null>
   return held && held.state !== 'deleting' && (await listOpenRunsOfCase(tx, held.caseId)).length === 0 ? held : null
 }
 
-/** Deletes the messages of an area that were sent before this moment. Gives how many. */
+/** Deletes the messages of an area that were sent before this moment. Gives how many. What the engine keeps of them goes with the next `cleanUp`. */
 export async function deleteOldMessages({ store, clock, keys }: OldMessagesOptions, areaId: string, before: Date): Promise<number> {
   let gone = 0
-  const failed = new Set<string>()
-  for (;;) {
-    const found = (await store.inArea(areaId, (tx) => listOldTurns(tx, before), 'conversations.old_messages')).filter(({ conversationId }) => !failed.has(conversationId))
+  for (let after = ''; ; ) {
+    const found = await store.inArea(areaId, (tx) => listConversationsWithOldTurns(tx, before, { after }), 'conversations.old_messages')
     if (found.length === 0) return gone
-    for (const [id, turns] of Map.groupBy(found, ({ conversationId }) => conversationId)) {
-      const isDone = await store.inArea(areaId, async (tx) => {
+    for (const id of found) {
+      after = id
+      gone += await store.inArea(areaId, async (tx) => {
         const held = await holdIdle(tx, id)
-        if (!held || !(await deleteValuesOfRuns(tx, keys, held.caseId, turns.flatMap(({ runIds }) => runIds)))) return false
+        const turns = held ? await listOldTurns(tx, id, before) : []
+        if (!held || turns.length === 0) return 0
+        const runIds = turns.flatMap((turn) => turn.runIds)
+        const readToo = await listAnswersWithFilesOf(tx, id, runIds)
+        if (!(await deleteValuesOfRuns(tx, keys, held.caseId, runIds))) return 0
+        // the engine keeps the text of a file with each answer that has read it
+        await letEngineForget(tx, readToo)
         const { personId, package: name, agent } = held
         await addAreaEvent(tx, clock, {
           type: 'conversation.messages_deleted', v: 1, actor: { kind: 'system' },
           details: { conversation: id, person: personId, package: name, agent, messages: turns.length, first: turns[0]!.number, last: turns.at(-1)!.number, sentBefore: before.toISOString() },
         })
-        return true
+        return turns.length
       }, 'conversations.delete_messages')
-      if (isDone) gone += turns.length
-      else failed.add(id)
     }
   }
 }
 
 /** Deletes what the summaries of an area say of messages that were sent before this moment. Gives how many summaries lost something. */
-export async function deleteOldSummaries({ store, keys, texts, engine }: OldMessagesOptions, areaId: string, before: Date): Promise<number> {
+export async function deleteOldSummaries({ store, keys, texts }: OldMessagesOptions, areaId: string, before: Date): Promise<number> {
   let changed = 0
   const failed = new Set<string>()
   for (;;) {
@@ -66,15 +69,12 @@ export async function deleteOldSummaries({ store, keys, texts, engine }: OldMess
         // one that is not the newest was only there to show what has changed
         if (!left || isEmptySummary(left)) await deleteSummary(tx, row)
         else await shortenSummary(tx, row, { body: await texts.closeSummary(place, key!, left), oldestAt: new Date(oldestIn(left)!) })
+        // it keeps what the model has written
+        await letEngineForget(tx, [row.runId])
         return true
       }, 'conversations.shorten_summary')
-      if (!isDone) {
-        failed.add(conversationId)
-        continue
-      }
-      changed++
-      // the engine keeps what the model has written, and the run is over
-      await engine?.forget(row.runId)
+      if (isDone) changed++
+      else failed.add(conversationId)
     }
   }
 }

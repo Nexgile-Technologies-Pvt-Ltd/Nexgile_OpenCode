@@ -242,31 +242,47 @@ export async function getTurnOfRun(tx: AreaTx, runId: string): Promise<TurnOfRun
   return row && { ...row, said: new Uint8Array(row.said), answered: row.answered && new Uint8Array(row.answered), shown: row.shown && new Uint8Array(row.shown), title: row.title && new Uint8Array(row.title) }
 }
 
+/** Conversations of which a message was sent before this moment, by their ids, after `after`. */
+export async function listConversationsWithOldTurns(tx: AreaTx, before: Date, page: { after?: string; limit?: number } = {}): Promise<string[]> {
+  const rows = all(await sqlOf(tx)<{ id: string }>`
+    select id from conversations c where area_id = ${tx.area} and id > ${page.after ?? ''} and state <> 'deleting' and created_at < ${before}
+      and (select t.said_at from conversation_turns t where t.area_id = c.area_id and t.conversation_id = c.id order by t.number limit 1) < ${before}
+    order by id limit ${pageSize(page.limit)}`)
+  return rows.map(({ id }) => id)
+}
+
 /** A turn that is over, with all runs that belong to it. */
 export interface OldTurn {
-  conversationId: string
   number: number
   runIds: string[]
 }
 
 /**
- * Turns that came to their end before this moment, the oldest first. They stay while an answer of the conversation is open, because it can rest on
- * them, and while nobody knows yet whether an action of theirs happened.
+ * The turns of a conversation that came to their end before this moment, the oldest first. They stay while an answer of it is open, because it can
+ * rest on them, and while nobody knows yet whether an action of theirs happened.
  */
-export async function listOldTurns(tx: AreaTx, before: Date, limit = 100): Promise<OldTurn[]> {
-  const rows = await sqlOf(tx)<Omit<OldTurn, 'runIds'> & { runIds: string }>`
-    with recursive old as (
-      select t.conversation_id, t.number, t.run_id as id from conversation_turns t join runs r on r.area_id = t.area_id and r.id = t.run_id join conversations c on c.area_id = t.area_id and c.id = t.conversation_id
-      where t.area_id = ${tx.area} and t.said_at < ${before} and r.ended_at < ${before} and coalesce(t.answered_at, r.ended_at) < ${before} and c.state <> 'deleting'
-        and not exists (select 1 from runs o where o.area_id = c.area_id and o.case_id = c.case_id and o.ended_at is null)
-    ), family as (
-      select conversation_id, number, id from old union all
-      select f.conversation_id, f.number, r.id from family f join runs r on r.area_id = ${tx.area} and r.parent_run_id = f.id
+export async function listOldTurns(tx: AreaTx, conversationId: string, before: Date): Promise<OldTurn[]> {
+  const rows = await sqlOf(tx)<{ number: number; runIds: string }>`
+    with recursive family as (
+      select t.number, t.run_id as id from conversation_turns t cross join lateral (select r.ended_at from runs r where r.area_id = t.area_id and r.id = t.run_id offset 0) r
+      where t.area_id = ${tx.area} and t.conversation_id = ${conversationId} and t.said_at < ${before} and r.ended_at < ${before} and coalesce(t.answered_at, r.ended_at) < ${before}
+        and not exists (select 1 from conversations c join runs o on o.area_id = c.area_id and o.case_id = c.case_id where c.area_id = ${tx.area} and c.id = ${conversationId} and (c.state = 'deleting' or o.ended_at is null))
+      union all select f.number, r.id from family f join runs r on r.area_id = ${tx.area} and r.parent_run_id = f.id
     )
-    select conversation_id as "conversationId", number, jsonb_agg(id order by id)::text as "runIds" from family f group by conversation_id, number
+    select number, jsonb_agg(id order by id)::text as "runIds" from family f group by number
     having not exists (select 1 from action_attempts a where a.area_id = ${tx.area} and a.run_id = any (array_agg(f.id)) and a.ended_at is null)
-    order by conversation_id, number limit ${limit}`
-  return all(rows).map(({ runIds, ...row }) => ({ ...row, runIds: JSON.parse(runIds) as string[] }))
+    order by number`
+  return all(rows).map(({ number, runIds }) => ({ number, runIds: JSON.parse(runIds) as string[] }))
+}
+
+/** The answers that came behind one of these runs with files, and that have read them too. */
+export async function listAnswersWithFilesOf(tx: AreaTx, conversationId: string, runIds: readonly string[]): Promise<string[]> {
+  const rows = all(await sqlOf(tx)<{ id: string }>`
+    select t.run_id as id from conversation_turns t where t.area_id = ${tx.area} and t.conversation_id = ${conversationId} and t.number > (
+      select min(o.number) from conversation_turns o join files f on f.area_id = o.area_id and f.run_id = o.run_id
+      where o.area_id = ${tx.area} and o.conversation_id = ${conversationId} and o.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))
+    ) order by t.number`)
+  return rows.map(({ id }) => id)
 }
 
 /** When the messages up to this one were sent. */

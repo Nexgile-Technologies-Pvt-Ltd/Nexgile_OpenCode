@@ -2,7 +2,7 @@
 
 /** So many characters of the messages before the last one go to the model with each new one, the newest of them. The newest goes in any case. */
 export const MOST_BEFORE = 40_000
-/** Of one message. A longer one keeps its beginning and its end. */
+/** Of one message, when there is no room for more. A longer one keeps its beginning and its end. */
 export const MOST_OF_A_MESSAGE = 12_000
 /** So many messages come on top before the next summary is made: not each message has to pay for one. */
 const ON_TOP = 3
@@ -46,3 +46,24 @@ export function fitHistory<Turn extends PastTurn>(turns: readonly Turn[], { last
 }
 
 const sizeOf = (turns: readonly PastTurn[]): number => turns.reduce((sum, { size }) => sum + size, 0)
+
+/** A message, or an answer. */
+interface Length {
+  length: number
+}
+
+/**
+ * How many characters of each message go to the model. `turns`: the ones that go word for word, in their order, each with its message and its
+ * answer. The last one goes whole, because the next message is mostly about it. Long ones before it share the room that the others leave.
+ */
+export function roomFor(turns: ReadonlyArray<readonly [Length, Length]>, most = MOST_BEFORE): Array<[number, number]> {
+  let left = most - turns.flat().reduce((sum, { length }) => sum + Math.min(length, MOST_OF_A_MESSAGE), 0)
+  return turns.map(([said, answer], index) => ({ of: [said.length, answer.length], isLast: index === turns.length - 1 })).toReversed().map(({ of, isLast }): [number, number] => {
+    const [first, second] = of.map((length) => {
+      const more = Math.max(0, Math.min(length - MOST_OF_A_MESSAGE, isLast ? length : left))
+      left -= more
+      return Math.min(length, MOST_OF_A_MESSAGE) + more
+    })
+    return [first!, second!]
+  }).toReversed()
+}

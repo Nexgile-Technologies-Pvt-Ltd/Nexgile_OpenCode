@@ -175,7 +175,7 @@ const NOTHING = /^[\s"'`*.-]*nothing[\s"'`*.-]*$/i
 /**
  * The lines of a summary. `of`: when each of the messages was written, by its number; a line cannot name another one. `at`: for a line that names none.
  */
-export function pointsIn(text: string, of: ReadonlyMap<number, string>, at: string): SummaryPoint[] {
+export function pointsIn(text: string, of: ReadonlyMap<number, string>, at: string, longest = LONGEST_POINT): SummaryPoint[] {
   return text.split(/\r?\n/).flatMap((line): SummaryPoint[] => {
     const whole = line.replace(BULLET, '').trim()
     const named = REFERENCE.exec(whole)
@@ -184,7 +184,7 @@ export function pointsIn(text: string, of: ReadonlyMap<number, string>, at: stri
     const words = (turns.length > 0 ? whole.slice(0, named!.index) : whole).trim()
     if (!/[\p{L}\p{Nd}]/u.test(words)) return []
     const newest = turns.map((turn) => of.get(turn)!).sort().at(-1)
-    return [{ text: shortened(words, LONGEST_POINT), turns, at: newest ?? at }]
+    return [{ text: shortened(words, longest), turns, at: newest ?? at }]
   })
 }
 

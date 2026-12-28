@@ -36,7 +36,7 @@ import { refused } from './talking.ts'
 import { titleOf } from './title.ts'
 import {
   type AnswerState, type BeginRequest, type ConversationsOptions, type ConversationView, LONGEST_TITLE, type MessagePart, type MessagesPage, type MessagesView, type MessageTaken, type MessageView, MOST_CHARACTERS, type SendRequest,
-  type SummaryView, type TalkAgentView, type Talker, type TalkRefused, type TalkRequest, type TextReader, type WholeSummaryView,
+  type SummaryView, type TalkAgentView, type Talker, type TalkRefused, type TalkRequest, type TextReader, type WholeConversation, type WholeSummaryView,
 } from './types.ts'
 
 const DAY_MS = 86_400_000
@@ -301,7 +301,7 @@ export class Conversations {
     if (stateOf(last) !== 'failed') return NOT_FAILED
     const going = await this.options.goOn(areaId, last.runId, { person: person.id, reason: 'The person who asked wants the answer to be tried again.' })
     if (going === 'goes_on' || going === 'goes_on_already') return taken(going === 'goes_on')
-    return going === 'result_unknown' ? refused('result_unknown', problemOfAnswer('action_unknown').message) : NOT_FAILED
+    return going === 'result_unknown' ? refused('result_unknown', problemOfAnswer('action_unknown').message) : NOT_AGAIN
   }
 
   /**
@@ -435,15 +435,17 @@ export class Conversations {
   }
 
   /** All of it, for a file that the person takes along. */
-  async whole(areaId: string, personId: string, id: string): Promise<{ conversation: ConversationView; messages: MessageView[]; summary: WholeSummaryView | null } | null> {
+  async whole(areaId: string, personId: string, id: string): Promise<WholeConversation | null> {
     const conversation = await this.get(areaId, personId, id)
     if (!conversation) return null
     const messages: MessageView[] = []
+    let deleted: number | undefined
     for (let after = 0; ; ) {
       const page = await this.messages(areaId, personId, id, { after, limit: PAGE })
       if (!page) return null
       messages.push(...page.messages)
-      if (!page.hasLater) return { conversation, messages, summary: await this.summary(areaId, personId, id) }
+      deleted ??= page.deleted
+      if (!page.hasLater) return { conversation, deleted, messages, summary: await this.summary(areaId, personId, id) }
       after = messages.at(-1)!.turn
     }
   }
@@ -564,13 +566,13 @@ export class Conversations {
   async deleteOldMessages(areaId: string): Promise<{ messages: number; summaries: number }> {
     const { store, clock, keys, engine, settingsOf } = this.options
     const { recordDays, messageDays, summaryDays } = settingsOf(areaId)
-    const options = { store, clock, keys, texts: this.texts, engine }
+    const options = { store, clock, keys, texts: this.texts }
     const ago = (days: number): Date => new Date(clock.now().getTime() - days * DAY_MS)
     const messages = messageDays === null ? 0 : await deleteOldMessages(options, areaId, ago(messageDays))
     // nothing of a run stays longer than its record
     const days = Math.min(summaryDays ?? Infinity, recordDays ?? Infinity)
     const summaries = days === Infinity ? 0 : await deleteOldSummaries(options, areaId, ago(days))
-    if (messages > 0 && engine) await cleanUp({ store, clock, engine }, areaId)
+    if (messages + summaries > 0 && engine) await cleanUp({ store, clock, engine }, areaId)
     return { messages, summaries }
   }
 
@@ -633,6 +635,7 @@ const RELEASE_REVOKED = refused('release_revoked', 'This agent cannot answer at 
 const RELEASE_UNUSABLE = refused('release_unusable', 'This agent cannot answer at the moment, because its release cannot be read. Tell the people who look after it.')
 const ENDED = refused('ended', 'This conversation has ended. Begin a new one.')
 const OTHER_MESSAGE = refused('other_message', 'This Idempotency-Key came with another message before. A new message needs a new one.')
+const NOT_AGAIN = refused('not_failed', 'This answer cannot be tried again. Send your message once more.')
 const NOT_FAILED = refused('not_failed', 'There is nothing to try again: only the last message can be, when its answer has failed.')
 const tooMany = (most: number): TalkRefused => refused('too_many_messages', `A conversation with this agent has at most ${most === 1 ? 'one message' : `${most} messages`}. Begin a new one.`)
 

@@ -159,8 +159,9 @@ export async function deletePersonalData(options: DeletionOptions & { engine?: F
  * the object store and in the engine goes with the next `cleanUp`. False: one of them is not over, or nobody knows yet what became of an action.
  */
 export async function deleteValuesOfRuns(tx: AreaTx, keys: RuntimeKeys, caseId: string, runIds: readonly string[]): Promise<boolean> {
-  if (!(await forgetRuns(tx, caseId, runIds))) return false
-  await hideKeys(tx, keys, runIds)
+  const runs = await forgetRuns(tx, caseId, runIds)
+  if (!runs) return false
+  await hideKeys(tx, keys, runs)
   return true
 }
 
@@ -177,7 +178,7 @@ export async function cleanUp({ store, clock, engine }: Pick<DeletionOptions, 's
     for (const { runId, what } of due) {
       after = runId
       if (!(await engine.forget(runId))) continue
-      await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
+      if (what !== 'engine') await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
       if (what === 'record') await store.objects.deleteUnder(`${areaId}/records/${runId}/`)
       if (await store.inArea(areaId, (tx) => endCleanUp(tx, runId, what), 'record.clean-up')) count++
     }

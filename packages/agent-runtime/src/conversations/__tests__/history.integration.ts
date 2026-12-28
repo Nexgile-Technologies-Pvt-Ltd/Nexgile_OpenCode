@@ -2,10 +2,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import type { ModelRequest } from '../../contracts/index.ts'
+import { cleanUp, verifyRecord } from '../../record/index.ts'
 import { listAreaEvents, listSummaries, sha256 } from '../../store/index.ts'
 import { MemoryGateway, type Reply, type ScriptedAnswer, type ScriptedModel } from '../../testing/index.ts'
 import { conversationAsMarkdown, type MessageTaken } from '../index.ts'
-import { MIA, TalkWorld, textOf, TOM } from './world.ts'
+import { DAY_MS, MIA, placesWith, TalkWorld, textOf, TOM } from './world.ts'
 
 setDefaultTimeout(90_000)
 
@@ -17,7 +18,7 @@ afterAll(() => t?.drop())
 beforeEach(() => {
   t.policy = DEFAULT_CONTENT_POLICY
   t.recordDays = null
-  t.releaseDays = 30
+  t.releaseDays = 400
   t.gateway = new MemoryGateway({})
 })
 afterEach(() => expect(t.w.warnings).toEqual([]))
@@ -50,7 +51,8 @@ async function talk(texts: readonly string[], begun?: MessageTaken): Promise<Mes
   let one = begun
   for (const text of texts) {
     one = one ? await t.send(one.conversation, text) : await t.begin(text)
-    expect((await t.answer(one)).state).toBe('answered')
+    const answer = await t.answer(one)
+    expect([answer.state, answer.problem]).toEqual(['answered', null])
   }
   return one!
 }
@@ -166,20 +168,23 @@ describe('a long conversation', () => {
 })
 
 describe('messages that are too long', () => {
-  test('one of a hundred thousand characters goes to the model whole, then shortened, and then into the summary', async () => {
-    await t.activate()
+  test('one of a hundred thousand characters goes to the model whole, also with the next message, then shortened, and then into the summary', async () => {
+    await t.activate((agent) => agent.replace('"0.20"', '"1.00"').replace('"2.00"', '"20.00"'))
     const model = talks('Noted.')
     const long = `The beginning. ${'x'.repeat(99_000)} The invoice INV-77-1 is at the end.`
     const first = await talk([long])
     expect(heardIn(model)).toContain(long)
+    // the next message is mostly about it
     const second = await talk(['And?'], first)
+    expect(heardIn(model)).toStartWith(long)
+    const third = await talk(['And then?'], second)
     const heard = heardIn(model)
     expect(heard).toMatch(/^The beginning\. x{8000,}\n\[… [\d]+ characters of this message are left out here …\]\nx+ The invoice INV-77-1 is at the end\./)
-    expect(heard.length).toBeLessThan(13_000)
+    expect(heard.length).toBeLessThan(41_000)
     // several of them have no room beside each other
-    await talk([long.replaceAll('77', '78'), long.replaceAll('77', '79'), long.replaceAll('77', '80'), 'Now?'], second)
+    await talk([long.replaceAll('77', '78'), long.replaceAll('77', '79'), long.replaceAll('77', '80'), 'Now?'], third)
     expect(summaryRequests(model).length).toBeGreaterThan(0)
-    for (const request of model.requests) expect(JSON.stringify(request.messages).length).toBeLessThan(150_000)
+    for (const request of model.requests) expect(JSON.stringify(request.messages).length).toBeLessThan(260_000)
     expect(heardIn(model)).toContain('INV-77-1')
   })
 
@@ -303,23 +308,26 @@ describe('the person corrects the summary', () => {
   test('and it counts from the next message on. The record names both, and the one before can still be read', async () => {
     await t.activate()
     const model = talks('Noted.')
-    const last = await talk(some(1, 13))
+    const last = await talk(['The secret plan is about INV-2026-118', ...some(2, 13)])
     const { conversation } = last
     const [first] = await summariesOf(conversation)
+    expect(heardIn(model)).toContain('The secret plan is about INV-2026-118')
     const text = '- The invoice is INV-2026-119, and not INV-2026-118 (messages 1, 2)\n\nAnd I want an answer by letter'
     expect(await correct(conversation, text, 1)).toEqual({ number: 2, messages: 4, upTo: 4, by: 'person', isCorrected: true, at: expect.any(Date) })
 
     const next = await talk(['Message 14'], last)
     expect(heardIn(model)).toContain('What was said:\n- The invoice is INV-2026-119, and not INV-2026-118 (messages 1, 2)\n- And I want an answer by letter\n')
     expect(heardIn(model)).toContain('The person has corrected what was said. Where a number that a program has copied says something else, the correction holds.')
-    expect(heardIn(model)).not.toContain('Message 1 (message 1)')
+    // the number stood there, and nothing else of what the person has taken out
+    expect(heardIn(model)).toContain('INV-2026-118\n')
+    expect(heardIn(model)).not.toContain('secret plan')
     const [, second] = await summariesOf(conversation)
     expect(await heardEvents(next.runId)).toEqual([expect.objectContaining({ summary: { number: 2, digest: sha256(second!.body), upTo: 4, isCorrected: true, isNew: false } })])
     expect((await corrections()).at(0)).toMatchObject({ actor: { kind: 'person', id: 'mia' }, details: { conversation, person: 'mia', package: 'refunds', agent: 'refunds', instead: { number: 1, digest: sha256(first!.body) }, summary: { number: 2, digest: sha256(second!.body) } } })
 
     // both can be read, and what a program has copied stands beside the words of the person
     expect(await read(conversation)).toMatchObject({ number: 2, isNewest: true, by: 'person', text: '- The invoice is INV-2026-119, and not INV-2026-118 (messages 1, 2)\n- And I want an answer by letter', earlier: [{ number: 1, by: 'agent' }] })
-    expect(await read(conversation, 1)).toMatchObject({ number: 1, isNewest: false, by: 'agent', earlier: [], text: expect.stringContaining('Message 1 (message 1)') })
+    expect(await read(conversation, 1)).toMatchObject({ number: 1, isNewest: false, by: 'agent', earlier: [], text: expect.stringContaining('secret plan') })
     expect(await read(conversation, 3)).toBeNull()
     expect((await t.talks.messages('finance', MIA.id, conversation))!.summary).toMatchObject({ number: 2, messages: 4, upTo: 4, by: 'person' })
 
@@ -342,6 +350,7 @@ describe('the person corrects the summary', () => {
     expect(await reason(correct(conversation, '- x', 9))).toBe('no_such_summary')
     expect(await reason(correct(conversation, 'x\n'.repeat(5_000), 1))).toBe('too_long')
     expect(await reason(correct(conversation, 'x'.repeat(200_000), 1))).toBe('too_long')
+    expect(await reason(correct(conversation, 'x'.repeat(8_001), 1))).toBe('too_long')
     expect(await t.w.t.store.inArea('sales', (tx) => listSummaries(tx, conversation))).toEqual([])
     // at the same moment in two windows: one counts, and the other person hears it
     const both = await Promise.all([correct(conversation, '- One', 1), correct(conversation, '- Other', 1)])
@@ -350,13 +359,17 @@ describe('the person corrects the summary', () => {
     const [text, number] = [(await read(conversation))!.text, both.flatMap((done) => ('kind' in done ? [] : [done.number]))[0]!]
     expect(await correct(conversation, text, 1)).toMatchObject({ number })
     expect(await summariesOf(conversation)).toHaveLength(2)
+    // a long line stays whole
+    const long = `- ${'many words '.repeat(700)}at the end`
+    expect(await reason(correct(conversation, long, number))).toBe('taken')
+    expect((await read(conversation))!.text).toBe(long)
     // nothing at all is a summary too
-    expect(await reason(correct(conversation, '  \n', number))).toBe('taken')
+    expect(await reason(correct(conversation, '  \n', number + 1))).toBe('taken')
     expect((await read(conversation))!.text).toBe('')
     await t.talks.end('finance', MIA.id, conversation)
-    expect(await reason(correct(conversation, '- x', 3))).toBe('ended')
+    expect(await reason(correct(conversation, '- x', number + 2))).toBe('ended')
     await t.talks.remove('finance', MIA.id, conversation)
-    expect([await reason(correct(conversation, '- x', 3)), await read(conversation)]).toEqual(['no_such_conversation', null])
+    expect([await reason(correct(conversation, '- x', number + 2)), await read(conversation)]).toEqual(['no_such_conversation', null])
   })
 
   test('with a value that the area hides: it is kept as a sign, and one that is refused is not taken', async () => {
@@ -441,5 +454,270 @@ describe('who hears what', () => {
     const whole = (await t.talks.whole('finance', MIA.id, last.conversation))!
     expect(whole.summary).toMatchObject({ number: 1, text: '- The invoice INV-1001 is open (message 1)' })
     expect(conversationAsMarkdown(whole, { language: 'de', timeZone: 'UTC' })).toContain('## Was der Agent von den Nachrichten bis Nummer 4 erfährt\n\n- The invoice INV-1001 is open (message 1)\n- INV-1001 (1)\n\n## Sie, ')
+  })
+})
+
+describe('what became of the actions', () => {
+  /** What the ledger and the inbox write down while an agent works. */
+  const approval = (id: string, runId: string, state: 'open' | 'given' | 'refused', input: object) => t.w.sql`
+    insert into approvals (area_id, id, run_id, request_key, digest, request, role, title, effect, rule, state, created_at, ends_at, next_at, ended_at)
+    values ('finance', ${id}, ${runId}, ${id}, 'd', ${JSON.stringify({ actionId: 'book-refund', input })}::text::jsonb, 'finance-lead', 'x', 'final', 'r', ${state}, ${t.w.clock.now()}, ${t.w.clock.now()}, ${state === 'open' ? t.w.clock.now() : null}, ${state === 'open' ? null : t.w.clock.now()})`
+  const attempt = async (id: string, runId: string, state: 'claimed' | 'sent' | 'done' | 'unknown', input: object) => {
+    await t.w.sql`insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_canonical, input_digest, state, claimed_at)
+      select area_id, ${id}, id, case_id, 'x', ${id}, 'book-refund', ${sha256(id)}, '[]', ${JSON.stringify(input)}::text::jsonb, '{}', 'x', 'claimed', now() from runs where id = ${runId}`
+    if (state === 'claimed') return
+    await t.w.sql`update action_attempts set state = 'sent', sent_at = now(), sends = 1 where id = ${id}`
+    if (state !== 'sent') await settle(id, state)
+  }
+  const settle = (id: string, state: 'done' | 'unknown') => (state === 'done' ? t.w.sql`update action_attempts set state = 'done', receipt = 'RF-1', ended_at = now() where id = ${id}` : t.w.sql`update action_attempts set state = 'unknown' where id = ${id}`)
+
+  test('stands beside the summary, from the record and not from the model, also when it is known only later', async () => {
+    await t.activate()
+    const model = talks('Noted.', '- NOTHING')
+    const first = await t.begin('Refund the first one')
+    await t.answer(first)
+    await attempt('done-1', first.runId, 'done', { invoice: 'INV-1', amount: { amount: '10.00', currency: 'EUR' } })
+    await attempt('unknown-1', first.runId, 'unknown', { invoice: 'INV-2' })
+    const second = await t.send(first.conversation, 'And two more')
+    await t.answer(second)
+    await approval('r-1', second.runId, 'refused', { invoice: 'INV-3' })
+    await approval('s-1', second.runId, 'given', { invoice: 'INV-4' })
+    const next = await talk(some(3, 13), first)
+    const heard = heardIn(model)
+    expect(heard).toContain('What became of the actions of the agent, by the record (number of the message):\n- 1: book-refund (')
+    expect(heard).toMatch(/- 1: book-refund \([^\n]*10\.00[^\n]*INV-1\): it was done\.\n/)
+    expect(heard).toMatch(/- 1: book-refund \([^\n]*INV-2[^\n]*\): nobody knows whether it was done\.\n/)
+    expect(heard).toMatch(/- 2: book-refund \([^\n]*INV-3[^\n]*\): a person has refused it\.\n/)
+    expect(heard).toMatch(/- 2: book-refund \([^\n]*INV-4[^\n]*\): a person has approved it\.\n/)
+    // the model that writes the summary is told that a program keeps them
+    expect(JSON.stringify(summaryRequests(model))).not.toContain('INV-1')
+
+    // somebody finds out what became of it, and no summary has to be made for that
+    await settle('unknown-1', 'done')
+    await talk(['Message 14'], next)
+    expect(heardIn(model)).toMatch(/- 1: book-refund \([^\n]*INV-2[^\n]*\): it was done\.\n/)
+    expect(summaryRequests(model)).toHaveLength(1)
+    // the person sees the same as the agent
+    expect((await t.talks.summary('finance', MIA.id, next.conversation))!.acts).toEqual([
+      { turn: 1, action: 'book-refund', state: 'done' }, { turn: 1, action: 'book-refund', state: 'done' }, { turn: 2, action: 'book-refund', state: 'refused' }, { turn: 2, action: 'book-refund', state: 'approved' },
+    ].map((act) => expect.objectContaining(act)))
+  })
+})
+
+describe('when something stops in the middle', () => {
+  test('a person stops the answer while its summary is written: it ends at once, and the next message makes the summary', async () => {
+    await t.activate()
+    talks('Noted.')
+    const twelve = await talk(some(1, 12))
+    let asked = 0
+    talks('Noted.', (_request, _place, signal) => new Promise<string>((_, reject) => (asked++, signal?.addEventListener('abort', () => reject(new Error('stopped')), { once: true }))))
+    const stopped = await t.send(twelve.conversation, 'Message 13')
+    await t.w.until(() => asked === 1)
+    await t.talks.stop('finance', MIA.id, twelve.conversation, stopped.turn)
+    await t.w.until(async () => (await t.w.row(stopped.runId)).state === 'canceled')
+    expect((await t.answerNow(stopped)).state).toBe('stopped')
+    expect(await summariesOf(twelve.conversation)).toEqual([])
+    talks('Noted.')
+    const next = await talk(['Message 14'], stopped)
+    expect(await summariesOf(next.conversation)).toMatchObject([{ number: 1, upTo: 5, runId: next.runId }])
+  })
+
+  test('the program is killed while the model writes the summary, and after it: one summary, and one answer', async () => {
+    await t.activate()
+    talks('Noted.')
+    const twelve = await talk(some(1, 12))
+    let [summaries, answers] = [0, 0]
+    const waitsAt = (is: () => boolean, says: Reply): Reply => (request, place, signal) => {
+      if (!is()) return says(request, place, signal)
+      return new Promise<string>((_, reject) => signal?.addEventListener('abort', () => reject(new Error('gone')), { once: true }))
+    }
+    talks(waitsAt(() => ++answers === 1, () => 'Noted.'), waitsAt(() => ++summaries === 1, minutes))
+    const next = await t.send(twelve.conversation, 'Message 13')
+    await t.w.until(() => summaries === 1)
+    await t.w.restart()
+    await t.w.until(() => answers === 1)
+    expect(await summariesOf(next.conversation)).toHaveLength(1)
+    await t.w.restart()
+    expect(textOf(await t.answer(next))).toBe('Noted.')
+    // the summary that was written before the second stop is not written once more
+    expect([summaries, answers]).toEqual([2, 2])
+    expect(await summariesOf(next.conversation)).toHaveLength(1)
+    expect(await heardEvents(next.runId)).toHaveLength(1)
+  })
+
+  test('killed fifty times at any moment: every message has one answer, no summary is lost and none is there twice', async () => {
+    await t.activate()
+    const model = talks(async (request) => { await Bun.sleep(Math.random() * 12); return `Answer to ${last(request).split('\n')[0]}` }, async (request) => { await Bun.sleep(Math.random() * 12); return minutes(request) })
+    let killed = 0
+    let one: MessageTaken | undefined
+    for (let number = 1; number <= 60; number++) {
+      one = one ? await t.send(one.conversation, `Message ${number}`) : await t.begin('Message 1')
+      if (number > 10) {
+        await Bun.sleep(Math.random() * 60)
+        await t.w.restart()
+        killed++
+      }
+      expect(textOf(await t.answer(one))).toBe(`Answer to Message ${number}`)
+    }
+    expect(killed).toBe(50)
+    const all = await summariesOf(one!.conversation)
+    // every one goes on from the one before, without a hole and without a message in two of them
+    expect(all.map(({ number, basedOn, upTo, messages }) => [number, basedOn, upTo, messages])).toEqual(Array.from({ length: 12 }, (_, index) => [index + 1, index === 0 ? null : index, (index + 1) * 4, (index + 1) * 4]))
+    const said = (await t.talks.summary('finance', MIA.id, one!.conversation))!.text
+    expect([...said.matchAll(/\(message (\d+)\)/g)].map(([, number]) => Number(number))).toEqual(Array.from({ length: 48 }, (_, index) => index + 1))
+    expect(heardIn(model)).toContain('Message 48 (message 48)')
+    const { messages } = (await t.talks.messages('finance', MIA.id, one!.conversation, { limit: 200 }))!
+    expect(messages.filter(({ role }) => role === 'agent')).toHaveLength(60)
+    for (const { runId } of all) expect(await heardEvents(runId)).toHaveLength(1)
+  })
+})
+
+describe('after the days of the area', () => {
+  const at = (days: number) => t.w.clock.forward(days * DAY_MS)
+  const clean = async () => { const gone = await t.talks.deleteOldMessages('finance'); return [gone.messages, gone.summaries, await t.talks.deleteOld('finance')] }
+  const events = (type: string, conversation: string) => t.w.t.store.inArea('finance', async (tx) => (await listAreaEvents(tx, { types: [type], limit: 100 })).filter(({ details }) => details.conversation === conversation))
+  const verify = (runId: string) => verifyRecord({ store: t.w.t.store }, { areaId: 'finance', runId })
+
+  beforeEach(async () => {
+    // those of the tests before are older
+    for (const { id } of (await t.w.sql`select id from conversations`) as Array<{ id: string }>) await t.talks.remove('finance', MIA.id, id)
+    await t.activate((agent) => agent.replace('keep: 30d', 'keep: 400d'))
+  })
+  afterEach(() => {
+    t.messageDays = null
+    t.summaryDays = null
+  })
+
+  test('the old messages are gone from every table, with their files, and the summary still says what they were about', async () => {
+    const model = talks((request) => (last(request).includes('Lebkuchen') ? 'We have Printen too.' : 'Noted.'), '- They want something sweet (message 1)')
+    const letter = await t.handIn('A word about Spekulatius', { name: 'Zimtstern.txt' })
+    const first = await t.begin('I would like Lebkuchen', { files: [letter.id] })
+    await t.answer(first)
+    const eight = await talk(some(2, 8), first)
+    at(20)
+    const last13 = await talk(some(9, 13), eight)
+    const before = await t.w.events(first.runId)
+    // no days are set: nothing goes
+    expect(await clean()).toEqual([0, 0, 0])
+    t.messageDays = 30
+    t.summaryDays = 60
+    expect(await clean()).toEqual([0, 0, 0])
+    at(11)
+    // two programs do it at the same moment
+    const other = t.newProgram()
+    const both = await Promise.all([t.talks.deleteOldMessages('finance'), other.talks.deleteOldMessages('finance')])
+    expect(both[0]!.messages + both[1]!.messages).toBe(8)
+    for (const word of ['Lebkuchen', 'Spekulatius', 'Zimtstern', 'Printen']) expect([word, await placesWith(t, word)]).toEqual([word, []])
+    expect((await t.w.sql`select count(*)::int as n from conversation_turns where conversation_id = ${first.conversation}`)[0]).toEqual({ n: 5 } as never)
+    expect(await t.files.get('finance', letter.id, { kind: 'person', id: MIA.id }).catch(() => null)).toBeNull()
+    expect(await events('conversation.messages_deleted', first.conversation)).toMatchObject([{ actor: { kind: 'system' }, details: { conversation: first.conversation, person: 'mia', messages: 8, first: 1, last: 8 } }])
+    // what has happened stays in the record, and it can still be checked
+    expect((await t.w.events(first.runId)).map(({ type }) => type)).toEqual(before.map(({ type }) => type))
+    expect((await verify(first.runId)).problem).toBeNull()
+
+    const page = (await t.talks.messages('finance', MIA.id, first.conversation, { limit: 100 }))!
+    expect(page.deleted).toBe(8)
+    expect(page.messages.filter(({ role }) => role === 'person').map(({ turn }) => turn)).toEqual([9, 10, 11, 12, 13])
+    expect(page.summary).toMatchObject({ number: 1 })
+    // the next answer goes on from the summary and from the messages that are left
+    const next = await talk(['And now?'], last13)
+    expect(next.turn).toBe(14)
+    expect(heardIn(model)).toContain('They want something sweet (message 1)')
+    expect(heardIn(model)).not.toContain('Message 8\n')
+    expect(heardIn(model)).toContain('Message 9\n')
+    const whole = (await t.talks.whole('finance', MIA.id, first.conversation))!
+    // the title was made of the first message
+    expect([whole.deleted, whole.conversation.title, whole.messages.length]).toEqual([8, null, 12])
+    expect(conversationAsMarkdown(whole, { language: 'en', timeZone: 'UTC' })).toContain('\n\n(The first 8 messages are deleted, because they are not kept for longer.)\n\n## You, ')
+  })
+
+  test('the summary loses what it says of them later, line by line, and a conversation of which nothing is left is gone', async () => {
+    const model = talks('Noted.')
+    const eight = await talk(some(1, 8, (number) => `Question ${number} about RX-${100 + number}`))
+    at(20)
+    const thirteen = await talk(some(9, 17), eight)
+    const { conversation } = thirteen
+    expect(await summariesOf(conversation)).toHaveLength(2)
+    ;[t.messageDays, t.summaryDays] = [10, 30]
+    expect(await clean()).toEqual([8, 0, 0])
+    expect((await t.talks.summary('finance', MIA.id, conversation))!.text).toContain('Question 1 ')
+    at(11)
+    expect(await clean()).toEqual([9, 2, 1])
+    // the older of the two was only there to compare, and of the newest nothing was younger
+    expect(await placesWith(t, 'RX-101')).toEqual([])
+    expect(await summariesOf(conversation)).toEqual([])
+    expect(await clean()).toEqual([0, 0, 0])
+    expect(await t.talks.get('finance', MIA.id, conversation)).toBeNull()
+    expect(await events('conversation.deleted', conversation)).toHaveLength(1)
+    expect(summaryRequests(model)).toHaveLength(2)
+  })
+
+  test('of a summary, the lines about younger messages stay, and the next one goes on from them', async () => {
+    const model = talks('Noted.')
+    const four = await talk(some(1, 4, (number) => `Old ${number} about RX-${number}00`))
+    at(20)
+    const seventeen = await talk(some(5, 17, (number) => `New ${number} about RZ-${number}00`), four)
+    const { conversation } = seventeen
+    ;[t.messageDays, t.summaryDays] = [10, 15]
+    expect(await clean()).toEqual([4, 2, 0])
+    const summary = (await t.talks.summary('finance', MIA.id, conversation))!
+    expect(summary).toMatchObject({ number: 2, isNewest: true, earlier: [] })
+    expect(summary.text).not.toContain('Old')
+    expect(summary.text).toContain('New 5')
+    expect(summary.values.map(({ turn }) => turn)).toEqual([5, 6, 7, 8])
+    expect(await placesWith(t, 'RX-100')).toEqual([])
+    const next = await talk(some(18, 21), seventeen)
+    expect(await summariesOf(next.conversation)).toMatchObject([{ number: 2 }, { number: 3, basedOn: 2, upTo: 12 }])
+    expect(heardIn(model)).toContain('New 5 about RZ-500')
+    expect(heardIn(model)).not.toContain('Old')
+  })
+
+  test('nothing goes while an answer waits, and an answer that rests on a deleted message can still do its work', async () => {
+    let go = (): void => {}
+    const gate = new Promise<void>((resolve) => (go = resolve))
+    talks('Noted.')
+    const first = await talk(['The first one'])
+    at(20)
+    talks(async () => (await gate, 'Done.'))
+    const waits = await t.send(first.conversation, 'The second one')
+    await t.w.until(async () => (await t.answerNow(waits)).state === 'works')
+    t.messageDays = 10
+    expect(await clean()).toEqual([0, 0, 0])
+    go()
+    expect(textOf(await t.answer(waits))).toBe('Done.')
+    expect(await clean()).toEqual([1, 0, 0])
+    expect((await verify(waits.runId)).problem).toBeNull()
+  })
+  test('what the engine keeps of a summary that nobody uses goes too, and an answer that has read a deleted file is not tried again', async () => {
+    let conversation = ''
+    let summaries = 0
+    talks('Noted.', async (request) => {
+      if (++summaries === 2) await t.talks.correctSummary('finance', MIA.id, conversation, { text: '- Mine', instead: 1 })
+      return `- Nougat ${summaries} (message ${summaries})\n${minutes(request)}`
+    })
+    const letter = await t.handIn('A word about Spekulatius', { name: 'Zimtstern.txt' })
+    const first = await t.begin('One', { files: [letter.id] })
+    await t.answer(first)
+    ;({ conversation } = first)
+    const next = await talk(some(2, 17), first)
+    expect(await placesWith(t, 'Nougat 2')).toEqual(['agent_engine_dbos.operation_outputs'])
+    await cleanUp({ store: t.w.t.store, clock: t.w.clock, engine: t.w.engine }, 'finance')
+    expect(await placesWith(t, 'Nougat 2')).toEqual([])
+
+    await t.talks.remove('finance', MIA.id, conversation)
+    const second = await t.begin('One', { files: [(await t.handIn('A word about Marzipan')).id] })
+    await t.answer(second)
+    at(20)
+    t.says([{ fails: 'not_allowed' }])
+    const failed = await t.send(second.conversation, 'Two')
+    expect((await t.answer(failed)).canTryAgain).toBe(true)
+    expect(await placesWith(t, 'Marzipan')).toEqual(['agent_engine_dbos.operation_outputs'])
+    t.messageDays = 10
+    expect(await clean()).toEqual([1, 0, 0])
+    expect(await placesWith(t, 'Marzipan')).toEqual([])
+    talks('Noted.')
+    expect(await t.talks.again('finance', MIA, second.conversation)).toMatchObject({ kind: 'refused', reason: 'not_failed', message: 'This answer cannot be tried again. Send your message once more.' })
+    expect(next.turn).toBe(17)
+    await talk(['Two'], failed)
   })
 })

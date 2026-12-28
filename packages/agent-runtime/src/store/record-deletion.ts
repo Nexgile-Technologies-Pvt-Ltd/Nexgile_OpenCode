@@ -93,27 +93,28 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
 
 /**
  * Deletes the values of some runs of a case that goes on, such as the oldest messages of a conversation. The key of the case stays for the others.
- * False: one of them is not over, and nothing was deleted. The caller holds the conversation.
+ * Gives those of them that are of this case. Null: one of them is not over, and nothing was deleted. The caller holds the conversation.
  */
-export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly string[]): Promise<boolean> {
+export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly string[]): Promise<string[] | null> {
   const sql = sqlOf(tx)
-  const ids = JSON.stringify(runIds)
-  await sql`select id from action_attempts where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${ids}::text::jsonb)) order by id for update`
-  const [row] = await sql<{ gone: boolean }>`select forget_runs(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId} and id in (select jsonb_array_elements_text(${ids}::text::jsonb)))) as gone`
-  if (!row!.gone) return false
-  await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${ids}::text::jsonb))`
-  await forgetHeaders(tx, runIds)
-  await forgetAsked(tx, runIds)
-  await forgetNotes(tx, runIds)
-  await forgetTurns(tx, runIds)
-  await forgetMemoryOf(tx, caseId, runIds)
-  return true
+  // before their runs, as everybody who settles one
+  await sql`select id from action_attempts where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)) order by id for update`
+  const [row] = await sql<{ runs: string | null }>`select to_jsonb(forget_runs(${caseId}, array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))))::text as runs`
+  const runs = row!.runs === null ? null : (JSON.parse(row!.runs) as string[])
+  if (!runs) return null
+  await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))`
+  await forgetHeaders(tx, runs)
+  await forgetAsked(tx, runs)
+  await forgetNotes(tx, runs)
+  await forgetTurns(tx, runs)
+  await forgetMemoryOf(tx, caseId, runs)
+  return runs
 }
 
 /** Whether the record of this run, its values or the personal data of its case were deleted. Then it never goes on: what it would write, nobody deletes. */
 export async function isRunDeleted(tx: AreaTx, runId: string): Promise<boolean> {
   const [row] = await sqlOf(tx)<{ is: boolean }>`
-    select r.record_deleted_by is not null or c.data_key_destroyed_at is not null or r.input = 'null'::jsonb and r.input_digest is null as is from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
+    select r.record_deleted_by is not null or c.data_key_destroyed_at is not null or r.values_deleted_at is not null as is from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area} and r.id = ${runId}`
   return row?.is ?? false
 }
@@ -123,7 +124,14 @@ export async function deleteOldCaseKeys(tx: AreaTx, at: Date): Promise<void> {
   await sqlOf(tx)`update cases set key = 'deleted ' || id where area_id = ${tx.area} and data_key_destroyed_at is not null and key_until <= ${at} and key <> 'deleted ' || id`
 }
 
-export type CleanUp = 'values' | 'record'
+/** `engine`: only what the engine keeps of it goes. The run and its values stay. */
+export type CleanUp = 'engine' | 'values' | 'record'
+
+/** The engine forgets these runs as soon as they are over. None of them can be tried again then. */
+export async function letEngineForget(tx: AreaTx, runIds: readonly string[]): Promise<void> {
+  if (runIds.length === 0) return
+  await sqlOf(tx)`update runs set cleanup_due = 'engine' where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) and cleanup_due is null`
+}
 
 /** Runs that still have bytes in the object store, or rows in the engine, which have to go. By their ids, after the run `after`. */
 export async function listCleanUps(tx: AreaTx, page: { after?: string; limit?: number } = {}): Promise<Array<{ runId: string; what: CleanUp }>> {
