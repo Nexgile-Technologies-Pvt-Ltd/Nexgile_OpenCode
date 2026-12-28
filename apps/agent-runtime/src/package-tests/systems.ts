@@ -6,6 +6,7 @@
  */
 import { z } from 'zod'
 import { personSignInOf, settingsAt } from '@nexgile/agent-runtime/connectors'
+import { requestLineOf } from '@nexgile/agent-runtime/connectors/app'
 import type { GivenAccount } from '@nexgile/agent-runtime/connectors/person'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { CannotTest, type FaultOrder, type TestSystem } from '@nexgile/agent-runtime/evals'
@@ -119,7 +120,7 @@ class MadeWorld {
     return at.startsWith(`${this.world.urls[system]!.replace(/\/+$/, '')}/`) ? given : { ...given, refresh: null, seconds: null }
   }
 
-  system({ kind, test: { system, leaveOut } }: Named, isFirst: boolean): TestSystem {
+  system({ kind, settings, test: { system, leaveOut } }: Named, isFirst: boolean): TestSystem {
     const at = (path: string): string => `${this.world.url}/_dev/${path}`
     return {
       state: async () => {
@@ -130,7 +131,7 @@ class MadeWorld {
         return without(all[system]!, leaveOut)
       },
       settle: async (withinMs) => void (await askPlace(this.fetch, z.unknown(), 'POST', at('settle'), withinMs === undefined ? {} : { within_ms: withinMs })),
-      fault: async (order) => void (await askPlace(this.fetch, z.unknown(), 'POST', at('faults'), { system, ...faultFor(kind, order) })),
+      fault: async (order) => void (await askPlace(this.fetch, z.unknown(), 'POST', at('faults'), { system, ...faultFor({ kind, settings }, order) })),
     }
   }
 
@@ -140,20 +141,25 @@ class MadeWorld {
 }
 
 /** The order as the made-up systems take it: which request the call of the package makes. */
-function faultFor(kind: ConnectionSettings['kind'], { fault, times, call, delayMs }: FaultOrder): JsonObject {
+function faultFor(connection: Pick<ConnectionSettings, 'kind' | 'settings'>, { fault, times, call, delayMs }: FaultOrder): JsonObject {
   const wrong = (why: string) => new CannotTest('bad_fault', `The test orders "${fault}" ${why}`)
   const field = ({ slow: 'ms', late: 'after_ms', limit_429: 'retry_after' } as Partial<Record<typeof fault, string>>)[fault]
   if (delayMs !== null && field === undefined) throw wrong('with a "delay", and it takes none.')
   const delay = delayMs === null ? {} : { [field!]: field === 'retry_after' ? Math.max(1, Math.round(delayMs / 1000)) : delayMs }
-  return { fault, times, ...delay, ...(call && requestOf(kind, call, wrong)) }
+  return { fault, times, ...delay, ...(call && requestOf(connection, call, wrong)) }
 }
 
-function requestOf(kind: ConnectionSettings['kind'], call: JsonObject, wrong: (why: string) => CannotTest): JsonObject {
+function requestOf({ kind, settings }: Pick<ConnectionSettings, 'kind' | 'settings'>, call: JsonObject, wrong: (why: string) => CannotTest): JsonObject {
   if (kind === 'http' && typeof call.path === 'string') return { method: call.method!, pattern: call.path }
   if (kind === 'servicenow' && typeof call.table === 'string') {
     const table = `/api/now/table/${call.table}`
     if (call.change === undefined) return { method: 'GET', pattern: table }
     return call.record === undefined ? { method: 'POST', pattern: table } : { method: 'PATCH', pattern: `${table}/{record}` }
+  }
+  if (kind === 'app' && typeof call.action === 'string') {
+    const line = requestLineOf(settings, call)
+    if (!line) throw wrong(`for "${call.action}", which makes several requests in this system. There, only an order without "tool" is possible.`)
+    return { method: line.method, pattern: line.path }
   }
   throw wrong(`for one read or action of a connection of the kind "${kind}". There, only an order without "tool" is possible.`)
 }

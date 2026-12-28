@@ -457,6 +457,37 @@ It follows these documents, read on 2026-12-28: [developers.google.com/identity/
 | `POST /_dev/google/sheet` | { "file": "<id or name>", "range"?: "Sheet1!A1", "values"?: [["Name", 12, "=A1&\"x\""]], "add_sheet"?: "Orders", "rename_sheet"?: { "Sheet1": "Orders" }, "delete_rows"?: { "sheet": "Sheet1", "from": 2, "count": 1 }, "lock"?: "Sheet1!A1:C1", "locale"?: "de_DE", "zone"?: "America/New_York", "by"?: "eddie" }: a person writes into a spreadsheet as if they typed it, renames a sheet, deletes rows, locks cells for everybody else, or takes another language |
 | `POST /_dev/google/fill_sheet` | { "file": "<id or name>", "sheet"?: "Sheet1", "rows": 100000, "columns"?: 5 }: a large sheet: numbers, texts, dates and amounts below a line with names, up to 10 million cells |
 
+### Todoist: tasks, projects and comments
+
+`todoist`, at `/api.todoist.com`, `/app.todoist.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that is unknown or ran out | 401 UNAUTHORIZED with WWW-Authenticate | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Authorization) |
+| A call that needs a right the token does not have | 403, insufficient scope | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Authorization/OAuth) |
+| A renewal with a token that was used more than 60 seconds ago; everything that was given ends | 400 invalid_grant | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Authorization) |
+| A second renewal with the same token within 60 seconds | 200 with the same access token, and without a new refresh token | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Authorization) |
+| More than 100 commands, or one without a uuid: none of them runs | 400 | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Sync/Overview) |
+| A command with the uuid of one that went well | "ok", and nothing is done a second time | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Sync/Overview/Command-UUID) |
+| A command for a task that is not there, or with a value that is wrong | 200, with the error in sync_status | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Sync/Overview) |
+| A filter that it does not understand, also one with a comma | 400 INVALID_SEARCH_QUERY | [developer.todoist.com](https://developer.todoist.com/api/v1/#operation/get_tasks_by_filter_api_v1_tasks_filter_get) |
+| A page with more than 200 entries | 400 INVALID_ARGUMENT_VALUE | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Pagination) |
+| More than 1,000 requests of a person in 15 minutes | 429 with Retry-After | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Request-limits) |
+| A webhook that answers anything but 200 | it comes again after 15 minutes, three times | [developer.todoist.com](https://developer.todoist.com/api/v1/#tag/Webhooks) |
+
+It does not play: reading with /sync; sections, sub-tasks, reminders, durations and shared projects; the other phrases for a date: it knows a day such as 2027-03-31, today, tomorrow, a weekday, and "every" before one of them; the other filters: it knows today, tomorrow, overdue, no date, recurring, "7 days", p1 to p4, #project, @label, search:, all, and |, &, ! and brackets; the registration of apps by themselves.
+
+It follows these documents, read on 2026-12-28: [developer.todoist.com/api/v1](https://developer.todoist.com/api/v1/), [www.todoist.com/help/articles/introduction-to-filters-V98wIH](https://www.todoist.com/help/articles/introduction-to-filters-V98wIH).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/todoist/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go, for people who have agreed to the app. An empty text: nowhere |
+| `POST /_dev/todoist/add_task` | { "person": "mia", "title": "Call the supplier", "text"?, "due"?: "tomorrow", "priority"?: 1 to 4, "labels"?, "project"?: "Purchasing" }: the person writes it down in Todoist |
+| `POST /_dev/todoist/finish_task` | { "person": "mia", "task": "<id or title>" }: the person ticks it off |
+| `POST /_dev/todoist/revoke` | { "person": "mia" }: the person takes the access of the app away in the settings of Todoist |
+| `POST /_dev/todoist/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime (3600 at the start) |
+| `POST /_dev/todoist/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove

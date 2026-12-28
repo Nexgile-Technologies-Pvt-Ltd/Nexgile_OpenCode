@@ -77,7 +77,7 @@ export function ownModel({ options }: Pick<Call, 'options'>, { env }: Surroundin
 }
 
 /** The names that this file may have at its top, and below `models`. What is in them, the Runtime checks. */
-const FIELDS = ['connections', 'content', 'events', 'models', 'network', 'secrets', 'testWorkers', 'timeZone']
+const FIELDS = ['connections', 'content', 'events', 'features', 'models', 'network', 'secrets', 'testWorkers', 'timeZone']
 const MODEL_FIELDS = ['connections', 'exchangeRates', 'roles']
 
 export interface DevFile {
@@ -237,6 +237,7 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
         ...(own.content === undefined ? {} : { content: own.content }),
         ...(own.connections === undefined ? {} : { connections: own.connections }),
         ...(own.events === undefined ? {} : { events: own.events }),
+        ...(own.features === undefined ? {} : { features: own.features }),
         roles: Object.fromEntries(ROLES.map((role) => [role, { people: PEOPLE }])),
       },
     },

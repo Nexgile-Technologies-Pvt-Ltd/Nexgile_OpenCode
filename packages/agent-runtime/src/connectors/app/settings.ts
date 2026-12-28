@@ -12,7 +12,7 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { fieldProblems } from '@nexgile/agent-connectors/settings'
 import { rightsNeeded } from '@nexgile/agent-connectors/rights'
 import { addressesOf, filledLine } from '@nexgile/agent-connectors/calls'
-import type { AppDescription } from '@nexgile/agent-connectors/schema'
+import type { ActionDescription, AppDescription } from '@nexgile/agent-connectors/schema'
 import type { HttpSettings } from '../http/settings.ts'
 import { addressSchema, encryptionProblem, line, type PersonSignIn, problemIn, TlsSchema } from '../settings.ts'
 
@@ -111,6 +111,21 @@ export const openAppSchema = (apps: Apps = APPS): z.ZodType<OpenApp> => appSetti
 export function openApp(settings: unknown, apps: Apps = APPS): OpenApp | null {
   const result = openAppSchema(apps).safeParse(settings)
   return result.success ? result.data : null
+}
+
+/** The request that an action begins with: its method, and its path at a made-up copy, such as `/api.todoist.com/api/v1/tasks/{task}`. Null: the description has none for it. */
+export function requestLineOf(settings: unknown, { action: id, version }: { action?: unknown; version?: unknown }, apps: Apps = APPS): { method: string; path: string } | null {
+  const open = openApp(settings, apps)
+  const request = open && typeof id === 'string' && typeof version === 'string' ? actionIn(open.app, { action: id, version })?.request : undefined
+  if (!open || !request) return null
+  const { host, pathname } = new URL(addressesOf(open.app.addresses, open.fields)[request.at ?? 'api']!)
+  return { method: request.method, path: `/${host}${pathname.replace(/\/$/, '')}${request.path}` }
+}
+
+/** The action in the version that a package was tested with. */
+export function actionIn(app: AppDescription, { action, version }: { action: string; version: string }): ActionDescription | null {
+  const all = Object.hasOwn(app.actions, action) ? [app.actions[action]!, ...(Object.hasOwn(app.older ?? {}, action) ? app.older![action]! : [])] : []
+  return all.find((one) => one.version === version) ?? null
 }
 
 /** What a person has to repair in the settings, or null. */

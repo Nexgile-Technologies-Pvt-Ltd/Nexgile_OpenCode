@@ -1,7 +1,7 @@
 /**
- * Tries a connection to a database, an HTTP service, an MCP server, ServiceNow or SharePoint, and a read of a package with it, before an agent
- * uses them. It reads the way the Runtime reads, needs no settings and no running Runtime, and changes nothing. docs/agents/databases.md,
- * http.md, mcp.md, servicenow.md and sharepoint.md are the guides.
+ * Tries a connection to a database, an HTTP service, an MCP server, a system of the catalogue, ServiceNow or SharePoint, and a read of a
+ * package with it, before an agent uses them. It reads the way the Runtime reads, needs no settings and no running Runtime, and changes
+ * nothing. docs/agents/databases.md, http.md, mcp.md, ready-connections.md, servicenow.md and sharepoint.md are the guides.
  *
  *     try-read --connection warehouse.yaml                                            what the account may do
  *     try-read --connection warehouse.yaml --read ontology/reads/order.yaml --input '{"orderId":"A-1"}'
@@ -9,6 +9,7 @@
  */
 import { parseArgs } from 'node:util'
 import { stringify } from 'yaml'
+import { personSignInOf } from '@nexgile/agent-runtime/connectors'
 import type { ConnectionTest } from '@nexgile/agent-runtime/connectors/sql'
 import type { JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
@@ -25,6 +26,8 @@ const USAGE = `Usage: try-read --connection <file> [--tool <name> | --read <file
                        "kind: http" and "settings:" as in docs/agents/http.md, for ServiceNow "kind: servicenow"
                        and "settings:" as in docs/agents/servicenow.md, and for each of these three
                        "secret: { env: NAME }" or "secret: { file: /path }".
+                       For a system of the catalogue "kind: app" and "settings:" as in docs/agents/ready-connections.md,
+                       and as the secret its key, or an access token when each person uses their own account.
                        For SharePoint "kind: sharepoint" and "settings:" as in docs/agents/sharepoint.md, and as the
                        secret an access token of the person who reads
   --tool <name>        Everything about one tool of an MCP server. Without it, all tools are named with their digests
@@ -34,6 +37,8 @@ const USAGE = `Usage: try-read --connection <file> [--tool <name> | --read <file
   --for <person>       In the name of this person, such as mia@example.com. For databases only`
 
 const TIMEOUT_MS = 10_000
+/** The system knows by the token who it is. */
+const OF_THE_TOKEN = 'the person of the token'
 interface Options {
   connection: string
   tool?: string
@@ -41,11 +46,12 @@ interface Options {
   input?: string
   for?: string
 }
-/** What is tried: a database, an HTTP service, an MCP server, ServiceNow or SharePoint. */
 interface Tried {
   /** What it reads from, in words. */
   what: string
   reads(read: Read): boolean
+  /** What the connection of the package puts into each call. */
+  own?: JsonObject
   /** For whom it reads; left out: with the account of the connection. */
   forPerson?: string
   connector: ToolConnector & { close?(): unknown }
@@ -65,7 +71,7 @@ export async function tryRead(args: string[], output: Output, env: Record<string
 
 async function run(args: string[], output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Promise<number> {
   const options = optionsOf(args)
-  const { what, reads, forPerson = null, connector, look } = triedIn(options, output, env, signal)
+  const { what, reads, own, forPerson = null, connector, look } = triedIn(options, output, env, signal)
   try {
     const read = options.read === undefined ? null : readIn(options.read)
     if (read && !reads(read)) throw new WrongCall(`${options.read} does not read from ${what}.`)
@@ -73,7 +79,7 @@ async function run(args: string[], output: Output, env: Record<string, string | 
     if (!(await look())) return 1
     if (!read) return 0
 
-    const answer = await connector.read({ areaId: '', connection: 'connection', operation: read.call as JsonObject, input, outputSchema: (read.output ?? null) as unknown as JsonObject | null, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: TIMEOUT_MS }, signal)
+    const answer = await connector.read({ areaId: '', connection: 'connection', operation: { ...(read.call as JsonObject), ...own }, input, outputSchema: (read.output ?? null) as unknown as JsonObject | null, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: TIMEOUT_MS }, signal)
     if (answer.kind !== 'done') {
       output.err(`${answer.message} (${answer.code})`)
       return 1
@@ -91,7 +97,7 @@ async function run(args: string[], output: Output, env: Record<string, string | 
 /** The file, when it is of this kind. */
 type Opened<Kind extends OpenedConnection['kind']> = Extract<OpenedConnection, { kind: Kind }>
 
-const NAMES: Record<OpenedConnection['kind'], string> = { sql: 'a database', http: 'an HTTP service', mcp: 'an MCP server', servicenow: 'ServiceNow', sharepoint: 'SharePoint' }
+const NAMES: Record<OpenedConnection['kind'], string> = { sql: 'a database', app: 'a ready connection', http: 'an HTTP service', mcp: 'an MCP server', servicenow: 'ServiceNow', sharepoint: 'SharePoint' }
 
 function triedIn(options: Options, output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Tried {
   const opened = openConnectionFile(options.connection, env)
@@ -100,6 +106,7 @@ function triedIn(options: Options, output: Output, env: Record<string, string | 
   if (options.tool !== undefined && kind !== 'mcp') throw new WrongCall(`--tool is for an MCP server, and ${path} is ${NAMES[kind]}.`)
   switch (kind) {
     case 'sql': return databaseIn(opened, options, output)
+    case 'app': return appIn(opened, options, output, signal)
     case 'http': return serviceIn(opened, options, output)
     case 'sharepoint': return documentsIn(opened, options, output)
     case 'servicenow': return serviceNowIn(opened, options, output, signal)
@@ -140,6 +147,23 @@ function sayTest({ ok, version, warnings, steps, code, message }: ConnectionTest
   return ok
 }
 
+function appIn({ kind, connector, settings }: Opened<'app'>, options: Options, output: Output, signal?: AbortSignal): Tried {
+  const forPerson = personSignInOf(settings) ? OF_THE_TOKEN : undefined
+  return {
+    what: NAMES[kind],
+    reads: ({ call }) => 'action' in call,
+    own: { app: settings.app! },
+    forPerson,
+    connector,
+    async look() {
+      if (options.read !== undefined) return true
+      const answer = await connector.account('', 'connection', forPerson ?? null, signal)
+      output.err(answer.ok ? `Connected. The account is "${plain(answer.name)}" (${plain(answer.id)}). Name a read with --read to see what it gives.` : `${answer.message} (${answer.code})`)
+      return answer.ok
+    },
+  }
+}
+
 function serviceIn({ kind, connector }: Opened<'http'>, options: Options, output: Output): Tried {
   return {
     what: NAMES[kind],
@@ -175,8 +199,7 @@ function documentsIn({ kind, connector }: Opened<'sharepoint'>, options: Options
   return {
     what: NAMES[kind],
     reads: ({ call }) => 'search' in call,
-    // Microsoft knows who it is by the token
-    forPerson: 'the person of the token',
+    forPerson: OF_THE_TOKEN,
     connector,
     look() {
       if (options.read === undefined) output.err('The settings are right. Nothing was called: name a read with --read to see what this person finds.')
