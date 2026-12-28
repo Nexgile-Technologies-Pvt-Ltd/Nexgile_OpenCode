@@ -1,6 +1,6 @@
 /** From files to the parts of their text that fit a question. What is done with a text alone stands in the package format, because Studio does it too. */
 export { formOf, type Form } from './convert.ts'
-export { addHtml } from './html.ts'
+export { addHtml, type OfPage } from './html.ts'
 export { type OfficeState, PRINTED_TYPES, type PrintedType } from './office/order.ts'
 export { type PrintedForLook, PrintedFiles, type PrintedFilesOptions } from './office/printed-files.ts'
 export { createPrinter, type Printed, type Printer } from './office/printer.ts'
