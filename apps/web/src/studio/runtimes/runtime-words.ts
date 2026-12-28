@@ -33,6 +33,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'budget.near': 'studio.runtimes.trouble.budget.near',
   'budget.used_up': 'studio.runtimes.trouble.budget.used_up',
   'connection.account': 'studio.runtimes.trouble.connection.account',
+  'connection.certificate_ends': 'studio.runtimes.trouble.connection.certificate_ends',
   'connection.refused': 'studio.runtimes.trouble.connection.refused',
   'content.harm': 'studio.runtimes.trouble.content.harm',
   'event.refused': 'studio.runtimes.trouble.event.refused',

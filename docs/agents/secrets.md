@@ -31,7 +31,7 @@ areas:
 | --- | --- | --- |
 | `{ file: /run/secrets/ledger }` | A file. A path without `/` in front begins beside the settings | at each call |
 | `{ env: LEDGER_KEY }` | A variable of the environment. It changes with a restart | at each call |
-| `{ vault: secret/data/finance/ledger#key }` | HashiCorp Vault or OpenBao: the path and the field. With version 2 of the engine, `data/` stands behind the name of the engine | once a minute |
+| `{ vault: secret/data/finance/ledger#key }` | HashiCorp Vault or OpenBao: the path and the field. With version 2 of the engine, `data/` stands behind the name of the engine. `#*` gives all fields together, for a [sign-in with several parts](sign-ins.md#the-secret) such as a key and its certificate | once a minute |
 | `{ aws: finance/ledger }` | AWS Secrets Manager. `finance/ledger#key` is one field of a secret with JSON | once a minute |
 | `{ azure: finance-ledger }` | Azure Key Vault | once a minute |
 | `stored` | The Runtime's database, encrypted with a key of `encryptionKeys`. An administrator of the area [gives the value to the Runtime](#give-a-secret-to-the-runtime) | at each call |

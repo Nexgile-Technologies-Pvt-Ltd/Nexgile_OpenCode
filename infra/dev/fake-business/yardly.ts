@@ -10,10 +10,11 @@
  *   are not in UTF-8, as the files of such a system are.
  *
  * It is strict where the documents are: the version of the envelope, the content type, `SOAPAction`, the order of the elements and their
- * namespace, and a head that it has to understand and does not.
+ * namespace, and a head that it has to understand and does not. How it lets somebody in stands in `yardly-sign-ins.ts`.
  */
 import { BadStart, basicOf, isRecord, money, type Answer, type Call, type MadeUpSystem } from './core.ts'
 import { childOf, inXml, NotXml, readXmlStrictly, type XmlNode } from './xml.ts'
+import { createYardlySignIns } from './yardly-sign-ins.ts'
 
 export const DEV_YARDLY = {
   /** `Authorization: Basic`. */
@@ -147,7 +148,7 @@ ${operations.map(operation => `    <wsdl:operation name="${operation.name}"><soa
 
 /** An error of SOAP: `code` in the words of 1.1, where 1.2 says Sender for Client and Receiver for Server. */
 class SoapFault extends Error {
-  constructor(readonly code: 'Client' | 'Server' | 'MustUnderstand' | 'VersionMismatch', message: string, readonly detail = '') {
+  constructor(readonly code: 'Client' | 'Server' | 'MustUnderstand' | 'VersionMismatch' | 'FailedAuthentication', message: string, readonly detail = '') {
     super(message)
   }
 }
@@ -157,6 +158,10 @@ const latin1 = (text: string): Uint8Array => Buffer.from(text, 'latin1')
 
 function faultAnswer(version: Version, { code, message, detail }: SoapFault): Answer {
   const space = ENVELOPES[version]
+  // the code of WS-Security has a namespace of its own, and in 1.2 it stands below the one of SOAP
+  const security = 'http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd'
+  if (code === 'FailedAuthentication' && version === '1.1') return xmlAnswer(`<?xml version="1.0"?><s:Envelope xmlns:s="${space}" xmlns:w="${security}"><s:Body><s:Fault><faultcode>w:FailedAuthentication</faultcode><faultstring>${inXml(message)}</faultstring></s:Fault></s:Body></s:Envelope>`, 500)
+  if (code === 'FailedAuthentication') return xmlAnswer(`<?xml version="1.0"?><s:Envelope xmlns:s="${space}" xmlns:w="${security}"><s:Body><s:Fault><s:Code><s:Value>s:Sender</s:Value><s:Subcode><s:Value>w:FailedAuthentication</s:Value></s:Subcode></s:Code><s:Reason><s:Text xml:lang="en">${inXml(message)}</s:Text></s:Reason></s:Fault></s:Body></s:Envelope>`, 400, 'application/soap+xml; charset=utf-8')
   const more = detail === '' ? '' : `<f:Problem xmlns:f="${YARDLY_SPACE}"><f:Code>${inXml(detail)}</f:Code></f:Problem>`
   if (version === '1.1') return xmlAnswer(`<?xml version="1.0"?><s:Envelope xmlns:s="${space}"><s:Body><s:Fault><faultcode>s:${code}</faultcode><faultstring>${inXml(message)}</faultstring>${more && `<detail>${more}</detail>`}</s:Fault></s:Body></s:Envelope>`, 500)
   const name = { Client: 'Sender', Server: 'Receiver', MustUnderstand: 'MustUnderstand', VersionMismatch: 'VersionMismatch' }[code]
@@ -185,12 +190,14 @@ export function createYardly(start?: unknown): Yardly {
   let notes: Note[] = []
   /** What was asked under a number, and what was answered. */
   let answered = new Map<string, { print: string; answer: Answer }>()
+  const signIns = createYardlySignIns()
 
   const reset = (): void => {
     deliveries = first()
     moves = []
     notes = []
     answered = new Map()
+    signIns.reset()
   }
   reset()
 
@@ -205,6 +212,8 @@ export function createYardly(start?: unknown): Yardly {
   }
 
   const signIn = (call: Call): Answer | null => {
+    const signed = signIns.check(call)
+    if (signed !== undefined) return signed
     const basic = basicOf(call.headers.authorization)
     if (basic && basic.user === DEV_YARDLY.basic.user && basic.password === DEV_YARDLY.basic.password) return null
     if (call.headers['x-api-key'] === DEV_YARDLY.apiKey) return null
@@ -251,13 +260,17 @@ export function createYardly(start?: unknown): Yardly {
     }))
   }
 
-  function soap(service: SoapService, call: Call): Answer {
+  /** `refused`: what is said when the message does not sign in by itself either. */
+  function soap(service: SoapService, call: Call, refused: Answer | null): Answer {
     const { version } = service
     const space = ENVELOPES[version]
     const type = call.headers['content-type'] ?? ''
     const answerOf = (fault: SoapFault): Answer => faultAnswer(version, fault)
+    // only a message can still say who sends it
+    const isMessage = call.method === 'POST' && type.toLowerCase().startsWith(version === '1.1' ? 'text/xml' : 'application/soap+xml')
+    if (refused && (!isMessage || call.headers.authorization !== undefined)) return refused
     if (call.method !== 'POST') return { status: 405, headers: { allow: 'POST', 'content-type': 'text/plain; charset=utf-8' }, body: 'A message of SOAP comes with POST. ?wsdl describes the service.' }
-    if (!type.toLowerCase().startsWith(version === '1.1' ? 'text/xml' : 'application/soap+xml')) return { status: 415, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: `This service speaks SOAP ${version}: the content type is ${version === '1.1' ? 'text/xml' : 'application/soap+xml'}.` }
+    if (!isMessage) return { status: 415, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: `This service speaks SOAP ${version}: the content type is ${version === '1.1' ? 'text/xml' : 'application/soap+xml'}.` }
     try {
       const envelope = readXmlStrictly(textOf(call))
       if (envelope.name !== 'Envelope' || !(Object.values(ENVELOPES) as string[]).includes(envelope.ns)) throw new SoapFault('Client', 'The first element is not the envelope of SOAP.')
@@ -266,8 +279,15 @@ export function createYardly(start?: unknown): Yardly {
       if (!body || envelope.children.some(child => child !== header && child !== body) || envelope.children.at(-1) !== body) throw new SoapFault('Client', 'The envelope holds "Header" and then "Body", and nothing else.')
       for (const head of header?.children ?? []) {
         if (head.ns === ADDRESSING && head.name === 'MessageID') continue
+        if (head.name === 'Security') {
+          const why = signIns.checkMessage(head, call.now)
+          if (why !== null) throw new SoapFault('FailedAuthentication', `Yardly does not take this sign-in: ${why}.`)
+          refused = null
+          continue
+        }
         if (['1', 'true'].includes(head.attributes[`{${space}}mustUnderstand`] ?? '')) throw new SoapFault('MustUnderstand', `Nobody here understands the head ${head.name}.`)
       }
+      if (refused) return refused
       const [message, second] = body.children
       if (!message || second) throw new SoapFault('Client', 'The body holds one message.')
       const operation = service.operations.find(({ name }) => name === message.name && message.ns === YARDLY_SPACE)
@@ -296,6 +316,7 @@ export function createYardly(start?: unknown): Yardly {
       }
       return once(isRead ? null : messageId, JSON.stringify([operation.name, fields]), work, () => answerOf(new SoapFault('Client', `The MessageID ${messageId} was used for another message.`, 'MESSAGE_ID_USED')))
     } catch (error) {
+      if (refused && !(error instanceof SoapFault && error.code === 'FailedAuthentication')) return refused
       if (error instanceof SoapFault) return answerOf(error)
       if (error instanceof NotXml) return answerOf(new SoapFault('Client', `The message cannot be read: ${error.message}.`))
       throw error
@@ -360,9 +381,11 @@ export function createYardly(start?: unknown): Yardly {
   function handle(call: Call): Answer {
     const service = YARDLY_SERVICES.find(({ path }) => path === call.path)
     if (service && call.method === 'GET' && [...call.query.keys()].some(name => name.toLowerCase() === 'wsdl')) return xmlAnswer(yardlyWsdl(service, call.base))
+    const given = signIns.service(call)
+    if (given) return given
     const refused = signIn(call)
+    if (service) return soap(service, call, refused)
     if (refused) return refused
-    if (service) return soap(service, call)
     const isRead = call.method === 'GET' || call.method === 'HEAD'
     let parts: string[]
     try {

@@ -23,6 +23,8 @@ export interface Call {
   now: Date
   /** Where the system is reached, without a slash at the end: `http://127.0.0.1:4151/ledgerly`. */
   base: string
+  /** Of a call over TLS that showed a certificate: its fingerprint. Only one of the system's own authority comes so far. */
+  certificate?: string
 }
 
 export interface Answer {

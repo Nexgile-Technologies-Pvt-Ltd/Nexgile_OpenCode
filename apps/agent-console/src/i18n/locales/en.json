@@ -2742,6 +2742,7 @@
   "problems.about.budget.near": "A budget is nearly used up",
   "problems.about.budget.used_up": "A budget is used up",
   "problems.about.connection.account": "The account of a business system is missing, or may not do enough",
+  "problems.about.connection.certificate_ends": "A certificate for a business system ends soon, or has ended",
   "problems.about.connection.refused": "A business system refuses the sign-in of its connection",
   "problems.about.content.harm": "A text that can hurt people",
   "problems.about.event.refused": "An event was refused",

@@ -2742,6 +2742,7 @@
   "problems.about.budget.near": "Ein Budget ist fast aufgebraucht",
   "problems.about.budget.used_up": "Ein Budget ist aufgebraucht",
   "problems.about.connection.account": "Das Konto eines Geschäftssystems fehlt oder darf nicht genug",
+  "problems.about.connection.certificate_ends": "Ein Zertifikat für ein Geschäftssystem läuft bald ab oder ist abgelaufen",
   "problems.about.connection.refused": "Ein Geschäftssystem lehnt die Anmeldung seiner Verbindung ab",
   "problems.about.content.harm": "Ein Text, der Menschen verletzen kann",
   "problems.about.event.refused": "Ein Ereignis wurde abgelehnt",

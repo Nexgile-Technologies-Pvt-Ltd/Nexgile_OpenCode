@@ -769,7 +769,7 @@ describe('the key services of the company', () => {
     expect(problems(services('  vault: { address: https://vault.example.com, access: { token: hidden-word } }\n  gcp: {}', '{ vault: secret/../hidden-word#key }')).map(({ field, message }) => `${field} ${message}`)).toEqual([
       'secrets.vault.access use { token: … }, { roleId: …, secretId: … } or { kubernetesRole: … }',
       'secrets.gcp is not a setting',
-      'areas.finance.connections.ledger.secret.vault use a path and a field, such as secret/data/finance/ledger#key',
+      'areas.finance.connections.ledger.secret.vault use a path and a field, such as secret/data/finance/ledger#key, or secret/data/finance/ledger#* for all its fields together',
     ])
   })
 })

@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, stringify } from 'yaml'
+import { httpSettingsProblem } from '@nexgile/agent-runtime/connectors/http'
 import { openConnectionFile } from '../connection-file.ts'
 import { parseSettings, SettingsError } from '../settings.ts'
 import { DEVELOPMENT, ENV, SOUND } from './sound-settings.ts'
@@ -98,4 +99,8 @@ describe('docs/agents', () => {
     writeFileSync(path, stringify(filled(value)))
     expect(openConnectionFile(path, env).kind).toBe((value.kind ?? 'sql') as never)
   })
+
+  const signIns = groups.filter(({ at, value }) => at.startsWith('sign-ins.md') && 'sign_in' in value)
+  test('shows each way to sign in over HTTP that needs more than a word', () => expect(signIns.map(({ value }) => Object.keys(value.sign_in as Group)[0]!)).toEqual(['signed_token', 'oauth', 'aws', 'signed_body', 'soap_header']))
+  test.each(signIns.map(({ at, value }) => [at, value] as const))('%s: a connection takes this way to sign in', (_, value) => expect(httpSettingsProblem({ url: 'https://yardly.example.com', ...value })).toBeNull())
 })

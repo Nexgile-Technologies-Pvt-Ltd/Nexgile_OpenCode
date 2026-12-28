@@ -24,3 +24,13 @@ test('and so do the names by which the service and the server call themselves', 
   const other = { oauth: { token_url: 'https://login.example.com/token', client_id: 'x', issuer: 'https://login.example.com', resource: `${at}-of-others` } }
   expect(settingsAt({ url: at, sign_in: other }, THERE)).toEqual({ url: THERE, sign_in: other })
 })
+
+test('a token that the Runtime signs is for the copy then, and keeps who we are', () => {
+  const at = 'https://ledger.example.com/api'
+  const token = (base: string) => ({ algorithm: 'RS256', issuer: 'nexgile', audience: `${base}/rest`, claims: { audience: `${base}` } })
+  expect(settingsAt({ url: at, sign_in: { signed_token: token(at) } }, THERE)).toEqual({ url: THERE, sign_in: { signed_token: token(THERE) } })
+  const oauth = (base: string) => ({ oauth: { token_url: `${base}/oauth/token`, client_id: 'x', signed: { as: 'client', algorithm: 'ES256', audience: `${base}/oauth/token` } } })
+  expect(settingsAt({ url: at, sign_in: oauth(at) }, THERE)).toEqual({ url: THERE, sign_in: oauth(THERE) })
+  const far = { signed_token: { algorithm: 'RS256', audience: 'https://login.example.com' } }
+  expect(settingsAt({ url: at, client_certificate: true, sign_in: far }, THERE)).toEqual({ url: THERE, client_certificate: true, sign_in: far })
+})

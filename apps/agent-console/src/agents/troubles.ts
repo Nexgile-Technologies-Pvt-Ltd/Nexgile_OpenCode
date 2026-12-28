@@ -10,6 +10,7 @@ export const TROUBLES = [
   'budget.near',
   'budget.used_up',
   'connection.account',
+  'connection.certificate_ends',
   'connection.refused',
   'content.harm',
   'event.refused',

@@ -1,6 +1,6 @@
 /**
  * What the program looks at by itself. Once an hour: the tools of the MCP servers, whether somebody still answers for each agent, which
- * access keys and approved documents end soon, whose access to a business system has to be deleted, and once a day of each ready connection
+ * access keys, certificates and approved documents end soon, whose access to a business system has to be deleted, and once a day of each ready connection
  * whether its account still works. Once a minute: which sources of the business map are due, which each of them is once a day, which
  * agents are asked whether they answer (`signs` of an area), and which models of a list are tested (`models` of an area).
  * Several programs may do it at the same time.
@@ -22,7 +22,7 @@ import type { Settings } from './settings.ts'
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 
-export function watchPart({ settings, identities, accessKeys, pages, personAccess, readyConnections, tools, sources, signs, modelTests, clock, log }: { settings: Settings; identities: Identities; accessKeys: { round(area: string): Promise<void> }; pages: Pick<StoredPages, 'round'>; personAccess: PersonAccess; readyConnections: Pick<ReadyConnections, 'round'>; tools: ToolWatch; sources: SourceWatch; signs: Pick<SignsOfLife, 'round'>; modelTests: Pick<ModelTests, 'round'>; clock: Clock; log: Log }): Part {
+export function watchPart({ settings, identities, accessKeys, certificates, pages, personAccess, readyConnections, tools, sources, signs, modelTests, clock, log }: { settings: Settings; identities: Identities; accessKeys: { round(area: string): Promise<void> }; certificates: { round(area: string): Promise<void> }; pages: Pick<StoredPages, 'round'>; personAccess: PersonAccess; readyConnections: Pick<ReadyConnections, 'round'>; tools: ToolWatch; sources: SourceWatch; signs: Pick<SignsOfLife, 'round'>; modelTests: Pick<ModelTests, 'round'>; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
   let loops: Promise<unknown> = Promise.resolve()
 
@@ -32,6 +32,7 @@ export function watchPart({ settings, identities, accessKeys, pages, personAcces
     await Promise.all([
       identities.round(area).catch((err: unknown) => log.warn('identities_not_looked_at', { area, ...errorWords(err) })),
       accessKeys.round(area).catch((err: unknown) => log.warn('access_keys_not_looked_at', { area, ...errorWords(err) })),
+      certificates.round(area).catch((err: unknown) => log.warn('certificates_not_looked_at', { area, ...errorWords(err) })),
       pages.round(area).catch((err: unknown) => log.warn('pages_not_looked_at', { area, ...errorWords(err) })),
       personAccess.round(area).catch((err: unknown) => log.warn('person_access_not_looked_at', { area, ...errorWords(err) })),
       readyConnections.round(area, signal).catch((err: unknown) => signal.aborted || log.warn('ready_connections_not_looked_at', { area, ...errorWords(err) })),

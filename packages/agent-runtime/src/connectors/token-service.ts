@@ -2,7 +2,7 @@
 import { isHeaderValue } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import { retryAfterOf } from '../models/failures.ts'
-import { CallFailure, networkFailure } from './failure.ts'
+import { CallFailure, clockWords, networkFailure } from './failure.ts'
 import { readJson, textOf } from './json.ts'
 import type { TokenServiceSettings } from './settings.ts'
 
@@ -10,9 +10,12 @@ import type { TokenServiceSettings } from './settings.ts'
 export type Signer = (client: { clientId: string; issuer: string }) => string
 
 export interface Client {
-  settings: TokenServiceSettings
+  /** `certificate`: the line shows who asks (RFC 8705), and the form only names the client. */
+  settings: Omit<TokenServiceSettings, 'client_in'> & { client_in?: TokenServiceSettings['client_in'] | 'certificate' }
   /** Null for a client that needs none. */
   secret: string | null
+  /** What is signed for each question with a key of the connection: in place of the secret of the client, or as the grant itself (RFC 7523). */
+  proof?: { as: 'client' | 'grant'; make(): string }
   /** How the business system is called in a message for a person. */
   system: string
 }
@@ -27,6 +30,9 @@ export interface GivenTokens {
   renewAt: number
   endsAt: number
 }
+
+const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+const JWT_OF_CLIENT = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
 
 const ASK_WITHIN_MS = 15_000
 const MOST_BYTES = 1_000_000
@@ -65,20 +71,28 @@ const saysNoToAnyone = (status: number, error: string | null): boolean => status
  */
 const wantsMore = (error: string | null): boolean => error === 'invalid_scope'
 
-export async function askForTokens({ settings, secret, system }: Client, grant: Record<string, string>, { fetch, now, sign, withinMs = ASK_WITHIN_MS }: { fetch: Fetch; now: () => Date; sign?: Signer; withinMs?: number }): Promise<GivenTokens> {
+export async function askForTokens({ settings, secret, system, proof }: Client, grant: Record<string, string>, { fetch, now, sign, withinMs = ASK_WITHIN_MS }: { fetch: Fetch; now: () => Date; sign?: Signer; withinMs?: number }): Promise<GivenTokens> {
   const service = `the service that signs in to ${system}`
   const failed = (message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('not_sent', 'sign_in_not_possible', message, mayPass, waitMs)
-  const { token_url, client_id, client_in = 'header', issuer, resource } = settings
-  const form = new URLSearchParams(grant)
+  const { token_url, client_id, issuer, resource } = settings
+  const isOwnGrant = proof?.as === 'grant'
+  // whoever brings a signed grant is known by it, unless the settings want the client as well
+  const client_in = settings.client_in ?? (proof ? null : 'header')
+  const form = new URLSearchParams(isOwnGrant ? { ...grant, grant_type: JWT_BEARER, assertion: proof.make() } : grant)
   const headers = new Headers({ accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' })
   if (resource !== undefined) form.set('resource', resource)
-  if (client_in !== 'header') form.set('client_id', client_id)
-  if (client_in === 'signed') {
+  if (client_in === null ? !isOwnGrant : client_in !== 'header') form.set('client_id', client_id)
+  if (proof?.as === 'client') {
+    form.set('client_assertion_type', JWT_OF_CLIENT)
+    form.set('client_assertion', proof.make())
+  } else if (client_in === null) {
+    // the grant says it all
+  } else if (client_in === 'signed') {
     if (!sign || issuer === undefined) throw failed(`The Runtime has no key to sign with at ${service}, or the connection does not name the service.`)
-    form.set('client_assertion_type', 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer')
+    form.set('client_assertion_type', JWT_OF_CLIENT)
     form.set('client_assertion', sign({ clientId: client_id, issuer }))
-  } else if (client_in === 'none') {
-    // the answer comes back to an address that the service knows, and with a value that only this program has (PKCE)
+  } else if (client_in === 'none' || client_in === 'certificate') {
+    // the answer comes back to an address that the service knows, and with a value that only this program has (PKCE). Or the line has shown it
   } else if (secret === null) throw new CallFailure('not_sent', 'no_secret', `The connection to ${system} needs the secret of its client, and none is stored.`)
   else if (client_in === 'body') form.set('client_secret', secret)
   else headers.set('authorization', `Basic ${Buffer.from(`${encodeURIComponent(client_id)}:${encodeURIComponent(secret)}`).toString('base64')}`)
@@ -86,9 +100,11 @@ export async function askForTokens({ settings, secret, system }: Client, grant: 
   const at = now()
   let status: number
   let answer: unknown
+  let clock = ''
   try {
     const response = await fetch(token_url, { method: 'POST', headers, body: form.toString(), redirect: 'manual', signal: AbortSignal.timeout(withinMs) })
     ;({ status } = response)
+    if (proof) clock = clockWords(response.headers, at)
     if (status === 429 || status >= 500) {
       await response.body?.cancel()
       throw failed(`${service} has a problem (HTTP ${status}).`, true, retryAfterOf(response.headers, at))
@@ -106,9 +122,10 @@ export async function askForTokens({ settings, secret, system }: Client, grant: 
     const code = typeof error === 'string' && /^[a-z_]{1,60}$/.test(error) ? error : null
     if (code === 'temporarily_unavailable') throw failed(`${service} says that it cannot answer now (HTTP ${status}, ${code}).`, true)
     // whoever has renewed an access before had the right client, so the access is the likelier reason
-    const isOver = code !== null && (OVER.has(code) || (grant.grant_type === 'refresh_token' && (saysNoToAnyone(status, code) || wantsMore(code))))
-    const why = isOver ? 'This access is over, or was used before.' : 'The client or its secret in the settings of the connection may be wrong.'
-    throw new TokenRefused(isOver, `${service} gives no access (HTTP ${status}${code === null ? '' : `, ${code}`}). ${why}`)
+    // what the Runtime has signed itself was never given by anybody, so nobody has to sign in again
+    const isOver = !isOwnGrant && code !== null && (OVER.has(code) || (grant.grant_type === 'refresh_token' && (saysNoToAnyone(status, code) || wantsMore(code))))
+    const why = isOver ? 'This access is over, or was used before.' : proof ? 'The client, its key, or what "signed" says in the settings of the connection may be wrong.' : 'The client or its secret in the settings of the connection may be wrong.'
+    throw new TokenRefused(isOver, `${service} gives no access (HTTP ${status}${code === null ? '' : `, ${code}`}). ${why}${clock}`)
   }
   if (typeof access_token !== 'string' || !isHeaderValue(access_token) || (token_type !== undefined && String(token_type).toLowerCase() !== 'bearer')) throw failed(`${service} gave an answer without an access token that can be used.`)
   // some services write the number as a text

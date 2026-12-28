@@ -89,7 +89,7 @@ test('every text and every list has a maximum', () => {
   }
   for (const part of PART_NAMES) {
     const { schema, after } = PACKAGE_PARTS[part]
-    for (const value of ['everything', 'credit', 'judges', 'orders', 'region', 'sales'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
+    for (const value of ['everything', 'credit', 'judges', 'orders', 'region', 'sales', 'freight'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
       walk(value, [], (path, other) => {
         if (path.length === 0) return !readPart(schema, other).ok
         const copy = structuredClone(value) as Record<string | number, unknown>

@@ -73,6 +73,17 @@ export function networkFailure(error: unknown, system: string): CallFailure {
   return new CallFailure('not_known', 'connection_lost', `The connection to ${system} broke before the answer was there.`, true)
 }
 
+/** Each service takes a small difference between two clocks. Above this, a signature may be too old or not valid yet. */
+const CLOCKS_DIFFER_S = 45
+
+/** For a sign-in that holds only for a moment, after a no: whether the time is the reason. Empty when it is not. `at`: when the call left. */
+export function clockWords(headers: Headers, at: Date): string {
+  const seconds = Math.round((at.getTime() - Date.parse(headers.get('date') ?? '')) / 1000)
+  if (!(Math.abs(seconds) > CLOCKS_DIFFER_S)) return ''
+  const minutes = Math.round(Math.abs(seconds) / 60)
+  return ` The clock of the Runtime is about ${minutes <= 1 ? 'a minute' : minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`} ${seconds > 0 ? 'ahead' : 'behind'}, and this sign-in holds only for a moment. Set the clock of the machine right.`
+}
+
 function noTunnel(error: unknown, system: string): CallFailure {
   const status = /tunnel: (\d{3})\b/.exec(error instanceof Error ? error.message : '')?.[1]
   if (status === '407') return proxyRefused((error as { headers?: unknown }).headers, system)

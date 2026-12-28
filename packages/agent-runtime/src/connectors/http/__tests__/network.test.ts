@@ -1,7 +1,9 @@
 /** The connector in the network of a company: through a proxy that wants a password and shows a certificate of the company's own authority. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { KeyObject } from 'node:crypto'
 import { join } from 'node:path'
 import type { ToolOutcome } from '../../../contracts/index.ts'
+import { createCertificateDer, derToPem, newRsaKeyPair } from '../../../../../../infra/dev/certificates.ts'
 import { hasOpenssl, openCompany, type Company } from '../../../testing/index.ts'
 import { closedPort } from './world.ts'
 
@@ -37,11 +39,11 @@ beforeEach(() => {
   if (company) company.asked.length = 0
 })
 
-async function callBoth(network: object = {}, login = `runtime:${PASSWORD}`, sign_in: object = CONNECTION.sign_in): Promise<{ read: ToolOutcome; write: ToolOutcome }> {
+async function callBoth(network: object = {}, login = `runtime:${PASSWORD}`, sign_in: object | string = CONNECTION.sign_in, more: object = {}, secret = 'made-up-secret'): Promise<{ read: ToolOutcome; write: ToolOutcome }> {
   const child = Bun.spawn([process.execPath, join(import.meta.dir, 'call-from-company.ts')], {
     // Nothing of this machine's own environment, whose proxy would answer instead
     env: { PATH: process.env.PATH ?? '', ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }), PROXY_LOGIN: login },
-    stdin: new Blob([JSON.stringify({ network: { proxy: company.address, proxyLogin: { env: 'PROXY_LOGIN' }, certificates: [join(company.dir, 'ca.pem')], ...network }, connection: { ...CONNECTION, sign_in }, secret: 'made-up-secret' })]),
+    stdin: new Blob([JSON.stringify({ network: { proxy: company.address, proxyLogin: { env: 'PROXY_LOGIN' }, certificates: [join(company.dir, 'ca.pem')], ...network }, connection: { ...CONNECTION, sign_in, ...more }, secret })]),
     stdout: 'pipe',
     stderr: 'pipe',
   })
@@ -80,5 +82,41 @@ describe.skipIf(!hasOpenssl)('from the network of a company', () => {
       for (const outcome of [token.read, token.write, key.read, key.write]) expect(outcome).toMatchObject({ kind: 'not_sent', code })
     }))
     expect(seen).toEqual([])
+  }, 30_000)
+
+  test('a certificate is shown to the system itself, through the way that the proxy opens', async () => {
+    const [authority, own] = [newRsaKeyPair(), newRsaKeyPair()]
+    const day = 86_400_000
+    const issuer = { commonName: 'Clients', organization: 'Made-up', publicKey: authority.publicKey }
+    const signed = (spec: { commonName: string; publicKey: KeyObject; isCa: boolean }) => derToPem(createCertificateDer({ organization: 'Made-up', signingKey: authority.privateKey, issuer, notBefore: new Date(Date.now() - day), notAfter: new Date(Date.now() + day), ...(!spec.isCa && { usage: 'client' as const }), ...spec }))
+    const strict = Bun.serve({ port: 0, hostname: '127.0.0.1', tls: { ...company.server, ca: signed({ commonName: 'Clients', publicKey: authority.publicKey, isCa: true }), requestCert: true, rejectUnauthorized: true }, fetch: ({ method }) => { seen.push(`${method} behind the certificate`); return Response.json({ id: 'made-up', proxy: null }) } })
+    const secret = JSON.stringify({ certificate: signed({ commonName: 'agents', publicKey: own.publicKey, isCa: false }), certificate_key: own.privateKey.export({ type: 'pkcs8', format: 'pem' }) })
+    company.leadTo(strict.port!)
+    try {
+      const done = { kind: 'done', output: { id: 'made-up' } }
+      expect(await callBoth({}, undefined, 'none', { client_certificate: true }, secret)).toMatchObject({ read: done, write: done })
+      // the authority stands in the connection alone
+      expect(await callBoth({ certificates: [] }, undefined, 'none', { client_certificate: true, ca: await Bun.file(join(company.dir, 'ca.pem')).text() }, secret)).toMatchObject({ read: done, write: done })
+      expect(seen).toEqual(Array(2).fill(['GET behind the certificate', 'HEAD behind the certificate', 'POST behind the certificate']).flat())
+      seen.length = 0
+      const { read, write } = await callBoth({}, undefined, { header: 'X-Api-Key' })
+      expect([read.kind, write.kind]).toEqual(['not_known', 'not_known'])
+      expect(seen).toEqual([])
+    } finally {
+      company.leadTo(server.port!)
+      await strict.stop(true)
+    }
+  }, 30_000)
+
+  test('the authority of a connection speaks for its system, and not for the service that gives the tokens', async () => {
+    const more = { ca: await Bun.file(join(company.dir, 'ca.pem')).text() }
+    expect(await callBoth({ certificates: [] }, undefined, { header: 'X-Api-Key' }, more)).toMatchObject({ read: { kind: 'done' }, write: { kind: 'done' } })
+    const { read } = await callBoth({ certificates: [] }, undefined, undefined, more)
+    expect(read).toMatchObject({ kind: 'not_sent', code: 'not_trusted' })
+    // the system has a certificate of another authority than the one that the connection names
+    const other = newRsaKeyPair()
+    const ca = derToPem(createCertificateDer({ commonName: 'Another', organization: 'Made-up', publicKey: other.publicKey, signingKey: other.privateKey, notBefore: new Date(0), notAfter: new Date(Date.now() + 86_400_000), isCa: true }))
+    const wrong = await callBoth({}, undefined, { header: 'X-Api-Key' }, { ca })
+    expect(wrong.write).toMatchObject({ kind: 'not_sent', code: 'not_trusted', message: expect.stringContaining('The connection names the authority in "ca"') })
   }, 30_000)
 })

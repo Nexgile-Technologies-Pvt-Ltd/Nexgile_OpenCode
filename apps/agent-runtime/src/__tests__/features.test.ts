@@ -70,6 +70,29 @@ test('a database that is new needs the switch, and the two that were there befor
   }
 })
 
+test('a new way to sign in over HTTP needs the switch too, and the ways that were there before need none', () => {
+  const connection = (settings: string, more = '') => `connections: { dock: { kind: http, settings: { url: https://dock.acme.test/api, ${settings} }${settings.includes('machine') ? '' : ', secret: { env: NEXGILE_SHOP_PASSWORD }'} } }${more}`
+  const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.dock.settings`
+  const oauth = 'token_url: https://sign-in.acme.test/token, client_id: agents'
+  for (const settings of ['sign_in: bearer', 'sign_in: { basic: { user: agents } }', 'sign_in: { header: X-Key }', `sign_in: { oauth: { ${oauth} } }`, `sign_in: { oauth: { ${oauth}, client_in: body } }`]) expect(read(connection(settings)).areas[0]!.connections).toHaveLength(1)
+  const ROWS: [settings: string, at: string][] = [
+    ['sign_in: none, client_certificate: true', 'client_certificate'],
+    ['sign_in: bearer, ca: "-----BEGIN CERTIFICATE-----"', 'ca'],
+    ['sign_in: { signed_token: { algorithm: ES256 } }', 'sign_in.signed_token'],
+    ['sign_in: { aws: { service: execute-api, region: eu-central-1 } }', 'sign_in.aws'],
+    ['sign_in: { aws: { service: execute-api, region: eu-central-1, access: machine } }', 'sign_in.aws'],
+    ['sign_in: { signed_body: { header: X-Signature, over: "{body}" } }', 'sign_in.signed_body'],
+    ['sign_in: { soap_header: { user: agents } }', 'sign_in.soap_header'],
+    [`sign_in: { oauth: { ${oauth}, signed: { as: client, algorithm: RS256 } } }`, 'sign_in.oauth.signed'],
+    [`sign_in: { oauth: { ${oauth}, client_in: certificate } }, client_certificate: true`, 'client_certificate'],
+  ]
+  for (const [settings, at] of ROWS) {
+    for (const features of ['', '\n    features: [files]']) expect(problemOf(connection(settings, features))).toStartWith(`${field}.${at} (${LINE}): `)
+    if (!settings.includes('ca:')) expect(read(connection(settings, '\n    features: [connections]')).areas[0]!.connections).toMatchObject([{ name: 'dock', kind: 'http' }])
+  }
+  expect(problemOf(connection(ROWS[2]![0]))).toBe(`${field}.sign_in.signed_token (${LINE}): is a new part of connections over HTTP, which is off in this area. Write "features: [connections]" beside "connections" to switch it on`)
+})
+
 describe('what the API says of them', () => {
   const person = (roles: string[], area = 'finance'): Caller => ({ kind: 'person', id: 'p', name: 'P', email: null, signInId: 's', signedInAt: new Date(0), areas: new Map([[area, new Set(roles)]]) })
   const things = (feature?: AreaFeature, more: Partial<Route> = {}): Route => ({ ...route({ id: 'things.list', method: 'GET', path: '/api/v1/areas/:area/things', who: { kind: 'roles', roles: ['operator'] }, summary: 'Things', answer: z.object({ things: z.number() }), handle: async () => ({ things: 1 }) }), ...(feature ? { feature } : {}), ...more })

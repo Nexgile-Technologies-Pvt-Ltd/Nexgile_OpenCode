@@ -74,6 +74,7 @@ export interface Connectors {
   close(): Promise<void>
 }
 
+export { type CertificateEndsDeps, tellCertificateEnds } from './certificate-ends.ts'
 export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt } from './sign-in.ts'
@@ -105,7 +106,9 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
       // the account of the connection never stands in for a person. The connector refuses a call that mixes the two ways
       if (!personSignInOf(settings) || forPerson === null || !people) return { settings, secret: null }
       const secret = await people.tokenOf(areaId, name, forPerson)
-      return { settings, secret, renew: () => people.tokenOf(areaId, name, forPerson, secret) }
+      // the line needs the certificate of the connection, whoever the call is for
+      const own = settings.client_certificate === true && row.secret !== null ? await secretOf(areaId, row.secret) : null
+      return { settings, secret, own, renew: () => people.tokenOf(areaId, name, forPerson, secret) }
     }
     if (areaSignInOf(settings)) {
       if (!accounts) return { settings, secret: null }

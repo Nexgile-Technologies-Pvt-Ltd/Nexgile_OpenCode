@@ -18,7 +18,7 @@ areas:
         kind: http
         settings:
           url: https://ledger.example.com/api   # what stands in front of each path; also with a port, a path or IPv6
-          sign_in:                              # one of the five below
+          sign_in:                              # one of the ways below
             oauth:
               token_url: https://login.example.com/oauth2/token
               client_id: nexgile-agents
@@ -37,10 +37,13 @@ areas:
 | `{ basic: { user: clerk } }` | The password | `Authorization: Basic …` |
 | `{ oauth: { … } }` | The secret of the client | An access token that the Runtime asks for (OAuth 2.0, client credentials) |
 | `{ person: { … } }` | The secret of the client | The access token of the person for whom the agent works ([person-access.md](person-access.md)) |
+| `{ signed_token: { … } }`, `{ aws: { … } }`, `{ signed_body: { … } }`, `{ soap_header: { … } }` | A key, an access key or a password | What the Runtime signs with it for this one request ([more ways to sign in](sign-ins.md)) |
+
+Beside each of them, `client_certificate: true` shows [a certificate on the line](sign-ins.md#a-certificate-on-the-line), and `ca` names the authority of the system's own certificate.
 
 - The secret is no part of the settings. It is read again for each call, so a changed one works at once.
 - An access token is renewed one minute before its end, and once when the system does not accept it any more (401). Calls at the same moment ask for one token together.
-- By default the client and its secret stand in a header when a token is asked for. For a service that wants them in the form, write `client_in: body`.
+- By default the client and its secret stand in a header when a token is asked for. For a service that wants them in the form, write `client_in: body`. In place of the secret, the client can also prove itself [with a key or a certificate](sign-ins.md#oauth-with-a-key-or-a-certificate).
 - An address with `http:` is only taken for the machine itself. For another one write `tls: off`; then everybody on the way can read along.
 - The proxy of the company and its own certificates stand in the settings of the network and hold for this connector too.
 - `openapi` is a path behind `url`, asked with the sign-in of the connection, or a full address. A full address never gets the secret of the connection. With `sign_in: { person: … }` only a full address is possible, because the Runtime cannot sign in by itself. The description is JSON or YAML, OpenAPI 3.x or Swagger 2.0, and has at most 50 MB.
@@ -87,7 +90,7 @@ key_sent_as: { header: Idempotency-Key }
 | An error of SOAP, with any status that is good, 400 or 500 | [by its code](xml.md#send-soap) | by its code |
 | 429: it takes no more calls for now | refused, and the gateway takes it for [a call that did not arrive](gateway.md#when-a-system-takes-no-more-calls) | the same |
 | Every other one from 400 to 499, but 407, 408 and 425 | refused | refused |
-| No address for the name, nobody listens, a certificate that is not trusted, a proxy that lets nothing through | not sent | not sent |
+| No address for the name, nobody listens, a certificate that is not trusted or [has ended](sign-ins.md#a-certificate-on-the-line), a proxy that lets nothing through | not sent | not sent |
 | The time was over before the call left | not sent | not sent |
 | The time was over, the connection broke, the answer was cut, 408, 425, 500 to 599 | not known. After 502, 503 and 504 with the code `system_away`: [a step or an agent asks again](gateway.md#when-a-system-is-away) | not known |
 | 307 and 308 | refused; the same host is asked again | refused |
