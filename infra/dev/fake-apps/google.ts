@@ -1,11 +1,12 @@
 /**
  * A made-up Google Workspace of one company (BAS-3, #1982): the sign-in of people and of a service account, Gmail with Pub/Sub,
- * calendars, and contacts.
+ * calendars, contacts, and Drive.
  */
 import type { AppService, Around, Refusal } from './core.ts'
 import type { Account } from './google/accounts.ts'
 import { API_HOST, createBase, GOOGLE_DOCS, GoogleError, tokenOf, unauthenticated } from './google/base.ts'
 import { CALENDAR_FOLLOWS, CALENDAR_REFUSALS, createCalendar } from './google/calendar.ts'
+import { createDrive, DRIVE_FOLLOWS, DRIVE_REFUSALS } from './google/drive.ts'
 import { createGmail, GMAIL_FOLLOWS, GMAIL_HOST, GMAIL_REFUSALS, type Gmail } from './google/gmail.ts'
 import { ACCOUNTS_HOST, createIdentity, IDENTITY_FOLLOWS, IDENTITY_REFUSALS, TOKEN_HOST, USER_HOST } from './google/identity.ts'
 import { createPeople, PEOPLE_FOLLOWS, PEOPLE_HOST, PEOPLE_REFUSALS } from './google/people.ts'
@@ -24,6 +25,7 @@ const REFUSALS: readonly Refusal[] = [
   ...PUBSUB_REFUSALS,
   ...CALENDAR_REFUSALS,
   ...PEOPLE_REFUSALS,
+  ...DRIVE_REFUSALS,
 ]
 
 export function createGoogle(around: Around): AppService {
@@ -37,12 +39,13 @@ export function createGoogle(around: Around): AppService {
     base => (gmail = createGmail(base, pubsub)),
     base => createCalendar(base, gmail),
     createPeople,
+    base => createDrive(base, gmail, []),
   ])
   const signsIn = (host: string, path: string) => SIGN_IN.includes(host) || (host === API_HOST && path.startsWith('/oauth2/'))
 
   return {
     name: 'google',
-    label: 'Google Workspace: sign-in, Gmail, Pub/Sub, Calendar and contacts',
+    label: 'Google Workspace: sign-in, Gmail, Pub/Sub, Calendar, contacts and Drive',
     hosts: [...SIGN_IN, API_HOST, GMAIL_HOST, PUBSUB_HOST, PEOPLE_HOST],
     handle: call => (signsIn(call.host, call.path) ? identity.handle(call) : google.handle(call)),
     failure(kind, call) {
@@ -59,11 +62,11 @@ export function createGoogle(around: Around): AppService {
     state: () => ({ sign_in: identity.state(), ...Object.assign({}, ...google.apis.map(api => api.state())) }),
     signIns: () => identity.signIns(),
     guide: {
-      follows: [...IDENTITY_FOLLOWS, 'https://cloud.google.com/apis/design/errors', ...GMAIL_FOLLOWS, ...PUBSUB_FOLLOWS, ...CALENDAR_FOLLOWS, ...PEOPLE_FOLLOWS],
+      follows: [...IDENTITY_FOLLOWS, 'https://cloud.google.com/apis/design/errors', ...GMAIL_FOLLOWS, ...PUBSUB_FOLLOWS, ...CALENDAR_FOLLOWS, ...PEOPLE_FOLLOWS, ...DRIVE_FOLLOWS],
       read: '2026-12-28',
       notPlayed: [
         'a password, a second factor, the choice between several accounts', 'code_challenge_method plain', 'DPoP and refresh tokens that end after a time that the person chose', 'a header Retry-After: Google sends none, so the app waits by itself, longer each time',
-        'in the search of Gmail: AROUND, category:reservations and category:purchases, colours of stars', 'gmail/v1 import, insert, filters, forwarding and the other settings', 'BYSETPOS, BYWEEKNO, BYYEARDAY and hours in the rule of a series, more than ten years of it; importing events; colours of calendars', 'changing several contacts in one call, groups of contacts, photos', 'schemas, snapshots, filters and dead letters of Pub/Sub', 'a name in the query that Calendar and Drive would leave out in silence is refused here',
+        'in the search of Gmail: AROUND, category:reservations and category:purchases, colours of stars', 'gmail/v1 import, insert, filters, forwarding and the other settings', 'BYSETPOS, BYWEEKNO, BYYEARDAY and hours in the rule of a series, more than ten years of it; importing events; colours of calendars', 'changing several contacts in one call, groups of contacts, photos', 'schemas, snapshots, filters and dead letters of Pub/Sub', 'in Drive: comments, revisions, labels, approvals, requests for access, folders with limited access, the space appDataFolder, themes and colours, `useDomainAdminAccess`, `files.download`; a PDF or a picture as a document', 'a name in the query that Calendar and Drive would leave out in silence is refused here',
       ],
       refusals: REFUSALS,
     },
