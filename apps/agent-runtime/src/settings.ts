@@ -24,7 +24,7 @@ import { checkSwitches, connectionsSchema, type ConnectionSettings } from './con
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
-import { filesSchema, type FilesSettings } from './files-settings.ts'
+import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
 
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
@@ -597,6 +597,7 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
   for (const [id, area] of Object.entries(areas)) {
     if (!isAreaId(id)) problem(['areas', id], 'is not the id of an area: it begins with a small letter and has small letters, digits and "-", at most 63')
     if (!isGroup(area)) continue
+    if (isGroup(area.files)) for (const [index, message] of fromProblems(area.files.from, area.connections)) problem(['areas', id, 'files', 'from', index], message)
     const places = [
       ...Object.entries(isGroup(area.connections) ? area.connections : {}).flatMap(([name, connection]) => {
         const ownSecrets = isGroup(connection) && isGroup(connection.secrets) ? Object.entries(connection.secrets) : []

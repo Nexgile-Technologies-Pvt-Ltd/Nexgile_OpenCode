@@ -37,6 +37,9 @@ export interface RouteFixture {
   request(program: Program, roles: readonly string[], caller?: TestCaller): Promise<{ path: string; body?: unknown; headers?: Record<string, string> }>
 }
 
+/** With a boundary that stands in its type, as `fetch` would write it. */
+const formOf = (fields: Record<string, string>): Blob =>
+  new Blob([...Object.entries(fields).map(([name, value]) => `--made-up\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`), '--made-up--\r\n'], { type: 'multipart/form-data; boundary=made-up' })
 const BYTES = new Blob(['Dear all'], { type: 'application/octet-stream' })
 const at = (path: string) => async () => ({ path })
 const lastDay = ({ runtime }: Program) => new Date(runtime.clock.now().getTime() + 30 * 86_400_000).toISOString().slice(0, 10)
@@ -232,6 +235,16 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     request: async (program) => {
       await ordersIn(program)
       return { path: '/api/v1/areas/finance/workflows/returns/runs', body: { input: { order: crypto.randomUUID() } } }
+    },
+  },
+  'runs.start_with_files': {
+    who: 'any_role',
+    onlyFor: ['operator', 'builder'],
+    saysNo: true,
+    status: 201,
+    request: async (program) => {
+      await ordersIn(program)
+      return { path: '/api/v1/areas/finance/workflows/returns/runs/with-files', body: formOf({ input: JSON.stringify({ order: crypto.randomUUID() }) }) }
     },
   },
   // An address of an area that nobody here has a key for. Who may send to one that is there: events.integration.ts

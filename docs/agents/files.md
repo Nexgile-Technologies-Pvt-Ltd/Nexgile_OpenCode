@@ -68,6 +68,55 @@ The answer to the last bytes waits up to ten seconds for the look into the file:
 | `file_not_ready` | 409 | Nobody has looked into it yet, or it was refused |
 | `file_lost` | 404 | Its bytes are not in the object store any more. Whoever runs the Runtime can look in the backup |
 
+## A start with its files in one request
+
+For a small program, one request is enough: a form (`multipart/form-data`) with the input as JSON in its part `input`, and each file under the name of its field.
+
+```sh
+curl -X POST "$RUNTIME/api/v1/areas/finance/workflows/refund/runs/with-files" -H "Authorization: Bearer $KEY" \
+  -H "Idempotency-Key: 4711" --form-string 'input={"invoiceId": "inv-7", "amount": "80.00"}' \
+  -F invoice=@invoice.pdf -F papers=@one.pdf -F papers=@two.pdf
+```
+
+- A field in a group is named with its way, such as `sender.letter`. Files for a list have the same name, and stand in the list in the order in which they come. Without a part `input`, the workflow gets the files alone.
+- When the package or the start has to be named, `package` and `trigger` are parts too, as in [the other request](starts.md#a-person-or-a-program-over-the-api).
+- Everything else is as if the files had come in before: the same look into each of them, the same refusals, and the same answer. When no new run begins, the files of the request are deleted.
+- One request brings 50 files and 120 MB at most. When the line breaks, all of it has to be sent again. So send large files [by themselves](#hand-in-a-file).
+
+`form_broken` (400) says that the form cannot be read, and why.
+
+## An event with a file
+
+An [event of another system](starts.md#an-event-of-another-system) can bring its files. In the place of the file stands its address, or the file itself:
+
+```json
+{ "invoice": { "url": "https://files.example.com/invoices/A-17.pdf", "name": "A-17.pdf" },
+  "papers": ["https://files.example.com/invoices/A-17-note.pdf", { "base64": "JVBERi0xLjcK…", "name": "letter.pdf" }] }
+```
+
+| In the place of a file | What the Runtime does |
+| --- | --- |
+| `"https://…"`, or `{ "url", "name", "digest" }` | Fetches the file. Without a `name` it takes the one that the other system gives with it, or the end of the address |
+| `{ "base64", "name", "digest" }` | Takes the file as it stands there: 5 MB at most |
+| `"file-…"` | Takes the file that the same access key has handed in before |
+
+With `digest`, the SHA-256 of the file, it is refused when something else arrives. One event brings 50 files at most.
+
+**Only from where you say.** Whoever sends events could name any address, also one inside your network. So nothing is fetched unless an administrator names the [connections](http.md) for it. An address is fetched when it lies below that of such a connection, with the sign-in of that connection, and never when it leads to another server:
+
+```yaml
+areas:
+  finance:
+    connections:
+      archive: { kind: http, settings: { url: "https://files.example.com/invoices", sign_in: bearer }, secret: { env: ARCHIVE_KEY } }
+    files:
+      from: [archive]
+```
+
+The connection has the kind `http`, and is not one for which each person signs in: nobody stands behind an event.
+
+The Runtime answers the event when the files are here and somebody has looked into them. When the other system is away, or the program for viruses is, the answer is 503 with `files_wait`: nothing has begun, and the sender sends the event again, as every sender of webhooks does. The same event again gives the same run, and its files are not fetched a second time.
+
 ## What a start says about its files
 
 A start with a file that does not fit is refused like every [wrong input](starts.md#a-person-or-a-program-over-the-api): `input_wrong` with the field, a sentence, and one of these codes.
@@ -79,7 +128,15 @@ A start with a file that does not fit is refused like every [wrong input](starts
 | `file_refused` | The look into it found something; the sentence says what |
 | `file_used` | Another run has begun with it. A file begins one run: send it again for another one |
 | `file_kind` | By its content it is of a kind that the field does not take |
-| `file_too_large` | It is larger than `max_bytes` |
+| `file_too_large` | It is larger than `max_bytes`, or as base64 than 5 MB |
+| `file_empty` | There is nothing in it |
+| `file_wrong` | What stands in the place of the file is none, or the workflow has no field of this name for a file |
+| `file_twice` | Two files came for a field that takes one |
+| `file_not_allowed` | An event names an address from which this area fetches no files |
+| `file_not_fetched` | An event names an address that did not give the file. The sentence says why, with a word such as `not_found` |
+| `too_many_files` | An event brings more than 50 files, or 200 lie here that no run has begun with |
+
+What an event was refused for, its sender reads in the answer and an operator in the [list of what has to be repaired](runtime.md#what-an-operator-has-to-repair). The address of the file stands in neither, because it can hold a key.
 
 While a file waits for the program that looks for viruses, the start is answered with 503 and `files_wait`. Send it again after the seconds in `Retry-After`. The same start again, with the same `Idempotency-Key`, gives the same run.
 
@@ -97,6 +154,7 @@ areas:
         # icap: icap://scan.example.com:1344/avscan
         whileAway: wait
       keepUnusedHours: 24
+      from: [archive]          # where events may fetch files
 ```
 
 | Setting | Meaning |
@@ -106,6 +164,7 @@ areas:
 | `name` | What people read as its name, such as "Virus check of IT". Without it "ClamAV" or "ICAP" |
 | `whileAway` | While the program gives no answer, files `wait` for it, or it is said at once that they are refused (`refuse`). **No file goes on without a look, whatever stands here** |
 | `keepUnusedHours` | So long a file stays that no run has begun with: 1 to 720, 24 without it |
+| `from` | The connections below whose address [an event](#an-event-with-a-file) may name a file. Without it none is fetched |
 
 Without `viruses` nobody looks, and every page and every answer about a file says so. The program is asked once at the start of the Runtime; when it does not answer, the log says `virus_scanner_away`.
 

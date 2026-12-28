@@ -2288,6 +2288,19 @@ export interface ApiRoutes {
       isNew: boolean
     }
   }
+  /** The same with the files in the request: a form (multipart/form-data) whose part `input` is the input as JSON, and in which each file has the name of its field. Several files for a list have the same name. For small programs; whoever has large files or a slow line sends them first, with files.begin. A release and a start are named with `package` and `trigger`, as in runs.start. */
+  'runs.start_with_files': {
+    params: {
+      area: string
+      workflow: string
+    }
+    query: undefined
+    body: Blob
+    answer: {
+      runId: string
+      isNew: boolean
+    }
+  }
   /** Takes an event of another system and starts the workflow that waits for it. When the answer comes, the run is written down. Signed as Standard Webhooks has it (webhook-id, webhook-timestamp, webhook-signature), or with an access key. */
   'events.take': {
     params: {
@@ -4789,6 +4802,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'starts.list': { method: 'GET', path: '/api/v1/areas/{area}/starts', roles: ['*'] },
   'starts.form': { method: 'GET', path: '/api/v1/areas/{area}/starts/{start}/form', roles: ['*'] },
   'runs.start': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs', roles: ['*'] },
+  'runs.start_with_files': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs/with-files', roles: ['*'], file: 'multipart/form-data' },
   'events.take': { method: 'POST', path: '/api/v1/events/{address}', roles: null, file: 'application/json' },
   'events.tell': { method: 'POST', path: '/api/v1/areas/{area}/events', roles: ['operator', 'builder'] },
   'files.begin': { method: 'POST', path: '/api/v1/areas/{area}/files', roles: ['*'], file: 'application/octet-stream' },

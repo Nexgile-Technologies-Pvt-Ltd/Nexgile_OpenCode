@@ -17,7 +17,7 @@ function problemOf(files: string): string {
 
 test('nobody looks for viruses unless the settings name who does, and a file that no run begins with stays for a day', () => {
   expect(parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.files).toEqual(USUAL_FILES)
-  for (const nothing of ['{}', '', 'null', '{ viruses: null }', '{ keepUnusedHours: 24 }']) expect([nothing, read(nothing)]).toEqual([nothing, { keepUnusedHours: 24, viruses: null }])
+  for (const nothing of ['{}', '', 'null', '{ viruses: null }', '{ keepUnusedHours: 24 }']) expect([nothing, read(nothing)]).toEqual([nothing, { from: [], keepUnusedHours: 24, viruses: null }])
   expect(rulesOf(USUAL_FILES)).toEqual({ keepUnusedMs: 86_400_000, scanner: null, whenAway: 'wait' })
 })
 
@@ -25,13 +25,34 @@ test('a program for viruses speaks as ClamAV does, or ICAP', () => {
   const programs: Array<[string, string, string]> = [['clamd', 'tcp://clamav.example.com:3310', 'ClamAV'], ['clamd', 'tcp://[::1]:3310', 'ClamAV'], ['clamd', 'unix:///run/clamav/clamd.ctl', 'ClamAV'], ['icap', 'icap://scan.example.com:1344/avscan', 'ICAP'], ['icap', 'icaps://scan.example.com/avscan', 'ICAP']]
   for (const [kind, address, name] of programs) {
     const files = read(`{ viruses: { ${kind}: "${address}", whileAway: refuse }, keepUnusedHours: 1 }`)
-    expect(files).toEqual({ keepUnusedHours: 1, viruses: { kind: kind as 'clamd', address, whileAway: 'refuse' } })
+    expect(files).toEqual({ from: [], keepUnusedHours: 1, viruses: { kind: kind as 'clamd', address, whileAway: 'refuse' } })
     expect(rulesOf(files)).toMatchObject({ keepUnusedMs: 3_600_000, whenAway: 'refuse', scanner: { name } })
     // people read the name that the company has for it
     expect(rulesOf(read(`{ viruses: { ${kind}: "${address}", name: " Virus check of IT " } }`)).scanner!.name).toBe('Virus check of IT')
   }
   // files wait for it, unless the settings say something else
   expect(read('{ viruses: { clamd: "tcp://clamav.example.com:3310" } }').viruses?.whileAway).toBe('wait')
+})
+
+test('files of events are fetched below the addresses of connections that the settings name, and nowhere else', () => {
+  const withConnections = (from: string) => () => parseSettings(SOUND.replace(/^( {4})timeZone: /m, `$1files: { from: ${from} }\n$1connections:\n$1  archive: { kind: http, settings: { url: "https://files.example.com", sign_in: none } }\n$1  tools: { kind: mcp, settings: { url: "https://tools.example.com/mcp", sign_in: none } }\n$1  own: { kind: http, settings: { url: "https://drive.example.com", sign_in: { person: { authorize_url: "https://drive.example.com/a", token_url: "https://drive.example.com/t", client_id: agents } } }, secret: { env: ENCRYPTION_KEY } }\n$1timeZone: `), { folder: '/tmp', env: ENV }).areas[0]!.files.from
+  expect(withConnections('[archive]')()).toEqual(['archive'])
+  expect(withConnections('null')()).toEqual([])
+  const says = (from: string) => {
+    try {
+      withConnections(from)()
+    } catch (err) {
+      if (err instanceof SettingsError) return err.problems.map(({ field, message }) => `${field} ${message}`).join('\n')
+      throw err
+    }
+    return ''
+  }
+  expect(says('[archive, nothing, constructor]')).toBe('areas.finance.files.from.1 is no connection of this area\nareas.finance.files.from.2 is no connection of this area')
+  expect(says('[tools]')).toBe('areas.finance.files.from.0 is no connection of the kind "http"')
+  expect(says('[own]')).toBe('areas.finance.files.from.0 is a connection for which each person signs in, and nobody stands behind an event')
+  expect(says('[archive, archive]')).toBe('areas.finance.files.from has the same name twice')
+  expect(says('["https://files.example.com"]')).toContain('is no connection of this area')
+  expect(says('archive')).toBe('areas.finance.files.from has to be a list')
 })
 
 test('what is wrong is told with its field', () => {

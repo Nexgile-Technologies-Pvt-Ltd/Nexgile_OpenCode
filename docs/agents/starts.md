@@ -105,7 +105,7 @@ What a program sent wrong, in a request or in an event, is also in the [list of 
 
 ### With a file
 
-A field with `format: file` takes a file that came in before: hand it in, and name its number in the input. [Files](files.md) has the requests, what is refused and who looks for viruses.
+A field with `format: file` takes a file that came in before: hand it in, and name its number in the input. A small program can send both [in one request](files.md#a-start-with-its-files-in-one-request), and [an event](files.md#an-event-with-a-file) names the address of the file or brings it along. [Files](files.md) has the requests, what is refused and who looks for viruses.
 
 ## An event of another system
 
@@ -163,8 +163,8 @@ With `proof: access_key`, the sender shows an access key of the area with the ro
 | 401 | Unknown address, wrong signature, old time, wrong kind of proof. It is one answer for all, so that a stranger learns nothing |
 | 404 | The proof is right, and no active release has this start any more (`no_such_workflow`) |
 | 409 | An operator has to look at the release |
-| 413, 415 | More than 1 MB, or another `Content-Type` than `application/json` |
-| 503 | The key service or the database does not answer. Send it again |
+| 413, 415 | More than 1 MB (8 MB in an area that takes [files](files.md#an-event-with-a-file)), or another `Content-Type` than `application/json` |
+| 503 | The key service or the database does not answer, or a file of the event is not here yet (`files_wait`). Send it again |
 
 The operators of the area see each of these but the last two in their [list](runtime.md#what-an-operator-has-to-repair), with the reason that the sender does not get: `event.refused` for the proof, at most once a minute, and `start.refused` for the rest.
 

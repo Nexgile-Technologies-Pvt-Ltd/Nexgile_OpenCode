@@ -10,7 +10,7 @@ import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
-import { fieldOf, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting } from '../files/index.ts'
+import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, withFilesBeside } from '../files/index.ts'
 import { CannotRun, nameOfCase, type RunStart, shortened } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
@@ -49,6 +49,10 @@ interface Asked {
   tells?: (trouble: NewTrouble) => void
   /** Another system sends what it has: a field that the workflow does not know is left out, and never kept. */
   leavesOut?: true
+  /** `StartRequest.filesBeside` */
+  filesBeside?: StartRequest['filesBeside']
+  /** The files that came with an event. */
+  brought?: BroughtFiles
   /** `StartRequest.isTrial` */
   isTrial?: true
   /** `StartRequest.openTo` */
@@ -94,14 +98,14 @@ export class Starts {
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
-    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false } = request
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false, filesBeside } = request
     // It undoes what protects a company from doing the same thing twice
     if (isTrial && !this.options.isTest) return refused('not_started_this_way', 'A trial is only possible in development, where every run is a test.')
     const asked: Asked = {
       areaId, find: { workflow, ...(name !== undefined && { package: name }), ...(trigger !== undefined && { trigger }) }, by, input, ...NOBODY,
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
-      ...(isTrial && { isTrial }), ...(openTo && { openTo }),
+      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }),
       name: idempotencyKey === undefined ? null : this.nameOf(`${by.id} ${idempotencyKey}`, idempotencyKey, true),
     }
     const result = await this.untilDone(asked)
@@ -114,7 +118,17 @@ export class Starts {
   async startByEvent({ areaId, trigger, id, accessKey, input }: EventStart): Promise<StartResult> {
     const sender = accessKey === null ? '' : `${accessKey} `
     const name = id === null ? null : this.nameOf(`${sender}${id}`, id)
-    return this.untilDone({ areaId, find: { id: trigger }, kind: 'event', by: { kind: 'event', id: trigger }, forPerson: null, accessKey, input, leavesOut: true, name })
+    const asked: Asked = { areaId, find: { id: trigger }, kind: 'event', by: { kind: 'event', id: trigger }, forPerson: null, accessKey, input, leavesOut: true, name }
+    const { files } = this.options
+    const brought = files?.isOn(areaId) ? files.broughtBy(areaId, giverOf(asked)) : null
+    let isUsed = false
+    try {
+      const result = await this.untilDone({ ...asked, ...(brought && { brought }) })
+      isUsed = result.kind === 'started' && result.isNew
+      return result
+    } finally {
+      if (!isUsed) await brought?.drop()
+    }
   }
 
   /**
@@ -161,7 +175,8 @@ export class Starts {
    */
   private async digestOfInput(asked: Asked): Promise<string | null | 'wait'> {
     if (!asked.name?.holdsInput) return null
-    const { areaId, input } = asked
+    const { areaId, filesBeside } = asked
+    const input = filesBeside ? { input: asked.input, files: filesBeside } : asked.input
     const { files } = this.options
     const ids = files?.isOn(areaId) ? fileIdsIn(input) : []
     if (ids.length === 0) return digestOf(input, new Map())
@@ -199,6 +214,17 @@ export class Starts {
       const made = evaluateValue(trigger.input, { run })
       if (!made.ok) return this.refuse(asked, row.id, 'input_wrong', `The input of this schedule cannot be made: ${made.problem.message}`)
       input = made.value
+    }
+    if (asked.filesBeside) {
+      const filled = withFilesBeside(start.workflow.input, input as JsonObject, asked.filesBeside)
+      if (filled.problems.length > 0) return this.refuseFiles(asked, row, filled.problems)
+      input = filled.input
+    }
+    if (asked.brought) {
+      const result = await asked.brought.into(input as JsonObject, filePlaces(start.workflow.input, input as JsonObject))
+      if (result.kind === 'refused') return this.refuseFiles(asked, row, result.problems)
+      if (result.kind === 'away') return this.refuse(asked, row.id, 'files_wait', 'A file of this event could not be fetched now. Send the event again in a moment.', result.problems.map(asWrongField))
+      input = result.input
     }
     let problems: DataProblem[]
     if (asked.leavesOut) {
@@ -384,14 +410,14 @@ export class Starts {
 
   // --- Refusals ---------------------------------------------------------------------------------------------------------------------------
 
-  private refuseFiles(asked: Asked, row: ReadyTrigger, problems: ReturnType<typeof fileProblems>): Promise<StartRefused> {
-    return this.refuse(asked, row.id, 'input_wrong', `The files do not fit the workflow "${row.workflow}".`, problems.map(({ path, code, message }) => ({ path, message, code: 'wrong_value', word: code })))
+  private refuseFiles(asked: Asked, row: ReadyTrigger, problems: readonly FileFieldProblem[]): Promise<StartRefused> {
+    return this.refuse(asked, row.id, 'input_wrong', `The files do not fit the workflow "${row.workflow}".`, problems.map(asWrongField))
   }
 
   /** A person reads the answer. Of a program nobody may read it, so the operators of the area see it too, without a value of the input. */
   private async refuse({ areaId, by, tells }: Pick<Asked, 'areaId' | 'by' | 'tells'>, triggerId: string, reason: StartRefusal, message: string, problems: readonly WrongField[] = []): Promise<StartRefused> {
     if (by.kind !== 'person') {
-      const places = [...new Set(problems.map(placeWithoutNames))]
+      const places = [...new Set(problems.map((problem) => (problem.ofFile ? `"${problem.path.join('.')}": ${problem.message.replace(/\.$/, '')}` : placeWithoutNames(problem))))]
       const words = `${message}${places.length > 0 ? ` ${places.slice(0, 10).join('; ')}.` : ''}`
       const trouble: NewTrouble = { code: 'start.refused', about: { trigger: triggerId, reason }, message: `"${triggerId}" could not start a run. ${words}`, at: this.options.clock.now() }
       if (tells) tells(trouble)
@@ -416,7 +442,8 @@ const NOT_OPEN = 'This start is for operators and builders, and for the roles th
 export const noSuchWorkflow = (workflow: string): StartRefused => refused('no_such_workflow', `No active release of this area has a workflow "${workflow.slice(0, 100)}" that can be started.`)
 export const noSuchStart = (): StartRefused => refused('no_such_workflow', GONE)
 
-type WrongField = DataProblem & { word: FieldCode }
+type WrongField = DataProblem & { word: FieldCode; /** Its words hold nothing of the input, so the operators read them as they are. */ ofFile?: true }
+const asWrongField = ({ path, code, message }: FileFieldProblem): WrongField => ({ path, message, code: 'wrong_value', word: code, ofFile: true })
 
 /** The fields that the key of the case is made of, as far as they have no value: `${input.customer.id}`. */
 function emptyFieldsOf(key: CheckedExpression, input: JsonObject): WrongField[] {
@@ -450,7 +477,7 @@ const digestOf = (input: unknown, files: ReadonlyMap<string, string>): string =>
   sha256((files.size === 0 ? JSON.stringify(input) : JSON.stringify(input, (_name, value: unknown) => (typeof value === 'string' ? (files.get(value) ?? value) : value))) ?? '')
 
 /** Who has to have given the files of a start. A run in the name of a person who sends it through a program is still started by that person. */
-const giverOf = ({ by, find }: Asked): FileGiver => (by.kind === 'person' || by.kind === 'api' ? { kind: by.kind, id: by.id } : { kind: 'event', id: 'id' in find ? find.id : by.id })
+const giverOf = ({ by, accessKey }: Pick<Asked, 'by' | 'accessKey'>): FileGiver => (by.kind === 'person' ? { kind: 'person', id: by.id } : accessKey !== null ? { kind: 'api', id: accessKey } : { kind: 'event', id: by.id })
 
 /** Each file once, with the first field that names it. */
 const ofRun = ({ places }: GivenFiles): Array<{ id: string; field: string }> => [...new Map(places.map((place) => [String(place.id), fieldOf(place)] as const).reverse())].map(([id, field]) => ({ id, field }))

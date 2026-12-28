@@ -1,7 +1,7 @@
 /** The files that the input of a workflow names: where they stand, and whether each of them may stand there. */
 import { takesType, wordsOfTypes } from '@nexgile/agent-spec/file-kinds'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import type { Json } from '../contracts/index.ts'
+import type { Json, JsonObject } from '../contracts/index.ts'
 import type { FileRow } from '../store/index.ts'
 import { USUAL_MOST_OF_A_FILE } from './rules.ts'
 
@@ -27,6 +27,52 @@ export function filePlaces(schema: DataSchema, value: Json | undefined, path: Fi
   if (schema.type !== 'object' || typeof value !== 'object' || Array.isArray(value)) return []
   return Object.entries(schema.properties).flatMap(([name, field]) => (Object.hasOwn(value, name) ? filePlaces(field, value[name], [...path, name]) : []))
 }
+
+/** A file that came beside the input, and the field that it is for: `invoice`, `sender.letter`, or `papers`, which can come several times. */
+export interface FileBeside {
+  field: string
+  id: string
+}
+
+/** The input with these files in their fields. The second one for a list stands behind the first. */
+export function withFilesBeside(schema: DataSchema, input: JsonObject, files: readonly FileBeside[]): { input: JsonObject; problems: FileFieldProblem[] } {
+  const filled = structuredClone(input)
+  const problems = files.flatMap(({ field, id }): FileFieldProblem[] => {
+    const path = field.split('.')
+    const problem = putFile(schema, filled, path, id)
+    return problem ? [{ path, ...problem }] : []
+  })
+  return { input: filled, problems }
+}
+
+type Holder = Record<string, Json>
+
+function putFile(schema: DataSchema, input: JsonObject, path: readonly string[], id: string): Pick<FileFieldProblem, 'code' | 'message'> | null {
+  let [shape, at]: [DataSchema, Holder] = [schema, input as Holder]
+  for (const [index, name] of path.entries()) {
+    const field = shape.type === 'object' && Object.hasOwn(shape.properties, name) ? shape.properties[name]! : null
+    if (field === null) return NO_SUCH_FIELD
+    const isLast = index === path.length - 1
+    const isList = field.type === 'array' && field.items.type === 'string' && field.items.format === 'file'
+    if (isLast && isList) {
+      const list = (at[name] ??= [])
+      if (!Array.isArray(list)) return NO_SUCH_FIELD
+      list.push(id)
+      return null
+    }
+    if (isLast) {
+      if (field.type !== 'string' || field.format !== 'file') return NO_SUCH_FIELD
+      if (at[name] !== undefined && at[name] !== null) return { code: 'file_twice', message: 'This field takes one file, and there are two for it.' }
+      at[name] = id
+      return null
+    }
+    const next = (at[name] ??= {})
+    if (typeof next !== 'object' || next === null || Array.isArray(next)) return NO_SUCH_FIELD
+    ;[shape, at] = [field, next as Holder]
+  }
+  return NO_SUCH_FIELD
+}
+const NO_SUCH_FIELD = { code: 'file_wrong', message: 'The workflow has no field of this name that takes a file.' } as const
 
 /** The numbers of files that stand anywhere in a value whose shape nobody knows yet, in their order. */
 export function fileIdsIn(value: unknown): string[] {
@@ -54,6 +100,17 @@ export type FileFieldCode =
   | 'file_used'
   | 'file_kind'
   | 'file_too_large'
+  | 'file_empty'
+  /** What stands in the place of the file is none, and no way to one. */
+  | 'file_wrong'
+  /** Two files came for a field that takes one. */
+  | 'file_twice'
+  /** Of an event: the area does not fetch files from this address. */
+  | 'file_not_allowed'
+  /** Of an event: the system at this address did not give the file. */
+  | 'file_not_fetched'
+  /** One event brings too many files, or too many lie here that no run has begun with. */
+  | 'too_many_files'
 
 export interface FileFieldProblem {
   path: FilePlace['path']
@@ -61,7 +118,7 @@ export interface FileFieldProblem {
   message: string
 }
 
-const mostOf = (bytes: number): string => (bytes % (1024 * 1024) === 0 ? `${bytes / 1024 / 1024} MB` : `${bytes} bytes`)
+export const mostOf = (bytes: number): string => (bytes % (1024 * 1024) === 0 ? `${bytes / 1024 / 1024} MB` : `${bytes} bytes`)
 const kindsIn = (types: readonly string[]): string => wordsOfTypes(types).map((word) => (typeof word === 'string' ? word : word.type)).join(', ')
 
 const WHY_REFUSED: Record<NonNullable<FileRow['why']>, (finding: string) => string> = {

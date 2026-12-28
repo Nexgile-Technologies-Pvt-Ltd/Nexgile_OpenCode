@@ -2,7 +2,7 @@
 import { SQL } from 'bun'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
 import type { DurableEngine } from '../../contracts/index.ts'
-import { Files, type FileRules, USUAL_FILE_RULES } from '../../files/index.ts'
+import { BroughtFiles, type FetchFile, Files, type FileRules, USUAL_FILE_RULES } from '../../files/index.ts'
 import type { RunStart } from '../../interpreter/index.ts'
 import type { RuntimeKeys } from '../../record/index.ts'
 import { StoredReleases } from '../../releases/index.ts'
@@ -77,6 +77,8 @@ export class TestArea {
   /** Null: runs of this area begin without files, as before there were any. */
   fileRules: FileRules | null = null
   readonly files: Files
+  /** Where the files of events come from. */
+  fetchFile: FetchFile = () => Promise.reject(new Error('Nothing is fetched here'))
   /** By the trigger: what the settings of the area name. */
   readonly secrets = new Map<string, Array<() => Promise<string>>>([[SHOP, [() => Promise.resolve(SECRET)]]])
   private versions = 0
@@ -124,7 +126,7 @@ export class TestArea {
       openAnswers: () => program.openAnswers,
     })
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => this.policy })
-    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(() => this.policy), keys, clock, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), isTest, onNew })
+    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(() => this.policy), keys, clock, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), isTest, onNew })
     const schedules = new Schedules({ store, clock, starts, stops: new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } }), log })
     const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
     return Object.assign(program, { keeper, starts, eventDoor })

@@ -3,10 +3,10 @@ import type { PersonNeed } from '@nexgile/agent-spec/changes'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
 import type { HidesInName } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, JsonObject } from '../contracts/index.ts'
-import type { Files } from '../files/index.ts'
+import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
 import type { RunStart } from '../interpreter/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import type { Store, TriggerKind } from '../store/index.ts'
+import type { FileGiver, Store, TriggerKind } from '../store/index.ts'
 import type { FieldCode } from './field-code.ts'
 
 /** The words are part of the API, so they never change. */
@@ -75,6 +75,8 @@ export interface StartRequest {
   /** Only needed when the workflow has several starts of this kind. */
   trigger?: string
   input: unknown
+  /** Files that came with the request, and the fields of the input that they are for. */
+  filesBeside?: readonly FileBeside[]
   /** The caller's own name for this request: the same name again gives the same run. */
   idempotencyKey?: string
   /** A person, or an access key. */
@@ -123,7 +125,11 @@ export interface StartsOptions {
   keys: RuntimeKeys
   clock: Pick<Clock, 'now'>
   /** What people and programs hand in to begin a run with (FIL-1), and the areas that take it. Elsewhere a field for a file takes any text, as before. */
-  files?: Pick<Files, 'whenAllLookedAt'> & { isOn(areaId: string): boolean }
+  files?: Pick<Files, 'whenAllLookedAt'> & {
+    isOn(areaId: string): boolean
+    /** For the files that one event brings along. */
+    broughtBy(areaId: string, by: FileGiver): BroughtFiles
+  }
   /** A run may begin now. Its rows are written, so nothing is lost when this is never called: the keeper finds it. */
   onReady(start: RunStart): void
   /** A start waits in line. */

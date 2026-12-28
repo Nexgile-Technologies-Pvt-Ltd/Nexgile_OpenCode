@@ -4,7 +4,7 @@
  */
 import type { ToolConnector } from '../contracts/index.ts'
 import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
-import { createHttpConnector, type HttpConnector } from './http/index.ts'
+import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, type HttpConnector, isBelow } from './http/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
@@ -45,6 +45,11 @@ export interface Connectors {
   lookAtDatabase: SqlConnector['look']
   /** For the watch: what a service says about itself. */
   descriptionOf: HttpConnector['description']
+  /**
+   * A file by its address, which an event brought. `from`: the connections below whose address the area takes files from. Null: it lies below
+   * none of them, and nothing was fetched.
+   */
+  fetchFile(file: { areaId: string; from: readonly string[]; address: string; signal?: AbortSignal }, take: (file: ComingFile) => Promise<void>): Promise<FetchedFile | null>
   /** Reads that run end first. */
   close(): Promise<void>
 }
@@ -81,6 +86,7 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, docu
     return { settings: row.settings, secret: row.secret === null ? null : await secretOf(areaId, row.secret) }
   }
   const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch, now })
+  const fileFetcher = createFileFetcher({ connectionOf: connectionsOf('http'), fetch, now })
   const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch, now })
   const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now })
   const mcp = createMcpConnector({
@@ -101,6 +107,13 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, docu
     lookAtTools: mcp.look,
     lookAtDatabase: sql.look,
     descriptionOf: http.description,
+    async fetchFile({ areaId, from, address, signal }, take) {
+      const rows = await Promise.all(from.map(async (name) => ({ name, row: await rowOf(areaId, name) })))
+      const urls = rows.flatMap(({ name, row }) => (row?.kind === 'http' && typeof row.settings.url === 'string' && isBelow(row.settings.url, address) ? [{ name, url: row.settings.url }] : []))
+      // of two, the one that says more of the address
+      const best = urls.toSorted((a, b) => b.url.length - a.url.length)[0]
+      return best ? fileFetcher({ areaId, connection: best.name, address, signal }, take) : null
+    },
     async close() {
       sql.close()
       await mcp.close()

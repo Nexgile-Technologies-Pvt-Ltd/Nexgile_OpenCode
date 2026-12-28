@@ -5,13 +5,15 @@ import { z } from 'zod'
 const HOUR = 3_600_000
 
 export interface FilesSettings {
+  /** The connections below whose address an event can name a file. Of all other addresses, none is fetched. */
+  from: string[]
   /** So long a file stays that no run has begun with. */
   keepUnusedHours: number
   /** The program of the company that looks for viruses. Null: nobody does. */
   viruses: { kind: 'clamd' | 'icap'; address: string; /** What people read as its name. */ name?: string; whileAway: FileRules['whenAway'] } | null
 }
 
-export const USUAL_FILES: FilesSettings = { keepUnusedHours: USUAL_FILE_RULES.keepUnusedMs / HOUR, viruses: null }
+export const USUAL_FILES: FilesSettings = { from: [], keepUnusedHours: USUAL_FILE_RULES.keepUnusedMs / HOUR, viruses: null }
 
 const address = (kind: 'clamd' | 'icap') =>
   z.string().superRefine((value, ctx) => {
@@ -21,6 +23,7 @@ const address = (kind: 'clamd' | 'icap') =>
 
 export const filesSchema = z
   .strictObject({
+    from: z.array(z.string()).max(100).refine((names) => new Set(names).size === names.length, 'has the same name twice').nullish().transform((v) => v ?? []),
     keepUnusedHours: z.int().min(1).max(24 * 30).default(USUAL_FILES.keepUnusedHours),
     viruses: z
       .strictObject({ clamd: address('clamd'), icap: address('icap'), name: z.string().trim().min(1).max(100).optional(), whileAway: z.enum(['wait', 'refuse'], { error: 'is "wait" or "refuse"' }).default('wait') })
@@ -30,6 +33,21 @@ export const filesSchema = z
   })
   .nullish()
   .transform((v): FilesSettings => v ?? USUAL_FILES)
+
+/** What stands against fetching files with these connections of the area, by its place in `from`. */
+export function fromProblems(from: unknown, connections: unknown): Array<[index: string, message: string]> {
+  if (!Array.isArray(from)) return []
+  const all = typeof connections === 'object' && connections !== null ? (connections as Record<string, { kind?: unknown; settings?: { sign_in?: unknown } } | null>) : {}
+  return from.flatMap((name: unknown, index): Array<[string, string]> => {
+    if (typeof name !== 'string') return []
+    const connection = Object.hasOwn(all, name) ? all[name] : null
+    if (!connection) return [[String(index), 'is no connection of this area']]
+    if (connection.kind !== 'http') return [[String(index), 'is no connection of the kind "http"']]
+    const signIn = connection.settings?.sign_in
+    if (typeof signIn === 'object' && signIn !== null && 'person' in signIn) return [[String(index), 'is a connection for which each person signs in, and nobody stands behind an event']]
+    return []
+  })
+}
 
 export const rulesOf = ({ keepUnusedHours, viruses }: FilesSettings): FileRules => ({
   keepUnusedMs: keepUnusedHours * HOUR,

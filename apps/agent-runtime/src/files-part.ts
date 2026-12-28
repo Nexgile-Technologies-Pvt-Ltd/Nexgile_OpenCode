@@ -1,8 +1,9 @@
 /** The files with which runs begin (FIL-1): the service that takes them in, and the part that deletes those that no run has begun with. */
 import { pause } from '@nexgile/agent-runtime/clock'
+import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
-import { listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
+import { type FileGiver, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { hasFeature } from './features.ts'
 import { rulesOf } from './files-settings.ts'
 import { errorWords, type Log } from './log.ts'
@@ -17,16 +18,25 @@ export type FileDesk = Files & {
   isOn(areaId: string): boolean
   /** Who looks for viruses in the files of an area. Null: nobody does. */
   lookedBy(areaId: string): string | null
+  broughtBy(areaId: string, by: FileGiver): BroughtFiles
 }
 
-export function createFiles({ settings, store, clock, log }: { settings: Pick<Settings, 'areas' | 'encryptionKeys'>; store: Store; clock: Clock; log: Log }): { part: Part; files: FileDesk } {
+/** `fetchFile`: that of the connectors. */
+export function createFiles({ settings, store, clock, log, fetchFile }: { settings: Pick<Settings, 'areas' | 'encryptionKeys'>; store: Store; clock: Clock; log: Log; fetchFile: Connectors['fetchFile'] }): { part: Part; files: FileDesk } {
   const rules = new Map<string, FileRules>(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
+  const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const rulesIn = (areaId: string): FileRules => rules.get(areaId) ?? USUAL_FILE_RULES
   const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
+    broughtBy: (areaId: string, by: FileGiver) => new BroughtFiles(files, fetchForEvent, areaId, by),
   })
   const stopped = new AbortController()
+  const fetchForEvent: FetchFile = async ({ areaId, address }, take) => {
+    const result = await fetchFile({ areaId, from: from.get(areaId) ?? [], address, signal: stopped.signal }, take)
+    if (result?.ok === false) log.warn('event_file_not_fetched', { area: areaId, code: result.code, may_pass: result.mayPass })
+    return result
+  }
   let work = Promise.resolve()
 
   /** An operator hears at the start, and not with the first file, that the program for viruses is not there. */

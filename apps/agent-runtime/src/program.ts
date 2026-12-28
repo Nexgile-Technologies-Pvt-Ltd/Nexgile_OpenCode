@@ -299,7 +299,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const askModel: ModelClient['call'] = (request, signal) => models.call(request, signal)
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }), policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf })] })
     const hidesInName = hidesInNames(policyOf)
-    const { part: filesPart, files } = createFiles({ settings, store, clock, log })
+    const { part: filesPart, files } = createFiles({ settings, store, clock, log, fetchFile: (...args) => connectors.fetchFile(...args) })
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, content, files, log, clock })
     const stops = new StoredStops({ store, record, clock })
     const code = new CodeDesk({ store, clock, record, content, stops, boxes: settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch }), isHere: (area) => hasFeature(settings, area, 'sealed_box') })

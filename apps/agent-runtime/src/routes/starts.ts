@@ -1,5 +1,6 @@
 /** Starting a run (RTM-7): by a person, by a program with an access key, and by an event of another system. docs/agents/starts.md is the page. */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { type FileBeside, type FileRefused, MOST_AS_BASE64, MOST_OF_A_FILE, MOST_WITH_A_START } from '@nexgile/agent-runtime/files'
 import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { sha256 } from '@nexgile/agent-runtime/store'
 import { type EventFromSender, listStarts, noSuchStart, noSuchWorkflow, type StartRefusal, type StartRefused, type StartToSee } from '@nexgile/agent-runtime/triggers'
@@ -8,9 +9,12 @@ import { MAX_BODY } from '../http/body.ts'
 import { actorOf, type Caller, keyCaller } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
-import { route } from '../http/routes.ts'
+import { boundaryOf, type FormPart, partsOfForm } from '../http/multipart.ts'
+import { route, type RouteContext } from '../http/routes.ts'
+import { errorWords } from '../log.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import { workflowTitles } from '../runs/workflow-titles.ts'
+import { giverOf, refusedFile } from './files.ts'
 
 const CODES: Record<StartRefusal, HttpErrorCode> = {
   no_such_workflow: 'not_found',
@@ -59,6 +63,86 @@ function placeOfEvent(address: string): { areaId: string; trigger: string } {
   const [, areaId, trigger] = ADDRESS.exec(address) ?? []
   if (areaId === undefined || trigger === undefined) throw notProven()
   return { areaId, trigger }
+}
+
+type StartContext = Pick<RouteContext<{ workflow: string }>, 'runtime' | 'request' | 'caller' | 'area' | 'params'>
+interface StartFields {
+  input: Record<string, unknown>
+  package?: string
+  trigger?: string
+  inMyName?: boolean
+  trial?: boolean
+}
+
+async function startRun({ runtime, request, caller, area, params }: StartContext, { input, package: name, trigger, inMyName, trial }: StartFields, filesBeside?: readonly FileBeside[]): Promise<Response> {
+  if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
+  if (inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
+  const openTo = openFor(caller, area)
+  if (openTo && trial) throw new HttpError('forbidden', `A trial needs the role ${MAY_START.join(' or ')} in this area.`)
+  const at = trial && runtime.recording?.tape.timeOf({ workflow: params.workflow, input: input as JsonObject })
+  if (at) runtime.recording?.clock?.goOnTo(at)
+  const result = await runtime.starts.start({
+    areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request),
+    by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName || openTo !== null, isTrial: trial,
+    ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area), ...(filesBeside && filesBeside.length > 0 && { filesBeside }),
+  })
+  if (result.kind === 'refused') throw refusedStart(result.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchWorkflow(params.workflow) : result)
+  const { runId, isNew } = result
+  return Response.json(Started.parse({ runId, isNew }), { status: isNew ? 201 : 200 })
+}
+
+/** Of the body of an event with a file in it, as base64, and its other fields. */
+const MOST_OF_AN_EVENT = Math.ceil((MOST_AS_BASE64 * 4) / 3) + MAX_BODY
+/** Of a form with files. More comes in parts, with files.begin. The server itself takes no larger request. */
+const MOST_OF_A_FORM = 120 * 1024 * 1024
+/** Parts of a form that are no files. */
+const FORM_FIELDS = ['input', 'package', 'trigger'] as const
+type FormField = (typeof FORM_FIELDS)[number]
+
+/** The fields of a form, and `take` gets each of its files on the way. */
+async function formOf(pieces: AsyncIterable<Uint8Array>, contentType: string | null, take: (file: Pick<FormPart, 'name' | 'type' | 'bytes'> & { fileName: string }) => Promise<void>): Promise<StartFields> {
+  const wrong = (field: string, message: string) => new HttpError('bad_request', `The form is wrong: ${field}: ${message}`, { fields: [{ field, message }] })
+  const texts = new Map<FormField, string>()
+  for await (const { name, fileName, type, bytes } of partsOfForm(pieces, boundaryOf(contentType))) {
+    if (fileName !== null) {
+      // a browser sends a field for a file that nobody chose like this
+      if (fileName !== '') await take({ name, fileName, type, bytes })
+      continue
+    }
+    const field = FORM_FIELDS.find((one) => one === name)
+    if (!field) throw wrong(name.slice(0, 100), 'is no file and no part of this form. The fields of the input stand in "input", as JSON')
+    if (texts.has(field)) throw wrong(field, 'is there twice')
+    texts.set(field, await textOf(field, bytes))
+  }
+  const text = texts.get('input') ?? '{}'
+  let input: unknown
+  try {
+    input = JSON.parse(text)
+  } catch {
+    throw wrong('input', 'is not JSON')
+  }
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) throw wrong('input', 'has to be an object, such as {"order": "A-1"}')
+  const idIn = (field: 'package' | 'trigger') => {
+    const read = Id.optional().safeParse(texts.get(field))
+    if (!read.success) throw wrong(field, read.error.issues[0]!.message)
+    return read.data
+  }
+  return { input: input as Record<string, unknown>, package: idIn('package'), trigger: idIn('trigger') }
+
+  async function textOf(field: string, bytes: AsyncIterable<Uint8Array>): Promise<string> {
+    const pieces: Uint8Array[] = []
+    let size = 0
+    for await (const piece of bytes) {
+      size += piece.length
+      if (size > MAX_BODY) throw new HttpError('too_large', `"${field}" is larger than ${MAX_BODY} bytes.`)
+      pieces.push(Uint8Array.from(piece))
+    }
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(pieces))
+    } catch {
+      throw wrong(field, 'is not in UTF-8')
+    }
+  }
 }
 
 const Limit = z.int().nullable()
@@ -163,22 +247,48 @@ export const startRoutes = [
     anyText: 'the input goes into the run as it came, as that of an event does, and the key of its case is one that can be saved',
     answer: { own: '201: the run is new. 200: the case had this run already.', json: { 200: Started, 201: Started } },
     errors: ['conflict', 'unavailable'],
-    async handle({ runtime, request, caller, area, params, body }) {
-      if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
-      if (body.inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
-      const { input, package: name, trigger, inMyName, trial } = body
-      const openTo = openFor(caller, area)
-      if (openTo && trial) throw new HttpError('forbidden', `A trial needs the role ${MAY_START.join(' or ')} in this area.`)
-      const at = trial && runtime.recording?.tape.timeOf({ workflow: params.workflow, input: input as JsonObject })
-      if (at) runtime.recording?.clock?.goOnTo(at)
-      const result = await runtime.starts.start({
-        areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request),
-        by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName || openTo !== null, isTrial: trial,
-        ...(openTo && { openTo }), seesOnlyOwn: !seesAllRuns(caller, area),
-      })
-      if (result.kind === 'refused') throw refusedStart(result.reason === 'not_open' && !seesAllRuns(caller, area) ? noSuchWorkflow(params.workflow) : result)
-      const { runId, isNew } = result
-      return Response.json(Started.parse({ runId, isNew }), { status: isNew ? 201 : 200 })
+    handle: (ctx) => startRun(ctx, ctx.body),
+  }),
+  route({
+    id: 'runs.start_with_files',
+    method: 'POST',
+    path: '/api/v1/areas/:area/workflows/:workflow/runs/with-files',
+    who: { kind: 'any_role' },
+    feature: 'files',
+    summary: 'The same with the files in the request: a form (multipart/form-data) whose part `input` is the input as JSON, and in which each file has the name of its field. Several files for a list have the same name. For small programs; whoever has large files or a slow line sends them first, with files.begin. A release and a start are named with `package` and `trigger`, as in runs.start.',
+    params: z.object({ area: z.string(), workflow: Id }),
+    pieces: { type: 'multipart/form-data', max: MOST_OF_A_FORM },
+    answer: { own: '201: the run is new. 200: the case had this run already, and the files of this request are deleted.', json: { 200: Started, 201: Started } },
+    errors: ['conflict', 'too_many', 'unavailable'],
+    async handle(ctx) {
+      const { runtime, area, caller, request, pieces } = ctx
+      const by = await giverOf(runtime, caller, area)
+      const files: FileBeside[] = []
+      const forget = async () => {
+        for (const { id } of files) await runtime.files.drop(area, id, by)
+      }
+      try {
+        const fields = await formOf(pieces, request.headers.get('content-type'), async ({ name, fileName, type, bytes }) => {
+          const refuse = (refused: FileRefused) => {
+            const { code, message, more } = refusedFile(refused)
+            return new HttpError(code, message, { ...more, fields: [{ field: name, message, code: refused.reason }] })
+          }
+          if (files.length === MOST_WITH_A_START) throw new HttpError('bad_request', `One request brings ${MOST_WITH_A_START} files at most.`, { reason: 'too_many_files' })
+          const begun = await runtime.files.begin({ areaId: area, by, name: fileName, type: type ?? undefined, size: MOST_OF_A_FILE })
+          if (begun.kind === 'refused') throw refuse(begun)
+          const { id } = begun.file
+          files.push({ field: name, id })
+          const received = await runtime.files.receive({ areaId: area, id, by, from: 0, bytes, isEnd: true })
+          if (received.kind === 'refused') throw refuse(received.reason === 'more_than_said' ? { ...received, reason: 'file_too_large', message: `This file is larger than ${MOST_OF_A_FILE / 1024 / 1024} MB, and nothing takes such a file here.` } : received)
+        })
+        const answer = await startRun(ctx, fields, files)
+        // they belong to the new run now
+        if (answer.status === 201) files.length = 0
+        return answer
+      } finally {
+        // one that cannot be deleted now goes when its time is over
+        await forget().catch((err: unknown) => runtime.log.warn('unused_files_left', { area, ...errorWords(err) }))
+      }
     },
   }),
   route({
@@ -189,7 +299,7 @@ export const startRoutes = [
     summary: 'Takes an event of another system and starts the workflow that waits for it. When the answer comes, the run is written down. Signed as Standard Webhooks has it (webhook-id, webhook-timestamp, webhook-signature), or with an access key.',
     params: z.object({ address: z.string() }),
     anyText: 'an address that cannot be saved is one that nobody has, and a stranger hears the same about it as about every other',
-    file: { type: 'application/json', max: MAX_BODY },
+    file: { type: 'application/json', max: MOST_OF_AN_EVENT, maxHere: ({ files }, { address = '' }) => (files.isOn(address.split('.')[0]!) ? MOST_OF_AN_EVENT : MAX_BODY) },
     answer: { own: '202: the run is written down, and its work begins. The same event again gives the same run.', json: { 202: Started } },
     errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict'],
     async handle({ runtime, request: { headers }, params, file: body }) {

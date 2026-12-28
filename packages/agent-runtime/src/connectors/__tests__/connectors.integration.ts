@@ -68,6 +68,34 @@ test('each kind has its connector, and a kind that nobody speaks has none', asyn
   expect(await read('no-secret')).toBe('no_connection')
 })
 
+test('a file is fetched with the connection whose address says most of its own, of those that the area names for it, and of no other kind', async () => {
+  const seen: Array<{ path: string; key: string | null }> = []
+  const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => (seen.push({ path: new URL(request.url).pathname, key: request.headers.get('x-key') }), new Response('made up')) })
+  const root = `http://127.0.0.1:${server.port}`
+  const http = (name: string, url: string, header: string | null) => inSales(async (tx) => {
+    if (header) await putSecret(tx, { name, source: 'environment', reference: 'TOOLS', by: 'olivia', at })
+    await putConnection(tx, { name, kind: 'http', settings: { url, sign_in: header ? { header } : 'none' }, ...(header && { secret: name }), by: 'olivia', at })
+  })
+  env.INVOICES = 'made-up-key'
+  await http('files', root, null)
+  await http('invoices', `${root}/invoices`, 'X-Key')
+  const get = async (from: string[], address: string) => {
+    let text: string | null = null
+    const result = await connectors.fetchFile({ areaId: 'sales', from, address }, async ({ bytes }) => {
+      text = ''
+      for await (const part of bytes) text += new TextDecoder().decode(part)
+    })
+    return { result, text: text as string | null }
+  }
+  expect(await get(['files', 'invoices'], `${root}/invoices/a.pdf`)).toEqual({ result: { ok: true }, text: 'made up' })
+  expect(await get(['files', 'invoices'], `${root}/letters/a.pdf`)).toEqual({ result: { ok: true }, text: 'made up' })
+  expect(seen).toEqual([{ path: '/invoices/a.pdf', key: 'made-up-key' }, { path: '/letters/a.pdf', key: null }])
+  // not named for it, no address of a connection, no HTTP, and no connection at all
+  for (const [from, address] of [[['invoices'], `${root}/letters/a.pdf`], [[], `${root}/a`], [['crm', 'warehouse', 'nothing'], `${root}/a`], [['files'], 'http://169.254.169.254/latest']] as const) expect(await get([...from], address)).toEqual({ result: null, text: null })
+  expect(seen).toHaveLength(2)
+  await server.stop(true)
+})
+
 describe('a read in the name of a person', () => {
   const [mia, ben, nora] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   const now = (id: string, email: string | null) => runtime.store.asAdministrator((tx) => putPerson(tx, { id, issuer: 'https://id.example.com', subject: `subject-of-${id}`, email, name: 'Mia Member', at }))
