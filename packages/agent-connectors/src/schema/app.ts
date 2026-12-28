@@ -262,6 +262,7 @@ export const StartDescriptionSchema = z
   .strictObject({
     version: z.string().regex(/^[1-9][0-9]{0,3}$/),
     title: WordsSchema,
+    about: WordsSchema.describe('What somebody has to know before they use it, such as whose account it needs beside the right. Whoever reads that the system said no reads this too.').optional(),
     words: SearchWordsSchema,
     docs: link,
     right: z.union([line(500), z.array(line(500)).max(10)]),

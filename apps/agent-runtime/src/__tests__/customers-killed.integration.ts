@@ -10,6 +10,7 @@ import { deskToken } from '../../../../infra/dev/fake-apps/desk.ts'
 import { DEV_DYNAMICS } from '../../../../infra/dev/fake-apps/dynamics.ts'
 import { DEV_SALESFORCE } from '../../../../infra/dev/fake-apps/salesforce.ts'
 import type { Program } from '../program.ts'
+import { cable } from './cable.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { CUSTOMER_FILES, SYSTEM_NAMES, type SystemName } from './customer-files.ts'
 import { activate } from './orders.ts'
@@ -154,6 +155,35 @@ test(`two programs are killed ${KILLS} times while they open tickets in six syst
   console.log(`${falls} falls, ${orders.length} runs, ${line.cut.before} calls cut on their way, ${line.cut.after} answers cut on their way back`)
   expect(falls).toBeGreaterThanOrEqual(KILLS)
   expect(line.cut.before + line.cut.after).toBeGreaterThan(KILLS / 10)
+})
+
+test('the database is away for 30 seconds while tickets are opened: each one and its note are there once afterwards', async () => {
+  const orders = SYSTEM_NAMES.filter((name) => name !== 'intercom').flatMap((name) => ['a', 'b'].map((at) => ({ name, title: `away ${name} ${at}`, customer: customerOf[name](0) })))
+  const way = await cable(t.env.DB_URL!)
+  for (const program of [...running]) {
+    running.delete(program)
+    await killProcess(program, 'SIGTERM')
+  }
+  const cut = await startProcess({ ...t, env: { ...t.env, DB_URL: way.through(t.env.DB_URL!), DB_OWNER_URL: way.through(t.env.DB_OWNER_URL!) } }, text)
+  running.add(cut)
+  try {
+    const taken = orders.map(({ name, title, customer }) => order(name, title, customer))
+    // something is on its way to a system in this moment
+    for (const last = Date.now() + 20_000; !line.isBusy() && Date.now() < last; ) await Bun.sleep(5)
+    way.cut()
+    await Bun.sleep(30_000)
+    way.mend()
+    await Promise.all(taken)
+    let states = await statesOf()
+    for (const last = Date.now() + 90_000; !orders.every(({ title }) => isOver(states[title])) && Date.now() < last; states = await statesOf()) await Bun.sleep(300)
+    expect(orders.map(({ name, title }) => ({ title, state: states[title], ...thereAre(name, title) }))).toEqual(orders.map(({ title }) => ({ title, state: 'done', tickets: 1, notes: 1 })))
+    expect(cut.child.exitCode).toBeNull()
+  } finally {
+    running.delete(cut)
+    await killProcess(cut, 'SIGTERM')
+    way.close()
+    await start()
+  }
 })
 
 test('no key is in the log of a program or in a table afterwards', async () => {

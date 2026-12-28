@@ -550,7 +550,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         if (problem !== null) throw new CallFailure('not_sent', 'value_not_allowed', problem)
         const { system, input } = await inName(opened, start, chosen, connection)
         await lookAtRights(system, rightsOf(start), connection)
-        return telling(system, start, async () => {
+        return telling(system, { right: start.right, needs: start.about?.en }, async () => {
           const { request, code, answer = {}, prepare, open_end: isOpen = false } = start.ask
           const run: Run = { since: atSecond(since), until: atSecond(until, 1) }
           const given = await preparedFor(system, asker, prepare, { input: withCodes(start.codes, input), run }, {}, 'read', new Set())
@@ -652,13 +652,13 @@ function rightWords({ app, acts_for }: OpenApp, rights: readonly string[]): stri
 }
 
 /** When the system says that the account may not do this, the person who reads it has to know which right to ask for. */
-async function telling<T>({ settings }: System, action: { right: string | string[] }, work: () => Promise<T>): Promise<T> {
+async function telling<T>({ settings }: System, action: { right: string | string[]; needs?: string | undefined }, work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
     if (settings.acts_for && error instanceof TokenRefused) throw ofServiceAccount(settings, error, rightsOf(action))
     if (!(error instanceof CallFailure) || error.code !== 'not_allowed') throw error
-    throw new CallFailure(error.kind, error.code, `${error.message}${rightWords(settings, rightsOf(action))}`, error.mayPass, error.waitMs)
+    throw new CallFailure(error.kind, error.code, `${error.message}${action.needs ? ` ${action.needs}` : ''}${rightWords(settings, rightsOf(action))}`, error.mayPass, error.waitMs)
   }
 }
 

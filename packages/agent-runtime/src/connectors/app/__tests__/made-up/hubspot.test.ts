@@ -132,6 +132,12 @@ describe('only HubSpot', () => {
     for (const words of ['"} , {"', '*', '%%', '🔥']) expect(await connector.read({ ...call('find-tickets', { words }), attemptId: null })).toMatchObject({ kind: 'refused', code: 'bad_input' })
     expect(await connector.read({ ...call('find-tickets', {}), attemptId: null })).toMatchObject({ kind: 'refused', code: 'bad_input' })
   })
+  test('HubSpot takes six conditions at once: a seventh is refused here, and none is left out in silence', async () => {
+    const six = { stage: '1', pipeline: '0', priority: 'HIGH', owner: '1', changedSince: '2026-01-01T00:00:00Z', madeSince: '2026-01-01T00:00:00Z' }
+    expect((await connector.read({ ...call('find-tickets', six), attemptId: null })).kind).toBe('done')
+    expect(await connector.read({ ...call('find-tickets', { ...six, contact: '1' }), attemptId: null }))
+      .toMatchObject({ kind: 'refused', code: 'bad_input', message: expect.stringContaining('at most six conditions') })
+  })
   test('two customers with one name are both there, each with their address', async () => {
     const found = await read('find-contacts', { words: 'Kim Kunde' })
     expect(found.map((one: any) => one.mail).sort()).toEqual(['kim.kunde@northwind.test', 'kim@kunde.test'])
