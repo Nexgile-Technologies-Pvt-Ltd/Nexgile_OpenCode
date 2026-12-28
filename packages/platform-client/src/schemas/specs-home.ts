@@ -290,7 +290,8 @@ const StageCounts = { state: z.literal('counted'), total: Count, done: Count, wa
  * - `requirements`: specs and features. Done: written, that is with a text of its own and nothing of the starter text left to
  *   fill in. Waiting: with open flags, that is comments with a kind (RVW-1), written or not.
  * - `designs`: designs of specs and system design documents that somebody began. Done: agreed, that is an approved phase, or a
- *   system design, and nothing that no longer matches. Waiting: it no longer matches (a file it names in the code is gone).
+ *   system design, and nothing that no longer matches. Waiting: it no longer matches (a file it names in the code is gone, or a
+ *   difference between it and the code or another document is not settled, DFT-1).
  * - `work`: the work items that are not canceled. Done: with the status Done. Waiting: Blocked.
  * - `tests`: the acceptance criteria of the specs, but for those of requirements that are "not now". Done: at least one active
  *   test case checks it. Waiting: none does.

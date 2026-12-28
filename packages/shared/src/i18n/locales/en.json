@@ -23008,7 +23008,7 @@
   "specs.project.specs.truncated_other": "Only the first {{count}} specs are shown.",
   "specs.project.stages.counting": "Counting…",
   "specs.project.stages.designs.for": "How it is built",
-  "specs.project.stages.designs.intro": "Every design that somebody began. One of a spec is agreed when it is approved. One that names a file that is no longer in the code no longer matches.",
+  "specs.project.stages.designs.intro": "Every design that somebody began. One of a spec is agreed when it is approved. One no longer matches when a file that it names is gone, or when it and the code say different things.",
   "specs.project.stages.designs.of_one": "of {{n}} agreed",
   "specs.project.stages.designs.of_other": "of {{n}} agreed",
   "specs.project.stages.designs.open": "Open the designs of the system",

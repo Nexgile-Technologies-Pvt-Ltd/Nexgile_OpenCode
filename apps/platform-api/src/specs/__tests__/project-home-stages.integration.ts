@@ -194,7 +194,7 @@ describe('what is counted', () => {
     await expectSame(owner, p)
   })
 
-  test('designs: one that somebody began counts; it is agreed with its approval, one of the system without; a file that is gone takes that back', async () => {
+  test('designs: one that somebody began counts; it is agreed with its approval, one of the system without; a file that is gone and a difference take that back', async () => {
     const p = await newProject()
     const spec = await newSpec(p, 'Pay again', { requirements: requirements('pay again', 1), design: '# Design\n\n## Overview\n\nThe card is charged by a queue.\n' })
     await newSpec(p, 'No design yet', { requirements: requirements('none', 1) })
@@ -209,6 +209,31 @@ describe('what is counted', () => {
       values (${crypto.randomUUID()}, ${A}, ${p}, ${system.id}, 900, 'code', 'src/pay.ts', 'src/pay.ts', 'missing', now())`
     expect((await stagesOf(owner, p)).designs).toEqual({ state: 'counted', total: 2, done: 1, waiting: 1 })
     expect((await rowsOf(owner, p, 'designs', 'waiting')).items.map((i) => [i.kind, i.name])).toEqual([['system_design', 'checkout']])
+    await expectSame(owner, p)
+
+    // the design of the spec says something else than its requirements: a difference (DFT-1), until the sides agree or a person says that it is none
+    const difference = crypto.randomUUID()
+    await w.t.admin`
+      insert into drift_differences (id, org_id, project_id, number, question, state, before_merge, sides, since, created_at, updated_at)
+      values (${difference}, ${A}, ${p}, 1, 'How often is a card tried?', 'open', true, array['requirement', 'design'], now(), now(), now())`
+    for (const [position, kind, document] of [[1, 'requirement', spec.docs.requirements!], [2, 'design', spec.docs.design!]] as const)
+      await w.t.admin`
+        insert into drift_difference_places (org_id, project_id, difference_id, position, kind, document_id, anchor, says, value)
+        values (${A}, ${p}, ${difference}, ${position}, ${kind}, ${document}, ${kind === 'design' ? 'overview' : '1.1'}, 'It is tried twice', 'twice')`
+    const set = async (change: { state?: string; before_merge?: boolean; decided_at?: string | null; decide_reason?: string | null; ended_at?: string | null; ended_why?: string | null }) => {
+      await w.t.admin`update drift_differences set ${w.t.admin({ state: 'open', before_merge: false, decided_at: null, decide_reason: null, ended_at: null, ended_why: null, ...change })} where id = ${difference}`
+      const { designs } = await stagesOf(owner, p)
+      return designs.state === 'counted' ? [designs.done, designs.waiting] : []
+    }
+    const now = new Date().toISOString()
+    expect(await set({ before_merge: true }), 'only in a pull request').toEqual([1, 1])
+    expect(await set({})).toEqual([0, 2])
+    await expectSame(owner, p)
+    expect(await set({ state: 'text_wrong', decided_at: now }), 'decided, not put right yet').toEqual([0, 2])
+    expect(await set({ state: 'not_a_difference', decided_at: now, decide_reason: 'Both are fine' })).toEqual([1, 1])
+    expect(await set({ state: 'gone', ended_at: now, ended_why: 'agree' })).toEqual([1, 1])
+    await w.t.admin`update drift_difference_places set gone_at = now() where difference_id = ${difference} and position = 2`
+    expect(await set({}), 'the passage was deleted').toEqual([1, 1])
     await expectSame(owner, p)
   })
 
@@ -395,7 +420,7 @@ describe('when one fails', () => {
 })
 
 describe('time', () => {
-  test('200 features, 2,000 items and 3,000 criteria: the home answers within 300 ms at the 95th percentile, and each number uses an index', async () => {
+  test('200 features, 2,000 items and 3,000 criteria: the home answers within 300 ms at the 95th percentile', async () => {
     const { projectId: p } = await seedLargeProject(w.t.db, { audit: w.deps.auditSink, now: () => w.clock.now, specs: sctx }, { orgId: A, projectKey: 'STLOAD', items: 2000, seed: 20_261_228 })
     for (let batch = 0; batch < 10; batch++) {
       await inA(async (tx) => {

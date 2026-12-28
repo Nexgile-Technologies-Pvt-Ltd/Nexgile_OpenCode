@@ -11,6 +11,7 @@
  */
 import type { Db, OrgTx, SqlFragment } from '@nexgile/db'
 import { PROJECT_HOME_LIMITS, type ProjectStage, type ProjectStageList, type ProjectStageRow, type ProjectStageRows, type ProjectStages, type ProjectStageShow, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
+import { waitsSql } from '../drift/differences/store.ts'
 import type { FlagKey } from '../flags/registry.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -55,7 +56,7 @@ const requirementRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragme
   from (
     select d.id as "documentId", s.id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, null::text as name, left(d.title, 200) as title,
       coalesce(d.is_written, false) as done, ${factsBehind(tx)} as behind, lower(left(s.title, 200)) as sort
-    from specs s join spec_documents d on d.org_id = s.org_id and d.spec_id = s.id and d.kind = case s.type when 'bugfix' then 'bugfix' else 'requirements' end and d.deleted_at is null
+    from specs s join spec_documents d on d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id = s.id and d.kind = case s.type when 'bugfix' then 'bugfix' else 'requirements' end and d.deleted_at is null
     where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null
     union all
     select d.id, null, null, null, d.kind, d.name, left(d.title, 200), coalesce(d.is_written, false), ${factsBehind(tx)}, lower(left(d.title, 200))
@@ -64,8 +65,18 @@ const requirementRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragme
   ) n`
 
 /**
+ * The documents that the code or another document contradicts (DFT-1): one of their passages is a side of a difference that waits
+ * for an answer, or that has one but whose sides do not agree yet.
+ */
+const differingDocuments = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
+  select x.document_id from drift_differences d join drift_difference_places x on x.org_id = d.org_id and x.difference_id = d.id
+  where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and not d.before_merge and x.document_id is not null and x.gone_at is null
+    and (d.state in ('code_wrong', 'text_wrong') or ${waitsSql(tx, projectId)})`
+
+/**
  * The designs that somebody began: of a spec, or of the whole system. One of a spec is agreed with the approval of its phase, one
- * of the system needs none. Both stop being agreed when a file that they name is not in the code any more (the link check).
+ * of the system needs none. Both stop being agreed when a file that they name is not in the code any more (the link check), or when
+ * there is a difference between them and the code or another document.
  */
 const designRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   select n."documentId", n."specId", n."specSlug", n."specName", n.kind, n.name, n.title, null::text as "criterionId", 0 as position,
@@ -73,7 +84,8 @@ const designRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   from (
     select d.id as "documentId", s.id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, d.name, left(d.title, 200) as title,
       d.spec_id is null or s.workflow -> 'approvals' -> 'design' is not null as agreed, coalesce(d.is_written, false) as begun, ${factsBehind(tx)} as behind,
-      exists (select 1 from spec_document_links l where l.org_id = ${tx.orgId} and l.document_id = d.id and l.kind = 'code' and l.status = 'missing') as waiting
+      exists (select 1 from spec_document_links l where l.org_id = ${tx.orgId} and l.document_id = d.id and l.kind = 'code' and l.status = 'missing')
+        or d.id in (${differingDocuments(tx, projectId)}) as waiting
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind in ('design', 'system_design') and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
   ) n
@@ -88,7 +100,7 @@ const testRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   select d.id as "documentId", s.id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, null::text as name, left(d.title, 200) as title,
     k.id as "criterionId", k.at::int as position, tested.spec_id is not null as done, tested.spec_id is null as waiting, ${factsBehind(tx)} as behind, lower(left(s.title, 200)) as sort
   from specs s
-  join spec_documents d on d.org_id = s.org_id and d.spec_id = s.id and d.kind = case s.type when 'bugfix' then 'bugfix' else 'requirements' end and d.deleted_at is null
+  join spec_documents d on d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id = s.id and d.kind = case s.type when 'bugfix' then 'bugfix' else 'requirements' end and d.deleted_at is null
   cross join lateral unnest(d.criterion_ids) with ordinality k(id, at)
   left join (
     select distinct cc.spec_id, cc.criterion_id from test_cases c join test_case_criteria cc on cc.org_id = c.org_id and cc.case_id = c.id
