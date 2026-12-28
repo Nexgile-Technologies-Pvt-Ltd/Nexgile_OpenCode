@@ -8,8 +8,8 @@
  *   else what the repository's own files say (`startHints`).
  * - **What the third agent is told** (`tryOutMessage`): the item's "Done when" lines, the address, the test accounts and where to look.
  *   Never the change, the files or what the building agent said about them: it finds out what is true as somebody who opens the application.
- * - **What it says** (`TryTally`): one result for each line, `holds`, `does_not_hold` or `could_not_try`, with a sentence, and the
- *   second of the recording at which the line was tried. A result needs something that was done in the application after the one before it.
+ * - **What it says** (`TryTally`): one result for each line, `holds`, `does_not_hold` or `could_not_try`, with a sentence. A result needs
+ *   something that was done in the application after the one before it. Its browser is filmed (CWK-5), and the result has the second of the film.
  * - **What comes of it**: `judgeTryOut` for the step, `tryFindingsMessage` for the building agent, which gets what does not hold back at most
  *   `TRY_OUT_LIMITS.sendBacks` times a round, and `tryOutLines` for the first lines of the pull request.
  *
@@ -44,6 +44,8 @@ export const TRY_OUT_LIMITS = {
   whyChars: 260,
   /** Addresses that were asked for and refused, as they are kept. */
   refused: 20,
+  /** Things that were done in the browser, as the film's text has them. */
+  steps: 200,
 } as const
 
 /** `web`: pages in a browser. `api`: it answers requests and shows no pages. `command`: a library, a command line, a job. */
@@ -246,7 +248,7 @@ export const tryLineSchema = z.object({
   text: z.string(),
   result: z.enum(TRY_RESULTS),
   sentence: z.string(),
-  /** The second of the recording at which it was tried. */
+  /** The second of the film at which it is seen. */
   second: z.number().int().min(0).optional(),
 })
 export type TryLine = z.infer<typeof tryLineSchema>
@@ -259,6 +261,23 @@ export const tryExtraSchema = z.object({
   second: z.number().int().min(0).optional(),
 })
 export type TryExtra = z.infer<typeof tryExtraSchema>
+
+/** What an agent does in a browser, as people are told it. */
+export const TRY_DEEDS = ['open', 'click', 'fill', 'choose', 'press', 'upload', 'drag', 'scroll', 'point', 'back', 'forward', 'phone', 'wide'] as const
+export type TryDeed = (typeof TRY_DEEDS)[number]
+
+/** The film of a try (CWK-5): files in the thread's folder of films, from where the platform gets them. */
+export const tryFilmSchema = z.object({
+  width: z.number().int().min(1),
+  height: z.number().int().min(1),
+  /** Missing when it could not be made: then only the pictures are there. */
+  video: z.object({ file: z.string(), seconds: z.number().min(0), bytes: z.number().int().min(0) }).optional(),
+  /** What was seen when a result was given: of a line by its number, of what a user did wrong by its place in `extras`, from 0. */
+  pictures: z.array(z.object({ line: z.number().int().min(1).optional(), extra: z.number().int().min(0).optional(), file: z.string() })).max(TRY_OUT_LIMITS.lines + TRY_OUT_LIMITS.extras),
+  /** What was done and when, for people who cannot see the film. */
+  steps: z.array(z.object({ second: z.number().int().min(0), did: z.enum(TRY_DEEDS), what: z.string().optional(), browser: z.string().optional() })).max(TRY_OUT_LIMITS.steps),
+})
+export type TryFilm = z.infer<typeof tryFilmSchema>
 
 /** How the last try of a round went. */
 export const tryOutSchema = z.object({
@@ -274,8 +293,7 @@ export const tryOutSchema = z.object({
   phone: z.boolean().optional(),
   /** What the checkout held then (Git's tree). */
   tree: z.string().optional(),
-  /** The file of the recording in the workspace, and its length. */
-  recording: z.object({ file: z.string(), seconds: z.number().min(0) }).optional(),
+  film: tryFilmSchema.optional(),
   /** Hosts outside the workspace that the application asked for and did not get. */
   refused: z.array(z.string()).max(TRY_OUT_LIMITS.refused).optional(),
   /** The chat of the agent that tried it. */
@@ -294,26 +312,27 @@ export interface TryResultInput {
 
 /**
  * The results of one try as they come in. `acted` is told each time the agent did something in the application; a result
- * needs that since the one before it, so that ten lines are not said to hold after a look at the first page. The second of a
- * result is that of the first thing done for it.
+ * needs that since the one before it, so that ten lines are not said to hold after a look at the first page. A result is about the time
+ * from the first thing done for it until it was given (`about`).
  */
 export class TryTally {
   readonly lines: string[]
   private readonly results = new Map<number, TryLine>()
-  private readonly extras: TryExtra[] = []
+  readonly extras: TryExtra[] = []
+  private readonly spans = new Map<TryLine | TryExtra, { from: number; until: number }>()
   private since: number | null = null
   private actions = 0
   private phone = false
 
-  /** `kind`: what is not seen in a browser has no recording and no phone. */
+  /** `kind`: what is not seen in a browser has no phone. */
   constructor(lines: readonly string[], readonly kind: TryOutKind) {
     this.lines = lines.slice(0, TRY_OUT_LIMITS.lines).map(line => cut(oneLine(line), TRY_OUT_LIMITS.lineChars))
   }
 
-  /** `second`: of the recording, when there is one. */
-  acted(second: number | undefined, how: { phone?: boolean } = {}): void {
+  /** `at`: when it began. */
+  acted(at: number, how: { phone?: boolean } = {}): void {
     this.actions++
-    this.since ??= second ?? -1
+    this.since ??= at
     if (how.phone) this.phone = true
   }
 
@@ -321,7 +340,7 @@ export class TryTally {
     return this.actions > 0
   }
 
-  record(input: TryResultInput): { ok: boolean; message: string } {
+  record(input: TryResultInput, at: number): { ok: boolean; message: string } {
     const refuse = (message: string) => ({ ok: false, message: `Not recorded: ${message}` })
     const result = TRY_RESULTS.find(name => name === input.result)
     if (!result) return refuse(`result is one of ${TRY_RESULTS.join(', ')}.`)
@@ -332,11 +351,11 @@ export class TryTally {
     if (line === undefined && !also) return refuse(`name the line (line, 1 to ${this.lines.length}), or what a user does wrong (also).`)
     if (line !== undefined && !(Number.isInteger(line) && line >= 1 && line <= this.lines.length)) return refuse(`there ${this.lines.length === 1 ? 'is 1 line' : `are ${this.lines.length} lines`}, and none has the number ${String(line).slice(0, 10)}.`)
     if (this.since === null && result !== 'could_not_try') return refuse('you did nothing in the application since the last result. Try this line itself, or at least look at the page again, then record it.')
-    const second = this.since !== null && this.since >= 0 ? { second: Math.floor(this.since) } : {}
-    if (line === undefined) {
-      if (this.extras.length >= TRY_OUT_LIMITS.extras) return refuse('that is enough beyond the lines. End your work.')
-      this.extras.push({ what: also, result, sentence, ...second })
-    } else this.results.set(line, { line, text: this.lines[line - 1]!, result, sentence, ...second })
+    if (line === undefined && this.extras.length >= TRY_OUT_LIMITS.extras) return refuse('that is enough beyond the lines. End your work.')
+    const found: TryLine | TryExtra = line === undefined ? { what: also, result, sentence } : { line, text: this.lines[line - 1]!, result, sentence }
+    if ('what' in found) this.extras.push(found)
+    else this.results.set(found.line, found)
+    if (this.since !== null) this.spans.set(found, { from: this.since, until: at })
     this.since = null
     const open = this.openLines()
     return { ok: true, message: `Recorded.${open.length ? ` Still open: ${open.length === 1 ? 'line' : 'lines'} ${open.join(', ')}.` : ` ${this.missing() ?? 'Every line has its result. End your work with one sentence for people on what you did as a user.'}`}` }
@@ -353,6 +372,11 @@ export class TryTally {
     if (this.kind === 'web' && !this.phone && this.didSomething && [...this.results.values()].some(row => row.result !== 'could_not_try')) return 'Look at it once more in the window of a phone (window-resize 390 844), and record the line again if it does not hold there.'
     if (!this.extras.length && this.didSomething) return 'Do one thing that a user would do wrong here (an empty field, a second click, a wrong value), and record it with try_result and also.'
     return undefined
+  }
+
+  /** What was found so far that something was done for, with the time that it is about. */
+  about(): Array<{ found: TryLine | TryExtra; from: number; until: number }> {
+    return [...this.results.values(), ...this.extras].flatMap(found => (this.spans.has(found) ? [{ found, ...this.spans.get(found)! }] : []))
   }
 
   /** What was found, the lines without a result as not tried. */
@@ -433,17 +457,17 @@ export function plainForMarkdown(text: string): string {
     .replace(/@(?=\w)/g, '@\u200b')
 }
 
-/** What the first lines of the pull request say about the try. Markdown, with markers so that they can be replaced. */
-export function tryOutLines(tryOut: Pick<TryOut, 'state' | 'why' | 'lines' | 'phone' | 'kind'>, outdated = false): string {
+/** What the first lines of the pull request say about the try. Markdown, with markers so that they can be replaced. `names`: how many of the lines that do not hold are named. */
+export function tryOutLines(tryOut: Pick<TryOut, 'state' | 'why' | 'lines' | 'phone' | 'kind'>, outdated = false, names = 6): string {
   const { total, held, notHeld, notTried } = countTry(tryOut.lines)
   const say = (): string[] => {
     if (tryOut.state === 'not_started') return [`**Not tried out.** ${NOT_STARTED}${ended(plainForMarkdown(tryOut.why ?? 'nobody knows why'))} Only the tests ran.`]
     if (tryOut.state === 'not_tried' || held + notHeld === 0) return [`**Not tried out.** ${ended(plainForMarkdown(tryOut.why ?? tryOut.lines[0]?.sentence ?? 'Nobody could try it'))}`]
     const where = tryOut.kind === 'command' ? 'with commands' : tryOut.kind === 'api' ? 'with requests to the running application' : `in the running application${tryOut.phone ? ', also in the window of a phone' : ''}`
-    const lines = [`**Tried out** ${where}: ${held} of ${total} "Done when" ${total === 1 ? 'line' : 'lines'} ${held === 1 ? 'holds' : 'hold'}.`]
+    const lines = [`**Tried out** ${where}: ${held} of ${total} "Done when" ${total === 1 ? 'line' : 'lines'} ${held === 1 || total === 1 ? 'holds' : 'hold'}.`]
     if (outdated) lines.push('Files were changed after it was tried out.')
-    const named = tryOut.lines.filter(line => line.result !== 'holds').slice(0, 6)
-    if (notHeld + notTried > 0) lines.push('', ...named.map(line => `- ${line.result === 'does_not_hold' ? '**Does not hold:**' : 'Not tried:'} ${plainForMarkdown(cut(line.text, 200))}: ${ended(plainForMarkdown(line.sentence))}`))
+    const named = tryOut.lines.filter(line => line.result !== 'holds').slice(0, names)
+    if (named.length > 0) lines.push('', ...named.map(line => `- ${line.result === 'does_not_hold' ? '**Does not hold:**' : 'Not tried:'} ${plainForMarkdown(cut(line.text, 200))}: ${ended(plainForMarkdown(line.sentence))}`))
     return lines
   }
   return [TRY_LINES_BEGIN, ...say(), TRY_LINES_END].join('\n')

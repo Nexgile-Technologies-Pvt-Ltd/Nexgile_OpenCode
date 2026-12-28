@@ -42,6 +42,21 @@ test('the owner goes from the list to the two texts, sees what is another one, a
   await expect(entry).toHaveCount(0)
 })
 
+test('of a prompt, its owner reads the text as the instructions get it, and confirms the prompt', async ({ context, bench }) => {
+  await bench.tell('changedTool', { id: 'style-1', isPrompt: true, before: 'Write in a {{tone}} tone.', after: 'Write in a {{tone}} tone.\nNever say "no".' })
+  const page = await open(bench, context, 'tools')
+  const entry = page.getByRole('link', { name: 'Read style-1 of refunds', exact: true })
+  await expect(page.getByRole('listitem').filter({ has: entry })).toContainText('Another text · Prompt house_style?tone={{tone}} · tools')
+  await entry.click()
+  await expect(main(page)).toContainText('The server “tools” has changed its prompt “house_style?tone={{tone}}”.')
+  await expect(side(page, 'Text', 'Approved text')).toHaveText('Write in a {{tone}} tone.')
+  await expect(side(page, 'Text', 'New text').locator('ins')).toContainText('Never say "no".')
+  await expect(main(page).getByText('The same as before: Title, Description, Its values.')).toBeVisible()
+  await expectAccessible(page)
+  await page.getByRole('button', { name: 'Use the new prompt' }).click()
+  await expect(main(page).getByText('This prompt is right again, or its owner has confirmed it.')).toBeVisible()
+})
+
 test('somebody else reads it and cannot confirm it; on a phone the texts stand below each other, in German too', async ({ browser, bench }) => {
   const long = `${'Überweist '.repeat(3_000)}${'x'.repeat(400)}`
   await bench.tell('changedTool', { id: 'pay-2', after: long })

@@ -25,9 +25,12 @@ export function askedOf(address: URLSearchParams): AskedLinks {
   return { who: read('who'), state: isState(read('state')) ? read('state') : '', channel: read('channel').slice(0, 40), after: read('after') }
 }
 
-/** `?who=mia&state=linked`, or nothing. */
-export function searchFor(asked: AskedLinks): string {
-  const text = new URLSearchParams(Object.entries(asked).filter(([, value]) => value !== '')).toString()
+/** In the address: the channel whose settings are open. */
+export const OPEN = 'open'
+
+/** `?who=mia&state=linked&open=teams`, or nothing. */
+export function searchFor(asked: AskedLinks, open = ''): string {
+  const text = new URLSearchParams(Object.entries({ ...asked, [OPEN]: open }).filter(([, value]) => value !== '')).toString()
   return text && `?${text}`
 }
 

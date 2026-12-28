@@ -16,7 +16,7 @@ areas:
       each-person: { for: person, per: day, runs: 50, atEnd: refuse }
 ```
 
-Without it nothing here holds: nothing waits, nothing is counted, and its page and routes are not there.
+Without it nothing here holds: nothing waits, nothing is counted, and its page and routes are not there. Only [a budget of a unit](#what-a-budget-says) holds in every area.
 
 ## What a budget says
 
@@ -37,6 +37,9 @@ Whose budget a run uses:
 - **An agent of another kit** at the [open door](open-door.md): its case counts as a run. The Runtime does not see its model, so there is no money and no tokens.
 
 A package that is installed under another name has another budget. When it matters, write one for the area or for `other_packages`, which hold for every name.
+
+**A budget of a unit** comes from Studio, where a [unit of the organisation](units.md#in-a-runtime) or the whole organisation may cost so much in a month. A Runtime whose settings take `rules` holds it beside its own, by the
+same rules, and with what other Runtimes of the unit have used. New runs wait at its end. It has the name `studio:<unit>` and the word `unit` for `for`, and nobody changes it or gives more here: that is done in Studio (403 `of_unit`).
 
 ## When a run may begin
 
@@ -69,7 +72,7 @@ An event that another system sends again starts its run then. A [ready connectio
 
 ## Who sees it, and who gives more
 
-`GET /api/v1/areas/<area>/budgets` answers builders, operators, auditors and administrators: each budget with its limit, what is used, what is set aside, how many runs wait and since when. Of a budget for each person or each key, how many have used something, those for whom a run waits, and the 20 who have used the most.
+`GET /api/v1/areas/<area>/budgets` answers builders, operators, auditors and administrators: each budget with its limit, what is used, what is set aside, how many runs wait and since when. Of a budget for each person or each key, how many have used something, those for whom a run waits, the 20 who have used the most, and what each of them has now (`each.limit`).
 
 - **For good**: change the budget. It is a [setting of the area](area-settings.md) with the name `budgets.<name>`: administrators make, change and take away budgets with a reason, every change stands in a list, and there is a way back.
 - **Only for now**: `POST …/budgets/<name>/more` gives more for the day, the week or the month that runs, with a reason. Administrators, signed in as a person. Runs that wait begin at once. With `subject`, one person or one key alone gets it. The request says which limit and which end it has seen, so two administrators do not both give more without knowing of each other (409).
@@ -77,6 +80,16 @@ An event that another system sends again starts its run then. A [ready connectio
 When the file has `locked: [budgets]`, nobody changes one in the Console or gives more. With `twoPeople: [budgets]`, another administrator agrees to each change, and nobody gives more alone.
 
 At 80 % the page **Problems** of the Console says that a budget is nearly used up (`budget.near`), at 100 % that it is (`budget.used_up`). The first run that a budget holds back stands in the [record](record.md) of the area (`budget.stopped`), and so does everything that somebody gives (`budget.given`).
+
+## The page
+
+The page **Cost** of the Console has the budgets below what the models cost, at `areas/<area>/cost/budgets`. Whoever sees the cost sees them. Administrators change them, when the area has the part [`settings`](area-settings.md) too.
+
+- **New budget** asks for whom, how much, in which time and what happens at the end, and says how it has read the number. The name of the budget comes from that: `help-desk-clerk-day`.
+- **Each row** says how much is used, what is set aside, how many runs wait and when somebody was warned. The bar is amber from 80 % on and red at the end, and the words below it say the same. A row opens to who has used how much, what was given on top, by whom and why, and what of it is a guess because nobody knows the price.
+- **A budget at its end** stands beside the page, on a phone above it: how many runs wait and when they begin by themselves. **Give more** adds something for the day, the week or the month that runs now. When somebody else was faster, nothing is given, and the card says what there is now. With more than three such budgets, those with the most waiting runs stand there, and the list has all.
+- **Change** and **Take it away** stand in the open row. Only a budget that was made in the Console can be taken away there. What stands in the settings file is taken away in the file.
+- **Whoever starts a run** by hand reads on that page why nothing was started. A run that waits says on its own page whose budget it is and when it begins, without an amount.
 
 ## What it counts
 

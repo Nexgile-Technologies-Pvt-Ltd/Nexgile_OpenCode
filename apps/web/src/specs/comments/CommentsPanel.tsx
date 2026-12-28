@@ -12,6 +12,7 @@
  *
  * RVW-2, behind `useNewScreens()`: the open findings (threads with a kind) stand above as cards (`FindingCards.tsx`), and Open below lists
  * the comments without a kind. Resolved, Mine and Mentions me hold both. RVW-4: between them stands what the last press on an offered change did.
+ * RVW-6: the agent answers in the open thread, by its button or `@agent`; the menu of the list has "Look at all comments".
  * RVW-5: below the cards is the way into the questions, one for each finding (`walk/`), which stand in the place of all this while the person goes
  * through them.
  */
@@ -19,6 +20,7 @@ import { serverNow } from '../../server-clock'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Sparkles } from 'lucide-react'
 import { isMac } from '@/lib/platform'
 import type { FindingKind, PlatformClient, SpecComment, SpecCommentThread } from '@nexgile/platform-client'
 import { FINDING_KINDS } from '@nexgile/platform-client'
@@ -29,6 +31,7 @@ import { useNewScreens } from '../hooks/useNewScreens'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
+import { DotsMenu } from '../feedback/desk/parts'
 import { ReturnedFileDialog } from '../doc-files/ReturnedFileDialog'
 import { RETURNED_FILES_FLAG } from '../doc-files/returned-model'
 import { uncoverText } from '../editor/document-frame'
@@ -40,9 +43,12 @@ import { questionProblem } from '../source-questions/model'
 import { mayEditSources } from '../sources/rights'
 import { sourcesStoreFor } from '../sources/store'
 import { showSourcesOf } from '../sources/useRequirementSources'
+import { asksAgent } from './ask-agent'
+import { AllAsked, AskedMark } from './AskAgent'
 import { showThreadText } from './attach'
 import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
 import { BesideTheLine } from './BesideTheLine'
+import { COMMENT_BUTTON } from './buttons'
 import { FindingCards, type FindingCardsProps } from './FindingCards'
 import { showKind } from './FindingsBar'
 import { isOpenFinding, numberKinds } from './kinds'
@@ -54,6 +60,7 @@ import { useCommentPeople } from './people'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
 import { MembersOnlyBadge, ThreadView, type ThreadViewProps } from './ThreadView'
 import { commentRead } from './read-event'
+import { useAskAgent, type AskAgent } from './useAskAgent'
 import { useFindings, usePlaceAt } from './useFindings'
 import { useOffers } from './useOffers'
 import { isUnderWay, leftToAsk } from './walk/model'
@@ -93,6 +100,8 @@ export interface CommentsPanelViewProps {
   findings?: FindingCardsProps | undefined
   /** RVW-5: the way into the questions, below the findings. */
   walk?: WalkStartProps | undefined
+  /** RVW-6: the open comments, which the agent can be asked about at once. Absent for whom there is none. */
+  askAll?: { ask: AskAgent; open: readonly SpecCommentThread[] } | undefined
   /** PGE-3: where the open comment, or the new one, stands: beside its line, or here. */
   place?: ((now: ReactNode) => ReactNode) | undefined
   /** SGN-3.3: opens the dialog that brings comments back from a Word file; absent where that is not offered. */
@@ -126,6 +135,7 @@ function ThreadItem({ thread, placed, hasKind, onOpen }: { thread: SpecCommentTh
           {hasKind && thread.kind && <KindChip kind={thread.kind} />}
           {hasKind && thread.notAProblem && <span className="shrink-0 text-foreground/70">{t('specs.comments.kinds.notAProblem')}</span>}
           {thread.membersOnly && <MembersOnlyBadge />}
+          <AskedMark thread={thread} />
           {replies > 0 && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.replies', { count: replies })}</span>}
           {removed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.textRemoved')}</span>}
           {!removed && thread.anchor.type === 'document' && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.onDocument')}</span>}
@@ -141,6 +151,7 @@ function ThreadItem({ thread, placed, hasKind, onOpen }: { thread: SpecCommentTh
 export function CommentsPanelView(props: CommentsPanelViewProps) {
   const { t } = useTranslation()
   const { findings } = props
+  const askable = props.askAll && props.askAll.open.length > 0 ? props.askAll : null
   // what the person is on now: a new comment, or the open thread
   const isOnOne = props.newComment !== null || props.thread !== null
   const place = props.place ?? ((what: ReactNode) => what)
@@ -169,12 +180,18 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
         <h2 id="spec-comments-heading" className="text-label-lg font-semibold">
           {t('specs.comments.panel.heading', { count: props.counts.open })}
         </h2>
-        {props.onFromWord && (
-          <SecondaryButton className="h-7 px-2 text-label-sm" aria-haspopup="dialog" onClick={props.onFromWord} data-comments-from-word="">
-            {t('specs.docFiles.returned.button')}
-          </SecondaryButton>
+        {(props.onFromWord || askable) && (
+          <span className="flex flex-wrap items-center gap-1.5">
+            {props.onFromWord && (
+              <SecondaryButton className={COMMENT_BUTTON} aria-haspopup="dialog" onClick={props.onFromWord} data-comments-from-word="">
+                {t('specs.docFiles.returned.button')}
+              </SecondaryButton>
+            )}
+            {askable && <DotsMenu label={t('specs.comments.askAgent.all.menu')} isBusy={askable.ask.all.isBusy} actions={[{ id: 'ask-all', label: t('specs.comments.askAgent.all.action'), icon: Sparkles, run: askable.ask.onAskAll }]} data-comments-menu="" />}
+          </span>
         )}
       </div>
+      {props.askAll && <AllAsked threads={props.askAll.open} ask={props.askAll.ask} />}
       {!findings && now}
       <div role="group" aria-label={t('specs.comments.panel.filters')} className="flex flex-wrap gap-1" data-comments-filters="">
         {COMMENT_FILTERS.map((f) => (
@@ -196,7 +213,7 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
           <Notice>
             <span className="flex flex-col items-start gap-1.5">
               <span>{t('specs.comments.errors.notLoaded')}</span>
-              <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} data-comments-retry="">
+              <SecondaryButton className={COMMENT_BUTTON} onClick={props.onRetry} data-comments-retry="">
                 {t('specs.comments.panel.retry')}
               </SecondaryButton>
             </span>
@@ -280,6 +297,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const found = useFindings(store)
   const placeAt = usePlaceAt(ctx, hasKinds && found.all > 0)
   const offers = useOffers(client, ctx, store)
+  const ask = useAskAgent(client, ctx, store)
   const walk = useWalk(client, ctx, store, hasKinds && found.all > 0)
   // the open findings have their cards above
   const isListed = useCallback((x: SpecCommentThread, f: CommentFilter) => inFilter(x, f, userId) && !(hasKinds && f === 'open' && isOpenFinding(x)), [hasKinds, userId])
@@ -407,6 +425,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           store.upsert(next)
           const commentId = files.length > 0 ? ownLastComment(next, userId) : null
           if (commentId) await attachFiles(next.id, commentId, files)
+          if (asksAgent(body)) ask?.onAsk(next.id)
           return true
         },
         onEdit: async (commentId, body) => {
@@ -443,6 +462,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         },
         onRetry: () => error?.retry(),
         sendAgain,
+        ...(ask ? { ask } : {}),
         ...(hasKinds
           ? {
               finding: {
@@ -473,6 +493,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     store.upsert(made)
     store.startNewThread(null)
     store.select(made.id)
+    if (asksAgent(body)) ask?.onAsk(made.id)
     return true
   }
 
@@ -521,6 +542,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
               },
               onRetry: () => error?.retry(),
               sendAgain,
+              hasAgent: ask !== null,
               ...(hasKinds ? { kind: { value: newKind, onKind: keepKind } } : {}),
               ...(existing
                 ? {
@@ -558,6 +580,12 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
                 focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] textarea`))
               },
               onNotAProblem: dismiss,
+              ...(ask ? { ask } : {}),
+              onAsk: (id) => {
+                open(id)
+                ask?.onAsk(id)
+                focusSoon(() => document.querySelector<HTMLElement>(`[data-comment-thread-view="${CSS.escape(id)}"] [data-ask-agent]`))
+              },
             }
           : undefined
       }
@@ -572,6 +600,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
             }
           : undefined
       }
+      askAll={ask ? { ask, open: threads.filter((x) => x.status === 'open') } : undefined}
       place={hasKinds ? (what) => <BesideTheLine ctx={ctx} store={store}>{what}</BesideTheLine> : undefined}
       onRetry={() => void store.refresh()}
       onFromWord={offersWord ? () => setFromWord(true) : undefined}

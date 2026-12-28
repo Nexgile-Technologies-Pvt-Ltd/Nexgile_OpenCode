@@ -12,26 +12,24 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
-import { byQuestion, type Before, type Seen as SeenData } from '../earlier.ts'
 import { moneyIn } from '../money.ts'
-import { askerOf, limitWords, type Now, roleName, toolName, type Approval } from '../words.ts'
+import { oftenFor } from '../often.ts'
+import { limitWords, roleName, toolName, type Approval } from '../words.ts'
 import { AskedOutside } from './AskedOutside.tsx'
 import { Before as DidBefore } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
 import { FilesBehind } from './GivenFiles.tsx'
-import { NowOfAll, NowOfOne, useNowOf } from './Now.tsx'
+import { NowOfAll, useNowOf } from './Now.tsx'
+import { AllSeen, Undo, WhyAsked } from './Reasons.tsx'
 import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
-/** Somebody else can be faster. */
-const EVERY_MS = 5000
-
 /** `onNone`: there is no such approval, or it is not for this person. The same address can be a question. */
 export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: string; onNone(): void }) {
   const { t } = useTexts()
-  const known = useAnswer('approvals.get', { params: { area: place.area.id, approval: id } }, { every: EVERY_MS })
+  const known = useAnswer('approvals.get', { params: { area: place.area.id, approval: id } }, { every: oftenFor })
   const isNone = known.error?.code === 'not_found'
   useEffect(() => {
     if (isNone) onNone()
@@ -122,17 +120,6 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
   )
 }
 
-/** Its words carry it: the colour and the sign only repeat them. */
-export function Undo({ effect, id }: { effect: Approval['effect']; id?: string }) {
-  const { t } = useTexts()
-  return (
-    <p id={id} className={effect === 'final' ? 'font-semibold text-destructive' : 'font-medium'}>
-      {effect === 'final' && <span aria-hidden>⚠ </span>}
-      {t(`inbox.effect.${effect}`)}
-    </p>
-  )
-}
-
 /** What it is done with, the data behind it, what is different from the last time, and why a person is asked. */
 function Basis({ place, view, times }: { place: InboxPlace; view: Approval; times: Times }) {
   const texts = useTexts()
@@ -147,7 +134,7 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
       {view.files.length > 0 && (
         <Section title={t('inbox.files')}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>
-          <FilesBehind area={place.area.id} files={view.files} />
+          <FilesBehind area={place.area.id} files={view.files} {...(place.area.features?.includes('files') && { action: view })} />
         </Section>
       )}
       <Section title={t('inbox.data')}>
@@ -160,15 +147,7 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
         )}
       </Section>
       <Changes view={view} times={times} />
-      <Section title={t('inbox.why')}>
-        <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>
-        {view.hasOpenDocuments && view.askedBy !== 'documents-check' && <p className="mt-1 break-words">{t('inbox.why.documents')}</p>}
-        {view.because && (
-          <p className="mt-1 text-label break-words">
-            {t('inbox.why.when')} <code className="font-mono text-mono-ui">{visible(view.because)}</code>
-          </p>
-        )}
-      </Section>
+      <WhyAsked view={view} />
     </>
   )
 }
@@ -184,66 +163,3 @@ function SeenAndNow({ place, view, times }: { place: InboxPlace; view: Approval;
   )
 }
 
-function AllSeen({ view, times, now }: { view: Approval; times: Times; now?: Now }) {
-  const { t } = useTexts()
-  return (
-    <>
-      <ul className="space-y-3">
-        {byQuestion(view.seen).map(({ seen, before }) => (
-          <li key={seen.receipt}>
-            <Seen seen={seen} before={before} view={view} times={times} now={now} />
-          </li>
-        ))}
-      </ul>
-      {view.seenLeftOut > 0 && <p className="mt-3 text-label text-secondary">{t('inbox.data.leftOut', { count: view.seenLeftOut })}</p>}
-    </>
-  )
-}
-
-function Seen({ seen, before, view, times, now }: { seen: SeenData; before: Before[]; view: Approval; times: Times; now: Now | undefined }) {
-  const { t } = useTexts()
-  const { source, at, forPerson, values, question } = seen
-  const name = source.kind === 'unknown' ? t('inbox.data.unknown') : toolName(view.names, source.kind, source.id)
-  const note = [at && t('inbox.data.at', { at: times.moment(at) }), forPerson && t('inbox.data.for', { person: visible(forPerson) }), values === 'shown' && t('inbox.fromOutside')].filter(Boolean).join(' · ')
-  return (
-    <OutsideBox source={name} note={note}>
-      <NowOfOne now={now} receipt={seen.receipt} fields={seen.fields} times={times} />
-      {values === 'shown' && question !== null && question !== undefined && (
-        <details className="mb-2">
-          <summary className="min-h-6 cursor-pointer text-secondary pointer-coarse:min-h-11">{t('inbox.data.question')}</summary>
-          <Values value={question} fields={seen.questionFields} times={times} />
-        </details>
-      )}
-      <Answer seen={seen} times={times} />
-      {before.length > 0 && <ReadBefore before={before} times={times} now={now} />}
-    </OutsideBox>
-  )
-}
-
-function Answer({ seen: { values, data, fields, forPerson }, times }: { seen: SeenData; times: Times }) {
-  const { t } = useTexts()
-  return values === 'shown' ? <Values value={data} fields={fields} times={times} /> : <p className="font-medium">{t(`inbox.data.${values}`, { person: visible(forPerson ?? '') })}</p>
-}
-
-/** The earlier answers to the same question. They stay folded, but for one that the system answers in another way now. */
-function ReadBefore({ before, times, now }: { before: Before[]; times: Times; now: Now | undefined }) {
-  const { t } = useTexts()
-  const other = before.find(({ is }) => is === 'other')
-  const words = before.every(({ is }) => is === 'same') ? 'same' : other ? 'other' : 'plain'
-  return (
-    <details className="mt-2 border-t border-dashed border-control pt-2" open={before.some(({ seen }) => now?.changes.some(({ receipt }) => receipt === seen.receipt)) || undefined}>
-      <summary className={`min-h-6 cursor-pointer pointer-coarse:min-h-11 ${other ? 'font-medium' : 'text-secondary'}`}>
-        {t(`inbox.data.before.${words}`, { count: before.length, at: other?.seen.at ? times.moment(other.seen.at) : '' })}
-      </summary>
-      <ul className="mt-1 divide-y divide-subtle">
-        {before.map(({ seen, is }) => (
-          <li key={seen.receipt} className="py-2">
-            <p className="text-secondary">{seen.at && t('inbox.data.at', { at: times.moment(seen.at) })}</p>
-            <NowOfOne now={now} receipt={seen.receipt} fields={seen.fields} times={times} />
-            {is === 'same' ? <p>{t('inbox.data.before.equal')}</p> : <Answer seen={seen} times={times} />}
-          </li>
-        ))}
-      </ul>
-    </details>
-  )
-}

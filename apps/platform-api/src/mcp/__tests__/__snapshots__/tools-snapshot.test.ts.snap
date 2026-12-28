@@ -13674,6 +13674,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "wording",
                       "test",
                       "side",
+                      "code_changed",
+                      "code_gone",
                     ],
                     "type": "string",
                   },
@@ -24687,6 +24689,33 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
     },
     "inputSchema": {
       "properties": {
+        "change": {
+          "description": "Only when your prompt asks for the one card of a new change: a spec with an empty markdown, which you write once the person agreed",
+          "properties": {
+            "existing": {
+              "description": "The slug (or id) of the spec that is about it already: the person is offered to change that one",
+              "maxLength": 100,
+              "type": "string",
+            },
+            "template": {
+              "description": "data_migration (data moves from one system or format to another) or ai_feature (a model answers, writes or decides); leave it out for the usual one",
+              "enum": [
+                "data_migration",
+                "ai_feature",
+              ],
+              "type": "string",
+            },
+            "why": {
+              "description": "One sentence for the person: what you chose, and which of their words made you choose it",
+              "maxLength": 400,
+              "type": "string",
+            },
+          },
+          "required": [
+            "why",
+          ],
+          "type": "object",
+        },
         "evidence": {
           "description": "As in suggest_spec_change",
           "items": {
@@ -34161,12 +34190,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "agents",
               "workflows",
               "steps",
+              "data",
               "map",
               "reads",
               "questions",
               "numbers",
               "documents",
               "actions",
+              "scripts",
               "calls",
               "tests",
               "judges",
@@ -34199,12 +34230,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "agents",
                   "workflows",
                   "steps",
+                  "data",
                   "map",
                   "reads",
                   "questions",
                   "numbers",
                   "documents",
                   "actions",
+                  "scripts",
                   "calls",
                   "tests",
                   "judges",
@@ -34509,6 +34542,185 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "type": "object",
     },
     "title": "Read why tests did not pass",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Look in the ready connections",
+    },
+    "description": "The systems that are ready to be used, such as a task list, with what each of them can read and change, and what in them can start a workflow. With find: what fits a task ("send a mail"). With entries: each of them in full, as the file that it would be in this project, without what a person decides. Look here when the work needs a system and the business map has no entry for it.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "entries": {
+          "description": "What a system does, to read in full, such as todoist/make-task",
+          "items": {
+            "maxLength": 200,
+            "pattern": "^[a-z0-9][a-z0-9-]*\\/[a-z0-9][a-z0-9-]*$",
+            "type": "string",
+          },
+          "maxItems": 10,
+          "type": "array",
+        },
+        "find": {
+          "description": "What has to be done, in a few words, in English or German: "send a mail". Or the name of a system",
+          "maxLength": 200,
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "read_ready_connections",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "shown": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
+            "total": {
+              "minimum": 0,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "total",
+            "shown",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Look in the ready connections",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Propose systems",
+    },
+    "description": "Show the person a card with what could do something that they asked for and the project cannot do yet. They choose, and their choice comes as their next message. Give their own words, and what fits, the best one first. Leave the list empty when nothing fits: the card says so, and names the other ways. Calling it again replaces the card.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "needs": {
+          "description": "One entry for each sentence that needs a system which the project does not have",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "fits": {
+                "description": "What could do it, the best one first: what read_ready_connections gave (todoist/make-task), and reads or actions of the business map (action/pay_invoice). Empty when you found nothing",
+                "items": {
+                  "maxLength": 300,
+                  "pattern": "^(?:(?:read|action)\\/[^/\\s]+|[a-z0-9][a-z0-9-]*\\/[a-z0-9][a-z0-9-]*)$",
+                  "type": "string",
+                },
+                "maxItems": 5,
+                "type": "array",
+              },
+              "sentence": {
+                "description": "The words of the person that need a system, as they wrote them: "tell the customer by mail"",
+                "maxLength": 300,
+                "type": "string",
+              },
+            },
+            "required": [
+              "sentence",
+              "fits",
+            ],
+            "type": "object",
+          },
+          "maxItems": 8,
+          "type": "array",
+        },
+      },
+      "required": [
+        "needs",
+      ],
+      "type": "object",
+    },
+    "name": "propose_systems",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "fits": {
+              "minimum": 0,
+              "type": "integer",
+            },
+            "needs": {
+              "maximum": 8,
+              "minimum": 1,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "needs",
+            "fits",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Propose systems",
   },
   {
     "annotations": {

@@ -66,7 +66,7 @@ describe('install', () => {
     expect(release).toMatchObject({ package: 'refund', version: '1.0.0', state: 'installed', signer: 'Finance', installedBy: 'mia', installedAt: NOW, needsConnections: ['ledgerly'], archive: { digest: sha256(archive), size: archive.length } })
     expect(release.keyIds).toHaveLength(1)
     expect(isNew).toBe(true)
-    expect(missing).toEqual({ connections: ['ledgerly'], models: [], labels: [], reserves: [], access: NO_ACCESS, asks: null, features: [], accounts: [] })
+    expect(missing).toEqual({ connections: ['ledgerly'], models: [], labels: [], reserves: [], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [] })
     expect(await activeId()).toBeNull()
     expect(await events()).toEqual([
       { type: 'release.installed', actor: MIA, details: { releaseId: release.id, package: 'refund', version: '1.0.0', digest: release.digest, signer: 'Finance', keyIds: [...release.keyIds], releasedBy: 'person:mia@acme.test', from: 'upload' } },
@@ -188,7 +188,7 @@ describe('activate', () => {
     await inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'sql', settings: {}, by: 'mia', at: NOW }))
     const without = releasesWith([key.trust], { models: () => ({}), dollarsFor: () => null })
     expect(await lacking(releasesWith([key.trust], { dollarsFor: () => '1.10' }))).toMatchObject([{ rates: [] }])
-    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], labels: [], reserves: ['reserve'], access: NO_ACCESS, asks: null, features: [], accounts: [], rates: ['EUR'] }])
+    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], labels: [], reserves: ['reserve'], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [], rates: ['EUR'] }])
     // a case that is open holds its old version in use. The one that nobody has activated lacks nothing for anybody
     await addTestRun(t.store, area, { releaseId: old.id })
     expect((await lacking(without)).map(({ id }) => id)).toEqual([now.id, old.id])
@@ -197,6 +197,32 @@ describe('activate', () => {
     expect((await troubles()).sort((a, b) => (a.version! < b.version! ? -1 : 1))).toEqual([{ version: '1.0.0', message: says('1.0.0'), times: 2 }, { version: '1.1.0', message: says('1.1.0'), times: 4 }])
     await connect()
     expect(await lacking()).toEqual([])
+  })
+
+  test('with scripts it is refused where no code may run, and what is here already is not made active there (SBX-2)', async () => {
+    let why: string | null = 'No administrator of this area has allowed that code runs here.'
+    const asked: string[] = []
+    const parts = releasesWith([key.trust], { features: () => ['sealed_box'], whyNoCode: async (areaId) => (asked.push(areaId), why) })
+    const release = (version: string) => testRelease(key, { version, add: { 'scripts/count.js': 'export const run = (input) => 1\n' } })
+    const refused = { kind: 'refused', reason: 'code_not_allowed', message: 'This release has scripts, which run in a sealed box. No administrator of this area has allowed that code runs here.' } as const
+    const first = await release('2.0.0')
+    expect(await install(first, 'upload', parts)).toEqual(refused)
+    expect((await events()).at(-1)).toMatchObject({ type: 'release.refused', details: { reason: 'code_not_allowed', package: 'refund', version: '2.0.0' } })
+    // a release without scripts asks nobody
+    expect((await install(await testRelease(key), 'upload', parts)).kind).toBe('installed')
+    expect(asked).toEqual([area])
+
+    why = null
+    await connect()
+    const [one, two] = [await installed(first, parts), await installed(await release('2.1.0'), parts)]
+    const activate = (releaseId: string) => parts.activate({ areaId: area, releaseId, ...by })
+    expect((await activate(one.release.id)).kind).toBe('active')
+    why = refused.message.split('box. ')[1]!
+    expect(await activate(two.release.id)).toEqual(refused)
+    // the active one stays, and the same file may come again
+    expect((await activate(one.release.id)).kind).toBe('active')
+    expect(await install(first, 'upload', parts)).toMatchObject({ kind: 'installed', isNew: false })
+    expect((await installed(first, releasesWith([key.trust], { features: () => [] }))).missing.features).toEqual(['sealed_box'])
   })
 
   test('names a part of the Runtime that it uses and that is switched off, and is not activated until it is on (#1994)', async () => {

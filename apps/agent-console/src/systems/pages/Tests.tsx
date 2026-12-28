@@ -2,9 +2,10 @@
 import type { TextKey } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { momentIn } from '../../ui/time.ts'
-import { Pill, StatePill } from '../parts.tsx'
-import { type Connected, stateOf, type Tone } from '../state.ts'
+import { StatePill } from '../parts.tsx'
+import { type Connected, stateOf } from '../state.ts'
 import { mayTest, problemWords, TestConnection } from '../TestConnection.tsx'
 import { NoConnection, type OfSystemProps } from './SystemPage.tsx'
 
@@ -61,7 +62,7 @@ function One({ connection, area, system, isTester, refresh }: { connection: Conn
   )
 }
 
-const ANSWERS = { yes: 'good', no: 'bad', notTold: 'none', notTested: 'none' } as const satisfies Record<string, Tone>
+const ANSWERS = { yes: 'good', no: 'bad', notTold: 'none', notTested: 'none' } as const satisfies Record<string, PillTone>
 interface Answered {
   question: TextKey
   answer: keyof typeof ANSWERS

@@ -98,6 +98,8 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `ontology/actions/<id>.yaml` | [One action](#actions): a change in a business system |
 | `ontology/numbers/<id>.yaml` | [One number with one meaning](#numbers), such as turnover: how it is worked out |
 | `policies/<id>.cedar` | [Who may do what](policies.md), in the language [Cedar](https://www.cedarpolicy.com/). Without a policy that allows it, a read or an action is refused |
+| `scripts/<id>.py` | [One script in Python](#scripts): a short program for a step, in a sealed box |
+| `scripts/<id>.js` | [One script in JavaScript](#scripts) |
 | `connections.yaml` | [The business systems](#connections-and-models) by name. Never an address or a secret |
 | `models.yaml` | [The models](#connections-and-models) by role |
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
@@ -248,6 +250,10 @@ timeout: 5m
 | `chat.budget.money.amount` | yes | text | How much, in quotes: "0.10". |
 | `chat.budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
 | `chat.budget.tokens` |  | whole number | Tokens of one conversation, read and written. |
+| `chat.history` |  | fields | What the agent hears of what was said before in the conversation. Without it, the last 8 messages word for word and a summary of the older ones. |
+| `chat.history.last` |  | whole number | So many of the last messages of the person, with their answers, the model reads word for word. 8 when nothing is written. |
+| `chat.history.older` |  | `summary`, `left_out` | What becomes of the older ones. "summary": a model puts them into a summary, which the person can read and correct. "left_out": the agent hears nothing of them. A summary when nothing is written. |
+| `chat.history.model` |  | text | The role of the model that writes the summary, such as "small". Without it, the model of the agent does. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
 | `team.helpers[].agent` | yes | text | Another agent of the package. What it is for stands in its own file: the title, the description and the input. |
@@ -467,6 +473,13 @@ decides_about:
 | `case.keep` |  | text | For this time, the same key gives the run that is there. 30 days when nothing is written. |
 | `triggers` | yes | list: fields | What starts it. An empty list for a workflow that only other workflows use. |
 | `input` | yes | [shape](#shapes-of-data) of the type `object` | What is known at the start. |
+| `kept` |  | by name: fields | What this workflow keeps from one run for the next one, by its name. A step of the kind "remember" changes it, and "${kept.last-letter}" is the value as this run has found it when it began. |
+| `kept.<name>.description` |  | text | What it is for, in a few sentences. |
+| `kept.<name>.schema` |  | [shape](#shapes-of-data) | The shape of the value. |
+| `kept.<name>.entries` |  | [shape](#shapes-of-data) | The shape of one entry of a long list, a text or a whole number. The list takes up to a million of them, keeps only a digest of each one, and answers whether something is in it. |
+| `kept.<name>.begin` |  | any value | What it is before the first run: 0. Without it there is no value then, and "is_missing(${kept.last-letter})" is true. |
+| `kept.<name>.key` |  | text | Each key has a value of its own: "${input.customerId}". Without it there is one value for all runs. |
+| `kept.<name>.keep` | yes | text | For how long, such as "400d", counted from its last change. After it, the value is gone. Of a long list each entry has its own time. |
 | `steps` | yes | list: [step](#the-kinds-of-steps) | One after the other, unless "after" says something else. |
 | `output` |  | by name: any value | What the workflow gives: { refundId: "${steps.book.output.refundId}" }. |
 | `deadline` | yes | text | After this time the case is overdue: the run ends, and "on_failure" is done. |
@@ -566,7 +579,7 @@ Every step has `kind` and these fields:
 | `after` |  | list: text | The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. |
 | `when` |  | text | False: the step is skipped. |
 
-For `agent`, `read`, `rule`, `action`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `script`, `code`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -578,22 +591,27 @@ For `agent`, `read`, `code`:
 | --- | --- | --- | --- |
 | `retry` |  | fields | Trying again after a failure. Without it, there is one attempt. |
 
-For `agent`, `read`, `action`, `code`:
+For `agent`, `read`, `action`, `script`, `code`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `retry.attempts` | yes | whole number | All attempts, with the first one. |
 | `retry.wait` | yes | text | The time before the second attempt. It doubles for each one after it. |
+
+For `agent`, `read`, `action`, `code`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `code`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `code`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -726,6 +744,19 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `results.<name>.fields` | yes | by name: text | What each item gets: a new field, or one that is written in another way. |
 | `results.<name>.only` |  | `true` | True: an item has these fields and no others. |
 
+**`kind: script`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22. |
+| `script` | yes | text | A file in scripts/: "days-late" is scripts/days-late.py, or scripts/days-late.js for JavaScript. It has a function "run" that gets the input and gives the result. |
+| `input` |  | [shape](#shapes-of-data) of the type `object` | The shape of what the script gets. Without it, it gets nothing. |
+| `output` | yes | [shape](#shapes-of-data) | The shape of what the script gives. Fields that are not named here are left out. |
+| `limits` |  | fields | What the script may have at most. A script that needs more is ended, and the step fails with the name of the limit. |
+| `limits.seconds` |  | whole number | The longest time. 10 when nothing is written. |
+| `limits.memory_mb` |  | whole number | The most memory, in MB. 256 when nothing is written. |
+| `retry` |  | fields | Trying again when no box could be had. A mistake of the script itself comes again each time, so it is not tried again. |
+
 **`kind: code`**
 
 | Field | Needed | What stands there | Meaning |
@@ -734,6 +765,19 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `function` | yes | text | The name of a function that only reads or calculates. One that changes something is an action. |
 | `version` | yes | text | The version of the function, in quotes. |
 | `output` | yes | [shape](#shapes-of-data) | The shape of what the function gives. |
+
+**`kind: remember`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `name` | yes | text | What it works with: a name in "kept" of this workflow. |
+| `key` |  | text | Which one, when each key has a value of its own: "${item.customer}". Without it, the key that stands in "kept" counts. |
+| `set` |  | any value | The new value: "${steps.letters.output.last}". |
+| `only_if` |  | any value | For "set": only when this is still the value, such as "${kept.last-letter}". When another run has changed it meanwhile, this step fails and nothing is written over. |
+| `add` |  | any value | Adds this to a number: 1. Several runs at the same time all count. |
+| `put` |  | any value | Puts this into a list when it is not there. The step then says in "wasThere" whether it was. |
+| `look` |  | any value | true: gives the value as it is now. For a list: says whether this is in it, "${item.number}". |
+| `forget` |  | any value | true: deletes the value. For a list: takes this out of it. |
 
 **`kind: workflow`**
 
@@ -1343,6 +1387,16 @@ the system shows now, and compares.
 | `query` |  | by name: text | What stands behind "?" in the address. For a read without this field, each input that is not in the path stands there. |
 | `headers` |  | by name: text | Headers with a fixed value. |
 | `body` |  | any value | What is sent. Without this field, each input that is not in the path is sent as a JSON object. |
+| `xml` |  | text | What is sent as XML, in place of "body": one element. A field of the input stands where its value belongs: "&lt;No>${input.no}&lt;/No>". Without a value, the element is left out. The answer is XML too, unless "answer" says something else. |
+| `soap` |  | fields | What is sent with SOAP, in place of "body". The answer is what stands inside of "Body" there, and an error of SOAP is an error of the call. |
+| `soap.version` | yes | `1.1`, `1.2` | The version of SOAP, in quotes. The WSDL file says it: "1.1" for schemas.xmlsoap.org/wsdl/soap/, "1.2" for wsdl/soap12/. |
+| `soap.action` |  | text | What the WSDL file calls "soapAction". Left out when it is empty there. |
+| `soap.header` |  | text | What stands inside of "Header", without the sign-in: the connection has that. |
+| `soap.body` | yes | text | What stands inside of "Body". A field of the input stands where its value belongs: "&lt;No>${input.no}&lt;/No>". The program writes the envelope. |
+| `answer` |  | fields | How the system answers. Without it: XML when the call sends XML, and JSON in all other cases. |
+| `answer.kind` | yes | `json` | JSON. This is so without "answer" too, unless the call sends XML. |
+| `answer.kind` | yes | `xml` | XML. The names of the elements are the fields of the output, an attribute has "_" in front of its name. |
+| `answer.namespaces` |  | by name: text | Only for elements of the same name in two namespaces: a short name for a namespace. { bank: "http://bank.example/2024" } makes the field "bank_Id" of an "Id" there. Without it, the namespace of an element says nothing. |
 | `is_error` |  | text | True when an answer with a good code is an error all the same: "${output.error} != ''". |
 
 <!-- end -->
@@ -1411,7 +1465,7 @@ the system shows now, and compares.
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `search` | yes | text | What is searched: "${input.question}". |
-| `by` |  | `words`, `meaning`, `both` | What of the question is compared with the documents of the package. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. |
+| `by` |  | `words`, `meaning`, `both` | What of the question is compared with the documents of the package or of the knowledge base. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. |
 | `limit` | yes | whole number | The most parts of documents. |
 
 <!-- end -->
@@ -1429,6 +1483,8 @@ the system shows now, and compares.
 | `limit` | yes | whole number | The most facts. |
 
 <!-- end -->
+
+**`knowledge`**, for reads: a search as above, in a knowledge base of the area ([knowledge-bases.md](knowledge-bases.md)).
 
 **`servicenow`**, for actions:
 
@@ -1525,8 +1581,10 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app` | How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge` | How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. |
 | `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
+| `connections.<name>.base` |  | text | For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules". |
+| `connections.<name>.test_documents` |  | list: text | For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them. |
 | `connections.<name>.title` |  | text | A short name for people, in any language. |
 | `connections.<name>.description` |  | text | What it is for, in a few sentences. |
 | `connections.<name>.access` | yes | `person`, `itself` | "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. The two never mix. |
@@ -1592,6 +1650,60 @@ permit (
 `forbid` in place of `permit` takes something away, whatever other policies allow. The input of the call is
 `context.input`: `when { context.input.country == "DE" }`. An amount is compared with
 `context.input.amount.lessThan(decimal("50.00"))`.
+
+## Scripts
+
+`scripts/<id>.py` and `scripts/<id>.js` are short programs for the steps of the kind `script`. Each has a function `run` that gets the input
+of its step and gives the result. It runs in a [sealed box](sealed-box.md): without a network, without a secret, and it changes nothing
+outside. [The guide of the scripts](scripts.md) says what it can use and what the check looks for.
+
+<!-- example: deliveries/scripts/days-late.py -->
+
+```
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+
+
+def run(input):
+    due = date.fromisoformat(input["due"])
+    came = date.fromisoformat(input["came"])
+    days = max((came - due).days, 0)
+    # Half a percent of the value for each day, as the contract says it.
+    claim = Decimal(input["value"]) * days * Decimal("0.005")
+    return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+```
+
+<!-- end -->
+
+The step that uses it names the language, the file, and the shapes of the input and of the result:
+
+```yaml
+# steps
+- id: days-late
+  title: Work out the days late
+  kind: script
+  language: python
+  script: days-late
+  input:
+    type: object
+    properties:
+      due: { type: string, format: date }
+      came: { type: string, format: date }
+      value: { type: string, format: decimal, currency: EUR }
+    required: [due, came, value]
+  with:
+    due: ${steps.delivery.output.due}
+    came: ${steps.delivery.output.came}
+    value: ${steps.delivery.output.value}
+  output:
+    type: object
+    properties:
+      days: { type: integer, minimum: 0 }
+      claim: { type: string, format: decimal, currency: EUR }
+    required: [days, claim]
+  limits: { seconds: 2, memory_mb: 128 }
+  on_failure: stop
+```
 
 ## Skills
 
@@ -1761,6 +1873,12 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `memory[].agent` | yes | text | A file in agents/ with "memory". |
 | `memory[].about` |  | text | Whom or what it is about: the value of the field that "about" names there, such as the number of the customer. |
 | `memory[].text` | yes | text | What the agent remembers. |
+| `kept` |  | list: fields | What the workflow has kept from earlier runs when the test begins. Without it, this is the first run. |
+| `kept[].name` | yes | text | A name under "kept" of the workflow. |
+| `kept[].workflow` |  | text | The workflow that keeps it, when it is one that the tested one starts. |
+| `kept[].key` |  | text | Which one, when each key has a value of its own. |
+| `kept[].is` |  | any value | The value. |
+| `kept[].has` |  | list: whole number or text | What is in the list. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |
@@ -1775,6 +1893,16 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `faults[].tool` |  | text | Only calls of this read or action. |
 | `faults[].times` |  | whole number | For how many calls. 1 when nothing is written. |
 | `faults[].delay` |  | text | For "slow". |
+| `recorded` |  | list: fields | What the business systems answered in a real case, in the order in which it happened. The test then reaches no system at all, and "start" holds documents alone. |
+| `recorded[].read` |  | text | The read of this package that was asked. |
+| `recorded[].action` |  | text | The action of this package that was done. |
+| `recorded[].function` |  | text | The function of a worker that a step "code" called. |
+| `recorded[].with` |  | by name: any value | With what it was asked. A field that is not named here may have any value. |
+| `recorded[].gave` |  | any value | What came back. An action whose system answers nothing has no "gave". |
+| `recorded[].refused` |  | fields | The system said no. |
+| `recorded[].refused.code` | yes | text | The word for it, such as "not_found". |
+| `recorded[].refused.message` | yes | text | What an agent reads. |
+| `recorded[].after` |  | text | It holds only after the test has waited so long, for an answer of a person or for a day. |
 | `expect` | yes | fields | What is true at the end. |
 | `expect.result` |  | text | The result of the "end" step that was reached. |
 | `expect.state` |  | `done`, `failed`, `overdue`, `waiting` | How the run stands at the end. |
@@ -1788,6 +1916,13 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `expect.actions[].times` | yes | whole number | How often it happened. 0: it must not happen. |
 | `expect.actions[].with` |  | by name: any value | Only those with this input. |
 | `expect.output` |  | list: text | What is true for the output: "${output.refundId} != ''". |
+| `expect.kept` |  | list: fields | What the workflow has kept at the end. A value that the run has changed and that is not named here is a failure. |
+| `expect.kept[].name` | yes | text | A name under "kept" of the workflow. |
+| `expect.kept[].workflow` |  | text | The workflow that keeps it, when it is one that the tested one starts. |
+| `expect.kept[].key` |  | text | Which one, when each key has a value of its own. |
+| `expect.kept[].is` |  | any value | The value. null: nothing is kept. |
+| `expect.kept[].has` |  | list: whole number or text | What has to be in the list. |
+| `expect.kept[].has_not` |  | list: whole number or text | What must not be in the list. |
 | `expect.judge` |  | list: text | Questions for a model, each to be answered with yes. A test with nothing else gets a warning. |
 | `expect.judges` |  | list: fields | Judges of this package, and checks by a program, of what an agent wrote. |
 | `expect.judges[].judge` |  | text | A file in judges/. |
@@ -1842,6 +1977,19 @@ start:
 | `changes[].text` |  | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changes[].version` |  | text | The new version. A new text or title needs one. |
 | `changes[].seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+
+<!-- end -->
+
+For a connection of the kind `knowledge`, a document says less. A base is approved as a whole, and [in a test](tests.md#documents-of-a-knowledge-base) it is.
+
+<!-- fields: test-base-documents -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `title` | yes | text | A short name for people, in any language. |
+| `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
+| `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
+| `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
 
 <!-- end -->
 

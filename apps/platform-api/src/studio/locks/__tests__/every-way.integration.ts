@@ -26,9 +26,10 @@ const REFUSED = idsOf(`
 /** What goes on: reading, trying, testing, comparing, talking about it, saying no, taking a release back, and who sees the project. */
 const GOES_ON = idsOf(`
   projects.get projects.bringBack versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare versions.download notes.people
-  access.get access.open access.find access.add access.change access.remove locks.list locks.lock locks.unlock locks.ask
+  access.get access.open access.find access.add access.change access.remove units.placeProject locks.list locks.lock locks.unlock locks.ask
   store.origin texts.ofProject git.get git.connect git.look git.decide git.disconnect
   map.list map.reviewers map.get map.history map.source map.compare map.serviceFile map.checks documents.read
+  tables.asked tables.places tables.ask tables.work tables.stop
   assistant.get assistant.addDocument assistant.removeDocument assistant.chat assistant.events assistant.stop assistant.delete assistant.draft assistant.refuse
   tests.get tests.files tests.cases tests.createSet tests.updateSet tests.deleteSet tests.lookPast tests.keepPast tests.decide tests.lock
   pipeline.check pipeline.tests pipeline.release judges.ofProject judges.measure judges.stop

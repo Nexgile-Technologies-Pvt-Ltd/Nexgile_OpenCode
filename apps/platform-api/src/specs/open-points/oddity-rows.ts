@@ -3,7 +3,7 @@
  * (`open_point_code`, migration 0288), and the work item that holds it with a test. Apart from the changes (oddities.ts),
  * so that the list of points reads them without a cycle.
  *
- * The lines are those of the day somebody named them: a push does not move them. Who is warned is found by the file.
+ * The lines are those of the day somebody named them, or of the last push that changed them (oddity-follow.ts). Who is warned is found by the file.
  */
 import type { OrgTx } from '@nexgile/db'
 import { workItemKey, type OpenPoint, type OpenPointBug, type OpenPointCode, type OpenPointCodeBody, type RuleFixStage, type WorkItemStatus } from '@nexgile/platform-client'

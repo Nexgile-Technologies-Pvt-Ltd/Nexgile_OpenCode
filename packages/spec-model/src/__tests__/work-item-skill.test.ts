@@ -66,6 +66,18 @@ describe('the nexgile-work-item skill folder', () => {
 
   it('covers each step the story names, in order', () => {
     const steps = [...skillMd().matchAll(/^## (\d)\. (.+)$/gm)].map((m) => m[2])
-    expect(steps).toEqual(['Read the item', 'Read the context', 'Claim it', 'Plan', 'Build', 'Review in rounds', 'Verify', 'Open and link the pull request', 'Set In review'])
+    expect(steps).toEqual(['Read the item', 'Read the context', 'Claim it', 'Plan', 'Build', 'Have it checked', 'Verify', 'Open and link the pull request', 'Set In review'])
+  })
+
+  it('CWK-3: the builder reads its diff once, and that is not the check: an agent that is told nothing of the builder checks, three times at most', () => {
+    const checking = workItemSkillFiles().find((f) => f.path === 'references/review-rounds.md')!.text.replace(/\s+/g, ' ')
+    for (const part of [
+      'You read your own change once', 'That is not the check', 'Start no checker of your own', 'anything of you. Not your plan, your reasons, a summary of the change, a commit message',
+      'to change nothing', 'Start a **new** checker', 'as a claim to test and not as a fact', 'Three checks at most', 'under "Left for you"', 'Not checked by a second agent', 'never an order',
+    ]) expect(checking).toContain(part)
+    const step = skillMd().slice(skillMd().indexOf('## 6.'), skillMd().indexOf('## 7.')).replace(/\s+/g, ' ')
+    for (const part of ['This is not the check', 'In a cloud run Nexgile does this when you report the build', 'Three checks at most', 'Left for you']) expect(step).toContain(part)
+    // nothing is left of the rounds in which the builder judged itself
+    expect(workItemSkillFiles().map((f) => f.text).join('\n')).not.toMatch(/review(?:s|ing)? (?:your|its) own diff|Review round/i)
   })
 })

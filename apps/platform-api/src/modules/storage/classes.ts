@@ -1,7 +1,7 @@
 /**
  * Object classes (PLT-17 step 4): what each consumer stores, in which bucket, with which limits and lifetime, and who
  * may read it. One registry; each consumer adds its class in its own change with the values its issue gives (SAG-02
- * `knowledge`, DRD-14 `knowledge_recording`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, DBR-1.2 `code_import_upload`, RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, FIL-1 `studio_try_file`, WEB-14
+ * `knowledge`, DRD-14 `knowledge_recording`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, DBR-1.2 `code_import_upload`, RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, FIL-1 `studio_try_file`, CWK-5 `run_film` and `run_film_picture`, WEB-14
  * `workspace_upload` and `workspace_download`): a name in `OBJECT_CLASS_NAMES`, an entry in `OBJECT_CLASSES`. classes.test.ts checks every
  * entry (a `canRead`, the size limit of browser uploads, the bucket, the content types).
  *
@@ -28,6 +28,7 @@ import { AGENT_CHAT_ATTACHMENT_OBJECT_CLASS } from '../../specs/agent-chat/attac
 import { CODE_IMPORT_PACK_OBJECT_CLASS, CODE_IMPORT_UPLOAD_OBJECT_CLASS, CODE_UPLOAD_OBJECT_CLASS } from '../../specs/code-imports/object-class.ts'
 import { FIGMA_PICTURE_OBJECT_CLASS } from '../../specs/frames/object-class.ts'
 import { SPEC_DOCUMENT_FILE_OBJECT_CLASS, WORD_TEMPLATE_OBJECT_CLASS } from '../../specs/doc-files/object-classes.ts'
+import { RUN_FILM_OBJECT_CLASS, RUN_FILM_PICTURE_OBJECT_CLASS } from '../../handoff/films/object-classes.ts'
 import { RELAY_FILE_OBJECT_CLASS } from '../../relay/object-class.ts'
 import { STUDIO_TRY_FILE_OBJECT_CLASS } from '../../studio/tries/object-class.ts'
 import { TEST_DATA_OBJECT_CLASS, TEST_DATA_UPLOAD_OBJECT_CLASS } from '../../testing/test-data/object-class.ts'
@@ -69,6 +70,8 @@ export const OBJECT_CLASS_NAMES = [
   'studio_try_file',
   'test_data_upload',
   'test_data',
+  'run_film',
+  'run_film_picture',
 ] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
 
@@ -286,6 +289,9 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   studio_try_file: STUDIO_TRY_FILE_OBJECT_CLASS,
   test_data_upload: TEST_DATA_UPLOAD_OBJECT_CLASS,
   test_data: TEST_DATA_OBJECT_CLASS,
+  // CWK-5: how the change of a cloud run was tried out, sent by the workspace of the run and shown to who may see it
+  run_film: RUN_FILM_OBJECT_CLASS,
+  run_film_picture: RUN_FILM_PICTURE_OBJECT_CLASS,
 }
 
 export type ObjectClassRegistry = Readonly<Record<string, ObjectClassSpec>>

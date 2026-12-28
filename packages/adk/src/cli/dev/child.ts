@@ -45,6 +45,8 @@ export interface Child {
   hasEnded(): boolean
   /** Why it never began, such as `there is no program "bun"`. */
   notBegun(): string | null
+  /** Gives it a text to read. What comes after its end is lost. */
+  write(text: string): void
   /** Asks it to end, and ends it by force after so many milliseconds. */
   stop(ms: number): Promise<void>
 }
@@ -79,6 +81,7 @@ export function startChild(file: string, args: readonly string[], { env, cwd, lo
     ended,
     hasEnded: () => isOver,
     notBegun: () => notBegun,
+    write: (text) => void child.stdin!.write(text),
     async stop(ms) {
       child.stdin!.end()
       if (await isDone(ms)) return

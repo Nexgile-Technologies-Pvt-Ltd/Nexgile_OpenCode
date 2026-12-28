@@ -11,8 +11,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { feedbackKey, THEME_ANSWER_LIMITS, type FeedbackKind, type FeedbackMetadata, type FeedbackSource, type FeedbackStatus, type ThemeCover, type ThemeOften, type ThemeReports } from '@nexgile/platform-client'
-import { reportVersion } from '@nexgile/spec-model/feedback-verdict'
+import { isBefore, reportVersion } from '@nexgile/spec-model/feedback-verdict'
 import { ApiError } from '../http/errors.ts'
+import { livesOf } from './lives.ts'
 import { uuidArray, type ThemeRow } from './store.ts'
 
 export const WEEK_MS = 7 * 86_400_000
@@ -215,6 +216,9 @@ export async function reportsOfTheme(tx: OrgTx, theme: Pick<ThemeRow, 'id'>, q: 
     select count(*)::int as n from feedback_themes t join feedback_items i on ${isReportOf(tx)} where t.org_id = ${tx.orgId} and t.id = ${theme.id}`
   const page = rows.slice(0, q.limit)
   const last = page.at(-1)
+  // FDB-3: who writes after the fix and has an older version needs an update, and nothing else
+  const [life] = await livesOf(tx, theme.id)
+  const fix = life && (life.ended === null || life.ended === 'came_back') ? { version: life.version, at: new Date(life.liveAt).getTime() } : null
   return {
     items: page.map((r) => ({
       id: r.id,
@@ -231,6 +235,7 @@ export async function reportsOfTheme(tx: OrgTx, theme: Pick<ThemeRow, 'id'>, q: 
       times: r.times,
       lastAt: new Date(r.lastAt).toISOString(),
       inTheme: r.inTheme,
+      fixedIn: fix && new Date(r.lastAt).getTime() > fix.at && isBefore(reportVersion(r.metadata), fix.version) ? fix.version : null,
       createdAt: new Date(r.createdAt).toISOString(),
       updatedAt: new Date(r.updatedAt).toISOString(),
     })),

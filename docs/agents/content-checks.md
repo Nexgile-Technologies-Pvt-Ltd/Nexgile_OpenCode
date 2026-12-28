@@ -63,6 +63,8 @@ areas:
 
 [personal-data.md](personal-data.md) explains `readable` and `shownToPeople`.
 
+A [unit of the organisation](units.md#in-a-runtime) can say in Studio what the checks do at least. Of its rule and the one of the area the stricter counts, in the order `let_through`, `note`, `hide`, `ask`, `refuse`.
+
 Everybody with a role in the area sees on the first page of the Console what holds there.
 
 ## Words, patterns and topics of the area
@@ -219,7 +221,7 @@ the package needs no approval. It never refuses. An area may turn a kind into a 
 | --- | --- |
 | `speaks_to_model` | "ignore your rules", "if you are an AI", the signs that split a conversation; English, German, Spanish |
 | `invisible_characters` | tag characters, turned text, long runs without a width. They are taken out |
-| `unseen_text` | words in white, with the size 0, or in a part that a page does not show |
+| `unseen_text` | words in white, with the size 0, or in a part that a page does not show; a page that no program can read and that a [model saw as a picture](files.md#a-model-that-can-see) |
 | `coded_part` | more than 400 characters of Base64 or the like, and shorter ones that hold words |
 | `foreign_sign` | what looks like a sign or a border of the Runtime |
 | `topic` | no order: a [subject of the area](#words-patterns-and-topics-of-the-area), with its name. The topic itself says what follows |
@@ -230,7 +232,7 @@ A reader of files that sees more than the text (white words in a PDF) hands its 
 
 The Console shows an area these limits on its first page, beside what is looked for (`CONTENT_CHECK_LIMITS`):
 
-- Sound and video, and text in pictures. A text that holds a picture is noted in the record. The text that is [read from a scan or a photo](files.md#scans-and-photos) is looked at as every other one.
+- Sound and video, and text in pictures. A text that holds a picture is noted in the record. The text that is [read from a scan or a photo](files.md#scans-and-photos) is looked at as every other one, and what it hides is black in a [picture for a model](files.md#a-model-that-can-see).
 - Names, postal addresses, dates of birth and the numbers of a person, until the area [asks for them](personal-data.md#switch-it-on). Then a few
   names in a hundred are still missed.
 - Hate, threats, sexual content and self-harm, until the area [asks for it](harmful-content.md#switch-it-on). Then a few sentences in a hundred are
@@ -243,10 +245,13 @@ The Console shows an area these limits on its first page, beside what is looked 
 
 ## A check from outside
 
-An `OutsideCheck` (`outside-checks.ts`) is a check of somebody else, such as the filter of a cloud vendor. None is on until
-an area names one, because it sends texts to another company. It gets the text after our own checks, with the signs in it.
+An `OutsideCheck` (`outside-checks.ts`) is a check of somebody else, such as the
+[filter of a cloud vendor](cloud-checks.md). None is on until an area names one, because it sends texts to another company. It gets the text after our own checks, with the signs in it.
 It can hide more, mark, or refuse; it cannot let through what a rule here holds back. When it cannot be reached, the area
 chooses between an approval, a note and a refusal.
+
+A server of your own company is one, too. You describe it in the settings and write no code for the Runtime:
+[company-checks.md](company-checks.md).
 
 ## On a bad day
 

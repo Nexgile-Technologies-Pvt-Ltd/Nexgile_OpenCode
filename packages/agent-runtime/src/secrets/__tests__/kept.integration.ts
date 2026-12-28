@@ -45,10 +45,10 @@ test('a value goes in, holds at once, and what is shown says only who gave it an
   const none = { source: 'stored', kept: null } as const
   expect(await kept.list('finance')).toEqual({
     connections: [
-      { name: 'crm', kind: 'mcp', pausedAt: null, isOfPeople: false, secret: { source: 'vault', kept: null } },
-      { name: 'desk', kind: 'http', pausedAt: null, isOfPeople: true, secret: none },
-      { name: 'ledger', kind: 'http', pausedAt: null, isOfPeople: false, secret: none },
-      { name: 'open', kind: 'mcp', pausedAt: null, isOfPeople: false, secret: null },
+      { name: 'crm', kind: 'mcp', pausedAt: null, isOfPeople: false, secret: { source: 'vault', kept: null }, functionSecrets: [] },
+      { name: 'desk', kind: 'http', pausedAt: null, isOfPeople: true, secret: none, functionSecrets: [] },
+      { name: 'ledger', kind: 'http', pausedAt: null, isOfPeople: false, secret: none, functionSecrets: [] },
+      { name: 'open', kind: 'mcp', pausedAt: null, isOfPeople: false, secret: null, functionSecrets: [] },
     ],
     unused: [],
   })
@@ -59,7 +59,7 @@ test('a value goes in, holds at once, and what is shown says only who gave it an
   expect(await kept.put('finance', 'ledger', 'second-MARKER\r\n', { kind: 'person', id: 'adam' })).toEqual({ kind: 'kept', wasCut: true })
   expect(await read('ledger')).toEqual({ value: 'second-MARKER', wasCut: false })
   const shown = await kept.list('finance')
-  expect(shown.connections[2]).toEqual({ name: 'ledger', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: { changedBy: 'adam', changedAt: clock.now(), hasOldKey: false } } })
+  expect(shown.connections[2]).toEqual({ name: 'ledger', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: { changedBy: 'adam', changedAt: clock.now(), hasOldKey: false } }, functionSecrets: [] })
 
   const written = await events()
   expect(written.map(({ type, actor, details }) => [type, actor, details])).toEqual([

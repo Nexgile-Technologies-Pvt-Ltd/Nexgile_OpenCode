@@ -19,6 +19,9 @@
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/steps    specs.agentChats.steps    the owner (LIV-1)
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId       specs.agentChats.helper      the owner (LIV-3)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId/stop  specs.agentChats.stopHelper  the owner (LIV-3)
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/memory                       specs.agentChats.memory   the owner (LIV-6)
+ * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/continue                     specs.agentChats.goOn     the owner (LIV-6)
+ * PATCH  /api/v1/orgs/:orgId/agent-chats/:chatId/summary                      specs.agentChats.correctSummary  the owner, before the first question (LIV-6)
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/changes                      specs.agentChats.changes  the owner (EDT-1)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide               specs.agentChats.decideChanges  the owner, per document with specs.suggestion.decide (EDT-1)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/attachments                  specs.agentChats.createAttachment  the owner (201; Idempotency-Key; AGT-4.2)
@@ -109,10 +112,18 @@
  * LIV-3: an answer may have helpers, which look into parts of the work at the same time (specs-agent-chat-helpers.ts). The
  * answer carries them as they are now (`helpers`), the stream sends each when it changes (`helper`), **helper** gives what one
  * told the agent, and **stopHelper** ends one while the others and the answer go on.
+ *
+ * LIV-6: the agent gets the newest messages of a chat that fit in `historyChars`. **memory** says how full that is, how much of
+ * the chat it still knows and from which message on. **goOn** starts a new chat that goes on from this one: its first answer is a
+ * summary of this chat (`summary`: what the person wants, what was decided, what is open, which documents), written by the
+ * project's quick model as one of the person's answers of the day. Until the first question the person may correct it
+ * (**correctSummary**; 409 `summary_closed` afterwards). Pressed again while nobody asked anything in the new chat, **goOn**
+ * answers with that one, and has its summary written again when that failed. 409 `chat_empty` for a chat without an answer,
+ * 409 `turn_in_progress` while one streams.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { ExternalUrl, Id, Page, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, Page, Timestamp } from './common.ts'
 import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText, repairedText } from './specs-agent-jobs.ts'
@@ -134,7 +145,7 @@ import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './specs-rule-tests.ts'
 import { TEST_RULE_LIMITS } from './specs-test-rules.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
 import { RequirementId, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef, type WorkItemStatus } from './specs-work-items.ts'
-import { SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SPEC_STARTER_TEMPLATES, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
 export const AGENT_CHAT_LIMITS = {
@@ -144,8 +155,12 @@ export const AGENT_CHAT_LIMITS = {
   textChars: 20_000,
   /** Messages of one chat, questions and answers together: then `409 chat_full`, start a new chat. */
   messagesPerChat: 200,
-  /** Characters of the history sent to the runner with a turn (the newest messages). */
+  /** Characters of the history sent to the runner with a turn (the newest messages, and LIV-6's summary of the chat before). */
   historyChars: 50_000,
+  /** LIV-6: from this share of `historyChars`, or of `messagesPerChat`, on (percent) the panel offers once to go on in a new chat. */
+  goOnPercent: 80,
+  /** LIV-6: characters of the summary with which a chat begins that goes on from another one. */
+  summaryChars: 10_000,
   titleChars: 200,
   /** Chats one page of the list holds. */
   listMax: 100,
@@ -211,6 +226,8 @@ export const AGENT_CHAT_LIMITS = {
   ruleStatesPerDocument: 200,
   /** AGT-2: characters of the label naming what a rename, move or delete is about (a title, an item's key and title). */
   targetLabelChars: 300,
+  /** HLP-2: characters of why the agent chose the name, place, kind and template of a new change. */
+  changeWhyChars: 400,
   /** AGT-4: items one question points the agent at (the @ picker's chips and Add to chat). */
   referencesPerMessage: 30,
   /** AGT-4: UTF-8 bytes of the passages one question adds, in all (SPC-04's suggestion text limit, `SUGGESTION_LIMITS.textBytes`). */
@@ -284,8 +301,11 @@ export type AgentChatDelivery = (typeof AGENT_CHAT_DELIVERIES)[number]
 /**
  * What a button of the Specs pages asks the agent for ("Have the agent fill the list"), by the tool that hands it in:
  * each goes through the documents of a whole project, so its turn has a workflow's time and cost from the start.
+ *
+ * HLP-2: `new_change` is no such tool: **Draft it with me** sends what a person wants to build, the agent answers with one card
+ * (`change` of a proposed spec), and once they agreed it asks and writes the first draft. It has a turn's own time and cost.
  */
-export const AGENT_CHAT_TASKS = ['propose_closing', 'propose_cutover', 'propose_difference_reasons', 'check_platform_upgrade', 'propose_merge'] as const
+export const AGENT_CHAT_TASKS = ['propose_closing', 'propose_cutover', 'propose_difference_reasons', 'check_platform_upgrade', 'propose_merge', 'new_change'] as const
 export type AgentChatTask = (typeof AGENT_CHAT_TASKS)[number]
 
 /** AGT-9: what a send did: started a turn, waits for the answer that streams, or went into it. */
@@ -509,6 +529,17 @@ export const AgentChatTarget = z.strictObject({
 })
 export type AgentChatTarget = z.infer<typeof AgentChatTarget>
 
+/** HLP-2: what the card of a new change says beside the name, the kind and the folder, which every new spec has. */
+export const AgentChatNewChange = z.strictObject({
+  /** What the agent chose, and which of the person's words made it do so. */
+  why: z.string().max(AGENT_CHAT_LIMITS.changeWhyChars),
+  /** What the documents start from; null: the usual templates. */
+  template: z.enum(SPEC_STARTER_TEMPLATES).nullable(),
+  /** The spec that is about it already: the agent would change that one, and no second one is made. */
+  existing: z.strictObject({ specId: Id, slug: z.string().max(100) }).nullable(),
+})
+export type AgentChatNewChange = z.infer<typeof AgentChatNewChange>
+
 /** What happened when the person pressed the proposal's button (each proposal is applied at most once). */
 export const AgentChatApplied = z.strictObject({
   at: Timestamp,
@@ -694,6 +725,11 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
      * there, as a structure does. Absent: in no folder. A spec, a product, steering or system design document only.
      */
     folder: z.array(z.string().max(SPEC_CONTENTS_LIMITS.nameChars)).min(1).max(SPEC_CONTENTS_LIMITS.depth).optional(),
+    /**
+     * HLP-2: a spec only: the card of a new change, which comes before anything is written (`markdown` is empty): the agent writes once
+     * the person agreed.
+     */
+    change: AgentChatNewChange.optional(),
     /** The agent's text: a spec's first document or the document's sections, as suggestions; a note's whole text. */
     markdown: z.string().max(AGENT_CHAT_LIMITS.documentMarkdownChars),
     /** TRC-1: how many sources the agent named for its text; they go with the suggestions that **Create** makes. */
@@ -1119,6 +1155,13 @@ export const AgentChatMessage = z.strictObject({
   knowledgeRead: z.array(KnowledgeRead).max(KNOWLEDGE_READ_FILES_MAX).optional(),
   /** SRC-15: how many knowledge files the answer did not get because of their labels. */
   keptFiles: z.number().int().min(1).optional(),
+  /**
+   * LIV-6: the question and the answer with which a chat begins that goes on from another one: the answer is the summary of that
+   * chat. Asked for again after it failed, there are more of them: the last one counts. Absent on any other message.
+   */
+  summary: z.literal(true).optional(),
+  /** LIV-6: when the person last corrected the summary. Absent when they did not. */
+  editedAt: Timestamp.optional(),
   /** KNW-3: how many pages the answer read that only its person sees now (their private area). Absent for none (and on questions). */
   privateFiles: z.number().int().min(1).optional(),
   /**
@@ -1186,6 +1229,36 @@ export const AgentChatDetail = z.strictObject({
 })
 export type AgentChatDetail = z.infer<typeof AgentChatDetail>
 
+/** LIV-6: another chat of the same person: the one that a chat goes on from, or the one that went on from it. */
+export const AgentChatLink = z.strictObject({ id: Id, title: z.string().max(AGENT_CHAT_LIMITS.titleChars) })
+export type AgentChatLink = z.infer<typeof AgentChatLink>
+
+/** LIV-6: how much of a chat its agent still knows, worked out as the prompt of the next answer is made. */
+export const AgentChatMemory = z.strictObject({
+  /** How much of what the agent can hold of a conversation is taken, in percent; 100 once older messages no longer fit. */
+  usedPercent: z.number().int().min(0).max(100),
+  /** How much of the conversation it gets with the next question, in percent; 100 only while it gets everything. */
+  knownPercent: z.number().int().min(0).max(100),
+  /** The first message it gets, once the ones before it no longer fit; null while it gets everything. */
+  firstKnownMessageId: Id.nullable(),
+  /** The panel offers to go on in a new chat: the chat is `goOnPercent` full, and its person did not answer that offer yet. */
+  offer: z.boolean(),
+  /** The chat it goes on from; null for none, and for one that was deleted since. */
+  continuedFrom: AgentChatLink.nullable(),
+  /** The newest chat that goes on from it; null for none. */
+  continuedIn: AgentChatLink.nullable(),
+})
+export type AgentChatMemory = z.infer<typeof AgentChatMemory>
+
+/** LIV-6: the summary with which a chat begins, as its person corrects it: Markdown with the markers of its links. */
+export const CorrectAgentChatSummaryBody = z.strictObject({
+  text: z
+    .string()
+    .max(AGENT_CHAT_LIMITS.summaryChars)
+    .refine((t) => t.trim().length > 0, { message: 'must not be empty' }),
+})
+export type CorrectAgentChatSummaryBody = z.infer<typeof CorrectAgentChatSummaryBody>
+
 /** AGT-5: which chats the list holds: without the archived ones (the default), with them, or only them. */
 export const AGENT_CHAT_ARCHIVED_FILTERS = ['exclude', 'include', 'only'] as const
 export type AgentChatArchivedFilter = (typeof AGENT_CHAT_ARCHIVED_FILTERS)[number]
@@ -1217,8 +1290,10 @@ export const UpdateAgentChatBody = z
     archived: z.boolean().optional(),
     /** AGT-7: the model of the chat's next answers (null: the default). */
     model: AgentChatModelChoice.nullable().optional(),
+    /** LIV-6: the person does not want to go on in a new chat: the offer is not made again in this one. */
+    goOnDeclined: z.literal(true).optional(),
   })
-  .refine((b) => b.title !== undefined || b.pinned !== undefined || b.archived !== undefined || b.model !== undefined, { message: 'names nothing to change' })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'names nothing to change' })
   .refine((b) => !(b.pinned === true && b.archived === true), { message: 'a chat cannot be pinned and archived at once', path: ['pinned'] })
 export type UpdateAgentChatBody = z.infer<typeof UpdateAgentChatBody>
 
@@ -1329,6 +1404,10 @@ export const CanceledAgentChatTurn = z.strictObject({
   message: AgentChatMessage.nullable(),
 })
 
+/** A name that a person gives on the card of a new change: one line, and nothing that turns the direction of the text around it. */
+const agreedName = (max: number) =>
+  z.string().trim().min(1).max(max).refine((v) => !/\p{Cc}/u.test(v), { message: 'must not contain control characters' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+
 export const ApplyAgentChatProposalBody = z.strictObject({
   proposalId: ProposalId,
   /** AGT-2: the person confirmed a `move` or `delete` in the dialog naming the item (409 `confirmation_required` without it). */
@@ -1340,6 +1419,18 @@ export const ApplyAgentChatProposalBody = z.strictObject({
   acceptRestricted: AcceptRestricted,
   /** or Leave out: the card is not carried out, and the agent of the chat does not get these files any more. */
   leaveOutRestricted: z.literal(true).optional(),
+  /** HLP-2: what the person changed on the card of a new change before they agreed; the card then says it (422 on any other card). */
+  change: z
+    .strictObject({
+      title: agreedName(200),
+      specType: SpecTypeSchema,
+      /** Of a feature; a bug report has its own. */
+      flow: SpecFlowSchema.nullable(),
+      /** Names from the top; null: in no folder. */
+      folder: z.array(agreedName(SPEC_CONTENTS_LIMITS.nameChars)).min(1).max(SPEC_CONTENTS_LIMITS.depth).nullable(),
+      template: z.enum(SPEC_STARTER_TEMPLATES).nullable(),
+    })
+    .optional(),
 })
 export type ApplyAgentChatProposalBody = z.infer<typeof ApplyAgentChatProposalBody>
 
@@ -1467,6 +1558,8 @@ export const SharedAgentChatMessage = z.strictObject({
   steps: z.array(AgentChatStep).max(AGENT_CHAT_STEP_LIMITS.steps).optional(),
   /** LIV-3: the answer's helpers. */
   helpers: z.array(SharedAgentChatHelper).max(AGENT_CHAT_HELPER_LIMITS.perAnswer).optional(),
+  /** LIV-6: it is the summary of the chat that this one goes on from. */
+  summary: z.literal(true).optional(),
   createdAt: Timestamp,
 })
 export type SharedAgentChatMessage = z.infer<typeof SharedAgentChatMessage>
@@ -1647,6 +1740,38 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     auth: 'session',
     scope: 'org',
     maxBodyBytes: 4096,
+  }),
+  /** LIV-6: how much of the chat the agent still knows, and the chats before and after it. */
+  'specs.agentChats.memory': defineRoute({
+    id: 'specs.agentChats.memory',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/memory',
+    params: ChatParams,
+    response: AgentChatMemory,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** LIV-6: a new chat that goes on from this one with a summary of it, or the one that did and was not used yet. */
+  'specs.agentChats.goOn': defineRoute({
+    id: 'specs.agentChats.goOn',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/continue',
+    params: ChatParams,
+    response: z.strictObject({ chat: AgentChat }),
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** LIV-6: the summary with which the chat begins, as its owner corrects it before their first question. */
+  'specs.agentChats.correctSummary': defineRoute({
+    id: 'specs.agentChats.correctSummary',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/summary',
+    params: ChatParams,
+    body: CorrectAgentChatSummaryBody,
+    response: z.strictObject({ message: AgentChatMessage }),
+    auth: 'session',
+    scope: 'org',
+    maxBodyBytes: 65_536,
   }),
   /** AGT-5: the owner read the chat: every answer finished so far is read (the chat is no longer `unread`). */
   'specs.agentChats.read': defineRoute({

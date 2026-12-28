@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { SpecWorkPlan, StoryRunOptions, WorkPlanItem, WorkPlanRun, WorkPlanStory } from '@nexgile/platform-client'
 import { render as html } from '../../__tests__/fixtures'
 import { buildProblem, BuilderChoice, CloudFields, ColleagueFields, NobodyBuilds, TicketNotes } from '../BuildCard'
-import { askedStories, choosable, desktopItemHref, firstChosen, firstCloudChoice, forgetBuild, holders, keepBuild, KEPT_FOR_MS, keptBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, runOf, runWord, setByTicket, storyRunsBody, waitsOutside, type CloudChoice } from '../build-model'
+import { askedStories, choosable, desktopItemHref, firstChosen, firstCloudChoice, forgetBuild, holders, isBeingBuilt, keepBuild, KEPT_FOR_MS, keptBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, runOf, runWord, setByTicket, storyRunsBody, waitsOutside, type CloudChoice } from '../build-model'
 import { WorkPlanTree } from '../WorkPlanTree'
 
 const item = (n: number, over: Partial<WorkPlanItem> = {}): WorkPlanItem => ({ id: `item${n}`, key: `NEX-${n}`, title: `Step ${n}`, status: 'ready', statusName: null, type: 'feature', version: 1, assigneeId: null, assigneeName: null, waitsFor: [], ...over })
@@ -40,6 +40,15 @@ describe('which stories', () => {
     expect(page).toContain('data-plan-run="review"')
     expect(page).toContain('href="/o/acme-dev/specs/NEX/items/NEX-2"')
     expect(choosable(planOf([story('1', [item(1), item(2, { status: 'in_review' })])]))).toHaveLength(1)
+  })
+
+  test('the plan is read again by itself while an agent is at it, for its end is no event; one that waits begins with an event', () => {
+    const runs = (over: Partial<WorkPlanRun>) => planOf([begun, next], [run(over)])
+    for (const status of ['queued', 'starting', 'running', 'needs_you'] as const) expect(isBeingBuilt(runs({ status }))).toBe(true)
+    expect(isBeingBuilt(runs({ status: 'queued', waitsFor: ['NEX-1'] }))).toBe(false)
+    expect(isBeingBuilt(runs({ status: 'queued', heldBy: 'daily_budget' }))).toBe(false)
+    expect(isBeingBuilt(planOf([begun, next], [run({ status: 'queued', waitsFor: ['NEX-1'] }), run({ id: 'run2' })]))).toBe(true)
+    expect(isBeingBuilt(planOf([begun, next]))).toBe(false)
   })
 
   test('the first one nobody has begun stands there, else the one that is left', () => {

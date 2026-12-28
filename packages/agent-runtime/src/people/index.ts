@@ -5,7 +5,8 @@
  * started unless the package says so with a reason.
  */
 export { MOST_ASKED_BACK, PostgresApprovals } from './approvals.ts'
-export { MOST_PICTURES, type PicturesOfCases, StoredCaseFiles } from './case-files.ts'
+export { MOST_PICTURES, type PicturesOfCases, type ShownToModels, StoredCaseFiles } from './case-files.ts'
+export { type CasePicturesOptions, StoredCasePictures } from './case-pictures.ts'
 export { peopleNamed } from './change.ts'
 export { HARM_TROUBLE, tellOfRefused, tellsOfHarm } from './harm.ts'
 export { InboxClockwork, type ClockworkOptions, type Round } from './clockwork.ts'
@@ -26,6 +27,7 @@ export { OutsideRules, type OutsideAllowed, type RuleResult } from './outside/ru
 export { PostgresQuestions } from './questions.ts'
 export { INBOX_REFUSALS, LONGEST_REASON, type InboxRefusal, type Refused } from './refusals.ts'
 export { EFFECT_WORDS, shownText, type AskedBack } from './shown.ts'
+export { type MayAnswer, mayAnswerNow, mayDecideNow, type Seen, SEES_VALUES, seesAll, sightOfApproval, sightOfQuestion } from './sight.ts'
 export { askedIn, tellRun } from './signals.ts'
 export { TESTER_ROLE, TESTERS } from './testers.ts'
 export { dueNow, nextStep, planAskedLate, planHandedOver, planOf, stepDue, stepsOf, type DueStep, type Plan } from './times.ts'

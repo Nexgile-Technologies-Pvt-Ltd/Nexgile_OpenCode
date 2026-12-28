@@ -60,6 +60,14 @@ export function joinPolicies(one: ContentPolicy, other: ContentPolicy): ContentP
   }
 }
 
+/** The same policy, which does at least this with single kinds in single places. The caller has left out what this version does not know. */
+export function withAtLeast(policy: ContentPolicy, rules: ReadonlyArray<{ kind: ContentShape; place: ContentPlace; rule: ContentRule }>): ContentPolicy {
+  if (rules.length === 0) return policy
+  const places = Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...policy.places[place] }])) as Record<ContentPlace, Record<ContentShape, ContentRule>>
+  for (const { kind, place, rule } of rules) places[place][kind] = stricter(CONTENT_RULES, places[place][kind], rule)
+  return { ...policy, places }
+}
+
 export interface LooserPlace {
   path: Array<string | number>
   message: string

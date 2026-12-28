@@ -178,6 +178,7 @@ export type SpecsRoute =
   | { page: 'project'; key: string }
   /** SHL-1: the specs of the project, and the places that are not in its menu. */
   | { page: 'requirements'; key: string }
+  | { page: 'newChange'; key: string }
   | { page: 'tools'; key: string }
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
@@ -430,6 +431,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   const key = first
   if (second === undefined) return { page: 'project', key }
   if (second === 'requirements') return third === undefined ? { page: 'requirements', key } : NOT_FOUND
+  if (second === 'new') return third === undefined ? { page: 'newChange', key } : NOT_FOUND
   if (second === 'tools') return third === undefined ? { page: 'tools', key } : NOT_FOUND
   if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
   if (second === 'knowledge') {
@@ -752,6 +754,12 @@ export function projectPath(orgSlug: string, key: string): string {
 /** SHL-1: the project's specs. Its home stands at `projectPath`. */
 export const requirementsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/requirements`
 
+/** HLP-2: a new change of the project. `folderId`: where its page goes; `chatId`: the chat that proposes the page; `isFromCode`: it begins with the code. */
+export function startChangePath(orgSlug: string, key: string, { folderId = null, chatId = null, isFromCode = false }: { folderId?: string | null; chatId?: string | null; isFromCode?: boolean } = {}): string {
+  const query = new URLSearchParams({ ...(folderId ? { folder: folderId } : {}), ...(chatId ? { chat: chatId } : {}), ...(isFromCode ? { from: 'code' } : {}) }).toString()
+  return `${projectPath(orgSlug, key)}/new${query && `?${query}`}`
+}
+
 /** SHL-1: the steps to get started, on the project's home. */
 export const GET_STARTED_HASH = '#get-started'
 export const getStartedPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}${GET_STARTED_HASH}`
@@ -914,6 +922,8 @@ export function isDocumentFileId(value: string): boolean {
 export function designPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/design`
 }
+/** The same as documents instead of a map (MAP-2), with everything that is read from the code and the database. */
+export const designTextPath = (orgSlug: string, key: string): string => `${designPath(orgSlug, key)}?view=text`
 
 /** RPO-8: the new code that no document of the project links, on that page. */
 export const NEW_CODE_ANCHOR = 'new-code'

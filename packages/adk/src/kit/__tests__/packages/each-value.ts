@@ -4,7 +4,7 @@
  * The types of the kit are written by hand. That this file compiles shows that they take each value that the format takes.
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
-import { action, agent, agentPackage, date, dateTime, email, fields, file, judge, link, list, money, number, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, date, dateTime, email, fields, file, judge, kept, link, list, money, number, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
 import { JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
 
 const LEAD = role('store-lead')
@@ -38,6 +38,12 @@ export const shelfPart = link('shelf-part', { from: { object: shelf, fields: ['p
 export const partPart = link('part-part', { from: { object: part, fields: ['partId'] }, to: { object: part, fields: ['partId'] }, many: 'none', state: 'approved', ...OWNED, source: FOUND })
 
 export const hasPart = read('has-part', { connection: 'stock', call: { method: 'HEAD', path: '/parts/{partId}' }, input: PART_ID, output: {}, state: 'approved', ...OWNED, source: [FOUND, { kind: 'code', ref: 'stock' }] })
+
+/** Each form of an answer over HTTP, and each fixed value of a table in a text, that the package of the freight company does not write. */
+export const partInJson = read('part-in-json', { connection: 'stock', call: { method: 'GET', path: '/parts/{partId}', answer: { kind: 'json' } }, input: PART_ID, output: { partId: 'text' }, state: 'approved', ...OWNED, source: FOUND })
+export const [partsWithCommas, partsWithLines] = ([',', '|'] as const).map((separator, index) =>
+  read(`parts-${index}`, { connection: 'stock', call: { method: 'GET', path: '/parts.csv', answer: { kind: 'csv', separator, decimalSign: '.', limit: 10 } }, input: {}, output: list({ partId: 'text' }), state: 'approved', ...OWNED, source: FOUND }),
+)
 
 export const findParts = read('find-parts', {
   connection: 'warehouse',
@@ -109,6 +115,7 @@ const COMMON = {
 } as const
 
 export const putPart = action('put-part', { ...COMMON, call: { method: 'PUT', path: '/parts/{partId}' }, approval: { when: 'always', by: LEAD, people: 1, deadline: '1d', standIn: role('store-head') }, source: [FOUND, { kind: 'person', ref: 'The lead of the store' }] })
+export const boxPart = action('box-part', { ...COMMON, call: ({ input }) => ({ method: 'PATCH', path: '/boxes', xml: `<Box>${input.partId}</Box>`, answer: { kind: 'xml', namespaces: { stock: 'urn:stock' } } }), approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const dropPart = action('drop-part', { ...COMMON, call: { method: 'DELETE', path: '/parts/{partId}' }, approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const notePart = action('note-part', { ...COMMON, connection: 'desk', call: ({ input }) => ({ table: 'incident', change: 'create', values: { part: input.partId } }), approval: { when: 'never', reason: 'It is only a note.' }, source: FOUND })
 
@@ -120,9 +127,12 @@ export const keeper = agent('keeper', {
   tools: [hasPart],
   input: PART_ID,
   output: { there: 'boolean' },
+  chat: { openTo: [role('employee')], timeZone: 'UTC', keep: '1d', maxTurns: 5, budget: { money: money('0.50', 'EUR') }, history: { older: 'left_out' } },
   budget: { money: money('0.10', 'EUR') },
   maxModelCalls: 5,
 })
+
+const counted = kept('counted', { entries: 'integer', keep: '30d' })
 
 export const store = workflow(
   'store',
@@ -134,6 +144,7 @@ export const store = workflow(
       { id: 'at-night', kind: 'schedule', cron: '0 3 * * *', whenMissed: 'never', input: { partId: 'all' } },
     ],
     input: PART_ID,
+    kept: [counted],
     deadline: '1d',
   },
   (w) => {
@@ -150,6 +161,7 @@ export const store = workflow(
       mail: { texts: { en: { subject: 'Is the part there?', text: 'Please look.', fields: { there: { label: 'Is it there?', help: 'In your store.', options: { yes: 'Yes, it is' } } } } }, allow: ['amount', 'person', 'text'] },
       outside: { people: [{ email: 'store@partner.test' }], files: ['${input.photo}'] },
     })
+    w.remember('count', counted, { put: 7 })
     w.end('stored')
   },
 )
@@ -161,7 +173,8 @@ export const waits = testCase('waits', {
   input: { partId: 'p-1' },
   answers: [{ step: 'put', by: LEAD, answer: 'yes' }],
   faults: FAULTS.map((fault) => ({ connection: 'stock', fault })),
-  expect: { state: 'waiting' },
+  kept: [{ name: counted, has: [7] }],
+  expect: { state: 'waiting', kept: [{ name: counted, has: [7], hasNot: [8] }] },
 })
 
 // --- Judges ----------------------------------------------------------------------------------------------------------------------------------
@@ -189,5 +202,5 @@ export default agentPackage({
   owner: LEAD,
   connections: { stock: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, waits, judged],
+  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, partInJson, partsWithCommas!, partsWithLines!, boxPart, waits, judged],
 })

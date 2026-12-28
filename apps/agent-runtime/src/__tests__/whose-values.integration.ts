@@ -10,10 +10,11 @@ import { hasOpenssl } from '@nexgile/agent-runtime/testing'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
+import { answeringBoxes } from './made-up-boxes.ts'
 import { type MadeUpMicrosoft, openMicrosoft } from './made-up-microsoft.ts'
 import { ACCOUNTS, DOOR, FUNCTIONS, MadeUpValues, type Marks, SITE, WORKFLOWS } from './made-up-values.ts'
 import { activate } from './orders.ts'
-import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
+import { createInstallation, quietSignInService, type TestInstallation, withFeatures } from './test-program.ts'
 
 setDefaultTimeout(300_000)
 
@@ -25,6 +26,7 @@ let program: Program
 let values: MadeUpValues
 let worker: RunningWorker
 let microsoft: MadeUpMicrosoft
+let boxes: Awaited<ReturnType<typeof answeringBoxes>>
 let doorKey: string
 type Name = 'mia' | 'otto' | 'nora' | 'olga' | 'max' | 'lea' | 'rita' | 'ada' | 'key of an operator' | 'key of an auditor' | 'key of a builder'
 const who = {} as Record<Name, TestCaller>
@@ -34,7 +36,9 @@ beforeAll(async () => {
   microsoft = await openMicrosoft()
   values = new MadeUpValues(SEED, microsoft)
   const { url } = values
-  t = await createInstallation((text) => `${text.replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
+  boxes = await answeringBoxes((call) => values.script(call))
+  t = await createInstallation((text) => `${withFeatures('memory')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [sealed_box]
+    connections:
       mine: { kind: http, settings: { url: "${url}", sign_in: { person: { authorize_url: "${url}/authorize", token_url: "${url}/token", client_id: agents, client_in: body } } }, secret: { env: CLIENT } }
       ours: { kind: http, settings: { url: "${url}", sign_in: bearer }, secret: { env: ACCOUNT } }
       far: { kind: worker }
@@ -46,12 +50,14 @@ ${microsoft.connection('books', [SITE])}    pageOwners: [shop-lead]
   connections: { own: { kind: openai-compatible, address: "${url}/v1", key: none } }
   areas:
     finance: { main: { connection: own, model: made-up, prices: { input: "1.00", output: "1.00" } } }
-${microsoft.network}`)
+${microsoft.network}${boxes.settings}`)
   // the proxy is a setting of the whole process, and this file has one of its own
+  Object.assign(t.env, boxes.env)
   Object.assign(process.env, t.env, microsoft.env, { CLIENT: 'made-up', ACCOUNT: 'token-ours' })
   program = await t.start({ fetch: (address, init) => (address.startsWith(url) ? fetch(address, init) : quietSignInService(address, init)), env: process.env as Record<string, string> })
-  await activate(program, values.files())
   const admin = await addPerson(program, 'Olivia', { finance: ['administrator'] })
+  await call(program, admin, 'PUT', `${AREA}/box`, { isOn: true, reason: 'For the scripts.' })
+  await activate(program, values.files())
   const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
   for (const one of [...[...values.workflows.keys()].map((id) => `workflow/orders/${id}`), 'agent/orders/clerk', 'agent/orders/looker', 'agent/orders/decider']) expect((await call(program, admin, 'PUT', `${AREA}/identities/${one}`, { sponsor: admin.id, until, connections: { mine: 'mine', ours: 'ours', far: 'far', books: 'books' } })).status).toBe(200)
 
@@ -78,6 +84,7 @@ afterAll(async () => {
   await t?.drop()
   await values?.stop()
   await microsoft?.close()
+  await boxes?.stop()
 })
 
 const get = (name: Name, path: string) => call(program, who[name], 'GET', `${AREA}${path}`)

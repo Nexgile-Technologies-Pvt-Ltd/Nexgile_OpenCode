@@ -291,6 +291,9 @@ export const DesignDocumentSummary = z.strictObject({
   /** A `category` document's category and its name now (DOC-3); null for the other scopes and once it was deleted. */
   categoryId: Id.nullable(),
   categoryName: z.string().max(DESIGN_CATEGORY_NAME_CHARS).nullable(),
+  /** MAP-4: the feature that a `feature` document is the design of, and its title now; absent for the other scopes and once it is gone. */
+  featureId: Id.optional(),
+  featureTitle: z.string().max(200).optional(),
   /** A decision's status and date as its text says them (DOC-3's decision log); null for the other scopes. */
   decision: z.strictObject({ status: z.string().max(40).nullable(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() }).nullable(),
   createdAt: Timestamp,

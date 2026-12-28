@@ -10,6 +10,7 @@ import { EmptyState } from '../EmptyState'
 import { FileCode, Plus } from 'lucide-react'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
+import { useEnoughRoom } from '@nexgile/agent-picture/page'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { statusOf } from '../../shell/errors'
@@ -18,13 +19,14 @@ import { platform } from '../../shell/platform'
 import { guardLeaving, navigateShell, useShellSearch } from '../../shell/router'
 import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
-import { useEnoughRoom } from '../canvas/use-enough-room'
 import { FOCUS, LINK } from '../changes/parts'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { useLockEnd } from '../locks/SaveCopy'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
+import { useSystems } from '../ready/systems'
 import { lockedOf } from '../studio-errors'
 import { CodeStore, textNow, textOf, type CodeSnapshot } from './code-store'
 import { DecideFile, DecidePlaces, ToDecideNote } from './Decide'
@@ -42,25 +44,9 @@ import { DropFileDialog, NewFileDialog } from './NewFile'
 import { KeptDrafts, LINE, Refused, SecretsDialog, WAIT_FOR_CHECK_MS, within } from './notes'
 import { secretsToSave, type SecretLine } from './secrets'
 import { stepAtLine, workflowIn } from './step-at-line'
+import { keepTabMoves, tabMoves } from './tab-moves'
 import { useCheck } from './use-check'
 import { useHints } from './use-hints'
-
-/** Tab moves on instead of indenting: a choice of the person for this browser. */
-const TAB_KEY = 'nexgile.studio.codeTabMovesOn'
-function tabMoves(): boolean {
-  try {
-    return window.localStorage.getItem(TAB_KEY) === 'yes'
-  } catch {
-    return false
-  }
-}
-function keepTabMoves(moves: boolean): void {
-  try {
-    window.localStorage.setItem(TAB_KEY, moves ? 'yes' : 'no')
-  } catch {
-    // A browser that keeps nothing: the choice holds until the page is left
-  }
-}
 
 /** Where words stand in a line, to select them. */
 type Words = Pick<Found, 'at' | 'length'>
@@ -68,6 +54,7 @@ type Words = Pick<Found, 'at' | 'length'>
 export default function CodeView({ project, version, files, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const hasScripts = useGap('sbx', org.orgId)
   const userId = useKnownSession().session?.user.id ?? ''
   const id = useId()
   const first = useRef({ version, files })
@@ -199,7 +186,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
     return read === undefined ? null : { text: read, found: checked.findings.filter(({ file }) => file === path) }
   }, [checked, path])
 
-  const hints = useHints(code.files, path ?? '')
+  const hints = useHints(code.files, path ?? '', useSystems(code.files, useGap('cnx', org.orgId)))
 
   const lineOfAddress = Number(query.get('line'))
   useEffect(() => {
@@ -427,7 +414,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
           }
         />
       )}
-      {asks === 'new' && <NewFileDialog files={code.files} like={path} onClose={() => setAsks(null)} onMake={makeFile} />}
+      {asks === 'new' && <NewFileDialog files={code.files} like={path} hasScripts={hasScripts} onClose={() => setAsks(null)} onMake={makeFile} />}
       {asks === 'drop' && path !== null && <DropFileDialog path={path} onClose={() => setAsks(null)} onDrop={dropFile} />}
       {secrets && !leave && (
         <SecretsDialog

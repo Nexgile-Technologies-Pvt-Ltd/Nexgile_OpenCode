@@ -5,7 +5,7 @@
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
-import { FINDING_BUTTON } from './NotAProblem'
+import { COMMENT_BUTTON } from './buttons'
 import type { Offers } from './useOffers'
 
 const COUNTS = [
@@ -41,7 +41,7 @@ export function OffersSaid({ offers }: { offers: Pick<Offers, 'step' | 'isUndoin
         )}
       </div>
       {step && step.undo.length > 0 && (
-        <SecondaryButton className={`shrink-0 ${FINDING_BUTTON}`} disabled={isUndoing} aria-busy={isUndoing || undefined} onClick={offers.onUndo} data-offers-undo="">
+        <SecondaryButton className={`shrink-0 ${COMMENT_BUTTON}`} disabled={isUndoing} aria-busy={isUndoing || undefined} onClick={offers.onUndo} data-offers-undo="">
           {t(isUndoing ? 'specs.comments.offers.undoing' : 'specs.comments.offers.undo')}
         </SecondaryButton>
       )}

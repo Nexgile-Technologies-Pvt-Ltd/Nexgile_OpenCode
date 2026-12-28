@@ -1,9 +1,12 @@
 /** The files with which runs begin (FIL-1): the service that takes them in, the one that reads the pictures among them (FIL-2), and the part that deletes those that no run has begun with. */
 import { pause } from '@nexgile/agent-runtime/clock'
+import { createDocumentReader } from '@nexgile/agent-runtime/documents'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
-import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { type ContentPolicy, keepsFromModels } from '@nexgile/agent-runtime/content-checks'
+import type { Clock, ContentPlace } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
-import { createPageShower, type PageShower, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
+import type { ShownToModels } from '@nexgile/agent-runtime/people'
+import { createPageShower, type PageShower, PapersOfFiles, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type FileGiver, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { hasFeature } from './features.ts'
@@ -25,20 +28,31 @@ export type FileDesk = Files & {
   pages: ReadPages
   corrections: WordCorrections
   shower: PageShower
+  /** The photos, scans and PDFs in a file, also in an archive and on an email. */
+  papers: PapersOfFiles
+  shownToModels(areaId: string): ShownToModels
 }
 
 /** `fetchFile`: that of the connectors. */
-export function createFiles({ settings, store, record, clock, log, fetchFile }: { settings: Pick<Settings, 'areas' | 'encryptionKeys'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; fetchFile: Connectors['fetchFile'] }): { part: Part; files: FileDesk } {
+export function createFiles({ settings, store, record, clock, log, policyOf, companyLooks, fetchFile }: { settings: Pick<Settings, 'areas' | 'encryptionKeys'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf(areaId: string): ContentPolicy; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile'] }): { part: Part; files: FileDesk } {
   const rules = new Map<string, FileRules>(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
+  const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
   const rulesIn = (areaId: string): FileRules => rules.get(areaId) ?? USUAL_FILE_RULES
   const files = Object.assign(new Files({ store, clock, keys: settings.encryptionKeys, rulesOf: rulesIn, onError: (error, { areaId, id }) => log.error('file_look_failed', { area: areaId, file: id, ...errorWords(error) }) }), {
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
     broughtBy: (areaId: string, by: FileGiver) => new BroughtFiles(files, fetchForEvent, areaId, by),
-    pages: new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: (areaId) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures.languages }),
+    pages: new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: (areaId) => picturesIn(areaId).languages }),
     corrections: new WordCorrections({ store, record, clock, keys: settings.encryptionKeys }),
     shower: createPageShower(),
+    papers: new PapersOfFiles(createDocumentReader()),
+    shownToModels: (areaId: string): ShownToModels => {
+      const { toModels } = picturesIn(areaId)
+      // what the company hides in what comes from outside is not black in a picture, unless its server is asked about the words for the model too
+      const isCovered = companyLooks(areaId, 'to_model') || !companyLooks(areaId, 'from_outside')
+      return { read: toModels !== 'off' && isCovered, unread: isCovered && (toModels === 'all' || (toModels === 'checked' && !keepsFromModels(policyOf(areaId)) && !companyLooks(areaId, 'to_model'))) }
+    },
   })
   const stopped = new AbortController()
   const fetchForEvent: FetchFile = async ({ areaId, address }, take) => {
@@ -52,7 +66,7 @@ export function createFiles({ settings, store, record, clock, log, fetchFile }: 
   const lookAtScanners = async (): Promise<void> => {
     for (const { id } of settings.areas) {
       const { scanner } = rulesIn(id)
-      if (!scanner || !files.isOn(id)) continue
+      if (!scanner || !(files.isOn(id) || hasFeature(settings, id, 'knowledge'))) continue
       await scanner.check(stopped.signal).catch((err: unknown) => {
         if (stopped.signal.aborted) return
         log.warn('virus_scanner_away', { area: id, scanner: scanner.name, why: err instanceof ScannerAway ? err.message : String(err) })

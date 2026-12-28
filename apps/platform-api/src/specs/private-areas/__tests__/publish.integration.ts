@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeFile, KnowledgeFileDetail, PrivatePublishBody } from '@nexgile/platform-client'
-import { emlFile } from '../../../knowledge/__tests__/message-file.ts'
+import { emlFile } from '@nexgile/file-readers/testing/message-file'
 import { publish, type PrivateEnv } from '../../../knowledge/private/service.ts'
 import { noteSources, restrictedUnder } from '../../restricted/marks.ts'
 import { insertToken } from '../../../modules/api-tokens/store.ts'

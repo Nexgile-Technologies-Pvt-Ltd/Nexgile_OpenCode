@@ -249,6 +249,10 @@ export const ERROR_CODES = {
   questions_closed: { status: 409, i18nKey: 'specs.agent.chat.errors.questionsClosed' },
   /** AGT-9: the message no longer waits for the answer that streams (its turn started, or it was removed): it cannot be removed. */
   not_queued: { status: 409, i18nKey: 'specs.agent.chat.errors.notQueued' },
+  /** LIV-6: the chat holds no answer yet, so there is nothing to go on from in a new one. */
+  chat_empty: { status: 409, i18nKey: 'specs.agent.chat.errors.chatEmpty' },
+  /** LIV-6: the first question after the summary was asked: the agent has read it, and it is not changed any more. */
+  summary_closed: { status: 409, i18nKey: 'specs.agent.chat.errors.summaryClosed' },
   // SAG-08: agent checks and status proposals.
   /** A check against code of more than 100 work items (`details.max`, `details.count`): choose fewer. */
   too_many_items: { status: 422, i18nKey: 'specs.agent.check.errors.tooManyItems' },

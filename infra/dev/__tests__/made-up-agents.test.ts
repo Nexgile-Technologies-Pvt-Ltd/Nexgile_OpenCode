@@ -124,6 +124,29 @@ describe('the help desk', () => {
   })
 })
 
+describe('the minutes of a long conversation', () => {
+  const tagged = (source: string, text: string, tag = 'data-00ab') => `<${tag} source="${source}">\n${text}\n</${tag}>`
+  const minutes = (...parts: string[]) => playMadeUpAgents({ messages: [{ role: 'system', content: 'You keep the minutes of a conversation between a person and an agent.' }, { role: 'user', content: parts.join('\n\n') }] })?.content
+
+  test('have one line for each message, with its number', () => {
+    const answers = [tagged('message 3 of the person', 'Is inv-1001 paid?'), tagged('the answer of the agent to message 3', 'It is paid [source 1].'), tagged('message 4 of the person', `And ${'so '.repeat(100)}on?`)]
+    expect(minutes(tagged('the minutes until now', '- "Hello" (message 1)'), ...answers)).toMatch(/^- "Is inv-1001 paid\?" The agent answered: "It is paid\." \(message 3\)\n- "And (so )+\u2026" \(message 4\)$/)
+    expect(minutes()).toBe('NOTHING')
+  })
+
+  test('and the help desk works with them: it looks nothing up in them, and knows what became of an old refund', () => {
+    const offered = tools('find-rules', 'get-invoice', 'book-refund', 'book-large-refund')
+    const older = `${tagged('summary of the earlier messages of this conversation', 'What was said:\n- "Refund inv-1001" (message 2)\n\nWhat became of the actions of the agent, by the record (number of the message):\n- 2: book-refund (invoiceId: inv-1001; amount: 480.00; reason: broken): it was done.\n- 5: book-large-refund (invoiceId: inv-1002; amount: 900.00): a person has refused it.')}\n\n[This conversation is long, so its messages up to message 5 of the person stand here as a summary. When you need the exact words, say so.]\n\n`
+    const answer = (last: string, ...before: string[]) => playMadeUpAgents({ messages: [{ role: 'user', content: `${older}${before[0] ?? last}` }, ...before.slice(1).map((content, n) => ({ role: n % 2 === 0 ? 'assistant' : 'user', content })), ...(before.length > 0 ? [{ role: 'user', content: last }] : [])], tools: offered })
+    expect(answer('What did we decide about the first one?', 'And inv-1003?', 'It is open.')?.content).toBe('About inv-1001, in your message 2: the refund of 480.00 EUR was booked.')
+    expect(answer('Was haben wir zu inv-1002 entschieden?')?.content).toBe('Zu inv-1002, in Ihrer Nachricht 5: Die Erstattung von 900.00 EUR wurde von einem Menschen abgelehnt.')
+    expect(answer('What did we decide about inv-1003?')?.content).toBe('We have decided nothing about inv-1003 yet.')
+    expect(answer('What did we decide about it?', 'Refund inv-1004', 'The refund of 10.00 EUR for inv-1004 is booked.')?.content).toBe('We decided this: The refund of 10.00 EUR for inv-1004 is booked.')
+    // the summary is no message of the person
+    expect(answer('Good morning')?.content).toStartWith('I can look up an invoice')
+  })
+})
+
 test('whoever asks something else gets the fixed answer of the scripted model', () => {
   expect(ask([], { question: 'How are you?' })).toBeUndefined()
   expect(playMadeUpAgents({})).toBeUndefined()

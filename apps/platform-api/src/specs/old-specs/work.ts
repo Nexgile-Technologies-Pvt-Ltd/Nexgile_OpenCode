@@ -4,14 +4,15 @@
  * for room. It keeps the rules of the long recovery run (RPO-7, specs/recovery/work.ts) for a budget, pauses and tries; its
  * tables are its own, since a recovery run is about areas of code. Each look:
  *
- * - **Makes the open points** of what was found (points.ts).
+ * - **Makes the open points** of what was found (points.ts), as many as may wait for a person at once. The others follow when there is room:
+ *   the comparison does not wait for them (OLD-4: a team decides by kind, and needs all of them for that).
  * - **Sorts the files** (sort.ts): new ones are added, near-copies and unreadable ones cost nothing, and a file with a new
  *   version waits again. A plan that is done goes on by itself for such a file, and for no other.
- * - **Starts the next run**, one at a time, with up to ten files, as the person who started the plan. A run may cost what is
- *   left of the budget at most, and never more than one agent job may.
+ * - **Starts the next run**, one at a time, with up to ten files, as the person who started the plan. Once all files are compared, the
+ *   runs of the other direction follow (OLD-4, rules-kind.ts): the rules of the code are looked for in the files, 30 at a time.
+ *   A run may cost what is left of the budget at most, and never more than one agent job may.
  * - **Pauses** when the budget is spent, when the organisation's agent jobs reached the limit of the day (it goes on by
- *   itself), when as many proposed points wait as may (the same), after three runs that failed one after another, and when the
- *   agent cannot work.
+ *   itself), after three runs that failed one after another, and when the agent cannot work.
  *
  * A plan that is stopped starts nothing more; the run at work ends and keeps what it found. Whoever changes a plan holds its
  * row, and no file's text is read here but that of near-copies. Logs hold ids, codes and counts.
@@ -32,6 +33,9 @@ import { OLD_SPECS_FLAG, said } from './events.ts'
 import type { OldSpecsEnv } from './env.ts'
 import { COMPARE_OLD_SPECS_KIND, shareWithCopies } from './kind.ts'
 import { raisePoints } from './points.ts'
+import { FIND_RULES_KIND, OLD_SPECS_FROM_CODE_FLAG } from './rules-kind.ts'
+import { endRules, readRules, sortRulesNow, writeRules } from './rules.ts'
+import { nextRules, type SortedRules } from './sort-rules.ts'
 import { nextRun, sortFiles } from './sort.ts'
 import { deleteFindings, dropFiles, filesNow, planOfJob, plansOfFile, readFiles, readPlan, similarPairs, writeFiles, writePlan, type FileRow, type PlanRow } from './store.ts'
 import { Passages, textToCompare } from './texts.ts'
@@ -59,6 +63,9 @@ const IN_TX = createJobQueue(
     },
   }),
 )
+
+/** Whether the rules of the code are looked for in the old files too. */
+export const looksForRules = (env: Pick<OldSpecsEnv, 'switchOn'>, orgId: string, userId: string): boolean => env.switchOn(OLD_SPECS_FROM_CODE_FLAG, { orgId, userId })
 
 const usd = (n: number) => Math.round(n * 1e6) / 1e6
 
@@ -186,14 +193,19 @@ async function look(env: OldSpecsEnv, tx: OrgTx, planId: string, points: 'done' 
   const userId = plan.startedBy
   const wasDone = plan.state === 'done'
   if (!worksByItself(plan)) return
-  if (points === 'full') return pause(env, tx, plan, 'points')
+  // at one of a few times a day, so that many looks ask for one more only
+  if (points === 'full') await queueWork(tx, plan.id, new Date(Math.floor(at.getTime() / WAITING_EVERY_MS + 1) * WAITING_EVERY_MS))
 
   const { rows } = await sortNow(tx, plan, userId, at, { added: false })
   plan = { ...plan, lookedAt: at }
   await settleCopies(tx, plan, rows, at)
   const run = nextRun(rows)
-  if (run.length === 0) {
-    if (wasDone) return
+  if (run.length === 0 && wasDone) return
+  // rules that are new since the plan was done wait for a person who goes on
+  const hasFiles = rows.some((r) => r.state === 'done')
+  const all = run.length === 0 && hasFiles && looksForRules(env, tx.orgId, userId) ? await sortRulesNow(tx, plan, rows, at) : []
+  const rules = nextRules(all)
+  if (run.length === 0 && rules.length === 0) {
     const over: PlanRow = { ...plan, state: 'done', pause: null, error: null, endedAt: at }
     await writePlan(tx, over, at)
     await said(tx, env.events, null, plan, 'done', { files: rows.length })
@@ -203,7 +215,7 @@ async function look(env: OldSpecsEnv, tx: OrgTx, planId: string, points: 'done' 
   // what waited for room, or was done, goes on when a run can start
   const goesOn: PlanRow = { ...plan, state: 'running', pause: null, error: null, endedAt: null }
   // with the reason of the last run: whoever reads the page can see to it, and to nothing else
-  if (plan.failures >= L.failuresInARow) return pause(env, tx, goesOn, 'failures', rows.find((r) => r.run === plan.runs && r.error !== null)?.error ?? null)
+  if (plan.failures >= L.failuresInARow) return pause(env, tx, goesOn, 'failures', [...rows, ...all].find((r) => r.run === plan.runs && r.error !== null)?.error ?? null)
   const room = usd(plan.budgetUsd! - plan.spentUsd)
   if (room < RUN_LEAST_USD) return pause(env, tx, goesOn, 'budget')
 
@@ -213,7 +225,7 @@ async function look(env: OldSpecsEnv, tx: OrgTx, planId: string, points: 'done' 
     await refuseWhenNotReady(tx, plan.projectId, env.hostedModel)
     job = await createAgentJobWith(jobs, tx, {
       projectId: plan.projectId,
-      kind: COMPARE_OLD_SPECS_KIND,
+      kind: rules.length > 0 ? FIND_RULES_KIND : COMPARE_OLD_SPECS_KIND,
       requestedBy: userId,
       source: 'automation',
       maxCostUsd: Math.min(jobs.config.jobMaxCostUsd, room),
@@ -226,13 +238,14 @@ async function look(env: OldSpecsEnv, tx: OrgTx, planId: string, points: 'done' 
   if (plan.state !== 'running') await said(tx, env.events, null, plan, 'continued')
   const n = plan.runs + 1
   await writeFiles(tx, plan, run.map((r) => ({ ...r, state: 'comparing' as const, run: n, error: null })), at)
+  await writeRules(tx, plan, rules.map((r: SortedRules['rules'][number]) => ({ ...r, state: 'looking' as const, run: n, error: null })), at)
   await writePlan(tx, { ...goesOn, agentJobId: job.id, runs: n }, at)
 }
 
-/** A run that ended: what it cost, and what becomes of the files it did not compare. The next look starts the next one. */
+/** A run that ended: what it cost, and what becomes of the files it did not compare, or of the rules it said nothing of. The next look starts the next one. */
 export async function onRunFinished(env: OldSpecsEnv, entry: SpecsActivityEntry): Promise<void> {
   const data = (entry.data ?? {}) as { kind?: string }
-  if (data.kind !== COMPARE_OLD_SPECS_KIND || !entry.objectId) return
+  if ((data.kind !== COMPARE_OLD_SPECS_KIND && data.kind !== FIND_RULES_KIND) || !entry.objectId) return
   const jobId = entry.objectId
   await env.db.withOrg(
     entry.orgId,
@@ -246,31 +259,30 @@ export async function onRunFinished(env: OldSpecsEnv, entry: SpecsActivityEntry)
       // a runner that went away with the work says nothing about its cost: then its limit counts, never nothing
       const cost = job?.costUsd ?? (job?.started && job.status === 'failed' ? job.maxCostUsd : 0)
       const mine = (await readFiles(tx, plan.id)).filter((r) => r.run === plan.runs)
-      const left = mine.filter((r) => r.state === 'comparing')
-      const compared = mine.length - left.length
+      const looked = (await readRules(tx, plan.id)).filter((r) => r.run === plan.runs)
+      const compared = mine.filter((r) => r.state !== 'comparing').length
+      const answered = looked.filter((r) => r.state !== 'looking').length
       const unavailable = job?.status === 'refused' || UNAVAILABLE.has(job?.error ?? '')
       const canceled = !unavailable && job?.status === 'canceled'
       // as many workspaces run as the plan allows: that says nothing about the files, and is no failed run
       const noMachine = job?.status === 'failed' && job.error === 'running_limit'
       const calledOff = unavailable || canceled || noMachine
-      const share = mine.length > 0 ? usd(cost / mine.length) : 0
+      const share = usd(cost / Math.max(1, mine.length + looked.length))
+      /** What becomes of one that the run did not finish. */
+      const again = (r: { tries: number; error: string | null }) =>
+        calledOff ? { state: 'waiting' as const, tries: r.tries, error: null } : { state: r.tries + 1 >= L.tries ? ('failed' as const) : ('waiting' as const), tries: r.tries + 1, error: r.error ?? job?.error ?? 'no_answer' }
       await writeFiles(
         tx,
         plan,
-        mine.map((r) => {
-          const row = { ...r, costUsd: usd(r.costUsd + share) }
-          if (r.state !== 'comparing') return row
-          if (calledOff) return { ...row, state: 'waiting' as const }
-          const tries = r.tries + 1
-          return { ...row, tries, state: tries >= L.tries ? ('failed' as const) : ('waiting' as const), error: r.error ?? job?.error ?? 'no_answer' }
-        }),
+        mine.map((r) => ({ ...r, costUsd: usd(r.costUsd + share), ...(r.state === 'comparing' ? again(r) : {}) })),
         at,
       )
-      const failures = compared > 0 ? 0 : calledOff ? plan.failures : plan.failures + 1
+      await endRules(tx, plan.id, looked.map((r) => ({ id: r.id, ...(r.state === 'looking' ? again(r) : { state: r.state, tries: r.tries, error: r.error }) })), share, at)
+      const failures = compared + answered > 0 ? 0 : calledOff ? plan.failures : plan.failures + 1
       // somebody canceled the agent's job: that stops the plan too
       const next: PlanRow = { ...plan, agentJobId: null, spentUsd: usd(plan.spentUsd + cost), failures, ...(canceled && plan.state === 'running' ? { state: 'stopped' as const } : {}) }
       await writePlan(tx, next, at)
-      await said(tx, env.events, null, plan, 'compared', { files: compared, run: plan.runs })
+      await said(tx, env.events, null, plan, 'compared', { files: compared, run: plan.runs, ...(looked.length > 0 ? { rules: answered } : {}) })
       if (next.state !== plan.state) await said(tx, env.events, null, plan, 'stopped')
       if (unavailable) await pause(env, tx, next, 'agent_unavailable', job?.error ?? 'no_ai_connection')
       await queueWork(tx, plan.id, noMachine ? new Date(at.getTime() + NO_MACHINE_WAIT_MS) : failures > 0 ? new Date(at.getTime() + failures * FAILED_WAIT_MS) : undefined)

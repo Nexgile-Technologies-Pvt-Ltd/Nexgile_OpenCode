@@ -1,9 +1,10 @@
 /** One agent step of a workflow (RTM-4): a model with exactly its tools, its limits and an answer in the right shape. */
 
-export { agentProblem, agentRequests, type AgentRequestInput, type AgentRequestOptions, type BudgetLimits, memoryProblem, toolNames } from './from-package.ts'
+export { agentProblem, agentRequests, type AgentRequestInput, type AgentRequestOptions, type BudgetLimits, memoryProblem, personalReadsOf, toolNames } from './from-package.ts'
 export type { AnswerReader, LiveEvent } from './live-answer.ts'
 export { type Budgets, type BudgetState, type CallUse, fits, type SharedBudget, type Taken, together } from './budget.ts'
-export { type CaseFiles, type FileOfCase, type InputFile, MOST_FILES } from './input-files.ts'
+export { type CaseFiles, type FileOfCase, type InputFile, MOST_FILES, type PicturesOfFile } from './input-files.ts'
+export { type CasePictures, MOST_PICTURES, type ShownFile } from './pictures.ts'
 export type { StepHelper } from './helper-step.ts'
 export { asMoney, moneyToBillionths, type LimitCode, type StepLimits, type StepUse } from './limits.ts'
 export type { RulesInUse, RuleStanding, RunTime, StepRule, StepSkill } from './own-tools.ts'
@@ -11,5 +12,7 @@ export { type KnowledgeEntry, type SourceText, type WithheldEntry, type WrittenN
 export { TO_REPAIR, type ToRepair } from './model-step.ts'
 export { whyInputHeld } from './content-step.ts'
 export { runAgentStep } from './run-agent-step.ts'
-export { type AnswerSource, signOf, type Source, Sources, withSigns } from './sources.ts'
-export type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, ChatMessage, StepTool } from './types.ts'
+export { type AnswerSource, signOf, type Source, Sources, withoutSigns, withSigns } from './sources.ts'
+export { type ChatSummary, inputInShort, isEmptySummary, type KeptAct, lengthOf, MOST_OF_POINTS, newerThan, NOTHING_KEPT, type OlderMessage, oldestIn, pointsIn, textOfPoints, textOfSummary, withinRoom } from './older-messages.ts'
+export { inShort } from './summary-step.ts'
+export type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, ChatMessage, OlderMessages, StepTool, StoredSummary } from './types.ts'

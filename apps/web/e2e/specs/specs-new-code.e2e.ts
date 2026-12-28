@@ -111,7 +111,7 @@ const row = (page: Page, folder: string) => section(page).locator(`[data-new-cod
 const leftOut = (page: Page, folder: string) => section(page).locator(`[data-new-code-left-out="${folder}"]`)
 const dialog = (page: Page, name: 'link' | 'leave-out') => page.locator(`[data-settings-dialog="new-code-${name}"]`)
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
-const openDesign = (page: Page, team: SpecsTeam, key: string) => openShown(page, team, designPage(team, key), section(page))
+const openDesign = (page: Page, team: SpecsTeam, key: string) => openShown(page, team, `${designPage(team, key)}?view=text`, section(page))
 
 async function press(page: Page, button: ReturnType<Page['locator']>) {
   await button.focus()
@@ -197,7 +197,7 @@ test('RPO-8: a push of new files is on the list within a minute, with its commit
   await repo.push({ ...files('src/refunds', 2, 9), ...files('src/reports', 1) }, 'More refunds, and reports')
   await expect.poll(() => folders(team, project.id), { message: 'only the other folder', ...WITHIN_A_MINUTE }).toEqual(['src/reports:1'])
   const viewer = team.people[VIEWER]!.page
-  await openShown(viewer, team, designPage(team, 'NC'), row(viewer, 'src/reports'))
+  await openShown(viewer, team, `${designPage(team, 'NC')}?view=text`, row(viewer, 'src/reports'))
   await expect(section(viewer).locator('[data-new-code-write], [data-new-code-link], [data-new-code-leave-out]')).toHaveCount(0)
   await press(viewer, section(viewer).locator('[data-new-code-show-left-out]'))
   await expect(leftOut(viewer, 'src/refunds').locator('[data-new-code-reason]')).toHaveText('A spike 🧪 <b>that goes</b>')
@@ -229,7 +229,7 @@ test('RPO-8: a push of new files is on the list within a minute, with its commit
 
   // a Commenter may only suggest the link: the folder waits until somebody accepts it
   const commenter = team.people[COMMENTER]!.page
-  await openShown(commenter, team, designPage(team, 'NC'), row(commenter, 'src/reports'))
+  await openShown(commenter, team, `${designPage(team, 'NC')}?view=text`, row(commenter, 'src/reports'))
   await expect(row(commenter, 'src/reports').locator('[data-new-code-write], [data-new-code-leave-out]')).toHaveCount(0)
   await row(commenter, 'src/reports').locator('[data-new-code-link]').click()
   await dialog(commenter, 'link').locator('[data-new-code-document]').selectOption(billing)
@@ -251,7 +251,7 @@ test('RPO-8: a request that fails says so and a second try works; a folder gone 
   await repo.push({ ...files('src/refunds', 2), ...files('src/reports', 1), 'main.ts': 'export {}\n' }, 'New code')
   await expect.poll(async () => (await folders(team, project.id)).sort(), WITHIN_A_MINUTE).toEqual([':1', 'src/refunds:2', 'src/reports:1'])
   const page = team.owner.page
-  await openShown(page, team, designPage(team, 'NN'), row(page, 'src/refunds'))
+  await openShown(page, team, `${designPage(team, 'NN')}?view=text`, row(page, 'src/refunds'))
   await expect(row(page, '')).toContainText('Files at the root')
 
   // a lost answer: the dialog says it, and the same press again leaves the folder out once
@@ -316,7 +316,7 @@ test('RPO-8: a request that fails says so and a second try works; a folder gone 
   await setFlag('specs.new_code', '--deny-org', team.orgSlug)
   try {
     await expect.poll(async () => (await listOf(team, project.id)).state, { timeout: 60_000 }).toBe('off')
-    await openShown(editor, team, designPage(team, 'NN'), editor.locator('[data-code-coverage]'))
+    await openShown(editor, team, `${designPage(team, 'NN')}?view=text`, editor.locator('[data-code-coverage]'))
     await expect(section(editor)).toHaveCount(0)
     await openShown(page, team, specsPaths.settings(team.orgSlug, 'NN', 'drift-checks'), page.locator('[data-drift-settings]'))
     await expect(page.locator('[data-drift-list], [data-drift-empty]')).toBeVisible()
@@ -340,7 +340,7 @@ test('RPO-8, on GitLab: a push of new files is on the list with its commit on Gi
   await expect.poll(() => folders(team, project.id), { message: 'the folder within a minute', ...WITHIN_A_MINUTE }).toEqual([`${folder}:8`])
 
   const page = team.owner.page
-  await openShown(page, team, designPage(team, 'NG'), row(page, folder))
+  await openShown(page, team, `${designPage(team, 'NG')}?view=text`, row(page, folder))
   await expect(row(page, folder).locator('[data-new-code-commit]')).toHaveAttribute('href', new RegExp(`/${FAKE_GITLAB_PROJECT}/-/commit/${commit}$`))
   await row(page, folder).locator('[data-new-code-leave-out]').click()
   await dialog(page, 'leave-out').locator('[data-new-code-reason-field]').fill('A spike')

@@ -49,4 +49,12 @@ export const TestDocumentSchema = z.strictObject({
 })
 export type TestDocument = z.infer<typeof TestDocumentSchema>
 
+/**
+ * What stands in a knowledge base of the area (KBS-2) when a test begins, for a connection of the kind `knowledge`. The base makes the versions
+ * itself, a run keeps the one with which it began, and its owner approves a version as a whole: in a test they have.
+ */
+export const TestBaseDocumentSchema = TestDocumentSchema.pick({ title: true, text: true, changed_at: true, seen_by: true })
+export type TestBaseDocument = z.infer<typeof TestBaseDocumentSchema>
+export const TestBaseDocumentsSchema = z.array(TestBaseDocumentSchema).max(PACKAGE_LIMITS.expectations)
+
 export const TestDocumentsSchema = z.array(TestDocumentSchema).max(PACKAGE_LIMITS.expectations)

@@ -5,7 +5,7 @@
  */
 import { z } from 'zod'
 import { isTimeZone } from '@nexgile/agent-spec/schema'
-import { problemIn } from '../settings.ts'
+import { AuthoritySchema, problemIn } from '../settings.ts'
 
 const line = (max: number) => z.string().min(1).max(max).regex(/^[^\p{Cc}]*$/u, 'Write one line.')
 
@@ -17,8 +17,7 @@ const onMachine = {
   user: line(128).describe('An account that can only read, and only what agents may see.'),
   /** `verify`: the connection is encrypted and the certificate is checked. `off`: only for a database on the same machine. */
   tls: z.enum(['verify', 'off']).optional(),
-  /** The certificate of the company's own certificate authority, as PEM. */
-  ca: z.string().max(100_000).startsWith('-----BEGIN CERTIFICATE-----').optional(),
+  ca: AuthoritySchema.optional(),
   /** The zone of times that the database keeps without one. */
   time_zone: z.string().refine(isTimeZone, 'Write a name of the time zone database, such as "Europe/Berlin".').optional(),
   /** Reads at the same time. The others wait. */

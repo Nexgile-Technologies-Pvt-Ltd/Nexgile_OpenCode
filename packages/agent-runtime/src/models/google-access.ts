@@ -31,7 +31,7 @@ interface Token {
   endsAt: number
 }
 
-export function googleAccess(input: { fetch: Fetch; clock: Clock; env?: Record<string, string | undefined> }): GoogleAccess {
+export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'now'>; env?: Record<string, string | undefined> }): GoogleAccess {
   const env = input.env ?? process.env
   const tokens = new Map<string, Token>()
   return {

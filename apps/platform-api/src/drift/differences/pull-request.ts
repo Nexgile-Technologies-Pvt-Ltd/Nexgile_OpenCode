@@ -86,7 +86,7 @@ export async function recordFindingsOfCheck(env: DifferencesEnv, orgId: string, 
     kept.push({ question: d.question, passages, code: own, opinion: d.opinion.reason ? d.opinion : { side: 'unsure' } })
   }
   const source: FoundBy = { by: 'pull_request', key: check.key, commit: headSha, pullRequest: { repositoryId, number: prNumber } }
-  const written = (await recordDifferences(env, orgId, projectId, source, kept)).flatMap((r) => (r.is === 'refused' ? [] : [r]))
+  const written = (await recordDifferences(env, orgId, projectId, source, kept)).flatMap((r) => (r.is === 'refused' || r.isSettled ? [] : [r]))
   const ids = new Map(written.map((r) => [r.id, r.state]))
   const followed = await followPullRequest(env, orgId, { projectId, repositoryId, number: prNumber, commit: headSha, found: new Set(ids.keys()) })
   // it may have been merged, or closed, while the agent read it

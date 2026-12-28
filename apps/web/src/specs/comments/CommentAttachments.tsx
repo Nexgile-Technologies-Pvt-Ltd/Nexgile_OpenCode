@@ -14,6 +14,7 @@ import { ATTACHMENT_CONTENT_TYPES, ATTACHMENT_LIMITS, isAttachmentImageType, typ
 import { formatAttachmentBytes } from '@nexgile/shared/protocol'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { COMMENT_BUTTON } from './buttons'
 
 /** The file picker's `accept` for comment and work item attachments (`.log` is text). */
 export const FILE_ACCEPT = [...ATTACHMENT_CONTENT_TYPES, '.md', '.csv', '.json', '.log', '.txt'].join(',')
@@ -91,7 +92,7 @@ export function AttachPicker({ files, disabled, onChange }: { files: readonly Fi
   return (
     <div className="flex flex-col gap-1" data-comment-attach="">
       <div className="flex flex-wrap items-center gap-1.5">
-        <SecondaryButton className="h-7 px-2 text-label-sm" disabled={disabled || full} onClick={() => input.current?.click()} aria-label={t('specs.comments.attachments.attachLabel')} data-comment-attach-button="">
+        <SecondaryButton className={COMMENT_BUTTON} disabled={disabled || full} onClick={() => input.current?.click()} aria-label={t('specs.comments.attachments.attachLabel')} data-comment-attach-button="">
           {t('specs.comments.attachments.attach')}
         </SecondaryButton>
         {full && <span className="text-label-sm text-foreground/70">{t('specs.comments.attachments.full', { max: ATTACHMENT_LIMITS.perComment })}</span>}

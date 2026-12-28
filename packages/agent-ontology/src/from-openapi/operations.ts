@@ -1,10 +1,15 @@
 /** The operations of an OpenAPI file, so that a person can choose, and how one is called: its path, its inputs and its answer. */
 import { fieldNameProblem, HeaderNameSchema, PACKAGE_LIMITS, PathSchema, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { secretPlaces } from '@nexgile/agent-spec/secrets'
+import { asXml } from '@nexgile/agent-spec/xml'
 import { speaksToModel } from '../orders.ts'
 import { field, fieldsOf, listOf, partOf, sayMissing, textOf, type ApiFile, type Fields, type Value } from './file.ts'
 import { flatSchema, shapeOf, type Note, type Shape, type Use } from './shapes.ts'
 import { holdsSecret, isSecretName } from './keep-out.ts'
+import { IDEMPOTENT } from './signs.ts'
+import { soapBody } from './soap-body.ts'
+import type { SoapOperation } from './wsdl.ts'
+import type { XmlTypes } from './xsd.ts'
 import { cleanLine, cleanText, inputName, singular, titleOf, wordsOf } from './words.ts'
 
 const METHODS = ['get', 'head', 'post', 'put', 'patch', 'delete', 'options', 'trace'] as const
@@ -30,6 +35,8 @@ export interface ApiOperation extends Operation {
   raw: Fields
   /** Parameters of the path and of the operation. The operation's own come first and count. */
   parameters: Value[]
+  /** Of a WSDL file: how it is called. */
+  soap?: SoapOperation
 }
 
 /** `/refunds/{refundId}/cancel` becomes `/refunds/{}/cancel`: the same route, whatever its parameters are called. */
@@ -59,7 +66,7 @@ export interface OperationList {
 }
 
 /** All operations in the order of the file. */
-export function operationsOf({ root }: ApiFile): OperationList {
+export function operationsOf({ root, soap: called }: ApiFile): OperationList {
   const operations: ApiOperation[] = []
   const missing: OperationList['missing'] = []
   for (const [path, value] of Object.entries(fieldsOf(field(root, 'paths')) ?? {})) {
@@ -72,6 +79,7 @@ export function operationsOf({ root }: ApiFile): OperationList {
       const method = key.toUpperCase()
       const name = textOf(field(raw, 'operationId'))
       const own = nameFrom(method, path)
+      const soap = called?.operations.get(path)
       const summary = cleanLine(field(raw, 'summary'), PACKAGE_LIMITS.title)
       operations.push({
         place: `${method} ${path}`,
@@ -81,10 +89,11 @@ export function operationsOf({ root }: ApiFile): OperationList {
         // Some files write a name there, `RefundPayment`, and not words.
         title: summary !== undefined && !speaksToModel(summary) ? (/^\w+$/.test(summary) && wordsOf(summary).length > 1 ? titleOf(summary) : summary) : titleOf(name !== null && wordsOf(name).length > 0 ? name : own),
         group: cleanLine(listOf(field(raw, 'tags')).find((tag) => typeof tag === 'string'), 100) ?? partsOf(path).find((part) => !isParameter(part) && !IN_FRONT.test(part)) ?? '/',
-        becomes: method === 'GET' || method === 'HEAD' ? 'read' : method === 'OPTIONS' || method === 'TRACE' ? null : 'action',
+        becomes: soap ? (soap.isRead ? 'read' : 'action') : method === 'GET' || method === 'HEAD' ? 'read' : method === 'OPTIONS' || method === 'TRACE' ? null : 'action',
         deprecated: field(raw, 'deprecated') === true,
         raw,
         parameters: [...listOf(field(raw, 'parameters')), ...listOf(field(item.part, 'parameters'))],
+        ...(soap ? { soap } : {}),
       })
     }
   }
@@ -110,6 +119,17 @@ export type CallNote =
   | { code: 'renamed'; names: string[] }
   /** The file has no description of this call, only what somebody sent. */
   | { code: 'from_example' }
+  /** A read with SOAP: only its name says that it changes nothing. */
+  | { code: 'read_by_name'; word: string }
+  /** Elements in the header of a message. */
+  | { code: 'soap_header'; names: string[] }
+  /** The service knows a number for each message. */
+  | { code: 'message_number'; needed: boolean }
+  /** What it needs has a form that no draft can write. */
+  | { code: 'not_in_xml'; names: string[]; needed: boolean }
+  /** A group that need not be there, and that the draft always sends. */
+  | { code: 'always_sent'; names: string[] }
+  | { code: 'no_address' }
 
 export interface HttpCall {
   method: string
@@ -117,6 +137,7 @@ export interface HttpCall {
   query?: Record<string, string>
   headers?: Record<string, string>
   body?: string | Record<string, string>
+  soap?: { version: '1.1' | '1.2'; action?: string; header?: string; body: string }
   is_error?: string
 }
 
@@ -132,7 +153,7 @@ export interface ReadyCall {
   outputNotes: Note[]
 }
 
-export type NoCall = { code: 'bad_path' | 'body_not_json' | 'answer_not_json'; text: string }
+export type NoCall = { code: 'bad_path' | 'body_not_json' | 'answer_not_json' | 'soap_form'; text: string }
 
 /** Shapes are made once for each schema of the file, because many operations share them. */
 export class Shapes {
@@ -168,7 +189,6 @@ export function jsonOf(content: Value | undefined): { type: string; schema: Valu
 const typesOf = (content: Value | undefined): string[] => Object.keys(fieldsOf(content) ?? {}).map((type) => cleanLine(type, 100) ?? '').slice(0, 5)
 const ownType = (type: string): boolean => type !== 'application/json' && !type.includes('*')
 
-const IDEMPOTENT = /idempoten/i
 /** Set by the connection or by the program, whatever the file says. */
 export const NOT_ASKED = /^(?:accept|accept-encoding|authorization|connection|content-length|content-type|cookie|host|if-match|if-none-match|proxy-authorization|transfer-encoding|user-agent)$/i
 
@@ -202,6 +222,11 @@ export function answerOf(root: Fields, raw: Fields): { json: { type: string; sch
   return { json, other: json ? [] : other, later: codes.length > 0 && codes.every((code) => code === '202') }
 }
 
+/** What WS-Addressing wants in each message. The program fills the number and the address when it sends one (docs/agents/xml.md). */
+const addressingOf = (action: string | undefined): string => {
+  const space = 'xmlns:a="http://www.w3.org/2005/08/addressing"'
+  return [...(action === undefined ? [] : [`<a:Action ${space}>${asXml(action)}</a:Action>`]), `<a:MessageID ${space}/>`, `<a:To ${space}/>`].join('\n')
+}
 const MOST_CHARACTERS_OF_PATH = 10_000
 const BAD_PATH: NoCall = { code: 'bad_path', text: 'Its path has a form that a call cannot have.' }
 
@@ -209,7 +234,7 @@ export class Calls {
   readonly shapes: Shapes
   private readonly signIn: ReadonlySet<string>
   /** `fromExamples`: the file shows calls and describes none. */
-  constructor(private readonly root: Fields, private readonly fromExamples = false) {
+  constructor(private readonly root: Fields, private readonly fromExamples = false, private readonly types: XmlTypes | null = null) {
     this.shapes = new Shapes(root)
     this.signIn = signInNames(root)
   }
@@ -217,6 +242,7 @@ export class Calls {
   /** How one operation is called, or why no draft can call it. */
   of(operation: ApiOperation): ReadyCall | NoCall {
     const { raw, method, path } = operation
+    if (operation.soap) return this.soap(operation, operation.soap)
     // no real path is so long, and each of its parts would be read
     if (path.length > MOST_CHARACTERS_OF_PATH || secretPlaces(path).length > 0) return BAD_PATH
     const calls: CallNote[] = []
@@ -254,7 +280,7 @@ export class Calls {
     if (!PathSchema.safeParse(callPath).success) return BAD_PATH
 
     const answer = answerOf(this.root, raw)
-    if (operation.becomes === 'read' && method !== 'HEAD' && !answer.json && answer.other.length > 0) return { code: 'answer_not_json', text: `It answers with ${answer.other.join(', ')}. Only JSON can be read.` }
+    if (operation.becomes === 'read' && method !== 'HEAD' && !answer.json && answer.other.length > 0) return { code: 'answer_not_json', text: `It answers with ${answer.other.join(', ')}. A draft can only read JSON.` }
     const body = this.body(raw, method, calls)
     if (body && 'code' in body) return body
 
@@ -320,6 +346,29 @@ export class Calls {
     return { call, input: { type: 'object', properties, ...(required.length > 0 ? { required } : {}) }, from, output, key, calls, inputNotes, outputNotes }
   }
 
+  /** The same for SOAP: all inputs stand in the body, and one address belongs to all operations. */
+  private soap(operation: ApiOperation, soap: SoapOperation): ReadyCall | NoCall {
+    if ('cannot' in soap.body) return { code: 'soap_form', text: soap.body.cannot }
+    const path = soap.path.replace(/[^!-~]|\\/gu, (letter) => encodeURIComponent(letter))
+    if (!PathSchema.safeParse(path).success || /[{}]/.test(path) || secretPlaces(path).length > 0) return BAD_PATH
+    const body = soapBody(soap.body, this.types!, this.shapes)
+    if ('cannot' in body) return { code: 'soap_form', text: body.cannot }
+    const calls: CallNote[] = [...body.calls]
+    if (operation.becomes === 'read') calls.push({ code: 'read_by_name', word: wordsOf(operation.name ?? '')[0] ?? '' })
+    if (soap.hasNoAddress) calls.push({ code: 'no_address' })
+    if (soap.headers.length > 0) calls.push({ code: 'soap_header', names: soap.headers.map((name) => cleanLine(name, 100) ?? '?') })
+    if (soap.addressing !== null && operation.becomes === 'action') calls.push({ code: 'message_number', needed: soap.addressing === 'needed' })
+    const action = soap.action !== null && soap.action.length <= PACKAGE_LIMITS.value && /^[!#-[\]-~]+$/.test(soap.action) && !soap.action.includes('${') ? soap.action : undefined
+    const { output, notes: outputNotes } = this.output(operation, answerOf(this.root, operation.raw).json, calls)
+    const call: HttpCall = {
+      method: 'POST',
+      path,
+      ...(Object.keys(soap.query).length > 0 ? { query: soap.query } : {}),
+      soap: { version: soap.version, ...(action === undefined ? {} : { action }), ...(soap.addressing === 'needed' ? { header: addressingOf(action) } : {}), body: body.text },
+    }
+    return { call, input: body.input, from: body.from, output, key: body.key, calls, inputNotes: body.notes, outputNotes }
+  }
+
   private parameters({ parameters }: ApiOperation, calls: CallNote[]): Record<'path' | 'query' | 'header' | 'cookie', Parameter[]> {
     const result: Record<'path' | 'query' | 'header' | 'cookie', Parameter[]> = { path: [], query: [], header: [], cookie: [] }
     const seen = new Set<string>()
@@ -372,7 +421,7 @@ export class Calls {
     // A form without any field is no body.
     if (types.every((type) => type.includes('form')) && Object.values(fieldsOf(content)!).every((media) => { const schema = this.shapes.of(field(media, 'schema'), 'input', true); return schema.schema === null && schema.notes.every(({ code }) => code === 'no_names') })) return null
     const what = types.some((type) => type.startsWith('multipart/') || type === 'application/octet-stream') ? 'It takes a file or a form with parts' : types.every((type) => type === 'application/x-www-form-urlencoded') ? 'It takes a form' : 'It takes something else than JSON'
-    return { code: 'body_not_json', text: `${what} (${types.join(', ')}). Only JSON can be sent.` }
+    return { code: 'body_not_json', text: `${what} (${types.join(', ')}). A draft can only send JSON.` }
   }
 
   private key(headers: Parameter[], body: DataSchema | null): ReadyCall['key'] {

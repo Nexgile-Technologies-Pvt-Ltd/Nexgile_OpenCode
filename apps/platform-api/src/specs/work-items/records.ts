@@ -402,26 +402,40 @@ export async function itemViews(tx: OrgTx, spec: SpecInfo | null, ids: readonly 
   return out
 }
 
+/** What a line is of: a criterion of a spec (its id as the item has it), or a line of an item's own. */
+export type AcceptanceSource = { specId: string; criterion: string } | { itemId: string; words: string }
+
+/** A line of what has to be done, and what it is of; null: it only names a task, or is a criterion that other items do their part of. */
+export interface AcceptanceLine {
+  text: string
+  of: AcceptanceSource | null
+}
+
 /**
  * What has to hold for the item to be done, one line each, for the thread that works on it: its linked criteria, its
  * own lines, then what its open sub-items ask for (a criterion once; a sub-item that asks for nothing by its title).
  */
-export function acceptanceLines(item: { criteria: readonly WorkItemCriterion[]; acceptance: readonly string[] }, subItems: readonly SubItemView[]): string[] {
+export function acceptanceLinesOf(item: { id: string; specId: string | null; criteria: readonly WorkItemCriterion[]; acceptance: readonly string[] }, subItems: readonly SubItemView[]): AcceptanceLine[] {
   const named = new Set<string>()
-  const lines = (criteria: readonly WorkItemCriterion[]) =>
-    criteria.flatMap((c) => {
+  const lines = (specId: string | null, criteria: readonly WorkItemCriterion[]) =>
+    criteria.flatMap((c): AcceptanceLine[] => {
       if (!c.text || named.has(c.text)) return []
       named.add(c.text)
-      return [`${criterionName(c)} ${c.text}`]
+      return [{ text: `${criterionName(c)} ${c.text}`, of: specId === null || sharedNote(c) !== null ? null : { specId, criterion: c.id } }]
     })
-  const out = [...lines(item.criteria), ...item.acceptance]
+  const own = (itemId: string, words: string, text = words): AcceptanceLine => ({ text, of: { itemId, words } })
+  const out = [...lines(item.specId, item.criteria), ...item.acceptance.map((words) => own(item.id, words))]
   for (const sub of subItems) {
     if (sub.status === 'done') continue
     const asks = sub.criteria.some((c) => c.text) || sub.acceptance.length > 0
-    out.push(...lines(sub.criteria), ...sub.acceptance.map((line) => `${sub.key}: ${line}`), ...(asks ? [] : [`${sub.key} is done: ${sub.title}`]))
+    out.push(...lines(sub.specId, sub.criteria), ...sub.acceptance.map((words) => own(sub.id, words, `${sub.key}: ${words}`)), ...(asks ? [] : [{ text: `${sub.key} is done: ${sub.title}`, of: null }]))
   }
   return out
 }
+
+/** Their words alone. */
+export const acceptanceLines = (item: { criteria: readonly WorkItemCriterion[]; acceptance: readonly string[] }, subItems: readonly SubItemView[]): string[] =>
+  acceptanceLinesOf({ id: '', specId: null, ...item }, subItems).map((line) => line.text)
 
 /** What the brief and the page say about the item's spec: its name, folder and documents. */
 export interface SpecInfo {

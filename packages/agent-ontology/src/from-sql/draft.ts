@@ -11,7 +11,7 @@ import { keyOf } from '../entry/entry.ts'
 import { mergeDrafts, type Find, type MergeReport } from '../entry/merge.ts'
 import { textDigest } from '../entry/canonical.ts'
 import { placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
-import { mayGiveExamples } from './personal.ts'
+import { isShortCode, looksPersonal, mayGiveExamples, saysWho } from './personal.ts'
 import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, sameNumberGuesses, guessesFromSearch, togetherGuesses, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
 import { NOTHING_THROWN, PROMPT_VERSION, QUESTIONS_PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type NumberGuess, type ThrownAway } from './model.ts'
 import { numberFind } from './numbers.ts'
@@ -111,7 +111,7 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
   for (let at = 0; at < missing.length; at += partSize) {
     report('describe', wanted.size - missing.length + at, wanted.size)
     const part = await reader.describe(missing.slice(at, at + partSize))
-    if (options.exampleValues) await addExamples(reader, part.tables, Math.min(options.maxExamples ?? 30, MOST_EXAMPLES), atOnce, report)
+    if (options.exampleValues) await addExamples(reader, part.tables, { limit: Math.min(options.maxExamples ?? 30, MOST_EXAMPLES), atOnce, onlyCodes: options.questions === true }, report)
     progress.tables.push(...part.tables)
     progress.notRead.push(...part.notRead)
     await save()
@@ -190,6 +190,17 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
   await countAndCompare(togetherGuesses(tables, known()), keyPartGuesses(tables, known()))
   await countAndCompare([], sameNumberGuesses(tables, known()))
 
+  // Whoever is written into "counted_by" is found in the table of the people, so that column is about them as well
+  for (const { from, to } of [...declared.links, ...decided.links]) {
+    const [here, there] = [byKey.get(tableKey(from)), byKey.get(tableKey(to))]
+    for (const [at, name] of from.columns.entries()) {
+      const [column, target] = [here?.columns.find((one) => one.name === name), there?.columns.find((one) => one.name === to.columns[at])]
+      if (!column || !target || !looksPersonal(there!, target)) continue
+      column.aboutPerson = true
+      delete column.examples
+    }
+  }
+
   // 4. The model, for what is left
   const meanings: DatabaseDrafts['meanings'] = new Map()
   const numbers: NumberGuess[] = []
@@ -251,12 +262,18 @@ async function eachOnce<T>(items: readonly T[], atOnce: number, work: (item: T) 
   }
 }
 
-async function addExamples(reader: DatabaseReader, tables: TableDescription[], limit: number, atOnce: number, report: NonNullable<DraftOptions['report']>): Promise<void> {
+/**
+ * Reads a few values of each column that looks like a list of choices. For questions in plain language they stand in the draft, and everybody who
+ * reads the project sees them, so only short codes are kept there.
+ */
+async function addExamples(reader: DatabaseReader, tables: TableDescription[], { limit, atOnce, onlyCodes }: { limit: number; atOnce: number; onlyCodes: boolean }, report: NonNullable<DraftOptions['report']>): Promise<void> {
   const columns: { table: TableDescription; column: ColumnDescription }[] = tables.filter((table) => table.readable).flatMap((table) => table.columns.filter((column) => column.choices === undefined && mayGiveExamples(table, column)).map((column) => ({ table, column })))
   if (columns.length > 0) report('examples', 0, columns.length)
   await eachOnce(columns, atOnce, async ({ table, column }) => {
     const values = await reader.examples(table, column.name, limit)
-    if (values && values.length > 0) column.examples = values.slice(0, limit)
+    if (!values || values.length === 0) return
+    if (values.some(saysWho)) column.aboutPerson = true
+    else if (!onlyCodes || values.every(isShortCode)) column.examples = values.slice(0, limit)
   }, async (done) => { report('examples', done, columns.length) })
 }
 

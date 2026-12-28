@@ -21,7 +21,7 @@ import type { NotificationItem, SpecCommentThread } from '@nexgile/platform-clie
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, expect, openInbox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
@@ -467,4 +467,64 @@ test('#1123: the mark of a comment in a table stands beside the words of the cel
     return marker.closest('td')!.querySelector('.spec-comment-range')!.getBoundingClientRect().left - end
   })
   expect(room).toBeGreaterThanOrEqual(-1)
+})
+
+test('beside a criterion the mark of a comment and the bar of a suggestion stand left of its number, and nothing stands on the words', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {})
+  const documentId = target.documents.requirements!
+  await seedDocument(team, documentId, REQUIREMENTS)
+  const params = { orgId: team.orgId, documentId }
+  await clientOf(team).call('specs.comments.createThread', { params, body: { anchor: { type: 'quote', quote: { exact: WORDS, prefix: '', suffix: '' } }, body: 'Long enough?' } })
+  const measure = () =>
+    editorContent(page).locator('li .spec-comment-marker').evaluate((marker) => {
+      const line = marker.closest('p')!
+      const box = (of: Element, part: string) => {
+        const drawn = getComputedStyle(of, part)
+        const left = of.getBoundingClientRect().left + parseFloat(drawn.left)
+        return { left, end: left + parseFloat(drawn.width) }
+      }
+      const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+      const words = document.createRange()
+      while (texts.nextNode()) {
+        if (texts.currentNode.nodeValue?.trim() && !texts.currentNode.parentElement!.closest('button')) {
+          words.selectNodeContents(texts.currentNode)
+          break
+        }
+      }
+      const text = words.getClientRects()[0]!.left
+      const number = marker.closest('li')!.querySelector('.spec-place-number')?.getBoundingClientRect()
+      return {
+        mark: box(marker, '::before'),
+        bar: line.classList.contains('spec-suggest-block') ? box(line, '::before') : null,
+        // the number that the list counts is drawn by the browser: it takes the last 20 pixels before the words
+        number: number ? { left: number.left, end: number.right } : { left: text - 20, end: text },
+        text,
+        isPressed: document.elementFromPoint(box(marker, '::before').left + 2, marker.getBoundingClientRect().top + 12) === marker,
+      }
+    })
+  for (const isSuggested of [false, true]) {
+    if (isSuggested) await clientOf(team).call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact: WORDS } }, text: `${WORDS} at most` } })
+    for (const newScreens of [false, true]) {
+      await setNewScreens(team, newScreens)
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        await openDocument(page, team, target, 'requirements')
+        await expect(highlighted(page).first()).toBeVisible()
+        if (isSuggested) await expect(editorContent(page).locator('li .spec-suggest-block')).toHaveCount(1)
+        // LNK-3: a button takes the place of the number that the list counts, a moment after the page is there
+        await expect(editorContent(page).locator('.spec-place-number').first()).toBeVisible({ visible: newScreens })
+        await editorContent(page).locator('li .spec-comment-marker').scrollIntoViewIfNeeded()
+        const at = await measure()
+        const where = `new screens ${newScreens}, ${width} pixels, ${JSON.stringify(at)}`
+        expect(at.mark.left, where).toBeGreaterThanOrEqual(0)
+        expect(at.isPressed, `${where}: the mark can be pressed`).toBe(true)
+        expect(at.bar === null, where).toBe(!isSuggested)
+        // the mark may stand on the bar, as a flag on its pole: both are left of the number
+        for (const one of [at.mark, ...(at.bar ? [at.bar] : [])]) expect(one.end, where).toBeLessThanOrEqual(at.number.left + 1)
+        expect(at.number.end, where).toBeLessThanOrEqual(at.text + 1)
+      }
+    }
+  }
 })

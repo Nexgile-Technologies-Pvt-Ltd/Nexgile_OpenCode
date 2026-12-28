@@ -31,6 +31,8 @@ const run = (o: Partial<RunRow> = {}): RunRow => ({
   repositoryId: '01a23af9-ae3f-7001-baf9-bdcfd406a3b6',
   repository: 'acme/app',
   repositoryDefaultBranch: 'main',
+  isRepositoryPublic: false,
+  videos: { days: 90, pictureInPullRequest: true },
   baseBranch: null,
   requestedBy: '01a23af9-add8-7000-879c-d763a55f406f',
   requestedByName: 'Dana',
@@ -59,6 +61,7 @@ const run = (o: Partial<RunRow> = {}): RunRow => ({
   itemStatus: 'in_progress',
   round: 1,
   steps: [],
+  tries: [],
   changes: [],
   stepsAt: null,
   ...o,
@@ -69,9 +72,11 @@ const view = (o: Partial<RunView> = {}): RunView => ({ mayOpen: true, seesCosts:
 describe('the routes', () => {
   test('the session routes of the organisation, in ROUTES; both ways to create answer 202, take Idempotency-Key and a small body', () => {
     const ids = Object.keys(HANDOFF_ROUTES)
-    expect(ids).toEqual(['specs.cloudRuns.options', 'specs.cloudRuns.create', 'specs.cloudRuns.list', 'specs.cloudRuns.storyOptions', 'specs.cloudRuns.createForStories', 'specs.cloudRuns.get', 'specs.cloudRuns.askForChange', 'specs.cloudRuns.stop'])
+    expect(ids).toEqual(['specs.cloudRuns.options', 'specs.cloudRuns.create', 'specs.cloudRuns.list', 'specs.cloudRuns.storyOptions', 'specs.cloudRuns.createForStories', 'specs.cloudRuns.get', 'specs.cloudRuns.askForChange', 'specs.cloudRuns.stop', 'specs.cloudRuns.film', 'specs.cloudRuns.filmVideo', 'specs.cloudRuns.filmPicture', 'specs.cloudRuns.publicPicture', 'specs.cloudRuns.find'])
     for (const id of ids) expect((ROUTES as Record<string, unknown>)[id]).toBe((HANDOFF_ROUTES as Record<string, unknown>)[id])
-    for (const r of Object.values(HANDOFF_ROUTES)) expect([r.id, r.auth, r.scope]).toEqual([r.id, 'session', 'org'])
+    // a Git host fetches the picture of a pull request without a sign-in; a link that names only the run is looked up in the person's organisations
+    const others: Record<string, [string, string]> = { 'specs.cloudRuns.publicPicture': ['public', 'org'], 'specs.cloudRuns.find': ['session', 'user'] }
+    for (const r of Object.values(HANDOFF_ROUTES)) expect<string[]>([r.id, r.auth, r.scope]).toEqual([r.id, ...(others[r.id] ?? ['session', 'org'])])
     const create = HANDOFF_ROUTES['specs.cloudRuns.create']
     expect([create.method, create.path, create.status, create.idempotency, create.maxBodyBytes]).toEqual(['POST', '/api/v1/orgs/:orgId/work-items/:key/cloud-runs', 202, 'supported', 4096])
     const stories = HANDOFF_ROUTES['specs.cloudRuns.createForStories']
@@ -196,7 +201,7 @@ describe('a run', () => {
 })
 
 describe('the steps of a run, as the API answers them', () => {
-  const step = (o: Partial<StepRow> = {}): StepRow => ({ round: 1, step: 'build', state: 'running', reason: null, startedAt: '2026-12-03T10:00:00.123+00:00', endedAt: null, activeSince: '2026-12-03T10:01:00+00:00', seconds: 60, summary: null, numbers: { files: 2 }, costUsd: 0.5, posted: false, ...o })
+  const step = (o: Partial<StepRow> = {}): StepRow => ({ round: 1, step: 'build', state: 'running', reason: null, startedAt: '2026-12-03T10:00:00.123+00:00', endedAt: null, activeSince: '2026-12-03T10:01:00+00:00', seconds: 60, summary: null, numbers: { files: 2 }, costUsd: 0.5, posted: false, left: null, toldKey: null, ...o })
   const only = (o: Partial<RunRow>, v: Partial<RunView> = {}) => runJson(run({ steps: [step()], ...o }), view(v)).steps[0]!
 
   test('the schema holds; times are ISO in UTC; costs only for who may see them; nothing while the steps are off', () => {

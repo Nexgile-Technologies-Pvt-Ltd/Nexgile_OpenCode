@@ -36,7 +36,9 @@ export function settingsOfReplay({ settings: { time_zone, content, exchange_rate
   const connections = Object.entries(pkg?.connections?.connections ?? {}).flatMap(([name, connection]) => (Object.hasOwn(PLACEHOLDERS, connection.kind) ? [[name, placeholderOf(connection)] as const] : []))
   const features = [
     ...(connections.some(([, one]) => (one as { kind: string }).kind === 'app') ? ['connections'] : []),
+    ...(Object.values(pkg?.connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge') ? ['knowledge'] : []),
     ...(runs.some(({ files }) => files?.some(isOfInput)) ? ['files'] : []),
+    ...(Object.values(pkg?.workflows ?? {}).some(({ kept }) => kept !== undefined) ? ['memory'] : []),
   ]
   const value = {
     timeZone: time_zone,

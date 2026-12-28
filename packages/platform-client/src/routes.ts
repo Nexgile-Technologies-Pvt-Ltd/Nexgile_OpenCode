@@ -49,6 +49,8 @@ import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { STUDIO_ROUTES } from './schemas/studio.ts'
 import { STUDIO_ACCESS_ROUTES } from './schemas/studio-access.ts'
 import { STUDIO_LOCK_ROUTES } from './schemas/studio-locks.ts'
+import { STUDIO_UNIT_ROUTES } from './schemas/studio-units.ts'
+import { STUDIO_UNIT_RULE_ROUTES } from './schemas/studio-unit-rules.ts'
 import { STUDIO_NOTE_ROUTES } from './schemas/studio-notes.ts'
 import { STUDIO_ASSISTANT_ROUTES } from './schemas/studio-assistant.ts'
 import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
@@ -58,6 +60,7 @@ import { STUDIO_PIPELINE_ROUTES } from './schemas/studio-pipeline.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
 import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
+import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
 import { STUDIO_GIT_ROUTES } from './schemas/studio-git.ts'
 import { STUDIO_MAP_ROUTES } from './schemas/studio-map.ts'
@@ -86,6 +89,7 @@ import { SPECS_RECHECK_ROUTES } from './schemas/specs-rechecks.ts'
 import { SPECS_OLD_SPECS_ROUTES } from './schemas/specs-old-specs.ts'
 import { SPECS_CODE_SORTS_ROUTES } from './schemas/specs-code-sorts.ts'
 import { SPECS_RULE_VERDICT_ROUTES } from './schemas/specs-rule-verdicts.ts'
+import { SPECS_RULE_SAMPLE_ROUTES } from './schemas/specs-rule-samples.ts'
 import { SPECS_OLD_SYSTEM_ROUTES } from './schemas/specs-old-system.ts'
 import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
@@ -143,6 +147,8 @@ import { HANDOFF_ROUTES } from './schemas/handoff.ts'
 import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
 import { CODE_REPOSITORIES_ROUTES } from './schemas/specs-code-repositories.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
+import { SPECS_COMMENT_CHECK_ROUTES } from './schemas/specs-comment-checks.ts'
+import { SPECS_FEATURE_DESIGN_ROUTES } from './schemas/specs-feature-designs.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
 import { SPECS_OFFER_ROUTES } from './schemas/specs-offers.ts'
 import { SPECS_APPROVAL_TEMPLATE_ROUTES } from './schemas/specs-approval-templates.ts'
@@ -259,6 +265,7 @@ export const ROUTES = {
   ...SPECS_OLD_SPECS_ROUTES,
   ...SPECS_CODE_SORTS_ROUTES,
   ...SPECS_RULE_VERDICT_ROUTES,
+  ...SPECS_RULE_SAMPLE_ROUTES,
   ...SPECS_OLD_SYSTEM_ROUTES,
   ...SPECS_FORK_ROUTES,
   ...SPECS_COMPARISON_ROUTES,
@@ -324,6 +331,8 @@ export const ROUTES = {
   ...SPECS_DEPUTY_ROUTES,
   ...SPECS_CHECKS_ROUTES,
   ...SPECS_COMMENTS_ROUTES,
+  ...SPECS_COMMENT_CHECK_ROUTES,
+  ...SPECS_FEATURE_DESIGN_ROUTES,
   ...SPECS_OFFER_ROUTES,
   ...SPECS_REVIEW_WALK_ROUTES,
   ...SPECS_APPROVAL_ROUTES,
@@ -379,6 +388,8 @@ export const ROUTES = {
   ...STUDIO_ROUTES,
   ...STUDIO_ACCESS_ROUTES,
   ...STUDIO_LOCK_ROUTES,
+  ...STUDIO_UNIT_ROUTES,
+  ...STUDIO_UNIT_RULE_ROUTES,
   ...STUDIO_PIPELINE_ROUTES,
   ...STUDIO_NOTE_ROUTES,
   ...STUDIO_ASSISTANT_ROUTES,
@@ -390,6 +401,7 @@ export const ROUTES = {
   ...STUDIO_PROGRESS_ROUTES,
   ...STUDIO_GIT_ROUTES,
   ...STUDIO_JUDGE_ROUTES,
+  ...STUDIO_TABLES_ROUTES,
   ...STUDIO_MAP_ROUTES,
   ...STUDIO_PROJECT_ROUTES,
   ...STUDIO_RUNTIME_ROUTES,

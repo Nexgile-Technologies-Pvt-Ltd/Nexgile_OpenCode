@@ -153,6 +153,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The releases of a project: what somebody below admin is told, and the second person that a personal space never has
   'studio.releases.ask.notForRole': 'team',
   'studio.releases.key.noneView': 'team',
+  'studio.releases.need.connections.missing_one': 'team',
+  'studio.releases.need.connections.missing_other': 'team',
   'studio.releases.need.person.alone': 'organisations',
   'studio.releases.need.person.missing': 'team',
   'studio.releases.need.place.none': 'team',
@@ -176,6 +178,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.handover.leaving': 'team',
   'specs.handover.stayed.notOrgAdmin': 'team',
   'specs.handover.stayed.roleTooLow': 'team',
+  // HLP-3: the only member of a personal space may make everything, so nobody is told who else can
+  'specs.help.empty.skills.who': 'team',
+  'specs.help.empty.who': 'team',
   // SGN-8: nobody else to stand in
   'specs.deputies.errors.notAllowed': 'team',
   'specs.deputies.errors.roleMissing': 'team',
@@ -184,6 +189,12 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.differences.answers.mayNotCode': 'team',
   'specs.differences.answers.mayNotText': 'team',
   'specs.differences.whoCan.roles': 'team',
+  // DFT-5: nobody else to ask when the only member does not answer, so neither the settings nor these lines are shown
+  'specs.differences.askedNext.admins_one': 'team',
+  'specs.differences.askedNext.admins_other': 'team',
+  'specs.differences.askedToo.admins': 'team',
+  'specs.drift.nobodyAnswers.admins': 'team',
+  'specs.drift.nobodyAnswers.daysOfAdmins': 'team',
   // SCP-6: only an organisation can have guests, so nobody outside a personal space is asked there
   'specs.questionSets.ask.outside': 'team',
   'specs.questionSets.people.email': 'team',

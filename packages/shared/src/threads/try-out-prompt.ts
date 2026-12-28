@@ -16,6 +16,11 @@ function inert(text: string, max: number): string {
   return out.length > max ? `${out.slice(0, max - 1)}…` : out
 }
 
+/** `src/shop/basket.ts:12` and `basket.ts`, but neither `/basket.html`, which is an address, nor Node.js. */
+const FILE_NAME = /(?<![\w/.:-])(?!(?:node|next|nuxt|vue|react|express|ember|three|d3)\.js\b)(?:[\w.-]+\/)*[\w-][\w.-]*\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|cs|php|vue|svelte|css|scss|html?|sql|ya?ml|json|toml|sh)\b(?::\d+)*/gi
+/** `basket[name]`, `merge()` and `store.set(key, 1)`; "item(s)" is a word. */
+const CODE = /[\w$]+(?:\.[\w$]+)*(?:\[[\w$'".]+\]|\(\))|[\w$]+(?:\.[\w$]+)+\([^()\n]*\)/g
+
 /**
  * What the building agent says about where to look, without what would show the change: no blocks of code, no lines of a diff, no
  * names of files.
@@ -27,7 +32,8 @@ export function lookAtText(text: string | undefined): string {
     .split('\n')
     .filter(line => !/^\s*(?:[+-]{1,3}\s|@@|diff --git|index [0-9a-f]{7})/.test(line))
     .join(' ')
-    .replace(/(?:[\w.-]+\/)+[\w.-]+\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|cs|php|vue|svelte|css|scss|html?|sql|ya?ml|json|toml|sh)(?::\d+)?\b/g, '[a file]')
+    .replace(FILE_NAME, '[a file]')
+    .replace(CODE, '[code]')
   return inert(words, TRY_OUT_LIMITS.lookAtChars)
 }
 

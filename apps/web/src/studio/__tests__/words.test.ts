@@ -38,6 +38,8 @@ describe('a condition in words', () => {
     ['len(where(${input.lines}, "discount")) > 0', 'the length of (the items of “lines” from the start that have “discount”) is more than 0'],
     ['contains(pick(${input.lines}, "customer.country"), "DE")', '(“customer.country” of each item of “lines” from the start) contains “DE”'],
     ['join(${input.tags}, ", ") == "a, b"', '“tags” from the start as one text with “, ” between them is “a, b”'],
+    ['max(${input.prices}) > min(${input.total}, 7)', '(the largest of “prices” from the start) is more than (the smallest of “total” from the start and 7)'],
+    ['${input.total} - max(${input.a}, max(${input.b}, 2)) > 0', '“total” from the start − (the largest of “a” from the start and (the largest of “b” from the start and 2)) is more than 0'],
     ['sum(${input.prices}) >= sum(first(sort(${input.prices}, "down"), 3))', 'the sum of “prices” from the start is the sum of (the first 3 of (“prices” from the start in order, the largest first)) or more'],
     ['len(unique(${input.lines}, "customer")) == len(unique(${input.tags}))', 'the length of (the first item of “lines” from the start for each “customer”) is the length of (each value of “tags” from the start once)'],
     ['sum(${input.lines}, "amount", 3) > 1', 'sum(${input.lines}, "amount", 3) > 1'],

@@ -1,6 +1,7 @@
 /**
  * What the Runtime does with an order of Studio (STU-12): it looks at its own settings first, whatever Studio looked at, fetches the draft,
- * and lets the part of the program that can run it do so. There are three kinds, `try`, `tests` and `judge`, and all of them only in an area for tests.
+ * and lets the part of the program that can run it do so. There are four kinds, `try`, `tests`, `judge` and `tables`, and all of them only in an area for
+ * tests.
  */
 import { readOrder, STUDIO_LINK_LIMITS, type StudioLinkAnswer, type StudioLinkFailure, type StudioLinkOrder, type StudioLinkOrderKind, type StudioLinkTakes, takesOrder, type TryProgress } from '@nexgile/agent-spec/studio-link'
 
@@ -10,7 +11,7 @@ export interface OrderInput<K extends StudioLinkOrderKind = StudioLinkOrderKind>
    * goes on with the work of the first time or answers with its result, and starts nothing twice.
    */
   order: Extract<StudioLinkOrder, { do: K }>
-  /** The draft as `packPackage` makes it. It is not signed, so nothing but this order may run it. Empty for `judge`, which is about no draft. */
+  /** The draft as `packPackage` makes it. It is not signed, so nothing but this order may run it. Empty for `judge` and `tables`, which are about no draft. */
   archive: Uint8Array
   /** The bytes of a file that the order, or what somebody says to it, names. Null: Studio does not have it any more. */
   file(id: string): Promise<Uint8Array | null>
@@ -86,8 +87,8 @@ export interface OrderRules {
   runners: OrderRunners
 }
 
-/** The kinds that this Runtime tells Studio that it takes: the settings let them in, and the program can do them. */
-export const takesOf = ({ takes, runners }: Pick<OrderRules, 'takes' | 'runners'>): StudioLinkTakes[] => takes.filter((kind) => kind === 'releases' || runners[kind] !== undefined)
+/** What this Runtime tells Studio that it takes: the settings let it in, and the program can do it. The lists are for every program, and an order needs one that does it. */
+export const takesOf = ({ takes, runners }: Pick<OrderRules, 'takes' | 'runners'>): StudioLinkTakes[] => takes.filter((kind) => kind === 'releases' || kind === 'rules' || runners[kind] !== undefined)
 
 /** The order, when this Runtime does it. Throws `OrderFailed` with what is in the way. */
 export function acceptedOrder(value: unknown, { takes, areas, runners }: OrderRules): { order: StudioLinkOrder; run: OrderRunner } {

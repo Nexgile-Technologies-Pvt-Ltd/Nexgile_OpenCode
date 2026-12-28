@@ -92,9 +92,12 @@ export interface Subject {
 }
 
 /** The value itself, or what stands in its place; the current key of the Runtime first. */
-export function subjectsOf(sealer: Sealer, areaId: string, field: string, { value, isHidden }: Subject): string[] {
+export const subjectsOf = (sealer: Sealer, areaId: string, field: string, subject: Subject): string[] => standInsOf(sealer, ['memory', areaId, field], subject)
+
+/** The same for whatever is found by its value. `place`: the same hidden value has another digest in another place. */
+export function standInsOf(sealer: Sealer, place: readonly string[], { value, isHidden }: Subject): string[] {
   const subject = spelled(value)
-  if (isHidden) return sealer.digests(subject, ['memory', areaId, field]).map((digest) => `${HIDDEN}${digest}`)
+  if (isHidden) return sealer.digests(subject, place).map((digest) => `${HIDDEN}${digest}`)
   const isItself = subject.length <= MOST_SUBJECT && isSaveable(subject) && !subject.startsWith(HIDDEN) && !subject.startsWith(LONG)
   return [isItself ? subject : `${LONG}${sha256(subject)}`]
 }
@@ -184,7 +187,7 @@ export async function fillMemory({ store, clock, content, keys }: AgentMemoryOpt
 }
 
 /** What stands behind the value of a case: a sign holds only there, and the memory is there for the next one. Null: the sign stands for nothing. */
-async function trueSubject(content: Pick<ContentChecks, 'reveal'>, { areaId, caseId, value: written }: { areaId: string; caseId: string; value: string }): Promise<Subject | null> {
+export async function trueSubject(content: Pick<ContentChecks, 'reveal'>, { areaId, caseId, value: written }: { areaId: string; caseId: string; value: string }): Promise<Subject | null> {
   const [sign] = signsIn(written)
   if (!sign) return { value: written, isHidden: false }
   const { value, unknown } = await content.reveal({ areaId, caseId, value: written })

@@ -109,6 +109,10 @@ What a program sent wrong, in a request or in an event, is also in the [list of 
 
 A field with `format: file` takes a file that came in before: hand it in, and name its number in the input. A small program can send both [in one request](files.md#a-start-with-its-files-in-one-request), and [an event](files.md#an-event-with-a-file) names the address of the file or brings it along. [Files](files.md) has the requests, what is refused and who looks for viruses.
 
+### To hear when the run is over
+
+With `webhook` in the request, the Runtime calls an address when this run waits for a person or is over: [an address in the start of a run](programs.md#an-address-in-the-start-of-a-run). Or your program [follows the run](programs.md#follow-one-run) with one request that stays open.
+
 ### Headers that go on to the systems
 
 An MCP server may want to know for which tenant or in which language it is asked, and the package cannot know that. So the settings of a connection can name up to 20 headers (`pass_on`, [mcp.md](mcp.md#headers-from-the-start-of-a-run)), and what the request that starts a run has under these names goes along with each call to this server, also from the runs that this one starts.

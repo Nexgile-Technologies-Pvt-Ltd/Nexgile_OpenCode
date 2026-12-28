@@ -91,13 +91,13 @@ export const LONG_TOOLS = Object.freeze({
   propose_difference_reasons: 'parity',
   check_platform_upgrade: 'platform_upgrade',
   propose_merge: 'merge',
-} as const satisfies Record<AgentChatTask, LongRun>)
+} as const satisfies Record<Exclude<AgentChatTask, 'new_change'>, LongRun>)
 export type LongTool = keyof typeof LONG_TOOLS
 
 /** How a called long tool stands in the answer's `skill_reads`, beside the ids of the skills it read. */
-const longToolKey = (tool: LongTool) => `tool:${tool}`
-/** A question's `skill_reads`: the long tool that its button asked for, so that a question that waits keeps it. */
-export const taskReads = (task: LongTool | null): string | null => (task === null ? null : JSON.stringify({ [longToolKey(task)]: 1 }))
+const longToolKey = (tool: AgentChatTask) => `tool:${tool}`
+/** A question's `skill_reads`: what its button asked for, so that a question that waits keeps it. */
+export const taskReads = (task: AgentChatTask | null): string | null => (task === null ? null : JSON.stringify({ [longToolKey(task)]: 1 }))
 const LONG_TOOL_KEYS = JSON.stringify((Object.keys(LONG_TOOLS) as LongTool[]).map(longToolKey))
 
 /** A turn's cost cap and wall time, and the workflow whose raised caps it has (null: a turn's own caps). */
@@ -138,9 +138,11 @@ const LONG_RUNS = JSON.stringify(Object.keys(WORKFLOW_SKILL_SOURCES))
  * stored), or null. `plans`: the question asks for a plan (Plan first), or is the pick of such an answer's card. `task`:
  * the long tool that the button's request is for.
  */
-export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null, { plans = false, task = null }: { plans?: boolean; task?: LongTool | null } = {}): Promise<LongRun | null> {
+export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null, { plans = false, task = null }: { plans?: boolean; task?: AgentChatTask | null } = {}): Promise<LongRun | null> {
   if (!(await mayRunWorkflow(tx, who))) return null
   if (plans) return 'plan'
+  // HLP-2: one card, or one first draft: a turn like another
+  if (task === 'new_change') return null
   if (task !== null) return LONG_TOOLS[task]
   if (chosenSkillId !== null) return workflowOfSkill(tx, who, chosenSkillId)
   const [last] = await tx.named('specs.agent_chat.last_skill')<{ skillId: string }>`

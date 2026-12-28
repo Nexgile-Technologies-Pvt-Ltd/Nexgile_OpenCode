@@ -12,20 +12,22 @@ import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import { pause } from '../clock/index.ts'
 import type { Clock, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelRequest, ModelTry, ModelUsage, ModelWatch, PassedOverReason, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
-import { type Chosen, nameOf, type NextChosen, placeOf } from './chosen.ts'
+import { azureTokens, type AzureTokens } from './azure.ts'
+import { type Chosen, nameOf, type NextChosen, placeOf, seesPictures } from './chosen.ts'
 import { compare, highest, sum } from './decimal.ts'
-import { failureOf, MAY_PASS, retryAfterOf, sentenceFor } from './failures.ts'
+import { failureOf, MAY_PASS, retryAfterOf, sentenceFor, withAnswer } from './failures.ts'
 import { googleAccess, GoogleAccessProblem, type GoogleAccess } from './google-access.ts'
-import { beginningOf, leastInputTokens, mostInputTokens, mostOutputTokens } from './highest-use.ts'
+import { beginningOf, leastInputTokens, mostInputTokens, mostOutputTokens, pictureTokensOf } from './highest-use.ts'
 import { type AboutCall, aboutCall, askInTurn, type AwayOfList } from './in-turn.ts'
 import { KeyProblem, vendorCall, type VendorCall } from './kinds.ts'
-import { fromPi, toPi } from './messages.ts'
+import { fromPi, sentPictures, toPi } from './messages.ts'
 import { listedModel, type ListedModel } from './price-list.ts'
 import { costOf, highestCostOf, type ModelPrices } from './prices.ts'
-import { withoutQuestion } from './repeated.ts'
+import { withoutPictures, withoutQuestion } from './repeated.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
+import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { withoutMasked, withoutSecrets } from '../secrets/without.ts'
-import { type ConnectionSettings, labelsInWords, lacksLabels, ownPrices, type ModelChoice, type ModelSettings, reportValuesOf, SLOW_AFTER_SECONDS } from './settings.ts'
+import { type ConnectionSettings, labelsInWords, lacksLabels, newWay, ownPrices, type ModelChoice, type ModelSettings, reportValuesOf, SLOW_AFTER_SECONDS } from './settings.ts'
 import { digestOfTest } from './test-of.ts'
 import { knownLeftOut, leftOutOf, type ModelValues, refusedValue, valuesOf, without } from './values.ts'
 import { type ModelStates, statesInMemory } from './states.ts'
@@ -33,7 +35,7 @@ import { type ModelStates, statesInMemory } from './states.ts'
 /** Something that a person has to repair. The same one is told at most once an hour. */
 export interface ModelNotice {
   areaId: string
-  code: 'model_gone' | 'not_allowed' | 'not_set_up' | 'no_price' | 'away' | 'not_tested' | 'not_for_agent'
+  code: 'model_gone' | 'not_allowed' | 'not_set_up' | 'no_price' | 'away' | 'not_tested' | 'not_for_agent' | 'no_pictures'
   /** The connection and the model, or the role that has none. */
   about: { connection: string; model: string } | { role: string }
   message: string
@@ -56,6 +58,8 @@ export interface ModelClientParts {
   settings(request: Pick<ModelRequest, 'areaId' | 'runId'>): ModelSettings | Promise<ModelSettings>
   secrets: SecretSource
   network: Network
+  /** Why this release may not use this model, whatever the settings say, or null. `names`: what the settings call it, and the model that it is. */
+  refuses?(request: Pick<ModelRequest, 'areaId' | 'releaseDigest'>, names: readonly string[]): Promise<string | null>
   /** Has this release passed its tests with this model in the place of the one that the role has (EVL-3)? */
   reserveTested(question: ReserveQuestion): Promise<boolean>
   /** What all copies of the program know of the models that do not answer. Without it, no model of a list has a test, and so none steps in. */
@@ -64,6 +68,9 @@ export interface ModelClientParts {
   tell(notice: ModelNotice): Promise<void>
   clock: Clock
   google?: GoogleAccess
+  azure?: AzureTokens
+  /** Whether the area has the part `models`, with which some ways to a model came. Without it, every area has it. */
+  hasNewWays?(areaId: string): boolean
   /** Between 0 and 1. Only a test gives another one. */
   random?(): number
 }
@@ -74,6 +81,8 @@ const WAITS_MS = [1_000, 4_000]
 /** A vendor that asks for a longer wait is not asked again here. */
 const LONGEST_WAIT_MS = 20_000
 const SAME_NOTICE_MS = 60 * 60_000
+/** So long a model gets no pictures after its vendor has refused a request with some and taken it without them. */
+const BLIND_MS = 60 * 60_000
 /** A model that has not answered for so long is told. A shorter time passes by itself before anybody has read of it. */
 const AWAY_MS = 5 * 60_000
 /** Of an answer, at least so much is read, and more for a model that may write more: a vendor sends some hundred bytes around each token. */
@@ -99,18 +108,21 @@ interface Asking {
   reader?: ModelWatch | undefined
   /** In seconds: a model that has not begun by then is given up. */
   slowAfter?: number | undefined
+  /** It gets the texts alone. */
+  isBlind?: boolean
 }
 
 /** What a model costs: what the settings say, and else the list that comes with the program. */
 export async function pricesFor(connection: ConnectionSettings, choice: ModelChoice): Promise<{ listed: ListedModel | null; prices: ModelPrices | null }> {
   // the model on this machine writes nothing, and nobody sends a bill for it
   if (connection.kind === 'on-this-machine') return { listed: null, prices: null }
-  const listed = await listedModel(connection, choice.knownAs ?? choice.model)
+  const listed = await listedModel(connection, choice.knownAs ?? choice.model, choice.model)
   return { listed, prices: ownPrices(choice) ?? listed?.prices ?? null }
 }
 
 export function createModelClient(parts: ModelClientParts): ModelClient {
   const google = parts.google ?? googleAccess({ fetch: parts.network.fetch, clock: parts.clock })
+  const azure = parts.azure ?? azureTokens({ fetch: parts.network.fetch, own: parts.secrets, now: () => parts.clock.now() })
   const random = parts.random ?? Math.random
   const general = new Map<string, number>()
   /** The models whose last calls all failed with something that may pass: since when, and who heard of it. */
@@ -119,12 +131,30 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   const states = parts.states ?? statesInMemory()
   /** The values that a vendor has said its model does not take, until the program begins again. */
   const refused = new Map<string, ReadonlySet<LeftOutValue>>()
+  /** The models whose vendor has refused pictures, and when. */
+  const blind = new Map<string, Date>()
+  /** The requests that went out with their pictures. */
+  const shown = new WeakSet<ModelRequest>()
 
-  return { highestCost, call }
+  return { highestCost, takesPictures, call }
+
+  function sees(chosen: Chosen): boolean {
+    const since = blind.get(keyOf(chosen))
+    return seesPictures(chosen.choice, chosen.listed) && (since === undefined || parts.clock.now().getTime() - since.getTime() >= BLIND_MS)
+  }
+
+  async function takesPictures(about: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<number | null> {
+    const request: ModelRequest = { ...about, releaseDigest: '', instructions: '', messages: [], tools: [], maxOutputTokens: 1 }
+    const main = await chosenFor(request, request.role)
+    if (!main) return null
+    const others = main.choice.next ? await nextOf(request, main) : request.role === 'main' ? [await chosenFor(request, 'reserve')] : []
+    const seeing = [main, ...others].filter((one): one is Chosen => one !== null && sees(one) && lacksLabels(one.connection, request.labels).length === 0)
+    return seeing.length === 0 ? null : Math.max(...seeing.map(({ choice }) => pictureTokensOf(choice)))
+  }
 
   async function highestCost(request: ModelRequest): ReturnType<ModelClient['highestCost']> {
     const main = await chosenFor(request, request.role)
-    if (!main || lacksLabels(main.connection, request.labels).length > 0) return { kind: 'cost', usd: '0' }
+    if (!main || lacksLabels(main.connection, request.labels).length > 0 || (await refusedFor(request, main)) !== null) return { kind: 'cost', usd: '0' }
     if (!main.prices) {
       const about = placeOf(main)
       // each agent has a limit for its money, so none can ask this model
@@ -146,6 +176,11 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   async function call(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
+    const answer = await answerTo(request, signal, reader)
+    return shown.has(request) ? { ...answer, hadPictures: true } : answer
+  }
+
+  async function answerTo(request: ModelRequest, signal?: AbortSignal, reader?: ModelWatch): Promise<ModelAnswer> {
     signal?.throwIfAborted()
     const main = await chosenFor(request, request.role)
     if (!main) {
@@ -156,6 +191,12 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const lacks = lacksLabels(main.connection, request.labels)
     if (lacks.length > 0) {
       const answer = failed('not_for_agent', main, `It lacks ${labelsInWords(lacks)}, which the agent asks for. Give this agent a role of its own, whose models have all of its labels.`, [])
+      await tell({ areaId: request.areaId, code: 'not_for_agent', about: placeOf(main), message: answer.message })
+      return answer
+    }
+    const refused = await refusedFor(request, main)
+    if (refused !== null) {
+      const answer = failed('not_for_agent', main, `${refused} Give this agent another model, or ask in Studio.`, [])
       await tell({ areaId: request.areaId, code: 'not_for_agent', about: placeOf(main), message: answer.message })
       return answer
     }
@@ -181,7 +222,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   /** Why `one` cannot step in for `main` now, or null. Nothing here asks a vendor. */
   async function whyNot(request: ModelRequest, main: Chosen, one: NextChosen, isTested: (digest: string) => boolean): Promise<PassedOverReason | null> {
-    if (lacksLabels(one.connection, request.labels).length > 0) return 'not_for_agent'
+    if (lacksLabels(one.connection, request.labels).length > 0 || (await refusedFor(request, one)) !== null) return 'not_for_agent'
     // An agent with a limit of money has checked a price: a model without one must not answer in its place
     if (main.prices && !one.prices) return 'price_unknown'
     const room = one.choice.contextTokens ?? one.listed?.contextTokens ?? null
@@ -264,17 +305,32 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   /** One question to one vendor. A value that its model does not take is left out, and the question is asked at once without it. */
   async function ask(request: ModelRequest, chosen: Chosen, tries: ModelTry[], about: AboutCall, asking: Asking): Promise<ModelAnswer> {
-    const known = [...knownLeftOut(chosen.connection.kind, chosen.choice, chosen.listed), ...(refused.get(keyOf(chosen)) ?? [])]
+    const known = [...knownLeftOut(chosen.connection, chosen.choice, chosen.listed), ...(refused.get(keyOf(chosen)) ?? [])]
     const learned: LeftOutValue[] = []
+    const hasPictures = sees(chosen) && request.messages.some(message => sentPictures(message).length > 0)
+    let isBlind = !hasPictures
+    let why = ''
     for (;;) {
       const leftOut = [...known, ...learned]
       const values = without(chosen.values, leftOut)
-      const answer = await once(request, chosen, values, tries, about, asking)
+      const answer = await once(request, chosen, values, tries, about, { ...asking, isBlind })
       const isRefused = answer.kind === 'failed' && answer.code === 'bad_request'
       const value = isRefused ? refusedValue(about.said, values) : null
       if (value !== null) {
         learned.push(value)
         continue
+      }
+      // the text of the pages is there too, so the work can go on without the pictures
+      if (!isBlind && (isRefused || (answer.kind === 'failed' && answer.code === 'too_long'))) {
+        isBlind = true
+        // a request that is too long says nothing about the next one
+        if (isRefused) why = about.forOperators
+        continue
+      }
+      if (why !== '' && answer.kind === 'answer') {
+        blind.set(keyOf(chosen), parts.clock.now())
+        const place = placeOf(chosen)
+        await tell({ areaId: request.areaId, code: 'no_pictures', about: place, message: `The model "${place.model}" of the connection "${place.connection}" did not take a request with pictures, and took it without them. For an hour it gets the texts alone. When it cannot see, write "sees: false" beside it in the settings. ${why}` })
       }
       // when it says no without the value too, the value was not what it did not like
       if (learned.length > 0 && !isRefused) refused.set(keyOf(chosen), new Set([...(refused.get(keyOf(chosen)) ?? []), ...learned]))
@@ -284,13 +340,14 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   /** One request to one vendor. */
-  async function once(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter }: Asking): Promise<ModelAnswer> {
+  async function once(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, isBlind }: Asking): Promise<ModelAnswer> {
     const ended = new AbortController()
     const both = AbortSignal.any([ended.signal, ...(signal ? [signal] : []), ...(reader ? [reader.enough] : [])])
     const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
-    const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null, repeatsQuestion = false): Promise<Failed> => {
-      const answer = failed(code, chosen, said, tries, usage, seen.retryAfterMs)
-      about.forOperators = repeatsQuestion ? `${sentenceFor(code, placeOf(chosen), '')} Its answer repeats a part of the question, so it is not shown here.` : answer.message
+    /** `why`: a sentence that says more than the usual one for this code. */
+    const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null, repeatsQuestion = false, why: string | null = null): Promise<Failed> => {
+      const answer = { ...failed(code, chosen, said, tries, usage, seen.retryAfterMs), ...(why !== null && { message: withAnswer(why, said) }) }
+      about.forOperators = repeatsQuestion ? `${why ?? sentenceFor(code, placeOf(chosen), '')} Its answer repeats a part of the question, so it is not shown here.` : answer.message
       if (code === 'model_gone' || code === 'not_allowed' || code === 'not_set_up') {
         await tell({ areaId: request.areaId, code, about: placeOf(chosen), message: about.forOperators })
       }
@@ -298,11 +355,15 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
     const record = (failure: ModelFailure | null) => tries.push({ connection: chosen.connectionId, model: chosen.choice.model, failure })
 
+    const way = parts.hasNewWays?.(request.areaId) === false ? newWay(chosen.connection, chosen.choice.model) : null
+    if (way !== null) return fail('not_set_up', `It ${way}, a new part of the models that is off in this area. The settings file switches it on: "features: [models]".`)
+
     let vendor: VendorCall
     try {
       vendor = await vendorCall(chosen.connectionId, chosen.connection, chosen.choice, chosen.listed, {
         secrets: parts.secrets,
         google,
+        azure,
         signal: both,
         fetch: async (input, init) => {
           try {
@@ -327,10 +388,17 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         record(code)
         return fail(code, error.message)
       }
+      if (error instanceof SecretUnreadable) {
+        // whoever gives the tokens is away: that passes, as when the vendor itself is
+        const isAway = error.code === 'away'
+        const code = isAway ? 'server_error' : 'not_allowed'
+        const { connection, model } = placeOf(chosen)
+        record(code)
+        return fail(code, '', null, false, `The model "${model}" of the connection "${connection}" cannot be asked${isAway ? ' now' : ''}: ${error.message}`)
+      }
       throw error
     }
 
-    const secrets = [...vendor.secrets, ...parts.network.secrets]
     const counted = { usage: 'none' as 'none' | 'input' | 'all', version: null as string | null }
     let pieces = 0
     let late: 'first' | 'next' | null = null
@@ -338,7 +406,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     let timer = endAfter('first', firstWithin)
     let answer: AssistantMessage
     try {
-      const context = normalizeContext(toPi(request, { ...placeOf(chosen), api: vendor.model.api, provider: vendor.model.provider }))
+      const context = normalizeContext(toPi(request, { ...placeOf(chosen), api: vendor.model.api, provider: vendor.model.provider, sees: !isBlind }))
+      if (!isBlind) shown.add(request)
       const stream = vendor.stream(context, {
         ...vendor.options,
         maxTokens: Math.max(request.maxOutputTokens, Math.min(request.maxOutputTokens + vendor.roomToThink, vendor.model.maxTokens)),
@@ -394,7 +463,10 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       }
     }
 
-    const text = withoutMasked(withoutSecrets(seen.tooLarge ?? [withoutPiece(answer.errorMessage ?? ''), seen.networkError ?? ''].filter(one => one !== '').join(' '), secrets), secrets)
+    const said = seen.tooLarge ?? [withoutPiece(answer.errorMessage ?? ''), seen.networkError ?? ''].filter(one => one !== '').join(' ')
+    // one more can have come on the way
+    const secrets = [...vendor.secrets, ...parts.network.secrets]
+    const text = withoutMasked(withoutSecrets(isBlind ? said : withoutPictures(said), secrets), secrets)
     // A word of a customer, such as "expired", does not say why the vendor said no
     const own = withoutQuestion(text, request)
     const bedrock = answer.diagnostics?.find(one => one.type === 'bedrock_response_failure')?.details
@@ -411,10 +483,12 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
               stopReason: answer.rawStopReason ?? null,
               begun: pieces > 0 && (answer.content.length > 0 || counted.usage !== 'none'),
             })
-    record(code)
+    const repair = pieces === 0 && late === null ? (vendor.repair?.(seen.status, own.words) ?? null) : null
+    record(repair?.code ?? code)
     about.isSilent = late === 'first'
     about.isSlow = late === 'first' && slowAfter !== undefined
     about.said = own.words
+    if (repair) return fail(repair.code, repair.isLikely ? text : '', null, repair.isLikely && own.repeats, repair.message)
     const within = late === 'first' ? firstWithin : chosen.connection.nextPieceWithin
     // The vendor did work as soon as it sent a piece of an answer, and it may count that work
     const paid = code === 'broken_answer' || (code === 'filtered' && pieces > 0)
@@ -487,7 +561,12 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     // it makes vectors and writes nothing; the settings refuse it for any other role
     if (connection.kind === 'on-this-machine') return null
     const { listed, prices } = await pricesFor(connection, choice)
-    return { connectionId: choice.connection, connection, choice, listed, prices, values: valuesOf(choice, connection.kind, request) }
+    return { connectionId: choice.connection, connection, choice, listed, prices, values: valuesOf(choice, connection, request) }
+  }
+
+  /** Why the rules above this release do not let it use this model, or null. */
+  async function refusedFor({ areaId, releaseDigest }: ModelRequest, { choice: { model, knownAs } }: Chosen): Promise<string | null> {
+    return (await parts.refuses?.({ areaId, releaseDigest }, knownAs === undefined ? [model] : [model, knownAs])) ?? null
   }
 
   /** The reserve model of the area, when this release may use it in place of `main`. */
@@ -497,7 +576,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     if (!reserve) return null
     // An agent with a limit of money has checked a price: a model without one must not answer in its place
     if (main.prices && !reserve.prices) return null
-    if (lacksLabels(reserve.connection, request.labels).length > 0) return null
+    if (lacksLabels(reserve.connection, request.labels).length > 0 || (await refusedFor(request, reserve)) !== null) return null
     return (await isReserveTested(request, reserve, false)) ? reserve : null
   }
 
@@ -539,7 +618,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 const keyOf = (chosen: Chosen): string => JSON.stringify(placeOf(chosen))
 
 const mostOf = (request: ModelRequest, chosen: Chosen): { inputTokens: number; outputTokens: number } => ({
-  inputTokens: mostInputTokens(request, placeOf(chosen), chosen.choice.contextTokens ?? chosen.listed?.contextTokens ?? null),
+  inputTokens: mostInputTokens(request, placeOf(chosen), chosen.choice.contextTokens ?? chosen.listed?.contextTokens ?? null, seesPictures(chosen.choice, chosen.listed) ? pictureTokensOf(chosen.choice) : 0),
   outputTokens: mostOutputTokens(request, chosen.choice.thinking !== 'off'),
 })
 

@@ -407,7 +407,8 @@ test('DFT-3: two people at once, somebody else must say, giving it on, a refusal
   await give.locator('[data-person-input]').fill('Eddie')
   await give.locator('[data-person-option]').first().click()
   await give.locator('[data-difference-person-send]').click()
-  await expect(eddie.page.locator('[data-difference-responsible]')).toHaveText('You look after it.')
+  await expect(eddie.page.locator('[data-difference-given="me"]')).toContainText('You took it (')
+  await expect(eddie.page.locator('[data-difference-responsible]')).toHaveCount(0)
   await press(eddie.page, 'text_wrong').click()
   await expect(result(eddie.page)).toContainText('The code is right')
   await expect(result(page)).toContainText('Eddie Editor decided this on', soon())
@@ -428,7 +429,7 @@ test('DFT-3: a Viewer reads it; it ends by itself while it is open, and in a sec
   await expect(viewer.locator('[data-difference-press], [data-difference-way]')).toHaveCount(0)
   const who = viewer.locator('[data-difference-who-can]')
   await expect(who).toContainText('You can read this question, but not answer it.')
-  await expect(who).toContainText('Olivia Owner looks after it.')
+  await expect(viewer.locator('[data-difference-responsible]')).toHaveText('Olivia Owner is asked first, because the drift checks of this project run in their name.')
   await expect(who).toContainText('can answer it.')
   await expectNoSeriousViolations(viewer)
 

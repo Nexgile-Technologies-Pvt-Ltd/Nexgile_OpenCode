@@ -89,6 +89,7 @@ import { projectWritingStandard } from '../templates.ts'
 import { ruleSkillsOf } from '../agent-chat/skill-rules.ts'
 import { shippedSkillOf } from '../builtin-skills.ts'
 import { readableSkill } from '../agent-chat/skills.ts'
+import { recordJobUses, type UsingJob } from '../skill-uses/record.ts'
 import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import { houseRulesOf } from '@nexgile/spec-model/skills/house-rules'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
@@ -293,7 +294,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         // REG-4: a fact that nothing gives is an assumption, not an invented number
         ...(ctx.assumptions ? { assumptions: true } : {}),
         // SSK-2.2: the team's writing rules for the target's kind
-        ...(ctx.skillRules && job.requestedBy ? { writingRules: await jobWritingRules(tx, job.projectId, job.requestedBy, job.target) } : {}),
+        ...(ctx.skillRules && job.requestedBy ? { writingRules: await jobWritingRules(tx, job, job.requestedBy) } : {}),
         // DSI-4: the team's words for what the documents are about
         ...(ctx.terms ? { terms: await ctx.terms({ specId: spec?.id ?? null, texts: [doc.markdown, job.instruction ?? '', spec?.title ?? '', ...documents.map((d) => d.markdown)] }) } : {}),
       }
@@ -555,17 +556,21 @@ async function proposeDraftedRuleChanges(env: AgentJobsEnv, job: AgentJobRow, re
 }
 
 /** SSK-2.2: the skills of the project tied to the target's kind of writing, with their current text, as `userId` may read them. */
-async function jobWritingRules(tx: OrgTx, projectId: string, userId: string, target: AgentJobTarget): Promise<SpecAgentWritingRule[]> {
-  const action = specAgentRuleActionOf(target)
+async function jobWritingRules(tx: OrgTx, job: Pick<AgentJobRow, 'target'> & UsingJob, userId: string): Promise<SpecAgentWritingRule[]> {
+  const { projectId } = job
+  const action = job.target === null ? null : specAgentRuleActionOf(job.target)
   if (!action) return []
   const out: SpecAgentWritingRule[] = []
+  const used: string[] = []
   for (const k of await ruleSkillsOf(tx, projectId, action)) {
     const skill = await readableSkill(tx, { userId, projectId }, k.id)
     if (!skill) continue
+    used.push(skill.id)
     const instructions = skillInstructionsOf(skill.markdown)
     const shipped = shippedSkillOf(k.source)
     out.push({ name: skill.name, title: skill.title, instructions, houseRules: shipped ? houseRulesOf(instructions, skillInstructionsOf(shipped.markdown)) : null })
   }
+  await recordJobUses(tx, job, used)
   return out
 }
 

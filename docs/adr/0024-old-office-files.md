@@ -8,7 +8,7 @@
 
 ## Context
 
-Shared drives are full of files in the formats of before 2007 (`.doc`, `.xls`, `.ppt`), RTF and OpenDocument. Knowledge refused them. DRD-11 (#886) reads them, and saved emails (`.msg`, `.eml`), which need no such program (`apps/platform-api/src/knowledge/convert/message.ts`).
+Shared drives are full of files in the formats of before 2007 (`.doc`, `.xls`, `.ppt`), RTF and OpenDocument. Knowledge refused them. DRD-11 (#886) reads them, and saved emails (`.msg`, `.eml`), which need no such program (`packages/file-readers/src/message.ts`).
 
 The readers of `.docx`, `.xlsx` and `.pptx` files find struck-through text, open changes, hidden sheets and drawings (DRD-2, 3, 7, 8). A `.doc` file has to give the same text as the `.docx` file it would have been.
 
@@ -39,9 +39,9 @@ A, as the owner decided. It reuses every rule of today's readers, and the crafte
 LibreOffice turns the old file into today's format, and today's reader reads that (2026-12-22).
 
 - **Two images of one Dockerfile.** `infra/Dockerfile.api` takes `--build-arg OFFICE=libreoffice` (`none` when left out). The second image is called `knowledge-extract`.
-- **A new, empty profile for each file** (`convert/office-profile.ts`): macros and active content off, links never updated, the numbers of a workbook as they were saved, and what opens web addresses taken out. The process gets `PATH`, `HOME` and `TMPDIR`, and its folder is deleted afterwards.
+- **A new, empty profile for each file** (`file-readers/office-profile.ts`): macros and active content off, links never updated, the numbers of a workbook as they were saved, and what opens web addresses taken out. The process gets `PATH`, `HOME` and `TMPDIR`, and its folder is deleted afterwards.
 - **One set of limits for the whole tree of processes.** At the time limit the converter and all it started are stopped, and their memory counts together (`converter-process.ts`).
-- **The bytes decide, not the name** (`convert/file-kind.ts`). A web page, a web archive or a table of text that some program saved as `.xls` or `.doc`, and a new file under an old name, are read as what they are. Anything else ends `convert_error`: LibreOffice would show its bytes as text.
+- **The bytes decide, not the name** (`file-readers/file-kind.ts`). A web page, a web archive or a table of text that some program saved as `.xls` or `.doc`, and a new file under an old name, are read as what they are. Anything else ends `convert_error`: LibreOffice would show its bytes as text.
 - **Without LibreOffice** (`process` mode in the image `platform-api`, a developer's machine) old Office files are refused at the upload with 415, `details.reason` `cannot_read_here`. Saved emails are read everywhere.
 
 ## Consequences
@@ -64,4 +64,4 @@ Nothing waits: the choice is made.
 
 ## How to revisit
 
-Another converter replaces `convertWithOffice` in `convert/old-office.ts`. `old-office.test.ts` compares what it gives with the new-format file that each old one was saved from.
+Another converter replaces `convertWithOffice` in `file-readers/old-office.ts`. `old-office.test.ts` compares what it gives with the new-format file that each old one was saved from.

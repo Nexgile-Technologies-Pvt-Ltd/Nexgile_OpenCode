@@ -6,7 +6,9 @@ import { sum } from '../models/decimal.ts'
 import { isAway, storeError } from '../store/errors.ts'
 import { changesBetween, type Change } from './changes.ts'
 import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
+import { askedKept, checkKept } from './kept.ts'
 import { judgeRun } from './judges.ts'
+import { recordedConnections } from './recorded.ts'
 import type { Bench, Failure, GivenFiles, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
 
 export interface RunTestOptions {
@@ -30,7 +32,10 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
   let room: Room | null = null
   try {
     const checked = new CheckedTest(pkg, test)
+    const recorded = new Set(recordedConnections(pkg, test))
     for (const connection of connectionsOf(pkg, test)) {
+      // what the test answers itself is not there for anybody
+      if (recorded.has(connection)) continue
       const isForTests = bench.isForTests(connection, pkg)
       if (isForTests !== true) throw new CannotTest('not_for_tests', `The connection "${connection}" is ${isForTests === null ? 'not set up here' : 'not marked as test'}. A test never touches it.`)
     }
@@ -45,10 +50,12 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     for (const system of room.systems.values()) await system.settle()
     if (systems.length === 0) systems.push(...(await checkSystems(checked, room, over, true)))
     const { facts, changes } = await endOf(room, result.runId, before, people)
+    result.notes.push(...(room.notes?.() ?? []))
     result.costUsd = facts.costUsd
     result.changed = changedBy(facts.attempts)
     result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
-    result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...people.failures])
+    const kept = checkKept(test, await room.kept(askedKept(pkg, test)))
+    result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...kept, ...people.failures])
     const away = facts.failedAgents.find(({ problem }) => problem !== null && NO_MODEL_AT_WORK.has(problem.code))
     // says nothing about the package, unless something was done that nobody expected. That a run failed for want of a model is not the "failed" which a test expects
     if (away && (result.failures.length > 0 || facts.state === 'failed') && !result.failures.some(({ check, forbidden }) => forbidden || check === 'other_change')) {

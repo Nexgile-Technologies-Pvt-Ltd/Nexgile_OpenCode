@@ -2,7 +2,7 @@
  * What happens in a conversation while an answer is on its way (CHT-2), with a number for each thing, so that a window that was cut off goes on
  * where it was. Every function that writes holds the conversation first, as everywhere: so the numbers come in the order in which they are seen.
  */
-import type { ToolRef } from '../contracts/scope.ts'
+import type { UsedTool } from '../contracts/scope.ts'
 import { all, one, type AreaTx, sqlOf } from './internal.ts'
 import type { RunState } from './runs.ts'
 
@@ -15,9 +15,12 @@ export type TalkEvent =
   | { type: 'text'; facts: Record<string, never>; body: Uint8Array }
   /** `body`: the source that a sign of the answer stands for. */
   | { type: 'source'; facts: { number: number }; body: Uint8Array }
-  | { type: 'tool.began'; facts: { call: string; tool: ToolRef; title: string } }
-  | { type: 'tool.ended'; facts: { call: string; tool: ToolRef; title: string; state: 'done' | 'not_done' | 'unknown'; id: string | null } }
-  | { type: 'approval'; facts: { call: string; id: string; tool: ToolRef; title: string; state: 'open' | 'over' } }
+  | { type: 'tool.began'; facts: { call: string; tool: UsedTool; title: string } }
+  /** `ms`: how long it worked, without the time for which it waited for a person. Left out: a program of before wrote it. */
+  | { type: 'tool.ended'; facts: { call: string; tool: UsedTool; title: string; state: 'done' | 'not_done' | 'unknown'; id: string | null; ms?: number } }
+  /** The answer waits for a person, or no longer. `after`: when it goes on, the number of the last message that was there then. */
+  | { type: 'approval'; facts: { call: string; id: string; tool: UsedTool; title: string; state: 'open' | 'over'; after?: number } }
+  | { type: 'question'; facts: { call: string; id: string; state: 'open' | 'over'; after?: number } }
   | { type: 'turn.ended'; facts: { state: 'answered' | 'stopped' } }
   | { type: 'turn.failed'; facts: Record<string, never> }
 export type NewTalkEvent = TalkEvent & { key?: string }
@@ -29,6 +32,8 @@ export interface HeldTurn {
   conversationId: string
   number: number
   runId: string
+  /** The number of the last message of the person. */
+  last: number
   /** The person wants no answer any more: they have stopped it, or deleted the conversation. */
   isNotWanted: boolean
   isAnswered: boolean
@@ -40,14 +45,14 @@ export interface HeldTurn {
 /** Null: the run is none of a conversation, or its data is deleted. */
 export async function holdTurnOfRun(tx: AreaTx, runId: string): Promise<HeldTurn | null> {
   const sql = sqlOf(tx)
-  const [held] = await sql<{ id: string; state: string }>`
-    select id, state from conversations where area_id = ${tx.area} and id = (select conversation_id from conversation_turns where area_id = ${tx.area} and run_id = ${runId}) for update`
+  const [held] = await sql<{ id: string; state: string; turns: number }>`
+    select id, state, turns from conversations where area_id = ${tx.area} and id = (select conversation_id from conversation_turns where area_id = ${tx.area} and run_id = ${runId}) for update`
   if (!held) return null
-  const row = one(await sql<Omit<HeldTurn, 'conversationId' | 'runId' | 'isNotWanted'> & { isStopped: boolean }>`
+  const row = one(await sql<Omit<HeldTurn, 'conversationId' | 'runId' | 'last' | 'isNotWanted'> & { isStopped: boolean }>`
     select number, stopped_at is not null as "isStopped", answered is not null as "isAnswered", over_at is not null as "isOver", writer, shown from conversation_turns where area_id = ${tx.area} and run_id = ${runId}`)
   if (!row) return null
   const { isStopped, shown, ...turn } = row
-  return { ...turn, shown: shown && new Uint8Array(shown), conversationId: held.id, runId, isNotWanted: isStopped || held.state === 'deleting' }
+  return { ...turn, shown: shown && new Uint8Array(shown), conversationId: held.id, runId, last: held.turns, isNotWanted: isStopped || held.state === 'deleting' }
 }
 
 /** Whoever says this last is the one that writes the answer. The caller holds the turn. */
@@ -88,6 +93,15 @@ export async function tellOfConversation(tx: AreaTx, conversation: string, stopp
   await sqlOf(tx)`select pg_notify(${CONVERSATIONS_CHANNEL}, ${JSON.stringify({ area: tx.area, conversation, ...(stopped && { stopped }) } satisfies TalkNews)})`
 }
 
+/**
+ * Something changed that the answer of this run waits for: an approval, or a question. It holds nothing, so that whoever decides never waits for a
+ * conversation. A run that is no answer has nobody who hears it.
+ */
+export async function tellOfRun(tx: AreaTx, runId: string): Promise<void> {
+  await sqlOf(tx)`
+    select pg_notify(${CONVERSATIONS_CHANNEL}, jsonb_build_object('area', area_id, 'conversation', conversation_id)::text) from conversation_turns where area_id = ${tx.area} and run_id = ${runId}`
+}
+
 /** In their order. `turn`: of this one alone. `goesOnBehind`: of the turns whose runs are not over, and of those that have an event behind this number. */
 export async function listTalkEvents(
   tx: AreaTx, conversationId: string, { after = 0, upTo, turn, goesOnBehind, limit = 500 }: { after?: number; upTo?: number; turn?: number; goesOnBehind?: number; limit?: number | null } = {},
@@ -100,6 +114,16 @@ export async function listTalkEvents(
   return rows.map(({ facts, body, ...row }) => ({ ...row, facts: JSON.parse(facts) as unknown, ...(body && { body: new Uint8Array(body) }) }) as TalkEventRow)
 }
 
+/** What an answer waits for, with everything of it that a person sees change. */
+export interface OpenAsk {
+  kind: 'approval' | 'question'
+  id: string
+  role: string | null
+  /** How many have said something about it. */
+  said: number
+  isStandInAsked: boolean
+}
+
 /** How far a conversation is, for whoever shows it. */
 export interface TalkStanding {
   id: string
@@ -110,7 +134,7 @@ export interface TalkStanding {
   /** Up to this number some of them are deleted: whoever has seen less reads the messages again. */
   gone: number
   /** The turns that have no end yet. */
-  open: Array<{ turn: number; state: RunState; isInLine: boolean; waitsForPerson: boolean }>
+  open: Array<{ turn: number; state: RunState; isInLine: boolean; asks: OpenAsk[] }>
 }
 
 /** Those of these conversations that are there. */
@@ -118,7 +142,10 @@ export async function standingsOfTalks(tx: AreaTx, ids: readonly string[]): Prom
   const rows = await sqlOf(tx)<Omit<TalkStanding, 'open'> & { open: string }>`
     select c.id, c.person_id as "personId", c.state = 'deleting' as "isGone", c.events, c.events_gone as gone,
       (select coalesce(jsonb_agg(jsonb_build_object('turn', t.number, 'state', r.state, 'isInLine', s.begun_at is null,
-          'waitsForPerson', exists (select 1 from approvals a where a.area_id = r.area_id and a.state = 'open' and a.run_id = r.id) or exists (select 1 from questions q where q.area_id = r.area_id and q.state = 'open' and q.run_id = r.id)) order by t.number), '[]')::text
+          'asks', (select coalesce(jsonb_agg(to_jsonb(k) - 'at' order by k.at, k.id), '[]') from (
+            select 'approval' as kind, a.id, a.role, (select count(*) from decisions d where d.area_id = a.area_id and d.approval_id = a.id) as said, a.stand_in_asked_at is not null as "isStandInAsked", a.created_at as at
+              from approvals a where a.area_id = r.area_id and a.run_id = r.id and a.state = 'open'
+            union all select 'question', q.id, q.role, 0, q.stand_in_asked_at is not null, q.created_at from questions q where q.area_id = r.area_id and q.run_id = r.id and q.state = 'open') k)) order by t.number), '[]')::text
         from conversation_turns t join runs r on r.area_id = t.area_id and r.id = t.run_id join starts s on s.area_id = r.area_id and s.run_id = r.id
         where t.area_id = c.area_id and t.conversation_id = c.id and t.answered is null and t.stopped_at is null and r.ended_at is null) as open
     from conversations c where c.area_id = ${tx.area} and c.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`

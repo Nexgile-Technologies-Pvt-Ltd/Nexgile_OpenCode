@@ -3,7 +3,7 @@
  * owner, "Former member" once they left), and **Save view**, **Save changes** and **Delete view**. Sharing needs the
  * right to edit work items; a person without it sees why the box is off. An outdated view says so with **Fix view**.
  */
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { VIEW_LIMITS, type SavedView } from '@nexgile/platform-client'
 import { ChoiceMenu } from '../../shell/ChoiceMenu'
@@ -33,14 +33,27 @@ export interface ViewsBarProps {
   onSaveChanges(): void
   onDelete(): Promise<boolean>
   onFix(): void
+  /**
+   * WRK-4: on the new screens only the menu of the views stands here (and **Save changes** when there is something to save). To save a
+   * new one, or to delete one, is asked for elsewhere on the page (`asked`), and `onAsked` hears when that is over.
+   */
+  quiet?: { asked: 'save' | 'delete' | null; onAsked(): void }
 }
 
 export function ViewsBar(props: ViewsBarProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [dialog, setDialog] = useState<'save' | 'delete' | null>(null)
+  const [own, setOwn] = useState<'save' | 'delete' | null>(null)
+  const { quiet } = props
+  const dialog = quiet ? quiet.asked : own
+  const setDialog = (next: 'save' | 'delete' | null) => (quiet ? next === null && quiet.onAsked() : setOwn(next))
   const [name, setName] = useState('')
   const [shared, setShared] = useState(false)
+  useEffect(() => {
+    if (quiet?.asked !== 'save') return
+    setName('')
+    setShared(false)
+  }, [quiet?.asked])
   const groups = viewGroups(props.views ?? [])
   const owner = (v: SavedView) => (v.ownerFormer || !v.ownerName ? t('specs.workItems.formerMember') : v.ownerName)
   const sections = [
@@ -51,19 +64,19 @@ export function ViewsBar(props: ViewsBarProps) {
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-2" data-views-bar="">
       <div className="flex flex-wrap items-center gap-2">
-        <label id={`${id}-view-label`} htmlFor={`${id}-view`} className="text-label-sm font-medium">{t('specs.views.view')}</label>
+        <label id={`${id}-view-label`} htmlFor={`${id}-view`} className={quiet ? 'sr-only' : 'text-label-sm font-medium'}>{t('specs.views.view')}</label>
         <ChoiceMenu
           id={`${id}-view`}
           data-view-select=""
-          className="h-9 max-w-full gap-x-4 bg-background sm:min-w-40 sm:max-w-64"
+          className={quiet ? 'h-8 max-w-full gap-x-2 bg-background sm:max-w-64 pointer-coarse:h-10' : 'h-9 max-w-full gap-x-4 bg-background sm:min-w-40 sm:max-w-64'}
           value={props.openId}
           onChange={props.onOpen}
           placeholder={t('specs.views.custom')}
           sections={sections}
         />
-        <SecondaryButton className="h-9 !px-2.5 text-label-sm" onClick={() => { setName(''); setShared(false); setDialog('save') }} disabled={props.busy} data-view-save-as="">{t('specs.views.saveAs')}</SecondaryButton>
-        {props.open?.canEdit && props.changed && <PrimaryButton className="h-9 !px-2.5 text-label-sm" onClick={props.onSaveChanges} disabled={props.busy} data-view-save="">{t('specs.views.saveChanges')}</PrimaryButton>}
-        {props.open?.canEdit && <DangerButton className="h-9 !px-2.5 text-label-sm" onClick={() => setDialog('delete')} disabled={props.busy} data-view-delete="">{t('specs.views.delete')}</DangerButton>}
+        {!quiet && <SecondaryButton className="h-9 !px-2.5 text-label-sm" onClick={() => { setName(''); setShared(false); setDialog('save') }} disabled={props.busy} data-view-save-as="">{t('specs.views.saveAs')}</SecondaryButton>}
+        {props.open?.canEdit && props.changed && <PrimaryButton className={`${quiet ? 'h-8' : 'h-9'} !px-2.5 text-label-sm`} onClick={props.onSaveChanges} disabled={props.busy} data-view-save="">{t('specs.views.saveChanges')}</PrimaryButton>}
+        {!quiet && props.open?.canEdit && <DangerButton className="h-9 !px-2.5 text-label-sm" onClick={() => setDialog('delete')} disabled={props.busy} data-view-delete="">{t('specs.views.delete')}</DangerButton>}
       </div>
       {props.outdated && (
         <div className="flex flex-wrap items-center gap-2" data-view-outdated="">

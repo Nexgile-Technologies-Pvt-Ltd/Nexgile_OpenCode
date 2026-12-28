@@ -4,6 +4,7 @@
  */
 import type { STUDIO_MAP_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
+import { ApiError } from '../../http/errors.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -87,7 +88,14 @@ export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROU
       authz: EDIT,
       rateLimit: LOOKS,
       audit: { none: 'changes nothing: it says what the drafts would change' },
-      handle: (ctx, { params, body }) => compareWith(env, orgScope(ctx).tx, params.projectId, { from: body.from, finds: body.entries }),
+      handle(ctx, { params, body }) {
+        const { tx, orgId } = orgScope(ctx)
+        // the page that takes in a service compares, and the page that takes in tables
+        if (!deps.flags.isEnabled('studio.gaps.cnx', { orgId }) && !deps.flags.isEnabled('studio.gaps.dat', { orgId })) {
+          throw new ApiError('feature_disabled', 'Comparing drafts with the business map is not open yet.', { details: { flag: 'studio.gaps.cnx' } })
+        }
+        return compareWith(env, tx, params.projectId, { from: body.from, finds: body.entries })
+      },
     },
     'studio.map.source': {
       authz: VIEW,

@@ -85,8 +85,8 @@ describe('the themes that grow', () => {
       ['accent', 'Planned, SHOP-3'],
       ['neutral', 'Done, SHOP-3'],
     ])
-    expect(say(themeChip({ cover: { kind: 'requirement' }, answered: { answer: 'not_now', lookAgainOn: '2027-01-28', decidedAt: T0 } }).words)).toBe('Not now, until Jan 28, 2027')
-    expect(say(themeChip({ cover: { kind: 'requirement' }, answered: { answer: 'write', lookAgainOn: null, decidedAt: T0 } }).words)).toBe('Requirement exists')
+    expect(say(themeChip({ cover: { kind: 'requirement' }, answered: { answer: 'not_now', lookAgainOn: '2027-01-28', decidedAt: T0 }, liveSince: null, cameBack: false }, Date.parse(T0)).words)).toBe('Not now, until Jan 28, 2027')
+    expect(say(themeChip({ cover: { kind: 'requirement' }, answered: { answer: 'write', lookAgainOn: null, decidedAt: T0 }, liveSince: null, cameBack: false }, Date.parse(T0)).words)).toBe('Requirement exists')
   })
 })
 

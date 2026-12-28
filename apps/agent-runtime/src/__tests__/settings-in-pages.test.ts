@@ -1,10 +1,11 @@
 /** The settings and connection files in docs/agents are copied by administrators: the program has to read each of them as it stands there. */
 import { generateKeyPairSync } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, stringify } from 'yaml'
+import { httpSettingsProblem } from '@nexgile/agent-runtime/connectors/http'
 import { openConnectionFile } from '../connection-file.ts'
 import { parseSettings, SettingsError } from '../settings.ts'
 import { DEVELOPMENT, ENV, SOUND } from './sound-settings.ts'
@@ -12,11 +13,13 @@ import { DEVELOPMENT, ENV, SOUND } from './sound-settings.ts'
 type Group = Record<string, unknown>
 const isGroup = (value: unknown): value is Group => typeof value === 'object' && value !== null && !Array.isArray(value)
 const PAGES = join(import.meta.dir, '../../../../docs/agents')
-const SETTINGS = ['address', 'listen', 'database', 'objects', 'encryptionKeys', 'signIn', 'mail', 'studio', 'areas', 'network', 'models', 'releases', 'telemetry', 'record', 'secrets', 'development']
+const SETTINGS = ['address', 'listen', 'database', 'objects', 'encryptionKeys', 'signIn', 'mail', 'studio', 'areas', 'network', 'models', 'releases', 'telemetry', 'record', 'secrets', 'checks', 'development']
 
+/** Pages whose YAML is for something else: a package, and the build server of a company. */
+const OTHERS = ['package-format.md', 'build-server.md']
 /** Each YAML block of the pages with its place. "..." stands for what a page leaves out. */
 const blocks = readdirSync(PAGES)
-  .filter((name) => name.endsWith('.md') && name !== 'package-format.md')
+  .filter((name) => name.endsWith('.md') && !OTHERS.includes(name))
   .flatMap((name) => {
     const page = readFileSync(join(PAGES, name), 'utf8')
     return [...page.matchAll(/^( *)```yaml\n([\s\S]*?)^ *```/gm)].map((found) => ({ at: `${name}:${page.slice(0, found.index).split('\n').length}`, text: found[2]!.replace(/^ *\.\.\.$/m, '') }))
@@ -34,6 +37,9 @@ const groups = blocks.map(({ at, text }) => ({ at, value: read(text) })).filter(
 let folder = ''
 beforeAll(() => {
   folder = mkdtempSync(join(tmpdir(), 'settings-in-pages-'))
+  // the language of files.md that does not come with the program
+  mkdirSync(join(folder, 'languages'))
+  writeFileSync(join(folder, 'languages/fra.traineddata'), 'made up')
 })
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
@@ -51,7 +57,7 @@ function filled(value: unknown): unknown {
     const isFile = name === 'file' || name === 'tokenFile'
     if (!isFile && name !== 'certificates') return [name, filled(one)]
     const path = join(folder, String(++files))
-    writeFileSync(path, !isFile ? '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n' : String(one).endsWith('.pub') ? releaseKey() : 'hidden-word')
+    writeFileSync(path, !isFile ? '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n' : String(one).endsWith('.pub') ? releaseKey() : 'hidden-word-of-the-made-up-company')
     return [name, isFile ? path : [path]]
   }))
 }
@@ -71,11 +77,13 @@ const areaOf = (area: unknown): unknown => merged({ name: 'An area', timeZone: '
 
 describe('docs/agents', () => {
   const settings = groups.filter(({ value }) => Object.keys(value).every((name) => SETTINGS.includes(name)))
+  /** An area names services that another block of the same page describes. */
+  const servicesOf = (at: string): Group => settings.filter((one) => 'checks' in one.value && one.at.split(':')[0] === at.split(':')[0]).reduce((all, { value }) => merged(all, { checks: value.checks }) as Group, {})
   test('has settings on many pages', () => expect(settings.length).toBeGreaterThan(20))
-  test.each(settings.map(({ at, value }) => [at, value] as const))('%s: the program takes these settings', (_, value) => {
+  test.each(settings.map(({ at, value }) => [at, value] as const))('%s: the program takes these settings', (at, value) => {
     // one of several kinds takes the place of the one in the sound settings
     const sound = Object.entries(parse(value.development ? DEVELOPMENT : SOUND) as Group).filter(([name]) => !(name in value && ['objects', 'mail', 'development'].includes(name)))
-    const whole = filled(merged(Object.fromEntries(sound), isGroup(value.areas) ? { ...value, areas: Object.fromEntries(Object.entries(value.areas).map(([id, area]) => [id, areaOf(area)])) } : value))
+    const whole = filled(merged(merged(Object.fromEntries(sound), servicesOf(at)), isGroup(value.areas) ? { ...value, areas: Object.fromEntries(Object.entries(value.areas).map(([id, area]) => [id, areaOf(area)])) } : value))
     let problems: unknown = []
     try {
       parseSettings(stringify(whole), { folder, env, file: join(folder, 'runtime.yaml') })
@@ -87,10 +95,14 @@ describe('docs/agents', () => {
   })
 
   const connections = groups.filter(({ value }) => 'settings' in value && ('secret' in value || 'password' in value))
-  test('has the file of a connection for each kind of system', () => expect(connections.map(({ value }) => value.kind ?? 'sql').sort()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql']))
+  test('has the file of a connection for each kind of system', () => expect([...new Set(connections.map(({ value }) => value.kind ?? 'sql'))].sort()).toEqual(['app', 'http', 'mcp', 'servicenow', 'sharepoint', 'sql']))
   test.each(connections.map(({ at, value }) => [at, value] as const))('%s: "check-map" and "try-read" take this file', (_, value) => {
     const path = join(folder, 'connection.yaml')
     writeFileSync(path, stringify(filled(value)))
     expect(openConnectionFile(path, env).kind).toBe((value.kind ?? 'sql') as never)
   })
+
+  const signIns = groups.filter(({ at, value }) => at.startsWith('sign-ins.md') && 'sign_in' in value)
+  test('shows each way to sign in over HTTP that needs more than a word', () => expect(signIns.map(({ value }) => Object.keys(value.sign_in as Group)[0]!)).toEqual(['signed_token', 'oauth', 'aws', 'signed_body', 'soap_header']))
+  test.each(signIns.map(({ at, value }) => [at, value] as const))('%s: a connection takes this way to sign in', (_, value) => expect(httpSettingsProblem({ url: 'https://yardly.example.com', ...value })).toBeNull())
 })

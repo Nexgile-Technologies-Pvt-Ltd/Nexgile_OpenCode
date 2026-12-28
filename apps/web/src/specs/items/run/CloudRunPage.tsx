@@ -1,6 +1,6 @@
 /**
  * The page of one cloud run, `/o/:orgSlug/specs/:projectKey/items/:itemKey/runs/:runId` (CWK-2): what was asked, what started it, what
- * each step did with its time and its numbers, and what a person does now: **Ask for a change**, **Read pull request 219**. Each round has steps of
+ * each step did with its time and its numbers, what the second agent's checks left (`RunLeft`), and what a person does now: **Ask for a change**, **Read pull request 219**. Each round has steps of
  * its own; the one that a person asked for last stands open, with their words.
  *
  * It stays as new as the run (`run-live.ts`). A run without steps, made before they existed, is the panel as it always was.
@@ -28,8 +28,10 @@ import { workItemPath } from '../../paths'
 import { awaitsPullRequest, canStop } from '../cloud-run-model'
 import { CloudRunPanelView } from '../CloudRunPanel'
 import { AskForChange } from './AskForChange'
+import { DoneWhen } from './DoneWhen'
 import { useCloudRun } from './run-live'
 import { barWords, dollars, effortWords, hasSteps, nowWords, pullRequestNumber, pullRequestStateOf, STAGE_CHIPS, stageOf, startedWords, stepNow, stepsOf } from './run-model'
+import { hasLeft, RunLeftCard } from './RunLeft'
 import { RunNotes, RunWays } from './RunNotes'
 import { RunStepList } from './RunSteps'
 import '../item-screen.css'
@@ -177,7 +179,7 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, isStoppin
             <h2 id="run-did" className="text-body font-semibold">{t(isActiveCloudRunStatus(run.status) ? 'specs.cloudRun.page.doing' : 'specs.cloudRun.page.did')}</h2>
             {effort && <span className="text-label-sm text-foreground/70" data-run-effort="">{effort}</span>}
           </header>
-          {stage === 'works' && run.status === 'running' && <p className="text-label-sm font-medium" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale) })}</p>}
+          {stage === 'works' && run.status === 'running' && <p className="text-label-sm font-medium" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
           {stage === 'starting' && <p className="text-label-sm" data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
           {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
           <RunNotes orgSlug={org.slug} projectKey={project.key} run={run} now={now} />
@@ -185,7 +187,11 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, isStoppin
           {stage === 'ready' && <p className="text-label-sm font-medium" data-run-left="">{t(run.mayAskForChange ? 'specs.cloudRun.page.leftOrChange' : 'specs.cloudRun.page.left')}</p>}
           <p className="run-only-people"><Shield aria-hidden="true" className="size-3.5 shrink-0" /><span>{t('specs.cloudRun.page.onlyPeople')}</span></p>
         </section>
-        <About org={org} project={project} run={run} />
+        <div className="run-side">
+          <DoneWhen run={run} />
+          {hasLeft(run) && <RunLeftCard left={run.left!} />}
+          <About org={org} project={project} run={run} />
+        </div>
       </div>
       {isAsking && <AskForChange run={run} text={draft} onText={setDraft} onAsk={onAsk} onClose={() => setIsAsking(false)} />}
     </>

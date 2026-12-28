@@ -8,7 +8,9 @@ import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
 import { boxRoutes } from './box.ts'
 import { budgetRoutes } from './budgets.ts'
+import { channelSettingRoutes } from './channel-settings.ts'
 import { channelRoutes } from './channels.ts'
+import { checkRoutes } from './checks.ts'
 import { connectRoutes } from './connect.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
@@ -22,15 +24,20 @@ import { healthRoutes } from './health.ts'
 import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
+import { knowledgeBaseRoutes } from './knowledge-bases.ts'
+import { keptValueRoutes } from './kept-values.ts'
 import { memoryRoutes } from './memory.ts'
 import { modelRoutes } from './models.ts'
 import { myConnectionRoutes } from './my-connections.ts'
 import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
 import { peopleRoutes } from './people.ts'
+import { programRoutes } from './programs.ts'
+import { qualityRoutes } from './quality.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
+import { runPictureRoutes } from './run-picture.ts'
 import { runRoutes } from './runs.ts'
 import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
@@ -53,11 +60,13 @@ export const ROUTES: readonly Route[] = [
   ...areaAccountRoutes,
   ...connectRoutes,
   ...channelRoutes,
+  ...channelSettingRoutes,
   ...peopleRoutes,
   ...accessKeyRoutes,
   ...identityRoutes,
   ...agentRoutes,
   ...budgetRoutes,
+  ...qualityRoutes,
   ...releaseRoutes,
   ...runTroubleRoutes,
   ...troubleRoutes,
@@ -66,10 +75,13 @@ export const ROUTES: readonly Route[] = [
   ...studioRoutes,
   ...sourceRoutes,
   ...pageRoutes,
+  ...knowledgeBaseRoutes,
   ...memoryRoutes,
+  ...keptValueRoutes,
   ...boxRoutes,
   ...areaSettingRoutes,
   ...modelRoutes,
+  ...checkRoutes,
   ...toolRoutes,
   ...startRoutes,
   ...fileRoutes,
@@ -77,10 +89,12 @@ export const ROUTES: readonly Route[] = [
   ...conversationRoutes,
   ...runRoutes,
   ...findRunRoutes,
+  ...runPictureRoutes,
   ...actionRoutes,
   ...decisionRoutes,
   ...inboxRoutes,
   ...outsideRoutes,
+  ...programRoutes,
   ...telemetryRoutes,
   ...workerRoutes,
   ...doorRoutes,

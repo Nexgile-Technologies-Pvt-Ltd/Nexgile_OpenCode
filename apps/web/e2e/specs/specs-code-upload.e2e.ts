@@ -178,7 +178,7 @@ test('an archive becomes read-only code of the project, the next one its next ve
   // ── everybody who reads the project reads it, and nobody else changes it ──
   const [viewer, editor] = [team.people[VIEWER]!.page, team.people[EDITOR]!.page]
   for (const who of [viewer, editor]) {
-    await openShown(who, team, designPage(team, 'UPL'), who.locator('[data-uploads-panel="1"]'))
+    await openShown(who, team, `${designPage(team, 'UPL')}?view=text`, who.locator('[data-uploads-panel="1"]'))
     await who.locator('[data-uploads-panel]').getByRole('link', { name: 'Shop' }).click()
     await expect(who.locator('[data-upload-details="2"]')).toBeVisible()
     await expect(who.locator('[data-upload-open], [data-upload-delete]')).toHaveCount(0)
@@ -213,7 +213,7 @@ test('an archive becomes read-only code of the project, the next one its next ve
   // ── 320 px ──
   await page.setViewportSize({ width: 320, height: 800 })
   for (const [url, shown] of [
-    [designPage(team, 'UPL'), page.locator('[data-uploads-panel]')],
+    [`${designPage(team, 'UPL')}?view=text`, page.locator('[data-uploads-panel]')],
     [pathname, page.locator('[data-upload-changes]')],
     [`${pathname}?file=src%2FOrders.java`, page.locator('[data-database-code]')],
     [`/o/${team.orgSlug}/agents/new?repository=upload%2FShop`, page.locator('[data-chosen]')],
@@ -297,7 +297,7 @@ test('an archive that is not safe or not readable is refused with its reason, an
   await upload(page, again, { name: 'text.zip', mimeType: 'application/zip', buffer: Buffer.from('this is a letter, not an archive\n'.repeat(20)) })
   await expect(failed('not_an_archive')).toBeVisible(READ)
   // nothing of them is code of the project
-  await openShown(page, team, designPage(team, 'UPF'), page.locator('main h1, main h2').first())
+  await openShown(page, team, `${designPage(team, 'UPF')}?view=text`, page.locator('main h1, main h2').first())
   await expect(page.locator('[data-uploads-panel]')).toHaveCount(0)
 
   // the same row takes a right one; then a bad next version leaves it
@@ -381,7 +381,7 @@ test('switched off, of another project or organisation, deleted in another tab, 
   await expect(settings(page).getByText(en('specs.uploads.delete.done', { name: 'Shop' }))).toBeVisible()
   await second.locator('[data-upload-delete]').click()
   await second.getByRole('dialog').or(second.getByRole('alertdialog')).getByRole('button', { name: en('specs.uploads.delete.confirm') }).click()
-  await expect(second).toHaveURL(new RegExp(`${designPage(team, 'UPS')}$`))
+  await expect(second).toHaveURL(new RegExp(`${designPage(team, 'UPS')}\\?view=text$`))
   await second.close()
   await openShown(page, team, pathname, missing(page))
 })

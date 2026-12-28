@@ -15,6 +15,8 @@ export type SideTab = (typeof SIDE_TABS)[number]
 
 export interface PanelPlace {
   tab: SideTab
+  /** What its section is called, where that is not the name of the tab it was. */
+  titleKey?: string
   /** The panel writes its heading itself. */
   hasOwnHeading?: true
   /** Only its heading is there until somebody opens it: a card or a mark in the text says what is in it. */
@@ -35,6 +37,7 @@ export const PANEL_PLACES: Readonly<Record<string, PanelPlace>> = {
   'agent-analyze': { tab: 'comments', isFolded: true },
   // Connections
   skill: { tab: 'connections' },
+  'skill-use': { tab: 'connections' },
   'front-matter': { tab: 'connections' },
   'feature-rules': { tab: 'connections' },
   'spec-rule-changes': { tab: 'connections' },
@@ -42,8 +45,9 @@ export const PANEL_PLACES: Readonly<Record<string, PanelPlace>> = {
   sources: { tab: 'connections', hasOwnHeading: true },
   demands: { tab: 'connections', hasOwnHeading: true },
   'design-docs.feature': { tab: 'connections' },
-  'design-docs.links': { tab: 'connections' },
+  'design-docs.links': { tab: 'connections', titleKey: 'specs.frame.code' },
   'design-docs.backlinks': { tab: 'connections' },
+  'front-matter-text': { tab: 'connections', isFolded: true },
   // History
   approvals: { tab: 'history' },
   history: { tab: 'history' },

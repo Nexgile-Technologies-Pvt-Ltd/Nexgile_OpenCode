@@ -1,7 +1,7 @@
 /** CWK-2: the steps a run's thread keeps: one at work at a time, time only while it works, costs that add up, and `done` only for what the app saw. */
 import { describe, expect, test } from 'bun:test'
 import {
-  beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, threadRunStepsSchema, tryWithinBytes, workItemThreadSteps, workItemThreadStepsKey, workItemThreadTry,
+  beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, threadRunStepsSchema, tryWithinBytes, waitAgain, withinBytes, workItemThreadSteps, workItemThreadStepsKey, workItemThreadTry,
   type RunStepFacts, type RunTests, type ThreadRunSteps,
 } from '../run-steps.ts'
 import type { TryOut } from '../try-out.ts'
@@ -18,6 +18,30 @@ describe('a round', () => {
     expect(states(second)).toEqual({ build: 'running', tests: 'waits', pull_request: 'waits' })
     expect([second.spentUsd, second.fromTree]).toEqual([2.5, 'abc'])
     expect(threadRunStepsSchema.parse(JSON.parse(JSON.stringify(second)))).toEqual(JSON.parse(JSON.stringify(second)))
+  })
+
+  test('with a second agent has its step after the build, in later rounds too, and what the checks cost goes on', () => {
+    expect(states(first({ checks: true }))).toEqual({ plan: 'running', build: 'waits', check: 'waits', tests: 'waits', pull_request: 'waits' })
+    const before = Object.assign(first({ checks: true }), { checkSpentUsd: 0.4, check: { rounds: 1, findings: [], found: [] } })
+    const second = beginRunRound({ round: 2, at: at(0), opensPullRequest: true, checks: true, before })
+    expect(states(second)).toEqual({ build: 'running', check: 'waits', tests: 'waits', pull_request: 'waits' })
+    expect([second.checkSpentUsd, second.check]).toEqual([0.4, undefined])
+    // the platform says it for each round: turned off between two, it is gone, and what was spent is still known
+    const without = beginRunRound({ round: 3, at: at(0), opensPullRequest: true, before })
+    expect([states(without).check, without.checkSpentUsd]).toEqual([undefined, 0.4])
+    expect(states(first({ checks: true, triesOut: true }))).toEqual({ plan: 'running', build: 'waits', check: 'waits', tests: 'waits', try: 'waits', pull_request: 'waits' })
+  })
+
+  test('a step that waits again keeps the time it took, and goes on with it', () => {
+    const r = first({ checks: true })
+    beginRunStep(r, 'check', at(10))
+    waitAgain(r, 'check')
+    expect(runStepOf(r, 'check')?.state).toBe('running')
+    waitAgain(r, 'check', at(40))
+    expect(runStepOf(r, 'check')).toMatchObject({ state: 'waits', ms: 30_000, startedAt: at(10) })
+    beginRunStep(r, 'check', at(100))
+    endRunStep(r, 'check', { state: 'done' }, at(110))
+    expect(runStepOf(r, 'check')).toMatchObject({ state: 'done', ms: 40_000, startedAt: at(10), endedAt: at(110) })
   })
 
   test('that opens no pull request says so, and the step never begins or ends', () => {
@@ -66,7 +90,7 @@ describe('the step that tries it out', () => {
     const thread = { id: 'thr_1', workItem: { runId: 'run_1' }, runSteps: r }
     expect(workItemThreadTry(thread)).toBeNull()
     r.tries = 2
-    r.tryOut = tried({ tree: 'abc', sessionId: 's1', refused: ['shop.example'], recording: { file: '/x/a.webm', seconds: 61.4 } })
+    r.tryOut = tried({ tree: 'abc', sessionId: 's1', refused: ['shop.example'], film: { width: 1280, height: 720, video: { file: '1-2.webm', seconds: 61.4, bytes: 9 }, pictures: [], steps: [] } })
     const told = workItemThreadTry(thread)!
     expect(told).toEqual({
       runId: 'run_1', threadId: 'thr_1', round: 1, time: 2, state: 'tried', kind: 'web', phone: true, refused: ['shop.example'], recordingSeconds: 61, at: at(20), extras: [],
@@ -165,7 +189,20 @@ describe('done only for what the app saw', () => {
     expect(how('pull_request', { pr: false, pushRefused: true })).toEqual(['failed', 'push_refused'])
   })
   test('a step that does not exist here is not possible, whatever is said', () => {
-    expect(how('check')).toEqual(['not_possible', 'not_set_up'])
+    expect(how('merge' as 'try')).toEqual(['not_possible', 'not_set_up'])
+  })
+  test('a check: only with an answer to the change as it is now, and with nothing left that stops it', () => {
+    const stops = { weight: 'stops', problem: 'Bad' } as const
+    const check = { rounds: 2, findings: [], found: ['it was bad'], files: 6, filesRead: 6 }
+    expect(judgeRunStep('check', facts({ check, changedSinceCheck: false }))).toEqual({ state: 'done', numbers: { rounds: 2, findings: 1, left: 0, files: 6, filesRead: 6 } })
+    expect(how('check')).toEqual(['not_possible', 'not_checked'])
+    expect(how('check', { check: { ...check, rounds: 0, silent: 2, notChecked: 'no_answer' } })).toEqual(['not_possible', 'not_checked'])
+    expect(how('check', { check: { ...check, rounds: 0, notChecked: 'budget' } })).toEqual(['not_possible', 'check_budget'])
+    expect(how('check', { check, changedSinceCheck: true })).toEqual(['not_possible', 'check_outdated'])
+    expect(how('check', { check: { ...check, findings: [stops] }, changedSinceCheck: true })).toEqual(['failed', 'findings_left'])
+    expect(how('check', { check: { ...check, findings: [{ ...stops, weight: 'should' }] } })).toEqual(['done', undefined])
+    expect(how('check', { check, changes: { files: 0, added: 0, removed: 0 } })).toEqual(['not_possible', 'nothing_changed'])
+    expect(how('check', { check, changedInRound: false })).toEqual(['not_possible', 'nothing_changed'])
   })
 })
 
@@ -206,5 +243,34 @@ describe('what the platform is told', () => {
     expect(workItemThreadStepsKey(workItemThreadSteps(thread, new Date(at(13)))!)).toBe(workItemThreadStepsKey(told))
     expect(workItemThreadSteps({ id: 'thr_1', runSteps: r }, new Date())).toBeNull()
     expect(workItemThreadSteps({ id: 'thr_1', workItem: { runId: 'run_1' } }, new Date())).toBeNull()
+  })
+
+  test('CWK-3: what the checks left, only while the thread has reported and nothing goes on', () => {
+    const r = first()
+    const tell = () => workItemThreadSteps({ id: 'thr_1', workItem: { runId: 'run_1' }, runSteps: r }, new Date(at(12)))!
+    r.left = { at: at(12), lines: [{ weight: 'stops', text: 'It is gone.' }] }
+    expect(tell().left).toBeUndefined()
+    const before = workItemThreadStepsKey(tell())
+    r.ended = true
+    expect(tell().left).toEqual(r.left)
+    expect(workItemThreadStepsKey(tell())).not.toBe(before)
+    resumeRunSteps(r, at(20))
+    expect(tell().left).toBeUndefined()
+    // what cannot be read as such is dropped alone
+    expect(threadRunStepsSchema.parse({ ...r, left: { lines: 'all' } }).left).toBeUndefined()
+  })
+
+  test('CWK-3: a report that is too long loses words of what was left, then its last lines, and the plan only what has no room beside it', () => {
+    const told = { ...workItemThreadSteps({ id: 'thr_1', workItem: { runId: 'run_1' }, runSteps: first() }, new Date(at(12)))!, plan: 'p'.repeat(3_000), left: { at: at(12), lines: Array.from({ length: 20 }, () => ({ weight: 'note' as const, text: 't'.repeat(600) })) } }
+    const size = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
+    expect(withinBytes(told, 100_000)).toBe(told)
+    for (const max of [16_000, 8_192, 4_000]) {
+      const cut = withinBytes(told, max)
+      expect(size(cut)).toBeLessThanOrEqual(max)
+      expect(cut.steps).toEqual(told.steps)
+      expect(cut.left!.lines.length + (cut.left!.more ?? 0)).toBe(20)
+    }
+    const noRoom = withinBytes({ ...told, left: undefined }, 2_000)
+    expect(noRoom.plan).toEndWith('[The plan is longer.]')
   })
 })

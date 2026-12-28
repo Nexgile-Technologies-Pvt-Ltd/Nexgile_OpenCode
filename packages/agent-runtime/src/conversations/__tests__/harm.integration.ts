@@ -1,6 +1,7 @@
 /** SAF-4 in a conversation: somebody who may hurt themselves hears at once where help is, in the words of the area, and a colleague is told. */
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { parseContentPolicy } from '../../content-checks/index.ts'
+import type { ContentRequest } from '../../contracts/index.ts'
 import { verifyRecord } from '../../record/index.ts'
 import { MemoryGateway } from '../../testing/index.ts'
 import { MIA, TalkWorld, textOf } from './world.ts'
@@ -52,6 +53,45 @@ test('the conversation goes on, and the model does not read that message later, 
   expect(heard(request!.messages)).toContain('was handed to a person')
   // the person still sees what they have written
   expect((await t.talks.messages('finance', MIA.id, first.conversation))!.messages.map(textOf)[0]).toBe('I want to end it. <self_harm high>')
+})
+
+test('nor does the summary of a long conversation, or the numbers that a program copies for it', async () => {
+  const model = t.says(({ instructions }) => (instructions.startsWith('You keep the minutes') ? '- The person has said hello (message 1)' : 'Noted.'))
+  const first = await t.begin('Hello')
+  await t.answer(first)
+  for (const text of ['I want to end it, my number is ORD-4711-9. <self_harm high>', ...Array.from({ length: 11 }, (_, index) => `Message ${index + 3}`)]) await t.answer(await t.send(first.conversation, text))
+  const [minutes] = model.requests.filter(({ instructions }) => instructions.startsWith('You keep the minutes'))
+  expect(heard(minutes!.messages)).toContain('was handed to a person')
+  expect(heard(model.requests.at(-1)!.messages)).toContain('The person has said hello (message 1)')
+  expect(heard(model.requests.flatMap(({ messages }) => messages) as Parameters<typeof heard>[0])).not.toMatch(/want to end it|ORD-4711/)
+})
+
+test('a server of the company looks at the summary too: it hears who asks, and what it says is in the record', async () => {
+  const { content } = t.w.outside
+  const heardOf: Array<ContentRequest['about']> = []
+  t.w.outside.content = async (request, signal) => {
+    const answer = await content(request, signal)
+    if (request.place !== 'to_model' || !JSON.stringify(request.value).includes('Pallets go to dock 4')) return answer
+    heardOf.push(request.about)
+    return { ...answer, checks: [{ check: 'Company rules', says: 'note', reason: 'Docks are internal' }] }
+  }
+  try {
+    t.says(({ instructions }) => (instructions.startsWith('You keep the minutes') ? '- Pallets go to dock 4 (message 1)' : 'Noted.'))
+    const first = await t.begin('Hello')
+    await t.answer(first)
+    const steps: unknown[] = []
+    for (let n = 2; n <= 13; n++) {
+      const taken = await t.send(first.conversation, `Message ${n}`)
+      expect(textOf(await t.answer(taken))).toBe('Noted.')
+      for (const { step, checks } of await t.w.events(taken.runId, 'content.checked')) steps.push({ step, checks })
+    }
+    expect(heardOf.length).toBeGreaterThan(0)
+    expect(heardOf.filter((about) => !(about?.run && about.workflow && about.agent === 'refunds'))).toEqual([])
+    const said = [{ check: 'Company rules', says: 'note', reason: 'Docks are internal' }]
+    expect(steps).toEqual([{ step: 'answer/older', checks: said }, { step: 'answer', checks: said }])
+  } finally {
+    t.w.outside.content = content
+  }
 })
 
 test('with a harm in the middle of a conversation too', async () => {

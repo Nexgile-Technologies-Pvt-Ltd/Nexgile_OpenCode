@@ -77,14 +77,14 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'writing',
     title: 'Writing specs together: documents, designs, contracts, templates, versions, files',
     pages: [
-      'specs/getting-started', 'specs/screen-pieces', 'specs/editing', 'specs/attachments', 'specs/comments', 'specs/suggestions', 'specs/versions', 'specs/templates',
+      'specs/getting-started', 'specs/good-examples', 'specs/screen-pieces', 'specs/editing', 'specs/attachments', 'specs/comments', 'specs/suggestions', 'specs/versions', 'specs/templates',
       'specs/terms', 'specs/word-and-pdf', 'specs/checks', 'specs/product-documents', 'specs/design-documents', 'specs/api-contracts', 'specs/standards',
       'specs/spec-folders',
     ],
     routes: [
       'specs.projects', 'specs.specs', 'specs.connections', 'specs.designMap', 'specs.contents', 'specs.document', 'specs.documentFiles', 'specs.documentMarks', 'specs.activity', 'specs.workflows', 'specs.collab', 'specs.events',
       'specs.suggestions', 'specs.projectDocs', 'specs.designDocs', 'specs.designCategories', 'specs.templates', 'specs.orgTemplates', 'specs.writingStandard',
-      'specs.contracts', 'specs.terms', 'specs.orgTerms', 'specs.comments', 'specs.offers', 'specs.reviewWalk', 'specs.versions', 'specs.attachments', 'specs.wordTemplate', 'specs.returnedFiles',
+      'specs.contracts', 'specs.terms', 'specs.orgTerms', 'specs.comments', 'specs.offers', 'specs.reviewWalk', 'specs.commentChecks', 'specs.versions', 'specs.attachments', 'specs.wordTemplate', 'specs.returnedFiles',
       'specs.checks', 'specs.traceability', 'specs.standards', 'activity',
     ],
     channels: ['specs'],
@@ -158,7 +158,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'specs/oddities', 'specs/feature-flags', 'specs/config-tables', 'specs/measurements', 'specs/quality-targets', 'specs/open-points', 'specs/phase-4-acceptance',
     ],
     routes: [
-      'specs.recovery', 'specs.codeSorts', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.features', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
+      'specs.recovery', 'specs.codeSorts', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.ruleSamples', 'specs.features', 'specs.featureDesigns', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
       'specs.measurements', 'specs.quality', 'specs.openPoints',
     ],
     channels: [],

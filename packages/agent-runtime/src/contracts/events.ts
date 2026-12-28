@@ -1,6 +1,6 @@
 import type { BoxLanguage, BoxLimit, BoxLimits, BoxTimes, BoxWay, CodeRefusal } from './boxes.ts'
 import type { ApprovalDecision } from './approvals.ts'
-import type { ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
+import type { CheckFinding, ContentFinding, ContentGap, ContentMark, ContentPlace, HarmFinding } from './content.ts'
 import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage } from './model.ts'
@@ -17,13 +17,16 @@ export type RunEvent =
   | RunStartedWithHeaders
   | FileGiven
   | FileRead
+  | FileReadWhole
   | FileCorrected
+  | FileShown
   | StepStarted
   | StepFinished
   | StepRetried
   | HelperAsked
   | RuleDecided
   | MemoryUsed
+  | KeptFound
   | SourcesCompared
   | CodeAsked
   | CodeEnded
@@ -45,6 +48,7 @@ export type RunEvent =
   | OutsideAnswered
   | OutsideEnded
   | ContentChecked
+  | ConversationHeard
   | RunStopped
   | RunContinued
   | RunFinished
@@ -116,6 +120,24 @@ interface FileRead {
   unread: number
 }
 
+/**
+ * An agent has got a file, or heard why it cannot be read (FIL-3), once for each file: what is in it and what of it is not in the text, in numbers. What
+ * stands in the file is not here. Version 1 came for files with pictures alone.
+ */
+interface FileReadWhole {
+  type: 'file.read'
+  v: 2
+  file: string
+  /** Null: the agent has its text. Otherwise why there is none: `password`, `damaged`, `old_office`. */
+  why: string | null
+  /** `pages`, `sheets`, `rows`, `formulas`, `slides`, `notes` or `files`, and how many. */
+  holds: Array<{ what: string; count: number }>
+  /** What the reader has noticed, by its code: `hidden_sheets`, `pictures` that have no text, `cells_left_out`. */
+  noticed: Array<{ code: string; count: number }>
+  /** What a program has recognised in the pictures. Null: it has none. */
+  recognised: { pages: number; words: number; unsure: number; unread: number } | null
+}
+
 /** A person has looked at a word that was recognised in a picture (FIL-2). Agents read it as it is `now` from then on. `was` and `now` are the same when it was read rightly, and `now` is empty when no word stands there. */
 interface FileCorrected {
   type: 'file.corrected'
@@ -126,6 +148,19 @@ interface FileCorrected {
   word: number
   was: string
   now: string
+}
+
+/** The model of an agent has got pages of a file as pictures (FIL-2). Once for each file and step, and once more when something about it has changed. */
+interface FileShown {
+  type: 'file.shown'
+  v: 1
+  step: string
+  file: string
+  pages: number[]
+  /** Those of them on which no program could read everything that stands there. */
+  unread: number[]
+  /** So many words were covered in black. */
+  covered: number
 }
 
 interface StepStarted {
@@ -194,6 +229,18 @@ interface RuleDecided {
   person: string | null
   input: JsonObject
   output: JsonObject
+}
+
+/** What the runs before have kept, as this one has found it when it began (#2084). What a step looks up or changes stands in the output of the step. */
+interface KeptFound {
+  type: 'kept.found'
+  v: 1
+  /** The names that the workflow takes. */
+  names: string[]
+  /** Those of them under which an earlier run or a person has kept something. */
+  found: string[]
+  /** What the run goes on with. A name under which nothing is kept has the value of the package, or none. */
+  values: JsonObject
 }
 
 /** An agent looked into its memory, or kept something in it for a later case (#1773). */
@@ -320,7 +367,10 @@ interface ModelCalled2 extends Omit<ModelCalled1, 'v'> {
   passedOver: Array<{ connection: string; model: string; reason: string; since: Time | null }>
 }
 
-/** An agent or a step asked the gateway. Each one is followed by exactly one of done, refused, failed or unknown. */
+/**
+ * An agent or a step asked the gateway. Each one is followed by one of done, refused, failed or unknown. Only when the step may try again
+ * (`retry` of the package), a `failed` stands there for each try that went wrong before.
+ */
 interface ActionAsked {
   type: 'action.asked'
   v: 1
@@ -601,10 +651,39 @@ interface ContentChecked {
   found: ContentFinding[]
   /** What can hurt people, by subject, with its worst level. Never a word of it. */
   harms?: HarmFinding[]
+  /** What servers of the company said, with their reasons. */
+  checks?: CheckFinding[]
   marks: ContentMark[]
   gaps: ContentGap[]
   /** From here on, an action of the run that changes something waits for a person. */
   raisesApproval: boolean
+}
+
+/** In a long conversation the agent has not heard every message word for word (CHT-5). Without this event it has. */
+interface ConversationHeard {
+  type: 'conversation.heard'
+  v: 1
+  step: string
+  /** The message of the person that is answered, and the first one that the agent has read word for word, by their numbers. */
+  turn: number
+  from: number
+  /** What stood in the place of those before. Null: there was no summary. */
+  summary: {
+    /** Null: it was made for this answer alone, because the person corrected the one before at the same moment. */
+    number: number | null
+    /** SHA-256 of the summary as it is kept, encrypted. */
+    digest: string | null
+    /** The last message that is in it. */
+    upTo: number
+    /** The person has corrected it, or one of those that it goes on from. */
+    isCorrected: boolean
+    /** It was made for this answer. */
+    isNew: boolean
+  } | null
+  /** Of these it has heard nothing, or their numbers and amounts alone. */
+  leftOut: { from: number; to: number } | null
+  /** Why no summary of these could be made: `no_connection`. Null: none was wanted. */
+  noSummary: string | null
 }
 
 /** A person stopped it. `pause` keeps the run, `end` cancels it. */
@@ -649,14 +728,16 @@ type RunFinished = RunFinished1 | RunFinished2
 export const RUN_EVENTS = {
   'run.started': [1, 2],
   'file.given': [1],
-  'file.read': [1],
+  'file.read': [1, 2],
   'file.corrected': [1],
+  'file.shown': [1],
   'step.started': [1],
   'step.finished': [1, 2],
   'step.retried': [1],
   'helper.asked': [1],
   'rule.decided': [1],
   'memory.used': [1],
+  'kept.found': [1],
   'sources.compared': [1],
   'code.asked': [1],
   'code.ended': [1],
@@ -678,6 +759,7 @@ export const RUN_EVENTS = {
   'outside.answered': [1],
   'outside.ended': [1],
   'content.checked': [1],
+  'conversation.heard': [1],
   'run.stopped': [1],
   'run.continued': [1],
   'run.finished': [1, 2],

@@ -13,7 +13,7 @@ import {
   addBudgetExtra, addBudgetMarks, addBudgetRun, type AreaActor, type AreaTx, beginBudgetRuns, beginStarts, type BudgetExtra, type BudgetMark, type BudgetMarkName, type BudgetNumbers, type BudgetWhat, type ClosedBudgets, countBudgetDays, countWaitingTurns, type DearestPrice, deleteOldBudgetRows,
   getArea, hasBudgetExtra, hasCountedBudgetDays, holdBudgets, type LineLimit, listBudgetExtras, listBudgetLines, listBudgetMarks, listLines, listUnknownRuns, listWaitingRuns, readBudgets, readBudgetSubjects, setDearestPrice, settleTroubles, startsThatMayBegin, type Store, turnsThatMayBegin, waitForBudgets, type WaitsFor,
 } from '../store/index.ts'
-import { amountOf, askedOf, type Budget, type Budgets, type BudgetStop, type BudgetWindow, isForEach, KIND_OF, limitOfBudget, nameOfBudget, type RunOfBudgets, sentenceOf, subjectOf, whatOf, windowOfBudget } from './budget.ts'
+import { amountOf, askedOf, type Budget, type Budgets, type BudgetStop, type BudgetWindow, isForEach, kindOf, limitOfBudget, nameOfBudget, type RunOfBudgets, sentenceOf, subjectOf, type UnitBudget, whatOf, windowOfBudget } from './budget.ts'
 import { type LimitsOfPackages, type MostOfRun, mostOfRun } from './most.ts'
 
 /** A sum of decimals in a number of JavaScript can be too large by less than this. */
@@ -68,8 +68,8 @@ export interface MoreBudget {
   seen?: { until: Date; /** With what was given on top. */ limit: string }
 }
 
-/** `over`: the day, the week or the month that the page showed is over. `changed`: somebody gave more meanwhile, or changed the budget. */
-export type WhyNotMore = 'no_such_budget' | 'no_such_subject' | 'over' | 'changed'
+/** `over`: the day, the week or the month that the page showed is over. `changed`: somebody gave more meanwhile, or changed the budget. `of_unit`: it comes from Studio. */
+export type WhyNotMore = 'no_such_budget' | 'no_such_subject' | 'over' | 'changed' | 'of_unit'
 
 /** To leave a transaction that must not write anything. */
 export class OverBudget extends Error {
@@ -82,7 +82,7 @@ export class OverBudget extends Error {
 /** A budget that a run counts for. */
 interface Asked {
   id: string
-  budget: Budget
+  budget: Budget | UnitBudget
   subject: string
   window: BudgetWindow
 }
@@ -278,7 +278,12 @@ export class BudgetDesk {
 
   private async standingsOf(tx: AreaTx, budgets: Budgets, asked: readonly Asked[], now: Date): Promise<Map<string, Standing>> {
     const uses = await readBudgets(tx, asked.map(({ id, budget, subject, window }) => askedOf(id, budget, budgets, subject, window)), now)
-    return new Map(uses.map((use, index) => [keyOf(use.id, use.subject), { use, limit: Number(limitOfBudget(asked[index]!.budget)) + Number(use.more), used: Number(use.used), held: Number(use.held), isClosed: use.hasLine }]))
+    return new Map(uses.map((use, index) => {
+      const { budget, window } = asked[index]!
+      // what a unit has used in other areas and other Runtimes counts here too, and nobody here can say more about it
+      const used = Number(use.used) + (budget.for === 'unit' ? budget.elsewhere(window.from.slice(0, 7)) : 0)
+      return [keyOf(use.id, use.subject), { use: budget.for === 'unit' ? { ...use, used: plain(used) } : use, limit: Number(limitOfBudget(budget)) + Number(use.more), used, held: Number(use.held), isClosed: use.hasLine }]
+    }))
   }
 
   // --- What was reached ---------------------------------------------------------------------------------------------------------------------
@@ -330,6 +335,7 @@ export class BudgetDesk {
     const there = await this.ready(areaId)
     const budget = there && Object.hasOwn(there.budgets, name) ? there.budgets[name]! : undefined
     if (!there || !budget || (subject !== '' && !isForEach(budget))) return { kind: 'refused', why: 'no_such_budget' }
+    if (budget.for === 'unit') return { kind: 'refused', why: 'of_unit' }
     const { store, clock } = this.options
     const at = clock.now()
     const window = windowOfBudget(budget.per, at, there.timeZone)
@@ -370,10 +376,11 @@ export class BudgetDesk {
       // of a budget for each of them: those who have used the most, and all for whom a run waits
       const highest = new Map<string, { count: number; subjects: string[] }>()
       for (const { id, budget, window } of all.filter(({ budget }) => isForEach(budget))) {
-        const top = await readBudgetSubjects(tx, { kind: KIND_OF[budget.for], what: whatOf(budget), from: window.from, to: window.to }, { limit: TOP_SUBJECTS })
+        const top = await readBudgetSubjects(tx, { kind: kindOf(budget), what: whatOf(budget), from: window.from, to: window.to }, { limit: TOP_SUBJECTS })
         const subjects = [...new Set([...lines.filter((line) => line.budget === id).map(({ subject }) => subject), ...top.map(({ subject }) => subject)])]
         highest.set(id, { count: top[0]?.of ?? 0, subjects })
-        asked.push(...subjects.map((subject) => ({ id, budget, subject, window })))
+        // the empty one is the part of whoever has used nothing yet: with what was given to everybody
+        asked.push(...['', ...subjects].map((subject) => ({ id, budget, subject, window })))
       }
       const standings = await this.standingsOf(tx, budgets, asked, now)
       const see = ({ id, budget, window }: (typeof all)[number], subject: string): BudgetSeen => {
@@ -393,7 +400,7 @@ export class BudgetDesk {
           const { id, budget, window } = one
           const each = highest.get(id)
           const base = { id, budget, what: whatOf(budget), window: { start: window.start, end: window.end } }
-          return each ? { ...base, all: null, each: { count: each.count, those: each.subjects.map((subject) => see(one, subject)) } } : { ...base, all: see(one, subjectOfAll(budget)), each: null }
+          return each ? { ...base, all: null, each: { count: each.count, limit: plain(standings.get(keyOf(id, ''))!.limit), those: each.subjects.map((subject) => see(one, subject)) } } : { ...base, all: see(one, subjectOfAll(budget)), each: null }
         }),
       }
     }, 'budgets.list')
@@ -423,16 +430,16 @@ export interface BudgetSeen {
 
 export interface BudgetToSee {
   id: string
-  budget: Budget
+  budget: Budget | UnitBudget
   what: BudgetWhat
   window: { start: Date; end: Date }
   /** Null for a budget for each person or each key. */
   all: BudgetSeen | null
-  /** `count`: how many have used something. `those`: for whom a run waits, and those who have used the most. */
-  each: { count: number; those: BudgetSeen[] } | null
+  /** `count`: how many have used something. `limit`: what each of them has, with what was given to everybody. `those`: for whom a run waits, and those who have used the most. */
+  each: { count: number; limit: string; those: BudgetSeen[] } | null
 }
 
-const subjectOfAll = (budget: Budget): string => (budget.for === 'package' ? budget.package! : budget.for === 'agent' ? `${budget.package}/${budget.agent}` : '')
+const subjectOfAll = (budget: Budget | UnitBudget): string => (budget.for === 'package' ? budget.package! : budget.for === 'agent' ? `${budget.package}/${budget.agent}` : '')
 
 function stoppingBudgets(budgets: Budgets, run: RunOfBudgets, at: Date, timeZone: string): Asked[] {
   return Object.entries(budgets).flatMap(([id, budget]) => {
@@ -468,7 +475,7 @@ const plain = (value: number): string => String(Number(value.toFixed(9)))
 
 function stopOf({ id, budget, subject, window }: Asked, { limit, used, held }: Standing, at: Date): BudgetStop {
   return {
-    budget: id, for: budget.for, ...(budget.package !== undefined && { package: budget.package }), ...(budget.agent !== undefined && { agent: budget.agent }), subject, per: budget.per, what: whatOf(budget),
+    budget: id, for: budget.for, ...(budget.package !== undefined && { package: budget.package }), ...(budget.agent !== undefined && { agent: budget.agent }), ...(budget.for === 'unit' && { unit: budget.unit }), subject, per: budget.per, what: whatOf(budget),
     limit: plain(limit), used: plain(used), held: plain(held), until: window.end.toISOString(), at: at.toISOString(),
   }
 }

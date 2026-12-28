@@ -16,6 +16,7 @@ import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../components/parts'
 import { focusMenuButton, menuRow } from '../components/SpecMenu'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { phaseWords, TYPE_KEYS } from '../phase'
 import type { SpecsProblem } from '../specs-errors'
 import { arrowMove, dropOn, entryOf, partHref, partKey, totalsOf, zoneAt, type ContentsTotals, type PartItem, type PartMove, type PartRow, type PartZone } from './model'
@@ -85,6 +86,7 @@ function MenuItem({ icon: Icon, children, onSelect, danger = false }: { icon: Lu
 
 function RowMenu({ row, tabStop, mayEdit, mayCreate, mayAsk, mayDownload, onAction }: { row: PartRow; tabStop: boolean; mayEdit: boolean; mayCreate: boolean; mayAsk: boolean; mayDownload: ContentsTableProps['mayDownload']; onAction(action: RowAction): void }) {
   const { t } = useTranslation()
+  const newScreens = useNewScreens()
   if (!mayEdit && !row.folder) return null
   return (
     <Menu.Root modal={false}>
@@ -99,7 +101,7 @@ function RowMenu({ row, tabStop, mayEdit, mayCreate, mayAsk, mayDownload, onActi
       <Menu.Portal>
         <Menu.Content align="end" sideOffset={4} collisionPadding={12} data-specs-segments="spacious" className="z-dropdown w-max max-w-[calc(100vw-1.5rem)] min-w-48 border border-border bg-background shadow-elev-2">
           {row.folder && <MenuItem icon={BookOpen} onSelect={() => onAction('read')}>{t('specs.contents.row.read')}</MenuItem>}
-          {row.folder && mayCreate && <MenuItem icon={Plus} onSelect={() => onAction('newSpec')}>{t('specs.contents.row.newSpec')}</MenuItem>}
+          {row.folder && mayCreate && <MenuItem icon={Plus} onSelect={() => onAction('newSpec')}>{t(newScreens ? 'specs.newChange.here' : 'specs.contents.row.newSpec')}</MenuItem>}
           {row.folder && mayEdit && row.level < SPEC_CONTENTS_LIMITS.depth && <MenuItem icon={FolderPlus} onSelect={() => onAction('newFolder')}>{t('specs.contents.row.newFolder')}</MenuItem>}
           {row.folder && mayEdit && <MenuItem icon={Pencil} onSelect={() => onAction('rename')}>{t('specs.contents.row.rename')}</MenuItem>}
           {mayEdit && <MenuItem icon={FolderInput} onSelect={() => onAction('move')}>{t('specs.contents.row.move')}</MenuItem>}

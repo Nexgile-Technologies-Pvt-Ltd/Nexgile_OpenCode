@@ -7,6 +7,7 @@ import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
 import { moneyIn } from '../inbox/money.ts'
 import { roleName } from '../inbox/words.ts'
 import { visible } from '../ui/outside.ts'
+import { durationText } from './duration.ts'
 import { limitText, type Limit } from './words.ts'
 
 export type ReleaseChange = Answer<'releases.changes'>['changes'][number]
@@ -20,7 +21,7 @@ export interface ChangeWords {
   after: string | null
 }
 
-const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', links: 'link', manifest: 'manifest', models: 'model', numbers: 'number', objects: 'object', policies: 'policy', reads: 'read', rules: 'rule', skills: 'skill', tests: 'test', workflows: 'workflow' }
+const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', links: 'link', manifest: 'manifest', models: 'model', numbers: 'number', objects: 'object', policies: 'policy', python: 'script', javascript: 'script', reads: 'read', rules: 'rule', skills: 'skill', tests: 'test', workflows: 'workflow' }
 /** A thing inside a file, by the key under which its name stands. The rest are fields of something. */
 const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', row: 'row', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement' }
 
@@ -52,7 +53,6 @@ const NEW_NAMES: Readonly<Record<string, TextKey>> = { action: 'agents.changes.n
 /** Why nobody can say whether a change is more or less. With another name it is another thing for the Runtime, and a reader has to know what that means. */
 export const unclearText = ({ t }: Texts, { key, kind }: Pick<ReleaseChange, 'key' | 'kind'>): string => t((kind === 'renamed' && NEW_NAMES[key]) || 'agents.changes.unclear')
 
-const UNITS: Readonly<Record<string, string>> = { s: 'second', m: 'minute', h: 'hour', d: 'day' }
 const tagOf = ({ language }: Texts): string => (language === 'en' ? 'en-GB' : 'de-DE')
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -63,8 +63,8 @@ export function valueText(texts: Texts, value: unknown): string {
   if (typeof value === 'boolean') return t(value ? 'agents.change.value.yes' : 'agents.change.value.no')
   if (typeof value === 'number') return new Intl.NumberFormat(tagOf(texts), { maximumFractionDigits: 20 }).format(value)
   if (typeof value === 'string') {
-    const [, count, unit] = /^(\d{1,9})([smhd])$/.exec(value) ?? []
-    if (count && unit) return new Intl.NumberFormat(tagOf(texts), { style: 'unit', unit: UNITS[unit]!, unitDisplay: 'long' }).format(Number(count))
+    const duration = durationText(texts, value)
+    if (duration !== null) return duration
     if (value.startsWith('role:')) return t('agents.change.value.role', { role: roleName(texts, value.slice('role:'.length)) })
     return visible(value)
   }
@@ -90,7 +90,7 @@ function standing(texts: Texts, value: Record<string, unknown>): string {
 
 /** Why the Runtime said no to something with a release, in words of the Console: `reason` of the answer (docs/agents/releases.md). */
 const REFUSALS = new Set([
-  'another_is_active', 'bad_signature', 'digest_differs', 'format_too_new', 'in_use', 'key_expired', 'key_revoked', 'missing_connections', 'missing_features', 'missing_labels', 'missing_models', 'not_a_release', 'package_invalid', 'release_revoked', 'release_unusable', 'taken_back', 'test_report_missing',
+  'another_is_active', 'bad_signature', 'code_not_allowed', 'digest_differs', 'format_too_new', 'in_use', 'key_expired', 'key_revoked', 'missing_bases', 'missing_connections', 'missing_features', 'missing_labels', 'missing_models', 'not_a_release', 'package_invalid', 'release_revoked', 'release_unusable', 'taken_back', 'test_report_missing',
   'tests_not_passed', 'unknown_key', 'version_taken',
 ])
 export const refusalText = ({ t }: Texts, reason: string | null): string | null => (reason !== null && REFUSALS.has(reason) ? t(`agents.release.refused.${reason}` as TextKey) : null)

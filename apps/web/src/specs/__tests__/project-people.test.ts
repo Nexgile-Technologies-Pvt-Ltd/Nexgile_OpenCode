@@ -1,7 +1,7 @@
 /** Who a work item can be given to: the same people the server takes (`checkAssignee`), and nobody it refuses. */
 import { describe, expect, test } from 'bun:test'
 import type { SpecProjectMember } from '@nexgile/platform-client'
-import { editorsOf, loadPeopleOfProject, ofWholeProject } from '../project-people'
+import { editorsOf, loadPeopleOfProject, managersOf, ofWholeProject } from '../project-people'
 import { member, ORG_ID } from './fixtures'
 
 const uuid = (group: string, n: number) => `00000000-0000-4000-8000-${group}${String(n).padStart(8, '0')}`
@@ -37,6 +37,12 @@ describe('the people of a project', () => {
 
   test('for all items of a project, as a person of Jira is, whoever has a role on a part alone is no choice', async () => {
     expect(names(ofWholeProject((await loadPeopleOfProject(client('readable'), ORG_ID, { id: uuid('0a00', 1) })).assignees))).toEqual(['Adam', 'Eddie', 'Olivia'])
+  })
+
+  test('who manages it: the Owners and Admins of the project first, then those of the organisation, each once', () => {
+    const inOrg = [member({ userId: uuid('0e00', 1), displayName: 'Olivia', role: 'owner' }), member({ userId: uuid('0e00', 8), displayName: 'Adam', role: 'admin' }), member({ userId: uuid('0e00', 9), displayName: 'Mia', role: 'editor' })]
+    expect(names(managersOf([...MEMBERS, person(10, 'Zoe', 'admin'), person(11, 'Yan', 'admin', { countsAs: 'viewer' })], inOrg))).toEqual(['Olivia', 'Zoe', 'Adam'])
+    expect(managersOf(MEMBERS.slice(1), [])).toEqual([])
   })
 
   test('without the list of the organisation the people of the project are there', async () => {

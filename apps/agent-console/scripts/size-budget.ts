@@ -1,10 +1,12 @@
 /**
  * The budget of the Console: `vite build` fails when a start needs more than this. Counted is what a browser loads until a page stands
  * there, compressed as the Runtime sends it: the document, its code and styles, the texts of one language, the longest, and the code of the
- * largest page.
+ * largest page, with the late texts (`src/i18n/late.ts`) that it brings along.
  */
 import { gzipSync } from 'node:zlib'
 import type { Plugin, Rollup } from 'vite'
+import { LATE } from '../src/i18n/late.ts'
+import { LATE_FILE } from './late-texts.ts'
 
 export const BUDGET_KB = 200
 
@@ -13,7 +15,13 @@ type Files = Record<string, Chunk | Pick<Rollup.OutputAsset, 'type' | 'source'>>
 
 const zipped = (file: Files[string]): number => gzipSync(file.type === 'chunk' ? file.code : file.source, { level: 9 }).byteLength
 
-const isLanguage = ({ facadeModuleId }: Chunk): boolean => /[\\/]i18n[\\/]locales[\\/]/.test(facadeModuleId ?? '')
+/** Whether a chunk has texts, and which: those of a start, or the beginning of late ones. */
+const textsIn = ({ facadeModuleId }: Chunk): string | null => {
+  const found = LATE_FILE.exec(facadeModuleId ?? '')
+  return found && (found[1] ?? 'start')
+}
+/** A page that names a late text has asked for all with this beginning. */
+const LATE_TEXT = new RegExp(`["'\`](?!\\w+\\.title["'\`])(${LATE.join('|').replaceAll('.', '\\.')})\\.[a-zA-Z]`, 'g')
 
 /** The files that a chunk needs before it runs, with itself. */
 function neededBy(name: string, files: Files, found = new Set<string>()): Set<string> {
@@ -31,14 +39,19 @@ export function startSize(files: Files): { bytes: number; page: string } {
   const start = new Set<string>()
   for (const [name, file] of Object.entries(files)) if (name.endsWith('.html') || (file.type === 'chunk' && file.isEntry)) neededBy(name, files, start)
   const sizeOf = (names: Iterable<string>): number => [...names].reduce((sum, name) => sum + (files[name] ? zipped(files[name]) : 0), 0)
-  const largest = { page: { bytes: 0, name: '' }, language: { bytes: 0, name: '' } }
+  /** The longest language of each. */
+  const texts = new Map<string, number>()
+  const pages: Array<{ name: string; bytes: number; late: Set<string> }> = []
   for (const [name, file] of Object.entries(files)) {
     if (file.type !== 'chunk' || !file.isDynamicEntry) continue
-    const bytes = sizeOf([...neededBy(name, files)].filter((one) => !start.has(one)))
-    const kind = isLanguage(file) ? 'language' : 'page'
-    if (bytes > largest[kind].bytes) largest[kind] = { bytes, name }
+    const needs = [...neededBy(name, files)].filter((one) => !start.has(one))
+    const bytes = sizeOf(needs)
+    const part = textsIn(file)
+    if (part !== null) texts.set(part, Math.max(texts.get(part) ?? 0, bytes))
+    else pages.push({ name, bytes, late: new Set(needs.flatMap((one) => { const part = files[one]; return part?.type === 'chunk' ? [...part.code.matchAll(LATE_TEXT)].map(([, beginning]) => beginning!) : [] })) })
   }
-  return { bytes: sizeOf(start) + largest.language.bytes + largest.page.bytes, page: largest.page.name }
+  const largest = pages.map(({ name, bytes, late }) => ({ name, bytes: [...late].reduce((sum, one) => sum + (texts.get(one) ?? 0), bytes) })).reduce((most, one) => (one.bytes > most.bytes ? one : most), { name: '', bytes: 0 })
+  return { bytes: sizeOf(start) + (texts.get('start') ?? 0) + largest.bytes, page: largest.name }
 }
 
 export function sizeBudget(kb = BUDGET_KB): Plugin {

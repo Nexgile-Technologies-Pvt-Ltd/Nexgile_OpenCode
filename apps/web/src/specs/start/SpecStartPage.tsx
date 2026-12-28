@@ -3,6 +3,9 @@
  * idea, code, or documents, which the agent reads before it writes. The project is the one the person worked in last, or a
  * new one that only they see; a name, a type and a flow are nobody's first question. The words, the files and the
  * repository of the first page (`home/draft.ts`) are in the box already.
+ *
+ * On the new screens the project and what is there already are made ready here, and the project's page **New change** goes on with the
+ * words and the files that were read (HLP-2): the agent proposes the page there, and none is made before the person agrees.
  */
 import { ArrowRight, Check, LoaderCircle } from 'lucide-react'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
@@ -19,18 +22,20 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import { useCanConnectPlaces, usePlacesOffered } from '../knowledge/use-can-connect'
 import { useCanConnectSystems, useProjectSystems } from '../knowledge/use-connected-systems'
 import { SPEC_DESCRIPTION_MAX } from '../new-spec-form'
-import { newSpecPath, specPath, specsHomePath } from '../paths'
+import { handOverChange } from '../new-change/hand-over'
+import { newSpecPath, specPath, specsHomePath, startChangePath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AlreadyThere, CodeThere, DocumentsThere, mayConnectCode, type Already } from './AlreadyThere'
 import { addDocuments } from './documents'
 import { ProjectSpecs } from './ProjectSpecs'
-import { SpecStarter, specNameOf, startableProjects, twinOf, type StartStep, type Twin } from './start-spec'
+import { SpecStarter, specNameOf, startableProjects, twinOf, type StartedSpec, type StartStep, type Twin } from './start-spec'
 import './spec-start.css'
 
 const ChoosePlaceDialog = lazy(() => import('../knowledge/ChoosePlaceDialog').then(module => ({ default: module.ChoosePlaceDialog })))
@@ -48,6 +53,7 @@ const NEW = ''
 export default function SpecStartPage({ client = platform }: { client?: SpecsClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const newScreens = useNewScreens()
   const id = useId()
   const heading = usePageHeadingFocus()
   const { snapshot, store } = useSpecsProjects(org.orgId, client)
@@ -118,16 +124,23 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
     setTwin(null)
     setBusy(true)
     try {
-      const started = await starter.start({
-        text, number, project: target,
+      const there = {
+        project: target,
         repositoryId: hasCode && mayConnectCode(project ?? null) ? repository?.id : null,
         files: hasDocuments ? files.files : [],
         sourceIds: hasDocuments ? places.filter(one => one.projectId === project?.id).map(one => one.id) : [],
         systemIds: hasDocuments ? asked.filter(id => !systemsOn.some(one => one.id === id)) : [],
-      }, now => here.current && setStep(now))
-      const { late, unreadable } = started.missing
-      if (late.length > 0) toast.info(t('specs.start.documents.late', { count: late.length, names: formatList(late) }), { duration: Infinity })
-      if (unreadable.length > 0) toast.warning(t('specs.start.documents.unreadable', { count: unreadable.length, names: formatList(unreadable) }), { duration: Infinity })
+      }
+      const onStep = (now: StartStep) => here.current && setStep(now)
+      if (newScreens) {
+        const { project: { id, key }, documents } = await starter.prepare(there, onStep)
+        sayMissing(documents)
+        if (!here.current) return
+        handOverChange(id, { text, files: documents.ready.map(file => ({ id: file.id, name: file.name })) })
+        return navigateShell(startChangePath(org.slug, key))
+      }
+      const started = await starter.start({ ...there, text, number }, onStep)
+      sayMissing(started.missing)
       if (!here.current) return
       navigateShell(newSpecPath(org.slug, started.projectKey, started.spec.slug))
     } catch (error) {
@@ -138,6 +151,11 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
       setBusy(false)
       setStep(null)
     }
+  }
+
+  function sayMissing({ late, unreadable }: StartedSpec['missing']) {
+    if (late.length > 0) toast.info(t('specs.start.documents.late', { count: late.length, names: formatList(late) }), { duration: Infinity })
+    if (unreadable.length > 0) toast.warning(t('specs.start.documents.unreadable', { count: unreadable.length, names: formatList(unreadable) }), { duration: Infinity })
   }
 
   /** A place is connected to a project that is there, so a new one is made now. */

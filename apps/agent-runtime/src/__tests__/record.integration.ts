@@ -65,7 +65,7 @@ async function endedRun({ runtime }: Program, daysAgo: number): Promise<RunScope
 }
 /** The clock of the record's part: a minute is over in a moment. */
 const quick: Clock = { now: () => new Date(), waitUntil: (time, signal) => systemClock.waitUntil(new Date(Math.min(time.getTime(), Date.now() + 30)), signal) }
-const NO_TALKS = { deleteOld: async () => 0 }
+const NO_TALKS = { deleteOld: async () => 0, deleteOldMessages: async () => ({ messages: 0, summaries: 0 }) }
 const partsWith = (keeper: (base: PartsBase) => Part) => (base: PartsBase): Part[] => {
   base.engine.register('refund', async (_, input) => input as never)
   return [enginePart(base.engine, base.clock), keeper(base)]

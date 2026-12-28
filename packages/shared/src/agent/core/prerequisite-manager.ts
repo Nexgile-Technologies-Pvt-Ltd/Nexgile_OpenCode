@@ -39,6 +39,11 @@ export interface PrerequisiteCheckResult {
 
 export interface PrerequisiteManagerConfig {
   workspaceRootPath: string;
+  /**
+   * Whether the chat's instructions say themselves how the built-in browser is used. Asked at each call: a mode that may read no file
+   * (the one that tries a change out) could never read the guide and would get no page at all.
+   */
+  browserGuideInInstructions?: () => boolean;
   onDebug?: (message: string) => void;
 }
 
@@ -319,10 +324,12 @@ export class PrerequisiteManager {
   private rejectionCounts: Map<string, number> = new Map();
   private pendingSkillPaths: Set<string> = new Set();
   private workspaceRootPath: string;
+  private browserGuideInInstructions?: () => boolean;
   private onDebug?: (message: string) => void;
 
   constructor(config: PrerequisiteManagerConfig) {
     this.workspaceRootPath = config.workspaceRootPath;
+    this.browserGuideInInstructions = config.browserGuideInInstructions;
     this.onDebug = config.onDebug;
   }
 
@@ -354,6 +361,7 @@ export class PrerequisiteManager {
 
       const requiredPath = rule.resolveRequiredPath(toolName, this.workspaceRootPath);
       if (!requiredPath) continue; // No guide.md exists, skip
+      if (requiredPath === BROWSER_TOOLS_DOC_PATH && this.browserGuideInInstructions?.()) continue;
 
       if (!this.readFiles.has(requiredPath)) {
         const count = (this.rejectionCounts.get(requiredPath) ?? 0) + 1;

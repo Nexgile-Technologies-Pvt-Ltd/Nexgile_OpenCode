@@ -182,18 +182,6 @@ export async function secondLooks(tx: OrgTx, documentIds: readonly string[]): Pr
   return row!
 }
 
-/** What a comparison with old documents found, each thing once however many near-copies of a file say it: as the lists of its page count it. */
-export async function comparedWith(tx: OrgTx, planId: string): Promise<{ files: number; compared: number; differs: number; onlyHandbook: number }> {
-  const [row] = await tx.named('specs.old_system.compared')<{ files: number; compared: number; differs: number; onlyHandbook: number }>`
-    with files as materialized (
-      select o.id, o.state from old_spec_files o join knowledge_files f on f.org_id = o.org_id and f.id = o.file_id and f.status <> 'deleted' where o.org_id = ${tx.orgId} and o.plan_id = ${planId}
-    )
-    select (select count(*) from files where state <> 'left_out')::int as files, (select count(*) from files where state = 'done')::int as compared,
-      count(distinct x.same_id) filter (where x.kind = 'differs')::int as differs, count(distinct x.same_id) filter (where x.kind = 'only_old')::int as "onlyHandbook"
-    from old_spec_findings x join files o on o.id = x.plan_file_id where x.org_id = ${tx.orgId} and x.plan_id = ${planId}`
-  return row!
-}
-
 /** What the sortings and recovery runs of these repositories, and the comparison, cost until now, those that ended included. */
 export async function spentOn(tx: OrgTx, projectId: string, repositoryIds: readonly string[], handbookId: string | null): Promise<number> {
   const [row] = await tx.named('specs.old_system.spent')<{ usd: number }>`

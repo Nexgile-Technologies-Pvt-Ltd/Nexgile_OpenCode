@@ -80,9 +80,9 @@ test('an Editor imports test cases of another tool, and again: what changed ther
   const open = page.locator('[data-import-cases-open]')
 
   await test.step('a Viewer has no button; a file that is no table is refused, and nothing is stored', async () => {
-    await openShown(reader, team, tests(team), reader.locator('[data-tests-empty]'))
+    await openShown(reader, team, tests(team), reader.locator('[data-tests-empty], [data-place-empty]'))
     await expect(reader.locator('[data-import-cases-open]')).toHaveCount(0)
-    await openShown(page, team, tests(team), page.locator('[data-tests-empty]'))
+    await openShown(page, team, tests(team), page.locator('[data-tests-empty], [data-place-empty]'))
     await open.press('Enter')
     await expect(submit(page)).toBeDisabled()
     await expectNoSeriousViolations(page)

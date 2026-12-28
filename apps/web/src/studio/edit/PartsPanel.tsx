@@ -1,17 +1,17 @@
 /** Everything that a project has, by its kind, with a way to make more of it. */
 import { forwardRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Boxes, ChevronRight, Plus, TriangleAlert } from 'lucide-react'
+import { Blocks, Boxes, ChevronRight, Plus, TriangleAlert } from 'lucide-react'
 import type { PartName } from '@nexgile/agent-spec/schema'
-import { isError } from '../canvas/picture'
+import { isError } from '@nexgile/agent-picture'
 import { FOCUS } from '../changes/parts'
-import { idsOf, isNamed, LISTED_PARTS } from './new-things'
-import { Panel } from './panel'
+import { idsOf, isNamed, partsListed } from './new-things'
+import { Panel, PANEL_BUTTON } from './panel'
 import { PART_ICON } from './part-icons'
 import { partsWord, partWord, placeOfThing, titleOfThing, type Thing } from './things'
 import type { Editing } from './use-editing'
 
-export const PartsPanel = forwardRef<HTMLHeadingElement, { editing: Editing; onOpen(thing: Thing): void; onNew(part: PartName): void; onClose(): void }>(function PartsPanel({ editing: { files, findings, isLocked }, onOpen, onNew, onClose }, heading) {
+export const PartsPanel = forwardRef<HTMLHeadingElement, { editing: Editing; onOpen(thing: Thing): void; onNew(part: PartName): void; onReady?(): void; onClose(): void }>(function PartsPanel({ editing: { files, findings, isLocked, hasScripts }, onOpen, onNew, onReady, onClose }, heading) {
   const { t } = useTranslation()
   const wrong = new Set(findings.filter(isError).map(({ file, path }) => (path[0] === 'connections' || path[0] === 'models' ? `${file}\n${path[1]}` : `${file}\n`)))
   const isWrong = (thing: Thing) => {
@@ -20,7 +20,10 @@ export const PartsPanel = forwardRef<HTMLHeadingElement, { editing: Editing; onO
   }
   return (
     <Panel ref={heading} stickyHeader kind={<><Boxes aria-hidden="true" className="size-4" />{t('studio.edit.parts.kind')}</>} title={t('studio.edit.parts.title')} onClose={onClose} data-parts="">
-      {LISTED_PARTS.map((part) => {
+      {onReady && !isLocked && (
+        <button type="button" onClick={onReady} className={`${PANEL_BUTTON} self-start`} data-ready-open=""><Blocks aria-hidden="true" className="size-4 shrink-0" />{t('studio.ready.open')}</button>
+      )}
+      {partsListed(files, hasScripts).map((part) => {
         const things: Thing[] = isNamed(part) ? idsOf(files, part).map((id) => ({ part, id })) : files.has(placeOfThing({ part, id: '' }).file) ? [{ part, id: '' }] : []
         const Icon = PART_ICON[part]
         const canAdd = isNamed(part) || things.length === 0

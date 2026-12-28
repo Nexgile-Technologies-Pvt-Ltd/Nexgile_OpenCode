@@ -6,10 +6,10 @@
  */
 import type { OrgTx } from '@nexgile/db'
 
-/** How many entries this file proves; while there is one, the file is not deleted. */
-export async function provenBy(tx: OrgTx, fileId: string): Promise<number> {
+/** How many entries these files prove; while there is one, the file is not deleted. */
+export async function provenBy(tx: OrgTx, fileIds: readonly string[]): Promise<number> {
   const [row] = await tx.named('specs.past_versions.proven_by')<{ n: number }>`
-    select count(*)::int as n from spec_past_versions where org_id = ${tx.orgId} and proof_file_id = ${fileId} and state = 'taken_over'`
+    select count(*)::int as n from spec_past_versions where org_id = ${tx.orgId} and proof_file_id = any(${`{${fileIds.join(',')}}`}::uuid[]) and state = 'taken_over'`
   return row?.n ?? 0
 }
 

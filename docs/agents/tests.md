@@ -92,6 +92,8 @@ answers:
 
 **What an agent remembers** at the start stands in `memory`: `{ agent: letter-reader, about: cus-1, text: Wants letters on paper. }`. Without it every test begins with an empty memory: [What agents remember](memory.md#tests-and-tries).
 
+**What a workflow has kept** from earlier runs stands in `kept`: `{ name: last-letter, is: 107 }`. Without it the test is the first run. `expect.kept` says what has to be kept at the end, and every change that it does not name is a failure: [What a workflow keeps](kept-values.md#tests-and-tries).
+
 **A question** gets `value`, with the fields of its form: `{ step: ask-finance, value: { note: We told them. } }`. For a rule with `decided_by` it is the output of the rule. `answer: none` says of a question too that nobody answers it in time. The [check of the package](checks.md) says when the answer does not fit the form.
 
 **What a business system asks** ([a server that asks back](mcp.md#a-server-that-asks-back)) gets its answer at the step that calls it: `{ step: book, value: { floor: first, people: 4 } }`. `answer: "no"` says that the person does not want to answer.
@@ -175,6 +177,49 @@ The made-up systems of [the local stack](local-stack.md#a-world-for-each-test) d
 | `POST <url>/_dev/accounts` with `{ "system", "account" }` | Gives the access of a [person](#for-a-person) as a sign-in service does: `{ "access_token", "refresh_token"?, "expires_in"? }`. Only for tests with `person`, and for a connection with `account` in `test`. A name that it does not know is refused with `{ "error" }` and a status from 400 |
 | `DELETE <worlds>/<id>` | Takes the systems of this test away |
 
+## From a real case
+
+A test can hold what the business systems answered in a real case, in place of a state for each system. Then it reaches **no system at all**, so it runs without systems for tests, also in Studio. This is the way to keep a mistake that happened: put the case into a test with `recorded`, and say in `expect` what would have been right.
+
+```yaml
+id: ticket-8807
+title: The lamp of somebody else is not paid back
+workflow: refund
+input: { letterId: letter-1, customerId: cus-1, letter: The lamp from invoice inv-1 is broken. I want my money back. }
+recorded:                    # what the systems answered, in the order in which it happened
+  - { read: list-invoices, with: { customerId: cus-1 }, gave: { items: [{ id: inv-1, total: "120.00", currency: EUR, status: paid, description: Lamp }] } }
+  - { read: get-invoice, with: { invoiceId: inv-1 }, gave: { id: inv-1, customerId: cus-2, total: "120.00", currency: EUR, status: paid, refunded: "0.00" } }
+  - { action: book-refund, with: { invoiceId: inv-1 }, gave: { id: ref-1 } }    # the mistake: this was paid back
+expect:                      # what would have been right
+  result: refused
+  actions: [{ action: book-refund, times: 0 }]
+```
+
+| Field | What it means |
+| --- | --- |
+| `read`, `action` or `function` | What was asked: a read or an action of the package, or the name of a [function of a worker](workers.md) that a step `code` calls |
+| `with` | With what. **Name only the fields that matter**: a field that is not named may have any value, so a note that a model words anew each time still finds the answer |
+| `gave` | What came back. An action whose system answers nothing has none |
+| `refused` | The system said no, with a code and with the words that an agent reads. It stands in place of `gave` |
+| `after` | The answer holds only after the test has waited so long, as `after: 2h` in `answers` |
+
+**Which answer comes, when several fit:** the one that names most of what was asked. Of those that name the same, the last one whose `after` is over and before which all [actions](package-format.md#actions) of the same system are done again: an invoice read before a refund and after it has two answers, and each comes at its time. When the same is asked again without anything between, the next answer comes, and the last one stays.
+
+**What nobody recorded.** The new version may ask for something else than the old one did.
+
+- **A read or a function** without an answer is refused with `not_recorded`, and the result of the test names it, with its input. Add the answer, or leave out in `with` what does not matter.
+- **An action is done, with every input.** What it does is the decision of the version that is tested, and `expect.actions` says whether it was right. When it was done in the real case with another input, it gives what it gave then, with the values of now where it only repeats them. When it was never done, its answer is made up from its `output`, and the result says so.
+
+**What is different in such a test:**
+
+- `start` holds [documents](#documents) alone, because these are searched as in every test. No connection of the package needs `test` in `.nexgile-dev.yaml`.
+- There are no `faults`. What went wrong in the real case stands in `recorded` with `refused`.
+- `other_change` cannot fail: there is no system in which something else could change. So keep the tests with [systems for tests](#business-systems-for-tests) too.
+- `expect.systems` reads what is recorded.
+- The approvals, the limits and the [policies](policies.md) work as always, and [a person](#for-a-person) has an account at every system.
+
+The [check of the package](checks.md) warns with `RECORDED_DOES_NOT_FIT` when a read or an action has changed so much that a recorded answer is never asked for, or would be refused.
+
 ## For a person
 
 Some packages work for one person, and the business system sees this person with their own rights ([`access: person`](person-access.md)). A test says who it is:
@@ -235,6 +280,28 @@ expect:
 - **The text is that of a page**: headings with `#`, quotes with `> `, and paragraphs. A Word or PDF file cannot stand in a test: write its text, because the agent sees nothing else of it ([SharePoint](sharepoint.md)).
 
 All fields are in [the format](package-format.md#the-documents-of-a-test).
+
+### Documents of a knowledge base
+
+A test never reads the [knowledge bases](knowledge-bases.md) of the area, and needs none: it has a base of its own, which is gone after it. What stands in it is said below `start`, with the name of the connection:
+
+```yaml
+person: { account: mia, roles: [role:employee] }
+start:
+  rules:                                    # the connection of the kind "knowledge"
+    - title: Rules for refunds
+      text: |
+        # Late delivery
+        An order that comes more than ten days late is refunded with 30 percent of its price.
+    - title: Notes of the head of finance
+      text: Large customers get more.
+      seen_by: [ada]                        # Mia does not find it, and nothing says that it is there
+```
+
+- **A connection that the test does not name has the documents of the package that it lists under `test_documents`**, or none.
+- Its owner has approved all of it, so agents may decide by it.
+- Two connections to the same base find the same documents. So only one of them stands below `start`.
+- **There are no faults.** The base stands in the Runtime itself.
 
 ## Files
 
@@ -301,6 +368,12 @@ run: async ({ invoice }, { system, secrets }) => {
 - **A worker that is not there is no result.** The test then could not run: `worker_away` when it did not come within a minute, does not ask for work any more or disappeared while it ran a function, and `worker_differs` when it offers another version, input or output than the package names. A worker that is started anew has five seconds to come back.
 - **With `--before`, one worker works for both versions.** When the new package names a new version of a function, the worker has to offer the old one too, as it has to in production while both are in use.
 - **A function runs in the time of the wall.** The clock of the test stands still for it, so `timeout: 1m` at a step is a real minute.
+
+## Scripts
+
+A [step with code](scripts.md) runs in a sealed box in a test too, with the same limits. With Docker on this machine there is nothing to do: `nexgile-agents test` starts the boxes with the tests that need one, and takes them away at the end. Without Docker, `boxes` in `.nexgile-dev.yaml` names a service that makes them. [More about both](scripts.md#on-your-machine).
+
+A script that fails fails the test, with the line and what Python or JavaScript says about it. A script whose box was away has no result, and then the step is tried again as in production.
 
 ## Time
 

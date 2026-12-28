@@ -10,11 +10,13 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { pause } from '../clock/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import { missingFor } from '../identity/needs.ts'
+import { isApprovedNow } from '../knowledge-bases/approval.ts'
+import { isOpenTo } from '../knowledge-bases/rights.ts'
 import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { labelsInWords, type ReserveQuestion } from '../models/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listIdentities, listOutsideDomains, listReleases,
+  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getBase, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listIdentities, listOutsideDomains, listReleases,
   listReleasesInUse, lockReleases, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired,
 } from '../store/index.ts'
 import { type ModelHere, readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
@@ -22,12 +24,12 @@ import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
 import { compareArchives, type Comparison } from './compare.ts'
-import { asksOf, connectionsOf, featuresOf, labelsMissing, modelsOf } from './check.ts'
+import { asksOf, basesOf, bringsCode, connectionsOf, featuresOf, labelsMissing, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
 import { readArchive } from './read-archive.ts'
 import { isTestedRole, passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
-import type { ActivateResult, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
+import type { ActivateResult, BaseNeed, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
 
 /** Packages that a process keeps ready. */
 const MOST_KEPT = 100
@@ -84,6 +86,9 @@ export class StoredReleases implements Releases {
 
     for (;;) {
       const there = await store.inArea(areaId, (tx) => findRelease(tx, name, version), 'releases.find')
+      // what is here already may come again: it brings its new signature
+      const noCode = there ? null : await this.noCodeIn(areaId, read.model)
+      if (noCode !== null) return refuse('code_not_allowed', noCode, { name, version })
       const { isNew, release } = there ? { isNew: false, release: there } : await this.add(input, read)
       if (release.digest !== digest) return refuse('version_taken', `${name} ${version} is installed already, with other files. A version never changes: give this one a new number.`, { name, version })
       const now = isNew ? release : await this.broughtAgain(input, read, release)
@@ -181,9 +186,10 @@ export class StoredReleases implements Releases {
       }
       // Pressed twice: what is active already is not asked for its tests again
       const isAsked = active?.releaseId !== releaseId
+      const noCode = isAsked ? await this.noCodeIn(areaId, pkg) : null
       const tests = isAsked ? await this.tests(areaId, release.digest, wasActive) : null
       try {
-        const result = await this.activateIn(areaId, { release, pkg, instead, isAsked, refusals: tests?.reasons ?? [], warnings: tests?.warnings ?? [] }, { actor: by.actor, reason })
+        const result = await this.activateIn(areaId, { release, pkg, instead, isAsked, noCode, refusals: tests?.reasons ?? [], warnings: tests?.warnings ?? [] }, { actor: by.actor, reason })
         if (result.kind === 'active') this.options.onChange?.(areaId)
         return result
       } catch (error) {
@@ -193,7 +199,7 @@ export class StoredReleases implements Releases {
   }
 
   private activateIn(
-    areaId: string, { release, pkg, instead, isAsked, refusals, warnings }: { release: ReleaseRow; pkg: AgentPackage; instead: string | null | undefined; isAsked: boolean; refusals: TestsReason[]; warnings: TestsReason[] }, by: By,
+    areaId: string, { release, pkg, instead, isAsked, noCode, refusals, warnings }: { release: ReleaseRow; pkg: AgentPackage; instead: string | null | undefined; isAsked: boolean; noCode: string | null; refusals: TestsReason[]; warnings: TestsReason[] }, by: By,
   ): Promise<ActivateResult> {
     const { store, clock } = this.options
     const { id: releaseId } = release
@@ -209,6 +215,9 @@ export class StoredReleases implements Releases {
       const [lacks] = missing.labels
       if (lacks) return { kind: 'refused', reason: 'missing_labels', names: [...new Set(missing.labels.map(({ role }) => role))], message: `The model of the role "${lacks.role}" in this area lacks ${labelsInWords(lacks.labels)}, which the agent "${lacks.agent}" asks for. Give the role a model of a connection that has ${lacks.labels.length === 1 ? 'it' : 'them'}, or the connection the ${lacks.labels.length === 1 ? 'label when it holds' : 'labels when they hold'} there.` }
       if (missing.features.length > 0) return { kind: 'refused', reason: 'missing_features', names: missing.features, message: `This release uses ${listed(missing.features, 'the part', 'the parts')} of the Runtime, and ${missing.features.length === 1 ? 'it is' : 'they are'} switched off in this area. Whoever runs the Runtime writes "features: [${missing.features.join(', ')}]" to the area in its settings.` }
+      const closed = missing.bases.filter(({ why }) => why !== 'not_approved')
+      if (closed.length > 0) return { kind: 'refused', reason: 'missing_bases', names: closed.map(({ base }) => base), message: closed.map((need) => sayBase(need, pkg.manifest.name)).join(' ') }
+      if (noCode !== null) return { kind: 'refused', reason: 'code_not_allowed', message: noCode }
       // Pressed twice, or two people wanted the same
       const before = (await getActiveRelease(tx, release.package))?.releaseId ?? null
       if (before === releaseId) return { kind: 'active', release: there, before: there, missing, warnings: [] }
@@ -605,6 +614,12 @@ export class StoredReleases implements Releases {
     return lacking
   }
 
+  /** Null: it brings no code, or the area lets it run. */
+  private async noCodeIn(areaId: string, pkg: AgentPackage): Promise<string | null> {
+    const why = bringsCode(pkg) ? ((await this.options.whyNoCode?.(areaId)) ?? null) : null
+    return why && `This release has scripts, which run in a sealed box. ${why}`
+  }
+
   private featuresOff(areaId: string, pkg: AgentPackage): string[] {
     const on = this.options.features?.(areaId)
     return on ? featuresOf(pkg).filter((name) => !on.includes(name)) : []
@@ -614,12 +629,24 @@ export class StoredReleases implements Releases {
     return this.options.store.inArea(areaId, (tx) => this.missingOf(tx, pkg), 'releases.missing')
   }
 
+  private async basesMissing(tx: AreaTx, pkg: AgentPackage): Promise<BaseNeed[]> {
+    const found: BaseNeed[] = []
+    for (const { base: id, connections, decides } of basesOf(pkg)) {
+      const base = await getBase(tx, id)
+      const say = (why: BaseNeed['why']) => void found.push({ base: id, connections, why })
+      if (!base) say('not_there')
+      else if (!isOpenTo(base, pkg.manifest.name)) say('not_open')
+      else if (decides && !(await isApprovedNow(tx, base, this.options.clock.now()))) say('not_approved')
+    }
+    return found
+  }
+
   private async missingOf(tx: AreaTx, pkg: AgentPackage): Promise<Missing> {
     const there = new Map((await listConnections(tx)).map(({ name, kind }) => [name, kind]))
     const access = missingFor([pkg], await listIdentities(tx), this.options.isForTests(tx.area) ? connectionsOf(pkg) : [])
     const roles = new Set(Object.keys(this.options.models(tx.area)))
     const { needed, reserves } = modelsOf(pkg)
-    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [] }
+    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), bases: await this.basesMissing(tx, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [] }
   }
 
   private async asksOf(tx: AreaTx, pkg: AgentPackage): Promise<Missing['asks']> {
@@ -632,6 +659,10 @@ export class StoredReleases implements Releases {
     return lacks.kinds.length + lacks.domains.length > 0 || lacks.hasNoDomain ? lacks : null
   }
 }
+
+/** For whoever wants to activate it: what somebody has to do first. */
+const sayBase = ({ base, why }: BaseNeed, name: string): string =>
+  why === 'not_there' ? `This release searches in the knowledge base "${base}", and there is none with this name in this area. Make it first.` : `This release searches in the knowledge base "${base}", and that one is not open to the package "${name}". Whoever owns the base puts the package on its list first.`
 
 /**
  * Of a release whose key nobody trusts any more: its open runs still have to know their steps, and its old ones their names. The digests of

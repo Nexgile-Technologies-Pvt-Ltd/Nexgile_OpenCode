@@ -10,8 +10,17 @@ export const clockIn = (language: Language, at: number, timeZone?: string): stri
 export const momentIn = (language: Language, at: number, timeZone?: string): string =>
   new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'long', timeStyle: 'short', timeZone }).format(at)
 
+/** `4 Dec 2026`, for a moment of which only the day matters. */
+export const dateIn = (language: Language, at: number, timeZone?: string): string => new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeZone }).format(at)
+
 /** `4 Dec 2026`, for a day that has no time and so no time zone: `2026-12-04`. */
 export const dayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { dateStyle: 'medium', timeZone: 'UTC' }).format(Date.parse(day))
+
+/** `4 Dec`, for such a day too. */
+export const shortDayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(day))
+
+/** `Monday` */
+export const weekdayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { weekday: 'long', timeZone: 'UTC' }).format(Date.parse(day))
 
 /** `3 minutes ago` */
 export const agoIn = (language: Language, ms: number): string => relativeIn(language, ms, -1)

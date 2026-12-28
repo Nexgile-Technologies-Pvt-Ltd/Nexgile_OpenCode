@@ -17,6 +17,9 @@
  *   address), skips documents without any, wraps from the last to the first, works after the last one here is decided
  *   (the bar keeps the filter while the panel lists the others again), and says when no other document has any; Back
  *   returns to the document before with its filter.
+ *
+ * This is the bar of the screens of before, and stays with them in a run that has the new screens on (`onScreensOfBefore`): there the
+ * same steps are at the foot of the text (RVW-5, `specs-review-dock.e2e.ts`). It goes with the switch (#1883).
  */
 import type { Page } from '@playwright/test'
 import type { Suggestion } from '@nexgile/platform-client'
@@ -25,7 +28,7 @@ import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { approvedNotice } from './support/document-actions.ts'
 import { caretAtEndOf, editorSpec, lockDocument, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const BEN = 'editor@acme.test'
@@ -34,6 +37,12 @@ const VIEWER = 'viewer@acme.test'
 
 const NATO = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India'] as const
 const REQUIREMENTS = ['# Requirements Document', '', '## Introduction', '', 'Alpha one. Bravo two. Charlie three. Delta four. Echo five.', '', 'Foxtrot six. Golf seven. Hotel eight. India nine.', ''].join('\n')
+
+async function onScreensOfBefore(made: Promise<SpecsTeam>): Promise<SpecsTeam> {
+  const team = await made
+  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
+  return team
+}
 
 const bar = (page: Page) => page.locator('[data-review-bar]')
 const counter = (page: Page) => bar(page).locator('[data-review-counter]')
@@ -77,7 +86,7 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const said = (record: Suggestion, index: number, total: number) => en('specs.suggestions.review.describeReplace', { index, total, name: record.authorName ?? '', before: record.beforeText, after: record.afterText })
 
 test('AC1, AC2, AC4: 1 / 9, Next moves the selection and scroll to the second and says so; keys in the bar and the document; Accept by keyboard moves on; the filter is the panel\'s', async ({ browser, specsTeam }) => {
-  const team = await specsTeam(browser, [{ email: BEN, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }])
+  const team = await onScreensOfBefore(specsTeam(browser, [{ email: BEN, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }]))
   const { target, documentId, byWord } = await nineSuggestions(team, { [BEN]: 'editor', [MIA]: 'commenter' })
   const owner = team.owner.page
   await owner.setViewportSize({ width: 1280, height: 600 })
@@ -171,7 +180,7 @@ test('AC1, AC2, AC4: 1 / 9, Next moves the selection and scroll to the second an
 })
 
 test('roles: a Viewer and a Commenter step but cannot decide; an approved document asks first, Cancel puts the focus back', async ({ browser, specsTeam }) => {
-  const team = await specsTeam(browser, [{ email: BEN, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const team = await onScreensOfBefore(specsTeam(browser, [{ email: BEN, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }]))
   const { target, documentId } = await nineSuggestions(team, { [BEN]: 'editor', [MIA]: 'commenter', [VIEWER]: 'viewer' })
 
   for (const email of [VIEWER, MIA]) {
@@ -213,7 +222,7 @@ test('roles: a Viewer and a Commenter step but cannot decide; an approved docume
 })
 
 test('two people decide the same suggestion at once: one decides it, the other is told with no Retry; a suggestion just typed is the one Alt+Backspace rejects', async ({ browser, specsTeam, consoleGuard }) => {
-  const team = await specsTeam(browser, [{ email: BEN, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }])
+  const team = await onScreensOfBefore(specsTeam(browser, [{ email: BEN, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }]))
   const { target, documentId, byWord } = await nineSuggestions(team, { [BEN]: 'editor', [MIA]: 'commenter' })
   const owner = team.owner.page
   const ben = team.people[BEN]!.page
@@ -272,7 +281,7 @@ test('two people decide the same suggestion at once: one decides it, the other i
 })
 
 test('AC3: Next document opens the next document with pending suggestions under the same filter, wraps, and says when there is none', async ({ browser, specsTeam }) => {
-  const team = await specsTeam(browser, [{ email: BEN, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }])
+  const team = await onScreensOfBefore(specsTeam(browser, [{ email: BEN, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }]))
   const target = await editorSpec(team, { [BEN]: 'editor', [MIA]: 'commenter' }, 'ND')
   const second = await createSpec(team, target.project.id, { name: 'Second spec', type: 'feature' })
   const docs = {

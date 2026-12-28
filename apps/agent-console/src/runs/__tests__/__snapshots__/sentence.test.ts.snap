@@ -54,6 +54,21 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"file.read: An agent got the text of a file.
+    (plain)
+    In the file: 4 sheets, 212 rows, formulas read as values
+    To know about it: 1 hidden sheet, 2 pictures without a text"
+,
+  
+"file.read: The text in a picture was recognised. Words: 245, not sure: 1.
+    (plain)
+    In the file: 3 pages"
+,
+  
+"file.read: A file came with the run, and no agent gets a text of it: opens only with a password.
+    (plain)"
+,
+  
 "file.corrected: Mia Member checked a word on page 2 of a file.
     (plain)
     What was read: l2
@@ -78,10 +93,37 @@ exports[`every event has a sentence in every language en 1`] = `
     What stands there: 12"
 ,
   
+"file.shown: The model of “Read the letter” saw a page of a file as a picture.
+    (plain)
+    Pages: 1"
+,
+  
+"file.shown: The model of “Read the letter” saw 3 pages of a file as pictures.
+    (plain)
+    Pages: 1, 2, 5
+    Pages that no program could read for sure: 2
+    Words covered in black: 3"
+,
+  
 "run.started: The program “Mailbox” started “Refund a customer”.
     (plain)
     With: customer Ada Example
     For the systems that it calls: x-acme-tenant Ada Example"
+,
+  
+"kept.found: The run looked for what earlier runs have kept. There was nothing yet under: “last-letter” and “customers”.
+    (plain)
+    Values at the start: customers Ada Example"
+,
+  
+"kept.found: The run took over what earlier runs have kept: “last-letter”.
+    (plain)
+    Values at the start: customers Ada Example"
+,
+  
+"kept.found: The run took over what earlier runs have kept: “last-letter” and “customers”.
+    (plain)
+    Values at the start: customers Ada Example"
 ,
   
 "step.started: “Read the letter” began.
@@ -174,6 +216,33 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: words letters
     Result: texts Ada Example 3.1, Ada Example 4.2"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read summary 2, which was made for this answer.
+    (plain)
+    Digest of the summary: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read summary 2. The person has corrected the summary.
+    (plain)
+    Digest of the summary: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read a summary that was made for this answer alone, because the person corrected the one before at the same moment.
+    (plain)"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. It did not read the messages 1 to 4, because its package leaves older messages out.
+    (plain)"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. No summary could be made of the messages 1 to 4 (unavailable), so it read only the numbers and amounts in them.
+    (bad)"
+,
+  
+"conversation.heard: The agent read the messages of the conversation word for word from message 5 on. Of those before, up to message 4, it read summary 2, which was made for this answer. No summary could be made of the messages 3 to 4 (answer_invalid), so it read only the numbers and amounts in them.
+    (bad)
+    Digest of the summary: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 ,
   
 "memory.used: “Letter reader” kept something for later cases, as entry 3.1 of its memory.
@@ -776,7 +845,7 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: on the way to another system"
 ,
   
-"content.checked: The check of the content found what a hidden order can look like: orders to the model, invisible characters, hidden text, a long coded part, and a copied sign of the Runtime. A model says that a text is about “Legal advice”. From here on, every change waits for a person.
+"content.checked: The check of the content found what a hidden order can look like: orders to the model, invisible characters, hidden or unreadable text, a long coded part, and a copied sign of the Runtime. A model says that a text is about “Legal advice”. From here on, every change waits for a person.
     (plain)
     Details: in what came back from outside"
 ,
@@ -804,6 +873,23 @@ exports[`every event has a sentence in every language en 1`] = `
 "content.checked: The check of the content noted a text with hate or insults (high), threats (high), sexual content (high), and self-harm (high) and let it through. From here on, every change waits for a person.
     (plain)
     Details: in what came back from outside"
+,
+  
+"content.checked: The check of the company “Export control” stopped it. The check of the company “Second” noted something and let it through.
+    (bad)
+    Details: on the way to another system
+    What the company's check says: Export control We send nothing to Atlantis"
+,
+  
+"content.checked: The check of the company “Export control” wants that a person decides. The check of the company “Second” did not answer.
+    (waiting)
+    Details: on the way to another system
+    What the company's check says: Export control 101 pieces"
+,
+  
+"content.checked: The check of the company “Export control” did not answer.
+    (waiting)
+    Details: on the way to another system"
 ,
   
 "content.checked: The check of the content held a text with self-harm (high) back until a person decides. Also noted: a text with hate or insults (low).
@@ -847,6 +933,33 @@ exports[`every event has a sentence in every language en 1`] = `
     (bad)
     With: customer Ada Example · amount 300.00
     Details: The account of Ada Example is closed."
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. A check of the content does not let it through.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    What the company's check says: Export control We send nothing to Atlantis"
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. A check of the content does not let it through.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: The check "Export control" refuses this input.
+    Details: found 1.kind iban · found 1.count 2 · by Export control"
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. The policies do not allow it.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    What the company's check says: Who may see prices Only for the board
+    Details: principal agent:payer · decidedBy pay · errors nothing"
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. A check of the content does not let it through.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: The input holds something that must not leave.
+    Details: found 1.kind iban · found 1.count 2 · by nothing"
 ,
   
 "action.failed: “Refund to the customer” failed, and nothing happened. (no_answer)
@@ -1015,6 +1128,21 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)"
 ,
   
+"file.read: Ein Agent hat den Text einer Datei bekommen.
+    (plain)
+    In der Datei: 4 Blätter, 212 Zeilen, Formeln als Werte gelesen
+    Dazu zu wissen: 1 ausgeblendetes Blatt, 2 Bilder ohne Text"
+,
+  
+"file.read: Der Text in einem Bild wurde erkannt. Wörter: 245, unsicher: 1.
+    (plain)
+    In der Datei: 3 Seiten"
+,
+  
+"file.read: Zum Lauf gehört eine Datei, von der kein Agent einen Text bekommt: öffnet sich nur mit einem Passwort.
+    (plain)"
+,
+  
 "file.corrected: Mia Member hat ein Wort auf Seite 2 einer Datei geprüft.
     (plain)
     Was gelesen wurde: l2
@@ -1039,10 +1167,37 @@ exports[`every event has a sentence in every language de 1`] = `
     Was dort steht: 12"
 ,
   
+"file.shown: Das Modell von „Read the letter“ hat eine Seite einer Datei als Bild gesehen.
+    (plain)
+    Seiten: 1"
+,
+  
+"file.shown: Das Modell von „Read the letter“ hat 3 Seiten einer Datei als Bilder gesehen.
+    (plain)
+    Seiten: 1, 2, 5
+    Seiten, die kein Programm sicher lesen konnte: 2
+    Schwarz abgedeckte Wörter: 3"
+,
+  
 "run.started: Das Programm „Mailbox“ hat „Refund a customer“ gestartet.
     (plain)
     Mit: customer Ada Example
     Für die Systeme, die er aufruft: x-acme-tenant Ada Example"
+,
+  
+"kept.found: Der Lauf hat nachgesehen, was frühere Läufe behalten haben. Es gab noch nichts unter: „last-letter“ und „customers“.
+    (plain)
+    Werte am Anfang: customers Ada Example"
+,
+  
+"kept.found: Der Lauf hat übernommen, was frühere Läufe behalten haben: „last-letter“.
+    (plain)
+    Werte am Anfang: customers Ada Example"
+,
+  
+"kept.found: Der Lauf hat übernommen, was frühere Läufe behalten haben: „last-letter“ und „customers“.
+    (plain)
+    Werte am Anfang: customers Ada Example"
 ,
   
 "step.started: „Read the letter“ hat begonnen.
@@ -1135,6 +1290,33 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: words letters
     Ergebnis: texts Ada Example 3.1, Ada Example 4.2"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er die Zusammenfassung 2 gelesen, die für diese Antwort gemacht wurde.
+    (plain)
+    Digest der Zusammenfassung: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er die Zusammenfassung 2 gelesen. Die Person hat die Zusammenfassung berichtigt.
+    (plain)
+    Digest der Zusammenfassung: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er eine Zusammenfassung gelesen, die nur für diese Antwort gemacht wurde, weil die Person im selben Moment die vorige berichtigt hat.
+    (plain)"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Die Nachrichten 1 bis 4 hat er nicht gelesen, weil sein Paket ältere Nachrichten weglässt.
+    (plain)"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von den Nachrichten 1 bis 4 konnte keine Zusammenfassung gemacht werden (unavailable). Er hat nur die Nummern und Beträge daraus gelesen.
+    (bad)"
+,
+  
+"conversation.heard: Der Agent hat die Nachrichten des Gesprächs ab Nachricht 5 Wort für Wort gelesen. Von denen davor, bis Nachricht 4, hat er die Zusammenfassung 2 gelesen, die für diese Antwort gemacht wurde. Von den Nachrichten 3 bis 4 konnte keine Zusammenfassung gemacht werden (answer_invalid). Er hat nur die Nummern und Beträge daraus gelesen.
+    (bad)
+    Digest der Zusammenfassung: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 ,
   
 "memory.used: „Letter reader“ hat etwas für spätere Fälle behalten, als Eintrag 3.1 im eigenen Gedächtnis.
@@ -1737,7 +1919,7 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: auf dem Weg zu einem anderen System"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat gefunden, wie ein versteckter Befehl aussehen kann: Befehle an das Modell, unsichtbare Zeichen, versteckter Text, ein langer codierter Teil und ein nachgemachtes Zeichen der Runtime. Ein Modell sagt, dass ein Text von „Legal advice“ handelt. Ab hier wartet jede Änderung auf eine Person.
+"content.checked: Die Prüfung des Inhalts hat gefunden, wie ein versteckter Befehl aussehen kann: Befehle an das Modell, unsichtbare Zeichen, versteckter oder unlesbarer Text, ein langer codierter Teil und ein nachgemachtes Zeichen der Runtime. Ein Modell sagt, dass ein Text von „Legal advice“ handelt. Ab hier wartet jede Änderung auf eine Person.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
@@ -1765,6 +1947,23 @@ exports[`every event has a sentence in every language de 1`] = `
 "content.checked: Die Prüfung des Inhalts hat einen Text mit Hass oder Beleidigungen (schwer), Drohungen (schwer), sexuellen Inhalten (schwer) und Selbstverletzung (schwer) vermerkt und durchgelassen. Ab hier wartet jede Änderung auf eine Person.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
+,
+  
+"content.checked: Die Prüfung des Unternehmens „Export control“ hat es gestoppt. Die Prüfung des Unternehmens „Second“ hat etwas vermerkt und es durchgelassen.
+    (bad)
+    Einzelheiten: auf dem Weg zu einem anderen System
+    Was die Prüfung des Unternehmens sagt: Export control We send nothing to Atlantis"
+,
+  
+"content.checked: Die Prüfung des Unternehmens „Export control“ verlangt, dass ein Mensch entscheidet. Die Prüfung des Unternehmens „Second“ hat nicht geantwortet.
+    (waiting)
+    Einzelheiten: auf dem Weg zu einem anderen System
+    Was die Prüfung des Unternehmens sagt: Export control 101 pieces"
+,
+  
+"content.checked: Die Prüfung des Unternehmens „Export control“ hat nicht geantwortet.
+    (waiting)
+    Einzelheiten: auf dem Weg zu einem anderen System"
 ,
   
 "content.checked: Die Prüfung des Inhalts hat einen Text mit Selbstverletzung (schwer) zurückgehalten, bis eine Person entscheidet. Auch vermerkt: ein Text mit Hass oder Beleidigungen (leicht).
@@ -1808,6 +2007,33 @@ exports[`every event has a sentence in every language de 1`] = `
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: The account of Ada Example is closed."
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Eine Prüfung des Inhalts lässt es nicht durch.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Was die Prüfung des Unternehmens sagt: Export control We send nothing to Atlantis"
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Eine Prüfung des Inhalts lässt es nicht durch.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The check "Export control" refuses this input.
+    Einzelheiten: found 1.kind iban · found 1.count 2 · by Export control"
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Die Richtlinien erlauben es nicht.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Was die Prüfung des Unternehmens sagt: Who may see prices Only for the board
+    Einzelheiten: principal agent:payer · decidedBy pay · errors nichts"
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Eine Prüfung des Inhalts lässt es nicht durch.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The input holds something that must not leave.
+    Einzelheiten: found 1.kind iban · found 1.count 2 · by nichts"
 ,
   
 "action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. (no_answer)

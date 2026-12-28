@@ -96,6 +96,16 @@ describe('a page of another kind', () => {
     for (const line of ['HARBOUR CAFE', '2 Coffee | 7.00', '3 Cake | 13.50', 'Total GBP | 25.50', 'Card ****1881', '03/06/2026 14:52']) expect(text).toContain(line)
   }, 60_000)
 
+  test('a delivery note that lies askew on a table, with a drop of water on one number: that one is not sure, and everything else is right', async () => {
+    const page = reader.read(await picture('delivery-note.jpg'))
+    expect(page.angle).toBeCloseTo(15, 0)
+    const text = textOf(page)
+    for (const line of ['Nordwerk GmbH', 'Delivery note 4711', 'Date | 21 December 2026', 'Order | PO-88213', 'Seal ring 40 mm | 40 | 40', 'Filter set | 15 | 15', 'Weight 212.50 kg, 3 boxes']) expect(text.split('\n')).toContain(line)
+    expect(page.lines.flat(2).filter(({ isSure }) => !isSure)).toHaveLength(1)
+    const [, , pumps] = page.lines.find((cells) => cells[0]![0]!.text === 'Pump')!
+    expect(pumps!.map(({ isSure }) => isSure)).toEqual([false])
+  }, 60_000)
+
   test('nothing but paper is blank, also with the grain of a photo', async () => {
     for (const file of ['empty.webp', 'empty-grain.webp']) expect(reader.read(await picture(file))).toMatchObject({ isBlank: true, lines: [], certainty: 0 })
   }, 60_000)

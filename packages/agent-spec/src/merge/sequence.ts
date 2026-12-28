@@ -89,13 +89,17 @@ export type Side = 'theirs' | 'mine'
 /**
  * Both changes in one list. Two changes that touch the same piece are a conflict, unless both made the same of it. When both put
  * something new in the same place, theirs comes first.
+ *
+ * `isCode`: a line of a program belongs to the one beside it. So two changes with no line between them are a conflict, too.
  */
-export function joinSequences(base: readonly string[], theirs: readonly string[], mine: readonly string[], prefer?: Side): JoinedSequence {
+export function joinSequences(base: readonly string[], theirs: readonly string[], mine: readonly string[], prefer?: Side, isCode = false): JoinedSequence {
   const theirParts = replacedParts(base, theirs)
   const myParts = replacedParts(base, mine)
   if ((!theirParts || !myParts) && prefer) return { pieces: [...(prefer === 'mine' ? mine : theirs)] }
   if (!theirParts || !myParts) return { conflicts: [{ base: [...base], theirs: [...theirs], mine: [...mine] }] }
 
+  const touch = isCode ? touchOrMeet : touchOnly
+  const isInside = (from: number, to: number) => from < to || (isCode && from === to)
   const pieces: string[] = []
   const conflicts: SequenceConflict[] = []
   let at = 0
@@ -125,10 +129,10 @@ export function joinSequences(base: readonly string[], theirs: readonly string[]
       for (;;) {
         const nextA = theirParts[t]
         const nextB = myParts[m]
-        if (nextA && nextA.from < to) {
+        if (nextA && isInside(nextA.from, to)) {
           to = Math.max(to, nextA.to)
           t++
-        } else if (nextB && nextB.from < to) {
+        } else if (nextB && isInside(nextB.from, to)) {
           to = Math.max(to, nextB.to)
           m++
         } else break
@@ -155,12 +159,14 @@ export function joinSequences(base: readonly string[], theirs: readonly string[]
 }
 
 /** Whether two changes are about the same pieces. New text at the edge of a replaced piece, or two new texts in one place, are not. */
-function touch(a: Replaced, b: Replaced): boolean {
+function touchOnly(a: Replaced, b: Replaced): boolean {
   if (a.from === a.to && b.from === b.to) return false
   if (a.from === a.to) return a.from > b.from && a.from < b.to
   if (b.from === b.to) return b.from > a.from && b.from < a.to
   return a.from < b.to && b.from < a.to
 }
+
+const touchOrMeet = (a: Replaced, b: Replaced): boolean => a.from <= b.to && b.from <= a.to
 
 /** Both put the same new text in the same place. */
 function sameNewText(a: Replaced, b: Replaced, theirs: readonly string[], mine: readonly string[]): boolean {

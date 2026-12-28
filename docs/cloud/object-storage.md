@@ -50,6 +50,8 @@ may read it.
 | `studio_try_file` | FIL-1 | `objects` | 20 MiB | `application/octet-stream` (its name says the kind) | the service, from a request | 30 days, or until somebody deletes it | yes | nobody through the object routes: only a Runtime that works on a [try](../agents/try-a-draft.md#files) with the file fetches it | none |
 | `test_data_upload` | OLD-8 | `exports` | 50 MiB | `text/csv` | a browser | until its set is kept or deleted, a day at the most | no | nobody (the job that reads it alone: it may hold the data of real people) | none |
 | `test_data` | OLD-8 | `objects` | 200 MiB | `text/csv` | the service | as long as its set of test data | yes | nobody through the object routes: `specs.testData.download` checks who may use the set | none |
+| `run_film` | CWK-5 | `objects` | 32 MiB | `video/webm` | platform-api, from the parts of 5 MiB that a workspace's runner sends it | for the days that the project says (90), or until its run or the next try of the round | yes | nobody through the object routes: `specs.cloudRuns.filmVideo` checks the role on the run's project | 15 minutes |
+| `run_film_picture` | CWK-5 | `objects` | 2 MiB | JPEG | platform-api, from a workspace's runner | as long as the run, or until the next try of the round | yes | nobody through the object routes: `specs.cloudRuns.filmPicture` checks the role on the run's project; the first one of a film also stands in the pull request of a private repository, under an address that nobody can guess (`specs.cloudRuns.publicPicture`) | 5 minutes |
 
 `dev_demo` exists only in `development` and `test` (`storage.ts demo` and the tests use it). `personal_export` is the
 one class that belongs to a person instead of an organisation: its rows have no organisation and its keys are under

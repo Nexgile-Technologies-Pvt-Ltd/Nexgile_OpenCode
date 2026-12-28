@@ -178,7 +178,7 @@ test('a repository with more files than there is room for: the numbers, the prop
 
   // the Design page: how much the code search has, with the link for who may change it
   const part = (p: Page) => p.locator('[data-coverage-partly-indexed]')
-  await openShown(page, team, design(team), part(page))
+  await openShown(page, team, `${design(team)}?view=text`, part(page))
   await expect(page.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', `0/${TOTAL}/0`)
   await expect(part(page)).toContainText('The code search has 9,000 of 21,002 files, chosen by area:')
   await expect(part(page).locator('[data-indexed-area]')).toHaveText([`${claims}: 7,000 files, all indexed`, 'docs/überblick: 1 file, indexed', `${orders}: 1,990 of 7,000 files indexed (added while a run works on it)`])
@@ -189,7 +189,7 @@ test('a repository with more files than there is room for: the numbers, the prop
   await expect(page).toHaveURL(/\/settings\/repositories#code-areas$/)
   await expect(page.getByRole('heading', { name: 'Folders to index first' })).toBeFocused()
   const editor = team.people[EDITOR]!
-  await openShown(editor.page, team, design(team), part(editor.page))
+  await openShown(editor.page, team, `${design(team)}?view=text`, part(editor.page))
   await expect(part(editor.page)).toContainText('chosen by area')
   await expect(part(editor.page).locator('a')).toHaveCount(0)
 

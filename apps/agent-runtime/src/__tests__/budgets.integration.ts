@@ -155,9 +155,12 @@ describe('a run that is asked for', () => {
     expect(await give('each', '1', { subject: nina.id })).toMatchObject({ status: 200 })
     expect((await start(nina, 'claims', 'D-2')).status).toBe(201)
     expect((await start(otto, 'claims', 'D-5')).status).toBe(429)
+    expect((await budget('each')).each.limit).toBe('1')
     expect(await give('each', '1', { subject: undefined, limit: '1' })).toMatchObject({ status: 200 })
     expect((await start(otto, 'claims', 'D-5')).status).toBe(201)
     expect((await budget('each')).each.those.find(({ subject }: { subject: { id: string } }) => subject.id === nina.id)).toMatchObject({ limit: '3', used: '2', given: [{ forAll: false }, { forAll: true }] })
+    // whoever has used nothing yet has what was given to everybody
+    expect((await budget('each')).each.limit).toBe('2')
     for (const id of ['each', 'each-key']) {
       expect(await call(program, ada, 'POST', at(`/settings/budgets.${id}/back`), { to: 0, replaces: numbers.get(id), reason: 'The test is over' })).toMatchObject({ status: 200 })
       expect(await budget(id)).toBeUndefined()
@@ -214,12 +217,16 @@ describe('money, with an agent in a chat', () => {
     const second = await tom!.begin('Second: is INV-2 paid?')
     const answer = await tom!.answer(second, ['in_line'])
     expect(answer.waitsFor).toMatchObject({ for: 'agent', package: 'helpdesk', agent: 'refunds', isHeld: true, message: expect.stringContaining('the rest is set aside for runs that are at work. This run waits and begins by itself.') })
+    // an open window hears the same, and then that the agent has begun
+    const told = async (): Promise<Array<Record<string, unknown>>> => (await tom!.ask('GET', `/conversations/${second.conversation}/events?as=list&after=0`)).body.events
+    expect(await told()).toEqual([{ type: 'state', turn: 1, state: 'in_line', asks: [] }])
     const { all } = await budget('help')
     // the example has a rate of 1.10 dollars for a euro
     expect(all).toMatchObject({ isFull: false, used: '0', held: '0.22', waiting: 1 })
     goOn()
     expect(wordsOf(await nora!.answer(first))).toBe('It is paid.')
     expect(wordsOf(await tom!.answer(second))).toBe('It is paid.')
+    expect((await told()).map(({ type }) => type)).toEqual(expect.arrayContaining(['turn.began', 'turn.ended']))
     // 1,000 tokens in and 50 out for each: 0.00375 US dollars
     await until('nothing is set aside', async () => Number((await budget('help')).all.held) === 0)
     expect(Number((await budget('help')).all.used)).toBeCloseTo(0.0075, 9)

@@ -5,6 +5,7 @@
 import { useMemo } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import { referencesFor, type FormField, type Reference } from '@nexgile/agent-spec/forms'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { partOfPath } from '@nexgile/agent-spec/schema'
@@ -12,6 +13,8 @@ import { CONTROL } from './inputs'
 
 export interface ValueChoiceProps {
   files: PackageFiles
+  /** What is known of the ready connections. */
+  systems?: KnownSystems
   file: string
   field: FormField
   label: string
@@ -35,18 +38,30 @@ export function originOf(t: TFunction, titles: ReadonlyMap<string, string>, isWo
 
 const IS_ONE = /^\$\{[^{}]*\}$/
 
+/** In XML, a value is the text of an element. The new one gets the name of the value, and stands last inside of the element that is there. */
+function withElement(text: string, chosen: string): string {
+  const name = /([A-Za-z_][\w-]*)\}$/.exec(chosen)?.[1] ?? 'Value'
+  const [end = '', space = '', prefix = ''] = /([ \t]*)<\/([\w.-]+:)?[^<>]*>\s*$/.exec(text) ?? []
+  const element = `<${prefix}${name}>${chosen}</${prefix}${name}>`
+  const before = text.slice(0, text.length - end.length)
+  if (end === '') return text === '' ? element : `${text}\n${element}`
+  // an element that has each of the others on a line of its own gets this one on a line too
+  return before.endsWith('\n') ? `${before}${space}  ${element}\n${end}` : `${before}${space}${element}${end.trimStart()}`
+}
+
 /** What stands in the field after a choice. Words that a person wrote stay: in a sentence or a condition the value comes behind them. */
 export function withValue({ value, takes }: Pick<FormField, 'value' | 'takes'>, chosen: string): string {
   const text = typeof value === 'string' ? value.trimEnd() : ''
+  if (takes?.form === 'xml') return withElement(text, chosen)
   const isReplaced = text === '' || takes?.form === 'value' || (takes?.form === 'expression' && IS_ONE.test(text))
   return isReplaced ? chosen : `${text} ${chosen}`
 }
 
-export function ValueChoice({ files, file, field, label, titles, onChoose }: ValueChoiceProps) {
+export function ValueChoice({ files, systems, file, field, label, titles, onChoose }: ValueChoiceProps) {
   const { t } = useTranslation()
   const place = field.path.join('.')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is a new list each time
-  const references = useMemo(() => referencesFor(files, file, field.path), [files, file, place])
+  const references = useMemo(() => referencesFor(files, file, field.path, systems), [files, file, place, systems])
   if (references.length === 0) return null
   const isWorkflow = partOfPath(file)?.part === 'workflows'
   const groups = new Map<string, { text: string; words: string }[]>()
@@ -57,7 +72,7 @@ export function ValueChoice({ files, file, field, label, titles, onChoose }: Val
     if (one.fits) groups.set(from, [...(groups.get(from) ?? []), { text: one.text, words: t('studio.form.value.one', { name, type }) }])
     else others.push({ text: one.text, words: t('studio.form.value.oneOf', { name, type, from }) })
   }
-  const now = field.takes?.form !== 'template' && references.find(({ text }) => text === field.value)?.text
+  const now = field.takes?.form !== 'template' && field.takes?.form !== 'xml' && references.find(({ text }) => text === field.value)?.text
   return (
     <select
       value={now || ''} aria-label={t('studio.form.value.label', { name: label })} onChange={({ target }) => { if (target.value) onChoose(withValue(field, target.value)) }}

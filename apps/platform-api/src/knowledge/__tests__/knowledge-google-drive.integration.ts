@@ -33,7 +33,7 @@ import { A, B, clearSources, converted, depsWith, drain, files, log, MANY, openS
 
 setDefaultTimeout(60_000)
 
-const FIXTURES = join(import.meta.dir, 'fixtures')
+const FIXTURES = join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures')
 const fixture = async (name: string) => new Uint8Array(await Bun.file(join(FIXTURES, name)).arrayBuffer())
 const OFFICE = 'application/vnd.openxmlformats-officedocument.'
 

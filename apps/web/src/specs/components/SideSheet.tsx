@@ -109,7 +109,7 @@ function linkOf(name: string, at?: Element | null): HTMLElement | null {
 /** After it closed: the row of what it showed, else where the person came from, else the page's heading. */
 function giveFocusBack(name: string): void {
   const from = sheetOpener()
-  const opener = from instanceof HTMLElement && from.isConnected ? from : null
+  const opener = (from instanceof HTMLElement || from instanceof SVGElement) && from.isConnected ? from : null
   // An item can stand in a list more than once: the row that was pressed comes first
   const own = linkOf(name, opener)
   const link = own ?? linkOf(name)
@@ -162,7 +162,7 @@ export interface SideSheetProps {
 }
 
 /** A button in the line of the sheet. */
-export const SHEET_BUTTON = 'inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent pointer-coarse:size-10'
+export const SHEET_BUTTON = 'inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent pointer-coarse:size-11'
 
 /** The list of a `select` is open. A browser without `:open` has lists of its own, whose keys never come here. */
 const isSelectOpen = (): boolean => CSS.supports('selector(select:open)') && document.querySelector('select:open') !== null

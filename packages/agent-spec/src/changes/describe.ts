@@ -2,7 +2,7 @@ import { sameBytes } from '../files/memory.ts'
 import type { OpenPackage } from '../files/read.ts'
 import { PACKAGE_PARTS, PART_NAMES, filePath, partOfPath, type PartName } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
-import { walkSteps, type Workflow } from '../schema/workflows.ts'
+import { isScriptLanguage, walkSteps, type Workflow } from '../schema/workflows.ts'
 import { compareFields, note, Sink, type At } from './compare.ts'
 import { comparePolicies, riskOfPolicy } from './policies.ts'
 import { withNewNames } from './references.ts'
@@ -21,7 +21,7 @@ interface File {
 }
 type Files = Map<string, File>
 
-const EMPTY: Version = { model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }, files: new Map(), broken: new Set() }
+const EMPTY: Version = { model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }, files: new Map(), broken: new Set() }
 const NOTHING: Around = { weight: 'none', feeds: false, matters: false, wide: false }
 /**
  * The Runtime knows by these ids what was done: the key and the limits of an action, the limits of an agent, the cases of a workflow, and the
@@ -73,6 +73,12 @@ export function describeChanges(before: Version | null, after: Version | null): 
       comparePolicies(out, at, earlier.value as string, value as string)
       continue
     }
+    // a program is one text, and whatever is different in it has to be read
+    if (isScriptLanguage(part)) {
+      if (from !== path) note(out, at, 'script', 'renamed', 'neutral', earlier.id, id)
+      if (earlier.value !== value) note(out, at, 'script', 'changed', 'unclear', earlier.value, value)
+      continue
+    }
     const { shape } = FILES[part]
     if (from !== path) note(out, at, shape.name, 'renamed', COUNTED_BY_ID.has(part) ? 'unclear' : 'neutral', earlier.id, id)
     let then = renamed.size === 0 ? earlier.value : withNewNames(part, earlier.value, newId, value)
@@ -109,6 +115,7 @@ function whole(out: Sink, kind: 'added' | 'removed', path: string, { part, id, v
     const risk = riskOfPolicy(value as string)
     return note(out, at, 'policy', kind, kind === 'added' ? risk : flip(risk), before, after)
   }
+  if (isScriptLanguage(part)) return note(out, at, 'script', kind, 'unclear', before, after)
   const { shape, one } = FILES[part] as { shape: Shape; one: RiskRule }
   if (part === 'connections' || part === 'models') {
     // what counts is each connection, not the file around them

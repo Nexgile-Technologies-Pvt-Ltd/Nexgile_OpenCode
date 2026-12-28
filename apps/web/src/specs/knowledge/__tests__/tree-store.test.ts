@@ -8,7 +8,7 @@ type Asked = { route: string; query: { of?: string; in?: string; cursor?: string
 
 const file = (id: string, over: Partial<KnowledgeTreeItem> = {}): KnowledgeTreeItem => ({ kind: 'file', fileId: id, folderId: null, documentId: null, name: `${id}.md`, contentType: 'text/markdown', status: 'ready', below: 0, needs: null, connected: false, ...over })
 const folder = (id: string, below: number): KnowledgeTreeItem => ({ ...file(id), kind: 'folder', fileId: null, folderId: id, name: id, status: null, contentType: null, below })
-const PLACE = { reading: 0, needs: { secret: 0, unread: 0, personal_data: 0, old: 0 }, unowned: 0 }
+const PLACE = { reading: 0, needs: { secret: 0, unread: 0, personal_data: 0, old: 0 } }
 const page = (items: KnowledgeTreeItem[], over: object = {}) => ({ items, nextCursor: null, noPages: null, place: PLACE, ...over })
 const TOP = levelKey(OURS, null)
 const notFound = () => new PlatformApiError({ status: 404, code: 'not_found', message: 'gone', requestId: 'r' } as never)
@@ -114,6 +114,22 @@ describe('reading', () => {
     await again
     expect(w.store.snapshot().state).toBe('ready')
     expect(w.names()).toEqual(['a'])
+  })
+
+  test('nobody asks for a folder that was deleted here', async () => {
+    const w = world({ ...around, 'tree.level': ({ query }) => page(query.in ? [] : [folder('a', 0), folder('b', 0)]) })
+    w.store.need('tree', [TOP, '/a', '/b'])
+    w.store.need('page', ['/a'])
+    await w.store.refresh()
+    const later = world(around)
+    later.store.need('tree', [TOP, '/a', '/b'])
+    later.store.need('page', ['/a'])
+    later.store.forget('a')
+    void later.store.refresh()
+    expect(later.asked.map((one) => one.query.in)).toEqual([undefined, 'b'])
+    w.store.forget('a')
+    await w.store.refresh()
+    expect([...w.store.snapshot().levels.keys()]).toEqual([TOP, '/b'])
   })
 
   test('with nothing there yet a failure is told', async () => {

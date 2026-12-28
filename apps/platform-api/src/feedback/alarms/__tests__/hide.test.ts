@@ -47,7 +47,7 @@ describe('labels', () => {
 
 test('a link is kept only when anybody may see where it leads', () => {
   expect(safeLink('https://sentry.io/organizations/shop/issues/12/?referrer=webhook')).toBe('https://sentry.io/organizations/shop/issues/12/')
-  for (const link of [null, '', 'no link', 'http://shop.example/x', 'https://grafana.internal/d/1', 'https://prometheus/graph', 'https://10.0.0.1/x', 'https://shop.example:8443/x', 'https://u:p@shop.example/', 'javascript:alert(1)', `https://shop.example/${'x'.repeat(2000)}`]) expect(safeLink(link)).toBeNull()
+  for (const link of [null, '', 'no link', 'http://shop.example/x', 'https://grafana.internal/d/1', 'https://prometheus/graph', 'https://10.0.0.1/x', 'https://shop.example:8443/x', 'https://u:p@shop.example/', 'https://u@shop.example/', 'https://localhost/x', 'javascript:alert(1)', `https://shop.example/${'x'.repeat(2000)}`]) expect(safeLink(link)).toBeNull()
 })
 
 test('nothing of the kind is left anywhere in the words of an alarm', () => {

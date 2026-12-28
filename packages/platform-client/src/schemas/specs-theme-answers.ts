@@ -163,6 +163,8 @@ export const ThemeReport = z.strictObject({
   lastAt: Timestamp,
   /** False: it stands in another theme, or in none, and is quoted in this one. */
   inTheme: z.boolean(),
+  /** FDB-3: the version that has what this theme is about, when the sender's is an older one: an update solves it. */
+  fixedIn: z.string().max(400).nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })

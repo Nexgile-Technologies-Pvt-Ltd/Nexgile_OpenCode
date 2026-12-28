@@ -23,7 +23,7 @@ documentLoading.Page = function DocumentLoading({ client, orgId, orgSlug, projec
   )
   return (
     <ProjectFrame orgSlug={orgSlug} project={project} current={current} loading whole>
-      <DocumentFrame label={words} tree={tree}>
+      <DocumentFrame label={words} tree={tree} treeOf={isKnowledge ? 'files' : 'requirements'}>
         <SkeletonRows rows={8} label={words} />
       </DocumentFrame>
     </ProjectFrame>

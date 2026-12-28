@@ -1,5 +1,5 @@
 /** Reads one document that the search has found, as the person who asks: whether they still may, which version holds, and its text. */
-import { formOf, type DocumentReader, type ReadFile, WHY_UNREADABLE } from '../../documents/index.ts'
+import { cannotRead, type DocumentReader, readAny, type ReadFile, WHY_UNREADABLE } from '../../documents/index.ts'
 import { TooLarge, type Graph, type Hit, type Item, type SitePage, type WebPart } from './graph.ts'
 import type { About, Document } from '../found-documents.ts'
 import { siteOfPage, type Sites } from './sites.ts'
@@ -27,6 +27,8 @@ export interface Reading {
   graph: Graph
   sites: Sites
   reader: DocumentReader
+  /** The area reads Excel, PowerPoint, emails and more too (FIL-3). */
+  everyKind: boolean
   signal: AbortSignal
 }
 
@@ -45,7 +47,7 @@ export async function readNumbered(page: string, reading: Reading, how: { withTe
   return site === null || !reading.sites.isNamed(site) ? null : readPage(site, { siteId, pageId }, reading, how.withText)
 }
 
-async function readFile(hit: Hit, { graph, sites, reader, signal }: Reading, withText: boolean): Promise<Document | null> {
+async function readFile(hit: Hit, { graph, sites, reader, everyKind, signal }: Reading, withText: boolean): Promise<Document | null> {
   let before = await graph.item(hit)
   for (let attempt = 1; ; attempt++) {
     // the site stands in the item itself: a site below a named one has the same beginning of its address
@@ -56,8 +58,8 @@ async function readFile(hit: Hit, { graph, sites, reader, signal }: Reading, wit
 
     if (before.malware) return unread('SharePoint has found harmful code in it.')
     if (before.remoteItem) return unread('It is only a link to a file in another place.')
-    const form = formOf(before.name)
-    if (before.package || form === null) return unread(WHY_UNREADABLE[/\.(doc|dot)$/i.test(before.name) ? 'old_word' : 'other_kind'])
+    const why = before.package ? (everyKind ? 'other_file' : 'other_kind') : cannotRead({ name: before.name }, everyKind)
+    if (why !== null) return unread(WHY_UNREADABLE[why])
 
     // what somebody is still writing does not hold yet
     const isDraft = before.publication?.level === 'draft' || /^\d+\.(?!0$)\d+$/.test(before.publication?.versionId ?? '')
@@ -73,7 +75,7 @@ async function readFile(hit: Hit, { graph, sites, reader, signal }: Reading, wit
     try {
       const bytes = await graph.content(hit, published?.id ?? null, { site, mostBytes: MOST_BYTES })
       if (bytes === null) return null
-      read = await reader.read(form, bytes, signal)
+      read = await readAny(reader, { name: before.name, bytes }, everyKind, signal)
     } catch (error) {
       if (error instanceof TooLarge) return unread(`It has more than ${MOST_BYTES / 1024 / 1024} MB. Files of this size are not read.`)
       throw error

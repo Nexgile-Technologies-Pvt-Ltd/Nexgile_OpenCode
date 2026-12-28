@@ -13,7 +13,8 @@ export const keyPlace = z.union(
 )
 
 const isLoopback = (host: string): boolean => host === 'localhost' || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host)
-const address = (example: string) =>
+/** Where a token or a secret of the installation goes. */
+export const secretAddress = (example: string) =>
   z
     .string()
     .max(2000)
@@ -27,23 +28,27 @@ const line = z.string().min(1).max(500).regex(/^\S+$/, 'use one word without spa
 /** Where a sign-in method of Vault is mounted, such as `approle` or `clusters/west`. */
 const mount = z.string().max(200).regex(/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/, 'use a path without "auth/" and without a slash at its ends')
 
-/** Who the program is in Azure. `machine`: the managed identity of the machine. */
+/** Who the program is in Azure. `machine`: the managed identity of the machine, the app or the container. */
 export const azureAccess = z.union(
   [
     z.literal('machine'),
+    /** One of several identities that the machine has, by its client id. */
+    z.strictObject({ identity: line }),
     z.strictObject({ tenant: line, clientId: line, secret: keyPlace }),
+    /** The certificate of the client with its key, as PEM. `password`: for a key that is locked with one. */
+    z.strictObject({ tenant: line, clientId: line, certificate: keyPlace, password: keyPlace.optional() }),
     /** The identity that Kubernetes gives to the pod. */
     z.strictObject({ tenant: line, clientId: line, tokenFile: z.string().min(1).max(4096) }),
   ],
-  { error: 'use machine, { tenant: …, clientId: …, secret: … } or { tenant: …, clientId: …, tokenFile: … }' },
+  { error: 'use machine, { identity: … } for one of several identities of the machine, or { tenant: …, clientId: … } with a secret, a certificate or a tokenFile' },
 )
 export type AzureAccess = z.output<typeof azureAccess>
-export const azureSignIn = address('https://login.microsoftonline.com').default('https://login.microsoftonline.com')
+export const azureSignIn = secretAddress('https://login.microsoftonline.com').default('https://login.microsoftonline.com')
 
 export const secretServicesSettings = z.strictObject({
   vault: z
     .strictObject({
-      address: address('https://vault.example.com:8200'),
+      address: secretAddress('https://vault.example.com:8200'),
       namespace: line.optional(),
       access: z.union(
         [
@@ -60,19 +65,19 @@ export const secretServicesSettings = z.strictObject({
     .strictObject({
       region: z.string().regex(/^[a-z]{2}(-[a-z]+)+-\d$/, 'use the name of an AWS region, such as eu-central-1'),
       /** Only for a private endpoint; else the region says it. */
-      address: address('https://secretsmanager.eu-central-1.amazonaws.com').optional(),
+      address: secretAddress('https://secretsmanager.eu-central-1.amazonaws.com').optional(),
       /** `machine`: what the machine has already, such as the role of its container. Nothing is stored. */
       access: z.union([z.literal('machine'), z.strictObject({ accessKeyId: keyPlace, secretAccessKey: keyPlace, sessionToken: keyPlace.optional() })], { error: 'use machine, or { accessKeyId: …, secretAccessKey: … }' }),
     })
     .optional(),
   azure: z
     .strictObject({
-      address: address('https://acme-agents.vault.azure.net'),
+      address: secretAddress('https://acme-agents.vault.azure.net'),
       /** `machine`: the managed identity of the machine. */
       access: azureAccess,
       /** Other clouds of Azure have others. */
       signInAddress: azureSignIn,
-      audience: address('https://vault.azure.net').default('https://vault.azure.net'),
+      audience: secretAddress('https://vault.azure.net').default('https://vault.azure.net'),
     })
     .optional(),
 })
@@ -83,14 +88,14 @@ export type AzureSettings = NonNullable<SecretServicesSettings['azure']>
 
 export type OuterSource = 'file' | 'environment' | 'vault' | 'aws' | 'azure'
 
-/** `path#field`: the field of a secret that holds several values. */
+/** `path#field`: the field of a secret that holds several values. `path#*`: all of them, as JSON. */
 export function splitReference(reference: string): { path: string; field: string | null } {
   const hash = reference.indexOf('#')
   return hash === -1 ? { path: reference, field: null } : { path: reference.slice(0, hash), field: reference.slice(hash + 1) }
 }
 
 const FORMS = {
-  vault: { form: /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*#[^\s#]{1,200}$/, example: 'a path and a field, such as secret/data/finance/ledger#key' },
+  vault: { form: /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*#[^\s#]{1,200}$/, example: 'a path and a field, such as secret/data/finance/ledger#key, or secret/data/finance/ledger#* for all its fields together' },
   aws: { form: /^[A-Za-z0-9/_+=.@-]{1,512}(#[^\s#]{1,200})?$/, example: 'the name of a secret, such as finance/ledger, or finance/ledger#key for a field of its JSON' },
   azure: { form: /^[A-Za-z0-9-]{1,127}$/, example: 'the name of a secret, such as finance-ledger' },
 }

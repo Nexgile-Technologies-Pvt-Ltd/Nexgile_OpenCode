@@ -7,10 +7,10 @@ import type { PackageModel } from '@nexgile/agent-spec/files'
 import { STEP_KINDS, type ObjectData, type StepKind } from '@nexgile/agent-spec/schema'
 import type { TryMemory, TryStep, TryTool } from '@nexgile/agent-spec/studio-link'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
+import { iconOf } from '@nexgile/agent-picture/page'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { KIND_WORDS } from '../canvas/facts'
-import { iconOf } from '../canvas/shapes'
 import { FOCUS, LINK } from '../changes/parts'
 import { dollars } from '../runtimes/runtime-words'
 import { isSending, useFileDesk, useIsNotHere, useKeptFiles } from '../given/kept-files'
@@ -19,6 +19,7 @@ import { OFF } from '../not-now'
 import { SUMMARY } from '../tests/parts'
 import { keepUnsent, unsentOf } from '../unsent'
 import { Ask } from './Asks'
+import { CodeRuns } from './CodeRuns'
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Shown } from './parts'
@@ -133,6 +134,7 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
         </div>
       )}
       {step.models.length > 0 && <p className="text-secondary" data-step-models={step.models.length}>{modelWords(t, step.models)}{step.models.some(({ failure }) => failure !== null) && ` ${t('studio.try.step.modelFailures', { count: step.models.filter(({ failure }) => failure !== null).length })}`}</p>}
+      <CodeRuns runs={step.code ?? []} />
       <Shown label={t('studio.try.step.output')} value={step.output} fields={fields.output} name="output" files={step.files} />
       {over.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={null} />)}
       {step.leftOut > 0 && <p className="text-secondary" data-left-out={step.leftOut}>{t('studio.try.step.leftOut', { count: step.leftOut })}</p>}

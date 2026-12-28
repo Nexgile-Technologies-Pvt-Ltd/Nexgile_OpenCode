@@ -96,7 +96,6 @@ export async function workRules(env: RuleVerdictsEnv, orgId: string, runId: stri
   if (!run || userId === null || !checksRules(env, orgId, userId)) return
   // also of a run that was paused or stopped: what is paid for is not lost
   const placed = await placeVerdicts(env, { orgId, projectId: run.projectId, runId, userId })
-  if (run.state !== 'running') return
   const who = { userId, name: 'specs.rule_verdicts.work' }
   try {
     // each job in a transaction of its own: a refusal takes back nothing that started before it
@@ -157,11 +156,8 @@ async function startOne(env: RuleVerdictsEnv, tx: OrgTx, runId: string, rules: R
   if (last?.error && at.getTime() < last.endedAt!.getTime() + waitAfter(last.error, run.failures)) return 'over'
   const next = await nextJob(tx, runId, running)
   if (!next) return 'over'
-  if (run.failures >= RECOVERY_LIMITS.failuresInARow) {
-    // one that works now may end well
-    if (running.length === 0) await rules.pause(tx, run, 'failures', at)
-    return 'over'
-  }
+  // one that works now may end well: the look at the run pauses it when none does
+  if (run.failures >= RECOVERY_LIMITS.failuresInARow) return 'over'
   const areas = await readJobs(tx, runId, { state: 'running' })
   const held = running.reduce((n, j) => n + j.maxCostUsd, 0) + areas.reduce((n, j) => n + j.maxCostUsd, 0)
   const room = usd(run.budgetUsd! - run.spentUsd - held)

@@ -67,7 +67,7 @@ test('an Editor imports a table by keyboard: refusals, personal data left out, a
   const params = { orgId: team.orgId, projectId: project.id }
 
   await test.step('from Design, by keyboard; a Viewer has no button, somebody without a role no page', async () => {
-    await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/design`, page.locator('[data-design-config-tables]'))
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/design?view=text`, page.locator('[data-design-config-tables]'))
     await page.locator('[data-design-config-tables]').getByRole('link', { name: c('link.open') }).press('Enter')
     await expect(page.locator('[data-config-none]')).toHaveText(c('list.none'))
     await expect(page.locator('[data-config-no-repository]')).toBeVisible()

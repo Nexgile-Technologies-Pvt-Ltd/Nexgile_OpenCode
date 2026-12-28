@@ -670,7 +670,7 @@ describe('the list of releases', () => {
       return tx.orgId === A ? releases : []
     },
     mark: async (tx) => (tx.orgId === A ? JSON.stringify(releases) : ''),
-    file: async (tx, digest) => (tx.orgId === A && releases.some((r) => r.digest === digest) ? FILE : null),
+    file: async (tx, _runtimeId, digest) => (tx.orgId === A && releases.some((r) => r.digest === digest) ? FILE : null),
   }
   let app: WorldApp
   let link: StudioLinkService

@@ -22,6 +22,7 @@ import {
   AgentChatQuestion,
   AgentChatQuestions,
   CreateAgentChatAttachmentBody,
+  AgentChatMemory,
   AgentChatMessage,
   AgentChatMessageReference,
   AgentChatModelChoice,
@@ -29,6 +30,7 @@ import {
   AgentChatProposal,
   AgentChatsQuery,
   ApplyAgentChatProposalBody,
+  CorrectAgentChatSummaryBody,
   CreateAgentChatBody,
   DecideAgentChatChangesBody,
   DecideAgentChatChangesResult,
@@ -69,8 +71,28 @@ describe('LIV-3: the helpers of an answer', () => {
   })
 })
 
+describe('LIV-6: how much of a chat the agent still knows, and going on in a new one', () => {
+  const memory = { usedPercent: 100, knownPercent: 60, firstKnownMessageId: ID, offer: true, continuedFrom: { id: ID, title: 'Basket' }, continuedIn: null }
+  test('two whole percentages, the first message it gets, and the chats before and after', () => {
+    expect(AgentChatMemory.parse(memory)).toEqual(memory)
+    expect(AgentChatMemory.parse({ ...memory, firstKnownMessageId: null, continuedFrom: null, continuedIn: { id: ID, title: '' } }).continuedIn?.title).toBe('')
+    for (const wrong of [{ usedPercent: 101 }, { usedPercent: 12.5 }, { knownPercent: -1 }, { offer: null }, { continuedIn: { id: ID } }, { chars: 40_000 }]) expect([wrong, AgentChatMemory.safeParse({ ...memory, ...wrong }).success]).toEqual([wrong, false])
+  })
+  test('the text of a corrected summary has 1 to 10,000 characters, and nothing else goes with it', () => {
+    const takes = (body: unknown) => CorrectAgentChatSummaryBody.safeParse(body).success
+    expect([takes({ text: 'x' }), takes({ text: 'x'.repeat(AGENT_CHAT_LIMITS.summaryChars) })]).toEqual([true, true])
+    expect([takes({ text: '' }), takes({ text: 'x'.repeat(AGENT_CHAT_LIMITS.summaryChars + 1) }), takes({}), takes({ text: 1 }), takes({ text: 'x', status: 'done' })]).toEqual([false, false, false, false, false])
+    // every character may take six bytes in JSON
+    expect(SPECS_AGENT_CHAT_ROUTES['specs.agentChats.correctSummary'].maxBodyBytes).toBeGreaterThanOrEqual(AGENT_CHAT_LIMITS.summaryChars * 6 + 20)
+  })
+  test('Not now is a change of the chat, and cannot be taken back', () => {
+    expect(UpdateAgentChatBody.parse({ goOnDeclined: true })).toEqual({ goOnDeclined: true })
+    expect(UpdateAgentChatBody.safeParse({ goOnDeclined: false }).success).toBe(false)
+  })
+})
+
 describe('the routes', () => {
-  test('the organisation routes of a session, in ROUTES (LIV-1 added the steps of an answer, LIV-3 its helpers and the stop of one, AGT-4.2 the five of a chat\'s files, AGT-5 update, read and export, AGT-6 the five of chats shared on work items, AGT-7 the models, AGT-9 removing a waiting message)', () => {
+  test('the organisation routes of a session, in ROUTES (LIV-6 added how much of a chat the agent still knows, going on in a new one and correcting its summary, LIV-1 the steps of an answer, LIV-3 its helpers and the stop of one, AGT-4.2 the five of a chat\'s files, AGT-5 update, read and export, AGT-6 the five of chats shared on work items, AGT-7 the models, AGT-9 removing a waiting message)', () => {
     const routes = Object.values(SPECS_AGENT_CHAT_ROUTES)
     expect(routes.map((r) => [r.id, r.method, r.path, ('status' in r ? r.status : 200)])).toEqual([
       ['specs.agentChats.list', 'GET', '/api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats', 200],
@@ -83,6 +105,9 @@ describe('the routes', () => {
       ['specs.agentChats.removeQueued', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId/queued/:messageId', 204],
       ['specs.agentChats.delete', 'DELETE', '/api/v1/orgs/:orgId/agent-chats/:chatId', 204],
       ['specs.agentChats.update', 'PATCH', '/api/v1/orgs/:orgId/agent-chats/:chatId', 200],
+      ['specs.agentChats.memory', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/memory', 200],
+      ['specs.agentChats.goOn', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/continue', 200],
+      ['specs.agentChats.correctSummary', 'PATCH', '/api/v1/orgs/:orgId/agent-chats/:chatId/summary', 200],
       ['specs.agentChats.read', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/read', 204],
       ['specs.agentChats.export', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/export.md', 200],
       ['specs.agentChats.apply', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply', 200],

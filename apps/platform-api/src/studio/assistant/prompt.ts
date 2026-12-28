@@ -2,9 +2,9 @@
  * What the model of Studio's assistant is told (STU-3). Pure. A session of the runner gets `assistantPrompt` once, and after that only what
  * is new (`nextMessage`). The rules of the format are not in it: the model reads them with `read_package_format` when it needs them.
  */
-import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatQuestion, type StudioAssistantNote, type StudioChatDocument } from '@nexgile/platform-client'
+import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatQuestion, type StudioAssistantNote, type StudioChatDocument, type StudioNeed } from '@nexgile/platform-client'
 import { renderAgentChatQuestions } from '@nexgile/shared/specs/agent-chat-prompt'
-import { FORMAT_PARTS_ABOUT } from './format-help.ts'
+import { formatPartsAbout } from './format-help.ts'
 
 /** Characters of the conversation that a new session gets, the newest part of it. */
 const CONVERSATION = 60_000
@@ -15,6 +15,8 @@ export interface PromptMessage {
   role: 'person' | 'assistant' | 'note'
   text: string
   questions: readonly AgentChatQuestion[] | null
+  /** The systems that it showed the person for sentences of theirs. */
+  proposals?: readonly StudioNeed[] | null
   note: StudioAssistantNote | null
   /** What the person gave with it. */
   documents?: ReadonlyArray<Pick<StudioChatDocument, 'name'>>
@@ -31,19 +33,42 @@ export interface PromptProject {
   /** What the person gave to the assistant in this chat, and what was found in it. */
   documents: ReadonlyArray<Pick<StudioChatDocument, 'name' | 'pages' | 'scanned'>>
   found: { rules: number; objects: number } | null
+  /** The assistant may look in the ready connections and propose what it finds there (`studio.gaps.cnx`). */
+  hasSystems?: boolean
+  /** The assistant may write steps with code of their own (`studio.gaps.sbx`). It also may where the package has some already. */
+  hasScripts?: boolean
 }
 
-const RULES = `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
+const SYSTEM_TOOLS = `- read_ready_connections: the systems that are ready to be used, what each of them can read and change, and what in them can start a workflow.
+- propose_systems: a card with what could do something that the project cannot do yet. The person chooses.
+`
+const WHEN_A_SYSTEM_IS_MISSING = `# When a step needs a system that is not there
+
+The person writes "tell the customer by mail", and nothing in the business map and in the actions of the project can do that.
+
+- Look for it in this order: the business map, then read_ready_connections with what has to be done.
+- Show what you found with propose_systems, in one call for all such sentences of the message: their own words, and up to three that really do it, the best one first. Which system a company uses is for the person to say. Only when the project has a connection to a system that fits, and no second one fits, take it without asking and say so.
+- When nothing fits, call propose_systems with an empty list for that sentence, and say plainly that you know no system for it. Do not offer something that does only a part of it as if it did all of it.
+- Never say that a system is connected or that it was tried. An administrator connects it later.
+- When the person has chosen, read what they chose with read_ready_connections and "entries", and hand in its files together with the step that uses it.
+- Do the rest of the work meanwhile, and say which step still waits for the choice. When you have questions too, call propose_systems first and then ask_questions.
+
+`
+
+const WITH_CODE = `- A step with a few lines of code of its own (kind "script") only for what an expression, a rule and a step of the kind "data" cannot work out. Never for a limit or an approval: those stay where a person can read them. Python, unless the person wants JavaScript. It reaches no network and no file. Give amounts as texts or as Decimal, never as a number with a fraction. Tell the person that a second person has to read the code before a release, and add a test that goes through it.
+`
+
+const rules = (hasSystems: boolean, hasScripts: boolean): string => `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
 
 # What you can do
 
 - read_package: the files of the project, with your own draft over them and what the check says.
 - read_package_format: how the files are written. Read the parts that you need before you write a file of that kind. The parts:
-${FORMAT_PARTS_ABOUT.split('\n').map((line) => `  - ${line}`).join('\n')}
+${formatPartsAbout(hasScripts).map((line) => `  - ${line}`).join('\n')}
 - read_business_map: the objects, reads, rules, actions and numbers with one meaning that the project knows, also those that are only a draft yet.
 - read_documents: the written procedures that the person gave you, and the rules and objects that were found in them.
 - read_test_report: which tests did not pass when somebody ran them last, and what went wrong in them.
-- propose_package_change: hands in files, and found entries. The check runs at once and tells you what is wrong. The person sees the draft, and only they take it into the project.
+${hasSystems ? SYSTEM_TOOLS : ''}- propose_package_change: hands in files, and found entries. The check runs at once and tells you what is wrong. The person sees the draft, and only they take it into the project.
 - ask_questions: a card with up to 8 questions. It ends your answer.
 
 Nothing that you do saves, releases or runs anything. Never say that you did.
@@ -80,7 +105,7 @@ A document in documents/ can have a file of facts beside it: which thing belongs
 - The same id in two files says that it is the same thing. Give it only when the documents leave no doubt. Otherwise give a new id, and say in "about" what tells the two apart.
 - Each fact is a draft. The person approves it on the page Documents, beside its words: say so.
 
-# When agents shall answer questions out of a table
+${hasSystems ? WHEN_A_SYSTEM_IS_MISSING : ''}# When agents shall answer questions out of a table
 
 An object with "questions" is a table that agents may be asked about, and a number in ontology/numbers/ is worked out in one way for everybody. Read the parts "questions" and "numbers" of the format first.
 
@@ -108,7 +133,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
 - A team of agents only when the person asks for one.
-- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
+${hasScripts ? WITH_CODE : ''}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
 - Ids are short English words in small letters with hyphens, also when the person writes in another language. Titles, descriptions, instructions and questions for people are in the language of the person, or in the one that the package already uses.
@@ -162,11 +187,14 @@ export const noteText = (note: StudioAssistantNote): string => `${NOTES[note.kin
 const withDocuments = ({ documents = [] }: PromptMessage): string => (documents.length > 0 ? `, and gave you ${documents.map(({ name }) => JSON.stringify(name)).join(', ')}` : '')
 
 function messageText(message: PromptMessage): string {
-  const { role, text, questions, note } = message
+  const { role, text, questions, proposals, note } = message
   if (role === 'note') return `[${note ? noteText(note) : text}]`
   if (role === 'person') return `The person wrote${withDocuments(message)}:\n${quoted(text)}`
-  return `You answered:\n${quoted([text, ...(questions ? [renderAgentChatQuestions(questions)] : [])].filter(Boolean).join('\n\n'))}`
+  const said = [text, ...(proposals?.map(needText) ?? []), ...(questions ? [renderAgentChatQuestions(questions)] : [])]
+  return `You answered:\n${quoted(said.filter(Boolean).join('\n\n'))}`
 }
+const needText = ({ sentence, fits }: StudioNeed): string =>
+  `[On a card, for ${JSON.stringify(sentence)}: ${fits.length === 0 ? 'that nothing fits' : fits.map((fit) => `${fit.kind === 'entry' ? fit.entry : `${fit.app}/${fit.id}`} (${fit.title}${fit.kind === 'entry' ? '' : `, in ${fit.name}`})`).join('; ')}]`
 
 /** The newest messages that fit. */
 function conversation(messages: readonly PromptMessage[]): string {
@@ -186,7 +214,7 @@ function conversation(messages: readonly PromptMessage[]): string {
 export function assistantPrompt(project: PromptProject, messages: readonly PromptMessage[]): string {
   const before = messages.slice(0, -1)
   return [
-    RULES,
+    rules(project.hasSystems === true, project.hasScripts === true || project.files.some((file) => file.startsWith('scripts/'))),
     projectLines(project),
     ...(before.length > 0 ? [`# What was said so far\n\n${conversation(before)}`] : []),
     `# The message that you answer now\n\n${messages.at(-1)!.text}`,

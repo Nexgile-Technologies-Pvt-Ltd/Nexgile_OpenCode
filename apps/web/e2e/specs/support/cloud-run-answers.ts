@@ -4,7 +4,7 @@
  * tested by `apps/platform-api/test/handoff-steps.integration.ts`, and with a real workspace by `../specs-run-in-cloud.e2e.ts`.
  */
 import type { Page, Route } from '@playwright/test'
-import type { CloudRun, CloudRunStep, CloudRunStepName, CloudRunStepState } from '@nexgile/platform-client'
+import type { CloudRun, CloudRunLeft, CloudRunStep, CloudRunStepName, CloudRunStepState, CloudRunTry, CloudRunTryLine } from '@nexgile/platform-client'
 
 export const PULL_REQUEST = 'https://github.com/acme-dev/shop/pull/219'
 /** `minutes` ago, by the clock of this machine (the platform's too, on the local stack). */
@@ -22,6 +22,21 @@ const built = runStep('build', 'done', { seconds: 720, numbers: { files: 6, adde
 export const AT_TESTS = [plan, built, runStep('tests', 'running', { seconds: 120, numbers: { passed: 14, total: 22 } }), runStep('pull_request', 'waits')]
 export const ALL_DONE = [plan, built, runStep('tests', 'done', { seconds: 360, numbers: { passed: 22, failed: 0, total: 22, newTests: 5 } }), runStep('pull_request', 'done', { seconds: 30 })]
 export { plan as PLANNED, built as BUILT }
+
+const LINES = ['Every item of both baskets is there', 'The higher number wins', 'A failed merge keeps this basket']
+const SEEN = ['Signed in on a second device: the jacket and the lamp of the first one were in the basket.', 'Two socks here and one there became two.', 'Without a connection the basket stayed as it was.']
+export const triedLine = (n: number, result: CloudRunTryLine['result'] = 'holds', more: Partial<CloudRunTryLine> = {}): CloudRunTryLine => ({ line: n, text: LINES[n - 1]!, result, sentence: SEEN[n - 1]!, second: [14, 38, 55][n - 1]!, ...more })
+/** CWK-4: how the change was tried out, with the three lines of its picture. */
+export const triedOut = (more: Partial<CloudRunTry> = {}): CloudRunTry => ({ round: 1, time: 1, state: 'tried', kind: 'web', why: null, lines: [triedLine(1), triedLine(2), triedLine(3)], extras: [], phone: true, refused: [], recordingSeconds: 72, at: ago(6), ...more })
+/** The steps of a run in a workspace that tries out; `tried`: how that step stands. */
+export const withTry = (tried: Partial<CloudRunStep> = {}): CloudRunStep[] => [...ALL_DONE.slice(0, 3), runStep('try', 'done', { seconds: 420, numbers: { lines: 3, held: 3, findings: 0 }, summary: 'Signed in on two devices.', ...tried }), ALL_DONE[3]!]
+
+/** CWK-3: the step of the second agent, after two rounds, as in its picture; and the same steps with it after the build. */
+export const checkedStep = (more: Partial<CloudRunStep> = {}): CloudRunStep =>
+  runStep('check', 'done', { seconds: 300, numbers: { rounds: 2, findings: 1, left: 0, files: 6, filesRead: 6 }, summary: 'Found that a failed merge emptied the basket. The builder fixed it, then nothing was found.', ...more })
+export const withCheck = (steps: readonly CloudRunStep[], check = checkedStep()): CloudRunStep[] => steps.flatMap((step) => (step.step === 'build' ? [step, check] : [step]))
+/** What its checks left for the person. */
+export const leftOver = (more: Partial<CloudRunLeft> = {}): CloudRunLeft => ({ at: ago(5), lines: [{ weight: 'note', place: 'src/basket/Note.tsx:12', text: 'The text of the note beside a lamp that is no longer sold.' }], ...more })
 
 export interface RunPlace {
   orgSlug: string
@@ -65,6 +80,8 @@ export function cloudRunAnswer(at: RunPlace, more: Partial<CloudRun> = {}): Clou
     seesCosts: true,
     round: 1,
     steps: AT_TESTS,
+    tries: [],
+    left: null,
     changes: [],
     mayAskForChange: false,
     errorCode: null,

@@ -1,0 +1,13 @@
+id: delivery
+title: Delivery
+description: What one lorry brings to one address.
+key: [number]
+fields:
+  number: { type: string, title: Number of the delivery }
+  day: { type: string, format: date }
+  state: { type: string }
+  note: { type: string }
+state: approved
+source: { kind: service, ref: delivery-service.wsdl }
+owner: role:dispatch-lead
+valid: { from: 2026-01-01, until: null }

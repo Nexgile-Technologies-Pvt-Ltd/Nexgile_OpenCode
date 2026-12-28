@@ -533,10 +533,11 @@ test.describe('To "Check", with runner containers', () => {
     await expect(card(editor, 'write').locator('[data-old-step-main]')).toHaveText('0')
     await next(editor, 'write waits').getByRole('link', { name: w('next.accept') }).click()
     await expect(editor).toHaveURL(/\/features\/reminders\?source=agent$/)
-    const review = editor.locator('[data-review-bar]')
-    await expect(review.locator('[data-review-counter]')).toContainText('1 / 1', { timeout: 30_000 })
-    await review.locator('[data-review-accept]').click()
-    await expect(review.locator('[data-review-empty]')).toBeVisible({ timeout: 30_000 })
+    // the bar of the changes and the card of the one change, as the new screens have them
+    const review = editor.locator('[data-review-dock]')
+    await expect(review.locator('[data-dock-counter="1/1"]')).toBeVisible({ timeout: 30_000 })
+    await editor.locator('[data-change-card] [data-change-decision="accept"]').click()
+    await expect(review.locator('[data-dock-all-decided]')).toBeVisible({ timeout: 30_000 })
     await editor.goBack()
     // the rule is counted a moment after its text is accepted
     await expect(card(editor, 'write').locator('[data-old-step-main]')).toHaveText('1', { timeout: 60_000 })

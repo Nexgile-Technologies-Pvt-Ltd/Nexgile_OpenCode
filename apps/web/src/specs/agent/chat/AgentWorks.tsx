@@ -6,12 +6,18 @@
 import { Bot } from 'lucide-react'
 import { useCallback, useSyncExternalStore } from 'react'
 import { RingAround } from '../../components/RingAround'
-import { isAgentAnswering, subscribeToChatStores } from './store'
+import { isAgentAnswering, isDraftedInChat, subscribeToChatStores } from './store'
 
 /** Whether the agent writes an answer in the project's open chat, as far as this page follows it. */
 export function useAgentWorks(project: { orgId: string; projectId: string } | null): boolean {
   const [orgId, projectId] = [project?.orgId ?? null, project?.projectId ?? null]
   const read = useCallback(() => orgId !== null && projectId !== null && isAgentAnswering(orgId, projectId), [orgId, projectId])
+  return useSyncExternalStore(subscribeToChatStores, read, () => false)
+}
+
+/** HLP-2: whether the first draft of a new page comes from the project's open chat, so that nobody has it written twice. */
+export function useDraftedInChat({ orgId, projectId, documentId }: { orgId: string; projectId: string; documentId: string }): boolean {
+  const read = useCallback(() => isDraftedInChat(orgId, projectId, documentId), [orgId, projectId, documentId])
   return useSyncExternalStore(subscribeToChatStores, read, () => false)
 }
 

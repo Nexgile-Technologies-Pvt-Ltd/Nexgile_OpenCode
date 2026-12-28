@@ -36,6 +36,7 @@ export const HANDOVER_KINDS = [
   'project',
   'spec',
   'feature',
+  'design',
   'work_item',
   'open_point',
   'assumption',

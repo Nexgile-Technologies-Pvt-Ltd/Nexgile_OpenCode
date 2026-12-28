@@ -4,6 +4,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsEventContext } from '../../specs/activity.ts'
+import { deputiesAt, type DeputiesAt } from '../../specs/deputies/store.ts'
 import { codeCheckEnv } from '../../specs/rule-evidence/env.ts'
 import type { CodeCheckEnv } from '../../specs/rule-evidence/check.ts'
 import { readPullRequest, urgentFixHost, type HostPullRequest, type HostRefusal, type HostRepository } from '../../specs/urgent-fixes/host.ts'
@@ -19,6 +20,8 @@ export interface DifferencesEnv {
   notifier: SpecsNotifier
   /** `specs.drift_differences` for the organisation. */
   enabled: (orgId: string) => boolean
+  /** The moment at which somebody's deputies count, null while they are switched off (SGN-8). */
+  deputies: (orgId: string, at: number) => DeputiesAt
   /** The Git host of a connected repository, with contents read. */
   host: CodeCheckEnv['host']
   /** What a repository's `.nexgileignore` keeps from the agent; nothing when not given (tests). */
@@ -39,6 +42,7 @@ export function differencesEnv(deps: AppDeps): DifferencesEnv {
     events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) },
     notifier: createSpecsNotifier(deps.notifier),
     enabled: (orgId) => deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
+    deputies: (orgId, at) => deputiesAt({ now: () => at, flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx) }, orgId),
     host: code.host,
     hidden: code.hidden,
     pullRequest: (orgId, repo, number) => readPullRequest(host, orgId, repo, number),

@@ -1,13 +1,16 @@
 /** Agents that search in documents: what the Runtime makes of their answer and of their actions, said before the release (docs/agents/knowledge.md). */
 import { type Agent, comparablePaths, filePath, type PackageTest, type Read, type Step, toolOf, useOf } from '../schema/index.ts'
+import { closest } from '../expr/problem.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known, PlacedStep } from './known.ts'
+import { hint } from './names.ts'
 
 export function checkDocuments(known: Known, add: Add): void {
   for (const agent of Object.values(known.pkg.agents)) {
     checkAgent(known, agent, add)
     checkTeam(known, agent, add)
   }
+  checkBases(known, add)
   for (const [name, { kind, access }] of Object.entries(known.pkg.connections?.connections ?? {})) {
     if (kind !== 'documents' || access === 'itself') continue
     add({
@@ -22,6 +25,22 @@ export function checkDocuments(known: Known, add: Add): void {
   }
   for (const test of Object.values(known.pkg.tests)) checkTest(known, test, add)
   for (const workflow of Object.values(known.pkg.workflows)) checkSteps(known, filePath('workflows', workflow.id), known.stepsOf(workflow), add)
+}
+
+/** The documents of the package that stand in for a knowledge base of the area. */
+function checkBases(known: Known, add: Add): void {
+  for (const [name, { test_documents = [] }] of Object.entries(known.pkg.connections?.connections ?? {})) {
+    for (const [index, id] of test_documents.entries()) {
+      if (known.is('documents', id) !== 'absent') continue
+      const ids = known.ids('documents')
+      const near = closest(id, ids)
+      add({
+        code: 'UNKNOWN_NAME', file: filePath('connections'), path: ['connections', name, 'test_documents', index],
+        message: `There is no document "${id}" in this package.${hint(id, ids)}`,
+        fix: `Write ${near === null ? 'the name of a document that is there' : `"${near}"`} ${HERE}, or add the file ${filePath('documents', id)}.`,
+      })
+    }
+  }
 }
 
 const leadsToOwn = (known: Known, connection: string): boolean => {
@@ -62,15 +81,15 @@ function checkOwn(known: Known, read: Read, add: Add): void {
   }
 }
 
-/** The meaning is compared in the index of the Runtime, and only the documents of the package are in there. Another system searches in its own way. */
+/** The meaning is compared in the index of the Runtime, and only the documents of the package and the knowledge bases of the area are in there. Another system searches in its own way. */
 function checkWay(known: Known, { id, connection, call }: Read, add: Add): void {
   if (!('search' in call) || call.by === undefined) return
   const connections = known.pkg.connections?.connections ?? {}
-  if (!Object.hasOwn(connections, connection) || leadsToOwn(known, connection)) return
+  if (!Object.hasOwn(connections, connection) || leadsToOwn(known, connection) || connections[connection]!.kind === 'knowledge') return
   add({
     code: 'WRONG_CONNECTION', file: filePath('reads', id), path: ['call', 'by'],
     message: `The read "${id}" says how the question is compared ("by: ${call.by}"), and the connection "${connection}" leads to a system that searches in its own way.`,
-    fix: `Take out "by" ${HERE}. Or put the documents into this package, under documents/.`,
+    fix: `Take out "by" ${HERE}. Or put the documents into this package, under documents/, or into a knowledge base of the area.`,
   })
 }
 

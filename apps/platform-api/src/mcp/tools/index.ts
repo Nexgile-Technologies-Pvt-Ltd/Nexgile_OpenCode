@@ -122,7 +122,7 @@ import { isProgrammeTool, programmeToolsOn, PROGRAMMES_OFF, readProgrammeStateTo
 import { noteForNextRunTool } from './note-for-next-run.ts'
 import { noteLearningPatternsTool, proposeImprovementTool, readLearningPlacesTool } from './skill-learning.ts'
 import { noteProgramTool, readProgramTool, recordScreenTool, recordTryTool } from './program.ts'
-import { proposePackageChangeTool, readBusinessMapTool, readDocumentsTool, readPackageFormatTool, readPackageTool, readTestReportTool } from './studio.ts'
+import { proposePackageChangeTool, proposeSystemsTool, READY_CONNECTIONS_OFF, readBusinessMapTool, readDocumentsTool, readPackageFormatTool, readPackageTool, readReadyConnectionsTool, readTestReportTool } from './studio.ts'
 import { checkPlatformUpgradeTool, PLATFORM_UPGRADES_OFF, platformUpgradeToolOn } from './check-platform-upgrade.ts'
 import { CLOSING_OFF, closingToolOn, proposeClosingTool } from './propose-closing.ts'
 import { MERGE_OFF, mergeToolOn, proposeMergeTool } from './propose-merge.ts'
@@ -312,6 +312,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   readBusinessMapTool,
   readDocumentsTool,
   readTestReportTool,
+  readReadyConnectionsTool,
+  proposeSystemsTool,
   proposePackageChangeTool,
   submitFeedbackTool,
   createWorkItemTool,
@@ -440,7 +442,10 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const outsidePart = (name: string) => ctx.agentTurn?.areas === true && !AREA_TOOLS.has(name)
   // CIX-8: processes and decision tables in words only while their kill switch is on
   const ruleFilesOff = (name: string) => name === 'read_code_file_as_rules' && !ruleFilesOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !waitsOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
+  // CNX-12: what the catalogue of ready connections has, only while its part of Studio is on
+  const readyConnectionsOff = (name: string) =>
+    (name === 'read_ready_connections' || name === 'propose_systems') && ctx.studioTurn != null && !deps.app.flags.isEnabled('studio.gaps.cnx', { orgId: ctx.studioTurn.orgId, userId: ctx.principal.userId })
+  const listed = (name: string) => listedWhenOn(name) && !readyConnectionsOff(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !waitsOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -533,6 +538,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                   ? CODE_RELEASES_OFF
                                   : ruleFilesOff(name)
                                   ? RULE_FILES_OFF
+                                  : readyConnectionsOff(name)
+                                  ? READY_CONNECTIONS_OFF
                                   : null
   // GRN-7: a write tool the chat's client has with specs:write, called in a Plan first turn (its token reads only)
   const turn = ctx.agentTurn

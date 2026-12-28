@@ -72,6 +72,11 @@ export const PACKAGE_LIMITS = {
   /** Characters of a fixed value: a choice, a path, a name in another system. */
   value: 1_000,
 
+  /** Characters of what one call sends as XML, before anything is filled in. */
+  xmlText: 50_000,
+  /** Characters of an answer that is read as a text. */
+  textAnswer: 200_000,
+
   /** Steps of one workflow, with those inside other steps. */
   steps: 200,
   triggers: 20,
@@ -79,6 +84,13 @@ export const PACKAGE_LIMITS = {
   openTo: 20,
   /** Branches of one `choose` or `parallel` step. */
   branches: 60,
+  /** Files in `scripts/` of one language, and the characters of one: a script is short, and what is longer is a worker. */
+  scripts: 200,
+  scriptText: 80_000,
+  /** The most that a script may ask for. The server of the boxes can allow less. */
+  scriptSeconds: 600,
+  scriptMemoryMb: 4_096,
+  scriptLeastMemoryMb: 64,
   /** Rounds of one `repeat` step. */
   rounds: 50,
   /** Named results of one `data` step, and the fields that one of them writes into each item. */
@@ -118,6 +130,8 @@ export const PACKAGE_LIMITS = {
   readRows: 1_000,
   /** Expectations, answers and faults of one test, each. */
   expectations: 100,
+  /** Answers of business systems that stand in one test, as a real case recorded them. */
+  recorded: 2_000,
   /** Characters of one text that a test brings along: a document with which it begins, a file that a person gives, a text of its input. */
   documentText: 100_000,
   /** Judges of one package, and what one of them has: the characters of its question, its points, its levels, its examples, words and pattern. */
@@ -138,8 +152,14 @@ export const PACKAGE_LIMITS = {
   /** The longest text that an agent remembers as one entry, and the most entries about one subject. */
   memoryText: 2_000,
   memoryEntries: 200,
+  /** Values that one workflow keeps from one run for the next one, characters of one of them as JSON, entries of a long list, and keys of one name. */
+  keptValues: 50,
+  keptText: 64_000,
+  keptEntries: 1_000_000,
+  keptKeys: 100_000,
   /** Messages of a person in one conversation with an agent. */
   chatTurns: 1_000,
+  chatHistory: 50,
   /** Characters of the question that an agent is asked from time to time. It goes to the model each time, so it is short. */
   signOfLife: 500,
   /** The longest duration, in days. */

@@ -28,6 +28,7 @@ const NOTHING: Known<unknown> = { data: undefined, at: null, error: null, isLoad
 
 export class Answers {
   private readonly entries = new Map<string, Entry>()
+  private changedAt = -Infinity
 
   constructor(
     private readonly client: Client,
@@ -48,6 +49,17 @@ export class Answers {
     const entry = this.entry(key)
     entry.listeners.add(listener)
     return () => entry.listeners.delete(listener)
+  }
+
+  /** Somebody has changed something with this Console: what came before may not be so any more. */
+  changed(): void {
+    this.changedAt = this.now()
+  }
+
+  /** The answer is not older than that, and nothing was changed here since. */
+  isFresh(key: string, ms: number): boolean {
+    const { at } = this.get(key)
+    return at !== null && at > this.changedAt && this.now() - at <= ms
   }
 
   /** Somebody waits for an answer already. */

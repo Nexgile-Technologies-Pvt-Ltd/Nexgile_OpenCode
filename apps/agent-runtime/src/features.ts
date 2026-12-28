@@ -4,7 +4,7 @@
  * page of the Console too, and other code asks `hasFeature`. To add a name, put it into this list, into the table in
  * docs/agents/new-parts.md and into the words of the Console (`part.<name>`).
  */
-export const AREA_FEATURES = ['a2a', 'budgets', 'channels', 'chat', 'connections', 'files', 'flows', 'hosted', 'knowledge', 'mcp', 'models', 'outside_index', 'quality', 'runs', 'sealed_box', 'settings', 'signs'] as const
+export const AREA_FEATURES = ['a2a', 'budgets', 'channels', 'chat', 'connections', 'files', 'flows', 'hosted', 'knowledge', 'mcp', 'memory', 'models', 'outside_index', 'programs', 'quality', 'runs', 'sealed_box', 'settings', 'signs'] as const
 export type AreaFeature = (typeof AREA_FEATURES)[number]
 
 export const isFeature = (name: string): name is AreaFeature => (AREA_FEATURES as readonly string[]).includes(name)

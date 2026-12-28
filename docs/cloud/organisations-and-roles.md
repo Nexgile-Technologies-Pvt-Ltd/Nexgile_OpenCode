@@ -41,6 +41,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `studio.git.manage` (connect a Studio project with a repository, disconnect it; STU-11, [Studio and Git](../agents/git.md)) | ✓ | ✓ | | |
 | `studio.project.share` (say who sees a Studio project that the person manages; ORG-1, [members of a project](../agents/project-members.md)) | ✓ | ✓ | ✓ | |
 | `studio.project.lock` (lock a Studio project, a folder or a file that the person manages, and unlock it; ORG-4, [locks](../agents/project-locks.md)) | ✓ | ✓ | ✓ | approver |
+| `studio.unit.manage` (make, rename, move and close a unit that the person manages, say who has a place in it; ORG-3, [units](../agents/units.md)) | ✓ | ✓ | ✓ | |
 | `studio.people.manage` (groups, who sees new Studio projects, access to a project that is shut to them; ORG-1) | ✓ | ✓ | | |
 | `studio.store.approve` (approve what is put in the app store, take it out again; #1775, [App store](../agents/app-store.md)) | ✓ | ✓ | approver | approver |
 | `workspace.create` | ✓ | ✓ | ✓ | |

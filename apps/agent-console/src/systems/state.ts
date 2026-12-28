@@ -4,6 +4,7 @@ import { CatalogueSearch, type Found } from '@nexgile/agent-connectors/search'
 import type { Group } from '@nexgile/agent-connectors/schema'
 import type { Answer } from '../api/client.ts'
 import type { Language } from '../i18n/index.ts'
+import type { PillTone } from '../ui/Pill.tsx'
 
 type Listed = Answer<'connections.list'>['connections'][number]
 export type Ready = NonNullable<Listed['ready']>
@@ -44,8 +45,7 @@ export function systemState(connections: readonly Connected[]): SystemState {
   return IN_ORDER.find((one) => states.has(one)) ?? 'off'
 }
 
-export type Tone = 'good' | 'bad' | 'info' | 'none'
-export const TONES: Readonly<Record<State | SystemState, Tone>> = {
+export const TONES: Readonly<Record<State | SystemState, PillTone>> = {
   ready: 'good', people: 'info', waits: 'info', untested: 'info', paused: 'none', off: 'none', over: 'bad', taken_back: 'bad', problem: 'bad', lacks: 'bad', bad: 'bad',
 }
 

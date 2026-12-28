@@ -32,7 +32,7 @@ const PDF = 'application/pdf'
 /** The password of the fixtures (`make-locked.py`), and wrong ones that no other text of the tests has. */
 const RIGHT = 'maple-42'
 const WRONG = ['walnut-pw-7731', 'пароль-7731-é', `${'long-pw-7731'.repeat(22)}`]
-const locked = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', 'locked', name)))
+const locked = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', 'locked', name)))
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
 let w: OrgsWorld

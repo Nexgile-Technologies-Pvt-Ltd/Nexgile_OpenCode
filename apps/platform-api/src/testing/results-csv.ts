@@ -28,7 +28,7 @@ import {
 } from '@nexgile/platform-client'
 import { csvCell } from '@nexgile/shared/audit/csv'
 import { ApiError } from '../http/errors.ts'
-import { csvRows } from '../knowledge/convert/csv.ts'
+import { csvRows } from '@nexgile/file-readers/csv'
 import { allExecutions, readRun, type ExecutionRow } from './run-store.ts'
 import { mayManageRun, updateTestExecution, type RunRights } from './runs.ts'
 import { ACCEPTED_LINKS } from './rule-rows.ts'

@@ -9,7 +9,9 @@ export const TROUBLES = [
   'area.recovering',
   'budget.near',
   'budget.used_up',
+  'check.away',
   'connection.account',
+  'connection.certificate_ends',
   'connection.refused',
   'content.harm',
   'event.refused',
@@ -27,12 +29,15 @@ export const TROUBLES = [
   'map.unclear',
   'model.away',
   'model.model_gone',
+  'model.no_pictures',
   'model.no_price',
   'model.not_allowed',
   'model.not_for_agent',
   'model.not_set_up',
   'model.not_tested',
   'pages.nobody',
+  'quality.fell',
+  'quality.low',
   'record.not_kept',
   'record.wrong',
   'release.key_ends_soon',
@@ -55,6 +60,7 @@ export const TROUBLES = [
   'telemetry.away',
   'tools.changed',
   'tools.no_look',
+  'webhook.off',
   'worker.missing',
 ] as const
 
@@ -68,11 +74,12 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { part
   const [group] = code.split('.')
   if ((code === 'record.wrong' || code === 'content.harm') && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
-  if (group === 'budget') return { parts: ['cost'], text: 'problems.to.cost' }
+  if (group === 'budget') return { parts: ['cost', 'budgets'], text: 'problems.to.cost' }
   if (group === 'key') return { parts: ['access'], text: 'problems.to.access' }
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
   if (group === 'model') return { parts: ['models'], text: 'problems.to.models' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
+  if (group === 'quality') return { parts: ['quality', ...(about.package && about.agent ? [about.package, about.agent] : [])], text: 'problems.to.quality' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
   if (group === 'event' || group === 'start' || group === 'schedule') return { parts: ['starts'], text: 'problems.to.starts' }
   return null

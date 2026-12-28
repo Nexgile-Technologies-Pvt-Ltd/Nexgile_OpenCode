@@ -1,6 +1,6 @@
 /** RUL-9: the switch of the comparison of old specs, and what its plans write into the project's activity. */
 import type { OrgTx } from '@nexgile/db'
-import type { OldSpecChange, OldSpecPause } from '@nexgile/platform-client'
+import type { OldSpecChange, OldSpecOutcome, OldSpecPause } from '@nexgile/platform-client'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import type { PlanRow } from './store.ts'
@@ -14,7 +14,7 @@ export async function said(
   actor: SpecsChangeActor | null,
   plan: Pick<PlanRow, 'id' | 'projectId'>,
   change: OldSpecChange,
-  more: { files?: number; run?: number; reason?: OldSpecPause } = {},
+  more: { files?: number; rules?: number; run?: number; reason?: OldSpecPause; differences?: number; outcome?: OldSpecOutcome } = {},
 ): Promise<void> {
   await recordSpecsEvent(tx, ctx, {
     projectId: plan.projectId,

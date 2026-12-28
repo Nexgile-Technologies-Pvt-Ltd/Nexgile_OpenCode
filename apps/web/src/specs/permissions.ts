@@ -57,6 +57,14 @@ export function mayChangeFeatures(project: Pick<SpecProjectDetail, 'allowed' | '
   return projectAllows(project, 'document.edit') && !onPartsOnly(project)
 }
 
+/**
+ * HLP-2: **New change** is there for whoever may make a page, and for a member who may only suggest: its page says who can give them the
+ * role for it. A guest is not told to ask.
+ */
+export function seesNewChange(project: Pick<SpecProjectDetail, 'allowed' | 'areas' | 'guest'>): boolean {
+  return projectAllows(project, 'spec.create') || (projectAllows(project, 'document.suggest') && !seesLess(project))
+}
+
 /** The settings tabs the person may open, in order. */
 export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> & Partial<Pick<SpecProjectDetail, 'myRole' | 'kind'>>): SettingsTab[] {
   const tabs: SettingsTab[] = []

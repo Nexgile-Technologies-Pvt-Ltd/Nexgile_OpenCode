@@ -83,12 +83,14 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'step.finished':
     case 'rule.decided':
     case 'memory.used':
+    case 'kept.found':
     case 'sources.compared':
     case 'run.started':
     case 'run.finished':
       return true
     // how many words, and none of them
     case 'file.read':
+    case 'file.shown':
     case 'step.started':
     case 'step.retried':
     case 'model.called':
@@ -99,6 +101,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'outside.opened':
     case 'outside.ended':
     case 'content.checked':
+    case 'conversation.heard':
     case 'run.stopped':
     case 'run.continued':
       return false
@@ -165,7 +168,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         // and so can a program with its files, and what it says about them
         case 'code.asked':
         case 'code.ended':
-          return isAll(number) || !free.has(event.step)
+          return isAll(number) || (number > begun && !free.has(event.step))
         // the documents that the person may read, and what they say
         case 'sources.compared':
         case 'run.finished':
@@ -246,7 +249,7 @@ export function looksAs(pack: AgentPackage | null, action: string): 'person' | '
 }
 
 /** With whose account a read asks its system. An agent that works for a person can also read with an account of the application. Null: without the package nobody can say it. */
-function accessOf(pack: AgentPackage | null, read: string): 'person' | 'itself' | null {
+export function accessOf(pack: AgentPackage | null, read: string): 'person' | 'itself' | null {
   const name = pack && Object.hasOwn(pack.reads, read) ? pack.reads[read]!.connection : null
   const connections = pack?.connections?.connections ?? {}
   return name !== null && Object.hasOwn(connections, name) ? connections[name]!.access : null

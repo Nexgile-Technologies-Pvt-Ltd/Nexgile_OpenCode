@@ -1,10 +1,10 @@
 /** Another place for a step, chosen from all that there are. */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { Picture, PictureStep } from '@nexgile/agent-picture'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { Context } from '../canvas/facts'
-import type { Picture, PictureStep } from '../canvas/picture'
 import { PANEL_LABEL } from './panel'
 import { PlaceChoice } from './NewStepPanel'
 import { placesFor, type StepPlace } from './places'

@@ -165,21 +165,29 @@ describe('what the routes take', () => {
 describe('who an item comes from', () => {
   const user = '00000000-0000-4000-8000-000000000001'
   const token = '00000000-0000-4000-8000-000000000002'
+  const NOW = Date.parse('2026-12-28T09:00:00.000Z')
+
+  test('FDB-3: that the team may write back is kept with the day, only beside an address, and only when the page said so', () => {
+    expect(formIntake(null, { email: 'ada@example.com', agreed: true }, NOW).submitter).toEqual({ kind: 'external', email: 'ada@example.com', agreedAt: '2026-12-28T09:00:00.000Z' })
+    for (const typed of [{ email: 'ada@example.com' }, { email: 'ada@example.com', agreed: false }, { name: 'Ada', agreed: true }, { email: '  ', agreed: true }]) {
+      expect(formIntake(null, typed, NOW).submitter).not.toHaveProperty('agreedAt')
+    }
+  })
 
   test('an outsider on the form: the trimmed name and email they chose to give, nothing when blank, an anonymous actor', () => {
-    expect(formIntake(null, { name: '  Ada  ', email: ' ada@example.com ' })).toEqual({
+    expect(formIntake(null, { name: '  Ada  ', email: ' ada@example.com ' }, NOW)).toEqual({
       source: 'web_form',
       submitter: { kind: 'external', name: 'Ada', email: 'ada@example.com' },
       eventSource: 'system',
       actorUserId: null,
       auditActor: { type: 'anonymous', id: null },
     })
-    expect(formIntake(null, { name: '   ', email: '' }).submitter).toEqual({ kind: 'external' })
-    expect(formIntake(null, {}).submitter).toEqual({ kind: 'external' })
+    expect(formIntake(null, { name: '   ', email: '' }, NOW).submitter).toEqual({ kind: 'external' })
+    expect(formIntake(null, {}, NOW).submitter).toEqual({ kind: 'external' })
   })
 
   test('a signed-in member on the form: the person, and never the name or email typed', () => {
-    const intake = formIntake(user, { name: 'Someone else', email: 'else@example.com' })
+    const intake = formIntake(user, { name: 'Someone else', email: 'else@example.com', agreed: true }, NOW)
     expect(intake).toEqual({ source: 'web_form', submitter: { kind: 'member', userId: user }, eventSource: 'person', actorUserId: user, auditActor: { type: 'user', id: user } })
     expect(JSON.stringify(intake)).not.toContain('else@example.com')
   })

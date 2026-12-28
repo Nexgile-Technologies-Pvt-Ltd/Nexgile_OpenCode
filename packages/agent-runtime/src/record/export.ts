@@ -8,9 +8,10 @@ import { canonicalJson } from '../ledger/key.ts'
 import { type AreaEventRow, followAreaEvents, listRecordLists, listRunEvents, listRunRecordEnds, listRunsOfList, type RunEventRow, type Store } from '../store/index.ts'
 import type { RuntimeKeys } from './case-keys.ts'
 import { asWritten } from './event-schemas.ts'
+import { opinionsOf } from './judged.ts'
 import { listFile } from './lists.ts'
 import { openCase, type OpenedCase, openRow } from './run-record.ts'
-import { spokenIn } from './talk.ts'
+import { type SpokenTurn, spokenIn, summariesIn } from './talk.ts'
 
 export type IsLeftOut = (event: RunEvent, number: number) => boolean
 
@@ -38,7 +39,7 @@ const EVENTS_AT_ONCE = 100
 
 /**
  * Writes the signed lists, the record of the area and the record of every run, or only that of one run or of one case. Each line has a
- * `kind`: `list`, `area-event`, `run`, `run-event`, `message` or `record-deleted`. The line of a run whose record was deleted says so. When it is deleted while
+ * `kind`: `list`, `area-event`, `run`, `run-event`, `message`, `summary` or `record-deleted`. The line of a run whose record was deleted says so. When it is deleted while
  * its events are written, `record-deleted` comes after those that were still there. It waits for `write`, so a slow reader is not flooded.
  */
 export async function exportRecords(options: ExportOptions, scope: { areaId: string; runId?: string; caseId?: string }, write: (line: string) => Promise<void> | void): Promise<ExportCount> {
@@ -117,9 +118,18 @@ async function exportRun({ store, keys, leftOut }: ExportOptions, run: Omit<RunS
     }
   }
   // for whoever may read everything: what was said in a conversation has rules of its own, and no run gives it out
-  const spoken = keys && !leftOut ? await spokenIn(store, run, opened?.caseKey ?? null) : null
-  if (!spoken) return
-  const { conversationId, personId, number, messages, title } = spoken
+  if (!keys || leftOut) return
+  for (const { conversationId, personId, number, upTo, by, at, holds } of await summariesIn(store, run, opened?.caseKey ?? null)) {
+    await writeLine({ kind: 'summary', areaId: run.areaId, runId: run.runId, conversation: conversationId, person: personId, number, upTo, by, at: at.toISOString(), ...(holds ? { holds: holds as unknown as Json } : { holds: null, lost: true }) })
+  }
+  const spoken = await spokenIn(store, run, opened?.caseKey ?? null)
+  if (spoken) await writeSpoken(run, spoken, writeLine)
+  for (const { at, isLost, ...one } of await opinionsOf(store, run, opened?.caseKey ?? null)) {
+    await writeLine({ kind: 'opinion', areaId: run.areaId, runId: run.runId, ...one, at: at.toISOString(), ...(isLost ? { lost: true } : {}) })
+  }
+}
+
+async function writeSpoken(run: Omit<RunScope, 'releaseDigest'>, { conversationId, personId, number, messages, title }: SpokenTurn, writeLine: (value: Json) => Promise<void> | void): Promise<void> {
   for (const { by, at, text, sources } of messages) {
     const line = { kind: 'message', areaId: run.areaId, runId: run.runId, conversation: conversationId, person: personId, number, by, at: at.toISOString(), text, sources: sources as unknown as Json }
     await writeLine({ ...line, ...(title !== null && by === 'person' ? { title } : {}), ...(text === null ? { lost: true } : {}) })

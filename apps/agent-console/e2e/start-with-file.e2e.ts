@@ -136,7 +136,7 @@ test('whoever decides about an action of the run opens the invoice and the photo
   await settled(theirs)
   const files = theirs.getByRole('region', { name: 'The files it began with' })
   await expect(files.getByRole('listitem')).toHaveCount(2)
-  await expect(files.getByRole('listitem').first()).toHaveText('invoice-88213.pdfPDF · 1 kB · given by Mia · ClamAV found no virus in it')
+  await expect(files.getByRole('listitem').first()).toHaveText('invoice-88213.pdfPDF · 1 kB · given by Mia · ClamAV found no virus in itLook at the pages')
   await fits(theirs)
   await expectAccessible(theirs)
   const [download] = await Promise.all([other.waitForEvent('download'), files.getByRole('link', { name: /Notiz/ }).click()])

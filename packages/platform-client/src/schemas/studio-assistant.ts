@@ -47,6 +47,10 @@ export const STUDIO_ASSISTANT_LIMITS = {
   /** Why it changes a test of the project. */
   testsBecauseChars: 1_000,
   titleChars: 100,
+  /** Sentences for which one answer proposes systems, what is proposed for each, and characters of a sentence. */
+  needs: 8,
+  fits: 5,
+  needChars: 300,
   /** Messages of one chat, and the person's chats of one project that are listed. */
   messages: 200,
   chats: 100,
@@ -59,8 +63,8 @@ export const STUDIO_ASSISTANT_LIMITS = {
 } as const
 const L = STUDIO_ASSISTANT_LIMITS
 
-/** The parts of the guide to the files of a package (docs/agents/package-format.md, expressions.md) that the assistant's model can read. */
-export const STUDIO_FORMAT_PARTS = ['basics', 'agents', 'workflows', 'steps', 'map', 'reads', 'questions', 'numbers', 'documents', 'actions', 'calls', 'tests', 'judges', 'expressions', 'functions', 'lists'] as const
+/** The parts of the guide to the files of a package (docs/agents/package-format.md, expressions.md, scripts.md) that the assistant's model can read. */
+export const STUDIO_FORMAT_PARTS = ['basics', 'agents', 'workflows', 'steps', 'data', 'map', 'reads', 'questions', 'numbers', 'documents', 'actions', 'scripts', 'calls', 'tests', 'judges', 'expressions', 'functions', 'lists'] as const
 export type StudioFormatPart = (typeof STUDIO_FORMAT_PARTS)[number]
 
 const Count = z.number().int().min(0)
@@ -138,6 +142,20 @@ export const StudioAssistantNote = z.discriminatedUnion('kind', [
 export type StudioAssistantNote = z.infer<typeof StudioAssistantNote>
 
 /**
+ * What could do something that a sentence of the person asks for, and nothing of the project does yet (CNX-12). `ready`: something that a
+ * system of the catalogue does (docs/agents/ready-connections.md), or that happens there and starts a workflow. `entry`: a read or an action
+ * of the business map. The words are those of the day on which it was proposed.
+ */
+export const StudioFit = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('ready'), app: z.string().max(100), does: z.enum(['action', 'start']), id: z.string().max(100), name: z.string().max(200), title: z.string().max(300) }),
+  z.strictObject({ kind: z.literal('entry'), entry: z.string().max(300), title: z.string().max(500) }),
+])
+export type StudioFit = z.infer<typeof StudioFit>
+/** `fits`: the best one first. None: neither the catalogue nor the map has anything. */
+export const StudioNeed = z.strictObject({ sentence: z.string().max(L.needChars), fits: z.array(StudioFit).max(L.fits) })
+export type StudioNeed = z.infer<typeof StudioNeed>
+
+/**
  * Why an answer failed. `cost_limit`, `timeout`: the limits of one answer. `lost`: the server that wrote it went away. `running_limit`,
  * `runner_time_limit`, `plan_limit`: a limit of the organisation's plan. `feature_disabled`: Studio was turned off meanwhile.
  */
@@ -154,6 +172,8 @@ export const StudioChatMessage = z.strictObject({
   error: z.enum(STUDIO_ANSWER_ERRORS).nullable(),
   /** The card with which this answer asks the person. */
   questions: AgentChatQuestions.nullable(),
+  /** What it proposes for sentences that need a system which the project does not have. */
+  proposals: z.array(StudioNeed).max(L.needs).nullable(),
   /** What the person chose on the card of the answer before. */
   answers: AgentChatAnswers.nullable(),
   note: StudioAssistantNote.nullable(),
@@ -186,6 +206,8 @@ export const StudioAssistant = z.strictObject({
   /** Whether the assistant can work, and who can change that (as for the Specs agent). */
   readiness: AgentReadiness,
   chats: z.array(StudioChatSummary).max(L.chats),
+  /** The systems that it proposed last in one of these chats. */
+  proposed: z.strictObject({ chatId: Id, needs: z.array(StudioNeed).max(L.needs) }).nullable(),
 })
 export type StudioAssistant = z.infer<typeof StudioAssistant>
 

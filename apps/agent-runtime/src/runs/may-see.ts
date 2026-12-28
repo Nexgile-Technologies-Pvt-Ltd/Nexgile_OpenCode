@@ -1,10 +1,11 @@
 /** Who sees what of a case. */
-import { ROLES, type Role, type RunFilter } from '@nexgile/agent-runtime/store'
+import { SEES_VALUES } from '@nexgile/agent-runtime/people'
+import { ROLES, type RunFilter } from '@nexgile/agent-runtime/store'
 import type { Caller } from '../http/caller.ts'
 import type { Reader } from './others-data.ts'
 
 /** Who sees the values of the cases of an area, but for those of `others-data.ts`. An approver sees those of what they decide, in the inbox. */
-export const VALUES_FOR: readonly Role[] = ['operator', 'auditor']
+export const VALUES_FOR = SEES_VALUES
 
 /** Who may use every start of the area. Others use those that are open to a role of theirs (`open_to`). */
 export const MAY_START = ['operator', 'builder'] as const

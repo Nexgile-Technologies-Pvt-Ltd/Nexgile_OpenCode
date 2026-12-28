@@ -5,14 +5,16 @@ import type { PackageFiles } from '../files/read.ts'
 import { at, Here, withText } from '../hints/here.ts'
 import { isFields, type JsonSchema } from '../hints/json-schema.ts'
 import { columnsAt, fieldNamesAt, namesAt, type Name } from '../hints/names.ts'
-import { dataFor, placeFor } from '../hints/references.ts'
+import { placeFor, wantedAt } from '../hints/references.ts'
+import { actionOf, appOf, type AppActionFacts, type KnownSystems } from '../apps/index.ts'
 import type { DataSchema } from '../schema/data.ts'
 import { partOfPath, type PartName } from '../schema/package.ts'
 import { AnsweredBySchema } from '../schema/tests.ts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../schema/text.ts'
 import { DecimalSchema, DurationSchema, PositiveDecimalSchema } from '../schema/values.ts'
 import type { Json } from '../schema/values.ts'
-import type { StepPath } from '../schema/workflows.ts'
+import { REMEMBER_WAYS, type StepPath } from '../schema/workflows.ts'
+import { XML_PATTERN } from '../schema/xml.ts'
 import { namedAt } from './names.ts'
 import { choicesOf, formsOf, inWay, wayOf, waysOf, type Way } from './ways.ts'
 
@@ -21,6 +23,7 @@ export type TextForm =
   | 'line' | 'lines' | 'expression' | 'duration' | 'amount' | 'currency' | 'date' | 'moment' | 'role' | 'owner' | 'time_zone' | 'schedule' | 'id' | 'field_name'
   /** Something for machines, such as a digest or the path of an address. */
   | 'code'
+  | 'xml'
 
 export interface Named {
   part: PartName
@@ -50,7 +53,7 @@ export type Input =
 
 /** An expression, a reference or a sentence with references can stand here. `references.ts` says which ones. */
 export interface Takes {
-  form: 'expression' | 'template' | 'value'
+  form: 'expression' | 'template' | 'value' | 'xml'
   /** What the one who gets the value needs, when the package says it. */
   into: DataSchema | null
 }
@@ -86,11 +89,13 @@ export interface FormField {
 const patternOf = (schema: z.ZodType) => String(schema.meta()?.pattern)
 const PATTERNS = new Map<string, TextForm>([
   [patternOf(DurationSchema), 'duration'], [patternOf(DecimalSchema), 'amount'], [patternOf(PositiveDecimalSchema), 'amount'], [patternOf(RoleSchema), 'role'], [patternOf(AnsweredBySchema), 'role'], [patternOf(OwnerSchema), 'owner'],
-  [ID_PATTERN.source, 'id'], [FIELD_NAME_PATTERN.source, 'field_name'], ['^[A-Z]{3}$', 'currency'],
+  [ID_PATTERN.source, 'id'], [FIELD_NAME_PATTERN.source, 'field_name'], ['^[A-Z]{3}$', 'currency'], [XML_PATTERN, 'xml'],
 ])
 const BY_NAME: Readonly<Record<string, TextForm>> = { time_zone: 'time_zone', cron: 'schedule' }
 /** These have room for long names, and are one line all the same. */
 const ONE_LINE = new Set(['ref', 'source', 'place', 'table', 'column', 'function', 'version', 'tool', 'prompt'])
+/** So is each value of these groups. */
+const LINES_OF = new Set(['headers', 'namespaces', 'examples'])
 /** From here on, a text is more than a title. */
 const LONG = 500
 
@@ -100,9 +105,8 @@ function textForm({ pattern, format, maxLength }: JsonSchema, path: StepPath): T
   if (format === 'date') return 'date'
   if (format === 'date-time') return 'moment'
   if (pattern !== undefined) return PATTERNS.get(pattern) ?? 'code'
-  // a header, an example of a column, and a value that a word of a column means
-  const isValue = path.at(-2) === 'headers' || path.at(-2) === 'examples' || path.at(-4) === 'value_words'
-  return (maxLength ?? 0) > LONG && !ONE_LINE.has(String(name)) && !isValue ? 'lines' : 'line'
+  // so is what a word of a column means
+  return (maxLength ?? 0) > LONG && !ONE_LINE.has(String(name)) && !LINES_OF.has(String(path.at(-2))) && path.at(-4) !== 'value_words' ? 'lines' : 'line'
 }
 
 /** How a value is filled in whose shape the package itself describes. */
@@ -146,6 +150,13 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
     const ways = ['for', 'until', 'event']
     return [...(ways.some((name) => has(value, name)) ? ways : []), ...(has(value, 'event') ? [] : ['key', 'deadline', 'output'])]
   }
+  // a system of the catalogue is named by the kind "app" and by no other, and so is a knowledge base by its kind
+  if (part === 'connections' && path.length === 2) return [...(value.kind === 'app' ? [] : ['app']), ...(value.kind === 'knowledge' ? [] : ['base', 'test_documents'])]
+  if (part === 'workflows' && path.length === 2 && path[0] === 'kept') return has(value, 'entries') ? ['schema', 'begin'] : has(value, 'schema') ? ['entries'] : []
+  if (value.kind === 'remember') {
+    const ways: readonly string[] = REMEMBER_WAYS
+    return [...(ways.some((name) => has(value, name)) ? ways.filter((name) => !has(value, name)) : []), ...(has(value, 'set') ? [] : ['only_if'])]
+  }
   if (part === 'tests' && path.length === 0) {
     const tested = ['workflow', 'agent', 'rule', 'action']
     return tested.some((name) => has(value, name)) ? tested : []
@@ -169,7 +180,7 @@ class Form {
   finish(): void {
     const { part, id, file } = this.here
     const missing = this.open.filter(({ value }) => value === undefined || value === null)
-    const filled = new Here(this.files, part, id, missing.reduce((now, { path }) => withText(now, path), file))
+    const filled = new Here(this.files, part, id, missing.reduce((now, { path }) => withText(now, path), file), this.here.systems)
     for (const field of this.open) {
       const place = placeFor(filled, field.path)
       if (!place) {
@@ -182,7 +193,7 @@ class Form {
         }
         continue
       }
-      field.takes = { form: place.form, into: dataFor(place, field.path) }
+      field.takes = { form: place.form, into: wantedAt(filled, place, field.path) }
       if (place.form === 'expression' && field.input.kind === 'text') field.input.form = 'expression'
     }
   }
@@ -248,7 +259,7 @@ class Form {
     const names = namesAt(this.here, path)
     if (!names || typeof value !== 'string' || value === '' || names.some(({ name }) => name === value)) return names
     const { part, id, file } = this.here
-    return namesAt(new Here(this.files, part, id, withText(file, path)), path)
+    return namesAt(new Here(this.files, part, id, withText(file, path), this.here.systems), path)
   }
 
   /** "object:invoice" is something that an agent knows and no tool. */
@@ -262,18 +273,29 @@ class Form {
     const own = way && ways.length > 1 && isFields(way.blank) ? Object.keys(way.blank)[0] : undefined
     // A range begins with "more", and stays one with another end alone
     const mark = own !== undefined && (required.includes(own) || !isFields(value) || Object.keys(value).every((name) => name === own)) ? own : undefined
+    const call = this.callOf(path, value)
     const fields = Object.keys(properties).map((name) => this.field([...path, name], {
-      isRequired: required.includes(name) || this.isAskedFor([...path, name]),
+      isRequired: required.includes(name) || this.isAskedFor([...path, name]) || (name === 'limit' && call?.isList === true),
       ...(name === mark && { isMark: true }),
-      ...(isFields(value) && value[name] === undefined && idleIn(this.here.part, path, value).includes(name) && { isIdle: true }),
+      ...(isFields(value) && value[name] === undefined && (idleIn(this.here.part, path, value).includes(name) || (name === 'limit' && call?.isList === false)) && { isIdle: true }),
     }))
     const unknown = isFields(value) ? Object.keys(value).filter((name) => !Object.hasOwn(properties, name)) : []
     return { kind: 'group', fields: [...fields, ...unknown.map((name): FormField => ({ path: [...path, name], name, isFree: false, isRequired: false, value: (value as Record<string, unknown>)[name], input: { kind: 'any' }, ways: [], isUnknown: true }))] }
   }
 
+  /** What the catalogue says about the call of a read, when it goes to a ready connection: a list needs to know how long it may be. */
+  private callOf(path: StepPath, call: unknown): AppActionFacts | undefined {
+    const { part, file, systems } = this.here
+    if (part !== 'reads' || path.length !== 1 || path[0] !== 'call' || !systems || !isFields(call)) return undefined
+    const connection = this.here.connection(String((file as { connection?: unknown }).connection))
+    return actionOf(appOf(systems.apps, String(connection?.app)), { action: String(call.action), version: String(call.version) })
+  }
+
   /** The input of what a step uses or a test tries, when it cannot be without one of its fields. */
   private isAskedFor(path: StepPath): boolean {
-    const isInput = this.here.part === 'workflows' ? path.at(-1) === 'with' : this.here.part === 'tests' && path.at(-1) === 'input'
+    const { part } = this.here
+    if (part === 'connections') return path.length === 3 && path[2] === 'app' && at(this.here.file, [...path.slice(0, 2), 'kind']) === 'app'
+    const isInput = part === 'workflows' ? path.at(-1) === 'with' : part === 'tests' ? path.at(-1) === 'input' : (part === 'reads' || part === 'actions') && path.join('.') === 'call.values'
     return isInput && (fieldNamesAt(this.here, path) ?? []).some((one) => one.isRequired)
   }
 
@@ -291,19 +313,19 @@ class Form {
   }
 }
 
-export function hereIn(files: PackageFiles, file: string): Here | null {
+export function hereIn(files: PackageFiles, file: string, systems?: KnownSystems): Here | null {
   const { part, id } = partOfPath(file) ?? {}
   if (part === undefined) return null
   const value = files.has(file) ? lookAt(files, file)?.value : {}
-  return value === undefined ? null : new Here(files, part, id, value ?? {})
+  return value === undefined ? null : new Here(files, part, id, value ?? {}, systems)
 }
 
 /**
  * The form of a place in a file: of a step with `['steps', 2]`, of the whole file with `[]`. Null when nobody can read the file, or when
- * there is no such kind of file. A file that is not there yet has an empty form.
+ * there is no such kind of file. A file that is not there yet has an empty form. `systems`: what is known of the ready connections.
  */
-export function formAt(files: PackageFiles, file: string, path: StepPath = []): FormField | null {
-  const here = hereIn(files, file)
+export function formAt(files: PackageFiles, file: string, path: StepPath = [], systems?: KnownSystems): FormField | null {
+  const here = hereIn(files, file, systems)
   if (!here) return null
   if (here.part === 'policies') return { path: [], name: '', isFree: false, isRequired: true, value: here.file, input: { kind: 'text', form: 'code' }, ways: [] }
   const form = new Form(files, here)

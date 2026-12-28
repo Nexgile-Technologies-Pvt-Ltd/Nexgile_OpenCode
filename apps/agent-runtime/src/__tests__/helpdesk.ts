@@ -25,10 +25,14 @@ export interface Heard {
   /** What the tools have answered to the last message so far. */
   answers: string[]
   tools: string[]
+  /** It is asked for the summary of a long conversation, and not for an answer. */
+  isSummary: boolean
 }
 export type Says =
   | string
   | { tool: string; input: JsonObject }
+  /** Several at once. */
+  | { tools: Array<{ tool: string; input: JsonObject }> }
   | { status: number }
   /** Comes piece by piece, `everyMs` apart. A function between them is waited for. `tool`: then it asks for one. `breaks`: then it ends without a last word. */
   | { pieces: ReadonlyArray<string | (() => unknown)>; everyMs?: number; tool?: { tool: string; input: JsonObject }; breaks?: true }
@@ -44,6 +48,8 @@ export class HelpdeskWorld {
   readonly invoices = new Map([['INV-1', { invoiceId: 'INV-1', customerId: 'C-1', amount: '120.00', status: 'paid' }], ['INV-2', { invoiceId: 'INV-2', customerId: 'C-1', amount: '80.00', status: 'open' }]])
   /** Every refund that was booked, also a second one for the same invoice. */
   readonly refunds: Array<{ invoiceId: string; amount: string; key: string | null }> = []
+  /** It books what it is asked to, and nobody hears of it. */
+  isSilent = false
   private readonly server = Bun.serve({ port: 0, hostname: '127.0.0.1', idleTimeout: 0, fetch: (request) => this.answer(request) })
   private calls = 0
 
@@ -77,8 +83,10 @@ export class HelpdeskWorld {
       const refund = (await request.json()) as { invoiceId: string; amount: string }
       const key = request.headers.get('idempotency-key')
       if (key === null || !this.refunds.some((one) => one.key === key)) this.refunds.push({ ...refund, key })
+      if (this.isSilent) return Response.json({ error: 'away' }, { status: 502 })
       return Response.json({ refundId: `R-${refund.invoiceId}` })
     }
+    if (kind === 'refunds' && this.isSilent) return Response.json({ error: 'away' }, { status: 503 })
     if (kind === 'refunds') return Response.json(this.refunds.some(({ invoiceId }) => invoiceId === url.searchParams.get('invoiceId')) ? { refundId: `R-${url.searchParams.get('invoiceId')}`, status: 'booked' } : { status: 'none' })
     return Response.json({ error: 'not_found' }, { status: 404 })
   }
@@ -89,12 +97,13 @@ export class HelpdeskWorld {
     const heard: Heard = {
       asked: messages.filter(({ role }) => role === 'user').map(textOf), said: messages.slice(0, last).filter(({ role }) => role === 'assistant').map(textOf),
       answers: messages.slice(last).filter(({ role }) => role === 'tool').map(textOf), tools: tools.map((tool) => tool.function.name),
+      isSummary: messages.some(({ role, content }) => role === 'system' && typeof content === 'string' && content.startsWith('You keep the minutes')),
     }
     this.heard.push(heard)
     const says = await this.script(heard)
     if (typeof says === 'object' && 'status' in says) return Response.json({ error: { message: 'Not now' } }, { status: says.status })
     const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
-    const { pieces, everyMs = 0, breaks = false, tool = null } = typeof says === 'string' ? { pieces: [says] } : 'pieces' in says ? says : { pieces: [], tool: says }
+    const { pieces, everyMs = 0, breaks = false, tools: calls = [] } = typeof says === 'string' ? { pieces: [says] } : 'pieces' in says ? { ...says, tools: says.tool ? [says.tool] : [] } : { pieces: [], tools: 'tools' in says ? says.tools : [says] }
     const delta = (words: object) => piece({ choices: [{ index: 0, delta: { role: 'assistant', ...words }, finish_reason: null }] })
     const written = async function* () {
       for (const one of pieces) {
@@ -103,8 +112,8 @@ export class HelpdeskWorld {
         if (everyMs > 0) await Bun.sleep(everyMs)
       }
       if (breaks) return
-      if (tool) yield delta({ tool_calls: [{ index: 0, id: `call_${number}`, type: 'function', function: { name: tool.tool, arguments: JSON.stringify(tool.input) } }] })
-      yield `${piece({ choices: [{ index: 0, delta: {}, finish_reason: tool ? 'tool_calls' : 'stop' }] })}${piece({ choices: [], usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050 } })}data: [DONE]\n\n`
+      for (const [index, { tool, input }] of calls.entries()) yield delta({ tool_calls: [{ index, id: `call_${number}${index || ''}`, type: 'function', function: { name: tool, arguments: JSON.stringify(input) } }] })
+      yield `${piece({ choices: [{ index: 0, delta: {}, finish_reason: calls.length > 0 ? 'tool_calls' : 'stop' }] })}${piece({ choices: [], usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050 } })}data: [DONE]\n\n`
     }
     const [words, encoder] = [written(), new TextEncoder()]
     const body = new ReadableStream<Uint8Array>({
@@ -118,16 +127,40 @@ export class HelpdeskWorld {
   }
 }
 
+/** A rule that a person decides, with a form of every kind of field that a rule can have. */
+const DAMAGE = `id: damage
+title: Is the parcel damaged?
+description: Look at the picture of the parcel and say what you see.
+input: { type: object, properties: { invoiceId: { type: string } }, required: [invoiceId] }
+output:
+  type: object
+  properties:
+    seen: { type: string, title: What do you see?, enum: [whole, dented, broken] }
+    lost: { type: string, title: What is lost, format: decimal, currency: EUR, maximum: "500.00" }
+    words: { type: string, title: In your words, maxLength: 200 }
+  required: [seen]
+decided_by: role:employee
+state: approved
+source: { kind: document, ref: returns.md }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }
+`
+/** The agent asks a person about the parcel too. */
+export const withDamage = (): Parameters<typeof installedRelease>[1] => ({
+  files: new Map([...helpdeskFiles(), ['ontology/rules/damage.yaml', new TextEncoder().encode(DAMAGE)]]),
+  change: { 'agents/refunds.yaml': ['tools: [read:get-invoice,', 'tools: [rule:damage, read:get-invoice,'] },
+})
+
 const HELPER = { package: 'helpdesk', agent: 'refunds' }
 
 /** Installs and activates it. `change`: as `testRelease` has it. */
 export async function helpdeskIn(program: Program, change: Parameters<typeof installedRelease>[1] = {}, areaId = 'finance'): Promise<string> {
-  const { releases, identities } = program.runtime
+  const { releases, identities, clock } = program.runtime
   const releaseId = await installedRelease(program, { files: helpdeskFiles(), models: { main: 'made-up', reserve: 'made-up-too' }, ...change }, areaId)
   const result = await releases.activate({ areaId, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
   if (result.kind === 'refused') throw new Error(result.message)
   const sponsor = await addPerson(program, 'Sponsor', { [areaId]: ['builder'] })
-  const given = await identities.put(areaId, { kind: 'agent', package: HELPER.package, id: HELPER.agent, sponsor: sponsor.id, until: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'test' })
+  const given = await identities.put(areaId, { kind: 'agent', package: HELPER.package, id: HELPER.agent, sponsor: sponsor.id, until: new Date(clock.now().getTime() + 30 * 86_400_000).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'test' })
   if (given.kind === 'refused') throw new Error(given.message)
   return releaseId
 }
@@ -148,7 +181,7 @@ export async function helpdeskWithoutSystems(program: Program, change: Parameter
 export async function quietConversation(program: Program, person: string, opensTo: string): Promise<string> {
   const { store, releases, content, settings, clock } = program.runtime
   const talks = new Conversations({
-    store, releases, content, keys: settings.encryptionKeys, clock, settingsOf: () => ({ releaseDays: 30, recordDays: null, shownToPeople: [] }), onReady: () => {}, onWaits: () => {}, cancel: async () => false, goOn: async () => 'not_failed',
+    store, releases, content, keys: settings.encryptionKeys, clock, settingsOf: () => ({ releaseDays: 30, recordDays: null, messageDays: null, summaryDays: null, shownToPeople: [] }), onReady: () => {}, onWaits: () => {}, cancel: async () => false, goOn: async () => 'not_failed',
   })
   const taken = await talks.begin({ areaId: 'finance', person: { id: person, roles: [opensTo] }, ...HELPER, text: 'Is INV-1 paid?' })
   if (taken.kind === 'refused') throw new Error(taken.message)
@@ -194,5 +227,12 @@ export class Talker {
     return answer
   }
 }
+
+/** Waits for the approval that an answer needs, and gives its id. */
+export async function asksFor(talker: Talker, took: Took): Promise<string> {
+  const { parts } = await talker.answer(took, ['waits'])
+  return parts.find(({ kind }: { kind: string }) => kind === 'approval').id
+}
+export const decide = (who: Talker, approval: string, body: object) => who.ask('POST', `/approvals/${approval}/decide`, body)
 
 export const wordsOf = ({ parts }: { parts: Array<{ kind: string; text?: string }> }): string | undefined => parts.find(({ kind }) => kind === 'text')?.text

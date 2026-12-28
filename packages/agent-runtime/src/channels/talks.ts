@@ -2,6 +2,7 @@
  * The conversations that a channel leads to. They are those of the Runtime itself (CHT-1, #1983): the same rules, limits, approvals, checks of
  * texts and record as everywhere. A channel only carries what a person writes there, and what the agent answers back.
  */
+import type { AnswerFile } from './channel.ts'
 
 export interface TalkAgent {
   /** `refunds.helpdesk`: the package and the agent in it, as the settings name it. */
@@ -30,22 +31,42 @@ export type Taken =
   | { kind: 'refused'; message: string }
 
 export interface TalkAnswer {
+  /** Markdown, with the signs `[1]`, `[2]` of its sources. */
   text: string
+  /** The title of the agent. */
+  agent: string
   sources: Array<{ title: string; link: string | null }>
+  /** What the agent has written, beside its words. */
+  files: AnswerFile[]
   /** The conversation in the Console. */
   link: string | null
   /** Who may read it. What rests on the own rights of the person is for the asker alone, wherever they asked. */
   seenBy: 'asker' | 'everyone'
 }
 
-/** `works`: it is not done. `gone`: there is no such turn any more, such as after its conversation was deleted. */
-export type Turn = { kind: 'works' } | { kind: 'done'; answer: TalkAnswer } | { kind: 'gone' }
+/**
+ * `works`: it is not done, and `answer` is what the person may read of it by now. `waits`: a person has to decide something first, or somebody has
+ * held the agent. `stopped`: somebody has ended it, and `answer` is as far as it came. `gone`: there is no such turn any more, such as after
+ * its conversation was deleted.
+ */
+export type Turn = { kind: 'works'; answer: TalkAnswer; waits?: 'for_person' | 'held' } | { kind: 'done' | 'stopped'; answer: TalkAnswer } | { kind: 'gone' }
+
+/** A question, and who asked it. */
+export interface Asked {
+  personId: string
+  conversation: string
+  turn: string
+}
 
 export interface Talks {
   /** The agents with which this person may talk. Null: all with which somebody may. */
   agents(areaId: string, person: Said['person'] | null): Promise<TalkAgent[]>
   say(said: Said): Promise<Taken>
   turn(areaId: string, at: { conversation: string; turn: string }): Promise<Turn>
+  /** Ends an answer that is on its way. False: there is none, or it is the question of somebody else. */
+  stop(areaId: string, asked: Asked): Promise<boolean>
+  /** The bytes of a file of an answer. Null: it is not there any more, or this person may not have it. */
+  file(areaId: string, personId: string, ref: string): Promise<{ file: AnswerFile; bytes: Uint8Array } | null>
 }
 
 /** As long as this Runtime has no conversations. */
@@ -53,4 +74,6 @@ export const noTalks: Talks = {
   agents: () => Promise.resolve([]),
   say: () => Promise.resolve({ kind: 'refused', message: 'There are no conversations here.' }),
   turn: () => Promise.resolve({ kind: 'gone' }),
+  stop: () => Promise.resolve(false),
+  file: () => Promise.resolve(null),
 }

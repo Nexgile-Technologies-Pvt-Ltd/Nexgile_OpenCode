@@ -180,7 +180,7 @@ test('the file that a person takes along names the files of each message', async
 })
 
 describe('from a chat program', () => {
-  const desk = () => talksOf({ conversations: t.talks, files: { isOn: () => t.fileRules !== null, begin: (...args) => t.files.begin(...args), receive: (...args) => t.files.receive(...args), drop: (...args) => t.files.drop(...args) }, linkTo: () => 'https://runtime.test/chat' })
+  const desk = () => talksOf({ conversations: t.talks, files: { isOn: () => t.fileRules !== null, begin: (...args) => t.files.begin(...args), receive: (...args) => t.files.receive(...args), drop: (...args) => t.files.drop(...args), get: (...args) => t.files.get(...args), whole: (...args) => t.files.whole(...args) }, linkTo: () => 'https://runtime.test/chat' })
   const file = (text: string, name = 'letter.txt', size: number | null = null) => ({ name, type: 'text/plain', size, bytes: () => Promise.resolve(new TextEncoder().encode(text)) })
   const say = (files: Said['files'], more: Partial<Said> = {}) => desk().say({ areaId: 'finance', person: MIA, agent: 'refunds.refunds', conversation: null, key: crypto.randomUUID(), text: 'Read it', files, seenBy: 'asker', channel: 'made-up', ...more })
   const unused = async () => ((await t.w.sql`select count(*)::int as n from files where run_id is null and state <> 'gone'`) as Array<{ n: number }>)[0]!.n

@@ -1,30 +1,40 @@
 /**
  * Checks of others, such as the content filter of a cloud vendor. Off until an area names one, because it sends texts to
- * another company. It gets the text after our own checks: values that the area hides are hidden from the vendor too.
+ * another company, or to a server of the company itself. It gets the text after our own checks: values that the area hides are hidden from it too.
  *
- * An outside check can hide more, mark, or refuse. It cannot let through what a rule here holds back.
+ * An outside check can hide more, mark, let a person decide, or refuse. It cannot let through what a rule here holds back.
  */
 
-import type { ContentKind, ContentMarkKind, ContentPlace } from '../contracts/index.ts'
+import type { CheckFinding, ContentAbout, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, HarmRule, Json } from '../contracts/index.ts'
 
 export interface OutsideCheckRequest {
   areaId: string
+  caseId: string
   place: ContentPlace
-  /** All texts of one value, in their order. */
+  about: ContentAbout
+  /** All texts of one value, in their order: the name of a field before what stands in it. */
   texts: readonly string[]
   /** The labels that a model needs to look at them. */
   modelLabels: readonly string[]
+  /** The whole value with these texts in it. */
+  value(): Promise<Json>
   /** Fires when the time is over or the run was stopped. */
   signal: AbortSignal
 }
 
 export interface OutsideCheckAnswer {
   /** A text that must not go on. The words are for the record: never quote the text in them. */
-  refuse?: { reason: string }
+  refuse?: { reason: string; forPeople?: true }
+  /** What it said beside all that. `ask`: a person decides. */
+  said?: Pick<CheckFinding, 'says' | 'reason'>
   /** `text`: -1 for all of them together. `by`: what the record calls it, instead of the name of the check. `raises`: whether the next action waits for a person, instead of what the area says for the kind. */
   marks?: ReadonlyArray<{ kind: ContentMarkKind; text: number; by?: string; raises?: boolean }>
   /** Values to hide, by their place in one of the texts. */
   values?: ReadonlyArray<{ kind: ContentKind; text: number; start: number; end: number }>
+  /** What can hurt people. `text`: -1 for all of them together. `least`: what follows at least, where the area says less for it. */
+  harms?: ReadonlyArray<{ harm: ContentHarm; level: HarmLevel; text: number; least: HarmRule }>
+  /** It did not look at everything. What it found holds, and for the rest it counts as one that could not be asked. */
+  isPartial?: boolean
 }
 
 export interface OutsideCheck {
@@ -35,8 +45,20 @@ export interface OutsideCheck {
   isFor?(areaId: string, place: ContentPlace): boolean
   /** It looks for what the area has written itself, so it is asked about the answer of an agent too. */
   readonly isOwn?: boolean
+  /** It is a server that the settings file names. It is not asked where a value may not leave the Runtime (`onlyHere`). */
+  readonly isServer?: boolean
   /** Its answer refuses and hides nothing here, whatever the text is, also when it cannot be reached: it only marks. Without it: it may. */
   onlyMarks?(areaId: string, place: ContentPlace): boolean
+  /**
+   * It looks at the value as a whole: it is asked also when no text stands in it, and every number is a text for it. Without it: only a number
+   * that could be a card, or that the area looks for.
+   */
+  readonly takesValues?: boolean
+  /**
+   * What follows when it cannot be asked. `wait`: the whole check rejects with `CheckAway`, so the work waits until it is back. Without it: what
+   * the area says for all checks that fail.
+   */
+  whenAway?(areaId: string): 'go_on' | 'ask' | 'wait'
   readonly timeoutMs: number
   /** Asked again after a restart, so it must not change anything. An error counts as "could not be reached". */
   check(request: OutsideCheckRequest): Promise<OutsideCheckAnswer>

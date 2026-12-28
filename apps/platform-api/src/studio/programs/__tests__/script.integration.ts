@@ -100,24 +100,26 @@ describe('send-to-studio.sh', () => {
     const { rows } = { rows: await p.r.m.w.t.admin`select message from studio_versions where project_id = ${id} and version = 2` }
     expect(rows[0].message).toBe('A lower limit')
 
-    // people do their part, and the repository takes over what they decided
+    // people do their part in Studio. The repository does not hear of it, and its next build goes on with what they approved
     p.A.owner = await p.r.fresh(p.A.owner)
     for (const key of ENTRIES) await p.r.m.approve(id, key, p.A.admin)
     await p.r.m.approve(id, 'action/book-refund', p.A.owner)
     await p.r.haveKey()
-    const refused = await run(root, ['agents/refunds', 'build-2'], { STUDIO_PROJECT: id })
-    expect([refused.code, refused.err.includes('"base"')]).toEqual([1, true])
-    const approved = await p.files(id)
-    const second = repository(approved)
-    const done = await withRuntime(async () => id, run(second, ['agents/refunds', 'build-3', 'Approved'], { STUDIO_PROJECT: id, STUDIO_BASE: 'newest' }))
+    const done = await withRuntime(async () => id, run(root, ['agents/refunds', 'build-2', 'Approved'], { STUDIO_PROJECT: id }))
     expect([done.err, done.code]).toEqual(['', 0])
+    expect(done.out).not.toContain('wait for a person')
     const release = valueOf(done.out, 'release')
     expect(await p.progress(id, release)).toMatchObject({ step: 'asked', release: { asked: { by: { token: 'build-server' }, words: 'Approved' } } })
     // the same build again does nothing twice
     requests.length = 0
-    const again = await run(second, ['agents/refunds', 'build-3', 'Approved'], { STUDIO_PROJECT: id, STUDIO_BASE: 'newest' })
+    const again = await run(root, ['agents/refunds', 'build-2', 'Approved'], { STUDIO_PROJECT: id })
     expect([again.code, again.out]).toEqual([0, done.out])
     expect((await p.r.list(id)).releases).toHaveLength(1)
+    // what else somebody changed in Studio stops a build, which is told what to do
+    const skill = REFUND.find(({ path }) => path === 'skills/refund-letters/SKILL.md')!
+    await p.r.m.save(id, [{ ...skill, content: `${skill.content}\nBe polite.\n` }])
+    const refused = await run(root, ['agents/refunds', 'build-3'], { STUDIO_PROJECT: id })
+    expect([refused.code, refused.err.includes('"base"')]).toEqual([1, true])
   })
 
   test('a mistake ends it with 1, and names the file and the line as an editor opens them', async () => {

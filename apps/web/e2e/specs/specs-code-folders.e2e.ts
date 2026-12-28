@@ -86,7 +86,7 @@ test('the folders that are not counted: their reasons, Count and Leave out with 
   await expect(notice).toBeFocused()
   await expect(row(page, 'vendor')).toContainText('Counted: this project chose so. 3 files.')
   expect(await counted()).toBe(7)
-  await openShown(page, team, design(team), page.locator('[data-coverage-summary]'))
+  await openShown(page, team, `${design(team)}?view=text`, page.locator('[data-coverage-summary]'))
   await expect(page.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', '0/7/0')
 
   // back to the rules
@@ -140,10 +140,10 @@ test('the folders that are not counted: their reasons, Count and Leave out with 
   await connectedBefore(connected.id)
   const editor = team.people[EDITOR]!
   const note = (p: Page) => p.locator('[data-coverage-newly-left-out]')
-  await openShown(editor.page, team, design(team), note(editor.page))
+  await openShown(editor.page, team, `${design(team)}?view=text`, note(editor.page))
   await expect(note(editor.page)).toHaveText("3 folders are no longer counted: copied libraries and generated files are not this repository's own code, so its figure has changed. An admin of this project can change that in its settings.")
   await expect(note(editor.page).locator('a, button')).toHaveCount(0)
-  await openShown(page, team, design(team), note(page))
+  await openShown(page, team, `${design(team)}?view=text`, note(page))
   await expect(note(page)).toContainText('3 folders are no longer counted')
   await expectNoSeriousViolations(page)
   await page.locator('[data-code-coverage]').screenshot({ path: test.info().outputPath('code-folders-note.png') })

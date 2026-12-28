@@ -2,17 +2,23 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
-import type { StudioMapEntry } from '@nexgile/platform-client'
+import type { StudioAsked, StudioMapEntry } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { hasPlace, placeWords, valueGroups, withNewValues, type EntryValue, type NewValue, type UnsavedChange, type ValuePath } from './change-values'
 import { fieldLabel } from './entry-words'
+import type { StudioClient } from '../home-store'
 import { FIELD, LABEL } from './parts'
+import { AskedForm, drawnFields } from './questions/AskedForm'
+import { cleaned } from './questions/form-parts'
 
 type Content = Readonly<Record<string, unknown>>
 
 /** A group with more values than this is folded in. */
 const SHORT_GROUP = 12
 const LONG_TEXT = 60
+/** The form of a table is as long as the table has columns, so its buttons stay at the edge of the window, where that is high enough. What gets the focus never ends up behind them. */
+const KEPT_IN_SIGHT = '[@media(min-height:40rem)]:sticky [@media(min-height:40rem)]:bottom-0 z-10 -mx-1 border-t border-border bg-background px-1 py-3'
+const CLEAR_OF_IT = '[&_:is(input,select,textarea,button,summary)]:scroll-mb-24'
 
 export interface ChangeFormProps {
   entry: StudioMapEntry
@@ -21,6 +27,10 @@ export interface ChangeFormProps {
   first?: UnsavedChange | null
   /** The field that the person came for, which gets the focus. */
   about?: { field: string | null } | null
+  /** The tables and numbers beside it, for the forms of a table that agents may ask and of a number. Missing while that part of Studio is off. */
+  asked?: StudioAsked | null
+  client?: StudioClient
+  params?: { orgId: string; projectId: string }
   /** The entry says something else than when they wrote it. */
   isOlder?: boolean
   /** What stands in the form and not in the entry. Null: nothing. */
@@ -34,7 +44,7 @@ export interface ChangeFormProps {
 const keyOf = (path: ValuePath) => path.map((name) => encodeURIComponent(String(name).toWellFormed())).join('/')
 const NOTHING: UnsavedChange = { whole: null, values: [], text: null }
 
-export function ChangeForm({ entry, busy, first, about = null, isOlder = false, onWrite, onSave, onCancel }: ChangeFormProps) {
+export function ChangeForm({ entry, busy, first, about = null, asked, client, params, isOlder = false, onWrite, onSave, onCancel }: ChangeFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const fits = (one: NewValue) => hasPlace(first?.whole ?? entry.content, one)
@@ -42,7 +52,9 @@ export function ChangeForm({ entry, busy, first, about = null, isOlder = false, 
   const [leftOut] = useState(() => first?.values.filter((one) => !fits(one)) ?? [])
   const { content, wrong } = useMemo(() => withNewValues(whole ?? entry.content, written), [whole, entry.content, written])
   const [problems, setProblems] = useState<string[]>([])
-  const groups = useMemo(() => valueGroups(entry.kind, content), [entry.kind, content])
+  const hasForm = asked !== undefined && client !== undefined && params !== undefined
+  const drawn = drawnFields(entry.kind, content, hasForm)
+  const groups = useMemo(() => valueGroups(entry.kind, content), [entry.kind, content]).filter(({ field }) => !drawn.has(field))
   const file = entry.file
 
   const form = useRef<HTMLFormElement>(null)
@@ -58,10 +70,13 @@ export function ChangeForm({ entry, busy, first, about = null, isOlder = false, 
   useEffect(() => {
     if (about === null || form.current === null) return
     const { field } = about
-    const place = field === null ? null : [...form.current.querySelectorAll<HTMLElement>('[data-change-group], [data-change-value]')].find(({ dataset }) => dataset.changeGroup === field || dataset.changeValue?.split('.')[0] === field)
+    const [name, column] = field?.split('.') ?? []
+    const places = [...form.current.querySelectorAll<HTMLElement>('[data-change-column], [data-change-group], [data-change-value]')]
+    const place = places.find(({ dataset }) => name === 'fields' && column !== undefined && dataset.changeColumn === column)
+      ?? places.find(({ dataset }) => name !== undefined && (dataset.changeGroup === name || dataset.changeValue?.split('.')[0] === name))
     if (place instanceof HTMLDetailsElement) place.open = true
     // a field that is not there yet can only be written as text, and the way to that stands below the others
-    const input = place?.matches('input, textarea, select') ? place : place?.querySelector<HTMLElement>('input, textarea, select') ?? form.current.querySelector<HTMLElement>(field === null ? 'input, textarea' : '[data-change-as-text], textarea')
+    const input = place?.matches('input, textarea, select') ? place : place?.querySelector<HTMLElement>('[data-answer-here]') ?? place?.querySelector<HTMLElement>('input, textarea, select') ?? form.current.querySelector<HTMLElement>(field === null ? 'input, textarea' : '[data-change-as-text], textarea')
     input?.focus()
     input?.scrollIntoView({ block: 'center' })
   }, [about])
@@ -99,8 +114,11 @@ export function ChangeForm({ entry, busy, first, about = null, isOlder = false, 
   }
   const save = (approve: boolean) => {
     if (wrong.length > 0) return document.getElementById(`${id}-${keyOf(wrong[0]!)}`)?.focus()
+    // a form of its own says beside the field what is wrong there
+    const notRight = hasForm && text === null ? form.current?.querySelector<HTMLElement>('[aria-invalid="true"]') : null
+    if (notRight) return notRight.focus()
     const next = read()
-    if (next) onSave({ ...next }, approve)
+    if (next) onSave(hasForm && text === null ? cleaned(next) : { ...next }, approve)
   }
 
   const input = (path: ValuePath, value: EntryValue['value'], label: string, more: { type?: 'date'; hint?: string; long?: boolean } = {}) => {
@@ -137,7 +155,7 @@ export function ChangeForm({ entry, busy, first, about = null, isOlder = false, 
       ref={form}
       onSubmit={(event) => { event.preventDefault(); save(false) }}
       aria-label={t('studio.map.change.title')}
-      className="flex min-w-0 flex-col gap-4"
+      className={`flex min-w-0 flex-col gap-4 ${drawn.size > 0 ? CLEAR_OF_IT : ''}`}
       data-change-entry={text === null ? 'form' : 'text'}
     >
       {isOlder && (
@@ -154,6 +172,7 @@ export function ChangeForm({ entry, busy, first, about = null, isOlder = false, 
             {input(['valid', 'from'], day(valid?.from), t('studio.map.change.from'), { type: 'date' })}
             {input(['valid', 'until'], day(valid?.until), t('studio.map.change.until'), { type: 'date', hint: t('studio.map.change.untilHint') })}
           </div>
+          {hasForm && <AskedForm kind={entry.kind} content={content} disabled={busy} asked={asked} client={client} params={params} aboutColumn={about?.field?.startsWith('fields.') ? about.field.split('.')[1]! : null} onChange={(next) => write({ whole: next, values: written.filter((one) => wrong.some((path) => keyOf(path) === keyOf(one.path))), text: null })} />}
           {groups.map(({ field, values }) => (values.length === 1 && values[0]!.path.length === 1 ? input(values[0]!.path, values[0]!.value, fieldLabel(t, entry.kind, field)) : (
             <details key={field} open={values.length <= SHORT_GROUP || undefined} className="min-w-0 rounded-md border border-border p-3" data-change-group={field}>
               <summary className="cursor-pointer rounded-sm text-label font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{fieldLabel(t, entry.kind, field)}</summary>
@@ -177,7 +196,7 @@ export function ChangeForm({ entry, busy, first, about = null, isOlder = false, 
           <button type="button" onClick={asForm} disabled={busy} className="w-fit rounded-sm text-label-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-change-as-form="">{t('studio.map.change.asForm')}</button>
         </>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className={`flex flex-wrap gap-2 ${drawn.size > 0 && text === null ? KEPT_IN_SIGHT : ''}`}>
         <PrimaryButton onClick={() => save(true)} disabled={busy} data-decide="change-approve">{t('studio.map.change.saveApprove')}</PrimaryButton>
         <SecondaryButton type="submit" disabled={busy} data-decide="change">{t('studio.map.change.save')}</SecondaryButton>
         <SecondaryButton onClick={onCancel} disabled={busy}>{t('common.cancel')}</SecondaryButton>

@@ -428,6 +428,22 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** The small model misses some sentences in a hundred, most of those that hurt without a hard word, and all in other languages than English and German. Pictures and sound are not looked at. Nothing of it is on by itself.
 - **Owner:** SHP-3
 
+#### S7. A server of the company lets something through, or whoever stands in its place does
+
+- **Who:** A4, A1
+- **Holds it back:** A yes of such a server opens nothing: the content checks, the policies of the package, its limits and its approvals are asked as well. Its address and its secret stand in the settings file alone. The line is encrypted unless the file says otherwise, no redirect is followed, and an answer that is not exactly as described counts as none. While it does not answer, nothing goes on, unless the area says otherwise. Its reason is shown to people as plain text, and no model reads it. Values that the area hides reach it as signs.
+- **Tested by:** [http](../../packages/agent-runtime/src/company-checks/__tests__/http-check.test.ts) "more than 4 MB is not sent"; [gateway](../../packages/agent-runtime/src/company-checks/__tests__/gateway.integration.ts) "it says go on: a limit, an approval and a policy of ours hold as before"; [gateway](../../packages/agent-runtime/src/company-checks/__tests__/gateway.integration.ts) "a no of ours is not asked further, and a yes of the company does not change it"; [gateway](../../packages/agent-runtime/src/company-checks/__tests__/gateway.integration.ts) "it is away: the choice of the area holds, and nothing is booked twice when it is back"
+- **Left:** What the server is not asked about, and a server that says yes to everything: the Runtime cannot know whether a list is right. An Open Policy Agent gets the true values of an input, as a policy of the package does.
+- **Owner:** GTW-1, SHP-3
+
+#### S8. A text goes to the service of a cloud that should not have it, or this service misses something
+
+- **Who:** A4, A1
+- **Holds it back:** No service is asked until the settings file names it and an area says which texts go there. What our own checks hide reaches it as signs. That it finds nothing opens nothing. Its address, its identity and its key stand in the settings file alone, and with a managed identity there is no key. An answer that is not as its vendor describes it counts as none, a kind that nobody here knows is told and never dropped, and its words reach the record only as names of its filters, because some answers repeat the text. While it is away, nothing goes on, unless the area says otherwise.
+- **Tested by:** [clouds](../../packages/agent-runtime/src/company-checks/clouds/__tests__/clouds.test.ts) "what our rules hide never reaches it"; [clouds](../../packages/agent-runtime/src/company-checks/clouds/__tests__/clouds.test.ts) "a kind that nobody here knows is no "nothing found": the area decides, and the record has its name"; [clouds](../../packages/agent-runtime/src/company-checks/clouds/__tests__/clouds.test.ts) "it looked at a part alone, and says so: that is no yes, and the next time it would say the same"
+- **Left:** The vendor gets the texts that an area sends there, with everything in them that the area does not hide. What its filter misses, nobody here can see. Pictures are not sent.
+- **Owner:** GTW-1, SHP-3
+
 ### The Console and the sign-in
 
 #### W1. Another site lets the browser of a signed-in person do something

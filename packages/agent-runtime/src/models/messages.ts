@@ -5,9 +5,9 @@
  * model on the same connection: another vendor refuses it, and the reserve model must be able to go on with the text.
  */
 import { createHash } from 'node:crypto'
-import type { Api, AssistantMessage, Context, Message, Tool } from '@earendil-works/pi-ai'
+import type { Api, AssistantMessage, Context, ImageContent, Message, TextContent, Tool } from '@earendil-works/pi-ai'
 import { DEPTH_MAX, isTooDeep } from '../content-checks/depth.ts'
-import type { Json, JsonObject, ModelMessage, ModelRequest, ModelToolCall } from '../contracts/index.ts'
+import type { Json, JsonObject, ModelMessage, ModelPicture, ModelRequest, ModelToolCall } from '../contracts/index.ts'
 
 export interface VendorNote {
   connection: string
@@ -26,7 +26,13 @@ export interface ModelPlace {
   api: Api
   /** Pi's name for the connection. */
   provider: string
+  /** It gets the pictures too. */
+  sees?: boolean
 }
+
+/** The pictures of a message that go along: those whose bytes are there. */
+export const sentPictures = (message: ModelMessage): Array<ModelPicture & { jpeg: string }> =>
+  message.role === 'user' ? (message.pictures ?? []).filter((one): one is ModelPicture & { jpeg: string } => one.jpeg !== undefined) : []
 
 /**
  * The request as every vendor takes it. What a model said comes back to it with the next request, and a vendor refuses for good what is no
@@ -62,15 +68,18 @@ function messagesFor(request: ModelRequest, place: ModelPlace): Message[] {
   const messages: Message[] = []
   const ids = new Map<string, string>()
   // Two messages of the same side in a row are refused by some vendors and by many open models
-  const say = (text: string): void => {
+  const say = (text: string, pictures: ReadonlyArray<ModelPicture & { jpeg: string }> = []): void => {
+    // the pages of the vendors say: first the pictures, and then what is asked about them
+    const shown = pictures.flatMap(({ about, jpeg }): Array<TextContent | ImageContent> => [{ type: 'text', text: about }, { type: 'image', data: jpeg, mimeType: 'image/jpeg' }])
     const last = messages.at(-1)
-    if (last?.role === 'user') last.content = `${last.content as string}\n\n${text}`
-    else messages.push({ role: 'user', content: text, timestamp: 0 })
+    if (last?.role !== 'user') messages.push({ role: 'user', content: shown.length > 0 ? [...shown, { type: 'text', text }] : text, timestamp: 0 })
+    else if (typeof last.content === 'string' && shown.length === 0) last.content = `${last.content}\n\n${text}`
+    else last.content = [...(typeof last.content === 'string' ? [{ type: 'text' as const, text: last.content }] : last.content), ...shown, { type: 'text', text }]
   }
   // Calls in the messages of a request without tools are refused: the model has called one that does not exist
   const hasTools = request.tools.length > 0
   for (const message of request.messages) {
-    if (message.role === 'user') say(message.text)
+    if (message.role === 'user') say(message.text, place.sees ? sentPictures(message) : [])
     else if (message.role === 'assistant') {
       const answer = hasTools ? message : { ...message, toolCalls: [], vendor: null }
       if (answer.text.trim() !== '' || answer.toolCalls.length > 0) messages.push(answerFor(answer, place, ids))

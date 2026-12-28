@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, reference, text } from './text.ts'
+import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
 import { DurationSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
 
 /** The kinds of tools an agent can be given: a read, an action or a rule of the business map. */
@@ -17,14 +17,6 @@ export const KnowledgeRefSchema = reference(['object', 'rule'], 'object:invoice'
 export function toolOf(ref: string): { kind: ToolKind; id: string } {
   const colon = ref.indexOf(':')
   return { kind: ref.slice(0, colon) as ToolKind, id: ref.slice(colon + 1) }
-}
-
-const noneTwice = (values: readonly string[], ctx: z.core.$RefinementCtx<string[]>) => {
-  const seen = new Set<string>()
-  values.forEach((value, index) => {
-    if (seen.has(value)) ctx.addIssue({ code: 'custom', message: `"${value}" stands here twice.`, path: [index] })
-    seen.add(value)
-  })
 }
 
 const BudgetSchema = z.strictObject({
@@ -111,6 +103,14 @@ export const ChatSchema = z.strictObject({
       tokens: z.int().min(1).max(PACKAGE_LIMITS.tokens).describe('Tokens of one conversation, read and written.').optional(),
     })
     .describe('What one conversation may cost, from its first message to its last. The budget of the agent holds for each answer beside it.'),
+  history: z
+    .strictObject({
+      last: z.int().min(1).max(PACKAGE_LIMITS.chatHistory).describe('So many of the last messages of the person, with their answers, the model reads word for word. 8 when nothing is written.').optional(),
+      older: z.enum(['summary', 'left_out']).describe('What becomes of the older ones. "summary": a model puts them into a summary, which the person can read and correct. "left_out": the agent hears nothing of them. A summary when nothing is written.').optional(),
+      model: IdSchema.describe('The role of the model that writes the summary, such as "small". Without it, the model of the agent does.').optional(),
+    })
+    .describe('What the agent hears of what was said before in the conversation. Without it, the last 8 messages word for word and a summary of the older ones.')
+    .optional(),
 })
 export type Chat = z.infer<typeof ChatSchema>
 

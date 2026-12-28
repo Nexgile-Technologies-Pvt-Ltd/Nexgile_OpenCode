@@ -41,12 +41,13 @@ A run that another run has started for one item of a list is called by [what it 
 
 A run of an agent of another kit is marked "open door" in the list, and "open door, one call without a case" when its program named no case. Such a case is called `call` and the number of its run. The page of the run says the same above its depths. It has no steps: it holds the reads and actions that the agent asked for.
 
-One run (`runs/<run>`) has four depths, each with an address of its own:
+One run (`runs/<run>`) has these depths, each with an address of its own:
 
 | Depth | Shows |
 | --- | --- |
 | What happened | Sentences that code makes from the record, never a model (`src/runs/story.ts`), with the values beside them: for a decision the rule with its version, the data as it was then, and the person. The items of an `each`, branches side by side and the helpers of an agent stand together and can be opened |
 | Steps (`/steps`) | Every step with its state, how long it took, and what its models cost. What is inside of another step is set in |
+| Files (`/files/<file>/<page>`) | In an area with the part `files`: what came in with the case, and beside it the pages of a scan or a photo, with the words that a person has to check and the places where the values of the agents stand ([files](files.md#a-person-says-what-a-word-is)) |
 | Agents and costs (`/agents`) | Who asked whom: each agent below the workflow or the agent that asked it, also in the runs inside, with how often it was asked, how that ended, and what its models cost, alone and with those it asked |
 | Everything (`/events`) | Every event as it stands in the record: input, output, model, tokens |
 
@@ -56,6 +57,7 @@ One run (`runs/<run>`) has four depths, each with an address of its own:
 - **Check the record** reads every event again and says whether it is as it was written ([record.md](record.md)). **Save as a file** gives the whole record as JSON with this check. **For paper or PDF** opens everything on one page, checks the record, and prints.
 - **Stop**: for operators, while the run is open. It holds or ends this one run; its workflow and the whole area are in the same list. What holds the run now stands above everything. It works as [on the pages about agents](#agents).
 - **Decision record**: a run that decided about a person has a link to a page for that person, in English and in German ([telemetry.md](telemetry.md#the-decision-record)). It shows for whoever may read it.
+- **How good was it?** With the part [`quality`](quality.md), the page of a run that is over asks everybody who sees it: a thumb up or down, and one line why. What the judges said about the run stands beside it.
 - **Times** are those of the person's own time zone. When the clocks change during a run, each time says how far it is from UTC.
 - A long run shows its first 200 entries and its last 20, and more on request.
 
@@ -73,11 +75,45 @@ An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on 
 | Numbers by tool and by model | How often it was called, by how many runs, how long one call takes, how many went wrong or were refused, and the cost of a model. Its name leads to its runs |
 | **Save this view** | Keeps the filter under a name. It can be shared with everybody of the area: each of them finds the runs that they may see, with numbers of these runs only. Its owner and an administrator change and delete it. When two change it at the same time, the second one is told. The words of the search are not kept, because they can be the name of a customer |
 | Tags | Everybody with a role of the Runtime puts words of their own on a run, on its page, and finds it by them. Somebody who has only a role that a package names does not see them. They are deleted with the personal data of the case |
-| Two runs that are chosen in the list | **Compare the two** shows them side by side (`runs/compare/<run>/<run>`) |
+| Two runs that are chosen in the list | **Compare the two** shows them [beside each other](#two-runs-beside-each-other) (`runs/compare/<run>/<run>`) |
 
 - **The numbers are those of the list**: one short row for each run is written in the same moment as the run itself ([database.md](database.md)). So they are never behind, nothing counts twice after a program was killed, and a filter over a million runs answers within a second. After the update that brought it, the Runtime counts the runs of before beside its other work, the newest first, in areas that have this part. Until all are counted, the page says from when on its numbers are complete.
 - The page asks again every five seconds, for the charts of an area with more than 50,000 runs every 30.
 - Programs read the same with an access key: `GET /api/v1/areas/<area>/runs?with=facts`, `/runs/numbers`, `/runs/uses` and `/runs/choices` ([the description of all routes](runtime-openapi.json)).
+
+### A run on its picture
+
+In an area with the part `runs`, the page of a run has **List** and **Picture** at its top. The list is the page of before. The picture (`runs/<run>/picture`, `src/runs/picture`) is that of the workflow as the release of this run has it, drawn as in Studio ([canvas.md](canvas.md)), and each step says how it went.
+
+| On the picture | What it says |
+| --- | --- |
+| A step | A sign, a word for a screen reader and the outline say how it stands: done, failed, under way, waits, skipped, stopped, not reached. Beside it stands how long it took, and below its title one line: what came out, why it failed, whom it waits for, or how often it was tried |
+| A red time | The step in which more than half of the working time went by, when that was more than a second. A step that waits for a person or for a day is never the one |
+| `each` and `repeat` | One card with the number of rounds, and how many of them failed. The card beside the picture has the choice of the round, the first that failed and the longest one. Everything inside of the loop then shows this round |
+| The card beside it | The step that is chosen: what went in, what came out, why it failed, each try, the models with their tokens and their cost, and what the record tells about it. A step that has started another run leads to it, on its own picture |
+| **Play from the start** | Goes through the events of the record, in time or step by step, forward and back. Each moment shows the steps and the values as they were then. A wait longer than two seconds takes two seconds |
+| **Put another run beside it** | The last runs of the same workflow, or those that a search finds |
+
+- At first it shows what went wrong, or what the run waits for, or where the time went.
+- The address holds the step, the round and the moment (`?step=book&round=each-line.3&at=41`), so a link shows a colleague the same.
+- **It is computed from the record in the browser** (`run-times.ts`), from the same events as the list. So it shows the same, and what somebody [may not see](#runs) is missing on it too. What went into a step is the one thing that the events do not have: it comes when a step is chosen (`runs.step_input`), and whoever may not see it gets the reason.
+- **When the release was deleted**, the picture shows the steps that the record names, below each other, and says so. **When events are missing**, for example after the database came back from a backup, the step beside the gap says so.
+- A run of the open door has no steps, so it has no picture.
+- **The arrow keys** go from step to step, Enter chooses one, plus and minus change the size. For a screen reader the list says the same.
+
+### Two runs beside each other
+
+`runs/compare/<run>/<run>` says what is different, and shows both runs on their pictures or as a list (`?show=list`).
+
+| Part | What it says |
+| --- | --- |
+| The table | State, time, cost, model, the values with which they began, and the way. Beside them stand the step that took the most of the difference in time, how many more calls of models there were, and what is different at the step where they part. **More about both runs** has the rest, such as how long each tool took |
+| First difference | The first step in the order of the workflow at which something is not the same: only one of the releases has it, only one of the runs came to it, a person was asked in one of them, it ended in another way, it was tried more often, another model answered, or other values came out. A step in a loop is named with its round. Another time alone is no difference |
+| Here they go different ways | The first step at which they part, when that is a later one |
+| Both pictures | A step that is different has the mark ≠, and one that only one release has says so. Branches to which neither of them came are left out; **Every step** shows them. A press on a step chooses it in both |
+| The card beside them | The step that is chosen, each value here and there. What is not the same stands out |
+
+Steps are the same when they have the same id (`compare.ts`), also in two releases and at another place of the workflow. The comparison is made by code, never by a model. Values that somebody may not see are not compared, and the page says so.
 
 ### Trying a failed step again
 
@@ -160,6 +196,7 @@ The page **Cost** (`areas/<area>/cost`), for the same people, says what the call
 - A click on a column shows that day alone, with its agents, workflows and models. The table below the chart has the same days as links, for the keyboard and for a screen reader.
 - **Calls without a price** stand there loudly, because the real cost is higher than the sum. Put the price into the settings ([models.md](models.md)). It counts from then on.
 - Agents that have used at least 80 % of a limit stand above everything, each with the way to its page. These are the limits of actions. A step of an agent has a budget of its own. What an area, a package, an agent or a person may use in a day, a week or a month is said by a [budget](budgets.md).
+- **Budgets** stand below the lists when the area has the part [`budgets`](budgets.md#the-page): for whom, how much, how much is used and what happens at the end. A budget at its end stands beside the page, with what waits and a way to give more. `cost/budgets` opens the page there.
 
 ## Problems
 
@@ -230,6 +267,27 @@ When a business system [asks something back](mcp.md#a-server-that-asks-back), th
 
 When a system did not say whether an action happened, and the Runtime cannot ask it, a person has to look there (`inbox/unknown`). The page shows what was sent, with which number the system got it, and what the system said last. The person says "It happened", "It did not happen" or "I cannot tell", and writes where they looked and what they saw. After "I cannot tell" it stays open, and the next person reads the sentence. Operators answer, auditors read. When the system was asked with the own access of a person, only this person and auditors read what it said; the others read its code and whose access it was. What turned out otherwise later (it happened after all, or twice) stands in the same list until an operator has taken note of it.
 
+## A conversation
+
+`areas/<area>/conversations/<id>` shows a [conversation](conversations.md) to the person whose it is, in an area with the part `chat`. For everybody else it does not exist. There is no list of them yet: that comes with the [page for employees](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986).
+
+| What | How |
+| --- | --- |
+| An answer | Its words appear while the agent writes them. The page stays at its end, unless the person has gone up to read or is filling in a card |
+| What the agent used | One line, such as "looked up 2 things, did 1 thing". Behind it a line for each tool, with how long it worked, and behind that what it was asked and what came back, for whoever may see that |
+| A card | Where the agent asked, between its words. The person who may say yes sees the values that will be used, whether it can be undone, and until when. **More about it** has what the page of [an approval](#an-approval) shows besides. A question has its form there, with the same fields as in the inbox |
+| Somebody else has to decide | The card says who, and nothing of the values. The person goes on writing. What becomes of it stands behind that, with the message to which it belongs |
+| **Stop** | Ends what is being written. **Stop this answer** ends one that waits for somebody, and takes back what they were asked |
+| Nothing was done after a yes | The card says why, for example that others have used up a limit meanwhile |
+| An answer that failed | Why, in one sentence, and **Try again** when that can help |
+
+- **It is one approval, in two places.** An answer in the conversation is in the inbox within two seconds, and the other way round, also when an entry is open there.
+- **Before a yes goes out**, the page asks the business system once more. When something is different from what the card shows, the yes is not sent, and the card shows what is different. The Runtime asks a system at most every 10 seconds; if something changes in between, the gateway sees it right before the action, does nothing, and the agent asks anew.
+- **A message is sent once**, however often somebody presses, and what was written stays until the Runtime has it.
+- **Read out** are each answer, once and when it is whole, and each new card. Words that come one after the other are not.
+
+The code is in `src/chat`: `talk.ts` keeps the messages and follows what happens, `entries.ts` puts the answers and the cards in their order, `words.ts` says how things stand, and `pages/TalkView.tsx` draws it. A page that shows a conversation somewhere else, such as beside a list, takes `useTalk` and `<TalkView>`. The cards, and what stands behind a tool, are loaded when the first one comes, with parts of the inbox.
+
 ## Starts
 
 The page **Starts** (`areas/<area>/starts`) lists what starts runs in the area, for each workflow of the active releases: people, programs, the events of other systems with their address, and schedules with their next and their last time, in the zone of the schedule. It says how many runs wait in the line of a start and since when, when a stop holds a schedule, when the settings name no secret for a start, so that all of its events are refused, and which roles may use a start beside operators and builders. With more than ten starts the page has a search for the workflow, the package and the name of a start, and the address keeps it. [starts.md](starts.md) explains each of them.
@@ -257,6 +315,8 @@ The code is `src/starts`, and that of the files is `src/files`: `sending.ts` bri
 
 The page **Changed tools** (`areas/<area>/tools`) lists the tools of MCP servers that are not the approved ones any more, with the read or the action that waits for them ([mcp.md](mcp.md#when-a-tool-changes)). One of them (`tools/<package>/<kind>/<entry>`) shows the old and the new name, description and schemas side by side, with the changed words marked. Signs that a server can hide in a text are written out, such as `[U+202E]`. Only the owner of the entry gets the button to confirm. When the tool changes while somebody reads, the text on the page stays as it is, and the confirmation is refused, because it is for the text that was read.
 
+A prompt of a server stands there in the same way, with its text as the instructions get it.
+
 ## Changed sources
 
 The page **Changed sources** (`areas/<area>/sources`) lists the entries of the business map whose database, service or document is not as it was when they were approved, or whose last day is near or over, those of the reader first ([map-watch.md](map-watch.md)). It also names the sources that could not be read at the last look. One entry (`sources/<package>/<kind>/<entry>`) shows for each source what has changed in full sentences, whether the entry is still used, and which workflows and agents use it. Only the owner gets the button **It is still right**. As with a changed tool, the text on the page stays as it is while somebody reads, and a confirmation is for the text that was read. The sentences about a change are English in the German Console too.
@@ -275,17 +335,33 @@ On the page of a run, a read of documents names each document with its owner and
 
 The page **Memory** (`areas/<area>/memory`) shows operators and auditors [what agents remember](memory.md) from one case for the next one. They search by the subject, such as the number of a customer, or by words of an entry. An operator corrects an entry, deletes it, or deletes everything that an agent remembers about a subject, each with a reason. Somebody who was slower than another person or than an agent hears so, and nothing is written over.
 
+Where the area has the part [`memory`](kept-values.md), the page has a second part, **Values of workflows**: what each workflow keeps from one run for the next one, when it changed last, and its history. An operator puts a value right, deletes it, or takes one entry out of a long list.
+
 ## Models
 
 The page **Models** (`areas/<area>/models`) is there when the area has the part [`models`](models.md#models-in-their-order). It shows [which model plays each role, and which ones step in](models.md#the-page-models). Administrators and operators test them. With the part `settings`, administrators change the order and the values, each time with a reason. More than six roles have a search.
 
+## Quality
+
+The page **Quality** (`areas/<area>/quality`) is there when the area has the part [`quality`](quality.md). Administrators, operators, builders and auditors see [how good the real work of each agent is](quality.md#the-page-quality), day by day, with the releases and the runs that a judge did not find good. **What is judged** (`quality/judged`) says whose work it is, by which judges and for how much money. With the part `settings`, administrators change it there, each time with a reason. More than twelve agents have a search.
+
 ## Channels
 
-The page **Channels** (`areas/<area>/channels`) is there when the area has the part [`channels`](channels.md). Administrators, operators and auditors see each chat program in which agents of the area answer: whether it works, how many people are linked, which agents answer, and when the last message came. Administrators and operators send themselves a test message. **Who is who** shows administrators and auditors which account belongs to each person who has written to a bot, 50 at a time and with a search; administrators undo a link. Everybody with a role sees and undoes their own.
+The page **Channels** (`areas/<area>/channels`) is there when the area has the part [`channels`](channels.md). Administrators, operators and auditors see each chat program in which agents of the area answer: whether it works, how many people are linked, which agents answer, and when the last message came. Administrators and operators send themselves a test message. Administrators [add, change and remove a channel](channels.md#set-one-up) there, and auditors see how it is set up. **Who is who** shows administrators and auditors which account belongs to each person who has written to a bot, 50 at a time and with a search; administrators undo a link. Everybody with a role sees and undoes their own.
 
 ## Connections
 
-The page **Connections** (`areas/<area>/connections`) is there when the area has the part `connections`. Administrators, operators, builders and auditors find the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), by their name or by a task such as "send a mail", and see for each of them what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back, and test it, which operators do too.
+The page **Connections** (`areas/<area>/connections`) is there when the area has the part `connections` or `mcp`. With both, two lists stand on it: **Ready connections** and **MCP servers**.
+
+With `connections`, administrators, operators, builders and auditors find the [systems with which agents can work](ready-connections.md#the-pages-in-the-console), by their name or by a task such as "send a mail", and see for each of them what it can do, which connections of the area lead to it, whose account they have, and who works with them. Administrators connect an account and take it back, and test it, which operators do too.
+
+Below it stand the connections of this area, those of the settings file included. **Connect a service** (`connections/new-http`) is for a system with an HTTP service, with the part `settings` too: where it is, how the Runtime signs in, and the secret, which is held to the settings before anything is saved. `connections/http/<name>` is the page of such a connection ([sign-ins.md](sign-ins.md#connect-a-service-on-a-page)).
+
+With `mcp`, the same people see the MCP servers that agents of the area use (`connections?list=mcp`): the address, how the Runtime signs in, and how many tools, texts and prompts are open. With the part `settings` too, administrators add one there and change what is open ([mcp.md](mcp.md#add-a-server-on-the-page)). A connection of the settings file is shown and not changed. When a change waits for a second administrator, the list says for which connection, and the page [Changes](#changes) has it.
+
+## For programs
+
+The page **For programs** (`areas/<area>/programs`) is there when the area has the part [`programs`](programs.md). Administrators, operators and auditors see how another program follows runs, which addresses the Runtime calls, for which events, and how the last call to each went. More than ten addresses have a search. `programs/<id>` is one address, and `programs/calls` lists what was sent and what waits, 50 at a time. Administrators and operators send a test, and send a call once more. Administrators add an address or allow a host, change it, switch it off and on, give it another secret and remove it, each time with a reason. A secret is shown once: when the answer with it got lost, the page says that nobody has it, and that a new one is needed.
 
 ## People outside
 
@@ -335,6 +411,7 @@ When two administrators change the same agent, the second is told and sees what 
 1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.
 2. Add a line to `PAGES` in `src/pages/index.ts`: its `path`, its title, and in `needs` the route whose callers see it. Its code is loaded when somebody opens it.
 3. Put its texts into `src/i18n/locales/en.json` and `de.json`. A browser loads only the one that is read, so a unit test takes `textsOf` and `LOCALES` from `src/i18n/all.ts`, which has both. A text whose key ends with a word of the Runtime is found with `keyNamed`.
+   A start loads less than 200 KB, and the texts are a third of it. When only this page and a few others show the texts of its beginning (`budgets.…`, `runs.find.…`), add the beginning to `LATE` in `src/i18n/late.ts` with its files in `late-files.ts`, and write `withLateTexts(import(…), 'budgets')` in `PAGES`, with each beginning that the page shows: they then come with the page, and no others. The title (`budgets.title`) stays with the start. A large part of a page, such as the pages of a scan, can do the same for itself with `OpenPage` (`src/inbox/pages/GivenFiles.tsx`). `late.test.ts` follows the imports and says what is missing.
 4. Add a test in `e2e/`, with `expectAccessible(page)` on each state of the page. `bench.signInAs(context, 'Ada', { finance: ['auditor'] })` signs a person in.
 5. Put each button that changes something into `e2e/support/buttons.ts`. `e2e/buttons.e2e.ts` presses all of them while the answer goes wrong, and fails when a request of the Console that changes something is not in this table.
 

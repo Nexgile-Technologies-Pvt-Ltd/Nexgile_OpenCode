@@ -201,6 +201,7 @@ The program finds `prices.csv` in its folder. What it prints comes to the termin
 | `waitSeconds` | no | So long a call waits for a free box, and is refused then (60) |
 | `processors` | no | So much of a processor a box has (1) |
 | `limits` | no | What one call may have at most: `seconds` (60), `memoryMb` (512), `processes` (64), `diskMb` (100), `outputKb` (1024) and `files` that come back (100) |
+| `endsWithInput` | no | `true`: it stops when its standard input ends. For a program that starts it, as `nexgile-agents dev` does |
 | `sitesInside` | no | Sites in your own network that a call may name, such as `*.intranet.example.com`. Without it, a name that leads into your network is refused also when a call names it |
 | `unreachable` | no | More places for the trial at the start, each with `name`, `host` and `port`. Name your database, and what else must never be reached |
 

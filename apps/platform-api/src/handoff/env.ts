@@ -1,6 +1,7 @@
 /** The cloud runs' environment from platform-api's dependencies (main.ts, and an app built without main.ts). */
 import type { AppDeps } from '../http/deps.ts'
 import { createSpecsNotifier } from '../notifications/producers.ts'
+import { runPullRequests } from './pull-requests.ts'
 import type { HandoffEnv } from './service.ts'
 
 export function handoffEnvOf(deps: AppDeps): HandoffEnv {
@@ -23,8 +24,9 @@ export function handoffEnvOf(deps: AppDeps): HandoffEnv {
     },
     now: deps.now,
     logger: deps.logger,
-    metrics: { runs: m.handoffCloudRuns, startSeconds: m.handoffCloudRunStartSeconds, syncEvents: m.handoffSyncEvents, stepEvents: m.handoffStepEvents, budgetRefusals: m.handoffBudgetRefusals },
+    metrics: { runs: m.handoffCloudRuns, startSeconds: m.handoffCloudRunStartSeconds, syncEvents: m.handoffSyncEvents, stepEvents: m.handoffStepEvents, tries: m.handoffTries, budgetRefusals: m.handoffBudgetRefusals },
     flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
     runnerCalls: deps.runnerCalls,
+    pullRequests: runPullRequests(deps),
   }
 }

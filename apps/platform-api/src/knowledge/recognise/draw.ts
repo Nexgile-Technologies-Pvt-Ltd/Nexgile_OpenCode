@@ -4,7 +4,7 @@
  * has 17 million) is drawn smaller. An image file is its own only page. Nothing is written to a disk.
  */
 import { isKnowledgeImageType } from '../limits.ts'
-import { imageInfo } from '../image-info.ts'
+import { imageInfo } from '@nexgile/file-readers/image-info'
 import type { PageImage } from './engine.ts'
 import { exifOrientation } from './exif.ts'
 

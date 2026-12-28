@@ -17,6 +17,7 @@ import { gotoReady } from '../support/load.ts'
 import { en } from '../support/session-checks.ts'
 import { Plant, turnRelaysOn, type Started } from './support/company-plant.ts'
 import { approvedNotice, chooseMode } from './support/document-actions.ts'
+import { showTab } from './support/side-panel.ts'
 import { caretAtEndOf, editorSpec, seedDocument, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openSpec, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -151,6 +152,7 @@ test('an Owner adds a space that only the relay reaches; approved requirements b
       await page.keyboard.type(' Cards of all banks.')
       await untilStored(team, target.documents.requirements!, (markdown) => markdown.includes('Cards of all banks.'), 'the new sentence')
       await approve(team, target)
+      await showTab(page, 'history')
       await expect(line(page).locator('[data-publication-problem="unreachable"]')).toBeVisible({ timeout: PUBLISH_MS })
       await expect(line(page).locator('[data-publication-next]')).toBeVisible()
       await expectNoSeriousViolations(page)

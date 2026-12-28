@@ -164,6 +164,7 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.repository.code_page_changed', objectType: 'spec_project_repository', data: { codePage: 'ibm1141' } }))).toBe("Alice changed the code page of a repository's mainframe files")
     expect(say(entry({ verb: 'specs.code_owner.people_changed', data: { people: 2 } }))).toBe('Alice changed who a code owner is in this project')
     expect(say(entry({ verb: 'specs.pr_sync.settings_changed' }))).toBe('Alice changed the pull request settings')
+    expect(say(entry({ verb: 'specs.run_videos.settings_changed' }))).toBe('Alice changed the settings of the videos of runs')
     expect(say(entry({ verb: 'specs.pr_sync.rescanned', objectType: 'spec_project_repository' }))).toBe("Alice re-scanned a repository's pull requests")
     expect(say(entry({ verb: 'specs.spec.created', objectType: 'spec', objectId: SPEC }))).toBe('Alice created Dark mode toggle')
     expect(say(entry({ verb: 'specs.spec.updated', objectType: 'spec', objectId: SPEC }))).toBe('Alice renamed Dark mode toggle')
@@ -268,12 +269,15 @@ describe('activityWords', () => {
       'Alice opened a difference between code and documents again',
     ])
     const byItself = (verb: string) => say(entry({ verb: `specs.difference.${verb}`, source: 'system', actorUserId: null, objectType: 'drift_difference', objectId: 'd', data }))
-    expect(['found', 'merged', 'gone', 'reopened'].map(byItself)).toEqual([
+    expect(['found', 'merged', 'asked_too', 'gone', 'reopened'].map(byItself)).toEqual([
       'Nexgile found a difference between code and documents',
       'Nexgile found that a pull request with a difference between code and documents was merged',
+      'Nexgile asked others about a difference between code and documents too, because nobody answered',
       'Nexgile ended a difference between code and documents',
       'Nexgile opened a difference between code and documents again',
     ])
+    // DFT-5: of a page, whose name is another entry's
+    expect(say(entry({ verb: 'specs.looked_after.changed', objectType: 'spec_document', objectId: 'x', data: { project_id: 'p', document_id: 'x', of: 'spec', from: null, to: 'u' } }))).toBe('Alice changed who looks after a page')
   })
 
   test('fixes on release branches (RPO-14), without the commit or the reason', () => {

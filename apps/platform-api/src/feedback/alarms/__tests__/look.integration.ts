@@ -247,7 +247,9 @@ describe('what was merged before an alarm', () => {
   test('a project is looked at every five minutes at most, and nothing is lost between', async () => {
     const { p, secret } = await aProject(PAYMENTS)
     await sent(secret, timeouts)
-    expect(await look()).toEqual([null])
+    // a merge of the last seconds has to reach the host's list first
+    expect(await look(10_000)).toEqual([])
+    expect(await look(10_000)).toEqual([null])
     const n = await merged(PAYMENTS, 'Tidy up', 0)
     x.w.clock.now += 30_000
     await sent(secret, { ...timeouts, title: 'Refused cards' })
@@ -356,6 +358,32 @@ describe('what the agent of a theme is told', () => {
       await look()
       expect((await factsOf(themeId)).base).toBe(base)
     }
+  })
+
+  test('its theme is asked about once an hour while it goes on, at once when it is back again, and never for a declined one', async () => {
+    const { p, secret } = await aProject()
+    await sent(secret, timeouts)
+    const item = await only(p)
+    const themeId = await themed(p, item)
+    const asked = async () => (await waiting(THEME_VERDICT_JOB)).filter((job) => job.payload.themeId === themeId).length
+    const before = await asked()
+    const steps: number[] = []
+    const step = async (minutes: number, body: object = timeouts) => {
+      x.w.clock.now += minutes * MINUTE
+      await sent(secret, body)
+      steps.push((await asked()) - before)
+    }
+    await step(1)
+    for (let i = 0; i < 5; i++) await step(10)
+    await step(11) // more than an hour after the first
+    await step(1, { ...timeouts, state: 'resolved' })
+    await step(1)
+    expect(steps).toEqual([1, 1, 1, 1, 1, 1, 2, 2, 3])
+    const now = await only(p)
+    await x.ok(x.P.editor, 'PATCH', `/feedback/${item.id}`, { status: 'declined', updatedAt: now.updatedAt })
+    const declined = await asked()
+    await step(61)
+    expect(await asked()).toBe(declined)
   })
 
   test('the list of themes says how often its alarms came, and counts no person for them', async () => {

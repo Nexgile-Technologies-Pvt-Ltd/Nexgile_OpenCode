@@ -222,7 +222,7 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   const took: number[] = []
   for (let i = 0; i < 3; i++) {
     await openPanel(editor, 'comments')
-    await expect(editor.locator('[data-sources-panel]')).toHaveCount(0)
+    await expect(editor.locator('[data-sources-panel]')).toBeHidden()
     const t0 = Date.now()
     await mark(editor, 'REQ-REF-001').focus()
     await editor.keyboard.press('Enter')
@@ -253,6 +253,7 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
 
   // at 320 px the two stand one above the other, and nothing is cut off
   await editor.setViewportSize({ width: 320, height: 700 })
+  await openPanel(editor, 'sources') // on the new screens a phone has it over the text, on a press
   await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
   const [above, below] = [await changed.locator('[data-source-code="named"]').boundingBox(), await changed.locator('[data-source-code="now"]').boundingBox()]
   expect(below!.y).toBeGreaterThanOrEqual(above!.y + above!.height)
@@ -355,6 +356,7 @@ test('DBR-9: rules that rest on exports of ServiceNow, Power Platform and SAP: t
   for (const person of PEOPLE) expect(page.toLowerCase()).not.toContain(person.toLowerCase())
   await expectNoSeriousViolations(viewer, { include: '[data-sources-panel]' })
   await viewer.setViewportSize({ width: 320, height: 700 })
+  await openPanel(viewer, 'sources')
   await expect.poll(() => sideways(viewer)).toBeLessThanOrEqual(0)
   await test.info().attach('evidence-exports-320.png', { body: await cards.nth(0).screenshot(), contentType: 'image/png' })
   await viewer.setViewportSize({ width: 1280, height: 800 })

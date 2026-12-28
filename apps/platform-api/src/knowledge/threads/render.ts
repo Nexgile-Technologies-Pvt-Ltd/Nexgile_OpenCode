@@ -12,11 +12,11 @@
  * - **One entry for each message**, in the order they were written. Whoever wrote it is named by their initials, and so is
  *   whoever a message mentions; two people with the same initials get a number. A program keeps its name.
  * - What a message says stays inside its entry: nothing in it can begin a heading, and so look like another part of the file.
- * - A quote that only repeats another message of the thread is left out (convert/quotes.ts).
+ * - A quote that only repeats another message of the thread is left out (file-readers/quotes.ts).
  * - The same thread gives the same text, so its digest tells whether something changed.
  */
-import { withoutRepeatedQuotes } from '../convert/quotes.ts'
-import { speakerName } from '../convert/transcript-text.ts'
+import { withoutRepeatedQuotes } from '@nexgile/file-readers/quotes'
+import { speakerName } from '@nexgile/file-readers/transcript-text'
 
 /** Whoever wrote a message, or is mentioned in one. `key`: the same for the same person, and nothing that is shown. */
 export interface ThreadPerson {

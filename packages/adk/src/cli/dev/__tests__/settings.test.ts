@@ -7,7 +7,7 @@ import type { Surroundings } from '../../command.ts'
 import { openFiles } from '../../folder.ts'
 import { rolesIn } from '../deploy.ts'
 import { openPlace, type Place } from '../place.ts'
-import { modelRoles, ownModel, readDevFile, runtimeSettings, testWorkersIn } from '../settings.ts'
+import { modelRoles, ownModel, programsIn, readDevFile, runtimeSettings, testWorkersIn } from '../settings.ts'
 
 let cwd: string
 let place: Place
@@ -98,6 +98,38 @@ test('the workers with the functions of the person: a command for each connectio
   expect([wrong(''), [...testWorkersIn(settingsOf(`${connections}testWorkers:\n`).file)]]).toEqual([[], []])
 })
 
+test('an MCP server that is a program of this machine has an address and a key for the Runtime, and nothing of the program', () => {
+  const text = `connections:
+  files: { kind: mcp, program: { command: [npx, -y, a-server, .], env: [FILES_KEY] }, settings: { allow: { tools: [read_file] } }, limits: { calls: 5 } }
+  ledger: { kind: http, settings: { url: "http://127.0.0.1:8080" } }
+`
+  const { file } = settingsOf(text)
+  expect(file.findings).toEqual([])
+  expect([...programsIn(file)]).toEqual([['files', { command: ['npx', '-y', 'a-server', '.'], env: ['FILES_KEY'] }]])
+  const servers = { key: 'hidden-word', addressOf: (name: string) => `http://127.0.0.1:4999/${name}` }
+  const made = runtimeSettings(place, file, { port: 4170, database, model: null, roles: [], around: around(), servers })
+  expect(JSON.parse(made.text).areas.development.connections).toEqual({
+    files: { kind: 'mcp', settings: { allow: { tools: ['read_file'] }, url: 'http://127.0.0.1:4999/files', sign_in: 'bearer' }, secret: { env: 'NEXGILE_DEV_SERVERS_KEY' }, limits: { calls: 5 } },
+    ledger: { kind: 'http', settings: { url: 'http://127.0.0.1:8080' } },
+  })
+  expect(made.env.NEXGILE_DEV_SERVERS_KEY).toBe('hidden-word')
+  for (const word of ['npx', 'a-server', 'FILES_KEY', 'hidden-word']) expect(made.text).not.toContain(word)
+  // whoever does not start it has no such connection
+  expect(Object.keys(settingsOf(text).settings.areas.development.connections)).toEqual(['ledger'])
+})
+
+test('what is wrong with such a program stands at its place, and no value is repeated', () => {
+  const said = (one: string) => settingsOf(`connections:\n  files: ${one}\n`).file.findings.map(({ line, column, place, message }) => [line, column, place, message])
+  const form = 'Write { command: [<program>, <argument>, …] } here, and with "env" the names of the variables that it needs, never their values: { command: […], env: [<variable>, …] }. It is started in the folder of this file.'
+  for (const program of ['npx', '{ command: npx }', '{ command: [] }', '{ command: [1] }', '{ command: [x], env: { KEY: hidden-word } }', '{ command: [x], env: ["KEY=hidden-word"] }', '{ command: [x], cwd: / }']) {
+    expect(said(`{ kind: mcp, program: ${program} }`)).toEqual([[2, 23, 'connections.files.program', form]])
+  }
+  expect(said('{ kind: http, program: { command: [x] } }')).toEqual([[2, 24, 'connections.files.program', 'Only a connection of the kind "mcp" can be a program of this machine.']])
+  expect(said('{ kind: mcp, program: { command: [x] }, secret: { env: KEY }, settings: { url: "http://127.0.0.1", sign_in: none, allow: {} } }').map(([, , place]) => place)).toEqual([
+    'connections.files.secret', 'connections.files.settings.url', 'connections.files.settings.sign_in',
+  ])
+})
+
 test('files in it are meant from the file on, and the rates of a currency can be changed', () => {
   const { settings } = settingsOf(`models: { exchangeRates: { EUR: "1.1", XAF: "0.001" }, connections: { a: { kind: anthropic, key: { file: ./key.txt } } }, roles: {} }
 network: { certificates: [ca.pem, /etc/own.pem] }
@@ -140,10 +172,10 @@ test('the place of a mistake that the Runtime finds is that of the file, also wh
 test('mistakes of the form are found without the Runtime, and no text of the file is repeated', () => {
   const findings = (text: string) => settingsOf(text).file.findings.map(({ line, column, place: where, message }) => `${line}:${column} ${where}: ${message}`)
   expect(findings('model: x\nmodels: { role: {} }\n')).toEqual([
-    '1:1 model: There is no such setting here. Possible are connections, content, events, features, hashKeys, models, network, secrets, testWorkers, timeZone.',
+    '1:1 model: There is no such setting here. Possible are boxes, connections, content, events, features, hashKeys, models, network, secrets, testWorkers, timeZone.',
     '2:11 models.role: There is no such setting here. Possible are connections, exchangeRates, roles.',
   ])
-  expect(findings('- a\n')).toEqual(['1:1 : This file has no settings. Possible are connections, content, events, features, hashKeys, models, network, secrets, testWorkers, timeZone.'])
+  expect(findings('- a\n')).toEqual(['1:1 : This file has no settings. Possible are boxes, connections, content, events, features, hashKeys, models, network, secrets, testWorkers, timeZone.'])
   expect(findings('models: 3\n')).toEqual(['1:1 models: This is a group with connections, exchangeRates, roles.'])
   expect(findings('timeZone: UTC\ntimeZone: UTC\n')).toEqual(['2:1 : The same setting is there twice.'])
   expect(findings('secrets: "hidden-word\n').join()).not.toContain('hidden-word')
@@ -157,4 +189,22 @@ test('the roles of a package: of its models without those that only stand in, an
   if (!read.ok) throw new Error('the example cannot be read')
   expect(modelRoles(read.package.model)).toEqual(['main'])
   expect(rolesIn(read.package.model)).toEqual(['finance-head', 'finance-lead'])
+})
+
+test('sealed boxes: the service that the file names goes first, or else the one that this command has started, and both turn the part on', () => {
+  const started = { address: 'http://127.0.0.1:4220', key: 'the-key-of-the-boxes' }
+  const made = (text: string, boxes: typeof started | null) => {
+    writeFileSync(join(cwd, 'pkg/.nexgile-dev.yaml'), text)
+    const file = readDevFile(join(cwd, 'pkg'), undefined, around())
+    expect(file.findings).toEqual([])
+    const { text: settings, env, hasBoxes } = runtimeSettings(place, file, { port: 4170, database, model: null, roles: [], around: around(), boxes })
+    const { boxes: link, areas } = JSON.parse(settings) as { boxes?: object; areas: { development: { features?: string[] } } }
+    expect(settings).not.toContain('the-key-of-the-boxes')
+    return { link, features: areas.development.features, key: env.NEXGILE_DEV_BOXES_KEY as string | undefined, hasBoxes }
+  }
+  expect(made('', null)).toEqual({ link: undefined, features: undefined, key: undefined, hasBoxes: false })
+  expect(made('features: [files]\n', started)).toEqual({ link: { address: 'http://127.0.0.1:4220', key: { env: 'NEXGILE_DEV_BOXES_KEY' } }, features: ['files', 'sealed_box'], key: 'the-key-of-the-boxes', hasBoxes: true })
+  expect(made('features: [sealed_box]\nboxes: { address: "https://boxes.example.test", key: { env: MINE } }\n', null)).toEqual({ link: { address: 'https://boxes.example.test', key: { env: 'MINE' } }, features: ['sealed_box'], key: undefined, hasBoxes: true })
+  // what the Runtime says about it, at its line
+  expect(readDevFile(join(cwd, 'pkg'), undefined, around()).findingFor('boxes.address', 'is no address')).toMatchObject({ line: 2, column: 10, place: 'boxes.address' })
 })

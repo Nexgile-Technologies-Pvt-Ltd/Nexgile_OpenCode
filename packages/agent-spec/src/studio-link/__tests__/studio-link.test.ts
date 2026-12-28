@@ -1,10 +1,12 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  readOrder, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, studioLinkSignedText, StudioLinkTested, takesOrder,
+  readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, takesOrder,
 } from '@nexgile/agent-spec/studio-link'
 import first from './messages-1.json'
 import second from './messages-2.json'
+import third from './messages-3.json'
+import fourth from './messages-4.json'
 
 describe('the messages of the first programs', () => {
   test('are read as they were sent', () => {
@@ -42,8 +44,8 @@ describe('a newer program on the other side', () => {
   })
 })
 
-test('there are three orders, and none that approves, stops, activates or reads anything', () => {
-  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge'])
+test('there are four orders, and none that approves, stops, activates or reads anything', () => {
+  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge', 'tables'])
 })
 
 describe('a judge and answers (QUA-1), the messages of the number 2', () => {
@@ -67,6 +69,87 @@ describe('a judge and answers (QUA-1), the messages of the number 2', () => {
   test('is taken by a Runtime that takes tries or tests, and by no other', () => {
     expect([['try'], ['tests'], ['releases'], []].map((takes) => takesOrder(takes, 'judge'))).toEqual([true, true, false, false])
     expect([takesOrder(['tests'], 'try'), takesOrder(['try'], 'tests')]).toEqual([false, false])
+  })
+})
+
+describe('the tables of a test database (DAT-4), the messages of the number 3', () => {
+  const { draft, check } = third
+  test('are read as they were sent', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(3)
+    for (const order of [third.list, draft, check]) expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
+    expect([TablesListed.parse(third.listed), TablesDrafted.parse(third.drafted), TablesChecked.parse(third.checked)]).toEqual([third.listed, third.drafted, third.checked] as never)
+    const [area] = first.ask.areas
+    expect(StudioLinkAsk.parse({ ...first.ask, link: 3, takes: ['tables'], areas: [{ ...area, databases: third.databases }] })).toEqual({ ...first.ask, link: 3, takes: ['tables'], areas: [{ ...area, databases: third.databases }] } as never)
+  })
+
+  test('are taken by a Runtime whose settings name them, and by no other', () => {
+    expect([['tables'], ['releases', 'try', 'tests'], []].map((takes) => takesOrder(takes, 'tables'))).toEqual([true, false, false])
+  })
+
+  test('hold to their limits: exactly as many, and one more', () => {
+    const tables = (count: number) => ({ ...draft, work: { ...draft.work, tables: Array.from({ length: count }, (_, n) => ({ schema: 'sales', name: `t${n}` })) } })
+    const entries = (count: number) => ({ ...check, work: { ...check.work, entries: Array.from({ length: count }, (_, n) => ({ kind: 'number', id: `n${n}`, content: {} })) } })
+    const named = (length: number) => ({ ...draft, work: { ...draft.work, tables: [{ schema: 's', name: 'ü'.repeat(length) }] } })
+    const is = (orders: unknown[]) => orders.map((order) => readOrder(order).order !== null)
+    expect(is([tables(0), tables(1), tables(T.drafted), tables(T.drafted + 1)])).toEqual([false, true, true, false])
+    expect(is([entries(0), entries(T.checked), entries(T.checked + 1)])).toEqual([false, true, false])
+    expect(is([named(0), named(T.name), named(T.name + 1)])).toEqual([false, true, false])
+  })
+
+  test('have no place for a command to the database, a password or another kind of entry', () => {
+    const [entry] = check.work.entries
+    expect(readOrder({ ...draft, password: 'x', work: { ...draft.work, sql: 'drop table orders' } }).order).toEqual(draft as never)
+    for (const work of [{ do: 'run', sql: 'select 1' }, { do: 'check', entries: [{ ...entry, kind: 'action' }] }, { do: 'check', entries: [{ ...entry, id: '../order' }] }]) expect(readOrder({ ...check, work }).order).toBeNull()
+  })
+})
+
+describe('the rules of the units (ORG-3)', () => {
+  const [digest, id] = ['c'.repeat(64), '019b6000-0000-7000-8000-000000000001']
+  const all = { unit: null, packages: null, models: null, connections: { only: null, not: [] }, content: [] }
+  const europe = { unit: 'Europe 🌍', packages: ['refunds'], models: ['small', 'eu.large-1:0'], connections: { only: ['sap'], not: ['todoist'] }, content: [{ kind: 'card', place: 'to_model', rule: 'hide' }] }
+  const budget = { id, unit: 'Europe 🌍', month: '2026-12', monthUsd: '4000.5', elsewhereUsd: '0', packages: null }
+  const rules = { digest, sets: [all, europe], budgets: [{ ...budget, id: 'company', unit: null, packages: ['refunds'] }, budget] }
+  const reads = (over: object) => StudioLinkRules.safeParse({ ...rules, ...over }).success
+
+  test('are read as they were sent, beside the other news', () => {
+    expect(StudioLinkNews.parse({ ...first.news, rules })).toEqual({ ...first.news, rules } as never)
+    expect(StudioLinkAsk.parse({ ...first.ask, takes: ['rules'], rules: digest })).toEqual({ ...first.ask, takes: ['rules'], rules: digest } as never)
+    // nothing said is not the same as no rules
+    expect([StudioLinkNews.parse(first.news).rules, StudioLinkAsk.parse(first.ask).rules]).toEqual([undefined, undefined])
+    expect(StudioLinkRules.parse({ digest, sets: [], budgets: [] })).toEqual({ digest, sets: [], budgets: [] })
+  })
+
+  test('are taken by a Runtime whose settings name them, and are no order', () => {
+    expect(STUDIO_LINK_TAKES).toContain('rules')
+    for (const kind of ['try', 'tests', 'judge', 'tables'] as const) expect(takesOrder(['rules'], kind)).toBe(false)
+  })
+
+  test('a content rule in words of a newer Studio is read: the Runtime says that it cannot hold it', () => {
+    const newer = [{ kind: 'health_data', place: 'to_person', rule: 'ask_somebody' }]
+    expect(StudioLinkRules.parse({ ...rules, sets: [{ ...all, content: newer, mood: 'good' }] }).sets).toEqual([{ ...all, content: newer }])
+  })
+
+  test('hold to their limits: exactly as many, and one more', () => {
+    const many = <T>(count: number, of: (n: number) => T): T[] => Array.from({ length: count }, (_, n) => of(n))
+    const set = (over: object) => ({ sets: [{ ...europe, ...over }] })
+    const cases: Array<[number, (count: number) => object]> = [
+      [R.sets, (n) => ({ sets: many(n, () => all) })],
+      [R.budgets, (n) => ({ budgets: many(n, () => budget) })],
+      [R.packages, (n) => set({ packages: many(n, (i) => `p${i}`) })],
+      [R.models, (n) => set({ models: many(n, (i) => `m${i}`) })],
+      [R.connections, (n) => set({ connections: { only: many(n, (i) => `c${i}`), not: [] } })],
+      [R.connections, (n) => set({ connections: { only: null, not: many(n, (i) => `c${i}`) } })],
+      [R.content, (n) => set({ content: many(n, () => europe.content[0]) })],
+    ]
+    for (const [most, of] of cases) expect([reads(of(most)), reads(of(most + 1))]).toEqual([true, false])
+    // no model and no connection at all can be said; a set for no package at all says nothing
+    expect([set({ models: [] }), set({ connections: { only: [], not: [] } }), set({ packages: [] })].map(reads)).toEqual([true, true, false])
+  })
+
+  test('an amount is a number of dollars, a month a month, and a budget has one id for as long as its unit is there', () => {
+    for (const over of [{ monthUsd: '-1' }, { monthUsd: '1e9' }, { monthUsd: '1,5' }, { monthUsd: 5 }, { elsewhereUsd: '' }, { month: '2026-13' }, { month: '2026-12-01' }, { id: 'europe' }, { id: '' }, { unit: '' }]) expect([over, reads({ budgets: [{ ...budget, ...over }] })]).toEqual([over, false])
+    for (const over of [{ monthUsd: '0' }, { monthUsd: '999999999999.999999' }, { elsewhereUsd: '0.000001' }]) expect([over, reads({ budgets: [{ ...budget, ...over }] })]).toEqual([over, true])
+    expect(reads({ digest: 'abc' })).toBe(false)
   })
 })
 
@@ -118,6 +201,24 @@ describe('what has no place in what a Runtime tells', () => {
     // the longest message that one side sends has room in what the other one takes
     const longest = { package: 'p'.repeat(100), agent: 'a'.repeat(100), lastUsedAt: '2026-12-28T08:14:01.551Z', asked: { at: '2026-12-28T08:14:01.551Z', answers: false, since: '2026-12-28T08:14:01.551Z', tookMs: 1_000_000_000 }, problem: 'p'.repeat(60) }
     expect(JSON.stringify({ days: [], areas: Array.from({ length: L.areas }, (_, n) => ({ id: 'a'.repeat(60) + n, agents: n === 0 ? Array.from({ length: L.agents }, () => longest) : [] })) }).length).toBeLessThan(L.agentsBytes)
+  })
+})
+
+describe('a try of one step alone (SBX-2), the messages of the number 4', () => {
+  const { order, code } = fourth
+  test('is read as it was sent, and an area says whether code runs there', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(4)
+    expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
+    const [area] = first.ask.areas
+    const areas = code.map((code) => ({ ...area!, isTest: true, code }))
+    expect(StudioLinkAsk.parse({ ...first.ask, link: 4, areas }).areas).toEqual(areas as never)
+    expect(StudioLinkAsk.parse(first.ask).areas[0]).not.toHaveProperty('code')
+  })
+
+  test('is never read as a try of the whole workflow, not even by a program that knows only the first two beginnings', () => {
+    const [workflow, agent] = StudioLinkOrder.options[0].shape.start.options
+    for (const one of [workflow, agent]) expect(one.safeParse(order.start).success).toBe(false)
+    for (const start of [{ step: { workflow: 'late-delivery' } }, { step: { step: 'days-late' } }, { step: 'days-late' }, {}]) expect([start, readOrder({ ...order, start }).order]).toEqual([start, null])
   })
 })
 

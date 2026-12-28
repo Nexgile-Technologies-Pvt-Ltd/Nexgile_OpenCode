@@ -43,14 +43,14 @@ import { conversionPlaces, createIngestHandler } from '../ingest.ts'
 import { createPicturesHandler } from '../pictures/apply.ts'
 import { useLeftOutSwitch } from '../left-out/leave-out.ts'
 import { INGEST_JOB, PICTURES_JOB } from '../queue.ts'
-import { wordPicture, wordRelationships } from './drawing-file.ts'
-import { heading, p, run, wordFile } from './word-file.ts'
+import { wordPicture, wordRelationships } from '@nexgile/file-readers/testing/drawing-file'
+import { heading, p, run, wordFile } from '@nexgile/file-readers/testing/word-file'
 
 setDefaultTimeout(60_000)
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const ENGINE_WS = 'engine-ws-1'
-const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', name)))
+const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', name)))
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 const PNG = fixture('checkout-screen.png')
 const GIF = fixture('diagram.gif')

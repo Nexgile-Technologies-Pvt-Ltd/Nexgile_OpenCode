@@ -190,18 +190,18 @@ describe('the store the panel and the highlights share', () => {
     expect(store.selected()).toBe('t')
   })
 
-  test('RVW-4: a suggestion is news only where an open finding offers a change: in this document, or in the other one it contradicts', async () => {
+  test('RVW-4: a suggestion is news only where an open finding offers a change: in this document, or in the other one it contradicts; RVW-6: the work of an agent is, where it is about this document', async () => {
     const OTHER = '01a2273d-97a2-7000-9e62-0000000000d2'
     const offer = { change: 'replace' as const, text: 'x', label: 'y' }
     const place = { readable: true as const, type: 'document' as const, name: 'Saved', document: { id: OTHER, projectKey: 'SC', specSlug: 'saved', kind: 'requirements' as const, docName: null }, anchor: null, fileId: null, code: null, quote: 'q', offer }
-    const readsAfter = async (threads: ReturnType<typeof thread>[], changed: string): Promise<number> => {
+    const readsAfter = async (threads: ReturnType<typeof thread>[], changed: string | undefined, type = 'suggestion.changed'): Promise<number> => {
       let reads = 0
       let tell: ((e: ProjectEvent) => void) | null = null
       const client = { call: async () => (reads++, { items: threads, nextCursor: null }) }
       const store = createCommentStore({ client: client as never, orgId: 'o', documentId: DOCUMENT, subscribe: ((_org: string, _project: string, fn: typeof tell) => ((tell = fn), { close: noop })) as never })
       await store.refresh()
       const stop = store.watch('p')
-      tell!({ type: 'suggestion.changed', documentId: changed } as unknown as ProjectEvent)
+      tell!({ type, documentId: changed } as unknown as ProjectEvent)
       await Bun.sleep(200)
       stop()
       return reads - 1
@@ -217,6 +217,7 @@ describe('the store the panel and the highlights share', () => {
       readsAfter([{ ...here, status: 'resolved' }], DOCUMENT),
     ])
     expect(answers).toEqual([1, 1, 0, 0, 0, 0])
+    expect(await Promise.all([DOCUMENT, OTHER, undefined].map((changed) => readsAfter([thread()], changed, 'agent_job.changed')))).toEqual([1, 0, 0])
   })
 
   test('RVW-4: what this page changed is not drawn over by an answer that was on its way, and it is read again', async () => {

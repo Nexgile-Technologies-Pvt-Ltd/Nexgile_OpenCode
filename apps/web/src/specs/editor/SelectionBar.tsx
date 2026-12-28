@@ -23,6 +23,26 @@ const report = (error: unknown, id: string) => reportEditorProblem(error, 'actio
 const orderOf = (action: SpecDocumentAction) => action.order ?? 100
 /** Between the bar and the edge of the text. */
 const EDGE_PX = 4
+/** Between the bar and the words, or the card of a change. */
+const GAP_PX = 6
+
+/**
+ * Inside of the text's column, however wide the bar is, and below the words. Where the card of a change stands there (LIV-5) its
+ * buttons stay free: the bar is above the words, or below the card when there is no room above.
+ */
+function putBar(bar: HTMLElement, place: MenuPlace): void {
+  const area = bar.offsetParent
+  if (!(area instanceof HTMLElement)) return
+  bar.style.left = `${Math.max(EDGE_PX, Math.min(place.left, area.clientWidth - bar.offsetWidth - EDGE_PX))}px`
+  bar.style.top = `${place.top}px`
+  const card = area.querySelector('.spec-change-card')?.getBoundingClientRect()
+  const own = bar.getBoundingClientRect()
+  if (!card || card.height === 0 || own.bottom <= card.top || own.top >= card.bottom) return
+  const from = area.getBoundingClientRect().top
+  const above = (place.firstLine ?? 0) - own.height - GAP_PX
+  const seenFrom = bar.closest('[data-frame-scroll]')?.getBoundingClientRect().top ?? 0
+  bar.style.top = `${from + above >= seenFrom ? above : card.bottom - from + GAP_PX}px`
+}
 
 export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: MenuPlace | null }) {
   const { t } = useTranslation()
@@ -38,13 +58,23 @@ export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: 
   const chosen = selection ? `${selection.from}:${selection.to}` : null
   useEffect(() => setLinking(false), [chosen])
 
-  // It stays inside of the text's column, however wide it is
-  useLayoutEffect(() => {
-    const element = bar.current
-    const area = element?.offsetParent
-    if (!element || !(area instanceof HTMLElement) || !place) return
-    element.style.left = `${Math.max(EDGE_PX, Math.min(place.left, area.clientWidth - element.offsetWidth - EDGE_PX))}px`
-  })
+  const put = useRef(() => {})
+  put.current = () => {
+    if (bar.current && place) putBar(bar.current, place)
+  }
+  useLayoutEffect(() => put.current())
+  // The card of a change comes, grows and goes while the words stay selected
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !isThere) return
+    const again = () => put.current()
+    editor.on('transaction', again)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(again)
+    observer?.observe(editor.view.dom)
+    return () => {
+      editor.off('transaction', again)
+      observer?.disconnect()
+    }
+  }, [editor, isThere])
 
   // Alt+F10, as in other editors
   useEffect(() => {
@@ -96,7 +126,7 @@ export function SelectionBar({ ctx, place }: { ctx: SpecDocumentContext; place: 
       role="toolbar"
       aria-label={t('specs.editor.selectionMenu.label')}
       className="selection-bar"
-      style={{ top: place?.top ?? 0, pointerEvents: thirdClickDue ? 'none' : undefined }}
+      style={{ pointerEvents: thirdClickDue ? 'none' : undefined }}
       onKeyDown={onKeyDown}
       data-selection-menu=""
     >

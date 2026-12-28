@@ -159,6 +159,39 @@ few places directly in the menu.
 Three tools had no tab. They are in All tools too: Code and documents (the drift checks of the settings), What the old system
 does (the long recovery runs), and Old and new compared (parity).
 
+## The ten words
+
+Ten words come back on every page of a project. The pages explain them where you need them: the small (i) beside the name of a
+page, and beside the heading of a dialog, opens a card with what the word means, when to make a new one, and when not. "See a
+good example" in the card leads to [Good examples](good-examples.md). Beside the name of a page the (i) comes when you point at that
+line or reach it with the Tab key; on a phone or a tablet it is always there.
+
+| Word | What it is |
+| --- | --- |
+| **Requirement page** | What one part of the product does, in words everybody understands |
+| **Criterion** | One sentence that is true when the product does what it should |
+| **Design** | How a part of the system works inside: its parts, its data, and how they talk |
+| **Work item** | Work for a few days, with a list of what must be true at the end |
+| **Phase** | A time with a goal, and the work items that lead there |
+| **Test** | Steps that show whether one thing works, and what should happen |
+| **Feedback theme** | One problem that several people have, each in their own words |
+| **Knowledge** | Files and notes that people and the agent read for this project |
+| **Automation** | Work that the agent does by itself, at a set time or when something happens |
+| **Skill** | Instructions that tell the agent how your team does one kind of work |
+
+- **The card opens by itself** where the first one is made: on a page that is still empty, in the dialog for a new criterion, and
+  in the dialog of the phases while there is none. Somebody who may only read finds it behind the (i).
+- **It stays closed** once you closed it, in every project. That is kept in this browser, for you alone. On another computer it
+  shows once more.
+- **An empty page says what it is for**, with the way that is best for most people first. Who may not make anything there reads
+  who can.
+- **Designs, work items and tests are drafted from a requirement.** While a project has no requirement page, their empty pages offer
+  **Begin with a requirement** first.
+- **A search or a filter that finds nothing** is something else than an empty page. It says what was looked for, and one button shows
+  everything again.
+
+All of this is on the new screens.
+
 ## Get started, in six steps
 
 With the new screens on, **Get started** at the lower end of the project's menu shows how far you are, for example "2 of 6", and
@@ -172,7 +205,7 @@ project do not see them.
 | Add documents or a recording | the project has a file or a note that is being read or is ready | the button that chooses files, under [Knowledge](knowledge.md) |
 | Connect your code | a repository is connected. The step then says [how much of it is read](../cloud/connect-a-repository.md) | the choice of the repository in the project's settings. Whoever may not connect one reads who can |
 | **Build one change** | | |
-| Write a requirement | a spec has requirements or a bug report of its own, or approved ones | the start page, with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
+| Write a requirement | a spec has requirements or a bug report of its own, or approved ones | [**New change**](#say-what-you-want-to-build), with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
 | Agree on the design | the design of a spec is approved, or a written design document belongs to a spec | the design of that spec, with a first sentence in the agent's box |
 | Make the work items | the project has a work item that is not canceled | the button that makes work items from the plan, or the plan and a first sentence in the agent's box |
 | Let Cowork build one | a run of Cowork is finished or has made a pull request, or a pull request is linked to a work item | **Run in cloud** of the first work item that can be built |
@@ -254,7 +287,7 @@ activity it shows these things.
 - **Rules of the features.** How many rules of the project's feature documents were read in the code, concluded by the
   agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
   somebody or the agent said so of a rule.
-- **Continue where you left off.** The last five documents and work items you opened in this project, newest first.
+- **Continue where you left off** (with the new screens: [Go on where you were](#go-on-where-you-were)). The last five documents and work items you opened in this project, newest first.
   This list is kept in your browser only, never on the server: another browser or computer starts with an empty one,
   and so does this one after you sign out. A thing whose page answers that it no longer exists leaves the list.
 
@@ -319,6 +352,29 @@ Of the same weight, the one that waits longest is first.
   after the other and asks what you want to do. It decides nothing by itself, and you can stop after any of them: the others stay in the list.
 - When one kind of these cannot be read, the list says which one, and shows the others.
 - You only see what you may see and may do. If you stand in for somebody who is away, what waits for them is in your list, with their name.
+
+### Agents at work
+
+On the right, with the new screens on, stands what agents do in this project now, and what ended in the last day (SHL-4): building a work item in the cloud,
+runs of automations, runs that recover the specs from the code, jobs on a document that somebody asked for, and answers of the agent in your own chats. A line says
+what it works on, at which step it is, since when, and what it waits for; press it to open the run.
+
+- What waits for a person is first, then what runs, then what waits by itself (for a place, for another item, for the next day), then what ended. You
+  see five, and a button such as **7 more** opens the rest in its place.
+- What ended says its result: the pull request, the recording, the suggestions, or in one sentence why it stopped, with **Try again** if you may start it.
+- The box follows by itself, without a reload.
+- **Your chats are yours.** An answer of the agent in a chat is in the box of the person who asked and in nobody else's, not even as a number.
+  Somebody with access to a part of the project, and a guest, have no such box: runs belong to the whole project.
+- When nothing runs and the project has automations that are on, the box is one line: when the next one starts. Without automations there is no box.
+
+### Go on where you were
+
+Below it stand the last four documents and work items that you opened in this project, each with why it matters now (SHL-4). The first reason that holds is
+shown: it waits for your approval, somebody wrote to you in it, there are suggestions that you may decide, the work item is blocked and by what, or an agent
+builds it. Without a reason the line says what it is and when you opened it.
+
+Which things you opened is kept in your browser only, as before: another browser or computer starts with an empty list, and so does this one after you sign
+out. The server is asked only what these things are now. What is gone, or what you may not see any more, is left out.
 
 ## Start with the agent
 
@@ -411,9 +467,44 @@ documents (`.nexgile/steering`), and select **Connect**. The list only offers re
 GitHub installation; if there is none yet, the page links to the organisation's **Git** settings, where an
 organisation admin installs the GitHub App first.
 
+## Say what you want to build
+
+With the new screens on, there is one door for a new change: **New change**, on the project's home, over the tree of a document, in the
+menu of a folder and on **Requirements** (editors and above). It opens `/o/<short name>/specs/<KEY>/new` (HLP-2):
+
+1. Say in one field what you want. Two sentences are enough; a pasted text of 5,000 words fits too. Add notes, pictures or a recording
+   with the paperclip, by dropping them or by pasting them: they go into the project's [Knowledge](knowledge.md), where everybody of the
+   project can read them, and are read before the agent answers.
+2. Press **Draft it with me**. The agent answers with one card, such as "I would make a requirement page Saved basket under Basket, for a
+   feature", and says why. **Change** lets you give it another name, kind, folder or template. When the project has a page about it, the
+   card offers to change that one instead of making a second.
+3. Press **Yes, make it**. The page is made now, and not before. It opens with the agent beside it, which asks three questions at most
+   and writes the first draft as suggestions that you accept.
+
+| Your words | The agent makes |
+| --- | --- |
+| say that something is wrong, broken or shows an error, or is so since an update | a bug page |
+| change a small thing: rename, hide, another text, a typo | a small change (Quick Spec) |
+| say anything else | a feature, requirements first |
+
+The rules stand in the section "A new change" of the project's skill [Get started](skills.md#get-started), so a project can change them.
+
+Three quiet ways stand below the field:
+
+- **Write it myself** opens a page at once, with your words in it. The page takes its name from the first of them, and you change it on
+  the page. When there is a page about it, you are asked first.
+- **Read it from existing code** lets the agent read a repository of the project, or one folder of it, and write down what it does today.
+- **Bring documents** takes files; the agent reads them and proposes the pages they need, one card for each.
+
+**More choices** opens the form of [the next section](#create-a-spec). Your words stay in this browser until the page is made, for 60 days
+at most. The address holds the chat, so a reload and a second tab show the same card.
+
+Without an AI provider, or when an administrator switched the agent off, **Write it myself** is the main button, and one line says who can
+change that. A commenter who opens the page reads who can give them the role Editor.
+
 ## Create a spec
 
-On the project's page, select **New spec** (editors and above), then:
+On the project's page, select **New spec** (editors and above; with the new screens on, **More choices** on **New change**), then:
 
 1. Name it, for example "Dark mode toggle". The name becomes the spec's address (`dark-mode-toggle`). A name in a
    script without Latin letters, such as "登录" or "כניסה", is kept as the title and gets the address `spec`, `spec-2`

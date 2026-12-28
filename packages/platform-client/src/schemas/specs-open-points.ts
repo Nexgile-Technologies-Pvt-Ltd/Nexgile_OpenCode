@@ -46,10 +46,11 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { Id, Timestamp } from './common.ts'
 import { KnowledgeOriginalPlace } from './knowledge-originals.ts'
 import { FEATURE_RULE_LIMITS } from './specs-feature-rules.ts'
 import { isOddityKind, OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
+import { linesOfText, linesOrNull, OPEN_POINT_TITLE_CHARS, OpenPointTitle, RELIED_ON_BY_CHARS, ReliedOnBy } from './specs-open-point-words.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { CodePath, REQUIREMENT_SOURCE_FILE_STATES, REQUIREMENT_SOURCE_LIMITS, RequirementSourceCode, RequirementSourceComment, WordsTarget } from './specs-sources.ts'
 import { SUGGESTION_SOURCES } from './specs-suggestions.ts'
@@ -61,11 +62,11 @@ export const OPEN_POINT_SIDE_KINDS = ['knowledge', 'web', 'attachment', 'work_it
 export type OpenPointSideKind = (typeof OPEN_POINT_SIDE_KINDS)[number]
 
 /** A line of a point's history. */
-export const OPEN_POINT_EVENTS = ['created', 'accepted', 'edited', 'assigned', 'due', 'linked', 'unlinked', 'comment', 'decided', 'confirmed', 'wrong', 'dismissed', 'reopened', 'keep', 'fix', 'unknown', 'bug', 'wording', 'test', 'side'] as const
+export const OPEN_POINT_EVENTS = ['created', 'accepted', 'edited', 'assigned', 'due', 'linked', 'unlinked', 'comment', 'decided', 'confirmed', 'wrong', 'dismissed', 'reopened', 'keep', 'fix', 'unknown', 'bug', 'wording', 'test', 'side', 'code_changed', 'code_gone'] as const
 export type OpenPointEventKind = (typeof OPEN_POINT_EVENTS)[number]
 
 export const OPEN_POINT_LIMITS = {
-  titleChars: 300,
+  titleChars: OPEN_POINT_TITLE_CHARS,
   noteChars: 4000,
   decisionChars: 2000,
   /** What an assumption goes on with, how it can be checked, and what changes when it is wrong: each. */
@@ -84,7 +85,7 @@ export const OPEN_POINT_LIMITS = {
   /** IMP-7: files and lines one oddity names. */
   codePlaces: 10,
   /** IMP-7: who relies on it. */
-  reliedOnByChars: 1000,
+  reliedOnByChars: RELIED_ON_BY_CHARS,
   /** IMP-7: days after which an oddity without a decision is on the list of open points. */
   oddityDays: 30,
   /** Specs, documents and places one point concerns. */
@@ -115,18 +116,6 @@ const L = OPEN_POINT_LIMITS
 export const openPointKey = (number: number): string => `OP-${number}`
 export const OPEN_POINT_KEY_PATTERN = /^OP-[1-9][0-9]{0,8}$/
 
-const MULTI_LINE = /^(?:[^\p{Cc}]|[\t\n\r])*$/u
-const text = (max: number) => z.string().trim().min(1).max(max).regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
-const Title = z.string().trim().min(1).max(L.titleChars).regex(/^[^\p{Cc}]*$/u, { message: 'must be one line' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
-/** An empty text is no text. */
-const textOrNull = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
-    .nullable()
-    .transform((s) => (s ? s : null))
 const Day = z.iso.date()
 
 /** A document of the project with the words it says; the server finds them in its text. */
@@ -154,10 +143,10 @@ export type OpenPointLinkBody = z.infer<typeof OpenPointLinkBody>
 /** What an assumption says (REG-4). Each may wait until somebody writes it. */
 const assumptionFields = {
   /** What the team goes on with. */
-  assumed: textOrNull(L.assumptionChars).optional(),
-  howToCheck: textOrNull(L.assumptionChars).optional(),
+  assumed: linesOrNull(L.assumptionChars).optional(),
+  howToCheck: linesOrNull(L.assumptionChars).optional(),
   /** What changes when it is wrong. */
-  ifWrong: textOrNull(L.assumptionChars).optional(),
+  ifWrong: linesOrNull(L.assumptionChars).optional(),
 } as const
 const ASSUMPTION_FIELDS = ['assumed', 'howToCheck', 'ifWrong'] as const
 const ONLY_ASSUMPTION = 'belongs to an assumption only'
@@ -179,8 +168,7 @@ export const OpenPointCodeBody = z
   .refine((c) => c.lineTo === undefined || c.lineFrom === undefined || c.lineTo >= c.lineFrom, { message: 'must not be before lineFrom', path: ['lineTo'] })
 export type OpenPointCodeBody = z.infer<typeof OpenPointCodeBody>
 
-/** What the page Oddities asks for (IMP-7), of a rule that looks wrong and of an oddity. */
-const ReliedOnBy = textOrNull(L.reliedOnByChars)
+/** IMP-7: where an oddity is in the code. */
 const CodePlaces = z.array(OpenPointCodeBody).max(L.codePlaces)
 const NOT_AN_ODDITY = 'belongs to what looks wrong only'
 
@@ -188,9 +176,9 @@ export const CreateOpenPointBody = z
   .strictObject({
     kind: z.enum(OPEN_POINT_KINDS).default('contradiction'),
     /** The question. */
-    title: Title,
+    title: OpenPointTitle,
     /** More about it: what depends on it, who was asked. */
-    note: textOrNull(L.noteChars).optional(),
+    note: linesOrNull(L.noteChars).optional(),
     /** Of a contradiction, 2 to 6; an assumption has none; of a rule that looks wrong, 1 to 5: what speaks against it. */
     sides: z.array(OpenPointSideBody).max(L.sidesMax).default([]),
     /** RUL-4: the rule of a feature that looks wrong. The point concerns its line by itself. */
@@ -199,6 +187,8 @@ export const CreateOpenPointBody = z
     reliedOnBy: ReliedOnBy.optional(),
     /** IMP-7: where an oddity is in the code; of a rule its own lines of code count. */
     code: CodePlaces.optional(),
+    /** MAP-5, of an oddity: it stays, and why ("do not touch"). It is added and decided at once, for who may decide; `dueOn` is the day until which it stays. */
+    keep: z.strictObject({ reason: linesOfText(L.reasonChars) }).optional(),
     ...assumptionFields,
     /** Without it, an assumption about a spec goes to the spec's author, else to who adds it. */
     ownerId: Id.nullable().optional(),
@@ -211,6 +201,7 @@ export const CreateOpenPointBody = z
     if (b.kind !== 'behaviour' && b.ruleId !== undefined) ctx.addIssue({ code: 'custom', path: ['ruleId'], message: 'belongs to a rule that looks wrong only' })
     if (!isOddityKind(b.kind) && b.reliedOnBy) ctx.addIssue({ code: 'custom', path: ['reliedOnBy'], message: NOT_AN_ODDITY })
     if (b.kind !== 'oddity' && (b.code?.length ?? 0) > 0) ctx.addIssue({ code: 'custom', path: ['code'], message: 'belongs to an oddity only' })
+    if (b.kind !== 'oddity' && b.keep) ctx.addIssue({ code: 'custom', path: ['keep'], message: 'belongs to an oddity only' })
     if (b.kind === 'assumption') {
       if (b.sides.length > 0) ctx.addIssue({ code: 'custom', path: ['sides'], message: 'an assumption has no sides' })
       return
@@ -237,12 +228,12 @@ const seen = { updatedAt: Timestamp } as const
 
 /** `reliedOnBy`, `code` and `dueOn` of what looks wrong can be changed after its decision too; the rest is opened again first. */
 export const UpdateOpenPointBody = z
-  .strictObject({ title: Title.optional(), note: textOrNull(L.noteChars).optional(), ...assumptionFields, reliedOnBy: ReliedOnBy.optional(), code: CodePlaces.optional(), ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen })
+  .strictObject({ title: OpenPointTitle.optional(), note: linesOrNull(L.noteChars).optional(), ...assumptionFields, reliedOnBy: ReliedOnBy.optional(), code: CodePlaces.optional(), ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen })
   .refine((b) => b.title !== undefined || b.note !== undefined || b.reliedOnBy !== undefined || b.code !== undefined || ASSUMPTION_FIELDS.some((f) => b[f] !== undefined) || b.ownerId !== undefined || b.dueOn !== undefined, { message: 'must change something' })
 export type UpdateOpenPointBody = z.input<typeof UpdateOpenPointBody>
 
 /** The reason that everyone who can view the project reads beside the outcome. */
-const Reason = text(L.reasonChars)
+const Reason = linesOfText(L.reasonChars)
 /** RUL-4: the rule's words as the person read them: with other ones by now, 409 `conflict` (`reworded`). */
 const SeenRule = z.string().max(FEATURE_RULE_LIMITS.ruleChars)
 /** IMP-7: who relies on it, when that is said with the decision, and until when it is kept, or by when it is fixed. */
@@ -251,15 +242,15 @@ export const DecideOpenPointBody = z.discriminatedUnion('outcome', [
   /** A person takes over what an agent proposed. */
   z.strictObject({ outcome: z.literal('accepted'), ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen }),
   /** What holds from now on: a side's words (`sideId` says which one it follows) or a third answer. */
-  z.strictObject({ outcome: z.literal('decided'), sideId: Id.nullable().optional(), decision: text(L.decisionChars), reason: Reason, ...seen }),
+  z.strictObject({ outcome: z.literal('decided'), sideId: Id.nullable().optional(), decision: linesOfText(L.decisionChars), reason: Reason, ...seen }),
   /** Of an assumption: it holds. `reason`: how it was confirmed; `decision`: what holds in better words than what was assumed. */
-  z.strictObject({ outcome: z.literal('confirmed'), decision: text(L.decisionChars).optional(), reason: Reason, ...seen }),
+  z.strictObject({ outcome: z.literal('confirmed'), decision: linesOfText(L.decisionChars).optional(), reason: Reason, ...seen }),
   /** Of an assumption: it does not hold; `decision` says what does. */
-  z.strictObject({ outcome: z.literal('wrong'), decision: text(L.decisionChars), reason: Reason, ...seen }),
+  z.strictObject({ outcome: z.literal('wrong'), decision: linesOfText(L.decisionChars), reason: Reason, ...seen }),
   /** RUL-4, of a rule that looks wrong, IMP-7, of an oddity: this is how it stays. `rule` is needed of a rule, and only there. */
   z.strictObject({ outcome: z.literal('keep'), rule: SeenRule.optional(), reason: Reason, ...oddityFields, ...seen }),
   /** RUL-4, IMP-7: the code is wrong and is to be changed; `right` is the rule as it should be, or what the product should do. A bug is filed with it. */
-  z.strictObject({ outcome: z.literal('fix'), rule: SeenRule.optional(), right: text(L.decisionChars), reason: Reason, ...oddityFields, ...seen }),
+  z.strictObject({ outcome: z.literal('fix'), rule: SeenRule.optional(), right: linesOfText(L.decisionChars), reason: Reason, ...oddityFields, ...seen }),
   /** RUL-4: nobody can say yet. The point stays open; `ownerId` finds out until `dueOn`. */
   z.strictObject({ outcome: z.literal('unknown'), ownerId: Id, dueOn: Day, reason: Reason.optional(), ...seen }),
   /** There is nothing to decide. A proposal needs no reason. */
@@ -277,7 +268,7 @@ export type LogOpenPointBody = z.infer<typeof LogOpenPointBody>
 export const HoldOpenPointBody = z.strictObject({ ...seen })
 export type HoldOpenPointBody = z.infer<typeof HoldOpenPointBody>
 
-export const CommentOpenPointBody = z.strictObject({ body: text(L.commentChars) })
+export const CommentOpenPointBody = z.strictObject({ body: linesOfText(L.commentChars) })
 export type CommentOpenPointBody = z.infer<typeof CommentOpenPointBody>
 
 const PersonName = z.string().max(200).nullable()

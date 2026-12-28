@@ -7,6 +7,7 @@ import {
   AGENT_VERDICTS,
   alarmFacts,
   buildVerdictPrompt,
+  cameBack,
   isBefore,
   linkedVerdict,
   parseVerdictReply,
@@ -128,6 +129,43 @@ describe('what the dates say', () => {
     expect(v.restsOn).toHaveLength(VERDICT_PROMPT_LIMITS.restsOn);
     expect(v.sentence).toContain('SHOP-1, SHOP-2 and 38 more are finished');
     expect(v.sentence.length).toBeLessThan(VERDICT_PROMPT_LIMITS.sentenceChars);
+  });
+});
+
+describe('what a person says is live (FDB-3)', () => {
+  const mark = { at: at('2026-12-12T10:00:00Z'), version: '4.12' };
+
+  test('without a work item, or with one that has no date: reported after it, it is back again', () => {
+    const v = ruleVerdict({ workItems: [], reports: [report('2026-12-13T08:00:00Z', '4.13')], mark });
+    expect(v).toMatchObject({ verdict: 'back_again', back: { days: 1, version: '4.13' }, restsOn: [] });
+    expect(v?.sentence).toBe('Came back after one day, on version 4.13: it is live since 12 December 2026 with 4.12, and one report came after that.');
+    expect(ruleVerdict({ workItems: [item()], reports: [report('2026-12-13T08:00:00Z')], mark: { ...mark, version: null } })?.sentence).toBe(
+      'Came back after one day: SHOP-2 is finished and live since 12 December 2026, and one report came after that.',
+    );
+  });
+
+  test('it says nothing new about the reports that were there when they said it, nor of an older version', () => {
+    const saidAt = at('2026-12-20T10:00:00Z');
+    expect(ruleVerdict({ workItems: [], reports: [report('2026-12-13T08:00:00Z', '4.13')], mark: { ...mark, saidAt } })).toBeNull();
+    expect(ruleVerdict({ workItems: [], reports: [report('2026-12-20T10:00:01Z', '4.11.9')], mark: { ...mark, saidAt } })).toBeNull();
+    expect(cameBack({ workItems: [], reports: [report('2026-12-20T10:00:01Z', '4.12')], mark: { ...mark, saidAt } })).toMatchObject({ since: mark.at, fixedIn: '4.12', release: null, version: '4.12' });
+  });
+
+  test('it does not count once something was finished after it, while something is open, or when a release says it', () => {
+    const later = item({ doneAt: at('2026-12-15T10:00:00Z') });
+    expect(ruleVerdict({ workItems: [later], reports: [report('2026-12-13T08:00:00Z')], mark })).toBeNull();
+    expect(ruleVerdict({ workItems: [later], reports: [report('2026-12-16T08:00:00Z')], mark })?.verdict).toBe('not_clear');
+    expect(ruleVerdict({ workItems: [item({ status: 'in_progress', doneAt: null })], reports: [report('2026-12-16T08:00:00Z')], mark })).toBeNull();
+    const released = live({ liveAt: at('2026-12-14T10:00:00Z'), release: { id: 'r1', name: '5.0' } });
+    expect(cameBack({ workItems: [released], reports: [report('2026-12-13T08:00:00Z')], mark })).toBeNull();
+    expect(cameBack({ workItems: [released], reports: [report('2026-12-16T08:00:00Z', '4.13')], mark })).toBeNull();
+    expect(cameBack({ workItems: [released], reports: [report('2026-12-16T08:00:00Z', '5.0')], mark })).toMatchObject({ fixedIn: '5.0', release: { id: 'r1' } });
+  });
+
+  test('the reports that say so, the oldest first, and the newest version they name', () => {
+    const back = cameBack({ workItems: [live()], reports: [report('2026-12-20T08:00:00Z', null, 'FB-3'), report('2026-12-18T08:00:00Z', '4.13', 'FB-2'), report('2026-12-17T08:00:00Z', '4.11', 'FB-1')] });
+    expect(back?.reports.map((r) => r.key)).toEqual(['FB-2', 'FB-3']);
+    expect(back?.version).toBe('4.13');
   });
 });
 

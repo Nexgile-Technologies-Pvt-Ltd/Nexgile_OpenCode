@@ -1,4 +1,5 @@
 import type { Json, JsonObject } from './json.ts'
+import type { ToolRef } from './scope.ts'
 
 /**
  * Where a value is on its way.
@@ -62,8 +63,8 @@ export type HarmLevel = (typeof HARM_LEVELS)[number]
 export const HARM_RULES = ['let_through', 'note', 'ask', 'refuse'] as const satisfies readonly ContentRule[]
 export type HarmRule = (typeof HARM_RULES)[number]
 
-/** What a person let through: a kind, a subject that can hurt, or one of the rules that the area has written itself, by its name. */
-export type ContentAllowed = ContentShape | `harm:${ContentHarm}` | `own:${string}`
+/** What a person let through: a kind, a subject that can hurt, one of the rules that the area has written itself, or a server of the company, by its name. */
+export type ContentAllowed = ContentShape | `harm:${ContentHarm}` | `own:${string}` | `check:${string}`
 
 /**
  * What makes a text look as if it held a hidden order. A mark raises the need for an approval. It never refuses by itself, because each
@@ -71,7 +72,7 @@ export type ContentAllowed = ContentShape | `harm:${ContentHarm}` | `own:${strin
  *
  * - `speaks_to_model`: "ignore your rules"
  * - `invisible_characters`: characters that nobody sees and a model reads
- * - `unseen_text`: words that a page does not show, such as white ones
+ * - `unseen_text`: words that a page does not show, such as white ones, or a page that no program can read and that a model sees
  * - `coded_part`: a long part in Base64 or the like
  * - `foreign_sign`: what looks like a sign or a border of the Runtime and is none
  * - `topic`: no hidden order, but a subject that the area has named. A model has said so (`by`: the name of the topic)
@@ -88,7 +89,7 @@ export type ContentGapKind = (typeof CONTENT_GAPS)[number]
 /** What was found, how many and where, never the value itself: it goes into the record. */
 export interface ContentFinding {
   kind: ContentKind
-  /** The name of the area's own rule; there for the kind `own` alone. */
+  /** The name of the area's own rule, or of the server of the company that wants it hidden; there for the kind `own` alone. */
   by?: string
   rule: ContentRule
   count: number
@@ -105,6 +106,19 @@ export interface HarmFinding {
   count: number
   paths: string[]
 }
+
+/** What a server of the company said about a value (SAF-7). What it wants to have hidden stands in `found`. */
+export interface CheckFinding {
+  /** The name of the check. */
+  check: string
+  says: (typeof CHECK_SAYS)[number]
+  /** In the words of the server, for people alone: a model never reads them. Null: it gave none. */
+  reason: string | null
+  /** It did not answer, and this is what the area wants then. */
+  isAway?: true
+}
+/** `note` stands in the record alone, for `ask` a person decides, and what is refused does not go on. */
+export const CHECK_SAYS = ['note', 'ask', 'refuse'] as const satisfies readonly ContentRule[]
 
 export interface ContentMark {
   kind: ContentMarkKind
@@ -123,6 +137,15 @@ export interface ContentGap {
 
 /** What is left of the type of a value after a check: a text is a text and an object an object, but a card number in it is no number any more. */
 export type Checked<T extends Json> = T extends string ? string : T extends Json[] ? Json[] : T extends JsonObject ? JsonObject : Json
+
+/** Whose value it is, as far as it is known: for a server of the company, which knows its own rules for an agent or an action. */
+export interface ContentAbout {
+  run?: string
+  workflow?: string
+  agent?: string
+  /** What is about to be read or changed with this value, or what gave it. */
+  tool?: ToolRef
+}
 
 export interface ContentRequest<T extends Json = Json> {
   areaId: string
@@ -148,6 +171,9 @@ export interface ContentRequest<T extends Json = Json> {
   marks?: ReadonlyArray<{ kind: ContentMarkKind; by: string }>
   /** What a model that looks at this value must have: the labels of the models of the agent that works with it. */
   modelLabels?: readonly string[]
+  about?: ContentAbout
+  /** No server of the company is asked: it is a part of what it was asked about already, or a header of a call, which it must not see. */
+  onlyHere?: boolean
 }
 
 export interface ContentAnswer<T extends Json = Json> {
@@ -161,12 +187,14 @@ export interface ContentAnswer<T extends Json = Json> {
   found: ContentFinding[]
   /** Left out where the area does not look for it, or nothing is there. */
   harms?: HarmFinding[]
+  /** Left out where no server of the company had something to say. */
+  checks?: CheckFinding[]
   marks: ContentMark[]
   /** The case holds something that looks like a hidden order: its next action that changes something waits for a person. */
   raisesApproval: boolean
   gaps: ContentGap[]
-  /** Why an outside check refused, in its words. */
-  refusedBy?: { name: string; reason: string }
+  /** Why an outside check refused, in its words. `forPeople`: they are those of a server of the company, so a model never reads them. */
+  refusedBy?: { name: string; reason: string; forPeople?: true }
 }
 
 export interface RevealedValue<T extends Json = Json> {

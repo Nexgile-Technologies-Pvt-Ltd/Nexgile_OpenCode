@@ -2,7 +2,7 @@
  * The functions that see all areas. They are the only ones without an area, and `src/store/__tests__/areas.integration.ts` lists
  * each of them: a new one is added there by hand, with its reason.
  */
-import type { Json } from '../contracts/json.ts'
+import type { Json, JsonObject } from '../contracts/json.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { all, one, partOf, sqlOf, type AdminTx } from './internal.ts'
 import type { ReceiverName } from './events.ts'
@@ -66,7 +66,7 @@ export interface PersonRow {
  * The person whom the sign-in service names, made at the first sign-in. The name and the address follow what the service says. Whose account
  * the service had closed is back with all roles that were given by hand.
  */
-export async function putPerson(tx: AdminTx, person: { id: string; issuer: string; subject: string; email: string | null; name: string; at: Date }): Promise<PersonRow> {
+export async function putPerson(tx: AdminTx, person: { id: string; issuer: string; subject: string; email: string | null; name: string; /** In the directory of Microsoft Entra: `<tenant>/<object>`. */ directoryId?: string | null; at: Date }): Promise<PersonRow> {
   // Somebody who has a fixed id, such as the testers of a draft, can come from two transactions at once. The statement below only lets the rule of
   // the issuer and the subject be met, and the rule of the id would refuse the second one. This one waits for the first and does nothing
   await sqlOf(tx)`
@@ -75,6 +75,7 @@ export async function putPerson(tx: AdminTx, person: { id: string; issuer: strin
   const [row] = await sqlOf(tx)<PersonRow>`
     insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.name}, ${person.at}, ${person.at})
     on conflict (issuer, subject) do update set email = excluded.email, name = excluded.name, last_seen_at = excluded.last_seen_at,
+      directory_id = coalesce(${person.directoryId ?? null}, people.directory_id),
       deactivated_at = case when people.closed_by_service then null else people.deactivated_at end, closed_by_service = false
     returning id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt"`
   return row!
@@ -261,6 +262,14 @@ export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Pr
   return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant) }
 }
 
+/** Which of these keys still hold. */
+export async function openAccessKeys(tx: AdminTx, ids: readonly string[], now: Date): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select k.id from access_keys k join areas a on a.id = k.area_id
+    where k.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`
+  return rows.map(({ id }) => id)
+}
+
 export async function touchAccessKey(tx: AdminTx, area: string, keyId: string, at: Date): Promise<void> {
   await sqlOf(tx)`update access_keys set last_used_at = ${at} where area_id = ${area} and id = ${keyId}`
 }
@@ -376,13 +385,14 @@ export interface StudioLinkRow {
   refusedAt: Date | null
   clockBehindMs: number
   releasesDigest: string | null
+  rulesDigest: string | null
 }
 
 export async function getStudioLink(tx: AdminTx): Promise<StudioLinkRow | null> {
   const row = one(
     await sqlOf(tx)<StudioLinkRow>`
       select runtime_id as "runtimeId", name, organization, public_key as "publicKey", private_key as "privateKey", key_id as "keyId", paired_by as "pairedBy", paired_at as "pairedAt",
-        heard_at as "heardAt", refused, refused_at as "refusedAt", clock_behind_ms::float8 as "clockBehindMs", releases_digest as "releasesDigest" from studio_link`,
+        heard_at as "heardAt", refused, refused_at as "refusedAt", clock_behind_ms::float8 as "clockBehindMs", releases_digest as "releasesDigest", rules_digest as "rulesDigest" from studio_link`,
   )
   return row && { ...row, privateKey: new Uint8Array(row.privateKey) }
 }
@@ -424,6 +434,23 @@ export async function putStudioReleases(tx: AdminTx, publicKey: string, list: { 
 export async function getStudioReleases(tx: AdminTx): Promise<{ digest: string; releases: Json } | null> {
   const row = one(await sqlOf(tx)<{ digest: string | null; releases: string }>`select releases_digest as digest, releases::text as releases from studio_link`)
   return row?.digest ? { digest: row.digest, releases: JSON.parse(row.releases) as Json } : null
+}
+
+/** What the units of the organisation say, as Studio said it last. */
+export async function putStudioRules(tx: AdminTx, publicKey: string, { digest, ...rules }: { digest: string } & JsonObject): Promise<void> {
+  await sqlOf(tx)`update studio_link set rules_digest = ${digest}, rules = ${JSON.stringify(rules)}::text::jsonb where public_key = ${publicKey}`
+}
+
+/** `known`: the digest that the caller has read already. `rules` is null when it is still that one, and when Studio has said nothing. */
+export async function getStudioRules(tx: AdminTx, known: string | null): Promise<{ digest: string | null; rules: Json }> {
+  const row = one(await sqlOf(tx)<{ digest: string | null; rules: string | null }>`select rules_digest as digest, case when rules_digest is distinct from ${known} then rules::text end as rules from studio_link`)
+  return { digest: row?.digest ?? null, rules: row?.rules ? (JSON.parse(row.rules) as Json) : null }
+}
+
+/** What the models of each package cost in each area since this day, in US dollars. Runs for tests are not in it. */
+export async function listStudioCosts(tx: AdminTx, from: string): Promise<Array<{ area: string; package: string; usd: string }>> {
+  return all(await sqlOf(tx)<{ area: string; package: string; usd: string }>`
+    select area_id as area, package, sum(cost_usd)::text as usd from studio_days where day >= ${from}::text::date and cost_usd > 0 group by area_id, package order by area_id, package`)
 }
 
 /** The days that changed since Studio heard of them, the oldest first. */
@@ -778,4 +805,25 @@ export async function putEncryptedSessions(tx: AdminTx, sessions: ReadonlyArray<
 /** Encrypts the key of the connection with Studio anew, unless there is another connection by now. */
 export async function renewStudioKey(tx: AdminTx, publicKey: string, sealed: { ciphertext: Uint8Array; keyId: string }): Promise<void> {
   await sqlOf(tx)`update studio_link set private_key = ${sealed.ciphertext}, key_id = ${sealed.keyId} where public_key = ${publicKey}`
+}
+
+/** In these areas the news of the runs (`run-news.ts`) are noted from now on, and in no other one. What was noted in an area that has the part off now is deleted. */
+export async function setRunNews(tx: AdminTx, areas: readonly string[], { series, at }: { series: string; at: Date }): Promise<void> {
+  const sql = sqlOf(tx)
+  const list = JSON.stringify(areas)
+  await sql`delete from run_news_areas where area_id not in (select jsonb_array_elements_text(${list}::text::jsonb))`
+  await sql`delete from run_news_unnumbered where area_id not in (select area_id from run_news_areas)`
+  await sql`delete from run_news where area_id not in (select area_id from run_news_areas)`
+  await sql`insert into run_news_areas (area_id, series, since) select id, ${series}, ${at} from jsonb_array_elements_text(${list}::text::jsonb) id on conflict do nothing`
+}
+
+/** After a restore the same numbers would come again for other events. So a number of before means nothing any more, and whoever has one hears it. */
+export async function beginNewSeries(tx: AdminTx, series: string): Promise<void> {
+  await sqlOf(tx)`update run_news_areas set series = ${series}, kept_from = last + 1`
+  await sqlOf(tx)`delete from run_news`
+}
+
+export async function listAreasWithNews(tx: AdminTx): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ area: string }>`select area_id as area from run_news_areas a where exists (select 1 from run_news_unnumbered u where u.area_id = a.area_id) order by 1`
+  return rows.map(({ area }) => area)
 }

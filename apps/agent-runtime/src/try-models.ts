@@ -4,7 +4,7 @@
  */
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { ModelAnswer } from '@nexgile/agent-runtime/contracts'
-import { askOne, callsTheTool, EMBEDDING_ROLE, localSecrets, type ModelChoice, modelsInOrder } from '@nexgile/agent-runtime/models'
+import { askOne, azureTokens, callsTheTool, EMBEDDING_ROLE, localSecrets, type ModelChoice, modelsInOrder } from '@nexgile/agent-runtime/models'
 import { createVectorModels, VectorProblem, type VectorModels } from '@nexgile/agent-runtime/search'
 import type { Output } from './main.ts'
 import { openOutside, type Environment } from './models-part.ts'
@@ -68,15 +68,18 @@ export async function tryModels(settings: Settings, output: Output, env: Environ
     return 1
   }
   const network = await openOutside(settings, env)
+  const secrets = localSecrets(env, settings.folder)
+  const azure = azureTokens({ fetch: network.fetch, own: secrets, now: () => systemClock.now(), env })
   const ask = askOne({
     connections: settings.models.connections,
-    secrets: localSecrets(env, settings.folder),
+    secrets,
     network,
+    azure,
     stops: { covering: () => Promise.resolve(null) },
     tell: () => Promise.resolve(),
     clock: systemClock,
   })
-  const vectors = createVectorModels({ connections: settings.models.connections, choiceOf: (area) => settings.models.areas[area]?.[EMBEDDING_ROLE], secrets: localSecrets(env, settings.folder), network, clock: systemClock })
+  const vectors = createVectorModels({ connections: settings.models.connections, choiceOf: (area) => settings.models.areas[area]?.[EMBEDDING_ROLE], secrets, network, azure, clock: systemClock })
   let isAllGood = true
   try {
     for (const { area, role, chosen, name, usedAs } of asked) {

@@ -25,7 +25,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { configTablesPath, designPath } from '../paths'
+import { configTablesPath, designTextPath } from '../paths'
 import { Candidates } from './Candidates'
 import { ImportTableDialog } from './ImportTableDialog'
 import { dayWords, tablesProblem } from './model'
@@ -39,7 +39,7 @@ function TablesView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const on = useFlag('specs.config_tables', org.orgId)
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t('specs.configTables.title')}>
-      <ShellLink href={designPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">{t('specs.codeUses.back')}</ShellLink>
+      <ShellLink href={designTextPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">{t('specs.codeUses.back')}</ShellLink>
       {on ? <Tables org={org} project={project} client={client} /> : <div data-config-off=""><Notice tone="info">{t('specs.configTables.off')}</Notice></div>}
     </ProjectFrame>
   )

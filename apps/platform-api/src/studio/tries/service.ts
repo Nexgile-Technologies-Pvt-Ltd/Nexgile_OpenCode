@@ -17,7 +17,7 @@ import { person } from '../projects/store.ts'
 import { makeOrder, ORDER_LABEL, readOrder, stopOrder, tellRuntime, type OrderEnv } from '../runtimes/orders.ts'
 import { usableRuntime } from '../runtimes/store.ts'
 import { filesForOrder, filesForPage } from './files.ts'
-import { findTry, insertTry, isOver, listSaid, listTogether, listTries, SAID_LABEL, SAID_PROBLEM_LABEL, type SaidRow, stateOfTry, STEP_LABEL, stepsAfter, tryJson, type TryRow } from './store.ts'
+import { findTry, insertTry, isOver, listSaid, listTogether, listTries, SAID_LABEL, SAID_PROBLEM_LABEL, type SaidRow, startOf, stateOfTry, STEP_LABEL, stepsAfter, tryJson, type TryRow } from './store.ts'
 
 export interface TryEnv extends OrderEnv {
   decryptForOrg: DecryptForOrg
@@ -72,7 +72,7 @@ export async function startTries(env: TryEnv, tx: OrgTx, actor: StudioActor, pro
     if (!isOver(state)) refuse('try_not_over', 'The try before this one is still running. Wait for its end, or stop it.')
     if (state === 'not_run') refuse('nothing_to_go_on_from', 'No run came of the try before this one, so nothing of it can be taken over. Start from the beginning.')
     if (before.runtimeId !== runtimeId || before.area !== area) refuse('other_place', `Only the Runtime "${before.runtimeName}" knows what the steps of the try before this one gave, in its area "${before.area}". Start there, or from the beginning.`)
-    if (before.startKind !== start.kind || before.startId !== start.id) refuse('other_start', 'The try before this one was one of another workflow or agent. Start from the beginning.')
+    if (!Bun.deepEquals(startOf(before), start)) refuse('other_start', 'The try before this one was one of another workflow, agent or step. Start from the beginning.')
     const typed = await typedIn(env, tx, before.id)
     input = typed.input
     files = filesForPage(typed.files)
@@ -85,7 +85,7 @@ export async function startTries(env: TryEnv, tx: OrgTx, actor: StudioActor, pro
   const ids: string[] = []
   for (const model of models) {
     const { orderId } = await makeOrder(env, tx, actor, {
-      do: 'try', runtimeId, area, projectId, version, start: start.kind === 'agent' ? { agent: start.id } : { workflow: start.id }, input, ...(given && { files: given }),
+      do: 'try', runtimeId, area, projectId, version, start: start.kind === 'agent' ? { agent: start.id } : start.kind === 'step' ? { step: { workflow: start.id, step: start.step } } : { workflow: start.id }, input, ...(given && { files: given }),
       ...(model !== null && { model }), ...(from && { from: { order: from.tryId, step: from.step, ...(from.input && { input: from.input }), ...(ofStep && { files: ofStep }) } }),
     })
     ids.push(orderId)

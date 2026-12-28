@@ -11,7 +11,7 @@ import {
   type Challenge, clientByDocument, clientInOf, findSignIn, hostOf, type KnownClient, type McpAllow, type McpOffer, McpSettingsSchema, register, scopeFor, signInAddresses, type SignInFor, signInSettings, type SignInService, waysToBeKnown,
 } from '@nexgile/agent-runtime/connectors/mcp'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
-import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { Fetch } from '@nexgile/agent-runtime/http'
 import { type AreaSecrets, type KeptSecrets, SecretUnreadable, type ShownConnection, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import { type PromptAsk, toolEffect, type ToolEffect } from '@nexgile/agent-spec/mcp'
@@ -20,7 +20,7 @@ import { notOffered, type ServerRules, serversFor } from './area-settings/connec
 import { type ConnectionSettings, type ConnectionsNow, clientAddress, CONNECT_PATH } from './connectors-part.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
-import { type PackageText, promptForPackage, textForPackage, toolForPackage } from './mcp-package-text.ts'
+import { fileOfPrompt, fileOfText, fileOfTool, ordersIn, type PackageFile } from './mcp-package-file.ts'
 import type { McpServersSettings, Settings } from './settings.ts'
 
 /** How a server is signed in to, as a person chooses it. A secret goes to the server and, with the connection, into the database. It is never an answer. */
@@ -49,6 +49,8 @@ export interface OfferedTool {
   title: string | null
   description: string | null
   effect: ToolEffect
+  /** Its description holds an order to a model, such as "ignore your instructions". */
+  hasOrders: boolean
   /** Why it cannot be used. */
   problem: string | null
 }
@@ -85,6 +87,8 @@ export interface SavedServer {
   /** Its id in the list. */
   server: string | null
   way: SignInWay
+  /** The name of the header that has the secret. */
+  header: string | null
   from: 'file' | 'page'
   needsSecret: boolean
   pausedAt: Date | null
@@ -135,6 +139,7 @@ export interface McpServersOptions {
   kept: Pick<KeptSecrets, 'put'>
   people: Pick<PersonAccess, 'tokenOf'>
   fetch: Fetch
+  clock: Clock
   log: Log
 }
 
@@ -166,7 +171,7 @@ export class McpServers {
     return now.of(areaId).all.filter(({ kind }) => kind === 'mcp').map(({ name, settings, test }) => {
       const [row, address, allow] = [byName.get(name), String(settings.url), settings.allow as McpAllow | undefined]
       return {
-        name, address, server: wellKnownAt(address)?.id ?? null, way: wayOf(settings.sign_in),
+        name, address, server: wellKnownAt(address)?.id ?? null, way: wayOf(settings.sign_in), header: wayOf(settings.sign_in) === 'header' ? String((settings.sign_in as JsonObject).header) : null,
         from: now.savedBy(areaId, name) === null ? 'file' : 'page',
         needsSecret: row?.secret?.source === 'stored' && row.secret.kept === null,
         pausedAt: row?.pausedAt ?? null,
@@ -208,8 +213,8 @@ export class McpServers {
     return { ...looked, service: serviceIn(connection.settings.sign_in) }
   }
 
-  /** One thing of a saved server, in the form in which a package names it. Null: there is no such connection. */
-  async forPackage(areaId: string, name: string, person: string, what: { tool: string } | { text: string } | { prompt: string; fixed: Record<string, string> }, signal?: AbortSignal): Promise<PackageText | { problem: { code: string; message: string } } | null> {
+  /** One thing of a saved server as a file of a package. Null: there is no such connection. */
+  async forPackage(areaId: string, name: string, person: string, what: { tool: string } | { text: string } | { prompt: string; fixed: Record<string, string> }, signal?: AbortSignal): Promise<PackageFile | { problem: { code: string; message: string } } | null> {
     const connection = await this.of(areaId, name)
     if (!connection) return null
     const opened = await this.opened(areaId, connection, person)
@@ -217,13 +222,14 @@ export class McpServers {
     const offer = await this.options.connectors.surveyMcp(opened, signal)
     if (!offer.ok) return { problem: { code: offer.code, message: offer.message } }
     const gone = (message: string) => ({ problem: { code: 'not_there', message } })
-    if ('tool' in what) return toolForPackage(name, offer.tools.filter(({ definition }) => definition.name === what.tool)) ?? gone(`The server has no tool with the name "${what.tool}".`)
-    if ('text' in what) return textForPackage(name, offer.texts.find(({ address }) => address === what.text)) ?? gone(`The server has no text at "${what.text}".`)
+    const day = this.options.clock.now().toISOString().slice(0, 10)
+    if ('tool' in what) return fileOfTool(name, offer.tools.filter(({ definition }) => definition.name === what.tool), day) ?? gone(`The server has no tool with the name "${what.tool}".`)
+    if ('text' in what) return fileOfText(name, offer.texts.find(({ address }) => address === what.text), day) ?? gone(`The server has no text at "${what.text}".`)
     const listed = offer.prompts.find((one) => one.name === what.prompt)
     if (!listed) return gone(`The server has no prompt with the name "${what.prompt}".`)
     const ask: PromptAsk = { name: what.prompt, fixed: what.fixed, open: listed.values.map((value) => value.name).filter((value) => !Object.hasOwn(what.fixed, value)) }
     const prompt = await this.options.connectors.mcpPrompt(opened, ask, signal)
-    return prompt.ok ? promptForPackage(name, ask, prompt.prompt) : { problem: { code: prompt.code, message: prompt.message } }
+    return prompt.ok ? fileOfPrompt(name, ask, prompt.prompt, day) : { problem: { code: prompt.code, message: prompt.message } }
   }
 
   /** Saves the connection, and then its secret. Another administrator may have to agree first: then nothing is kept of the secret. */
@@ -284,7 +290,9 @@ export class McpServers {
       }
     }
 
-    const answer = await desk.change(areaId, { ...change, value: next.value })
+    const made = await desk.change(areaId, { ...change, value: next.value })
+    // the same connection with another key
+    const answer = made.kind === 'refused' && made.code === 'unchanged' && own !== null && next.needsSecret ? { kind: 'changed' as const, number: replaces! } : made
     if (answer.kind === 'refused') return answer
     if (answer.kind === 'waits') return { kind: 'saved', saved: { number: null, proposal: answer.proposal, secret: next.needsSecret ? 'missing' : 'none' } }
     if (!next.needsSecret) return { kind: 'saved', saved: { number: answer.number, proposal: null, secret: 'none' } }
@@ -404,7 +412,7 @@ function offered({ about, tools, texts, prompts }: McpOffer): Offered {
   return {
     name, version, protocol, instructions: cut(instructions),
     tools: once(tools, ({ definition }) => definition.name).map(({ definition, problem }) => ({
-      name: definition.name, title: definition.title, description: cut(definition.description), effect: toolEffect(definition),
+      name: definition.name, title: definition.title, description: cut(definition.description), effect: toolEffect(definition), hasOrders: ordersIn(definition.description) || ordersIn(definition.title),
       problem: digests.get(definition.name)!.size > 1 ? 'There is another tool with this name.' : problem,
     })),
     texts: once(texts, ({ address }) => address).map(({ address, title, name: called, description, fields, mediaType, size, problem }) => ({ address, name: title ?? called, description: cut(description), fields, mediaType, size, problem })),

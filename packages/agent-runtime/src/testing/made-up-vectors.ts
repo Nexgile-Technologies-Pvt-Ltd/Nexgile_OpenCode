@@ -48,7 +48,7 @@ export function madeUpVectorModel({ name = 'made-up@1:384', size = SIZE, isHere 
   const questions: string[] = []
   const calls: PassageText[][] = []
   return {
-    name, isHere, labels, least, atOnce, sideBySide, questions, calls,
+    name, called: [name], isHere, labels, least, atOnce, sideBySide, questions, calls,
     async question(text, signal) {
       questions.push(text)
       await before?.('question', [text], signal)

@@ -3,7 +3,7 @@
  * every sheet. Cells keep their line breaks (`sheetTable`). Pure: bytes in, cells out.
  */
 import { TEST_IMPORT_LIMITS, type TestImportColumn, type TestImportFault } from '@nexgile/platform-client'
-import { foldTitle, readTableSheets, sheetTable, TableFileFault, type RawSheet } from '../../knowledge/convert/table-file.ts'
+import { foldTitle, readTableSheets, sheetTable, TableFileFault, type RawSheet } from '@nexgile/file-readers/table-file'
 
 const L = TEST_IMPORT_LIMITS
 /** The markup of a sheet, unpacked, and of the workbook's strings. */

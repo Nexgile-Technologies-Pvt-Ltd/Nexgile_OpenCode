@@ -148,6 +148,9 @@ describe('What people said', () => {
     expect(textOf(said([alarm({ quoted: true, quoteIds: ['q'] })]))).toContain('“alarm: PaymentTimeouts”')
     expect(said([alarm({ title: SCRIPT })])).not.toContain('<script>')
     expect(said([report(1)])).not.toContain('data-desk-alarm')
+    // FDB-3: who wrote from an older version than the fix
+    expect(said([report(1)])).not.toContain('data-desk-fixed-in')
+    expect(textOf(said([report(1, { fixedIn: '4.12' })], { canTriage: false }))).toContain('Fixed by updating to 4.12')
   })
 
   test('only what stands in this theme can be moved or chosen; who only reads has nothing to change', () => {
@@ -244,6 +247,10 @@ describe('the list at the left', () => {
 
   test('nothing in a group, a list that did not come, and whether the agent sorts', () => {
     expect(textOf(list())).toContain('No theme yet.')
+    // themes there are, and none of them waits: "No theme yet" would be wrong
+    const over = textOf(list({ themes: [theme(1, { status: 'archived' }), theme(2, { status: 'shipped', peopleThisWeek: 0 })] }))
+    expect(over).toContain('No theme waits for a decision.')
+    expect(over).not.toContain('No theme yet.')
     expect(textOf(list())).toContain('Everything is sorted.')
     expect(list({ themes: null, themesProblem: { key: 'specs.common.error' } as never })).toContain('data-feedback-problem')
     for (const [sorts, word] of [['on', 'On'], ['paused', 'Paused'], ['off', 'Off']] as const) expect(textOf(list({ sorts })).replace(/\s+/g, ' ')).toContain(`The agent sorts new items at once ${word}`)

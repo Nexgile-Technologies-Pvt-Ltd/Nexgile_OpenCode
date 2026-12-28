@@ -73,13 +73,15 @@ export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
   }, [request, go, hasMargin, ctx])
   const search = useShellSearch()
   const searched = useRef<string | null>(null)
-  const ofAddress = panels.find((panel) => panel.openOnLoad?.(search))?.id ?? null
+  const ofAddress = panels.find((panel) => panel.openOnLoad?.(search))
+  // LIV-5: from the agent's box, which stays in sight; the bar below the text leads through the changes
+  const addressed = ofAddress && !ofAddress.openBehind?.(search) ? ofAddress.id : null
   useEffect(() => {
     if (search === searched.current) return
     const isFirst = searched.current === null
     searched.current = search
-    if (ofAddress) go(ofAddress, isFirst ? 'address' : 'person')
-  }, [search, ofAddress, go])
+    if (addressed) go(addressed, isFirst ? 'address' : 'person')
+  }, [search, addressed, go])
 
   // ── bringing it into view ───────────────────────────────────────────────────
   const sections = useRef(new Map<string, HTMLElement>())
@@ -133,8 +135,8 @@ export function SideSections({ ctx }: { ctx: SpecDocumentContext }) {
 function Section({ panel, ctx, isOpen, onFold, elementRef }: { panel: SpecSidePanel; ctx: SpecDocumentContext; isOpen: boolean; onFold: ((isOpen: boolean) => void) | null; elementRef(element: HTMLElement | null): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const title = t(panel.titleKey)
-  const { hasOwnHeading } = placeOfPanel(panel.id)
+  const { hasOwnHeading, titleKey = panel.titleKey } = placeOfPanel(panel.id)
+  const title = t(titleKey)
   // folded again it stays as it is, with what was typed in it
   const wasOpen = useRef(false)
   wasOpen.current ||= isOpen

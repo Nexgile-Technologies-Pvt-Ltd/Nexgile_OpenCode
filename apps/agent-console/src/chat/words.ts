@@ -1,0 +1,71 @@
+/** What the page of a conversation says about an answer, its tools and the people who are asked. */
+import type { ApiError } from '../api/client.ts'
+import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
+import { roleName } from '../inbox/words.ts'
+import type { Tone } from '../runs/sentence.ts'
+import { visible } from '../ui/outside.ts'
+import { type AnswerMessage, type Part, partsOf } from './talk.ts'
+
+/** `looked up 2 things, read 1 document`: all that the agent used for an answer, in one line. Null: nothing. */
+export function usedInWords({ t, language }: Texts, answer: Pick<AnswerMessage, 'parts'>): string | null {
+  const tools = partsOf(answer, 'tool')
+  if (tools.length === 0) return null
+  const cited = partsOf(answer, 'source').filter(({ document }) => document !== null)
+  const inDocuments = new Set(cited.map(({ receipt }) => receipt))
+  const counts = {
+    read: tools.filter(({ id, tool, state }) => tool.kind === 'read' && state === 'read' && !inDocuments.has(id ?? '')).length,
+    documents: new Set(cited.map(({ document }) => document!.address || document!.page)).size,
+    done: tools.filter(({ tool, state }) => tool.kind === 'action' && state === 'done').length,
+  }
+  const words = (['read', 'documents', 'done'] as const).flatMap((name) => (counts[name] === 0 ? [] : [t(`chat.used.${name}`, { count: counts[name] })]))
+  return words.length === 0 ? t('chat.used.steps', { count: tools.length }) : new Intl.ListFormat(language, { type: 'unit', style: 'long' }).format(words)
+}
+
+type Asked = Part<'approval'> | Part<'question'>
+
+/** The role that is asked, with its stand-in once this is asked too, or the names of the people. */
+export function whomInWords(texts: Texts, { role, standIn, to }: Pick<Asked, 'role' | 'standIn' | 'to'>): string {
+  const all = [...(role === null ? [] : [roleName(texts, role)]), ...to.map(visible), ...(standIn === null ? [] : [roleName(texts, standIn)])]
+  return all.length === 0 ? texts.t('chat.card.somebody') : new Intl.ListFormat(texts.language, { type: 'disjunction' }).format(all)
+}
+
+export interface Standing {
+  words: string
+  tone: Tone
+}
+
+/** `Waits for your yes`, `Refused`, `Done`. `tool`: the action for which it was asked. What became of it counts for more than that somebody has said yes. */
+export function standingOf(texts: Texts, asked: Asked, tool?: Pick<Part<'tool'>, 'state'>): Standing {
+  const { t } = texts
+  const { you, state } = asked
+  if (state === 'open') {
+    if (you?.may) return { words: t(asked.kind === 'approval' ? 'chat.card.yours' : 'chat.card.answer'), tone: 'waiting' }
+    return { words: you?.why === 'said_yes' ? t('chat.card.second') : t('chat.card.waits', { who: whomInWords(texts, asked) }), tone: 'waiting' }
+  }
+  if (state === 'answered') return { words: t('chat.card.answered'), tone: 'good' }
+  if (state === 'refused') return { words: t('chat.card.refused'), tone: 'bad' }
+  if (state === 'over' || state === 'withdrawn') return { words: t(`chat.card.${state}`), tone: 'plain' }
+  switch (tool?.state) {
+    case 'done':
+    case 'before': return { words: t('chat.card.done'), tone: 'good' }
+    case 'claimed':
+    case 'sent': return { words: t('chat.card.on_its_way'), tone: 'waiting' }
+    case 'unknown': return { words: t('chat.card.unknown'), tone: 'bad' }
+    case 'failed':
+    case 'not_done': return { words: t('chat.card.failed'), tone: 'bad' }
+    default: return { words: t('chat.card.approved'), tone: 'good' }
+  }
+}
+
+/** Why there is no answer, by the word of the Runtime for it. */
+export const problemWords = ({ t }: Texts, { code, message }: NonNullable<AnswerMessage['problem']>): string => {
+  const key = keyNamed(`chat.problem.${code}`)
+  return key ? t(key) : message
+}
+
+/** Why a message was not taken. The area can have words of its own for whoever wrote it. Null: it has nothing to do with conversations. */
+export function refusalWords({ t }: Texts, { say, reason }: Pick<ApiError, 'say' | 'reason'>): string | null {
+  if (say !== null) return visible(say)
+  const key: TextKey | null = reason === null ? null : keyNamed(`chat.refused.${reason}`)
+  return key && t(key)
+}

@@ -41,6 +41,12 @@ export const STEP_STATES: Readonly<Record<CloudRunStepState, string>> = {
   stopped: 'specs.cloudRun.steps.state.stopped',
 }
 
+/** What came of it is not enough, so it is done once more after the steps before it. */
+const isAgain = (step: Pick<CloudRunStep, 'state' | 'seconds' | 'numbers'>): boolean => step.state === 'waits' && (step.seconds > 0 || Object.values(step.numbers).some((n) => n !== undefined))
+
+/** How far a step is, in words. */
+export const stateWords = (step: Pick<CloudRunStep, 'state' | 'seconds' | 'numbers'>, t: T): string => t(isAgain(step) ? 'specs.cloudRun.steps.state.again' : STEP_STATES[step.state])
+
 const REASONS: Readonly<Record<Exclude<CloudRunStepReason, 'not_set_up' | 'tests_failed'>, string>> = {
   not_wanted: 'specs.cloudRun.steps.reason.notWanted',
   no_plan: 'specs.cloudRun.steps.reason.noPlan',
@@ -52,13 +58,17 @@ const REASONS: Readonly<Record<Exclude<CloudRunStepReason, 'not_set_up' | 'tests
   push_refused: 'specs.cloudRun.steps.reason.pushRefused',
   not_pushed: 'specs.cloudRun.steps.reason.notPushed',
   awaits_pull_request: 'specs.cloudRun.steps.reason.awaitsPullRequest',
+  not_checked: 'specs.cloudRun.steps.reason.notChecked',
+  check_budget: 'specs.cloudRun.steps.reason.checkBudget',
+  findings_left: 'specs.cloudRun.steps.reason.findingsLeft',
+  check_outdated: 'specs.cloudRun.steps.reason.checkOutdated',
   not_started: 'specs.cloudRun.steps.reason.notStarted',
   does_not_hold: 'specs.cloudRun.steps.reason.doesNotHold',
   not_tried: 'specs.cloudRun.steps.reason.notTried',
   try_outdated: 'specs.cloudRun.steps.reason.tryOutdated',
 }
 /** What the step's own sentence always says already, with more of it. */
-const SAID_BY_SUMMARY: ReadonlySet<CloudRunStepReason> = new Set(['not_started', 'does_not_hold', 'not_tried'])
+const SAID_BY_SUMMARY: ReadonlySet<CloudRunStepReason> = new Set(['not_checked', 'check_budget', 'findings_left', 'not_started', 'does_not_hold', 'not_tried'])
 
 /* ---- times and money ---- */
 
@@ -116,7 +126,7 @@ export function barOf(step: CloudRunStep): Bar {
 /** "Step 3 of 6, Second agent checks, running": what a screen reader says for a bar. */
 export function barWords(steps: readonly CloudRunStep[], index: number, t: T): string {
   const step = steps[index]!
-  return t('specs.cloudRun.steps.place', { n: index + 1, count: steps.length, name: t(STEP_NAMES[step.step]), state: t(STEP_STATES[step.state]) })
+  return t('specs.cloudRun.steps.place', { n: index + 1, count: steps.length, name: t(STEP_NAMES[step.step]), state: stateWords(step, t) })
 }
 
 /** The step that is at work now. */
@@ -153,8 +163,14 @@ export function factWords(step: CloudRunStep, t: T, locale: string): string {
     case 'try':
       if (counted(n.lines)) facts.push(n.held === n.lines ? say('specs.cloudRun.steps.fact.allHeld', n.lines) : t('specs.cloudRun.steps.fact.held', { held: formatNumber(n.held ?? 0, { locale }), total: formatNumber(n.lines, { locale }) }))
       break
-    default:
-      if (counted(n.findings)) facts.push(say('specs.cloudRun.steps.fact.findings', n.findings))
+    case 'check':
+      if (step.state === 'waits' && counted(n.left)) facts.push(say('specs.cloudRun.steps.fact.sentBack', n.left))
+      // Its own sentence says what they are
+      else if (!step.summary && counted(n.findings)) facts.push(say('specs.cloudRun.steps.fact.findings', n.findings))
+      if (counted(n.files) && (n.filesRead ?? n.files) < n.files) facts.push(t('specs.cloudRun.steps.fact.readSome', { read: formatNumber(n.filesRead ?? 0, { locale }), total: formatNumber(n.files, { locale }) }))
+      break
+    case 'pull_request':
+      break
   }
   return facts.length > 0 ? startSentence(formatList(facts, { locale, type: 'conjunction', style: 'narrow' }), locale) : ''
 }
@@ -188,15 +204,20 @@ export function stepTitle(step: CloudRunStep, t: T, locale: string): string {
 
 /** Beside a step's title: its time, and how often it was done when more than once. */
 export function stepTime(step: CloudRunStep, now: number, t: T, locale: string): string {
-  if (step.startedAt === null) return ''
+  if (step.startedAt === null && !isAgain(step)) return ''
   const time = timeWords(secondsOf(step, now), t, locale, 'short')
   const rounds = step.numbers.rounds ?? 1
   return rounds > 1 ? t('specs.cloudRun.steps.timeAndRounds', { time, count: rounds, n: formatNumber(rounds, { locale }) }) : time
 }
 
-/** One line on what the agents do at this moment: "Now: 14 of 22 tests pass". */
-export function nowWords(step: CloudRunStep | null, t: T, locale: string): string {
+/** One line on what the agents do at this moment: "Now: 14 of 22 tests pass". `steps`: those of the round, for what a build puts right. */
+export function nowWords(step: CloudRunStep | null, t: T, locale: string, steps: readonly CloudRunStep[] = []): string {
   if (!step) return t('specs.cloudRun.now.working')
+  if (step.step === 'build') {
+    const again = (name: CloudRunStepName) => steps.find((other) => other.step === name && other.state === 'waits')?.numbers
+    if (counted(again('try')?.findings)) return t('specs.cloudRun.now.fixTried')
+    if (counted(again('check')?.left)) return t('specs.cloudRun.now.fixFound')
+  }
   const { files, total } = step.numbers
   if (step.step === 'build' && counted(files)) return t('specs.cloudRun.now.buildFiles', { count: files, n: formatNumber(files, { locale }) })
   if (step.step === 'tests' && counted(total)) return t('specs.cloudRun.now.testsCounted', { passed: formatNumber(step.numbers.passed ?? 0, { locale }), total: formatNumber(total, { locale }) })

@@ -14,10 +14,12 @@ import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
+import { wantsStream } from '../http/event-streams.ts'
 import { BudgetStop, Cursor, cursorOf, Id, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { asksMore, FINDER, finderOf, STARTS, STATES } from '../runs/finder.ts'
+import { followRun, isOver } from '../runs/follow.ts'
 import { goingOn } from '../runs/go-on.ts'
 import { maySeeValues, readerOf, runsOf, seesAllRuns } from '../runs/may-see.ts'
 import { othersDataOf, ownDataOf, talkerOf } from '../runs/others-data.ts'
@@ -124,6 +126,22 @@ const whom = ({ about, id, role, standIn, people, name, key, since, until }: Run
 export const RunPath = z.object({ area: z.string(), run: Id })
 export const noSuchRun = () => new HttpError('not_found', 'There is no such run in this area.')
 export const isThere = async (tx: AreaTx, runId: string, caller: Caller, area: string): Promise<boolean> => (await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) })).length > 0
+
+const RunEvents = z.object({
+  ...Told.shape,
+  /** The state of the run when it was asked: when it is over and there are no more events, nothing comes any more. */
+  state: State,
+  more: z.boolean(),
+})
+/** No run has more. */
+const MOST_EVENTS = 2_147_483_647
+/** What a browser or a program sends when it comes back after a cut. */
+function lastNumber(request: Request): number | null {
+  const sent = request.headers.get('last-event-id') ?? ''
+  if (sent === '') return null
+  if (!/^\d{1,10}$/.test(sent)) throw new HttpError('bad_request', 'The header Last-Event-ID is not the number of an event of a run.')
+  return Math.min(Number(sent), MOST_EVENTS)
+}
 
 const Check = z.object({
   events: z.int(),
@@ -247,7 +265,7 @@ export const runRoutes = [
       names: PackageNames,
       /** Only in an area with the part `runs`. Null for a run from before an update that is not counted yet. */
       facts: Facts.nullable().optional(),
-      /** Only in an area with the part `budgets`: the budget for which the run waits before it begins. Null: for none. */
+      /** Only in an area with the part `budgets`, or with budgets from Studio: the budget for which the run waits before it begins. Null: for none. */
       budget: BudgetStop.nullable().optional(),
     }),
     handle: async ({ runtime, area, caller, params }) => {
@@ -258,7 +276,7 @@ export const runRoutes = [
         const facts = run && (await getRunFacts(tx, run.id))
         if (!facts) return null
         const known = isFound ? (await factsOfRuns(tx, [run.id])).get(run.id) : undefined
-        const waits = hasFeature(runtime.settings, area, 'budgets') && run.state === 'queued' ? await budgetWaitOf(tx, run.id) : null
+        const waits = runtime.budgets.isOn(area) && run.state === 'queued' ? await budgetWaitOf(tx, run.id) : null
         return { run, facts, stop: waits?.budget == null ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
@@ -277,7 +295,7 @@ export const runRoutes = [
         values: facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, caller),
         recordDeleted: facts.recordDeleted,
         hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
-        ...(hasFeature(runtime.settings, area, 'budgets') && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: caller.kind === 'person' && stop.subject === caller.id }) }),
+        ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: caller.kind === 'person' && stop.subject === caller.id }) }),
         names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
       }
     },
@@ -287,21 +305,32 @@ export const runRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/runs/:run/events',
     who: { kind: 'any_role' },
-    summary: 'What happened in a run, in its order, after the event with the number `after`. Ask again with the last number to follow a run.',
+    summary: 'What happened in a run, in its order, after the event with the number `after`. With "Accept: text/event-stream" the answer stays open and says what happens from then on, until the run is over.',
     params: RunPath,
-    query: z.object({ after: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(500).default(500) }),
-    answer: z.object({
-      ...Told.shape,
-      /** The state of the run when it was asked: when it is over and there are no more events, nothing comes any more. */
-      state: State,
-      more: z.boolean(),
-    }),
-    handle: async ({ runtime, area, caller, params, query }) => {
+    /** `after`: for an answer that stays open, the header Last-Event-ID counts before it. */
+    query: z.object({ after: z.coerce.number().int().min(0).max(MOST_EVENTS).default(0), limit: z.coerce.number().int().min(1).max(500).default(500) }),
+    answer: {
+      own:
+        'As JSON, a page of events: ask again with the last number to follow a run. In an area with the part "programs", with "Accept: text/event-stream", a text/event-stream (docs/agents/programs.md): each event has its number as its `id`, such as `run.done`, `run.waits` or `step.done` as its name, and in its data what the page says of it, with the few fields that matter most in front. An event `alive` comes at once and every 15 seconds. The answer ends when the run is over, and after some minutes in any case: come again with the last number in the header Last-Event-ID. 204: the run is over, and nothing comes after this number.',
+      json: { 200: RunEvents },
+      or: { 204: 'The run is over, and nothing comes after this number' },
+    },
+    errors: ['too_many'],
+    async handle({ runtime, request, area, caller, params: { run: id }, query: { after, limit } }) {
+      if (wantsStream(request) && caller.kind !== 'nobody' && hasFeature(runtime.settings, area, 'programs')) {
+        const from = lastNumber(request) ?? after
+        const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1, ...runsOf(caller, area) }), 'runs.events')
+        if (!run) throw noSuchRun()
+        if (isOver(run.state) && (await runtime.record.page({ areaId: area, runId: id, after: from, limit: 1, size: EVENTS_PAGE })).events.length === 0) return new Response(null, { status: 204 })
+        const stream = await runtime.streams.answer(request, caller, (out) => followRun(runtime, { area, run: id, after: from }, caller, out))
+        if (!stream) throw noSuchRun()
+        return stream
+      }
       // the state first: a run that ends in between has more events than its state says, and is asked once more
-      const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [params.run], limit: 1, ...runsOf(caller, area) }), 'runs.events')
+      const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1, ...runsOf(caller, area) }), 'runs.events')
       if (!run) throw noSuchRun()
-      const { events, isCut } = await runtime.record.page({ areaId: area, runId: run.id, after: query.after, limit: query.limit, size: query.limit === 1 ? WHOLE_EVENT : EVENTS_PAGE })
-      return { ...(await toldOf(runtime, { area, runId: run.id }, events, caller)), state: run.state, more: isCut }
+      const { events, isCut } = await runtime.record.page({ areaId: area, runId: run.id, after, limit, size: limit === 1 ? WHOLE_EVENT : EVENTS_PAGE })
+      return Response.json(RunEvents.parse({ ...(await toldOf(runtime, { area, runId: run.id }, events, caller)), state: run.state, more: isCut }))
     },
   }),
   route({

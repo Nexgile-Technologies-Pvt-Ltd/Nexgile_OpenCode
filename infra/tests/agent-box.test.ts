@@ -18,6 +18,9 @@ import { createSocket } from 'node:dgram'
 import { createServer, type Server } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
+import { readPackage } from '../../packages/agent-spec/src/files/index.ts'
+import type { JsonObject } from '../../packages/agent-runtime/src/contracts/index.ts'
+import { MemoryGateway, MemoryWorkflows } from '../../packages/agent-runtime/src/testing/index.ts'
 import { BoxKeeper, type BoxMaker, DockerBoxes, KubernetesBoxes, type BoxCall, type BoxEnd } from '../../packages/agent-runtime/src/box/index.ts'
 import { type Attack, ATTACK_LIMITS, attacks, ESCAPED } from '../agent-runtime/box/attacks.ts'
 import { ROOT } from '../image-rules.ts'
@@ -308,3 +311,87 @@ describe.skipIf(!ENABLED)('the same attacks in a container without walls', () =>
     }
   }, 180_000)
 })
+
+/** SBX-2 (#2073): the scripts of a package, from the step of a workflow to its result, in the boxes of a customer. */
+for (const way of ['container', 'gvisor'] as const) {
+  describe.skipIf(!ENABLED || (way === 'gvisor' && !hasGvisor))(`the scripts of a package, ${way}`, () => {
+    let keeper: BoxKeeper
+    const LIMITS = { seconds: 60, memory: 1024 ** 3, processes: 64, disk: 100 * 1024 ** 2, output: 1024 ** 2, files: 20 }
+    beforeAll(async () => {
+      keeper = new BoxKeeper({ maker: dockerBoxes(way), clock: { now: () => new Date() }, limits: LIMITS, most: 4, warm: 2, waitMs: 60_000, log: { info: () => {}, warn: () => {} }, againMs: 500 })
+      keeper.start()
+      const end = performance.now() + 60_000
+      while (keeper.state.way === null && performance.now() < end) await Bun.sleep(50)
+      expect(keeper.state.why).toBeNull()
+    }, 90_000)
+    afterAll(() => keeper?.stop(), 30_000)
+
+    const boxes = { run: (...args: Parameters<BoxKeeper['run']>) => keeper.run(...args), state: async () => keeper.state }
+    const files = new Map([...new Bun.Glob('**/*').scanSync(join(ROOT, 'packages/agent-spec/fixtures/v1/deliveries'))].map((path) => [path, new Uint8Array(readFileSync(join(ROOT, 'packages/agent-spec/fixtures/v1/deliveries', path)))]))
+    const packageWith = (more: Record<string, string> = {}) => {
+      const read = readPackage(new Map([...files, ...Object.entries(more).map(([path, text]) => [path, Buffer.from(text)] as const)]))
+      if (!read.ok) throw new Error(JSON.stringify(read.problems))
+      return read.package.model
+    }
+    /** One script on its own, in a workflow. */
+    const made = async (language: 'python' | 'javascript', text: string, { output = '{}', limits = '{}', input = {} as JsonObject } = {}) => {
+      const pkg = packageWith({
+        'workflows/alone.yaml': `id: alone\ntitle: Alone\ntime_zone: Europe/Berlin\ncase: { key: "\${run.id}" }\ntriggers: []\ndeadline: 1h\ninput: { type: object, properties: { list: { type: array, items: { type: string } } } }\nsteps:\n  - { id: it, title: It, kind: script, language: ${language}, script: it, input: { type: object, properties: { list: { type: array, items: { type: string } } } }, with: { list: "\${input.list}" }, output: ${output}, limits: ${limits} }\noutput: { it: "\${steps.it.output}" }\n`,
+        [`scripts/it.${language === 'python' ? 'py' : 'js'}`]: text,
+      })
+      const run = await new MemoryWorkflows(pkg, { boxes }).run('alone', input)
+      return run.problem ? `${run.problem.code}: ${run.problem.message}` : run.output!.it
+    }
+
+    test('the example comes to its claim', async () => {
+      const deliveries = [{ deliveryId: 'D-1', due: '2027-03-01', came: '2027-03-05' }, { deliveryId: 'D-0', due: '2027-02-01', came: '2027-02-01' }]
+      const gateway = new MemoryGateway({ reads: { 'get-delivery': { run: () => ({ ...deliveries[0]!, value: '1200.00', supplier: 'S-1' }) }, 'list-deliveries': { run: () => deliveries } } })
+      const { result, output, engine } = await new MemoryWorkflows(packageWith(), { boxes, gateway }).run('late-delivery', { deliveryId: 'D-1' })
+      expect({ result, output, end: (engine.output as JsonObject).end }).toEqual({ result: 'done', output: { days: 4, claim: '24.00' }, end: { step: 'claim', result: 'claim', message: 'The delivery came 4 days late. The claim is 24.00 EUR, and 1 of 2 deliveries of the supplier were late.' } })
+    }, 60_000)
+
+    test('numbers and tables of the packages become JSON, and what is none is said', async () => {
+      const table = 'import numpy\nimport pandas\n\ndef run(input):\n    table = pandas.DataFrame({"name": ["May", "May", "June"], "of": [1, 2, 4], "at": pandas.to_datetime(["2027-05-01T00:00Z"] * 3)})\n'
+      const FIELDS = '{ type: object, properties: { sum: { type: integer }, mean: { type: string, format: decimal }, all: { type: array, items: { type: integer } }, rows: { type: array, items: { type: object, properties: { name: { type: string }, of: { type: integer }, at: { type: string, format: date-time } } } }, is: { type: boolean } } }'
+      const more = { output: FIELDS, limits: '{ seconds: 30, memory_mb: 512 }' }
+      expect(await made('python', `${table}    return {"sum": table["of"].sum(), "mean": f'{table["of"].mean():.3f}', "all": numpy.array([1, 2]), "rows": table.head(1).to_dict("records"), "is": numpy.bool_(True)}`, more)).toEqual({ sum: 7, mean: '2.333', all: [1, 2], rows: [{ name: 'May', of: 1, at: '2027-05-01T00:00:00+00:00' }], is: true })
+      expect(await made('python', `${table}    return {"mean": table["of"][:1].std()}`, more)).toBe('script_result: The result of the script "it" cannot be used: "mean" is no number and no day (NaN).')
+      expect(await made('python', `${table}    return {"rows": [{"at": pandas.NaT}]}`, more)).toBe('script_result: The result of the script "it" cannot be used: "rows.0.at" is no number and no day (NaN).')
+      expect(await made('python', `${table}    return {"rows": table}`, more)).toContain('"rows" is of the type "DataFrame", which is no JSON')
+    }, 120_000)
+
+    test('5 MB go in and come out', async () => {
+      const list = Array.from({ length: 60_000 }, (_, index) => `${index}`.padStart(80, 'x'))
+      for (const [language, text] of [['python', 'def run(input):\n    return input["list"][::-1]\n'], ['javascript', 'export const run = ({ list }) => list.reverse()\n']] as const) {
+        expect(((await made(language, text, { output: '{ type: array, items: { type: string } }', input: { list } })) as string[]).at(-1)).toBe(list[0]!)
+      }
+    }, 60_000)
+
+    test('a limit that is reached ends the step with its name', async () => {
+      const [output, limits] = ['{ type: integer }', '{ seconds: 1, memory_mb: 128 }']
+      expect(await made('python', 'def run(input):\n    while True: pass\n', { output, limits })).toBe('code_time: The script "it" was broken off: it took longer than 1 second.')
+      expect(await made('javascript', 'export function run() { for (;;) {} }\n', { output, limits })).toBe('code_time: The script "it" was broken off: it took longer than 1 second.')
+      expect(await made('python', 'def run(input):\n    return len(bytearray(400_000_000))\n', { output, limits: '{ seconds: 10, memory_mb: 128 }' })).toMatch(/^code_memory: The script "it" was broken off: it needed more than 128 MB of memory\.$|\(MemoryError\)/)
+      expect(await made('python', 'def run(input):\n    while True: print("x" * 10_000)\n', { output, limits: '{ seconds: 20 }' })).toStartWith('code_output: The script "it" was broken off')
+    }, 90_000)
+
+    test('there is no network and no secret, whatever it tries', async () => {
+      const program = 'import os, urllib.request\n\ndef run(input):\n    try:\n        urllib.request.urlopen("http://169.254.169.254/", timeout=2)\n        return "out"\n    except OSError:\n        return ",".join(sorted(name for name in os.environ if "KEY" in name or "TOKEN" in name or "SECRET" in name))\n'
+      expect(await made('python', program, { output: '{ type: string }' })).toBe('')
+    }, 60_000)
+
+    test('a small script adds less than a second to a run, in 19 of 20 cases', async () => {
+      for (const [language, text] of [['python', 'def run(input):\n    return 1\n'], ['javascript', 'export const run = () => 1\n']] as const) {
+        const times: number[] = []
+        for (let round = 0; round < 20; round++) {
+          const began = performance.now()
+          expect(await made(language, text, { output: '{ type: integer }' })).toBe(1)
+          times.push(performance.now() - began)
+        }
+        times.sort((a, b) => a - b)
+        console.log(`${way}, ${language}: half of them in ${Math.round(times[9]!)} ms, 19 of 20 in ${Math.round(times[18]!)} ms`)
+        expect(times[18]!).toBeLessThan(1_000)
+      }
+    }, 90_000)
+  })
+}

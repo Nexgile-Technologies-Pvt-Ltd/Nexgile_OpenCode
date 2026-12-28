@@ -1,9 +1,9 @@
-/** RVW-5: the walk without a page: its address, which finding comes next for whom, what the numbers say, the answers of a card, and why there are none. */
+/** RVW-5: the walk without a page: its address, which finding comes next for whom, what the numbers say, and the answers of a card. */
 import { describe, expect, test } from 'bun:test'
-import { AGENT_JOB_ERROR_CODES, type CommentPlace, type ReviewStepState } from '@nexgile/platform-client'
+import type { CommentPlace, ReviewStepState } from '@nexgile/platform-client'
 import { REVIEW_CARD_WORDS, wordCount } from '@nexgile/spec-model/review-questions'
-import { ANA, BEN, CHEN, t } from '../../__tests__/fixtures'
-import { askedIn, choicesOf, countSteps, isUnderWay, isWalkAddress, leftToAsk, needsMore, nextStep, ownChangeOf, paragraphsOf, searchWithWalk, writingProblem } from '../model'
+import { ANA, BEN, CHEN } from '../../__tests__/fixtures'
+import { askedIn, choicesOf, countSteps, isUnderWay, isWalkAddress, leftToAsk, needsMore, nextStep, ownChangeOf, paragraphsOf, searchWithWalk } from '../model'
 import { finding, question, step, walk } from './walk-world'
 
 const states = (...all: ReviewStepState[]) => all.map((state, i) => step(`t${i}`, { state }))
@@ -111,21 +111,5 @@ describe('the answers of a card', () => {
     expect(paragraphsOf('', plain)).toBe('')
     const cut = paragraphsOf(`${'😀'.repeat(30)}\n\n${'b'.repeat(30)}`, plain, 40)
     expect(cut).toBe(`${'😀'.repeat(30)}\n\n${'b'.repeat(7)}…`)
-  })
-})
-
-describe('why there are no answers', () => {
-  test('each code of a job and each refusal has a sentence', () => {
-    const codes = [...AGENT_JOB_ERROR_CODES, 'agent_not_ready', 'job_running', 'document_too_large', 'quota_exceeded', 'forbidden', 'rate_limited', 'something_new']
-    for (const code of codes) {
-      const { key, values } = writingProblem({ code, reason: null })
-      expect(t(key, values)).not.toBe(key)
-    }
-  })
-
-  test('the reason chooses between the sentences of a code', () => {
-    const key = (code: string, reason: string | null) => writingProblem({ code, reason }).key
-    expect(key('agent_not_ready', 'connection_failing')).not.toBe(key('agent_not_ready', null))
-    expect(key('quota_exceeded', 'specs.agent_jobs.daily')).not.toBe(key('quota_exceeded', null))
   })
 })

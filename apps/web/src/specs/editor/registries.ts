@@ -39,6 +39,9 @@ export interface SpecDocumentContext {
   kind: SpecDocumentKind
   /** A project document's name (SPC-08: `product`, `tech`, `structure`, …); null or absent for a spec's document. */
   name?: string | null
+  /** The document's title and that of its spec, for a sentence that names the document. */
+  title?: string
+  specTitle?: string | null
   editor: Editor | null
   /** The selected text, or null without a selection. */
   selection: { from: number; to: number; text: string } | null
@@ -89,6 +92,11 @@ export interface SpecSidePanel {
   visible(ctx: SpecDocumentContext): boolean
   /** Whether the page's address asks for this tab when the page opens (`location.search`; SAG-06's `?drift=<id>`). */
   openOnLoad?(search: string): boolean
+  /**
+   * LIV-5: whether the address that asks for this tab leaves what stands beside the text of a `DocumentFrame` as it is: the tab is
+   * chosen, and seen once the person opens the panel.
+   */
+  openBehind?(search: string): boolean
   /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
   shared?: boolean
   /** SGN-2.2: also shown to a guest (`ctx.guest`): it reads only routes that let guests in. */

@@ -90,6 +90,10 @@ describe('words with two meanings', () => {
     expect(words(copy(TURNOVER, 'ontology/numbers/sales.yaml', ['id: turnover', 'id: sales'], ['title: Turnover', 'title: All sales'], ['also: [sales, revenue]', 'also: [REVENUE]']))).toEqual([[TURNOVER, 'also.1', '"revenue" means the number "sales" and the number "turnover". Whoever asks for "revenue" can get the wrong one.']])
   })
 
+  test('a table and a number, and the number keeps the word', () => {
+    expect(words(swap(CUSTOMER, 'also: [clients]', 'also: [clients, Sales]'))).toEqual([[CUSTOMER, 'questions.also.1', '"Sales" means the number "turnover" and the table "customer". Whoever asks for "Sales" can get the wrong one.']])
+  })
+
   test('two titles of columns are said once, and a column that is never used has no word', () => {
     expect(codes('sales', swap(ORDER, 'title: Pieces', 'title: State'))).toEqual([`SAME_TITLE ${ORDER} fields.state.title`])
     expect(codes('sales', swap(ORDER, 'title: Bank account,', 'title: Bank account, also: [quantity],'))).toEqual([])

@@ -1618,7 +1618,7 @@ export class ThreadsService {
       }
       const same = threads.find(th => threadCloudRunId(th) === runId)
       if (same) {
-        if (request.change) return this.runChange(workspaceId, project, same, request.change)
+        if (request.change) return this.runChange(workspaceId, project, same, request.change, request.check === true)
         this.host.log?.info(`[threads] ${project.config.slug}: run ${runId} already has thread ${same.id}`)
         return { ok: true, projectId: project.config.id, threadId: same.id, ...(same.branch && same.mode !== 'chat' ? { branch: same.branch } : {}), ...(same.runSteps ? { round: same.runSteps.round } : {}) }
       }
@@ -1681,7 +1681,7 @@ export class ThreadsService {
         ...(sources !== undefined ? { sources: [...new Set(sources.map(text))] } : {}),
         ...(steps ? {
           runSteps: beginRunRound({
-            round: 1, at: new Date().toISOString(), opensPullRequest: !noPullRequest,
+            round: 1, at: new Date().toISOString(), opensPullRequest: !noPullRequest, checks: request.check === true,
             // CWK-4: an item without criteria is tried by its title
             triesOut: this.runner.tryOuts.available(), lines: acceptance.some(line => line.trim()) ? acceptance : [input!.title],
           }),
@@ -1724,9 +1724,10 @@ export class ThreadsService {
 
   /**
    * CWK-2: somebody asked for a change after the run ended: its thread gets the words, and the steps of the next round begin. The same round
-   * again (the platform did not hear the answer) changes nothing, but words that did not reach the chat are sent.
+   * again (the platform did not hear the answer) changes nothing, but words that did not reach the chat are sent. `checks`: a second agent
+   * reads what comes of it (CWK-3).
    */
-  private async runChange(workspaceId: string, project: LoadedProject, thread: ThreadRecord, change: WorkItemThreadAsk): Promise<StartWorkItemThreadResult> {
+  private async runChange(workspaceId: string, project: LoadedProject, thread: ThreadRecord, change: WorkItemThreadAsk, checks: boolean): Promise<StartWorkItemThreadResult> {
     const { config, workspaceRootPath: root } = project
     const refuse = (code: WorkItemThreadRefusal, message: string): StartWorkItemThreadResult => {
       this.host.log?.info(`[threads] ${config.slug}: a change for thread ${thread.id} refused: ${code}`)
@@ -1748,10 +1749,10 @@ export class ThreadsService {
     const running = this.runChanges.get(key)
     if (running) return running
     const run = (async () => {
-      const { began, takeBack } = await this.runner.runSteps.begin(thread.id, round, words)
+      const { began, takeBack } = await this.runner.runSteps.begin(thread.id, round, words, checks)
       try {
         await this.runner.sendFromPerson(workspaceId, config.id, thread.id, words, {
-          turnNote: runRoundNote({ round, askedBy, opensPullRequest: !thread.noPullRequest, hasPullRequest: !!thread.pr, triesOut: !!runStepOf(thread.runSteps!, 'try') }),
+          turnNote: runRoundNote({ round, askedBy, opensPullRequest: !thread.noPullRequest, hasPullRequest: !!thread.pr, checks, triesOut: !!runStepOf(thread.runSteps!, 'try') }),
         })
       } catch (error) {
         if (began) takeBack()

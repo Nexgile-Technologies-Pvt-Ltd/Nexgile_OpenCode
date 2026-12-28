@@ -162,15 +162,20 @@ export function memoryProblem(pkg: AgentPackage, agentId: string, about: JsonObj
   return null
 }
 
+/** The reads that use the own access of a person: what they give is for this person. */
+export function personalReadsOf(pkg: Pick<AgentPackage, 'reads' | 'connections'>): string[] {
+  const connections = pkg.connections?.connections ?? {}
+  return Object.values(pkg.reads).filter(({ connection }) => Object.hasOwn(connections, connection) && connections[connection]!.access === 'person').map(({ id }) => id)
+}
+
 function memoryOf(pkg: AgentPackage, agentId: string, { about: field, what, keep }: Memory, about: JsonObject): StepMemory {
   const value = field === undefined ? null : subjectIn(about, field)
   if (field !== undefined && value === null) throw new Error(`${filePath('agents', agentId)}: the input has no "${field}", so nobody can say whose memory it is.`)
-  const connections = pkg.connections?.connections ?? {}
   return {
     about: field === undefined ? null : { field, value: value! },
     what,
     keepMs: durationMs(keep)!,
-    personalReads: Object.values(pkg.reads).filter(({ connection }) => Object.hasOwn(connections, connection) && connections[connection]!.access === 'person').map(({ id }) => id),
+    personalReads: personalReadsOf(pkg),
   }
 }
 
@@ -179,7 +184,7 @@ function helperOf(agent: Agent, name: string, handsOver: readonly string[], requ
   const writes = agent.mode === 'act' && agent.tools.some((ref) => toolOf(ref).kind === 'action')
   const does = writes ? 'It can change something in a business system.' : 'It changes nothing.'
   return {
-    agentId: agent.id, name, writes, handsOver,
+    agentId: agent.id, name, title: agent.title, writes, handsOver,
     description: sentences(agent.title, agent.description, 'This is a helper: another agent, which knows only what you give it.', does),
     input: jsonSchemaOf(agent.input!), takes: agent.input!,
     requestFor: request,

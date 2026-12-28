@@ -5,7 +5,7 @@ import { createContentChecks, MemoryHiddenValues, parseContentPolicy } from '../
 import type { Json, RunEvent } from '../../contracts/index.ts'
 import { MemoryCaseFiles } from '../../testing/memory-files.ts'
 import { type CaseFiles, type FileOfCase, runAgentStep } from '../index.ts'
-import { filesOf, MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, textOfFile } from '../input-files.ts'
+import { filesOf, MOST_FILES, MOST_OF_A_FILE, MOST_OF_ALL_FILES, mostOf, textOfFile } from '../input-files.ts'
 import { calls, GOOD, KeptRecord, nothingKept, PlayedGateway, PlayedModel, ProcessStopped, readInvoice, says, services, stepRequest, TestContext } from './support.ts'
 
 const file = (text: string, more: Partial<Extract<FileOfCase, { kind: 'text' }>> = {}): FileOfCase => ({ name: 'letter.pdf', kind: 'text', parts: [{ place: 'Page 1', text }], notes: [], ...more })
@@ -48,6 +48,19 @@ describe('what stands in the message', () => {
     expect(text).toEndWith('x\n\n[The file goes on here. The last 26 of its 50 parts are left out, because it is too long. Say so when you need them.]')
     // not one part fits
     expect(textOfFile(one, { name: 'long.pdf', kind: 'text', parts, notes: [] }, 100).text).toStartWith('[The file goes on here. The last 50 of its 50 parts are left out')
+  })
+  test('of an archive every file gets its share: a short one is there whole, and long ones end at the same length (FIL-3)', () => {
+    const partsOf = (name: string, count: number, length: number) => Array.from({ length: count }, (_, index) => ({ place: `${name}, Page ${index + 1}`, text: 'x'.repeat(length) }))
+    const archive = (...files: Array<[name: string, count: number, length: number]>): FileOfCase => ({ name: 'claim.zip', kind: 'text', notes: [], parts: files.flatMap((one) => partsOf(...one)), files: files.map(([name, parts]) => ({ name, parts })) })
+    const one = { field: 'claim', id: 'file-1' }
+    const { text } = textOfFile(one, archive(['a.pdf', 50, 1_600], ['b.txt', 1, 100], ['c.pdf', 50, 1_600], ['d.jpg', 0, 0]), 40_000)
+    const endings = [...text.matchAll(/The file "(.+?)" goes on here\. The last (\d+) of its 50 parts/g)].map(([, name, count]) => [name, Number(count)])
+    expect(endings).toEqual([['a.pdf', 38], ['c.pdf', 38]])
+    expect(text).toContain(`[b.txt, Page 1]\n${'x'.repeat(100)}`)
+    expect(text.length).toBeLessThan(40_600)
+    // one file of an archive gets no more than one that is alone
+    expect(textOfFile(one, archive(['a.pdf', 50, 1_600], ['b.txt', 1, 100]), MOST_OF_ALL_FILES).text).toContain('The file "a.pdf" goes on here. The last 26 of its 50 parts')
+    expect([mostOf(archive(['a.pdf', 1, 1]), 90_000), mostOf(archive(['a.pdf', 1, 1]), 30_000), mostOf(file('x'), 90_000), mostOf(file('x'), 30_000), mostOf(null, 90_000)]).toEqual([90_000, 30_000, MOST_OF_A_FILE, 30_000, MOST_OF_A_FILE])
   })
   test('no file, no text, and lost: it says so, and nothing is to be made up', () => {
     expect(textOfFile(one, null, 100)).toEqual({ source: 'the file in "letter"', text: expect.stringContaining('This case has no such file') })

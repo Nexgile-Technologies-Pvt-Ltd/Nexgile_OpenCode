@@ -1,8 +1,8 @@
 /** The connection with Studio as the program holds it (STU-12), with a database and a made-up Studio, on a clock that only the test moves. */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { STUDIO_LINK_LIMITS, type StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, STUDIO_LINK_VERSION, type StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
 import { systemClock } from '../../clock/index.ts'
-import { addAgentCounts, addStudioCounts, addTrouble, deleteOldAgentDays, deleteOldStudioDays, getStudioLink, getStudioReleases, holdDueSign, listTroubles, putAgentSign, sha256, type Store } from '../../store/index.ts'
+import { addAgentCounts, addStudioCounts, addTrouble, deleteOldAgentDays, deleteOldStudioDays, getStudioLink, getStudioReleases, getStudioRules, holdDueSign, listTroubles, putAgentSign, sha256, type Store } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock, turn } from '../../testing/manual-clock.ts'
 import { leaveStudio, OrderFailed, type OrderInput, type OrderRunners, pairRuntime, StudioLink, type StudioLinkOptions, type StudioSaying } from '../index.ts'
@@ -131,7 +131,7 @@ test('without a pairing it calls nobody. Within seconds of one it asks, first sh
   expect(studio.asked.map(({ wait }) => wait)).toEqual([false, true])
   expect(studio.open).toBe(1)
   expect(studio.asked[1]).toEqual({
-    link: 2, version: '1.2.3', takes: ['releases'], health: { ready: false, parts: ['engine'], troubles: [{ code: 'connector.failed', count: 1 }] },
+    link: STUDIO_LINK_VERSION, version: '1.2.3', takes: ['releases'], health: { ready: false, parts: ['engine'], troubles: [{ code: 'connector.failed', count: 1 }] },
     areas: [{ id: 'finance', isTest: false, open: 1, active: [] }, { id: 'sales', isTest: true, open: 0, active: [] }],
     releases: null, clockBehindMs: 0, busy: [], free: 16, heard: [], wait: true,
   })
@@ -631,6 +631,38 @@ test('the list of releases is kept, and comes again only when it changed', async
   await pass(MINUTE)
   expect(studio.asked.at(-1)).toMatchObject({ takes: [], releases: null })
   expect(await t.store.asAdministrator(getStudioReleases)).toMatchObject({ releases: [] })
+})
+
+test('what the units say is kept, comes again only when it changed, and goes with the connection', async () => {
+  await pair()
+  const one = program({ takes: ['rules'] })
+  const kept = () => t.store.asAdministrator((tx) => getStudioRules(tx, null))
+  await pass(10 * SECOND)
+  // Studio has no rules, or is older than they are
+  expect(studio.asked.at(-1)).toMatchObject({ takes: ['rules'], releases: null, rules: null })
+  expect(await kept()).toEqual({ digest: null, rules: null })
+  const europe = { unit: 'Europe', packages: ['refunds'], models: ['small'], connections: { only: null, not: ['payroll'] }, content: [{ kind: 'email', place: 'to_model', rule: 'hide' }] }
+  studio.rule([europe], [{ id: 'company', unit: null, month: '2027-01', monthUsd: '100', elsewhereUsd: '0', packages: null }])
+  await settle()
+  expect(await kept()).toEqual({ digest: studio.rules!.digest, rules: { sets: [europe], budgets: studio.rules!.budgets } })
+  await pass(MINUTE)
+  expect(studio.asked.at(-1)!.rules).toBe(studio.rules!.digest)
+  expect(one.said.filter(({ event }) => event === 'studio_rules')).toEqual([{ event: 'studio_rules', sets: 1, budgets: 1 }])
+  studio.rule([])
+  await settle()
+  expect(await kept()).toMatchObject({ rules: { sets: [], budgets: [] } })
+  // one whose settings take no rules asks for none, and keeps none that somebody sends all the same
+  await one.link.stop(clock.now())
+  studio.rule([europe])
+  studio.does = ({ url }) => (url.endsWith('/ask') ? Response.json({ orders: [], stopped: [], said: [], releases: null, rules: studio.rules }) : null)
+  const other = program({ takes: ['releases'] })
+  await pass(10 * SECOND)
+  expect(studio.seen.filter(({ url }) => url.endsWith('/ask')).map(({ body }) => 'rules' in (JSON.parse(body) as object)).at(-1)).toBe(false)
+  expect(await kept()).toMatchObject({ rules: { sets: [] } })
+  expect([...one.errors, ...other.errors]).toEqual([])
+  studio.does = 'work'
+  await leaveStudio(t.store)
+  expect(await kept()).toEqual({ digest: null, rules: null })
 })
 
 test('a release that was taken back is said once, again after a failure, and not anew to each program that starts', async () => {

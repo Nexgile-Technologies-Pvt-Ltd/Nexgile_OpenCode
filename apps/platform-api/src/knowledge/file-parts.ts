@@ -1,7 +1,7 @@
 /**
  * A file read part by part (DRD-12): what the converter says of one part, and the whole file put together from its parts.
  * A part of a PDF is a page. A long Word file is cut at its top headings and a long text at its headings or lines, each
- * part about `PART_CHARS` of it; every other file, and a short one, is one part.
+ * part about `PART_CHARS` of it (`file-readers/read-file.ts`); every other file, and a short one, is one part.
  *
  * The parts' texts follow each other as they are, so a part holds the empty lines before or after it. A part that could
  * not be read is there without text, with the reason (`left`), so that the file can name what is missing.
@@ -9,17 +9,17 @@
 import { KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote, type KnowledgeReadingNoteCode } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { credentialsInText } from '@nexgile/shared/artifacts/secret-patterns'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, type PersonalDataFinding } from '@nexgile/shared/personal-data'
-import { PICTURES_MAX, pictureNote, pictureWords, withoutPicture, type Converted, type FilePicture } from './convert/pictures.ts'
+import type { ReadPart as OwnPart } from '@nexgile/file-readers/parts'
+import type { FilePicture } from '@nexgile/file-readers/pictures'
+import { WholeText } from '@nexgile/file-readers/whole'
 import { EXTRACT_FAILURES, type ExtractFailure } from './converter-process.ts'
 import type { ExtractResult } from './extractor.ts'
 import { FILE_PAGES_MAX, type FilePages } from './file-pages.ts'
 import { parseHiddenLines, shifted, type HiddenLines } from './hidden-lines.ts'
 import { isPlainText, withConverted } from './personal-data/file.ts'
 import { parseFindings } from './personal-data/policy.ts'
-import { contentCharacters, KNOWLEDGE_CONVERTER_VERSION, parseConverterVersion, parsePictures, parseReadingReport, readingReport } from './reading-report.ts'
+import { KNOWLEDGE_CONVERTER_VERSION, parseConverterVersion, parsePictures, parseReadingReport, readingReport } from './reading-report.ts'
 
-/** The size of a part of a long text or Word file (of its XML), where it can be cut there. */
-export const PART_CHARS = 1_000_000
 /** Parts of one file that are read; the ones after them are left out. */
 export const FILE_PARTS_MAX = FILE_PAGES_MAX
 
@@ -32,28 +32,19 @@ export const hasParts = (contentType: string): boolean => LONG_TYPES.has(content
 /** The types with a larger limit of their own (KNOWLEDGE_LARGE_FILE_MAX_BYTES). */
 export const isLargeFileType = (contentType: string): boolean => contentType === PDF || contentType === DOCX
 
-/** What a converter reads in one part. */
-export interface ReadPart {
-  markdown: string
+/** What a converter reads in one part, with a note of any code. */
+export interface ReadPart extends Omit<OwnPart, 'notes'> {
   notes: KnowledgeReadingNote[]
-  /** The pictures in this part, numbered from 1, at their places in its text. */
-  pictures: FilePicture[]
-  /** Letters and digits of the file's own text. */
-  characters: number
-  /** A page of a PDF that is a picture of text (DRD-5). */
-  scanned?: boolean
-  /** The text with what `markdown` leaves out, for the personal data finder only (`Converted.whole`). */
-  whole?: string
 }
 
-/** A file that a converter has open: how many parts it has, and each of them from number `from` on; null for one that cannot be read. */
+/** A file that a converter has open (`OpenFile` of the package). */
 export interface OpenFile {
   total: number
   parts(from: number): AsyncIterable<ReadPart | null>
 }
 
 /** A part as the converter answers it. */
-export interface FilePart extends Omit<ReadPart, 'whole'> {
+export interface FilePart extends Omit<ReadPart, 'whole' | 'holds'> {
   /** Its number, from 1. */
   part: number
   personalData: PersonalDataFinding[]
@@ -72,20 +63,10 @@ export interface PartsStart {
 
 export const partLeftOut = (part: number, left: ExtractFailure): FilePart => ({ part, markdown: '', notes: [], pictures: [], characters: 0, personalData: [], left })
 
-/** A converted file, or the pieces of one, as its parts. */
-export function filed(contentType: string, reads: ReadonlyArray<Partial<Converted> & { markdown: string }>): OpenFile {
-  return {
-    total: reads.length,
-    async *parts(from) {
-      for (const read of reads.slice(from - 1)) yield { notes: [], pictures: [], ...read, characters: contentCharacters(read.markdown, contentType) }
-    },
-  }
-}
-
 /** Part `part` of a file as the converter answers it, with the personal data that `find` sees in it. */
 export function answered(part: number, read: ReadPart | null, find: (text: string) => PersonalDataFinding[]): FilePart {
   if (!read) return partLeftOut(part, 'convert_error')
-  const { whole, scanned, ...rest } = read
+  const { whole, scanned, holds: _, ...rest } = read
   return { part, ...rest, personalData: find(whole ?? read.markdown), ...(scanned ? { scanned } : {}) }
 }
 
@@ -181,54 +162,28 @@ export function resultOf(whole: WholeFile, contentType: string, own: PersonalDat
 
 const HEADING = /^#{1,6} (.+)$/gm
 
-/**
- * The file from its parts, in their order. Its pictures are numbered through, and a picture that an earlier part has
- * already, such as a logo on each page, is left out of the text.
- */
+/** The file from its parts, in their order. */
 export function wholeFile(parts: readonly FilePart[], contentType: string, total: number): WholeFile {
-  const pictures: FilePicture[] = []
-  const keys = new Set<string>()
-  const notes = new Map<KnowledgeReadingNoteCode, KnowledgeReadingNote>()
+  const text = new WholeText<KnowledgeReadingNote>()
   const starts: number[] = []
-  const texts: string[] = []
   const hidden: HiddenLines[] = []
-  let [length, lines, characters, unmarked] = [0, 0, 0, 0]
-  let [end, personalData] = ['', [] as PersonalDataFinding[]]
-  const add = (text: string) => {
-    texts.push(text)
-    length += text.length
-    end = text || end
-  }
+  let [lines, characters] = [0, 0]
+  let personalData: PersonalDataFinding[] = []
   for (const part of parts) {
-    starts.push(length)
+    starts.push(text.length)
     characters += part.characters
     personalData = withFindings(personalData, part.personalData, lines)
     hidden.push(...(part.hidden ?? []).map((h) => shifted(h, lines)))
     lines += part.markdown.split('\n').length - 1
-    let from = 0
-    for (const picture of part.pictures) {
-      add(part.markdown.slice(from, picture.at))
-      from = picture.at + pictureWords(picture.number).length
-      const isNew = !keys.has(picture.key)
-      if (isNew) keys.add(picture.key)
-      if (isNew && keys.size <= PICTURES_MAX) {
-        pictures.push({ ...picture, number: keys.size, at: length })
-        add(pictureWords(keys.size))
-      } else from = withoutPicture(end, part.markdown, from)
-    }
-    add(part.markdown.slice(from))
-    for (const note of part.notes) {
-      if (note.code === 'pictures') unmarked += Math.max(0, note.count - part.pictures.length)
-      notes.set(note.code, note.code === 'pictures' ? pictureNote(keys.size + unmarked, pictures) : joined(notes.get(note.code), note))
-    }
+    text.add(part)
   }
   const scanned = parts.filter((p) => p.scanned).map((p) => p.part)
   const missing = leftOutNote(parts, contentType, total)
   return {
-    markdown: texts.join(''),
+    markdown: text.markdown,
     report: readingReport({ characters, pages: contentType === PDF ? total : undefined }),
-    notes: [...(missing ? [missing] : []), ...notes.values()],
-    pictures,
+    notes: [...(missing ? [missing] : []), ...text.notes],
+    pictures: text.pictures,
     filePages: contentType === PDF && parts.length <= FILE_PAGES_MAX ? { starts, scanned } : null,
     personalData,
     hidden,
@@ -244,9 +199,6 @@ function withFindings(before: PersonalDataFinding[], part: readonly PersonalData
     return same.length === 0 ? [] : [{ kind, count: same.reduce((n, f) => n + f.count, 0), columns: same.flatMap((f) => f.columns).slice(0, PERSONAL_DATA_PLACES_MAX), lines: same.flatMap((f) => f.lines).slice(0, PERSONAL_DATA_PLACES_MAX) }]
   })
 }
-
-const joined = (known: KnowledgeReadingNote | undefined, note: KnowledgeReadingNote): KnowledgeReadingNote =>
-  known ? { ...known, count: known.count + note.count, places: [...known.places, ...note.places].slice(0, KNOWLEDGE_READING_PLACES_MAX) } : note
 
 /** Which parts are missing: `page 7`, `pages 801 to 900`, `part 3 of 9, after "Payment terms"`. */
 export function leftOutNote(parts: readonly FilePart[], contentType: string, total: number): KnowledgeReadingNote | null {

@@ -10,7 +10,8 @@ import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { dayIn } from '../../ui/time.ts'
 import { ENDED, type Field, type Filter, isMore, LAST, withFields, withPart, withTime } from '../filter.ts'
-import { amountIn, type Choices, errorWords, fieldWords, lengthIn, STATE_CHOICES, timeWords } from '../find-words.ts'
+import { type Choices, errorWords, fieldWords, STATE_CHOICES, timeWords } from '../find-words.ts'
+import { amountIn, lengthIn } from '../lengths.ts'
 
 type Part = Exclude<Field, 'last' | 'from' | 'to' | 'search'>
 /** These stand there always, in this order; the others when they are asked for, or after a person has added them. */

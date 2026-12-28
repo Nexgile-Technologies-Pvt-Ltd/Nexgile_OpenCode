@@ -5,7 +5,7 @@
  */
 import { stringify } from 'yaml'
 import type { FakeResponder, FakeTurn } from '../../../../electron/e2e/support/fake-llm-server.ts'
-import { pdfFile } from '../../../../platform-api/src/knowledge/__tests__/pdf-file.ts'
+import { pdfFile } from '../../../../../packages/file-readers/src/testing/pdf-file.ts'
 import { assistant, propose } from './assistant.ts'
 
 export type Language = 'en' | 'de'

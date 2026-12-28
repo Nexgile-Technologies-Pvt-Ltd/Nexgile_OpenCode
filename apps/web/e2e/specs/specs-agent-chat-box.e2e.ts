@@ -39,7 +39,7 @@ import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/sp
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const MB = 1024 * 1024
-const FIXTURES = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures')
+const FIXTURES = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures')
 const PDF = readFileSync(join(FIXTURES, 'rate-limits.pdf'))
 const HANDBOOK = readFileSync(join(FIXTURES, 'handbook-80-pages.pdf'))
 const SCREEN = readFileSync(join(FIXTURES, 'checkout-screen.png'))

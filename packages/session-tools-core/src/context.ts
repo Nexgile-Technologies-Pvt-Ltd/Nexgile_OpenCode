@@ -1484,6 +1484,8 @@ export interface ReportStepToolInput {
   summary: string;
   /** Markdown, with step `plan`. */
   plan?: string;
+  /** CWK-3, with step `build`: findings of the last check that stay as they are, and why. */
+  answers?: Array<{ finding: number; because: string }>;
 }
 
 /** CWK-4: what `try_it_out` is given: how the application starts, when the repository does not say it, and where to look. */

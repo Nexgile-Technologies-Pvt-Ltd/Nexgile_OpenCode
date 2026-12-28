@@ -61,6 +61,7 @@ const GOES = [
   // how far it was compared as an old spec, and what it says otherwise
   'old_spec_files',
   'old_spec_findings',
+  'old_spec_rules',
   'objects',
 ]
 
@@ -89,21 +90,21 @@ const HOLDS_NONE: Record<string, string> = {
   'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
     join_requests role_requests org_directory_people org_directory_groups oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers setup_handovers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
-    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups studio_project_people studio_access_settings`,
+    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_unit_people org_unit_rules studio_project_people studio_access_settings`,
   'settings and names that people choose': `knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files
     spec_folders spec_folder_items spec_put_offs spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
-  'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
+  'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events spec_skill_uses abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
-    schema_migrations design_standard_checks drift_checks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters test_counters spec_exports knowledge_removals knowledge_removal_places
+    schema_migrations design_standard_checks drift_checks drift_difference_asks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals lost_program_sessions`,
   'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs rule_verdict_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
     feature_rechecks project_forks fork_comparisons feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
   'which program got words of which file, by ids': `program_given_files`,
-  'links between things, by ids and names': `studio_project_origins feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria test_case_item_lines work_item_ticks ai_target_cases rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
+  'links between things, by ids and names': `studio_project_origins feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_design_updates spec_overlaps test_bug_cases test_bug_work_items test_case_criteria test_case_item_lines work_item_ticks ai_target_cases rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
     recovery_documents recovery_jobs product_merge_sides feature_comparison_cells published_page_edits`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
@@ -124,6 +125,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the relays of a company: their names, their public keys, the sources that their own file names, and the marks of requests they sent': `relays relay_nonces`,
   'the Runtimes of the agents that are connected with Studio: their names, their public keys, the ids of their areas, packages and agents, and how many runs those had': `studio_runtimes studio_runtime_nonces studio_runtime_numbers studio_runtime_agent_numbers studio_runtime_agents`,
   'short names that people give the agents of Studio to find them again: folders, tags, roles and filters': `studio_registry_folders studio_registry_notes studio_registry_views`,
+  'what was deleted of the knowledge and can be brought back, by its name and its folders: a file that is removed is taken out of it': `knowledge_deletions`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
 }
 const NONE = Object.values(HOLDS_NONE).flatMap((tables) => tables.split(/\s+/).filter(Boolean))
@@ -245,6 +247,12 @@ async function fileEverywhere(mark: string) {
   await sql`insert into old_spec_plans (id, org_id, project_id, name) values (${plan}, ${org}, ${project}, 'Old specs')`
   await sql`insert into old_spec_files (id, org_id, project_id, plan_id, file_id, position, state, version) values (${compared}, ${org}, ${project}, ${plan}, ${file}, 1, 'done', 1)`
   await sql`insert into old_spec_findings (id, org_id, project_id, plan_id, plan_file_id, same_id, kind, quote, code_state) values (gen_random_uuid(), ${org}, ${project}, ${plan}, ${compared}, gen_random_uuid(), 'only_old', ${sentence}, 'not_found')`
+  // OLD-4: a rule of the code that the file has too, in its words
+  const feature = Bun.randomUUIDv7()
+  const said = Bun.randomUUIDv7()
+  await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${feature}, ${org}, ${project}, 'feature', ${`closing-${n}`}, 'Closing', '', ${KEY}, 0)`
+  await sql`insert into feature_rules (id, org_id, project_id, document_id, section, text, position) values (${said}, ${org}, ${project}, ${feature}, 'requirements', 'A deal closes in May.', 1)`
+  await sql`insert into old_spec_rules (id, org_id, project_id, plan_id, rule_id, text_key, state, plan_file_id, version, quote, heading_path, looked_at) values (gen_random_uuid(), ${org}, ${project}, ${plan}, ${said}, ${KEY}, 'same', ${compared}, 1, ${sentence}, ${`{"The ${mark} deal"}`}::text[], now())`
 
   // TRC-9: what an agent wrote from the file and nobody let through yet
   await sql`insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, tool, content, file_ids, expires_at)
@@ -329,13 +337,17 @@ describe('what the report reads', () => {
     rule_checks: 'state wording_key evidence_key right_key',
     rule_check_answers: 'state',
     rule_verdicts: 'anchor before_key wording_key code code_key state reason verdict commit_sha to_place place_error',
+    rule_samples: 'seed ended_because',
+    rule_sample_layers: '',
+    rule_sample_rules: 'ref text_key code_key',
+    rule_sample_grades: 'answer',
     feature_recheck_items: 'verdict reason commits pairs state error rights',
     fork_comparison_items: 'area verdict cause reason pairs places digest state error',
     feature_comparison_rows: 'result',
     design_standard_exceptions: 'state',
     spec_suggestions: 'source source_ref source_key kind after_sha256 status',
-    spec_comment_threads: 'status agent_rating rated_skill_ids kind not_a_problem_of',
-    spec_comments: 'source source_ref mentions',
+    spec_comment_threads: 'status agent_rating rated_skill_ids kind not_a_problem_of asked_problem',
+    spec_comments: 'source source_ref mentions verdict',
     spec_review_questions: 'model',
     specs: 'slug type workflow approval_policy approval_steps',
     spec_phase_approvals: 'phase source step_id step_name contracts guest_domain signed_name',
@@ -352,7 +364,9 @@ describe('what the report reads', () => {
     spec_work_item_shared_chats: '',
     work_item_events: 'source field source_ref',
     work_item_runs: 'base_branch source mode forced_waits story_id waits_for held_by status status_sync thread_id runner_project_id branch pr_url thread_state sync_key error_code error_message enabled_source_slugs',
-    work_item_run_steps: 'step state reason numbers',
+    work_item_run_steps: 'step state reason numbers told_key',
+    work_item_run_tries: 'state kind refused told_key',
+    work_item_run_films: 'video_sha256 picture_token upload_id',
     work_item_run_changes: '',
     work_item_status_proposals: 'proposed_status verdict base_commit state',
     work_item_context_links: 'kind heading',
@@ -376,6 +390,7 @@ describe('what the report reads', () => {
     document_mark_removals: '',
     control_proofs: 'kind url',
     open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
+    old_spec_decisions: 'kind outcome old_keys now_keys now_side',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',
     // the pull request's title and author are the Git host's; the names and shapes of code are no sentences
     drift_differences: 'state sides pr_title pr_author responsible_why opinion_side ended_why ended_commit changes_problem reopened_by',
@@ -394,6 +409,8 @@ describe('what the report reads', () => {
     feedback_theme_cases: 'state figures result',
     feedback_theme_decisions: 'decision',
     feedback_theme_answers: 'answer suggested',
+    // names of versions; the message to the people who wrote is looked through
+    feedback_theme_lives: 'source version ended back_version',
     feedback_theme_verdicts: 'verdict answer back_version rests_on read facts links rests source',
     tracker_items: 'key type_id status_id type status category parent_key left_out digest state comments_out',
     tracker_comments: 'author',
@@ -433,7 +450,7 @@ describe('what the report reads', () => {
     automation_notes: '',
     automation_note_versions: 'kind',
     automation_note_changes: 'state',
-    spec_projects: 'key visibility settings drift_checks drift_conclusion_on_difference kind release_policy standards_kinds places_word scope_settings',
+    spec_projects: 'key visibility settings drift_checks drift_conclusion_on_difference kind release_policy standards_kinds places_word scope_settings time_zone',
     spec_design_categories: '',
     // ids, times and numbers alone in `seen`, `evidence`, `places` and `counts`
     skill_proposals: 'kind state seen evidence helped',

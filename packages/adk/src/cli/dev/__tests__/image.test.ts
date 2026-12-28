@@ -117,6 +117,25 @@ describe('the container', () => {
     expect((await commandOf('Docker Desktop\n[]', 'check', {}, [], 'nxr_the-key-of-the-worker')).args).not.toContain('--publish')
   })
 
+  test('the service that makes sealed boxes is a container of its own: only it reaches Docker, only this machine reaches it, and its key is not in the command', async () => {
+    const boxesOf = async (info: string, address: string) => imageLauncher('some/image:1', () => docker(info), place, around({ PATH: '/bin', OTHER_KEY: 'other-key' })).boxes('boxes.yaml', 4220, address, { NEXGILE_DEV_BOXES_KEY: 'the-key-of-the-boxes' })
+    const { args, env, listen, socket } = await boxesOf('Docker Desktop\n[]', 'unix:///Users/me/.docker/run/docker.sock')
+    expect([listen, socket]).toEqual(['0.0.0.0:4160', 'unix:///var/run/docker.sock'])
+    expect(valuesOf(args, '--name')).toEqual([`nexgile-dev-${place.keys.id}-boxes`])
+    expect(valuesOf(args, '--publish')).toEqual(['127.0.0.1:4220:4160'])
+    expect(valuesOf(args, '--env')).toEqual(['NEXGILE_DEV_BOXES_KEY'])
+    expect([env.NEXGILE_DEV_BOXES_KEY, args.join('\n').includes('the-key-of')]).toEqual(['the-key-of-the-boxes', false])
+    expect(args).toEqual(expect.arrayContaining(['--read-only', '--cap-drop', 'ALL', 'no-new-privileges', '--rm', '--interactive']))
+    const doubled = folder.replaceAll('"', '""')
+    expect(valuesOf(args, '--mount')).toEqual(['type=bind,"src=/var/run/docker.sock",dst=/var/run/docker.sock', `type=bind,"src=${doubled}/pkg/.nexgile/dev/boxes.yaml",dst=/etc/nexgile-agents/boxes.yaml,readonly`])
+    expect(args.slice(-5)).toEqual(['some/image:1', 'boxes', 'serve', '--settings', '/etc/nexgile-agents/boxes.yaml'])
+  })
+
+  test.skipIf(process.platform !== 'linux')('on Linux it gets the socket that the command of Docker itself uses', async () => {
+    const { args } = await imageLauncher('some/image:1', () => docker('Some Linux\n[]'), place, around()).boxes('boxes.yaml', 4220, 'unix:///run/user/7/docker.sock', {})
+    expect(valuesOf(args, '--mount')[0]).toBe('type=bind,"src=/run/user/7/docker.sock",dst=/var/run/docker.sock')
+  })
+
   test('the certificates of a company go in with it', async () => {
     writeFileSync(join(folder, 'ca.pem'), 'x')
     const { args } = await commandOf('Some Linux\n[]', 'run', { NODE_EXTRA_CA_CERTS: 'ca.pem' })

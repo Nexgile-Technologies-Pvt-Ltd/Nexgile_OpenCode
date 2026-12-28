@@ -10,10 +10,18 @@ import { FOCUS } from '../../changes/parts'
 import { CARD, SECTION_TITLE, SUMMARY } from '../../layout'
 import { LoadingStatus } from '../../../shell/LoadingState'
 import { FIELD, LABEL, Problem } from '../parts'
+import type { ServiceRead } from './answers'
 import type { NotRead, ServiceSnapshot, ServiceStore } from './service-store'
 
-export const FORMS = ['openapi', 'curl', 'postman'] as const
+export const FORMS = ['openapi', 'wsdl', 'curl', 'postman'] as const
 export type Form = (typeof FORMS)[number]
+
+/** Which files the browser offers first. The others can be chosen too. */
+const FILES: Readonly<Record<Exclude<Form, 'curl'>, string>> = {
+  openapi: '.json,.yaml,.yml,.txt,application/json,application/yaml',
+  wsdl: '.wsdl,.xml,.txt,application/wsdl+xml,application/xml,text/xml',
+  postman: '.json,application/json',
+}
 
 /** So many parts that are not there are named. */
 const SHOWN_PARTS = 5
@@ -50,7 +58,7 @@ export function FromWhere({ store, snapshot, form, onForm, field, onRead, onAgai
             ))}
           </fieldset>
           {form !== 'curl' && <ByFile key={form} form={form} busy={reading !== null} onFile={(file) => { onRead(); void store.readFile(file) }} />}
-          {form === 'openapi' && <ByAddress busy={reading !== null} onAddress={(address) => { onRead(); void store.readAddress(address) }} />}
+          {(form === 'openapi' || form === 'wsdl') && <ByAddress key={`${form}-address`} form={form} busy={reading !== null} onAddress={(address) => { onRead(); void store.readAddress(address) }} />}
           {form === 'curl' ? <ByText key="curl" form={form} field={field} busy={reading !== null} onText={(text) => { onRead(); void store.readText(text) }} /> : (
             <details className="min-w-0" data-service-paste="">
               <summary className={SUMMARY}>{t('studio.map.service.paste.open')}</summary>
@@ -66,14 +74,14 @@ export function FromWhere({ store, snapshot, form, onForm, field, onRead, onAgai
   )
 }
 
-function ByFile({ form, busy, onFile }: { form: Form; busy: boolean; onFile(file: File): void }) {
+function ByFile({ form, busy, onFile }: { form: Exclude<Form, 'curl'>; busy: boolean; onFile(file: File): void }) {
   const { t } = useTranslation()
   const id = useId()
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={id} className={LABEL}>{t(form === 'postman' ? 'studio.map.service.file.postman' : 'studio.map.service.file.openapi')}</label>
+      <label htmlFor={id} className={LABEL}>{t(`studio.map.service.file.${form}`)}</label>
       <input
-        id={id} type="file" accept={form === 'postman' ? '.json,application/json' : '.json,.yaml,.yml,.txt,application/json,application/yaml'} disabled={busy} data-service-file=""
+        id={id} type="file" accept={FILES[form]} disabled={busy} data-service-file=""
         onChange={({ target }) => {
           const [file] = target.files ?? []
           // so that the same file can be chosen again after it was repaired
@@ -85,7 +93,7 @@ function ByFile({ form, busy, onFile }: { form: Form; busy: boolean; onFile(file
   )
 }
 
-function ByAddress({ busy, onAddress }: { busy: boolean; onAddress(address: string): void }) {
+function ByAddress({ form, busy, onAddress }: { form: 'openapi' | 'wsdl'; busy: boolean; onAddress(address: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -107,7 +115,7 @@ function ByAddress({ busy, onAddress }: { busy: boolean; onAddress(address: stri
         <SecondaryButton type="submit" disabled={busy} data-read-address="">{t('studio.map.service.address.read')}</SecondaryButton>
       </div>
       {isMissing && <p id={`${id}-missing`} role="alert" className="text-label-sm text-destructive">{t('studio.map.service.address.missing')}</p>}
-      <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('studio.map.service.address.hint')}</p>
+      <p id={`${id}-hint`} className="text-label-sm text-secondary">{t(form === 'wsdl' ? 'studio.map.service.address.hintWsdl' : 'studio.map.service.address.hint')}</p>
     </form>
   )
 }
@@ -162,6 +170,13 @@ function WhyNot({ notRead }: { notRead: NotRead }) {
 /** "3.1" of `3.1.0`. */
 const shortVersion = (version: string): string => version.split('.').slice(0, 2).join('.')
 
+function signInWords(t: TFunction, { in: where, name }: ServiceRead['service']['signIn'][number]): string {
+  if (where === 'oauth2') return 'OAuth 2'
+  if (where === 'tls') return t('studio.map.service.taken.certificate')
+  if (where === 'soap') return t('studio.map.service.taken.inMessage')
+  return where === 'http' ? t('studio.map.service.taken.scheme', { name }) : name
+}
+
 function Taken({ snapshot: { taken }, onAgain }: { snapshot: ServiceSnapshot; onAgain(): void }) {
   const { t } = useTranslation()
   if (!taken) return null
@@ -183,7 +198,7 @@ function Taken({ snapshot: { taken }, onAgain }: { snapshot: ServiceSnapshot; on
       </div>
       <ul className="flex min-w-0 flex-col gap-1 text-label-sm text-secondary" data-service-about="">
         {service.addresses[0] && <li className="wrap-anywhere">{t('studio.map.service.taken.address')} <bdi dir="ltr">{service.addresses[0]}</bdi></li>}
-        {service.signIn.length > 0 && <li className="wrap-anywhere">{t('studio.map.service.taken.signIn', { names: service.signIn.map(({ in: where, name: own }) => (where === 'oauth2' ? 'OAuth 2' : where === 'http' ? t('studio.map.service.taken.scheme', { name: own }) : own)).join(', ') })}</li>}
+        {service.signIn.length > 0 && <li className="wrap-anywhere">{t('studio.map.service.taken.signIn', { names: service.signIn.map((one) => signInWords(t, one)).join(', ') })}</li>}
       </ul>
       {service.taken.length > 0 && service.form !== 'curl' && (
         <p className="flex min-w-0 items-start gap-2 text-label-sm" data-service-keys={service.taken.length}>

@@ -196,7 +196,7 @@ describe('the tools clients see', () => {
   })
 
   test("AGT-4.2, AGT-3.1, RPO-5, RPO-10, IMP-10, GRN-1.1, TST-5 and FB-3: read_chat_attachment, the skill tools, open_repository, search_code_all, the tools for the code of releases, report_security_finding, the workflow tools, file_bug and the feedback writes are listed for the chat's own client alone, with or without a turn", async () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'read_ready_connections', 'propose_systems', 'propose_package_change', 'write_programme_week', 'note_for_next_run', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     // LRN-3's note_for_next_run and LRN-4's three have tests of their own below
     const ofRuns = ['note_for_next_run', 'read_learning_places', 'note_learning_patterns', 'propose_improvement']
     for (const name of SPECS_MCP_AGENT_ONLY_TOOLS.filter((n) => !ofRuns.includes(n) && !SPECS_MCP_TEST_ONLY_TOOLS.includes(n) && !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(n) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(n))) {
@@ -249,8 +249,8 @@ describe('the tools clients see', () => {
     }
   })
 
-  test("STU-3: the token of an answer of Studio's assistant lists its six tools and the Questions card, and nothing else; no other token lists one of the six", async () => {
-    expect(SPECS_MCP_STUDIO_ONLY_TOOLS).toEqual(['read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'propose_package_change'])
+  test("STU-3: the token of an answer of Studio's assistant lists its own tools and the Questions card, and nothing else; no other token lists one of them", async () => {
+    expect(SPECS_MCP_STUDIO_ONLY_TOOLS).toEqual(['read_package', 'read_package_format', 'read_business_map', 'read_documents', 'read_test_report', 'read_ready_connections', 'propose_systems', 'propose_package_change'])
     expect((await listedTools(false, SPECS_AGENT_CLIENT_ID, false, false, true)).map((t) => String(t.name)).sort()).toEqual([...SPECS_MCP_STUDIO_ONLY_TOOLS, 'ask_questions'].sort())
     for (const [turn, clientId, testTurn, programTurn] of [[true, SPECS_AGENT_CLIENT_ID, false, false], [false, SPECS_AGENT_CLIENT_ID, false, false], [false, SPECS_AGENT_CLIENT_ID, true, false], [false, SPECS_AGENT_CLIENT_ID, false, true], [true, undefined, false, false], [false, undefined, false, false]] as const) {
       const listed = (await listedTools(turn, clientId, testTurn, programTurn)).map((t) => t.name as never)

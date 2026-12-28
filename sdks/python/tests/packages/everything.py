@@ -38,6 +38,7 @@ from nexgile_adk import (
     retry,
     role,
     rule,
+    script,
     sent_in_field,
     sent_in_header,
     skill,
@@ -324,6 +325,14 @@ helper = agent(
 )
 
 
+count = script(
+    "count", 'def run(input):\n    return input.get("a", 0) + 1\n', input={"a": data.integer(optional=True)}, output=data.integer(), seconds=5, memory_mb=128
+)  # fmt: skip
+count_again = script(
+    "count-again", "export const run = ({ a = 0 }) => a + 1\n", language="javascript", input={"a": data.integer(optional=True)}, output=data.integer()
+)  # fmt: skip
+
+
 @workflow(
     "everything",
     description="Every kind of step, with every field.",
@@ -410,7 +419,18 @@ def everything(w: Steps) -> Mapping[str, Value]:
     compute = w.code(
         "compute", own, "sum", "1", {"a": 1}, output=data.integer(), description="Then.", after=[news], when=True, retry=retry(1, "1s"), timeout="5s", on_failure="stop"
     )  # fmt: skip
-    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[compute], when=True, on_failure="stop")
+    counted = w.script(
+        "counted",
+        count,
+        {"a": 1},
+        title="Count again",
+        description="Then.",
+        after=[compute],
+        when=True,
+        retry=retry(1, "1s"),
+        on_failure="stop",
+    )
+    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[counted], when=True, on_failure="stop")
     w.end("closed", id="over", description="Last.", after=[more], when=True, state="done", message=f"Closed {w.input.orderId}.")
     with w.on_failure():
         w.end("failed", state="failed")
@@ -456,7 +476,7 @@ package = agent_package(
     description="Every field of the format at least once.\nIt is no sensible process.\n",
     owner=MIA,
     parts=[
-        everything, about_a_person, order_buyer, by_table, by_query, by_search, by_own_documents, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
+        everything, count_again, about_a_person, order_buyer, by_table, by_query, by_search, by_own_documents, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
         testing.package_test(
             "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",
@@ -473,7 +493,16 @@ package = agent_package(
                 other_changes=[testing.other_change(finance, "orders.last_seen", "The system sets it at each read.")],
             ),
         ),
-        testing.package_test("one-agent", helper, title="The agent alone", memory=[testing.remembered(helper, "Pack it in one box.", about="o-1")], input={"orderId": "o-1"}, expect=testing.expect(state="done")),
+        testing.package_test(
+            "one-agent", helper, title="The agent alone", memory=[testing.remembered(helper, "Pack it in one box.", about="o-1")], input={"orderId": "o-1"},
+            recorded=[
+                testing.recorded(one_order, {"status": "open", "lines": ["a lamp", "a chair"]}, with_={"orderId": "o-1"}),
+                testing.recorded(close_order, with_={"orderId": "o-1"}, after="2h"),
+                testing.recorded(open_order, refused=("not_found", "There is no such order.")),
+                testing.recorded("shop.count", 2),
+            ],
+            expect=testing.expect(state="done"),
+        ),
         testing.package_test(
             "one-rule", may_close, title="The rule alone", input={"country": "DE", "amount": "9.99", "days": 3}, made_from=testing.made_from(DIGEST, DIGEST),
             expect=testing.expect(output=[lambda c: c.output.yes == True]),  # noqa: E712

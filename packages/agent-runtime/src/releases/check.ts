@@ -2,6 +2,7 @@
  * What the Runtime asks a package again, although somebody checked and signed it: whether it runs here. The machine of the builder may have
  * had an older check, or none.
  */
+import { basesIn } from '../knowledge-bases/users.ts'
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage } from '@nexgile/agent-spec/check'
@@ -40,12 +41,21 @@ export function problemsOf(opened: OpenPackage<AgentPackage>): ReleaseProblem[] 
   return problems.slice(0, MOST_PROBLEMS)
 }
 
-/** The names in `connections.yaml`: each has to be set up in an area before the release is active there. The documents of the package came with it. */
-export const connectionsOf = (pkg: AgentPackage): string[] => Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (kind === 'documents' ? [] : [name])).sort()
+/** The names in `connections.yaml`: each has to be set up in an area before the release is active there. The documents of the package came with it, and a knowledge base is no matter of the settings (`basesOf`). */
+export const connectionsOf = (pkg: AgentPackage): string[] => Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (kind === 'documents' || kind === 'knowledge' ? [] : [name])).sort()
+
+/** The knowledge bases of the area that it names, with the connections that lead there. `decides`: a read with one of them is for a decision. */
+export function basesOf(pkg: AgentPackage): Array<{ base: string; connections: string[]; decides: boolean }> {
+  const deciding = new Set(Object.values(pkg.reads).flatMap(({ connection, use }) => (use === 'decide' ? [connection] : [])))
+  return [...Map.groupBy(basesIn(pkg), ([, base]) => base)].map(([base, named]) => ({ base, connections: named.map(([name]) => name).sort(), decides: named.some(([name]) => deciding.has(name)) })).sort((a, b) => (a.base < b.base ? -1 : 1))
+}
+
+/** For its answers, and for the summary of a long conversation. */
+const modelsOfAgent = ({ model, chat }: Agent): string[] => [...new Set([model, ...(chat?.history?.model ? [chat.history.model] : [])])]
 
 /** The models that the agents ask for, by their role, and those that only stand in for one. */
 export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: string[] } {
-  const needed = new Set(Object.values(pkg.agents).map(({ model }) => model))
+  const needed = new Set(Object.values(pkg.agents).flatMap(modelsOfAgent))
   const reserves = [...needed].flatMap((role) => pkg.models?.models[role]?.reserve ?? []).filter((role) => !needed.has(role))
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }
@@ -56,21 +66,30 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
   for (const agent of Object.values(pkg.agents)) for (const { agent: helper } of agent.team?.helpers ?? []) callers.set(helper, [...(callers.get(helper) ?? []), agent])
   return Object.values(pkg.agents).flatMap((agent) => {
     const asked = modelLabelsOf([agent, ...(callers.get(agent.id) ?? [])])
-    const labels = asked.length === 0 ? [] : lacks(agent.model, asked)
-    return labels.length === 0 ? [] : [{ role: agent.model, agent: agent.id, labels: [...labels] }]
+    return modelsOfAgent(agent).flatMap((role) => {
+      const labels = asked.length === 0 ? [] : lacks(role, asked)
+      return labels.length === 0 ? [] : [{ role, agent: agent.id, labels: [...labels] }]
+    })
   })
 }
+
+/** Whether it brings code that runs in a sealed box. The area has to allow that before such a release is installed. */
+export const bringsCode = ({ python, javascript }: AgentPackage): boolean => Object.keys(python).length + Object.keys(javascript).length > 0
 
 /**
  * The parts of the Runtime that a package uses and that an area can have switched off, by their names in the settings (`areas.<id>.features`).
  * Such a release can be installed, and is not activated before they are on. A new part adds its line here.
  */
 const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = {
-  // its reads compare what the question means, and not only its words
-  knowledge: ({ reads }) => Object.values(reads).some(isByMeaning),
-  connections: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app'),
+  // its reads compare what the question means, and not only its words, or search in a knowledge base of the area
+  knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
+  // a ready connection, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
+  connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => ['xml', 'soap', 'answer'].some((field) => field in call)),
+  // nobody could look at what they keep, or put it right
+  memory: ({ workflows }) => Object.values(workflows).some(({ kept }) => kept !== undefined),
   // without it nobody has said which connection has a label, or how far an agent may go
   models: ({ agents }) => Object.values(agents).some((agent) => agent.model_labels !== undefined || agent.temperature !== undefined || agent.top_p !== undefined),
+  sealed_box: bringsCode,
 }
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))
 

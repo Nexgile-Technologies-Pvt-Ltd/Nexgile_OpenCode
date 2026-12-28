@@ -22,7 +22,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { codeUsesPath, designPath, projectSettingsPath } from '../paths'
+import { codeUsesPath, designTextPath, projectSettingsPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { KIND_KEYS, oneLine, usesProblem, usesQuery, usesSearchOf, type UsesSearch } from './model'
 import { UseGroups, USES_LINK, UsesResult } from './UsesResult'
@@ -73,7 +73,7 @@ function UsesView({ org, project, client }: { org: CurrentOrg; project: SpecProj
   }
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t('specs.codeUses.title')}>
-      <ShellLink href={designPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">
+      <ShellLink href={designTextPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">
         {t('specs.codeUses.back')}
       </ShellLink>
       {!on ? (

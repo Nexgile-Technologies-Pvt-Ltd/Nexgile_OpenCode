@@ -7,10 +7,8 @@ import type { Command } from '@nexgile/agent-spec/edit'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { notesIn } from '@nexgile/agent-spec/notes'
 import { filePath, NOTE_COLOURS, PACKAGE_LIMITS, type Json, type NoteColour, type NotePlace, type PackageNote } from '@nexgile/agent-spec/schema'
+import { linesOfText, type Arrangement, type Box, type Picture, type PictureStep, type PlacedStep, type Point } from '@nexgile/agent-picture'
 import { parseCommentMarkdown, type CommentBlock, type CommentInline } from '../../specs/comments/markdown'
-import type { Arrangement, Box, PlacedStep, Point } from '../canvas/arrange'
-import type { Picture, PictureStep } from '../canvas/picture'
-import { linesOfText } from '../canvas/size'
 
 // --- What it says --------------------------------------------------------------------------------------------------------------------------
 

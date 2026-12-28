@@ -5,6 +5,7 @@ const person = (n: number, name: string) => ({ userId: `00000000-0000-4000-8000-
 export const OLIVIA = person(1, 'Olivia Owner')
 export const EDDIE = person(2, 'Eddie Editor')
 export const VICTOR = person(3, 'Victor Viewer')
+export const ADAM = person(4, 'Adam Admin')
 const COMMIT = '7c2e9a4f00000000000000000000000000000000'
 
 const NONE = { gone: false, document: null, anchor: null, heading: null, code: null, since: null, by: null, agreed: null, readable: true } as const
@@ -48,6 +49,10 @@ export const changes = (o: Partial<DifferenceChanges> = {}): DifferenceChanges =
   ...o,
 })
 
+/** Who is asked first, and why: the drift checks of the project run in Olivia's name. */
+export const responsible = (o: Partial<NonNullable<Difference['responsible']>> = {}): NonNullable<Difference['responsible']> => ({ ...OLIVIA, why: 'drift_settings', document: null, at: null, by: null, words: null, ...o })
+export const askedToo = (who: { userId: string; name: string | null }, why: Difference['askedToo'][number]['why'], at = '2026-12-23T16:40:00.000Z') => ({ person: who, why, at })
+
 export const difference = (o: Partial<Difference> = {}): Difference => ({
   id: '00000000-0000-4000-8000-000000000012',
   number: 12,
@@ -59,10 +64,13 @@ export const difference = (o: Partial<Difference> = {}): Difference => ({
   since: '2026-12-20T16:40:00.000Z',
   pullRequest: { number: 214, url: 'https://github.test/octo-org/shop/pull/214', title: 'Smaller basket table', author: 'mia-member', mergedAt: '2026-12-20T16:40:00.000Z' },
   places: [requirement(), design(), code()],
-  responsible: { ...OLIVIA, why: 'drift_settings' },
+  responsible: responsible(),
+  askedToo: [],
+  next: null,
   opinion: { side: 'text', reason: '60 days stands in no document.' },
   asked: null,
   decision: null,
+  mustStay: null,
   item: null,
   test: null,
   suggestions: [],

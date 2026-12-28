@@ -7,7 +7,7 @@ import type { ModelAnswer, ModelMessage, ModelRequest } from '../../contracts/in
 import { withUniqueCallIds } from '../../agent-step/pi-messages.ts'
 import { startVendors, type MadeUpVendors } from '../../testing/vendors.ts'
 import { toPi } from '../messages.ts'
-import { KINDS, makeClient, PRICES, REFUND_TOOL, request, settingsOf, type Kind } from './setup.ts'
+import { isClaudeKind, KINDS, makeClient, modelAt, PRICES, REFUND_TOOL, request, settingsOf, type Kind } from './setup.ts'
 
 let vendors: MadeUpVendors
 beforeAll(async () => {
@@ -126,14 +126,14 @@ describe.each([...KINDS])('%s takes', (kind: Kind) => {
     const body = lastBody()
     for (let at = 0; at < 330; at++) expect(body.includes(`word-${at}`)).toBe(true)
     expect(body.match(/👋/gu)).toHaveLength(1_100)
-    const isCut = kind === 'chat' || kind === 'azure'
+    const isCut = kind === 'chat' || (kind.startsWith('azure') && !isClaudeKind(kind)) || kind === 'vertex-mistral' || kind === 'vertex-llama'
     expect(body.includes('The description of the tool \\"get-invoice\\" goes on here: word-')).toBe(isCut)
     expect(body).not.toContain('\\ud83d')
   })
 })
 
 function clientOf(kind: Kind) {
-  return makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: 'made-up-1', prices: PRICES } })).client
+  return makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: modelAt(kind), prices: PRICES } })).client
 }
 
 describe('the messages for a vendor', () => {

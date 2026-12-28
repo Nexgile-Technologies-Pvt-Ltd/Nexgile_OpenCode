@@ -6,7 +6,7 @@
 import { CONFIG_TABLE_LIMITS, type ConfigTableRefusal } from '@nexgile/platform-client'
 import { columnLetters } from '@nexgile/shared/personal-data'
 import { ApiError } from '../../http/errors.ts'
-import { readTableSheets, TableFileFault, type RawRow, type RawSheet } from '../../knowledge/convert/table-file.ts'
+import { readTableSheets, TableFileFault, type RawRow, type RawSheet } from '@nexgile/file-readers/table-file'
 
 const L = CONFIG_TABLE_LIMITS
 /** The markup of a sheet, unpacked, and of the workbook's strings: 5,000 rows of 100 columns are a fraction of it. */

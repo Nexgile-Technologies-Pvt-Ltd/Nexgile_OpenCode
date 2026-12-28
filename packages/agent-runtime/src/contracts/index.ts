@@ -6,7 +6,7 @@
  * restart and on a cancel. Change this folder only in a commit of its own that repairs every use, and say it in a comment on #1356.
  */
 export { isNoDeeperThan, notJson, type Decimal, type Json, type JsonObject, type Time } from './json.ts'
-export type { Actor, Problem, RunScope, ToolRef } from './scope.ts'
+export type { Actor, Problem, RunScope, ToolRef, UsedTool } from './scope.ts'
 export type { Clock } from './clock.ts'
 export type { AppEntry, AppStartWanted, AskedForStart, AskForStart, EventFound, NotProvenEvent, SentEvent, WaitingStart } from './app-starts.ts'
 export type { AccountNeed } from './accounts.ts'
@@ -22,6 +22,9 @@ export { continueSignal, type Stop, type StopPlace, type StopQuestion, type Stop
 export { MOST_OBSERVATIONS, type Change, type Comparison, type Counts, type Observation, type Observations } from './observations.ts'
 export {
   CONTENT_GAPS,
+  CHECK_SAYS,
+  type CheckFinding,
+  type ContentAbout,
   CONTENT_HARMS,
   CONTENT_KINDS,
   CONTENT_MARKS,
@@ -53,6 +56,6 @@ export {
   type OrderMark,
   type RevealedValue,
 } from './content.ts'
-export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, PassedOver, PassedOverReason } from './model.ts'
+export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelPicture, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, PassedOver, PassedOverReason } from './model.ts'
 export { type CodeFile, neverEvent, NOT_ASKED, type NotAsked, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
 export type { KeptEvent, NewerEvent, RunRecord } from './record.ts'

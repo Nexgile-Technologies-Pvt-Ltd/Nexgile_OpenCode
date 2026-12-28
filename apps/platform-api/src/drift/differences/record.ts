@@ -7,7 +7,8 @@
  *   are now. When only the file or the name is another one, the Git host says whether the old code still stands in its
  *   file: then there are two. It is asked outside the transaction, which starts again with the answer.
  * - **A pull request that is not merged** has differences of its own (`before_merge`), which nobody waits for. What the default
- *   branch has already gets another finding only. `settlePullRequest` counts them from the merge on, joins what turns out to be
+ *   branch has already gets another finding only, and what somebody said there is no difference is not found again while its sides say
+ *   what they said (MAP-5). `settlePullRequest` counts them from the merge on, joins what turns out to be
  *   one that is known, and ends them when the pull request is closed without a merge.
  * - **Found again** after somebody decided: the answer stays. One that is gone opens again; so does "not a difference" when one
  *   of its sides says something else since the answer.
@@ -22,15 +23,15 @@ import { followRememberedAnchors, resolveSourceAnchor, sourceAnchorsOf } from '@
 import { likeness, locateCode, passageAsWritten, passageNow, sameCode, sameValue, wordsUnder, type DifferencePlaceKey } from '@nexgile/spec-model/differences'
 import { wordsOf } from '@nexgile/spec-model/source-anchors'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
-import { findLiveProject, projectPeople, refuseReadOnly } from '../../specs/authz.ts'
+import { findLiveProject, refuseReadOnly } from '../../specs/authz.ts'
 import { CODE_FILE_MAX_BYTES, codeRepositories, hostFailure, type CodeRepository } from '../../specs/rule-evidence/check.ts'
 import { codeFileText } from '../../specs/rule-evidence/file-text.ts'
-import { readDriftSettings, responsibleOf } from '../settings.ts'
 import type { DifferencesEnv } from './env.ts'
 import { agree, passageAfter } from './follow-text.ts'
 import { askToFollow, askToMark, askToTell } from './queue.ts'
 import { changed, endDifference, openAgain, recordOf, SYSTEM, type Who } from './states.ts'
 import { isShownOtherwise, keyOf, lockDifferences, lockRows, placesOf, textArray, writePlaces, type DifferenceRow, type PlaceRow } from './store.ts'
+import { assign } from './who.ts'
 import { codeSide, sentence, sideOfDocument, textSide } from './words.ts'
 
 const L = DIFFERENCE_LIMITS
@@ -91,8 +92,11 @@ export type FoundBy =
   | { by: 'person'; key: string; userId: string }
 
 export type RecordProblem = 'no_place' | 'too_many_places' | 'no_question' | 'document_not_found' | 'place_not_found' | 'agrees_by_now' | 'repository_not_connected' | 'no_code' | 'too_many_waiting' | 'too_many_found'
-/** `reason`: why a person said that a known one is no difference, for the agent that found it again. */
-export type RecordedDifference = { is: 'new' | 'known' | 'opened_again'; id: string; number: number; state: DifferenceState; reason?: string } | { is: 'refused'; problem: RecordProblem }
+/**
+ * `reason`: why a person said that a known one is no difference, for the agent that found it again. `isSettled`: that was said of the default
+ * branch, so the pull request in which it was found again has nothing to say of it.
+ */
+export type RecordedDifference = { is: 'new' | 'known' | 'opened_again'; id: string; number: number; state: DifferenceState; reason?: string; isSettled?: true } | { is: 'refused'; problem: RecordProblem }
 
 type NewPlace = Omit<PlaceRow, 'differenceId' | 'position'>
 interface Checked {
@@ -110,33 +114,38 @@ interface DocumentRow {
   specId: string | null
   markdown: string
   createdAt: Date
+  /** Who changed its text since the newest version. */
+  authors: string[]
 }
 
 /** The project's documents among `ids`, locked against another copy of their text until the transaction ends (as `lockSourceDocument`). */
 async function lockDocuments(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<Map<string, DocumentRow>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('drift.differences.documents')<DocumentRow>`
-    select t.id, t.kind, t.spec_id as "specId", t.markdown, t.created_at as "createdAt" from spec_documents t
+    select t.id, t.kind, t.spec_id as "specId", t.markdown, t.created_at as "createdAt", to_json(t.authors_since_version) as authors from spec_documents t
     where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.id = any(${uuidArray([...new Set(ids)])}::uuid[]) and t.deleted_at is null
       and (t.spec_id is null or exists (select 1 from specs s where s.org_id = t.org_id and s.id = t.spec_id and s.deleted_at is null))
     order by t.id for no key update of t`
   return new Map(rows.map((r) => [r.id, r]))
 }
 
-/** Since when a passage says these words, and who wrote them, by the versions of its document; nulls when they are older than those. */
+/** Since when a passage says these words, and who wrote them, by the versions of its document; nulls when they are older than those, or several people wrote since the newest one. */
 async function writtenBy(tx: OrgTx, doc: DocumentRow, anchorText: string, says: string): Promise<{ since: Date | null; byUserId: string | null }> {
-  const rows = await tx.named('drift.differences.versions')<{ at: Date; by: string | null; markdown: string }>`
-    select v.created_at as at, v.created_by as by, v.markdown from spec_document_versions v where v.org_id = ${tx.orgId} and v.document_id = ${doc.id}
+  const rows = await tx.named('drift.differences.versions')<{ at: Date; by: string | null; authors: string[]; markdown: string }>`
+    select v.created_at as at, v.created_by as by, to_json(v.authors) as authors, v.markdown from spec_document_versions v where v.org_id = ${tx.orgId} and v.document_id = ${doc.id}
     order by v.created_at desc, v.id desc limit ${VERSIONS_READ + 1}`
   const has = (markdown: string) => {
     const words = ` ${wordsOf(markdown).join(' ')} `
     return words.includes(` ${wordsOf(says).join(' ')} `) || words.includes(` ${wordsOf(anchorText).join(' ')} `)
   }
+  // of several authors nobody knows whose words these are; whoever only stored the version, as an approval does, did not write them
+  const writerOf = ({ by, authors }: { by: string | null; authors: string[] }) => (authors.length === 1 ? authors[0]! : authors.length === 0 || (by !== null && authors.includes(by)) ? by : null)
   const first = rows.findIndex((v) => !has(v.markdown))
-  if (first > 0) return { since: rows[first - 1]!.at, byUserId: rows[first - 1]!.by }
+  if (first > 0) return { since: rows[first - 1]!.at, byUserId: writerOf(rows[first - 1]!) }
   // it is newer than the newest version, or as old as the document
-  if (first === 0) return { since: null, byUserId: null }
-  return rows.length <= VERSIONS_READ ? { since: doc.createdAt, byUserId: rows.at(-1)?.by ?? null } : { since: null, byUserId: null }
+  const sinceThen = writerOf({ by: null, authors: doc.authors })
+  if (first === 0) return { since: null, byUserId: sinceThen }
+  return rows.length <= VERSIONS_READ ? { since: doc.createdAt, byUserId: rows.length > 0 ? writerOf(rows.at(-1)!) : sinceThen } : { since: null, byUserId: null }
 }
 
 // ---- the call ----
@@ -258,14 +267,11 @@ function joined(was: readonly PlaceRow[], found: readonly NewPlace[], at: Date):
   return { places: [...places, ...more], isOther: isOther || more.length > 0 }
 }
 
-/** Who looks after the differences of a project: whom its drift settings name, as long as they may decide. */
-async function responsibleNow(tx: OrgTx, projectId: string): Promise<{ userId: string; why: string } | null> {
-  const settings = await readDriftSettings(tx, projectId)
-  const userId = settings && responsibleOf(settings)
-  const project = userId ? await findLiveProject(tx, projectId) : null
-  const person = project ? (await projectPeople(tx, project)).get(userId!) : undefined
-  return person && (person.actions.has('suggestion.decide') || person.actions.has('workItem.write')) ? { userId: userId!, why: 'drift_settings' } : null
-}
+/** Whether every side that was found and is known says what it said. */
+const saysTheSame = (was: readonly NewPlace[], found: readonly NewPlace[]): boolean => found.every((f) => {
+  const known = was.find((p) => isSamePlace(p, f))
+  return known === undefined || (f.kind === 'code' && f.says === null) || !saysOther(known, f)
+})
 
 const sidesOf = (places: readonly NewPlace[]): string[] => places.map((p) => p.kind)
 
@@ -363,7 +369,7 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
 
     const all = await candidates(tx, projectId, checked.flatMap((c) => (typeof c === 'string' ? [] : c.places.map(keyOf))))
     // of another pull request that is not merged: a difference there, not here. What the default branch has is known; what it had once is not
-    const mayBe = (k: Known) => (counts ? true : k.row.beforeMerge ? isPullRequestOf(k.row, pr!) : k.row.state !== 'gone' && k.row.state !== 'not_a_difference')
+    const mayBe = (k: Known, now: readonly NewPlace[]) => (counts ? true : k.row.beforeMerge ? isPullRequestOf(k.row, pr!) : k.row.state !== 'gone' && (k.row.state !== 'not_a_difference' || saysTheSame(k.places, now)))
     const plan: Array<{ checked: Checked; known: Known | null; first: number | null } | RecordProblem> = []
     const ask: Proof[] = []
     for (const c of checked) {
@@ -372,15 +378,16 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
         continue
       }
       const keys = c.places.map(keyOf)
-      const known = sameAs(all.filter(mayBe), keys, c.places.find((p) => p.kind === 'code')?.commit ?? null, moved, ask)
+      const known = sameAs(all.filter((k) => mayBe(k, c.places)), keys, c.places.find((p) => p.kind === 'code')?.commit ?? null, moved, ask)
       // found twice in one call
       const first = known ? -1 : plan.findIndex((p) => typeof p !== 'string' && p.known === null && p.first === null && likeness(p.checked.places.map(keyOf), keys).is === 'same')
       plan.push({ checked: c, known, first: first < 0 ? null : first })
     }
     if (ask.length > 0) throw new AskFirst(ask)
 
-    const responsible = await responsibleNow(tx, projectId)
     const results: RecordedDifference[] = []
+    /** New ones, also of a pull request that is not merged, whose person is found once their places are there. */
+    const added: string[] = []
     const toTell: string[] = []
     const seen = new Set<string>()
     for (const p of plan) {
@@ -395,7 +402,8 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
       }
       if (p.known) {
         const { row } = p.known
-        const isFirst = await writeFinding(tx, row, source, at)
+        const isSettled = !counts && !row.beforeMerge && row.state === 'not_a_difference'
+        const isFirst = !isSettled && (await writeFinding(tx, row, source, at))
         let isOpenedAgain = false
         // the same check again, or a second time in one call: it said so already
         if (isFirst && !seen.has(row.id) && (counts || row.beforeMerge)) {
@@ -404,9 +412,7 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
           const isOther = p.known.places.length > before.length || before.some((was, i) => isShownOtherwise(was, p.known!.places[i]!))
           if (counts && (isOpenedAgain || row.beforeMerge)) {
             if (row.beforeMerge) await recordOf(tx, env.events, who, row, 'specs.difference.merged', { found_by: source.by })
-            await tx.named('drift.differences.counted')`
-              update drift_differences set since = ${pr?.mergedAt ?? at}, responsible_user_id = coalesce(responsible_user_id, ${responsible?.userId ?? null}), responsible_why = case when responsible_user_id is null then ${responsible?.why ?? null} else responsible_why end
-              where org_id = ${tx.orgId} and id = ${row.id}`
+            await tx.named('drift.differences.counted')`update drift_differences set since = ${pr?.mergedAt ?? at} where org_id = ${tx.orgId} and id = ${row.id}`
             toTell.push(row.id)
           }
           // a document that this check named and the others did not, or a side that says something else since
@@ -414,7 +420,7 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
           if (pr && (row.prNumber === null || isOpenedAgain)) await tx.named('drift.differences.pull_request')`update drift_differences set ${pullRequestSql(tx, pr)} where org_id = ${tx.orgId} and id = ${row.id}`
         }
         seen.add(row.id)
-        results.push({ is: isOpenedAgain ? 'opened_again' : 'known', id: row.id, number: row.number, state: row.state, ...(row.state === 'not_a_difference' && row.decideReason ? { reason: row.decideReason } : {}) })
+        results.push({ is: isOpenedAgain ? 'opened_again' : 'known', id: row.id, number: row.number, state: row.state, ...(row.state === 'not_a_difference' && row.decideReason ? { reason: row.decideReason } : {}), ...(isSettled ? { isSettled } : {}) })
         continue
       }
       if (waiting >= L.waiting) {
@@ -429,15 +435,17 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
       const difference = { id: Bun.randomUUIDv7(), projectId, number: next++ }
       waiting++
       await tx.named('drift.differences.add')`
-        insert into drift_differences (id, org_id, project_id, number, question, state, before_merge, sides, since, pr_repository_id, pr_number, pr_title, pr_author, pr_merged_at, responsible_user_id, responsible_why, opinion_side, opinion_reason, created_at, updated_at)
+        insert into drift_differences (id, org_id, project_id, number, question, state, before_merge, sides, since, pr_repository_id, pr_number, pr_title, pr_author, pr_merged_at, opinion_side, opinion_reason, created_at, updated_at)
         values (${difference.id}, ${tx.orgId}, ${projectId}, ${difference.number}, ${question}, 'open', ${!counts}, ${textArray(tx, sidesOf(places))}, ${pr?.mergedAt ?? at}, ${pr?.repositoryId ?? null}, ${pr?.number ?? null},
-          ${sentence(pr?.title, 300)}, ${sentence(pr?.author, 200)}, ${pr?.mergedAt ?? null}, ${responsible?.userId ?? null}, ${responsible?.why ?? null}, ${opinion?.side ?? null}, ${opinion?.reason ?? null}, ${at}, ${at})`
+          ${sentence(pr?.title, 300)}, ${sentence(pr?.author, 200)}, ${pr?.mergedAt ?? null}, ${opinion?.side ?? null}, ${opinion?.reason ?? null}, ${at}, ${at})`
       await writePlaces(tx, difference, [], places)
       await writeFinding(tx, difference, source, at)
       await recordOf(tx, env.events, who, difference, 'specs.difference.found', { found_by: source.by, before_merge: !counts })
+      added.push(difference.id)
       if (counts) toTell.push(difference.id)
       results.push({ is: 'new', id: difference.id, number: difference.number, state: 'open' })
     }
+    await assign(tx, projectId, [...new Set([...added, ...toTell])], at)
     if (toTell.length > 0) await askToTell(tx, projectId, pr ? `pr:${pr.repositoryId}:${pr.number}:${source.key}` : source.key, env.now())
     // the branch may have gone on since the commit that was looked at
     const repositoryIds = new Set(counts ? plan.flatMap((p) => (typeof p === 'string' ? [] : p.checked.places.flatMap((x) => x.repositoryId ?? []))) : [])
@@ -500,7 +508,7 @@ export async function settlePullRequest(env: DifferencesEnv, orgId: string, proj
     const others = all.filter((k) => !k.row.beforeMerge)
     const plan = own.map((k) => ({ k, known: sameAs(others, k.places.map(keyOf), k.places.find((p) => p.kind === 'code')?.commit ?? null, moved, ask) }))
     if (ask.length > 0) throw new AskFirst(ask)
-    const responsible = await responsibleNow(tx, projectId)
+    const waiting: string[] = []
     const settled = { ...none, back: ended.length }
     for (const k of ended) {
       await openAgain(tx, env.events, who, k.row, 'check', at)
@@ -520,13 +528,15 @@ export async function settlePullRequest(env: DifferencesEnv, orgId: string, proj
         continue
       }
       await tx.named('drift.differences.merged')`
-        update drift_differences set before_merge = false, since = ${pr.mergedAt}, pr_merged_at = ${pr.mergedAt}, responsible_user_id = coalesce(responsible_user_id, ${responsible?.userId ?? null}),
-          responsible_why = case when responsible_user_id is null then ${responsible?.why ?? null} else responsible_why end, ${changed(tx, at)}
+        update drift_differences set before_merge = false, since = ${pr.mergedAt}, pr_merged_at = ${pr.mergedAt}, ${changed(tx, at)}
         where org_id = ${tx.orgId} and id = ${k.row.id}`
       await tx.named('drift.differences.merged_code')`update drift_difference_places set since = ${pr.mergedAt} where org_id = ${tx.orgId} and difference_id = ${k.row.id} and kind = 'code'`
       await recordOf(tx, env.events, who, k.row, 'specs.difference.merged', { found_by: 'pull_request' })
+      if (k.row.state === 'open' || k.row.state === 'asked') waiting.push(k.row.id)
       settled.counted++
     }
+    // who agreed to the documents may be another one than when the pull request was checked
+    await assign(tx, projectId, waiting, at)
     const of = `pr:${pr.repositoryId}:${pr.number}:merged:${pr.mergedAt.getTime()}`
     if (settled.counted > 0) await askToTell(tx, projectId, of, env.now())
     await askToFollow(tx, { projectId, repositoryId: pr.repositoryId }, of)

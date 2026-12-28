@@ -88,7 +88,7 @@ export async function addFile(tx: AreaTx, f: NewFile, most: MostUnused): Promise
   // one after the other, or many at the same moment would all still fit
   await sql`select pg_advisory_xact_lock(hashtextextended(${`files:${tx.area}:${f.givenBy.id}`}, 0))`
   const [held] = await sql<{ files: number; bytes: number }>`
-    select count(*)::int as files, coalesce(sum(size), 0)::float8 as bytes from files where area_id = ${tx.area} and given_by = ${f.givenBy.id} and run_id is null and state in ('coming', 'waiting', 'ready')`
+    select count(*)::int as files, coalesce(sum(size), 0)::float8 as bytes from files where area_id = ${tx.area} and given_by = ${f.givenBy.id} and run_id is null and base_id is null and state in ('coming', 'waiting', 'ready')`
   if (held!.files >= most.files || held!.bytes + f.size > most.bytes) return false
   await sql`
     insert into files (area_id, id, state, name, type, size, digest, told, data_key, key_id, given_as, given_by, added_at, until)
@@ -158,7 +158,7 @@ export async function giveFilesToRun(tx: AreaTx, files: ReadonlyArray<{ id: stri
   const rows = await sqlOf(tx)`
     update files f set run_id = ${runId}, case_id = ${caseId}, field = n.field, until = null
     from jsonb_to_recordset(${JSON.stringify(files)}::text::jsonb) as n (id text, field text)
-    where f.area_id = ${tx.area} and f.id = n.id and f.state = 'ready' and f.run_id is null returning f.id`
+    where f.area_id = ${tx.area} and f.id = n.id and f.state = 'ready' and f.run_id is null and f.base_id is null returning f.id`
   return rows.length === files.length
 }
 
@@ -186,14 +186,14 @@ export async function listGivenFilesOfCase(tx: AreaTx, caseId: string): Promise<
     select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from runs where area_id = ${tx.area} and case_id = ${caseId}) and state <> 'gone' order by added_at, id`).map(fromRow)
 }
 
-/** Nobody can use an unused file from now on. False: there is no such file, or a run has begun with it. */
+/** Nobody can use an unused file from now on. False: there is no such file, or a run or a knowledge base has it. */
 export async function dropFile(tx: AreaTx, id: string): Promise<boolean> {
-  return (await sqlOf(tx)`update files set state = 'gone', name = '[deleted]', digest = null, data_key = null, key_id = null, finding = null where area_id = ${tx.area} and id = ${id} and run_id is null and state <> 'gone' returning id`).length > 0
+  return (await sqlOf(tx)`update files set state = 'gone', name = '[deleted]', digest = null, data_key = null, key_id = null, finding = null where area_id = ${tx.area} and id = ${id} and run_id is null and base_id is null and state <> 'gone' returning id`).length > 0
 }
 
 /** The same for those whose time is over. How many. */
 export async function dropOldFiles(tx: AreaTx, now: Date): Promise<number> {
-  return (await sqlOf(tx)`update files set state = 'gone', name = '[deleted]', digest = null, data_key = null, key_id = null, finding = null where area_id = ${tx.area} and until <= ${now} and run_id is null and state <> 'gone' returning id`).length
+  return (await sqlOf(tx)`update files set state = 'gone', name = '[deleted]', digest = null, data_key = null, key_id = null, finding = null where area_id = ${tx.area} and until <= ${now} and run_id is null and base_id is null and state <> 'gone' returning id`).length
 }
 
 /** Files whose bytes have to go, after the file `after`. */

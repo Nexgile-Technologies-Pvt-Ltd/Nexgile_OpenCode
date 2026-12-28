@@ -103,7 +103,7 @@ async function measure({ parts, most, neverPgvector }: { parts: number; most: nu
 
     if (!neverPgvector) console.log(`the index of PostgreSQL finds ${(await foundByIndex(t.store, { shelf, model, questions: Array.from({ length: 50 }, () => about(anyOf(things))) })).toFixed(1)} of 100 of the nearest parts`)
     let vector = about(things[0]!)
-    const asked: VectorModel = { name: model, isHere: true, labels: [], least: null, atOnce: 1, sideBySide: 1, question: async () => vector, passages: () => Promise.reject(new Error('All parts have their vectors.')) }
+    const asked: VectorModel = { name: model, called: [model], isHere: true, labels: [], least: null, atOnce: 1, sideBySide: 1, question: async () => vector, passages: () => Promise.reject(new Error('All parts have their vectors.')) }
     const search = new DocumentSearch({ store: t.store, clock: systemClock, models: { of: () => ({ model: asked, uses: { connection: 'made-up', model } }), again: () => null, close: async () => {} }, forVendor: async (_area, text) => text, neverPgvector })
     let isFast = true
     for (const by of SEARCH_WAYS) {

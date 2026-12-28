@@ -5,7 +5,8 @@
 agent as it takes, and nobody has to start each run (RUL-9). To compare a few files in a chat there is the skill
 [Compare old specs](skills.md#compare-old-specs).
 
-It never says which side is right, and it changes no document. A difference is an [open point](open-points.md) that somebody decides.
+It never says which side is right, and it changes no document. A person decides each difference: here, [sorted by
+kind](#where-code-and-handbook-differ), or as an [open point](open-points.md).
 
 ## Choosing the files
 
@@ -37,6 +38,16 @@ A statement counts only when its words stand in the file, today's words in the d
 without that is left out, and the file says how many there were. An open point that is there already gets the old statement
 as another side. A point somebody decided stays decided.
 
+### The rules of the code
+
+Then it goes the other way (OLD-4). Each rule of the feature documents that names its lines of code, and of which no file said
+anything yet, is looked for in the old files, 30 rules in a run: a file **says the same**, also in other words or units ("24 months" and
+"2 years"), it **says otherwise**, or **no file speaks of it**. Then the rule is only in the code. A sentence counts only when it stands in the file.
+
+A rule is looked for again when its words change, or when a file changes. After a run that failed the next one takes ten rules, then
+three. A rule that was tried three times counts as not looked for, and **Continue** tries it again. The runs count towards the same amount.
+The switch [`specs.old_specs_from_code`](../runbooks/kill-switches.md#specsold_specs_from_code) turns this direction off by itself.
+
 ### Going on, and stopping
 
 **Stop** starts no more runs. The run that is at work ends, and what it found counts. **Continue** goes on with the next file.
@@ -48,9 +59,11 @@ The comparison pauses, and says why:
 | --- | --- |
 | The amount has no room for another run | Press **Continue** with a higher one |
 | The limit of the agent's jobs for a day is reached | by itself |
-| 100 proposed open points wait in the project already | by itself, once some are decided or dismissed |
 | Three runs failed one after another | Press **Continue** |
 | The agent cannot work: no AI connection, something is turned off, or the person who started it may no longer edit the documents | Press **Continue** once that is settled |
+
+While 100 proposed open points wait in a project, a difference gets none of its own. The comparison goes on: the difference is in the
+list all the same, and can be decided there.
 
 **A file that changes** after it was compared is compared again, by itself, and no other file is. New files in the folder
 wait until somebody presses **Continue**. After **Stop** nothing goes on by itself.
@@ -74,7 +87,51 @@ A number leads to the statements of that file. The two lists, **Differences** an
 A file you are done with can be **marked as replaced** there: from then on the agents and the search
 name it as such ([knowledge.md](knowledge.md)).
 
-**Delete** takes the comparison away. The files and the open points stay.
+**Delete** takes the comparison away. The files, the open points and what people decided stay.
+
+## Where code and handbook differ
+
+With the [new screens](screen-pieces.md#the-switch) the page of a comparison, and the step **Compare** of the page
+[What the old system does](old-systems.md), sort the differences by kind. A bar for each kind says how many wait for a decision, the longest first,
+and leads to them:
+
+| Kind | It means | For example |
+| --- | --- | --- |
+| **Another number or value** | another number, amount, percentage or length of time | the code sends a reminder after 14 days, the handbook says 20 |
+| **Another field or condition** | it depends on something else, or has another exception or edge | "more than 10,000" and "from 10,000"; 80 % of the value today, and 80 % of the sum insured |
+| **Another date or period** | another day, it holds from another day, or it happens in another rhythm | from 1 January 2019, and from 1 April 2019 |
+| **Only in the code** | a rule with its lines that no old file speaks of | |
+| **Only in the handbook** | an old file says it, and neither a document of today nor the code does | |
+
+The agent that reads both sides names the kind. When it does not, the days and numbers that only one side has decide it. The same quantity in another
+unit is never a difference: 24 months are 2 years, a month is 30 days, 10 thousand is 10,000. How many rules say the same stands below the bars.
+
+Each difference shows its two sides beside each other: the rule of today with its document and its lines of code, and the sentence of the
+old file with its heading, its page and the year of the file. When the rule has a condition that the old sentence does not
+mention, a line says so: **Says nothing about** the age of the customer. The ones with the largest amount of money come first. The kind and the
+state are in the address of the page, so a link leads to the same list.
+
+The page is the one that the sentence begins on. Of a file that was read before this existed, only the page is known on which each passage of
+some paragraphs begins: the difference then names a page only when the whole passage is on it. A new version of the file has them all.
+
+The two sides also stand where the rule is: at the rule in its feature document, at a rule that is
+[read beside its code](rule-verdicts.md), and on the page of the old file under **What was decided about this file**.
+
+### Deciding
+
+Choose one or more, up to 100 at a time, and say:
+
+| | What happens |
+| --- | --- |
+| **The code is right** | The rule stays. The page of the old file says at the sentence that it is out of date, with the reason |
+| **The handbook is right** | A [bug](tests.md#bugs) is filed for each one: the code should do what the handbook says. The rule stays until the code is changed |
+| **Ask the expert** | A rule goes into the [queue of the rules](rule-checks.md) that this person checks, anything else becomes their open point. When they say that the rule is right, it is decided. With any other answer the difference waits again, with the answer beside it |
+
+The first two need a reason in a few words. A decision is written for all that are chosen or for none. What somebody else decided
+meanwhile stands, and the page says for how many. **Take back** opens it again.
+
+A decided difference **does not come back**: a decision belongs to the two sides and not to the comparison, so it also holds after
+another run or in a new comparison. It ends when one side says something else.
 
 ## Limits
 
@@ -83,18 +140,24 @@ name it as such ([knowledge.md](knowledge.md)).
 - What it may cost: 1 to 10,000 US dollars. A run that has begun ends, so it can be a little more. A run whose machine went away
   before it said what it cost counts with all that it was allowed to use, so the page can show more than the runs did cost.
 - 60 differences and 60 statements that no document has, of one file in one run. A file that has as many says that there may be more.
-- A file is tried three times before it counts as not compared.
+- A file is tried three times before it counts as not compared, and a rule three times before it counts as not looked for.
+- 30 rules in one run of the other direction. 100 differences in one decision, and a reason of 2,000 characters.
 
 ## Who may do what
 
 Everyone who reads the project's documents sees the page, with the files that they may read themselves: a file with
 [readers of its own](knowledge-sources.md) is neither listed nor counted for others. Everybody of the project reads an open point, so a difference in
 such a file, or in one with a [confidentiality label that asks first](restricted-sources.md), gets none by itself. Who may edit the documents chooses a folder or source, starts,
-stops and deletes. Marking a file as replaced needs the right to manage the knowledge files. The agent reads only what the person
-who started it may read. Guests of a project do not see the page. No API token and no automation starts a comparison.
+stops, deletes and decides about differences. Marking a file as replaced needs the right to manage the knowledge files. The agent reads only what the person
+who started it may read. Guests of a project do not see the page. No API token and no automation starts a comparison or decides a difference.
+
+A sentence of a file that somebody may not read is not shown to them, nor its heading, page or name: they see that there is a difference, its kind
+and what the code does, and somebody who can open the file decides it. The numbers are the same for everybody. An expert can only be asked
+about sentences that everybody of the project may read.
 
 ## What is kept
 
-The result of each file, the statements that were found with their quotes, and the cost. When a file is deleted, what was found in it goes with
+The result of each file, the statements that were found with their quotes, which rules were looked for, and the cost. Of a decision: who made it,
+when, why, and the words of the rule; of the old sentence only a digest, so a file that is taken away leaves no words here. When a file is deleted, what was found in it goes with
 it; when its text is [removed](removed-files.md) as well. The project's activity and the audit log say that somebody made, started,
 stopped or deleted a comparison and how many files a run compared, never a file's name or a statement.

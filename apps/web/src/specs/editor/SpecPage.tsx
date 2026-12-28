@@ -38,7 +38,6 @@ import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { usePageHeadingFocus } from '../../shell/page-heading'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
@@ -59,6 +58,7 @@ import { PartPlace } from '../contents/PartPlace'
 import { DocumentTree } from '../contents/DocumentTree'
 import { AddContractDialog } from '../contracts/ContractDialogs'
 import { ContractDocument } from '../contracts/ContractDocument'
+import { LooksAfterThis } from '../differences/LooksAfterThis'
 import { SpecFeaturesField } from '../features/SpecFeaturesField'
 import { WorkItemFromText } from '../items/WorkItemFromText'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
@@ -78,6 +78,7 @@ import { DOCUMENT_NAME_KEYS, flowWords, phaseOf, TYPE_KEYS, workflowState } from
 import { specsProblem } from '../specs-errors'
 import { useCurrentTabInSight, useOpenAtText } from './open-at-text'
 import { CopyLinkEntry } from './CopyLinkEntry'
+import { DocumentName, isSameName } from './DocumentName'
 import { DocumentFrame, InFrame } from './DocumentFrame'
 import { InDocumentMenu, type DocumentMenuEntry } from './document-menu'
 import { DocumentPageBar, type DocumentBar } from './DocumentPageBar'
@@ -168,6 +169,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   }, [loadSpec])
 
   const ready = spec.status === 'ready' ? spec.value : null
+  const isNameInText = ready !== null && firstHeading !== null && isSameName(firstHeading, ready.title)
   /** Another tab than a document's is open. */
   const aside = contractId !== null || impact || plan
   // an API contract is approved and locked with the Design phase
@@ -535,6 +537,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                     orgSlug: org.slug,
                     projectKey: project.key,
                     allowed: project.allowed,
+                    specTitle: ready.title,
                     agentLabel: t('specs.agent.drawer.specDocument', { spec: ready.title, document: contract.name }),
                     approvedAt: ready.workflow.approvals.design?.approvedAt ?? null,
                     approvedBy,
@@ -567,6 +570,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                   allowed={project.allowed}
                   specId={ready.id}
                   document={{ id: doc.value.id, kind: doc.value.kind, lock: doc.value.lock, title: doc.value.title }}
+                  specTitle={ready.title}
                   agentLabel={t('specs.agent.drawer.specDocument', { spec: ready.title, document: doc.value.title })}
                   approvedAt={kind ? ready.workflow.approvals[kind]?.approvedAt ?? null : null}
                   approvedBy={approvedBy}
@@ -576,6 +580,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                   onUnsent={hold.onUnsent}
                   bar={bar}
                   onFirstHeading={setFirstHeading}
+                  // DFT-5: at the name, whether the page writes that or the text has it as its first line
+                  underTitle={isNew ? { isInText: isNameInText, children: <LooksAfterThis client={client} orgId={org.orgId} project={project} documentId={doc.value.id} /> } : undefined}
                 />
                 {!isNew && signatures}
               </div>
@@ -613,7 +619,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
             <InFrame part="steps">{band}</InFrame>
             <InFrame part="published">{repository}{signatures}</InFrame>
             <div ref={page} data-spec-page={ready.slug}>
-              <DocumentName title={ready.title} isInText={!aside && doc.status === 'ready' && firstHeading !== null && isSameName(firstHeading, ready.title)} />
+              <DocumentName title={ready.title} isInText={!aside && doc.status === 'ready' && isNameInText} />
               <div className="flex min-w-0 flex-col gap-4">{body}</div>
             </div>
           </>
@@ -638,12 +644,4 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       </WithFeatureNavigator>
     </ProjectFrame>
   )
-}
-
-const isSameName = (one: string, other: string): boolean => one.trim().toLowerCase() === other.trim().toLowerCase()
-
-/** PGE-1: the name of the document over its text. A text that begins with the same words shows them itself; a screen reader finds the page's heading here all the same. */
-function DocumentName({ title, isInText }: { title: string; isInText: boolean }) {
-  const heading = usePageHeadingFocus()
-  return <h1 ref={heading} tabIndex={-1} className={isInText ? 'sr-only' : 'document-name'} data-document-name="" data-names-page=""><span {...nameProps(title, 200)} /></h1>
 }

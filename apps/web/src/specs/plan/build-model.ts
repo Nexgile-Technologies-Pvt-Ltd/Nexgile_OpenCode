@@ -29,6 +29,9 @@ export function runWord(run: Pick<WorkPlanRun, 'status' | 'waitsFor' | 'heldBy'>
   return run.waitsFor.length > 0 ? 'waits' : 'starts'
 }
 
+/** An agent works on the plan, starts, or asks: its end is no event of the project, so who shows the plan reads it again by itself. */
+export const isBeingBuilt = (plan: Pick<SpecWorkPlan, 'runs'>): boolean => plan.runs.some(run => ['starts', 'works', 'asks'].includes(runWord(run)))
+
 /** Everything that is left of the story is built and waits for a person to look at it. */
 export const waitsForReview = (story: Pick<WorkPlanStory, 'tasks'>): boolean => {
   const left = leftOf(story)

@@ -29,7 +29,7 @@ describe('the settings of the box service', () => {
       maker: { kind: 'docker', address: 'unix:///var/run/docker.sock', gvisor: 'runsc' },
       name: 'agents', most: 10, warm: 2, waitMs: 60_000, processors: 1,
       limits: { seconds: 60, memory: 512 * 1024 * 1024, processes: 64, disk: 100 * 1024 * 1024, output: 1024 * 1024, files: 100 },
-      sitesInside: [], unreachable: [],
+      sitesInside: [], unreachable: [], endsWithInput: false,
     })
   })
 

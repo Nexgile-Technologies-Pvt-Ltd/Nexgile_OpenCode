@@ -15,12 +15,13 @@
  * - What a run costs is told to who may change the project's work items; its steps while `specs.run_steps` is on (`runsFor`).
  * - `specs.cloudRuns.storyOptions` and `.createForStories`: the same for stories of a spec (stories.ts); a request makes a run
  *   for each story, all or none, and the person's hourly number counts each of them.
+ * - The films of the tries (CWK-5) are in films/routes.ts.
  * Audit rows are the module's own (`work_item.cloud_run_*`, written with the change), so the routes say `audit: { none }`.
  */
 import type { OrgTx } from '@nexgile/db'
 import { WORKSPACE_STATES, type CloudRun, type CloudRunOptions, type HANDOFF_ROUTES, type WorkspaceState } from '@nexgile/platform-client'
 import { handoffConfigOf } from '../agent-limits/limits.ts'
-import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
+import { defaultResourceGrants, orgScope, type ResourceGrantRegistry } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -36,6 +37,8 @@ import { workItemsContext } from '../specs/work-items/routes.ts'
 import { scopeOn } from '../specs/scope/flag.ts'
 import { askForChange, mayAskForChange } from './changes.ts'
 import { handoffEnvOf } from './env.ts'
+import { filmHandlers } from './films/routes.ts'
+import { runResource } from './run-resource.ts'
 import { budgetBounds, configuredHandoffEnv, createCloudRun, observeFinished, stopCloudRun, stopRunnerThread, type HandoffEnv } from './service.ts'
 import { createStoryRuns, storyRunOptions } from './stories.ts'
 import { activeRunOfItem, listRunsOfItem, readRun, runJson, type RunRow } from './store.ts'
@@ -61,8 +64,6 @@ export function registerCloudRunResolver(registry: ResourceGrantRegistry = defau
     }),
   )
 }
-
-export const runResource = (i: { params: { orgId: string; runId: string } }): ResourceRef => ({ type: 'work_item_run', id: i.params.runId, orgId: i.params.orgId })
 
 /** What the Run in cloud dialog offers `userId` for the item. */
 export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>, itemId: string, userId: string): Promise<CloudRunOptions> {
@@ -116,6 +117,8 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
   const runFor = async (ctx: RequestContext, tx: OrgTx, run: RunRow): Promise<{ run: CloudRun }> => ({ run: (await runsFor(ctx, tx, [run]))[0]! })
 
   return {
+    ...filmHandlers(deps),
+
     'specs.cloudRuns.options': {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: itemResource },
       rateLimit: CLOUD_RUN_READS,

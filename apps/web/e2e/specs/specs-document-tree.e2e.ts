@@ -335,6 +335,9 @@ test.describe('the tree beside a document', () => {
       await page.locator('[data-folder-save]').click()
       await expect(rowOf(page, 'Delivery')).toBeVisible()
       await choose(page, 'Delivery', 'newSpec')
+      // the page New change, which keeps the folder; the dialog stands behind its "More choices"
+      await expect(page.locator('[data-change-form] textarea')).toBeFocused()
+      await page.locator('[data-more-choices]').click()
       await page.getByRole('dialog').getByRole('textbox').first().fill('Delivery address')
       await page.locator('[data-create-spec]').click()
       await expect(ready(page)).toBeVisible({ timeout: 30_000 })

@@ -2,7 +2,7 @@
 
 The page of a [project](projects.md) in Studio, `/o/<organisation>/studio/projects/<project>`, shows each workflow of the package as a
 picture that a person can read who does not know the format: what is done, in which order, within which limit, and where a person decides.
-The code is in `apps/web/src/studio/canvas`.
+The code is in `apps/web/src/studio/canvas`. The picture itself is in `packages/agent-picture`, because the Console draws runs on it too ([console.md](console.md)).
 
 Nothing about the picture is stored. It is computed from the files each time, so the same package gives the same picture for everybody, on
 every screen, and moving a box can never make a change in a file.
@@ -38,6 +38,7 @@ changes the lines that it is about, and comments, the order and fields that this
   decision is filled in for the person.
 - **What a step uses**, such as its action, opens beside it with the arrow behind the choice, and so do the business system and the object
   behind the action. **All parts** lists everything that the project has, and makes more of it.
+  With **Ready connections** there, an action, a read or a start comes [from the catalogue of systems](ready-connections.md#choosing-it-in-studio).
 - **A new action** asks four questions: what it may change, how much it may do, who has to say yes before, and what happens when it fails. Each
   one is open until a person has answered it, and no answer is filled in. The step can be saved before; the check has a finding for each
   open question that a release cannot do without. The first three answers belong to the action, so they hold for every step that uses it, and
@@ -45,6 +46,8 @@ changes the lines that it is about, and comments, the order and fields that this
 - **A value of the run**, such as the amount that an earlier step gives, is chosen from the list below a field. Each value stands there with its
   type and the step that gives it, those that fit first. In a sentence and in a condition it is put behind the words that are there. The text
   `${steps.invoice.output.amount}` can be written by hand too.
+- **A step with code** has its [script](scripts.md#in-studio) in the form, with hints for its input, what the check finds in each line, and **Try it**
+  below it. What was typed is one change when the person leaves the text.
 - **Allow it** stands at a step, or at an agent, when no policy allows what it uses. It writes a policy without a condition behind the others.
   A policy that forbids it always is not changed: a person has to do that.
 - **A new step** comes with the "+" at its place, or with **Add a step**. In a picture below 60% there is no room for the "+".
@@ -108,6 +111,7 @@ order of the file, and each one says the condition under which it is done.
 | `../edit/EditWorkflows.tsx` | The page for who may change the workflow. The changes are commands of `@nexgile/agent-spec/edit` |
 | `../edit/edit-store.ts` | Undo, redo, and a save after each change, on top of the store of the [code editor](code-editor.md) |
 | `../edit/FourQuestions.tsx`, `../edit/AllowIt.tsx` | What a step of the kind action is asked, and the policy that a step or an agent needs |
+| `../script/ScriptForm.tsx` | The code of a step. `ScriptEditor.tsx` is the editor of the view **Code** beside the picture, and `TryScript.tsx` tries the one step |
 | `../form/FieldForm.tsx` | The form of any place of a file, from `@nexgile/agent-spec/forms`. `labels.ts` has the words for its fields, `ValueChoice.tsx` the list of values |
 | `../project/check.ts` | What is wrong with the files, for every view of a project |
 

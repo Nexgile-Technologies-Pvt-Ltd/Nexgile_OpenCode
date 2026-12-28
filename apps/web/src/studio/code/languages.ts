@@ -1,10 +1,13 @@
 /**
- * How the files of a package are colored and indented: YAML, a head of YAML with Markdown below it (skills), and the policies in Cedar.
+ * How the files of a package are colored and indented: YAML, a head of YAML with Markdown below it (skills), the policies in Cedar, and
+ * scripts in Python and JavaScript.
  * The colors are the text colors of the app, so they can be read on its surfaces in light and dark.
  */
-import { defineLanguageFacet, HighlightStyle, Language, LanguageSupport, StreamLanguage, syntaxHighlighting } from '@codemirror/language'
+import { defineLanguageFacet, HighlightStyle, indentUnit, Language, LanguageSupport, StreamLanguage, syntaxHighlighting } from '@codemirror/language'
+import { javascriptLanguage } from '@codemirror/lang-javascript'
+import { pythonLanguage } from '@codemirror/lang-python'
 import { yaml, yamlFrontmatter } from '@codemirror/lang-yaml'
-import type { Extension } from '@codemirror/state'
+import { EditorState, type Extension } from '@codemirror/state'
 import { tags } from '@lezer/highlight'
 import { parser as markdownParser } from '@lezer/markdown'
 import { partOfPath, PACKAGE_PARTS } from '@nexgile/agent-spec/schema'
@@ -38,13 +41,26 @@ const cedar = StreamLanguage.define<{ inText: boolean }>({
 const FORMATS = {
   yaml: () => yaml(),
   markdown: () => yamlFrontmatter({ content: markdown }),
-  text: () => new LanguageSupport(cedar),
-} as const
+}
+/** The parts that hold plain text, each in a language of its own. */
+const TEXTS: Readonly<Record<string, () => Extension>> = {
+  policies: () => new LanguageSupport(cedar),
+  python: () => new LanguageSupport(pythonLanguage),
+  javascript: () => new LanguageSupport(javascriptLanguage),
+}
 
 /** The language of a file by its path. A file that no package knows has none. */
 export function languageOf(path: string): Extension {
   const part = partOfPath(path)
-  return part ? FORMATS[PACKAGE_PARTS[part.part].format]() : []
+  if (!part) return []
+  const { format } = PACKAGE_PARTS[part.part]
+  return format === 'text' ? TEXTS[part.part]?.() ?? [] : FORMATS[format]()
+}
+
+/** How far a line goes in: four signs in Python, as everybody writes it, and two everywhere else. */
+export function indentOf(path: string): Extension {
+  const wide = partOfPath(path)?.part === 'python' ? 4 : 2
+  return [EditorState.tabSize.of(wide), indentUnit.of(' '.repeat(wide))]
 }
 
 const colors = HighlightStyle.define([

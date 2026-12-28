@@ -9,8 +9,8 @@ import type { Workflow } from '@nexgile/agent-spec/schema'
 import type { StudioMapKind } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { everyChange, versionOf } from '@nexgile/agent-spec/changes/__tests__/every-change'
+import { pictureOf, textOf, type PictureLane } from '@nexgile/agent-picture'
 import { contextOf, factsInWords, laneWords, rowsOf as rowsOfStep, startWords } from '../canvas/facts'
-import { pictureOf, textOf, type PictureLane } from '../canvas/picture'
 import { formLine, limitLines, shapeLines, speakerOf } from '../data-words'
 import { rowsOf as rowsOfEntry } from '../ontology/entry-words'
 
@@ -75,7 +75,7 @@ test('each small change to a step changes the picture or its side page', () => {
     const is = after.model.workflows[id]!
     tried++
     // ids are names for the file. There, a second attempt never comes, so the wait before it is none
-    if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['step.renamed', 'branch.renamed', 'form_field.renamed']).map((key) => `${key}: ${what}`).filter((one) => !/steps\.12\.retry\.wait /.test(one)))
+    if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['step.renamed', 'branch.renamed', 'form_field.renamed']).map((key) => `${key}: ${what}`).filter((one) => !/steps\.1[23]\.retry\.wait /.test(one)))
   }
   expect(unseen).toEqual([])
   expect(tried).toBeGreaterThan(1_000)

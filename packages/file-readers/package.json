@@ -1,0 +1,29 @@
+{
+  "name": "@nexgile/file-readers",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reads Word, Excel, PowerPoint, PDF, email, drawing, web page and text files as Markdown, with notes about what is not in the text. Used by Specs and by the agent Runtime.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "@hyzyla/pdfium": "3.0.1",
+    "@kenjiuno/msgreader": "1.29.0",
+    "@mixmark-io/domino": "2.2.0",
+    "@nexgile/sheet-cells": "workspace:*",
+    "@xmldom/xmldom": "0.8.15",
+    "cfb": "1.2.2",
+    "chardet": "2.2.1",
+    "fflate": "0.8.2",
+    "mammoth": "1.12.3",
+    "pdf-parse-tt-message-gone": "1.1.2",
+    "postal-mime": "4.3.0",
+    "turndown": "7.2.2"
+  }
+}

@@ -67,7 +67,7 @@ describe('an answer', () => {
     await Bun.sleep(300)
     expect([last.done, last.deltas]).toEqual([[], []])
 
-    expect(listed).toEqual(['ask_questions', 'propose_package_change', 'read_business_map', 'read_documents', 'read_package', 'read_package_format', 'read_test_report'])
+    expect(listed).toEqual(['ask_questions', 'propose_package_change', 'propose_systems', 'read_business_map', 'read_documents', 'read_package', 'read_package_format', 'read_ready_connections', 'read_test_report'])
     const req = world.requests.at(-1)!
     // no file, no web page and no terminal; and the time and the cost of a longer answer
     expect(req).toMatchObject({ chatId, messageId: answerId, reads: { places: [] }, maxCostUsd: 5, timeoutMs: 600_000 })
@@ -77,7 +77,7 @@ describe('an answer', () => {
     expect(token).toEqual({ scopes: ['specs:read'] })
     // its token ends with the answer, and a call that was on its way changes nothing
     expect(await world.client(req.mcp!.token).then(() => 'open', () => 'closed')).toBe('closed')
-    await expect(readPackage({ ...world.app.deps, locksHold: studioEnv(world.app.deps).locksHold }, { orgId: world.A, projectId: id, chatId, messageId: answerId, userId: editor.userId }, {})).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(readPackage({ ...world.app.deps, orgRulesHold: studioEnv(world.app.deps).orgRulesHold }, { orgId: world.A, projectId: id, chatId, messageId: answerId, userId: editor.userId }, {})).rejects.toMatchObject({ code: 'forbidden' })
   })
 
   test('reads the files, the guide and the business map', async () => {

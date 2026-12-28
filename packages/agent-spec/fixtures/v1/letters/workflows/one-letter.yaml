@@ -1,0 +1,57 @@
+id: one-letter
+title: One letter
+time_zone: Europe/Berlin
+case: { key: "${input.number}", keep: 30d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    number: { type: integer, title: Number of the letter }
+    customer: { type: string, title: Customer, minLength: 1, maxLength: 40 }
+    # after two customers have become one
+    formerly: { type: string, title: The number that the customer had before, minLength: 1, maxLength: 40 }
+  required: [number, customer]
+kept:
+  letters-of-customer:
+    description: How many letters came from this customer. After a quiet year it begins again.
+    schema: { type: integer }
+    begin: 0
+    key: ${input.customer}
+    keep: 365d
+  customers:
+    description: Everybody who has written so far.
+    schema: { type: array, maxItems: 1000, items: { type: string, maxLength: 40 } }
+    begin: []
+    keep: 400d
+steps:
+  - id: before
+    title: Take over what is kept under the old number
+    kind: remember
+    when: not is_missing(${input.formerly})
+    name: letters-of-customer
+    key: ${input.formerly}
+    forget: true
+  - id: take-over
+    title: Count the letters of the old number too
+    kind: remember
+    when: not is_missing(${steps.before.output.before})
+    name: letters-of-customer
+    add: ${steps.before.output.before}
+  - { id: count, title: One more letter of this customer, kind: remember, name: letters-of-customer, add: 1 }
+  - { id: known, title: Has this customer written before?, kind: remember, name: customers, put: "${input.customer}" }
+  - id: answer
+    title: What to say
+    kind: choose
+    branches:
+      - id: first
+        title: The first letter
+        when: not ${steps.known.output.wasThere}
+        steps:
+          - { id: welcome, title: Welcome, kind: end, result: first-letter, message: "${input.customer} writes for the first time." }
+    otherwise:
+      steps:
+        - { id: again, title: Somebody we know, kind: end, result: known-customer, message: "This is letter ${steps.count.output.value} of ${input.customer}." }
+output:
+  letters: ${steps.count.output.value}
+deadline: 1h

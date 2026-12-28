@@ -68,6 +68,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   `duplicate`, `unknown_run`, `wrong_workspace`, `resynced`).
 - Steps applied and ignored: `sum by (result) (increase(handoff_step_events_total[1h]))` (`applied`, `duplicate`, also for an
   earlier round, `unknown_run`, `wrong_workspace`, `no_steps`).
+- Changes that were tried out in the running application: `sum by (result) (increase(handoff_tries_total[1h]))` (`applied`, `duplicate`, also
+  for an earlier round or a run that was stopped, `unknown_run`, `wrong_workspace`, `no_steps`).
 - Requests refused at a limit: `sum by (limit) (increase(handoff_budget_refusals_total[1h]))` (`person_rate`,
   `active_runs`, `daily_budget`).
 - Runners: PLT-07's workspace and runner dashboards (`RunnersNearCapacity`, runner starts and failures) and PLT-15's
@@ -88,7 +90,11 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
     whether the item was told the run finished without a pull request);
   - CWK-2: `handoff.steps_ignored` (`reason`, as the metric's results), `handoff.change_requested` (`round`, `held_by`),
     `handoff.change_not_taken` (the workspace answered with another round: its image is older than rounds), `handoff.plan_refused`
-    (`code`: the plan was not put on the item).
+    (`code`: the plan was not put on the item);
+  - CWK-4: `handoff.try_ignored` (`reason`, as the metric's results), `handoff.try_recorded` (`test_run_id`, `cases`), `handoff.try_refused` (`code`:
+    the rules of the tests did not take the results; they are not tried again), `handoff.try_not_told` (`why`: `not_found`, `closed`,
+    `merged`, `another_branch` or what the Git host refused; the pull request stays as it is, also without what the checks of CWK-3 left). Never a
+    line, a sentence, a finding or an address.
 - Audit: `work_item.cloud_run_requested`, `_started`, `_finished`, `_stopped`, `_change_requested` and `_taken_over` on the item, with
   the run id, the key, the status, the codes and the amounts.
 
@@ -146,6 +152,36 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Steps that say "done" and are not: turn the steps off, `kill specs.run_steps`
   ([kill-switches.md](kill-switches.md#specsrun_steps)); the runs themselves go on. The rules of what is believed are `believed` in
   `apps/platform-api/src/handoff/steps.ts`.
+- "Tries it out" says that the workspace cannot do it: its image is older than that. It gets the new one when it starts again.
+
+### "Second agent checks" says that nobody checked the change
+
+- "The second agent gave no usable answer": the organisation's AI connection answered with an error, a limit or something else than the
+  question asked for, twice in a round. The runner logs `[threads] thread <id>: not checked` with the reason; check the connection as for a thread that
+  fails. The run went on, and the pull request says it in its first line. **Ask for a change** has the next round checked again.
+- "What the checks may cost was used up": all checks of a run cost at most a quarter of its budget. A large change needs a larger budget.
+- It finds too much that is no problem, or costs too much: `kill specs.run_check` ([kill-switches.md](kill-switches.md#specsrun_check)). Runs
+  then go from the build to the tests.
+
+### The pull request does not say how the change was tried out, or what is left
+
+- The job `handoff.tried` writes both (`apps/platform-api/src/handoff/pull-request-text.ts`; nothing in the workspace does): how it was tried out once the
+  step "Tries it out" ended, and what the second agent's checks left once the thread has reported, when the pull request is known. The page of the run lists what
+  is left in any case (`work_item_run_steps.left_over` of the step `check`; `told_key` says what the pull request has). Look for a job of this kind that
+  failed (`select status, attempts, last_error from jobs where kind = 'handoff.tried' order by created_at desc limit 20`), then for
+  `handoff.try_not_told` with the run's id. `access` and `scope`: the connection may not write pull requests (GitHub: the app's
+  permission "Pull requests: write").
+- A person who edits the description keeps their words: only what stands between `<!-- nexgile:tried-out -->` and
+  `<!-- /nexgile:tried-out -->`, or between `<!-- nexgile-left-for-you -->` and `<!-- /nexgile-left-for-you -->`, is written again, and only when
+  there is something new to say. A box that somebody ticked stays ticked. The line with `<!-- nexgile-not-checked -->` goes away once a later round was checked.
+
+### A run has no video
+
+- The page of the run says why. "The storage of the organisation is full": `work_item_run_films.no_room`; free storage or raise its limit, the next try has a
+  video again. Its days are over: `spec_projects.settings.runVideos.days` (90 when the project says nothing); the pictures stay.
+- It never came: `select id, created_at, arrived_at, upload_id is not null as uploading from work_item_run_films where run_id = '<run>'`. Without a row the
+  workspace did not send it: look in its runner's log for `[run-films]`. Its image may be older than films; it gets the new one when it starts again.
+- Videos are deleted by the daily job `handoff.films.sweep`. A video whose days are over is refused from that minute on, also before the job.
 
 ### The budget refusal
 

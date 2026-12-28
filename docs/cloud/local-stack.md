@@ -259,6 +259,7 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4153 | development sign-in of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_SIGN_IN_PORT` |
 | 4154 | made-up outside services of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_APPS_PORT` |
 | 4155 | sealed boxes of the agent stack (only `bun run agents:dev --boxes`) | `NEXGILE_DEV_AGENTS_BOXES_PORT` |
+| 4157 | made-up systems of the agent stack, over TLS with a client certificate (only `bun run agents:dev`) | `NEXGILE_DEV_BUSINESS_TLS_PORT` |
 | 5182 | agent console (only `bun run agents:dev`) | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | PostgreSQL of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_PG_PORT` |
 

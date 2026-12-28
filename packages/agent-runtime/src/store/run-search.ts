@@ -115,7 +115,7 @@ export async function getRunFacts(tx: AreaTx, runId: string): Promise<RunFacts |
     record_deleted: boolean
   }
   const row = one(await sqlOf(tx)<Raw>`
-    select l.version, l.digest, l.state, r.event_count as events, c.data_key_destroyed_at is not null as values_deleted, r.record_deleted_by is not null as record_deleted,
+    select l.version, l.digest, l.state, r.event_count as events, c.data_key_destroyed_at is not null or r.values_deleted_at is not null as values_deleted, r.record_deleted_by is not null as record_deleted,
       (select at from run_events e where e.area_id = r.area_id and e.run_id = r.id and e.number = r.event_count) as last_event_at
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id join releases l on l.area_id = r.area_id and l.id = r.release_id
     where r.area_id = ${tx.area} and r.id = ${runId}`)

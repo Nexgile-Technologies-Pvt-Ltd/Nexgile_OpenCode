@@ -1,4 +1,4 @@
-/** What a page may save as a connection of an area (CNX-11, #2019): docs/agents/area-settings.md. */
+/** What a page may save as a connection of an area (CNX-11, #2019, and CNX-13, #2021): docs/agents/area-settings.md. */
 import { describe, expect, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Json } from '@nexgile/agent-runtime/contracts'
@@ -35,12 +35,12 @@ describe('a value from a page', () => {
     expect(taken(mcp({}))).toMatchObject({ secret: null, forTests: false })
   })
 
-  test('names no place of a secret, no worker, no systems for tests and no other kind', () => {
+  test('names no place of a secret and no systems for tests, and each kind needs its switch', () => {
     expect(said(mcp({ sign_in: 'bearer' }, { secret: { env: 'HOME' } }))).toEqual([expect.stringMatching(/^secret: is "stored"/)])
     expect(said(mcp({ sign_in: 'bearer' }, { secret: { file: '/etc/passwd' } }))).toEqual([expect.stringMatching(/^secret: is "stored"/)])
     expect(said(mcp({}, { test: { worlds: 'http://127.0.0.1:4151/_dev/worlds', system: 'x' } }))).toEqual([expect.stringMatching(/^test: is true/)])
-    expect(said({ kind: 'worker', settings: {} })).toEqual([expect.stringMatching(/^kind: stands in the settings file alone/)])
-    expect(said({ kind: 'http', settings: { url: 'http://localhost:4160', sign_in: 'none' } })).toEqual([expect.stringMatching(/^kind: stands in the settings file alone/)])
+    expect(said({ kind: 'worker', settings: {} })).toEqual([expect.stringMatching(/^kind: needs the switch "connections"/)])
+    expect(said({ kind: 'ftp', settings: {} })).toEqual([expect.stringMatching(/^kind: is not a kind of connection/)])
   })
 
   test('a mistake is said with its field, as for the file', () => {
@@ -106,7 +106,116 @@ describe('a value from a page', () => {
   })
 
   test('is a setting only with the part', () => {
-    expect([kind().isThere!('finance'), kind('', 'settings').isThere!('finance'), kind().isThere!('sales')]).toEqual([true, false, false])
+    expect([kind().isThere!('finance'), kind('', 'connections').isThere!('finance'), kind('', 'settings').isThere!('finance'), kind().isThere!('sales')]).toEqual([true, true, false, false])
+  })
+})
+
+describe('a system over HTTP', () => {
+  const http = (settings: { [name: string]: Json }, more: { [name: string]: Json } = {}): Json => ({ kind: 'http', settings: { url: 'https://yardly.example.com/api', sign_in: 'none', ...settings }, ...more })
+  const ON = 'connections'
+  const KEPT = { secret: 'stored' }
+
+  test('is taken in the words of the settings file, only with its own switch', () => {
+    const value = http({ sign_in: { oauth: { token_url: 'https://login.example.com/token', client_id: 'one', signed: { as: 'client', algorithm: 'PS256', certificate_as: 'x5t#S256' } } }, client_certificate: true, ca: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----', at_once: 3 }, { ...KEPT, test: true })
+    const reading = kind('', ON).read('finance', value, 'yardly')
+    expect(reading).toMatchObject({ ok: true, value: { name: 'yardly', kind: 'http', secret: 'stored', forTests: true } })
+    expect(writeConnection((reading as { value: ConnectionSettings }).value) as Json).toEqual(value)
+    expect(said(value, '', 'mcp')).toEqual([expect.stringMatching(/^settings\.client_certificate: is a new part of connections over HTTP/)])
+    expect(said(http({}), '', 'mcp')).toEqual([expect.stringMatching(/^kind: needs the switch "connections"/)])
+    expect(said(mcp({}), '', ON)).toEqual([expect.stringMatching(/^kind: needs the switch "mcp"/)])
+  })
+
+  test('never signs in as the machine of the Runtime: only the settings file says who that is', () => {
+    const aws = { service: 'execute-api', region: 'eu-central-1' }
+    expect(said(http({ sign_in: { aws: { ...aws, access: 'machine' } } }), '', ON)).toEqual([expect.stringMatching(/^settings\.sign_in\.aws\.access: is "keys" on a page/)])
+    expect(said(http({ sign_in: { aws } }, KEPT), '', ON)).toEqual([])
+  })
+
+  test('leads out of the network at every address, and inside only to a host of "connectionHosts"', () => {
+    const inside = expect.stringMatching(/leads into the network of the Runtime\. .+"connectionHosts" of the area$/)
+    expect(said(http({ url: 'https://169.254.169.254/latest' }), '', ON)).toEqual([inside])
+    expect(said(http({ openapi: 'https://10.0.0.1/openapi.json' }), '', ON)).toEqual([inside])
+    expect(said(http({ openapi: '/openapi.json' }), '', ON)).toEqual([])
+    expect(said(http({ sign_in: { aws: { service: 's3', region: 'eu-central-1', role: 'arn:aws:iam::123456789012:role/a', sts_url: 'https://localhost/sts' } } }, KEPT), '', ON)).toEqual([inside])
+    const erp = http({ url: 'https://erp.corp/soap' })
+    expect(said(erp, '    mcpServers: { hosts: [erp.corp] }\n', ON)).toEqual([inside])
+    expect(said(erp, '    connectionHosts: [ERP.corp]\n', ON)).toEqual([])
+    expect(said(mcp({ url: 'https://erp.corp/mcp' }), '    connectionHosts: [erp.corp]\n')).toEqual([])
+    expect(said(http({ url: 'https://other.corp/soap' }), '    connectionHosts: [erp.corp]\n', ON)).toEqual([inside])
+  })
+
+  test('needs a second administrator for another address, another way, another authority and another certificate', () => {
+    const own = kind('', ON)
+    const read = (value: Json) => (own.read('finance', value, 'yardly') as { value: ConnectionSettings }).value
+    const from = read(http({ sign_in: { basic: { user: 'agents' } } }, KEPT))
+    const looser = (settings: { [name: string]: Json }, more = {}) => own.looser!(from, read(http({ sign_in: { basic: { user: 'agents' } }, ...settings }, { ...KEPT, ...more }))).map(({ path }) => path.join('.'))
+    expect(looser({ url: 'https://yardly.example.com/other' })).toEqual(['settings.url'])
+    expect(looser({ sign_in: { basic: { user: 'somebody' } } })).toEqual(['settings.sign_in'])
+    expect(looser({ ca: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----' })).toEqual(['settings.ca'])
+    expect(looser({ client_certificate: true })).toEqual(['settings.client_certificate'])
+    expect(looser({}, { test: true })).toEqual(['test'])
+    expect(looser({ at_once: 5, per_second: 2, openapi: '/openapi.json', tls: 'verify' })).toEqual([])
+  })
+})
+
+describe('the other kinds', () => {
+  const ON = 'connections'
+  const KEPT = { secret: 'stored' }
+  const INSIDE = '    connectionHosts: [db.corp, 127.0.0.1]\n'
+  const sql = (settings: { [name: string]: Json } = {}, more: { [name: string]: Json } = KEPT): Json => ({ kind: 'sql', settings: { system: 'postgresql', host: 'db.corp', database: 'orders', user: 'reads', ...settings }, ...more })
+  const read = (value: Json, lines = '', name = 'one') => (kind(lines, ON).read('finance', value, name) as { value: ConnectionSettings }).value
+  const same = (value: Json, lines = '') => expect(writeConnection(read(value, lines)) as Json).toEqual(value)
+
+  test('a database is taken as the file writes it, at a host outside with its certificate and inside where the file names it', () => {
+    same(sql({ port: 6432, tls: 'verify', sign_in: 'certificate' }), INSIDE)
+    expect(said(sql(), INSIDE, ON)).toEqual([])
+    expect(said(sql({ tls: 'off' }), INSIDE, ON)).toEqual([])
+    const inside = expect.stringMatching(/^settings\.host: leads into the network of the Runtime\. .+"connectionHosts" of the area$/)
+    for (const host of ['db.corp', '127.0.0.1', '169.254.169.254', '10.1.2.3', 'localhost', '::1', '::ffff:10.0.0.1', '0.0.0.0', '2130706433', '0x7f000001', '127.1']) expect([host, said(sql({ host }), '', ON)]).toEqual([host, [inside]])
+    expect(said(sql({ host: 'db.example.com' }), '', ON)).toEqual([])
+    expect(said(sql({ host: 'db.example.com', tls: 'off' }), '', ON)).toEqual([expect.stringMatching(/^settings\.tls: has to be "verify"/)])
+  })
+
+  test('the name of a database is the name of one machine, and never a list or the settings of a driver', () => {
+    for (const host of ['db.example.com,10.0.0.1', 'db.example.com;x=1', 'db.example.com\\\\SQLEXPRESS', '-db.example.com', 'db.example.com:1521', '(ADDRESS)', 'db.example.com%2f', '[::1']) {
+      expect([host, said(sql({ system: 'sqlserver', host }), INSIDE, ON)]).toEqual([host, [expect.stringMatching(/^settings\.host: /)]])
+    }
+  })
+
+  test('another machine, account, encryption or person for whom it reads needs a second administrator', () => {
+    const own = kind(INSIDE, ON)
+    const looser = (settings: { [name: string]: Json }) => own.looser!(read(sql(), INSIDE), read(sql(settings), INSIDE)).map(({ path }) => path.join('.'))
+    for (const [name, value] of Object.entries({ system: 'mysql', host: '127.0.0.1', port: 5433, database: 'other', user: 'writes', sign_in: 'certificate', tls: 'off', ca: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----', person_setting: 'app.person' })) {
+      expect([name, looser({ [name]: value })]).toEqual([name, [`settings.${name}`]])
+    }
+    expect(looser({ at_once: 3, time_zone: 'Europe/Berlin', tls: 'verify' })).toEqual([])
+    // another kind under the same name leads elsewhere, whatever it is
+    expect(own.looser!(read(sql(), INSIDE), read({ kind: 'worker', settings: {} })).map(({ path }) => path)).toEqual([['kind']])
+  })
+
+  test('ServiceNow, SharePoint and a system of the catalogue, with the addresses that they really call', () => {
+    const now = (url: string): Json => ({ kind: 'servicenow', settings: { url, sign_in: { basic: { user: 'agents' } } }, ...KEPT })
+    same(now('https://acme.service-now.com'))
+    expect(said(now('https://10.0.0.1'), '', ON)).toEqual([expect.stringMatching(/^settings\.url: leads into the network/)])
+    const person = { authorize_url: 'https://login.example.com/a', token_url: 'https://login.example.com/t', client_id: 'one', scope: 'offline_access Sites.Read.All' }
+    const sites = (more: { [name: string]: Json } = {}): Json => ({ kind: 'sharepoint', settings: { sites: ['https://example.sharepoint.com/sites/handbook'], url: 'https://graph.microsoft.com/v1.0', sign_in: { person: { ...person, ...more } } }, ...KEPT })
+    same(sites())
+    expect(said(sites({ token_url: 'https://127.0.0.1/t' }), '', ON)).toEqual([expect.stringMatching(/^settings\.sign_in\.person\.token_url: leads into the network/)])
+    const app = (settings: { [name: string]: Json }): Json => ({ kind: 'app', settings: { app: 'todoist', sign_in: 'key', ...settings }, ...KEPT })
+    same(app({ actions: ['find-tasks'] }))
+    expect(said({ ...(app({ made_up: 'http://127.0.0.1:4154' }) as object), test: true }, '', ON)).toEqual([expect.stringMatching(/^settings\.made_up: leads into the network/)])
+    expect(said(app({ app: 'nobody' }), '', ON)).toEqual([expect.stringMatching(/^settings\.app: The catalogue here has no system "nobody"/)])
+  })
+
+  test('a worker with the secrets of its functions, each kept in the Runtime', () => {
+    const worker = (more: { [name: string]: Json } = {}): Json => ({ kind: 'worker', settings: { functions: { 'send-tax': { secrets: ['tax-key'] } } }, secrets: { 'tax-key': 'stored' }, ...more })
+    same(worker())
+    expect(read(worker()).functionSecrets).toEqual([{ name: 'one-tax-key', field: 'tax-key', place: 'stored' }])
+    expect(said(worker({ secrets: { 'tax-key': { env: 'HOME' } } }), '', ON)).toEqual([expect.stringMatching(/^secrets\.tax-key: is "stored"/)])
+    expect(said(worker({ secrets: {} }), '', ON)).toEqual([expect.stringMatching(/names "tax-key", which is missing in "secrets"/)])
+    // neither its place nor the names of the secrets are mistaken for a secret
+    const { isNoSecret } = kind('', ON)
+    expect([['secret'], ['secrets', 'tax-key'], ['settings', 'functions', 'send-tax', 'secrets', '0'], ['settings', 'url'], ['settings', 'functions', 'x']].map((path) => isNoSecret!(path))).toEqual([true, true, true, false, false])
   })
 })
 
@@ -138,12 +247,15 @@ describe('another way needs a second administrator', () => {
 
 test('a name that a secret of a worker has is taken, and an area has a most', () => {
   const settings = settingsWith()
-  settings.areas[0]!.connections.push({ name: 'payer', kind: 'worker', settings: {}, forTests: false, secret: null, functionSecrets: [{ name: 'payer-key', field: 'key', place: { env: 'X' } }] })
   const own = connectionsKind(settings, systemClock)
   const one = taken(mcp({}))
   const now = () => ({})
-  expect(own.needs!('finance', { 'payer-key': one }, now, 'payer-key')).toHaveLength(1)
-  expect(own.needs!('finance', { other: one }, now, 'other')).toEqual([])
+  const payer: ConnectionSettings = { name: 'payer', kind: 'worker', settings: {}, forTests: false, secret: null, functionSecrets: [{ name: 'payer-key', field: 'key', place: { env: 'X' } }] }
+  const named = (name: string): ConnectionSettings => ({ ...one, name })
+  expect(own.needs!('finance', { payer, 'payer-key': named('payer-key') }, now, 'payer-key')).toHaveLength(1)
+  expect(own.needs!('finance', { payer, other: named('other') }, now, 'other')).toEqual([])
+  // and the other way round: a worker whose secret would have the name of a connection
+  expect(own.needs!('finance', { payer, 'payer-key': named('payer-key') }, now, 'payer').map(({ path }) => path)).toEqual([['secrets', 'key']])
   const many = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, at) => [`c${at}`, one]))
   expect([own.needs!('finance', many(300), now, 'c1').length, own.needs!('finance', many(301), now, 'c1').length]).toEqual([0, 1])
 })

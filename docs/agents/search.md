@@ -150,7 +150,7 @@ TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-sear
 
 - **`use: decide`** is not possible for documents of a package, with any `by`: nobody approves them one by one ([knowledge.md](knowledge.md#documents-of-a-package)).
 - A question whose answer is spread over several documents is one for [facts](knowledge.md#facts-out-of-documents).
-- Documents that many agents share, and settings such as weights and filters, are being built ([#1964](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1964)).
+- Settings such as weights and filters are being built ([#1964](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1964)).
 
 ## For developers
 

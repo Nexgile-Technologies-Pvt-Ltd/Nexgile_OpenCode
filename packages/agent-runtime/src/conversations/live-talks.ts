@@ -5,11 +5,11 @@
  */
 import type { ContentChecks, ContentKind } from '../contracts/index.ts'
 import type { AnswerSource, ChatAnswer } from '../agent-step/index.ts'
-import type { ToolRef } from '../contracts/scope.ts'
+import type { UsedTool } from '../contracts/scope.ts'
 import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { Bell } from '../store/bell.ts'
 import {
-  CONVERSATIONS_CHANNEL, type ConversationRow, getConversation, getTurn, listSaid, listTalkEvents, standingsOfTalks, type Store, stoppedAmong, type TalkEventRow, type TalkNews, type TalkStanding,
+  CONVERSATIONS_CHANNEL, type ConversationRow, getConversation, getTurn, listSaid, listTalkEvents, type OpenAsk, standingsOfTalks, type Store, stoppedAmong, type TalkEventRow, type TalkNews, type TalkStanding,
 } from '../store/index.ts'
 import { Eyes, wordsOf } from './eyes.ts'
 import { problemOfAnswer } from './sentences.ts'
@@ -25,12 +25,14 @@ export type TalkFrame =
   /** From this character on, the answer is `text`. */
   | (Numbered & { type: 'text'; from: number; text: string })
   | (Numbered & { type: 'source'; source: AnswerSource })
-  | (Numbered & { type: 'tool.began'; call: string; tool: ToolRef; title: string })
-  | (Numbered & { type: 'tool.ended'; call: string; tool: ToolRef; title: string; state: 'done' | 'not_done' | 'unknown'; id: string | null })
-  | (Numbered & { type: 'approval'; call: string; id: string; tool: ToolRef; title: string; state: 'open' | 'over' })
+  | (Numbered & { type: 'tool.began'; call: string; tool: UsedTool; title: string })
+  | (Numbered & { type: 'tool.ended'; call: string; tool: UsedTool; title: string; state: 'done' | 'not_done' | 'unknown'; id: string | null; ms?: number })
+  | (Numbered & { type: 'approval'; call: string; id: string; tool: UsedTool; title: string; state: 'open' | 'over'; after?: number })
+  | (Numbered & { type: 'question'; call: string; id: string; state: 'open' | 'over'; after?: number })
   | (Numbered & { type: 'turn.ended'; state: 'answered' | 'stopped' })
   | (Numbered & { type: 'turn.failed'; problem: AnswerProblem; canTryAgain: boolean })
-  | { type: 'state'; turn: number; state: Extract<AnswerState, 'in_line' | 'works' | 'waits' | 'held'> }
+  /** `asks`: what the answer waits for. It comes once more when somebody has said something about one of them, so whoever shows them reads the message again. */
+  | { type: 'state'; turn: number; state: OpenState; asks: OpenAsk[] }
   /** What came before this number is not here any more: the messages say how it stands. */
   | { type: 'again'; number: number }
 
@@ -182,7 +184,7 @@ interface Seat {
   after: number | undefined
   /** By their turns: with the signs, and as the person reads it. */
   answers: Map<number, { kept: ChatAnswer; read: string }> | null
-  states: Map<number, AnswerState>
+  states: Map<number, { state: OpenState; asks: OpenAsk[] }>
 }
 
 /** The windows of one conversation. */
@@ -331,7 +333,7 @@ class Room {
     }
     if (news === before) last = Math.max(last, standing.events)
     const states = statesNow(standing)
-    for (const [turn, state] of states) if (seat.states.get(turn) !== state) frames.push({ type: 'state', turn, state })
+    for (const [turn, now] of states) if (!Bun.deepEquals(seat.states.get(turn), now)) frames.push({ type: 'state', turn, ...now })
     Object.assign(seat, { after: last, answers, states })
     if (frames.length > 0 && this.seats.has(seat)) seat.window.send(frames)
   }
@@ -362,4 +364,4 @@ const withOpened = (answer: ChatAnswer, { piece, source }: Opened): ChatAnswer =
 
 /** How the answers stand that are not there yet. */
 type OpenState = Extract<AnswerState, 'in_line' | 'works' | 'waits' | 'held'>
-const statesNow = ({ open }: TalkStanding): Map<number, OpenState> => new Map(open.map((one) => [one.turn, stateOfRun(one) as OpenState]))
+const statesNow = ({ open }: TalkStanding): Seat['states'] => new Map(open.map(({ turn, asks, ...one }) => [turn, { state: stateOfRun({ ...one, waitsForPerson: asks.length > 0 }) as OpenState, asks }]))

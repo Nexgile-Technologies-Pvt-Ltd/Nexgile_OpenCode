@@ -15,6 +15,9 @@ export const RECORDS_MIN_GAP_MS = 2000
 /** Reads after the first for ids still unknown, each waiting twice as long as the one before. */
 export const RECORDS_RETRIES = 5
 
+/** So many that wait no more are remembered. */
+const GONE_KEPT = 1000
+
 export interface SuggestionRecords {
   get(id: string): Suggestion | undefined
   /** Every record read, in the order the server listed them. */
@@ -25,10 +28,14 @@ export interface SuggestionRecords {
   subscribe(listener: () => void): () => void
   /** Increases with every read that changed something. */
   version(): number
+  /** One that waited in an earlier read and not in the last one: its marks come back at once when its decision is undone, its record later. */
+  was(id: string): Suggestion | undefined
+  /** Whether they were read once: before, an empty list says nothing. */
+  isRead(): boolean
 }
 
 /** No records, and nothing asked for: for someone who may not read the list (SGN-2.2, a guest). */
-export const NO_RECORDS: SuggestionRecords = { get: () => undefined, list: () => [], want: () => {}, refresh: async () => {}, subscribe: () => () => {}, version: () => 0 }
+export const NO_RECORDS: SuggestionRecords = { get: () => undefined, list: () => [], want: () => {}, refresh: async () => {}, subscribe: () => () => {}, version: () => 0, was: () => undefined, isRead: () => true }
 
 export interface SuggestionRecordsOptions {
   list: () => Promise<readonly Suggestion[]>
@@ -42,8 +49,10 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
   const gap = options.minGapMs ?? RECORDS_MIN_GAP_MS
   const setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
   let byId = new Map<string, Suggestion>()
+  const gone = new Map<string, Suggestion>()
   let version = 0
   let lastRead = -Infinity
+  let isRead = false
   let reading: Promise<void> | null = null
   // when the queued read is due (a timer cannot be moved, so a sooner one is added and the later one does nothing)
   let queued: number | null = null
@@ -83,9 +92,13 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
         (items) => {
           const next = new Map(items.map((s) => [s.id, s]))
           const same = next.size === byId.size && [...next].every(([id, s]) => byId.get(id)?.updatedAt === s.updatedAt)
+          for (const [id, record] of byId) if (!next.has(id)) gone.set(id, record)
+          for (const id of [...gone.keys()].slice(0, Math.max(0, gone.size - GONE_KEPT))) gone.delete(id)
           byId = next
-          if (!same) {
-            version++
+          const isFirst = !isRead
+          isRead = true
+          if (!same) version++
+          if (!same || isFirst) {
             for (const l of [...listeners]) l()
           }
         },
@@ -121,6 +134,8 @@ export function createSuggestionRecords(options: SuggestionRecordsOptions): Sugg
       return () => listeners.delete(listener)
     },
     version: () => version,
+    was: (id) => gone.get(id),
+    isRead: () => isRead,
   }
 }
 

@@ -8,7 +8,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { Difference, SPECS_DIFFERENCE_ROUTES } from '@nexgile/platform-client'
 import type { z } from 'zod'
-import { decide as mayDo, scopesOf } from '../../authz/authorize.ts'
+import { decide as mayDo, orgScope, scopesOf } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -16,10 +16,14 @@ import { ApiError } from '../../http/errors.ts'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import { deputiesNow, standsInFor } from '../../specs/deputies/store.ts'
-import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../../specs/http.ts'
+import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../../specs/http.ts'
+import { openPointsEnv } from '../../specs/open-points/routes.ts'
 import { readerOf } from '../../specs/requirement-sources.ts'
 import { mayOnTests } from '../../testing/authz.ts'
-import { actionsOf, decide, handOver, reopen, takeOverTest, workAgain } from './decide.ts'
+import { decide, handOver, reopen, takeOverTest, workAgain } from './decide.ts'
+import { differencesEnv } from './env.ts'
+import { lookAfter, lookedAfter } from './looked-after.ts'
+import { actionsOf } from './rights.ts'
 import { countDifferences, listDifferences, readDifference, type DifferenceRow } from './store.ts'
 import { differencesFor, type DifferenceReader } from './view.ts'
 import { differenceWorkEnv, planFor } from './work.ts'
@@ -52,12 +56,12 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
     const row = await readDifference(tx, projectId, number)
     if (!row) throw new ApiError('not_found')
     const { userId } = readerOf(ctx.principal)
-    const planOf = async (of: DifferenceRow, agreed: string | null) => {
+    const planOf = async (of: DifferenceRow) => {
       const mayStart = (await mayDo(tx, ctx.principal, 'workspace.create', { orgId: tx.orgId })).allow
-      return planFor(tx, differenceWorkEnv(deps), of, { userId, mayStart, agreed })
+      return planFor(tx, differenceWorkEnv(deps), of, { userId, mayStart })
     }
     const mayTakeTests = async () => deps.flags.isEnabled('specs.tests', { orgId: tx.orgId, userId }) && (await mayOnTests(tx, userId, projectId, 'tests.write'))
-    return (await differencesFor(tx, projectId, [row], reader, { planOf, mayTakeTests }))[0]!
+    return (await differencesFor(tx, projectId, [row], reader, { planOf, mayTakeTests, deputies: differencesEnv(deps).deputies, now: deps.now() }))[0]!
   }
   /** Changes one difference, and answers it as it is then. */
   const change = (ctx: RequestContext, params: Params & { number: number }, name: string, use: (tx: OrgTx, reader: DifferenceReader) => Promise<void>) =>
@@ -92,13 +96,13 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
     'specs.differences.decide': {
       ...write,
       handle: (ctx, { params, body }) =>
-        change(ctx, params, 'specs.differences.decide', (tx, reader) => decide(tx, differenceWorkEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number, body)),
+        change(ctx, params, 'specs.differences.decide', (tx, reader) => decide(tx, differenceWorkEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number, body, { points: openPointsEnv(deps), reader: readerOf(ctx.principal) })),
     },
 
     'specs.differences.handOver': {
       ...write,
       handle: (ctx, { params, body }) =>
-        change(ctx, params, 'specs.differences.handOver', (tx, reader) => handOver(tx, differenceWorkEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number, body.userId)),
+        change(ctx, params, 'specs.differences.handOver', (tx, reader) => handOver(tx, differenceWorkEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number, body)),
     },
 
     'specs.differences.reopen': {
@@ -116,6 +120,26 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
     'specs.differences.takeTest': {
       ...write,
       handle: (ctx, { params }) => change(ctx, params, 'specs.differences.takeTest', (tx) => takeOverTest(tx, differenceWorkEnv(deps), actorOf(ctx), params.projectId, params.number, params.testId)),
+    },
+
+    'specs.differences.lookedAfter': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx, { params }) => lookedAfter(orgScope(ctx).tx, actorOf(ctx), params.documentId.toLowerCase()),
+    },
+
+    'specs.differences.lookAfter': {
+      // the text of a page may be locked: who looks after it is asked of the project's right to edit pages (looked-after.ts)
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const documentId = params.documentId.toLowerCase()
+        await lookAfter(tx, differencesEnv(deps), actorOf(ctx), documentId, body.userId)
+        return lookedAfter(tx, actorOf(ctx), documentId)
+      },
     },
   }
 }

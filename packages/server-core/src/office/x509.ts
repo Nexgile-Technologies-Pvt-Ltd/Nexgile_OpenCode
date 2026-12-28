@@ -79,6 +79,7 @@ const OID = {
   subjectKeyId: '2.5.29.14',
   authorityKeyId: '2.5.29.35',
   serverAuth: '1.3.6.1.5.5.7.3.1',
+  clientAuth: '1.3.6.1.5.5.7.3.2',
 } as const
 
 function name(commonName: string, organization: string): Buffer {
@@ -120,6 +121,8 @@ export interface CertificateSpec {
   notBefore: Date
   notAfter: Date
   isCa: boolean
+  /** What a certificate that is no authority proves: a server (the default), or whoever calls one */
+  usage?: 'server' | 'client'
   dnsNames?: string[]
   ipAddresses?: string[]
 }
@@ -139,7 +142,7 @@ export function createCertificateDer(spec: CertificateSpec): Buffer {
     extension(OID.authorityKeyId, false, seq(tlv(0x80, keyId(issuer.publicKey)))),
   ]
   if (!spec.isCa) {
-    extensions.push(extension(OID.extKeyUsage, false, seq(oid(OID.serverAuth))))
+    extensions.push(extension(OID.extKeyUsage, false, seq(oid(spec.usage === 'client' ? OID.clientAuth : OID.serverAuth))))
     const names = [
       ...(spec.dnsNames ?? []).map(dns => tlv(0x82, Buffer.from(dns, 'ascii'))),
       ...(spec.ipAddresses ?? []).map(ip => tlv(0x87, ipBytes(ip))),

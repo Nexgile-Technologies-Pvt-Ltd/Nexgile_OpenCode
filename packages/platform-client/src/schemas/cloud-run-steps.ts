@@ -44,6 +44,14 @@ export const CLOUD_RUN_STEP_REASONS = [
   'not_pushed',
   /** Said to be done; the pull request is still being looked up. */
   'awaits_pull_request',
+  /** The second agent gave no usable answer. */
+  'not_checked',
+  /** What the checks of a run may cost was used up before the second agent had read the change. */
+  'check_budget',
+  /** The second agent looked as often as it may, and something that stops the change is left: the pull request names it. */
+  'findings_left',
+  /** Files were changed after the second agent read them. */
+  'check_outdated',
   /** Tries it out: the application did not start. */
   'not_started',
   /** A line does not hold in the running application. */
@@ -64,6 +72,39 @@ export const CLOUD_RUN_STEP_LIMITS = {
   /** What a person asks to be changed. */
   changeChars: 4000,
 } as const
+
+/** What the checks of a second agent left for the person. */
+export const CLOUD_RUN_LEFT_LIMITS = { lines: 20, textChars: 600, placeChars: 400, ruleChars: 200 } as const
+/** How much a finding weighs: it stops the change, it should be put right, or it is good to know. */
+export const CLOUD_RUN_LEFT_WEIGHTS = ['stops', 'should', 'note'] as const
+export type CloudRunLeftWeight = (typeof CLOUD_RUN_LEFT_WEIGHTS)[number]
+/** Why nobody checked the change. `ended`: the run was over before. */
+export const CLOUD_RUN_NOT_CHECKED = ['budget', 'no_answer', 'unreadable', 'ended'] as const
+export type CloudRunNotChecked = (typeof CLOUD_RUN_NOT_CHECKED)[number]
+
+export const CloudRunLeftLine = z.strictObject({
+  weight: z.enum(CLOUD_RUN_LEFT_WEIGHTS),
+  /** The number of the "Done when" line that it is about (1 for the first), else the rule. */
+  criterion: z.int().min(1).max(200).optional(),
+  rule: z.string().min(1).max(CLOUD_RUN_LEFT_LIMITS.ruleChars).optional(),
+  /** Where in the change: `src/basket.ts:41`. */
+  place: z.string().min(1).max(CLOUD_RUN_LEFT_LIMITS.placeChars).optional(),
+  /** What is wrong and how it shows: an agent's words, secrets masked. */
+  text: z.string().min(1).max(CLOUD_RUN_LEFT_LIMITS.textChars),
+})
+export type CloudRunLeftLine = z.infer<typeof CloudRunLeftLine>
+
+export const CloudRunLeft = z.strictObject({
+  /** When the thread reported. */
+  at: Timestamp,
+  /** Only when no check came to an answer. */
+  notChecked: z.enum(CLOUD_RUN_NOT_CHECKED).optional(),
+  /** What stops the change comes first. */
+  lines: z.array(CloudRunLeftLine).max(CLOUD_RUN_LEFT_LIMITS.lines),
+  /** How many more there are. */
+  more: z.int().min(1).max(10_000).optional(),
+})
+export type CloudRunLeft = z.infer<typeof CloudRunLeft>
 
 const count = z.int().min(0).max(10_000_000).optional()
 
@@ -86,9 +127,10 @@ export const CloudRunStepNumbers = z.strictObject({
   skipped: count,
   total: count,
   newTests: count,
-  /** A second agent checks, tries it out: how often, and what they found. */
+  /** A second agent checks, tries it out: how often, and what they found that stops the change. `left`: what of it the last one still found. */
   rounds: count,
   findings: count,
+  left: count,
   /** Tries it out: the "Done when" lines, and those that hold in the running application. */
   lines: count,
   held: count,

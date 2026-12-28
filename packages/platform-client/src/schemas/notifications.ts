@@ -64,13 +64,14 @@ export const NotificationPreferences = z.strictObject({ items: z.array(Notificat
 
 /** A token of an unsubscribe link (opaque to clients). */
 export const UnsubscribeToken = z.string().min(1).max(600)
-export const UnsubscribeScope = z.enum(['type', 'digest', 'all'])
+/** `feedback` (FDB-3): the message to somebody outside who wrote feedback; the token deletes their name and address. */
+export const UnsubscribeScope = z.enum(['type', 'digest', 'all', 'feedback'])
 
 export const UnsubscribeDescription = z.strictObject({
   orgName: z.string().max(200).nullable(),
   /** Set when the space is the person's personal space (ADR 0014): the page words its question for one, without `orgName`. */
   personal: z.literal(true).optional(),
-  /** The type a `type` token turns off; null for `digest` (every batched type) and `all`. */
+  /** The type a `type` token turns off; null for the other scopes. */
   type: NotificationTypeName.nullable(),
   typeTitleKey: z.string().max(200).nullable(),
   scope: UnsubscribeScope,

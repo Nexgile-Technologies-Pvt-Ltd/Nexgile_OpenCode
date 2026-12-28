@@ -71,7 +71,7 @@ record:
 studio:
   address: https://app.example.com
   # what Studio may ask for: also drafts of people who build agents, for the area with "forTests"
-  orders: [releases, try, tests]
+  orders: [releases, try, tests, tables]
   # each run of the tests of a draft gets a new database here
   testDatabase: { url: { env: AGENTS_TEST_DATABASE_URL }, ownerUrl: { env: AGENTS_TEST_DATABASE_OWNER_URL } }
 
@@ -137,28 +137,31 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `mail.smtp.from` | with a server | The sender: `agents@example.com` or `Agents <agents@example.com>` |
 | `mail.smtp.requireTls` | no | `true`: a server that cannot encrypt gets nothing. `false` only for a server on the same machine or in the same closed network |
 | `mail.folder` | no | In place of `smtp`: each email becomes a file in this folder, for trying the Runtime out |
-| `network` | no | The company's proxy and its own certificate authorities, for every call that leaves the program ([models.md](models.md#proxy-and-certificates)) |
+| `network` | no | The company's proxy and its own certificate authorities, for every call that leaves the program ([models.md](models.md#proxy-and-certificates)). `insideHosts` names the hosts of your own network that a [webhook](programs.md#hosts-inside-your-network) may call |
 | `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
 | `secrets` | no | The company's key services, where secrets of connections can lie: `vault`, `aws` and `azure` ([secrets.md](secrets.md#how-the-runtime-gets-into-a-key-service)) |
 | `studio.address` | no | Nexgile Studio, which this Runtime can be [connected with](connect-studio.md). Without it the program calls no Studio, and packages are installed as files |
-| `studio.orders` | no | What Studio may ask for: `releases` (hear which releases there are), `try` ([run a draft once](try-a-draft.md)) and `tests` ([run the tests of a draft](connect-studio.md#the-tests-of-a-draft)). `[releases]` without it, `[]` for nothing. Drafts run only in areas with `forTests` |
+| `studio.orders` | no | What Studio may ask for: `releases` (hear which releases there are), `try` ([run a draft once](try-a-draft.md)), `tests` ([run the tests of a draft](connect-studio.md#the-tests-of-a-draft)), `tables` ([look at the tables of a database for tests](connect-studio.md#the-tables-of-a-database)) and `rules` ([hold the rules and budgets of units](units.md#in-a-runtime)). `[releases]` without it, `[]` for nothing. Drafts run only in areas with `forTests` |
 | `studio.testDatabase` | with `tests` in `studio.orders` | A PostgreSQL server with the two logins as in `database`, for the [tests of a draft](connect-studio.md#the-tests-of-a-draft): `url` for the program, `ownerUrl` for a login that may make databases there. It is not the database of this Runtime |
 | `boxes` | no | The service that runs code in [sealed boxes](sealed-box.md#install-it): its `address` and the `key` (secret) that both have. `requireTls: false` lets the address begin with `http://`, only for a machine in the same closed network. Without it, code is refused everywhere |
 | `releases.keys` | no | The public keys whose [releases](releases.md) may be installed. Without one, none can |
+| `checks.<id>` | no | A server of your company that is asked before a text or an action goes on, over HTTP or an Open Policy Agent ([company-checks.md](company-checks.md#switch-it-on)). It is asked only for the areas that name it. The [filter of a cloud](cloud-checks.md) that looks at texts stands here, too: `azure-content-safety`, `bedrock-guardrail`, `model-armor` or `nemo-guardrails` |
 | `telemetry.record` | no | Every new event of the record as a line of JSON to your own system: to `url`, or into `file` ([telemetry.md](telemetry.md#the-record-as-a-stream)) |
 | `telemetry.openTelemetry` | no | Traces, numbers and the log to a collector ([telemetry.md](telemetry.md#traces)) |
 | `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever. A shorter time than before holds [a week later](record.md#how-long-it-stays) |
 | `areas.<id>.observationDays` | no | How many days the Runtime keeps [what agents have read](observations.md), to compare it before something is changed. 90 without it |
-| `areas.<id>.conversations` | no | For [conversations with agents](conversations.md): `textsFor` names the roles that may read what other people say in theirs (`administrator`, `builder`, `operator`, `approver`, `auditor`), and each look stands in the record. Without it, nobody. `releaseDays` (1 to 365, 30 without it) says for how long a conversation keeps the version of the agent with which it began |
+| `areas.<id>.conversations` | no | For [conversations with agents](conversations.md): `textsFor` names the roles that may read what other people say in theirs (`administrator`, `builder`, `operator`, `approver`, `auditor`), and each look stands in the record. Without it, nobody. `releaseDays` (1 to 365, 30 without it) says for how long a conversation keeps the version of the agent with which it began. `messageDays` (1 to 36500) deletes a message so many days after it was sent, [also while its conversation goes on](conversations.md#how-long-it-is-kept), with its answer and the files that came with it. Without it, messages stay as long as their conversation. `summaryDays` (not shorter than `messageDays`, and the same without it) says how long the summary of a long conversation may still say what was in them |
 | `areas.<id>.content` | no | What happens with card numbers, email addresses, keys and hidden orders in texts ([content-checks.md](content-checks.md#what-an-area-chooses)), with names, addresses and the numbers of a person ([personal-data.md](personal-data.md#switch-it-on)), and with texts that hurt people ([harmful-content.md](harmful-content.md#switch-it-on)). Without it, the careful values hold |
+| `areas.<id>.checks.<id>` | no | Which of these servers this area asks, where (`places`), and what follows while it is away (`away`): `stop`, which holds without a word about it, `ask` or `go_on` |
 | `areas.<id>.connections.<name>` | no | A business system that agents and workflows of this area may call. A package names it in its `connections.yaml` with the same name, at most 63 small letters, digits and `-`. No other area reaches it. With `sign_in: { person: … }` each person uses [their own account](person-access.md) there |
 | `….kind` | yes | `app`, for a system of [the catalogue](ready-connections.md#set-one-up) (with the switch `connections`), `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)), `servicenow` ([servicenow.md](servicenow.md)), `sharepoint` ([sharepoint.md](sharepoint.md)), `sql` ([databases.md](databases.md)) or `worker`, for [your own functions](workers.md#let-it-in) |
 | `….settings` | yes | Where the system is and how the Runtime signs in, as the page of the kind says |
 | `….secret` | when it signs in, secret | Where the key, the token or the password lies: a file, a variable, a key service, or `stored` in the Runtime ([secrets.md](secrets.md#where-a-secret-can-lie)). A changed secret works without a restart |
 | `….test` | no | For the tests of a package alone: `true` for a system that is there for tests, or where one is made for each test ([tests.md](tests.md#business-systems-for-tests)). Without it no test calls this connection. Not for a `worker` |
 | `….secrets` | only for a `worker`, secret | Where the secrets of its functions lie. `….settings.functions` says which function gets which ([workers.md](workers.md#secrets-for-a-function)) |
+| `areas.<id>.connectionHosts` | no | Hosts inside your network to which a [connection that a page saves](connections.md#what-a-page-may-not-do) may lead, such as `[erp.internal.example.com]`, at most 200. Without it, a page leads only outside. For the connections of this file it says nothing |
 | `areas.<id>.mcpServers` | no | Which [MCP servers](mcp.md#a-connection-that-a-page-saves) an administrator may add on a page (with the switches `mcp` and `settings`): `offered` names some of [the list](mcp.md#well-known-servers), such as `[github, linear]`; `others: false` allows no address that is not on it; `hosts` names hosts inside your network that a page may lead to. Without it: the whole list, any address on the internet, and nothing inside |
 | `areas.<id>.events.<start>` | no | With which secret another system signs the events that [start a workflow](starts.md#with-a-signature). `<start>` is the package, the workflow and the id of the start, such as `refunds.refund.order-returned` |
 | `areas.<id>.hashKeys.<name>` | no, secret | Where a key lies with which steps [sign a text for a partner](reshape-data.md#sign-a-text-for-a-partner): a file, a variable or a key service, as for every [secret](secrets.md#where-a-secret-can-lie), but not `stored`. At least 24 bytes. `<name>` is what packages call it: small letters, digits and `-`, at most 64, and at most 100 keys. A changed key works without a restart |
@@ -212,16 +215,18 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `budgets` | [Budgets for a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
 | `chat` | [Conversations with agents](conversations.md) |
-| `connections` | Connections to more business systems, set up in the Console |
+| `connections` | Connections to more business systems, set up in the Console: [more databases](databases.md), [more ways to sign in](sign-ins.md), and [XML, SOAP, tables and texts](xml.md) |
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
 | `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). Schedules and addresses for events on a page |
 | `hosted` | A Runtime of ours for trials |
-| `knowledge` | [Search by meaning](search.md) in the documents of a package. Knowledge bases that many agents share are being built |
+| `knowledge` | [Search by meaning](search.md) in the documents of a package. [Knowledge bases](knowledge-bases.md) of the area that many agents share, which departments change without a release |
 | `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document, and a server can ask a person back. With `settings`, administrators add one without the file |
+| `memory` | [What a workflow keeps from one run for the next one](kept-values.md): releases with `kept` can be used |
 | `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
 | `outside_index` | An index for the search outside of this Runtime |
-| `quality` | Judging the answers of agents |
-| `runs` | Finding and comparing runs by everything in them. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
+| `programs` | [Other programs follow runs, and are called](programs.md) when one waits for a person or is over |
+| `quality` | [Scores for real work](quality.md): a sample of the runs that are over is judged each day, people say what they think of a run, and somebody is warned when the work becomes worse |
+| `runs` | Finding runs by everything in them, a run [on the picture of its workflow](console.md#a-run-on-its-picture), and two runs beside each other. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
 | `settings` | [Settings of the area that administrators change in the Console](area-settings.md), with every change in a list and a way back |
 | `signs` | [Agents are asked whether they answer](connect-studio.md#whether-an-agent-answers), with the question that their package has for it |
@@ -363,7 +368,7 @@ Many proxies have limits that are too low until somebody raises them:
 | --- | --- | --- |
 | A large request | 50 MB: a file in an answer to a question. A [release](releases.md) has 36 MB at most | `client_max_body_size 50m;` Without it, nginx takes 1 MB |
 | An answer that takes its time | 100 seconds: an undo asks the business system first, and then waits for it | `proxy_read_timeout 100s;` Without it, nginx waits 60 seconds |
-| An answer that stays open and comes in pieces: a [conversation](conversations.md#the-stream-of-events) while the agent writes | 10 minutes, with something every 15 seconds | Nothing: the Runtime sends `X-Accel-Buffering: no`, and nginx then passes each piece on. A proxy of another kind may need a setting that turns buffering off for `text/event-stream` |
+| An answer that stays open and comes in pieces: a [conversation](conversations.md#the-stream-of-events) while the agent writes, or a program that [follows runs](programs.md) | 10 minutes, with something every 15 seconds | Nothing: the Runtime sends `X-Accel-Buffering: no`, and nginx then passes each piece on. A proxy of another kind may need a setting that turns buffering off for `text/event-stream` |
 
 - **A proxy that does not let pieces through** still works: the Console notices, and asks once a second. Only the words then come in larger steps.
 - **A connection that the proxy keeps for the next request** may stand still for 100 seconds at most. The Runtime closes it after 120. A proxy that keeps it for longer now and then sends a request into a connection that is just being closed, and answers 502. That fits nginx, Traefik and the load balancer of Amazon as they are.
@@ -397,7 +402,7 @@ Everybody with a role of the Runtime in an area reads its runs. Whoever has only
 | --- | --- |
 | `GET /runs` | The list, the newest first, with whom each run waits for. `search` finds the beginning of the key of a case or of [what a run is about](interpreter.md#a-run-for-each-of-many) (in any letters), a whole receipt, or the id of a run. `state`, `package` and `workflow` narrow it. `before` takes `next` of the page before. `workflowTitle` is the title of the workflow as the active release has it, or an older one with an open run. It is null when none of these has the workflow, and while the packages cannot be read |
 | `GET /runs/<run>` | One run with its release, its own runs, and the number of its events |
-| `GET /runs/<run>/events` | What happened, in its order. To follow a run, ask again with the last number as `after`. When `state` is `done`, `failed` or `canceled` and no event comes, it is over. An event of the type `newer` is one that a newer version of the Runtime wrote, before somebody went back to this one: `wrote` says what it is called there |
+| `GET /runs/<run>/events` | What happened, in its order. To follow a run, ask with `Accept: text/event-stream` where the area has [`programs`](programs.md#follow-one-run), or ask again with the last number as `after`. When `state` is `done`, `failed` or `canceled` and no event comes, it is over. An event of the type `newer` is one that a newer version of the Runtime wrote, before somebody went back to this one: `wrote` says what it is called there |
 | `GET /runs/<run>/agents` | Who asked whom, also in the runs inside, with how often, how that ended, and what it cost ([teams](teams.md#who-asked-whom)). Each entry names in `askedBy` the one that asked it and stands behind it |
 | `GET /runs/<run>/check` | Reads the whole record and says the first event that somebody changed, added or took away. It looks at the signed list with the run on it, and at the copy of that list when `record.copies` is set |
 | `GET /runs/<run>/export` | The record as one JSON file with the result of the check and the digest of each event |
@@ -435,7 +440,7 @@ The log is one JSON object a line on the standard output. It has ids, routes, ti
 
 At the start the log says `mail_server_does_not_take_emails` when the mail server does not answer or refuses the login, with its [code](approvals.md#when-an-email-does-not-go-out). Emails that wait go out when it is there again. What the emails say is in [approvals.md](approvals.md#emails).
 
-The part `watch` looks once an hour at the tools of the MCP servers ([mcp.md](mcp.md)) at who answers for each agent ([identities.md](identities.md)), at which [access keys](#access-keys) end soon, and at the last days of [approved documents](knowledge.md#who-approves-a-page). It also deletes the [access of people](person-access.md) who were turned off or have no role in the area any more. Once a day it looks at each database, service and document that entries of the business map rest on ([map-watch.md](map-watch.md)). In the log, `tools_changed` says how many entries of packages are not used any more, `entry_confirmed` who said that an entry is still right, and `identities_not_looked_at`, `access_keys_not_looked_at`, `pages_not_looked_at`, `tools_not_looked_at` and `sources_not_looked_at` that a look failed. The next one comes an hour later, for the sources a minute later.
+The part `watch` looks once an hour at the tools of the MCP servers ([mcp.md](mcp.md)) at who answers for each agent ([identities.md](identities.md)), at which [access keys](#access-keys) and which [certificates of connections](sign-ins.md#a-certificate-on-the-line) end soon, and at the last days of [approved documents](knowledge.md#who-approves-a-page). It also deletes the [access of people](person-access.md) who were turned off or have no role in the area any more. Once a day it looks at each database, service and document that entries of the business map rest on ([map-watch.md](map-watch.md)). In the log, `tools_changed` says how many entries of packages are not used any more, `entry_confirmed` who said that an entry is still right, and `identities_not_looked_at`, `access_keys_not_looked_at`, `pages_not_looked_at`, `tools_not_looked_at` and `sources_not_looked_at` that a look failed. The next one comes an hour later, for the sources a minute later.
 
 The part `stops` carries out what an operator has stopped: [stops.md](stops.md). In the log, `stops.run_not_ended` and `stops.run_not_told` name a run that could not be ended or told, and `stops.round_failed` says that the database was away. Each is tried again after two seconds. Nothing new begins in the meantime, because each step asks by itself.
 
@@ -445,7 +450,7 @@ The part `recovery` compares the database with the object store every ten second
 
 Once a day: sessions 30 days after their end, the names that senders gave to their events and requests after 30 days, roles that the settings gave to people who were not here for 90 days (they come back with the next sign-in), problems 90 days after an operator took note of them, and [what agents have read](observations.md) after the `observationDays` of its area. The records of runs have rules of their own.
 
-Once an hour: [conversations](conversations.md#how-long-it-is-kept) after the time that the file of their agent says (`conversations_deleted` in the log).
+Once an hour: [conversations](conversations.md#how-long-it-is-kept) after the time that the file of their agent says (`conversations_deleted` in the log), and the messages of those that go on, with what their summaries say of them, after the `messageDays` and `summaryDays` of the area (`messages_deleted`).
 
 ## One time for all Runtimes
 

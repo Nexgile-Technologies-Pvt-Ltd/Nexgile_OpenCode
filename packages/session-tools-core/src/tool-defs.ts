@@ -851,6 +851,10 @@ export const ReportStepSchema = z.object({
   state: z.enum(['done', 'not_possible']).describe('"done", or "not_possible" when it cannot be done here: say why in summary'),
   summary: z.string().min(1).max(600).describe('One or two sentences for people who do not read code: what came of the step, or why it cannot be done. No names of files or functions'),
   plan: z.string().max(12000).optional().describe('Only with step "plan": the plan itself as Markdown, at most 3,500 characters: what you change and where, what stays as it is, how you check it. It is posted on the work item'),
+  answers: z.array(z.object({
+    finding: z.number().int().min(1).max(100).describe('The number of the finding, as the check gave it'),
+    because: z.string().min(1).max(600).describe('One sentence that begins with "not a problem because"'),
+  })).max(60).optional().describe('Only with step "build", after a second agent sent findings back: those that you leave as they are, each with why. A new checker tests the sentence. A finding that you fixed needs no answer'),
 });
 
 // CWK-4: a thread of a cloud run has its change tried out in the running application.

@@ -20,6 +20,7 @@ as before, and tells its numbers when the line is back.
 | for each agent of a package that is active: when it worked last and [whether it answers](#whether-an-agent-answers) | |
 | each step of a [try](try-a-draft.md) with its values, and the result of a try or of tests, because somebody in Studio asked for it | what this person says to the try: yes or no, an answer, "go on now" |
 | the models that an area for tests can try, by their names | |
+| | [the rules and budgets of units](units.md#in-a-runtime): allowed models and ready connections, content rules, and what a unit may still use this month |
 
 **No input, no output and no name** of the real work is in it: no text of a run, no person, no title of an area, no error message. The
 messages have no field for one (`packages/agent-spec/src/studio-link`), and a text in the place of an id is refused.
@@ -27,7 +28,8 @@ messages have no field for one (`packages/agent-spec/src/studio-link`), and a te
 **Studio cannot** approve, stop, activate or read anything in a Runtime. There is no message for it. The list says which releases exist, and
 which were taken back. An operator of the Runtime [installs and activates](releases.md#four-ways-to-install) them there. When one was taken
 back, the Runtime lets no new run take it, and an operator can decide otherwise. A draft runs only in an area that the Runtime's own settings mark as one for
-tests, and the settings decide whether the Runtime takes drafts at all.
+tests, and the settings decide whether the Runtime takes drafts at all. The rules of units can only take something away: they stand beside the
+Runtime's own settings, and the stricter of the two counts. Whether it takes them, its settings decide too.
 
 ## Pair a Runtime
 
@@ -65,6 +67,12 @@ organisation; each of the two knows only its own half.
 agents that are active and the runs that are open, a clock that is wrong, what an operator has to look at, and the runs of the last 30 days
 with what their models cost. Owners and Admins connect, rename, take a key back and remove there. A Runtime that did not ask for 5 minutes is
 "not heard from".
+
+## A Runtime of a unit
+
+A Runtime can belong to a [unit](units.md). Then only the people of that unit and of those below it see it. It hears of the releases of its unit, of those below it and of those above it, and of
+every release that was taken back. A draft can be tried there when its project belongs to one of these units. With `rules` in [`studio.orders`](#what-the-administrator-of-the-runtime-decides)
+it holds what [the units say about agents](units.md#in-a-runtime).
 
 ## Whether an agent answers
 
@@ -120,7 +128,7 @@ The log has `agent_does_not_answer` and `agent_answers_again` once for each chan
 ```yaml
 studio:
   address: https://app.example.com
-  orders: [releases, try, tests]
+  orders: [releases, try, tests, tables]
   testDatabase:
     url: { env: AGENTS_TEST_DATABASE_URL }
     ownerUrl: { env: AGENTS_TEST_DATABASE_OWNER_URL }
@@ -134,7 +142,7 @@ areas:
 | Setting | What it means |
 | --- | --- |
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
-| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do), which only ask a model of an area for tests. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
+| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do), which only ask a model of an area for tests. `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
 | `studio.testDatabase` | A PostgreSQL server for the [tests of a draft](#the-tests-of-a-draft). `tests` needs it |
 
@@ -169,6 +177,26 @@ has nothing of the real work:
 What goes wrong is said on the page. The log of the Runtime has the errors of the process with the tests too, with the id of the order, and
 one line `studio_tests_ended` for each run. To see more, run it by hand: `test --settings <file> --area <id> --package <archive> --release`.
 
+### The tables of a database
+
+With `tables` in `studio.orders`, somebody who builds agents lets the page [Rules](questions.md#in-studio) of Studio draft what the tables of a
+database mean, and compares the map with it. Studio has no way to a database, so the Runtime does three things for it:
+
+| Order | What it does | What goes to Studio |
+| --- | --- | --- |
+| list | asks the catalogue of the database | the names of its tables, how many columns each has, and about how many rows |
+| draft | reads the catalogue for up to 200 chosen tables, looks for links, and lets a model of the area propose meanings | drafts of [objects, links and numbers](questions.md#draft-from-the-database), with their names, kinds and comments, and what the model cost |
+| check | runs the [checks of the map](map-checks.md) for up to 2,000 entries | what each check said, in a sentence. The known answer of a number and what came out are in it |
+
+- **Only a database for tests:** a connection of the kind `sql` with `test: true`, in an area with `forTests`. The account of the connection may
+  only read, as for every [read of a database](databases.md), and everything it does stands in the log of that database.
+- **No row goes to Studio.** Of a column that looks like a list of choices, at most 20 short values such as `DE` are looked at. A column whose
+  name or values look like personal data is never looked at. What the [content checks](content-checks.md) of the area hide in a request to a
+  model is hidden here too, before anything leaves the Runtime.
+- **The model** is one of the area, with the price and the limits that it has there. Without one, the draft has what the database itself says.
+- Nothing is kept in the Runtime. An order that is given a second time is done again. When the database stops answering in the middle, what was
+  read until then comes back, and the page says which tables are missing.
+
 **The way out.** The firewall has to let HTTPS out to the host of `studio.address`, port 443, and nothing in. The company's proxy and its own
 certificate authority are those of [`network`](models.md#proxy-and-certificates). Some proxies cut requests that stay open for 25 seconds. The
 Runtime notices, and asks shortly every 10 seconds from then on.
@@ -185,6 +213,8 @@ Agents work on in each of these cases. The log has a line for each, and what an 
 | `studio_away` with `not_studio` | Something else answered, such as a sign-in page of the network |
 | `studio_clock_wrong`, "The clock of this server is 10 minutes behind …" | The connection works all the same, because the Runtime signs with Studio's time. But the record, deadlines and schedules follow the [clock of the database](runtime.md#one-time-for-all-runtimes), which says about the same as that of the server: put both right. The page in Studio shows the same. The Runtime goes on at once when somebody does, however wrong the clock was |
 | `studio_numbers_left_out` | Studio keeps the numbers of 1,000 packages in areas for each day and Runtime, and of 5,000 agents, and there were more that day. The others are missing in Studio, and complete here |
+| `studio_rule_unknown` | A [unit](units.md#in-a-runtime) asks the content checks for something that this version does not know, with its name. The rest of the rules hold. Bring the Runtime up to date |
+| `studio_rules_not_read` | The rules of the units could not be read from the database. Those that were read before go on |
 | `studio_refused` with `runtime_unknown` | The key was taken back in Studio, or the Runtime or its organisation was removed. The Runtime asks every 5 minutes. To connect it again: a new code, then `studio pair` |
 | `studio_refused` with `signature_invalid` | Another program was paired in the place of this one. The same way back |
 | `studio_refused` with `studio_off` | Studio is turned off for the organisation. Nothing has to be done here |
@@ -198,7 +228,7 @@ run `studio leave` in the copy.
 | Request | What it is for |
 | --- | --- |
 | `POST /api/v1/studio-link/pair` | the code for the public key |
-| `POST /api/v1/studio-link/ask` | how the Runtime is; answers with orders and the newest list of releases, after 25 seconds when there is nothing new |
+| `POST /api/v1/studio-link/ask` | how the Runtime is; answers with orders, the newest list of releases and the rules of the units, after 25 seconds when there is nothing new |
 | `POST /api/v1/studio-link/numbers` | the numbers of the last days. They take the place of those that were told before. Answers with `leftOut` when a day has more lines than Studio keeps |
 | `POST /api/v1/studio-link/agents` | the numbers of the agents of the last days, and of each area the whole list of its agents: when each worked last, and whether it answers. A list takes the place of the one before. It is told when it changed, and every 6 hours. A Studio that does not know the request answers 404, and is asked again after an hour |
 | `GET /api/v1/studio-link/releases/:digest` | the file of a release |
@@ -213,7 +243,7 @@ run `studio leave` in the copy.
 - **The Runtime's side** is `packages/agent-runtime/src/studio-link`: `client.ts` signs and sends, `link.ts` asks, tells and holds the orders,
   `days.ts` counts. `src/signs` asks the agents. `studio-link/testing` has a Studio for tests. Whoever adds a kind of order gives `StudioLink` a runner for it
   (`orders.ts`); without one, the Runtime does not say that it takes the kind. The tests of a draft are `studio-tests.ts` of
-  `apps/agent-runtime`, which starts its own program with the command `test --area`.
+  `apps/agent-runtime`, which starts its own program with the command `test --area`; the tables are its `studio-tables.ts`.
 - **The numbers** come from the events of the record, each counted once in the transaction that deletes its note, like those for the
   customer's own [collector](telemetry.md#numbers). They are counted from the first start with `studio.address` on, also before the Runtime is
   paired. Runs for tests are not in them. A run that a run started counts with its costs alone. A run that a person lets go on after it
@@ -233,7 +263,8 @@ run `studio leave` in the copy.
   newest first. A release that has no room is still in Studio, and its file can be installed by hand.
 - **Old Runtimes.** A field that one side does not know is left out and is no error. What changes the meaning of an order gets a new
   `STUDIO_LINK_VERSION`, and Studio gives no order to a Runtime that is too old for it. `messages-1.json` beside the tests holds the messages
-  of the first programs, and `messages-2.json` the order for a judge. The schemas have to read them for ever.
+  of the first programs, `messages-2.json` the order for a judge, `messages-3.json` those about the tables of a database, and
+  `messages-4.json` a try of one step alone, with whether each area runs code (`areas[].code`) and what the programs of a step printed. The schemas have to read them for ever.
 
 - **Tests.** `runtimes.integration.ts` has a made-up Runtime and every refusal. `real-runtime.integration.ts` starts real programs behind the
   proxy of a made-up company, lets them work a day with Studio and a day without it, and searches every byte that arrived for the words of

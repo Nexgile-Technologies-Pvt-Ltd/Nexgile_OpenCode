@@ -1863,6 +1863,13 @@ holds 16 or more letters and digits in a row that take turns at least four times
 use, a title with nothing to make a name of, too many sections), `source_refused`, `secret_found` (a chat about a prototype), `limit_reached` (30 proposals in an
 answer), `request_id_reused`.
 
+HLP-2: with `change` the proposal is the one card of a new change ([getting-started.md](getting-started.md#say-what-you-want-to-build)): a
+`spec` whose `markdown` is empty, with `why` (one sentence for the person, up to 400 characters), `template` (`data_migration` or
+`ai_feature`, for a feature) or `existing` (the slug of the spec that is about it already; it needs the right to suggest changes there, and
+nothing is made). It needs no writing rules, since it writes nothing. A `title` that people would take for that of a spec that is there is
+`invalid_input` and names that spec, another `type` and a text are `invalid_input`, and an `existing` that the project does not have is
+`not_found`. The person can change the name, the kind, the folder and the template before they agree.
+
 DOC-7: `folder` is the folder of the specification that a `spec`, `product`, `steering` or `system_design` document goes into, as its names from
 the top (`["Shop", "Checkout"]`, at most 5). One that is there under that name, in any case, is the one it means; one that is not there is made
 when the person presses **Create**, and the answer says so. On another `type` it is `invalid_input`. While `specs.folders` is off it is left out.
@@ -2559,6 +2566,23 @@ went wrong in them and at which step, and the rules for a release that do not ho
 many did not pass. It takes nothing. The answer has the `version` that the tests ran with (null when nobody ran them),
 whether that `isNewest`, how many open cases did not pass (`notPassed`), how many `locked` ones, and which are `shown`. Errors: `forbidden`.
 
+### `read_ready_connections`
+
+Read, only in such an answer, while `studio.gaps.cnx` is on. The catalogue of [ready connections](../agents/ready-connections.md): `find`
+gives what fits a task ("send a mail") or what a system of that name does, the best one first, at most 12, each with whether it only reads,
+what takes it back, and whether the project has a connection to its system. `entries` (such as `todoist/make-task`, at most 10) gives each in
+full, as the file that it would be in the project, with what a person still has to decide. The answer has the `total` and what was `shown`.
+Errors: `forbidden`, `invalid_input`, `feature_disabled`.
+
+### `propose_systems`
+
+Only in such an answer, while `studio.gaps.cnx` is on. It is a read tool, because it changes nothing of the project: the person sees a card
+under the answer. `needs` has one entry for each sentence of the person that needs a system which the project does not have (at most 8), with
+the `sentence` in their words and what `fits` (at most 5, the best one first): names of `read_ready_connections`, and reads and actions of the
+business map (`action/pay-invoice`). A name that neither of the two has is refused, and nothing is shown then. An empty list says that
+nobody knows a system for it. A second call replaces the card. The answer has the number of `needs` and of `fits`. Errors: `forbidden`,
+`invalid_input`, `feature_disabled`.
+
 ### `propose_package_change`
 
 Only in such an answer. It is a read tool, because it changes nothing of the project: `files` (each with its whole new
@@ -2879,6 +2903,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   last, or which goals the requirements of a document serve. `propose_goal_links` says so where it lists the goals.
 - **2026-12 (#1782):** `read_spec_document` answers `sharedRequirements`: which requirements were taken over from another project, in which
   version, and whether a newer one waits.
+- **2026-12 (#2020):** `read_ready_connections` and `propose_systems`, for the assistant of Studio: it looks in the catalogue of ready
+  connections, and shows the person what could do a sentence that needs a system which the project does not have.
 - **2026-12 (#1767):** `read_test_report`: which tests of a Studio project did not pass, and why, for the assistant. And
   `propose_package_change` takes `tests_because`, without which no test and no judge of the project changes.
 - **2026-12 (#1769):** `read_package_format` takes the part `lists`: how one expression filters, orders, cuts and adds up a list, and what a
@@ -2910,6 +2936,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   item, as data ([work-items.md](work-items.md#comments)).
 - **2026-12 (STU-3):** `read_package`, `read_package_format`, `read_business_map`, `read_documents` and `propose_package_change`, the
   tools of an answer of Studio's assistant, and of nothing else ([docs/agents/assistant.md](../agents/assistant.md)). Kill switch `studio.enabled`.
+- **2026-12 (HLP-2):** `propose_document` takes `change`: the one card of a new change, or the spec that is about it already.
 - **2026-12 (#1443):** `propose_document` refuses a feature document written from the code in which not one rule names its lines, and
   names the rules without evidence also when the call has only `states`.
 - **2026-12 (#1118):** a list that is asked for by its name and not found: the tools for demands say that the project has a list

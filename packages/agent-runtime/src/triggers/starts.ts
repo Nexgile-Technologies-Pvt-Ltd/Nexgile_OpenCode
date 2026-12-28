@@ -66,6 +66,8 @@ interface Asked {
   takesWordsForFiles?: true
   /** `StartRequest.openTo` */
   openTo?: readonly string[]
+  /** `StartRequest.alsoWrite` */
+  alsoWrite?: StartRequest['alsoWrite']
   /** Of `StartRequest.headers`, those that a connection of the area passes on. */
   passOn?: PassedOn
   wrongHeader?: WrongHeader
@@ -110,14 +112,14 @@ export class Starts {
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
-    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers } = request
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers, alsoWrite } = request
     // It undoes what protects a company from doing the same thing twice
     if (isTrial && !this.options.isTest) return refused('not_started_this_way', 'A trial is only possible in development, where every run is a test.')
     const asked: Asked = {
       areaId, find: { workflow, ...(name !== undefined && { package: name }), ...(trigger !== undefined && { trigger }) }, by, input, ...NOBODY,
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
-      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }),
+      ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }), ...(alsoWrite && { alsoWrite }),
       ...this.passedOn(areaId, headers),
       name: idempotencyKey === undefined ? null : this.nameOf(`${by.id} ${idempotencyKey}`, idempotencyKey, true),
     }
@@ -349,6 +351,7 @@ export class Starts {
       if (taken.isTaken) {
         if (!checked || taken.caseId !== caseId) throw new Again()
         await this.write(tx, asked, { row, start, runId, caseId, at, input: kept!, content: checked.content, waits: isInLine || (budgets?.stops(areaId) ?? false) })
+        await asked.alsoWrite?.(tx, runId)
         // another start was faster with one of them, or its time was over just now
         if (!(await giveFilesToRun(tx, ofRun(files), { runId, caseId }))) throw new Again()
       }
@@ -456,7 +459,7 @@ export class Starts {
     const { content } = this.options
     const { areaId } = asked
     // the number of a file says nothing about anybody. What stands in the file is checked when an agent reads it
-    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', value: withFiles(workflow.input, input, files, () => 'file') })
+    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', value: withFiles(workflow.input, input, files, () => 'file'), about: { workflow: row.workflow } })
     const value = withNumbers(workflow.input, checked, files)
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
@@ -470,7 +473,7 @@ export class Starts {
       return { hides, refusal: { ...refusal, say: harm.answer(areaId, harms, JSON.stringify(input)) } }
     }
     // Lists, logs and searches show the key of a case to people who may not see its values
-    if ((await content.check({ areaId, caseId, place: 'input', value: key })).value !== key) {
+    if ((await content.check({ areaId, caseId, place: 'input', value: key, onlyHere: true })).value !== key) {
       return { hides: true, refusal: await this.refuse(asked, row.id, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
     }
     const hidden = asked.passOn ? await hiddenHeader(content, { areaId, caseId }, asked.passOn) : null

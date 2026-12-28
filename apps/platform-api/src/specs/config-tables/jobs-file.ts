@@ -11,8 +11,8 @@
  */
 import { CONFIG_TABLE_LIMITS, type CheckedJobs, type ConfigJobsFormat } from '@nexgile/platform-client'
 import { clockCell, clockOf, JOB_COLUMNS, jobFinder, jobRow, plannedJobs, planOf, type JobColumn, type PlannedJob } from '@nexgile/spec-model/job-plan'
-import { decodeText } from '../../knowledge/convert/encoding.ts'
-import { oneLine } from '../../knowledge/convert/xlsx-workbook.ts'
+import { decodeText } from '@nexgile/file-readers/encoding'
+import { oneLine } from '@nexgile/file-readers/xlsx-workbook'
 import { ConfigTableRefused, foldName, readTableFile, type ReadTable } from './file.ts'
 import { isCrontab, jobsOfCrontab, newJob, programOf, readCron, type SaidJob } from './jobs-cron.ts'
 import { isControlM, isControlMJson, isTaskScheduler, jobsOfControlMJson, jobsOfControlMXml, jobsOfTaskScheduler, taskSchedulerRoot } from './jobs-scheduler.ts'

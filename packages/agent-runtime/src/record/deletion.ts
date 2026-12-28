@@ -20,6 +20,7 @@ import {
   endCleanUp,
   followAreaEvents,
   forgetCase,
+  forgetRuns,
   getRecordTime,
   holdArea,
   listAreaEvents,
@@ -154,6 +155,17 @@ export async function deletePersonalData(options: DeletionOptions & { engine?: F
 }
 
 /**
+ * Deletes the values of runs of a case that goes on, such as the oldest messages of a conversation. Their events stay, and the chain holds. What lies in
+ * the object store and in the engine goes with the next `cleanUp`. False: one of them is not over, or nobody knows yet what became of an action.
+ */
+export async function deleteValuesOfRuns(tx: AreaTx, keys: RuntimeKeys, caseId: string, runIds: readonly string[]): Promise<boolean> {
+  const runs = await forgetRuns(tx, caseId, runIds)
+  if (!runs) return false
+  await hideKeys(tx, keys, runs)
+  return true
+}
+
+/**
  * Deletes what deleted runs and cases left in the object store and in the engine. After a stop the next call goes on. A run
  * that the engine has not left yet waits for the next call. Returns how many runs are clean now.
  */
@@ -166,7 +178,7 @@ export async function cleanUp({ store, clock, engine }: Pick<DeletionOptions, 's
     for (const { runId, what } of due) {
       after = runId
       if (!(await engine.forget(runId))) continue
-      await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
+      if (what !== 'engine') await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
       if (what === 'record') await store.objects.deleteUnder(`${areaId}/records/${runId}/`)
       if (await store.inArea(areaId, (tx) => endCleanUp(tx, runId, what), 'record.clean-up')) count++
     }

@@ -10,6 +10,7 @@ import { stepAtWork } from '@nexgile/agent-runtime/engine'
 import { type Files, filesStandingIn } from '@nexgile/agent-runtime/files'
 import type { AroundCalls, PeopleAccess } from '@nexgile/agent-runtime/gateway'
 import type { Functions, InnerRuns } from '@nexgile/agent-runtime/interpreter'
+import type { KeptRefusal, KeptValues } from '@nexgile/agent-runtime/kept-values'
 import { inputDigest } from '@nexgile/agent-runtime/ledger'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
@@ -53,16 +54,22 @@ export function readRecording(path: string): Recording {
 
 /**
  * `book/3/approval-1` and `book/3@end` belong to the step `book/3`, and `assess/attempt-2/clerk/1/model-1` to that call of the helper `clerk`: a
- * name with a number of its own behind it. What else stands behind a step is a part of it, such as `tool-1/after-stop-2`.
+ * name with a number of its own behind it. `@kept` is no step: there the run finds what is kept. What else stands behind a step is a part of it, such as `tool-1/after-stop-2`.
  */
-export const stepOf = (key: string): string => /^[^/@]+(?:\/\d+)*(?:\/back-\d+)?(?:(?:\/attempt-\d+)?\/[^/@]+\/\d+(?=[/@]|$))?/.exec(key)![0]
+export const stepOf = (key: string): string => /^@?[^/@]+(?:\/\d+)*(?:\/back-\d+)?(?:(?:\/attempt-\d+)?\/[^/@]+\/\d+(?=[/@]|$))?/.exec(key)![0]
 
 /** What the Runtime itself writes into a text for a model, and what is another one in each run: the border around data, which has a digest of it, and where a long answer is kept. */
 const DRAWN = /<\/?data-[0-9a-f]{16}\b|\b(?:observation|receipt|attempt) [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g
 
 const askedOf = ({ role, instructions, messages, tools }: ModelRequest, own: OwnValues): AskedOfModel => {
   const digest = (value: unknown): string => inputDigest(ordered(named(value, own)).replaceAll(DRAWN, '')).slice(0, 16)
-  return { role, instructions: digest(instructions), tools: digest(tools), messages: messages.map((message) => ({ role: message.role, ...(message.role === 'tool' ? { by: message.name } : {}), digest: digest(message) })) }
+  return { role, instructions: digest(instructions), tools: digest(tools), messages: messages.map((message) => ({ role: message.role, ...(message.role === 'tool' ? { by: message.name } : {}), digest: digest(withoutPictures(message)) })) }
+}
+/** The text of a page says what stands in its picture, and another setting of the area lets the picture go along or not. */
+const withoutPictures = (message: ModelRequest['messages'][number]) => {
+  if (message.role !== 'user') return message
+  const { pictures: _, ...said } = message
+  return said
 }
 
 /** `name`: as `GivenFile` has it. */
@@ -191,6 +198,7 @@ export class Tape {
   models(client: ModelClient): ModelClient {
     const { player } = this
     return {
+      ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
       highestCost: async (request) => {
         const place = await this.place(request.areaId)
         if (!place) return client.highestCost(request)
@@ -236,6 +244,25 @@ export class Tape {
         if (answer.kind === 'done' || answer.kind === 'failed') this.keep(place, { kind: 'function', asked, answer })
         return answer
       },
+    }
+  }
+
+  /** What earlier runs have kept is from outside of this one, and what other runs change at the same time too. */
+  kept(kept: KeptValues): KeptValues {
+    const { player } = this
+    const through = async <T extends object>(areaId: string, connection: string, operation: JsonObject, input: JsonObject, ask: () => Promise<T | KeptRefusal>): Promise<T | KeptRefusal> => {
+      const place = await this.place(areaId)
+      if (!place) return ask()
+      const asked = named({ connection, operation, input }, place.own)
+      if (player) return player.askKept<T>(place, asked, JSON.stringify(input))
+      const answer = await ask()
+      this.keep(place, { kind: 'kept', asked, answer })
+      return answer
+    }
+    return {
+      find: (place, values) => through(place.scope.areaId, place.workflow, { does: 'find' }, Object.fromEntries(values.map(({ name, key }) => [name, key])), () => kept.find(place, values)),
+      change: (place, one, deed) =>
+        through(place.scope.areaId, place.workflow, { does: deed.way, name: one.name }, { key: one.key, value: deed.value, ...(deed.onlyIf !== undefined && { only_if: deed.onlyIf }) }, () => kept.change(place, one, deed)),
     }
   }
 

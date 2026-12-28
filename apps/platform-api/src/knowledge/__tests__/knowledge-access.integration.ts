@@ -53,16 +53,16 @@ import { useOwnersSwitch } from '../owners/switch.ts'
 import { usePersonalDataSwitch } from '../personal-data/policy.ts'
 import { INGEST_JOB } from '../queue.ts'
 import { noteChecked, readerList, setFileAccess, storePrincipals } from '../readers/store.ts'
-import { wordPicture, wordRelationships } from './drawing-file.ts'
+import { wordPicture, wordRelationships } from '@nexgile/file-readers/testing/drawing-file'
 import { MemoryConnector } from './memory-connector.ts'
 import { A, connected, depsWith, openSyncWorld, P, project, w } from './sync-world.ts'
-import { heading, p, run, wordFile } from './word-file.ts'
+import { heading, p, run, wordFile } from '@nexgile/file-readers/testing/word-file'
 
 setDefaultTimeout(120_000)
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
-const PNG = new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', 'checkout-screen.png')))
+const PNG = new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', 'checkout-screen.png')))
 
 /** What only the restricted files have: in a word of their text, their names, their folder, and where they come from. */
 const WORD = 'quokkaberry'
@@ -173,6 +173,12 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledge.tree.createPage': { about: 'plan', ask: (t) => ['POST', ofTree('/pages'), { name: 'Below it', under: { fileId: t.id } }], reader: 409 },
   'specs.knowledge.tree.write': { about: 'folder', ask: (t) => ['PUT', ofTree(`/folders/${t.id}/page`), {}], reader: 409 },
   'specs.knowledge.tree.move': { about: 'plan', ask: (t) => ['POST', ofTree('/moves'), { item: { fileId: t.id }, under: null }], reader: 409 },
+  'specs.knowledge.tree.inside': { about: 'plan', ask: (t) => ['GET', ofTree(`/inside?fileId=${t.id}`)], reader: 200 },
+  'specs.knowledge.tree.deleted': { none: 'what a source keeps, as the files here, is never deleted together, and who may not open all of a deletion is not told of it: tree/__tests__/deleting.integration.ts' },
+  'specs.knowledge.tree.copy': { about: 'plan', ask: (t) => ['POST', ofTree('/copies'), { item: { fileId: t.id }, under: null }], reader: 409 },
+  'specs.knowledge.tree.delete': { about: 'plan', ask: (t) => ['POST', ofTree('/deletions'), { item: { fileId: t.id }, counts: { pages: 0, files: 1, folders: 0 } }], reader: 409 },
+  'specs.knowledge.tree.restore': { none: 'names a deletion, which nobody is told of who may not open all of it: tree/__tests__/deleting.integration.ts' },
+  'specs.knowledge.tree.purge': { none: 'names a deletion, which nobody is told of who may not open all of it: tree/__tests__/deleting.integration.ts' },
   'specs.knowledge.completeUpload': { about: 'plan', ask: (t) => ['POST', ofFile(t, '/versions/1/complete')], reader: 200 },
   'specs.knowledge.org.sources.list': { shows: () => ['GET', `${org()}/knowledge-sources`] },
   'specs.knowledge.org.sources.create': { none: "a script's source, which has no file yet" },
@@ -392,6 +398,8 @@ const TOOLS: Record<string, Entry<Args>> = {
   read_business_map: { none: 'the entries of the business map of a project of Studio' },
   read_documents: { none: 'the documents that the person gave to a chat with the assistant of Studio, which are not in Knowledge' },
   read_test_report: { none: 'the test report of a project of Studio' },
+  read_ready_connections: { none: 'the catalogue of ready connections, which is a part of the product' },
+  propose_systems: { none: 'what the catalogue and the business map of a project of Studio name' },
   propose_package_change: { none: 'a draft over the files of a project of Studio' },
   submit_feedback: { none: NO_KNOWLEDGE },
   create_work_item: { none: MADE_HERE },

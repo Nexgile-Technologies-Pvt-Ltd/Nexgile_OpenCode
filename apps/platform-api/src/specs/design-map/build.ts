@@ -21,7 +21,7 @@
  * whose document links to it or is linked by it, else the part whose code it lies in, else the only part that uses it. A
  * piece that several parts use belongs to none: it is shared.
  */
-import type { ComponentPartKind, DesignBlockDetails, DesignMap, DesignMapArrow, DesignMapBox, DesignMapDocument, DesignMapKind, DesignMapState, DesignScopeName } from '@nexgile/platform-client'
+import type { ComponentPartKind, DesignBlockDetails, DesignMap, DesignMapArrow, DesignMapBox, DesignMapDocument, DesignMapKind, DesignMapState, DesignMark, DesignMarkQuestion, DesignScopeName } from '@nexgile/platform-client'
 import { DESIGN_MAP_LIMITS } from '@nexgile/platform-client'
 import { shortened, type DesignFacts } from './facts.ts'
 import { placesOf } from './places.ts'
@@ -29,7 +29,7 @@ import { placesOf } from './places.ts'
 export interface MapDocument {
   id: string
   title: string
-  /** Null for the design of a feature. */
+  /** Null for the design of a spec. */
   scope: DesignScopeName | null
   name: string | null
   spec: string | null
@@ -66,10 +66,24 @@ export interface MapPoint {
   number: number
   title: string
   why: string | null
-  verdict: 'keep' | 'fix' | null
+  verdict: 'keep' | null
   by: string | null
   at: Date
-  places: ReadonlyArray<{ repository: string | null; path: string }>
+  until: string | null
+  question: DesignMarkQuestion | null
+  difference: number | null
+  places: readonly PointPlace[]
+}
+
+export interface PointPlace {
+  /** The repository's id; null once the project is no longer connected to it. */
+  repositoryId: string | null
+  /** Its name, or its place holder (`HIDDEN_REPOSITORY`). */
+  repository: string
+  path: string
+  lineFrom: number | null
+  lineTo: number | null
+  isGone: boolean
 }
 
 export interface MapInput {
@@ -138,6 +152,10 @@ export function kindOfWords(...words: ReadonlyArray<string | null>): ComponentPa
 }
 
 const documentJson = (d: MapDocument): DesignMapDocument => ({ id: d.id, title: d.title, scope: d.scope, name: d.scope === null ? null : d.name, spec: d.spec })
+/** Stands with its id for the name of a repository that the reader may not know: places in it are compared, and the name is not answered. No name begins so. */
+export const HIDDEN_REPOSITORY = '#'
+const shownRepository = (name: string | null): string | null => (name?.startsWith(HIDDEN_REPOSITORY) ? null : name)
+
 const placeKey = (p: Place): string => `${p.repository?.toLowerCase() ?? ''}//${p.path}`
 /** Whether `path` is the place itself or lies below it. */
 const lies = (p: Place, below: Place): boolean => (p.repository?.toLowerCase() ?? null) === (below.repository?.toLowerCase() ?? null) && (below.path === '' || p.path === below.path || p.path.startsWith(`${below.path}/`))
@@ -461,7 +479,7 @@ export function levelOf(map: SystemMap, level: string): DesignMap | null {
     usedBy: b.usedBy,
     documents: b.documents.slice(0, DESIGN_MAP_LIMITS.documents).map(documentJson),
     component: b.component,
-    code: b.code.slice(0, DESIGN_MAP_LIMITS.code),
+    code: b.code.slice(0, DESIGN_MAP_LIMITS.code).map((at) => ({ ...at, repository: shownRepository(at.repository) })),
     changes: changesOf(b),
     place: places.get(b.id)!,
   })
@@ -477,11 +495,40 @@ export function levelOf(map: SystemMap, level: string): DesignMap | null {
     boxes: onIt.map(boxJson),
     arrows: all.slice(0, DESIGN_MAP_LIMITS.arrows),
     decisions: some(input.documents.filter((d) => d.scope === 'decision').map((d) => ({ document: documentJson(d), status: d.status, date: d.date, boxes: here(boxesOf(d.id)) }))),
-    marks: some(input.points.map(({ places: at, at: when, ...p }) => ({ ...p, at: when.toISOString(), boxes: here(markedBoxes(map.boxes, at)) }))),
-    features: some(input.documents.filter((d) => d.scope === null).map((d) => ({ document: documentJson(d), feature: (d.feature ?? d.title).slice(0, 200), boxes: here(boxesOf(d.id)) }))),
+    marks: some(input.points.map((p) => ({ ...markJson(p), boxes: here(markedBoxes(map.boxes, p.places)) }))),
+    features: some([...input.documents.filter((d) => d.scope === 'feature'), ...input.documents.filter((d) => d.scope === null)].map((d) => ({ document: documentJson(d), feature: (d.feature ?? d.title).slice(0, 200), boxes: here(boxesOf(d.id)) }))),
     others: part ? [] : input.documents.filter((d) => d.scope === 'category').map(documentJson).slice(0, DESIGN_MAP_LIMITS.entries),
     truncated: map.truncated || all.length > DESIGN_MAP_LIMITS.arrows,
   }
+}
+
+const markJson = ({ places: _, at, ...p }: MapPoint) => ({ ...p, at: at.toISOString() })
+
+/** What is not to be touched, as a design document or the page of a component says it. */
+export type MarkBeside = Omit<DesignMark, 'places' | 'hasHiddenPlaces'> & { places: readonly PointPlace[] }
+
+/**
+ * The marks beside a document (`documentId`): those of the part or the piece that it is about, with the pieces that no document
+ * and no block describes, and those of each component that its blocks describe. An overview also has what is in no box's code. With
+ * `component`: the marks of the piece of that name.
+ */
+export function marksBeside(map: SystemMap, at: { documentId?: string | undefined; component?: string | undefined }): MarkBeside[] {
+  const document = at.documentId === undefined ? undefined : map.input.documents.find((d) => d.id === at.documentId)
+  if (at.documentId !== undefined && !document) return []
+  const key = at.component === undefined ? null : nameKey(at.component)
+  const byId = new Map(map.boxes.map((b) => [b.id, b]))
+  const isAbout = (b: MapBox): boolean => {
+    if (key !== null) return b.component !== null && nameKey(b.component) === key
+    if (b.own !== null) return b.own.id === document!.id
+    return b.blockIn === null && b.parent !== null && byId.get(b.parent)!.own?.id === document!.id
+  }
+  const names = new Map(document ? map.input.blocks.filter((b) => b.documentId === document.id).map((b) => [nameKey(b.name), b.name]) : [])
+  return map.input.points.flatMap((p) => {
+    const boxes = markedBoxes(map.boxes, p.places).map((id) => byId.get(id)!)
+    const components = [...new Set(boxes.flatMap((b) => (b.component !== null && names.has(nameKey(b.component)) ? [names.get(nameKey(b.component))!] : [])))]
+    const isOfDocument = boxes.length === 0 ? document?.scope === 'overview' : boxes.some(isAbout)
+    return isOfDocument || components.length > 0 ? [{ ...markJson(p), isOfDocument, components, places: p.places }] : []
+  })
 }
 
 /** The boxes a document has to do with: those it links or that link to it, those it names with `#`, and those its blocks describe. */

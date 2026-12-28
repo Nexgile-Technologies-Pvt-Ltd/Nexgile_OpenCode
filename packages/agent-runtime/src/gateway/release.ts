@@ -11,7 +11,9 @@ import {
   type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
   isAppCall, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
+import { baseAccount, createStandIn, KNOWLEDGE } from '../connectors/knowledge/index.ts'
 import { createOwnDocuments, OWN_DOCUMENTS, type OwnIndex } from '../connectors/own-documents/index.ts'
+import { basesIn } from '../knowledge-bases/users.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
 import { whyNotToday } from './later-days.ts'
 import { limitNames } from './limit-names.ts'
@@ -44,6 +46,8 @@ export interface PreparedRead extends Tool {
   use: DocumentUse | null
   /** It reads what the package itself holds: no connection of the area is asked, and nobody needs an access. */
   own: ToolConnector | null
+  /** For the try of a draft: the documents of the package that stand in for a knowledge base of the area. Null: the package names none. */
+  inTries: ToolConnector | null
 }
 
 export interface PreparedLimit {
@@ -96,6 +100,9 @@ export class PreparedRelease {
   private readonly ownDocuments: ToolConnector
   /** The connections that lead to the package itself. */
   readonly ownConnections: readonly string[]
+  /** The connections that lead to a knowledge base of the area, with what stands in the place of an account. The base says who may search in it. */
+  readonly baseConnections: ReadonlyMap<string, string>
+  private readonly standIns = new Map<string, ToolConnector | null>()
 
   /** `searched`: the index over its documents. Without it, their words are compared. */
   constructor(private readonly pkg: AgentPackage, searched: OwnIndex | null = null) {
@@ -103,6 +110,7 @@ export class PreparedRelease {
     this.title = pkg.manifest.title
     this.ownDocuments = createOwnDocuments(pkg, { searched })
     this.ownConnections = Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (kind === OWN_DOCUMENTS ? [name] : []))
+    this.baseConnections = new Map([...basesIn(pkg)].map(([name, base]) => [name, baseAccount(base)]))
   }
 
   /** Why this entry cannot be used today. Null: it can, by its own days or by those that the release of new runs gives it. */
@@ -200,6 +208,23 @@ export class PreparedRelease {
     return { name, kind: connection.kind, access: connection.access, ...(connection.app !== undefined && { app: connection.app }) }
   }
 
+  /** Whether a try of a draft reads documents of the package in place of this knowledge base. */
+  hasStandIn(name: string): boolean {
+    return this.standIn(name) !== null
+  }
+
+  private standIn(name: string): ToolConnector | null {
+    const known = this.standIns.get(name)
+    if (known !== undefined) return known
+    const connection = own(this.pkg.connections?.connections ?? {}, name)
+    const { owner } = this.pkg.manifest
+    const made = connection?.kind === KNOWLEDGE && connection.test_documents !== undefined
+      ? createStandIn({ base: connection.base!, documents: connection.test_documents.flatMap((id) => own(this.pkg.documents, id) ?? []), owner: owner.startsWith('role:') ? owner.slice(5) : 'administrator' })
+      : null
+    this.standIns.set(name, made)
+    return made
+  }
+
   private makeRead(id: string): PreparedRead | null {
     const read = own(this.pkg.reads, id)
     if (!read) return null
@@ -213,6 +238,7 @@ export class PreparedRelease {
       use: useOf(read),
       connection: this.connection(read.connection),
       own: this.ownConnections.includes(read.connection) ? this.ownDocuments : null,
+      inTries: this.standIn(read.connection),
       operation: operationFor(this.connection(read.connection), read.call as Read['call'] & JsonObject),
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],
     }

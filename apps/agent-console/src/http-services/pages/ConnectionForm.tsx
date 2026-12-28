@@ -1,0 +1,341 @@
+/** The form for a connection over HTTP, a new one or one that a page has saved. What nobody has saved yet stays while the person looks at another page, except a secret. */
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { Answer } from '../../api/client.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
+import type { Shown } from '../../state/console.tsx'
+import { useConsole, useTexts } from '../../state/console.tsx'
+import { waitsId } from '../../settings/pages/SettingButtons.tsx'
+import type { Proposal, Setting } from '../../settings/words.ts'
+import { Button } from '../../ui/Button.tsx'
+import { ErrorWords } from '../../ui/ErrorNotice.tsx'
+import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
+import { Field } from '../../ui/PageField.tsx'
+import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { momentIn } from '../../ui/time.ts'
+import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { useHeard } from '../../ui/Voice.tsx'
+import { CERTIFICATE, type Draft, draftOf, emptyDraft, fieldsOfPlace, type Form, inOrder, isShown, leadsElsewhere, NAME, partsIn, placeOf, type Problem, problemsOf, type SecretPart, settingsOf, SHOWS_CERTIFICATE } from '../form.ts'
+import { fieldWords, partWords } from '../words.ts'
+import { Fields, type FieldsProps, Tick } from './Fields.tsx'
+import { Kept, SecretFields } from './Secret.tsx'
+import { SignIn } from './SignIn.tsx'
+
+export type Held = Answer<'connections.get'>
+type Saved = Answer<'connections.save'>
+
+export interface ConnectionFormProps {
+  area: AreaOfMe
+  me: { id: string }
+  form: Form
+  /** Null: it is a new one. */
+  held: Held | null
+  /** Of a new one: none. */
+  name: string | null
+  /** The setting that it is, once it was saved. */
+  settings: readonly Setting[]
+  proposals: readonly Proposal[]
+  at: number | null
+  refresh(): void
+  onSaved(name: string, saved: Saved): void
+  /** Below the secret, such as until when its certificate holds. */
+  children?: ReactNode
+}
+
+interface Edit {
+  name: string
+  draft: Draft
+  /** The number of the change on which it was made. Null: there was none. */
+  base: number | null
+}
+const kept = new Map<string, Edit>()
+const NOTHING: ReadonlyMap<string, ReactNode> = new Map()
+const OF_CERTIFICATE = /^certificate/
+
+export function ConnectionForm({ area, me, form, held, name: ofPage, settings, proposals, at, refresh, onSaved, children }: ConnectionFormProps) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const { client } = useConsole()
+  const id = useId()
+  const box = useRef<HTMLDivElement>(null)
+  const focusOn = useFocusAfterDrawing()
+  const place = `${area.id}/${ofPage ?? ''}`
+  const [edit, setKept] = useState<Edit | null>(() => kept.get(place) ?? null)
+  const [given, setGiven] = useState<Readonly<Record<string, string>>>({})
+  const [isReplacing, setReplacing] = useState(false)
+  const [wrong, setWrong] = useState(NOTHING)
+
+  const saved = useMemo(() => (held ? draftOf(form, held.settings, held.test) : emptyDraft()), [form, held])
+  const { name, draft } = edit ?? { name: ofPage ?? '', draft: saved }
+  const number = held?.change ?? null
+  const now = settingsOf(form, draft)
+  const isOther = held === null || inOrder(settingsOf(form, saved)) !== inOrder(now) || saved.test !== draft.test
+  const isOnlySecret = held !== null && !isOther
+  const isElsewhere = held !== null && leadsElsewhere(settingsOf(form, saved), now)
+  const parts = partsIn(form, draft)
+  // where it leads elsewhere, a second person agrees first, and only then somebody gives the secret for the new place
+  const asksSecret = parts.length > 0 && !isElsewhere && (held === null || held.secret === 'missing' || isReplacing)
+  const hasSecret = asksSecret && parts.some((part) => (given[part.name] ?? '').trim() !== '')
+  const isChanged = held === null ? edit !== null || hasSecret : isOther || isReplacing || hasSecret
+
+  const setEdit = (next: Edit | null): void => {
+    if (next) kept.set(place, next)
+    else kept.delete(place)
+    setKept(next)
+  }
+  const heal = (at: string): void => setWrong((before) => (before.size === 0 ? before : new Map([...before].filter(([one]) => one !== at && !one.startsWith(`${at}.`)))))
+  const setDraft = (next: Draft): void => {
+    const isSame = held !== null && inOrder(settingsOf(form, saved)) === inOrder(settingsOf(form, next)) && saved.test === next.test && next.way === saved.way
+    setEdit(isSame ? null : { name, draft: next, base: edit?.base ?? number })
+  }
+  const change: FieldsProps['change'] = (at, next) => {
+    heal(at)
+    setDraft({ ...draft, ...next })
+  }
+  const undo = (): void => {
+    setEdit(null)
+    setGiven({})
+    setReplacing(false)
+    setWrong(NOTHING)
+  }
+
+  useEffect(() => {
+    if (!isChanged) return
+    // the browser asks before it throws away what nobody has saved
+    const stay = (event: BeforeUnloadEvent): void => event.preventDefault()
+    window.addEventListener('beforeunload', stay)
+    return () => window.removeEventListener('beforeunload', stay)
+  }, [isChanged])
+  useHeard(() => (held !== null && isChanged ? t('connect.unsaved') : ''))
+
+  const show = (problems: ReadonlyMap<string, ReactNode>): void => {
+    setWrong(problems)
+    if (problems.size > 0) focusOn(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]:is(input, select, textarea), [aria-invalid="true"] input'))
+  }
+  const isReady = (): boolean => {
+    const problems = new Map<string, ReactNode>()
+    if (ofPage === null) {
+      if (!NAME.test(name)) problems.set('name', t(name === '' ? 'connect.problem.missing' : 'connect.problem.name'))
+      else if (settings.some((one) => one.name === `connections.${name}` && (one.value !== null || one.file !== null))) problems.set('name', t('connect.problem.taken'))
+    }
+    for (const [at, problem] of problemsOf(form, draft)) problems.set(at, problemWords(t, problem))
+    if (asksSecret && (held !== null || hasSecret || parts.length > 0)) for (const part of parts) if (part.isRequired && (given[part.name] ?? '').trim() === '') problems.set(`secret.${part.name}`, t('connect.problem.missing'))
+    show(problems)
+    return problems.size === 0
+  }
+
+  /** What the Runtime said about a field stands at that field too, for when the dialog is closed. */
+  const sayAt = (error: Failure['error']): void => {
+    const found = new Map<string, ReactNode>()
+    for (const { field, message } of error?.fields ?? []) {
+      const at = field.startsWith('parts.') ? `secret.${field.slice('parts.'.length)}` : field === 'value' ? 'secret' : placeOf(form, draft.way, field)
+      if (at !== null) found.set(at, <span lang="en">{visible(asSentence(message))}</span>)
+    }
+    show(found)
+  }
+
+  const isBehind = edit !== null && number !== edit.base
+  const setting = settings.find((one) => one.name === `connections.${name}`)
+  const other = isBehind && setting?.change && (
+    <Notice title={t('connect.behind', { who: visible(setting.change.by.name ?? setting.change.by.id), at: momentIn(language, Date.parse(setting.change.at), held?.timeZone) })}>
+      <p className="wrap-anywhere">{t('changes.reason.is', { reason: visible(setting.change.reason) })}</p>
+      <p>{t('connect.behind.next')}</p>
+    </Notice>
+  )
+  const done = useRef<Saved | null>(null)
+  const sent = useRef<number | null>(null)
+  const own = Object.fromEntries(parts.map((part) => [part.name, given[part.name] ?? '']).filter(([, value]) => value!.trim() !== ''))
+  const send = async (reason: string): Promise<void> => {
+    done.current = null
+    sent.current = number
+    const params = { area: area.id, connection: name }
+    try {
+      if (isOnlySecret) {
+        await client('connections.put_secret', { params, body: { parts: own } })
+        done.current = { state: 'changed', number: null, proposal: null, secret: 'kept' }
+      } else done.current = await client('connections.save', { params, body: { kind: 'http', settings: now, secret: hasSecret ? own : null, test: draft.test, replaces: number, reason } })
+    } catch (error) {
+      if (error instanceof Error && 'fields' in error) sayAt(error as NonNullable<Failure['error']>)
+      throw error
+    }
+  }
+  const hasArrived = ({ reason }: Failure): boolean => {
+    // nobody knows whether a secret alone arrived. Sending it once more does no harm
+    if (isOnlySecret) return false
+    const isMine = (one: { by: { id: string }; reason: string } | null | undefined): boolean => one?.by.id === me.id && one.reason === reason
+    const isThere = (setting?.change?.number ?? 0) > (sent.current ?? 0) && isMine(setting?.change)
+    const waits = proposals.find((one) => one.name === `connections.${name}` && isMine(one))
+    if (isThere || waits) done.current ??= { state: waits ? 'waits' : 'changed', number: null, proposal: waits?.id ?? null, secret: parts.length === 0 ? 'none' : hasSecret ? 'kept' : 'missing' }
+    return isThere || waits !== undefined
+  }
+  const waits = proposals.some((one) => one.name === `connections.${name}`)
+  /** The certificate is no way of its own, so its parts stand where somebody has chosen it. */
+  const besides = draft.way !== CERTIFICATE && isShown(draft, SHOWS_CERTIFICATE)
+  const secretFields = (some: readonly SecretPart[]) => (
+    <SecretFields
+      parts={some}
+      given={given}
+      wrong={wrong}
+      change={(part, value) => {
+        heal(`secret.${part}`)
+        heal('secret')
+        setGiven((before) => ({ ...before, [part]: value }))
+      }}
+    />
+  )
+  return (
+    <div ref={box} className="max-w-4xl space-y-4">
+      <section aria-labelledby={`${id}-where`} className="space-y-4 rounded-lg border bg-paper p-4">
+        <h2 id={`${id}-where`} className="text-title">
+          {t('connect.where')}
+        </h2>
+        {ofPage === null && (
+          <Field field="name" label={t('connect.name')} hint={t('connect.name.hint')} error={wrong.get('name') ?? null}>
+            {(shared) => (
+              <input
+                {...shared}
+                value={name}
+                maxLength={63}
+                spellCheck={false}
+                autoComplete="off"
+                autoCapitalize="none"
+                onChange={(event) => {
+                  heal('name')
+                  setEdit({ name: event.target.value, draft, base: null })
+                }}
+              />
+            )}
+          </Field>
+        )}
+        <Fields fields={fieldsOfPlace(form)} place="" draft={draft} change={change} wrong={wrong} />
+        <Tick field="test" label={t('connect.test')} hint={t('connect.test.hint')} error={wrong.get('test') ?? null} isOn={draft.test} set={(test) => setDraft({ ...draft, test })} />
+      </section>
+      <SignIn
+        form={form}
+        draft={draft}
+        change={change}
+        chooseWay={(way) => {
+          setWrong(NOTHING)
+          setDraft({ ...draft, way })
+        }}
+        wrong={wrong}
+        secret={
+          asksSecret ? (
+            secretFields(besides ? parts.filter(({ name: part }) => !OF_CERTIFICATE.test(part)) : parts)
+          ) : (
+            held !== null && parts.length > 0 && !isElsewhere && (
+              <Kept
+                parts={parts}
+                replace={() => {
+                  setReplacing(true)
+                  focusOn(() => box.current?.querySelector<HTMLElement>('[data-field^="secret."] :is(input, textarea)'))
+                }}
+              />
+            )
+          )
+        }
+        certificate={asksSecret && besides && secretFields(parts.filter(({ name: part }) => OF_CERTIFICATE.test(part)))}
+      >
+        {isElsewhere && <Notice>{t(parts.length === 0 ? 'connect.elsewhere' : 'connect.elsewhere.secret')}</Notice>}
+        {asksSecret && held?.secret === 'missing' && <Notice kind="bad">{t('connect.secret.missing')}</Notice>}
+        {asksSecret && isReplacing && (
+          <Button
+            onClick={() => {
+              setReplacing(false)
+              setGiven({})
+            }}
+          >
+            {t('connect.secret.keep')}
+          </Button>
+        )}
+        {!isElsewhere && !isReplacing && children}
+      </SignIn>
+      {(held === null || isChanged) && (
+        <div className={held === null ? '' : 'space-y-3 rounded-lg border border-info/40 bg-info-tint p-3'}>
+          {held !== null && <p className="text-label font-medium">{t('connect.unsaved')}</p>}
+          {other}
+          <div className="flex flex-wrap gap-3">
+            <ReasonDialog
+              label={t(isOnlySecret ? 'connect.secret.save' : held === null ? 'connect.create' : 'connect.save')}
+              look="main"
+              offBecause={waits && !isOnlySecret ? waitsId(`connections.${name}`) : null}
+              title={t(isOnlySecret ? 'connect.secret.save.title' : held === null ? 'connect.create.title' : 'connect.save.title', { name: visible(name) })}
+              confirm={t(isOnlySecret ? 'connect.secret.save.now' : 'connect.save.now')}
+              reasonLabel={isOnlySecret ? null : t('changes.reason')}
+              mayOpen={isReady}
+              onOpen={() => (done.current = null)}
+              send={send}
+              failed={(failure) => (
+                <div className="space-y-3">
+                  <WhyNot form={form} way={draft.way} failure={failure} isOnlySecret={isOnlySecret} />
+                  {other}
+                </div>
+              )}
+              refresh={refresh}
+              at={at}
+              hasArrived={hasArrived}
+              said={() => t(done.current?.state === 'waits' ? 'changes.said.waits' : isOnlySecret ? 'connect.said.secret' : 'connect.said.saved')}
+              onDone={() => {
+                const answer = done.current!
+                undo()
+                onSaved(name, answer)
+              }}
+              goesAway={held !== null}
+            >
+              <ul className="list-disc space-y-1 ps-5 text-label">
+                <li>{t(isOnlySecret ? 'connect.save.secret' : 'connect.save.when')}</li>
+                {isElsewhere && <li>{t('connect.save.second')}</li>}
+                {isElsewhere && parts.length > 0 && <li>{t('connect.save.secret.again')}</li>}
+              </ul>
+            </ReasonDialog>
+            {isChanged && <Button onClick={undo}>{t(isBehind ? 'connect.takeNew' : 'connect.undo')}</Button>}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The Runtime names what is wrong, "is missing", or says a whole sentence. */
+const asSentence = (message: string): string => (/^[a-z]/.test(message) ? `This ${message}${/[.!?]$/.test(message) ? '' : '.'}` : message)
+
+function problemWords(t: ReturnType<typeof useTexts>['t'], problem: Problem): string {
+  return problem.kind === 'outside' ? t('connect.problem.outside', { least: problem.least, most: problem.most }) : t(`connect.problem.${problem.kind}`)
+}
+
+/** `reason` of the answer. */
+const REASONS = { behind: 'changes.refused.behind', waits_already: 'changes.refused.waits', locked: 'changes.refused.locked', only_in_file: 'changes.refused.locked', not_usable: 'connect.refused.notUsable', wrong_secret: 'connect.refused.secret', too_large: 'changes.refused.tooLarge', unchanged: 'changes.refused.unchanged' } as const
+
+function WhyNot({ form, way, failure: { error, isHeard }, isOnlySecret }: { form: Form; way: string; failure: Failure; isOnlySecret: boolean }) {
+  const { t } = useTexts()
+  if (error === null) return <Notice kind="bad">{t(isOnlySecret && isHeard ? 'connect.secret.unsure' : isHeard ? 'shell.notDone' : 'changes.unsure')}</Notice>
+  const words = REASONS[(error.reason ?? '') as keyof typeof REASONS]
+  if (!words && error.fields.length === 0) return <ErrorWords error={error} />
+  return (
+    <Notice kind="bad" title={t(words ?? 'connect.refused.notUsable')}>
+      {error.fields.length > 0 && (
+        <ul className="mt-1 list-disc space-y-1 ps-5">
+          {error.fields.map(({ field, message }, index) => {
+            const label = labelOf(form, way, field)
+            return (
+              <li key={index} className="wrap-anywhere">
+                {label && `${t(label)}: `}
+                {/* the Runtime says what is wrong with a value, and it speaks English */}
+                <span lang="en">{visible(message)}</span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Notice>
+  )
+}
+
+function labelOf(form: Form, way: string, field: string) {
+  if (field.startsWith('secret.') || field.startsWith('parts.')) {
+    const name = field.slice(field.indexOf('.') + 1)
+    return partWords({ name, isLong: name === 'key' && way !== 'signed_body' && way !== 'header' }).label
+  }
+  const at = placeOf(form, way, field)
+  return at === null ? null : at === 'way' ? 'connect.signIn' as const : fieldWords(at).label
+}

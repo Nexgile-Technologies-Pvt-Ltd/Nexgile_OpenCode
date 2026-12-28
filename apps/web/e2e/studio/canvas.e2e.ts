@@ -11,7 +11,7 @@
  * - Somebody saves a newer version, or deletes the project, while the page is open; a viewer; another organisation; Studio turned off.
  */
 import type { Locator, Page } from '@playwright/test'
-import { madeUpWorkflow } from '../../src/studio/canvas/__tests__/workflows.ts'
+import { madeUpWorkflow } from '@nexgile/agent-picture/testing'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'

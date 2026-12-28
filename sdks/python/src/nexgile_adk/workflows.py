@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from enum import Enum
 from types import TracebackType
 from typing import ClassVar, Literal, TypeAlias
 
@@ -18,6 +19,7 @@ from nexgile_adk.entries import Action, Read, Rule
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.expr import Expr, Reference, RunReference, StepReference
 from nexgile_adk.form import FormField
+from nexgile_adk.keeping import Kept, kept_by
 from nexgile_adk.mail import Mail
 from nexgile_adk.outside import Outside
 from nexgile_adk.part import (
@@ -42,6 +44,7 @@ from nexgile_adk.part import (
     written,
 )  # fmt: skip
 from nexgile_adk.resources import Connection
+from nexgile_adk.scripts import Script
 from nexgile_adk.start import Trigger
 
 __all__ = [
@@ -65,6 +68,12 @@ StepPath: TypeAlias = tuple[str | int, ...]
 Input: TypeAlias = Mapping[str, Value]
 OnFailure: TypeAlias = Literal["stop", "continue"]
 StepCondition: TypeAlias = Expr | bool | str
+
+
+class _Only(Enum):
+    """`None` is something that a value can be compared with: there is none yet. So what is left out has a sign of its own."""
+
+    LEFT_OUT = "left out"
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,7 +288,8 @@ class Steps:
     ``"stop"``, ``"continue"``, or steps of its own, with `Step.on_failure`. Without a ``title``, the words of the id are taken.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, kept: Sequence[Kept] = ()) -> None:
+        self._kept = kept
         self._list: list[StepValue] = []
         self._open = [self._list]
         self._inside: list[Inside] = []
@@ -464,6 +474,33 @@ class Steps:
             step.result(name, result)
         return step
 
+    def script(
+        self,
+        id: str,
+        script: Script,
+        input: Input | None = None,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        retry: Retry | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """A script of the package runs in a sealed box: ``late = w.script("late", days_late, {"due": order.output.due, "came": order.output.came})``.
+
+        It has no network and no secret. ``retry`` asks for a box again when there was none: a mistake of the script comes again each time.
+        """
+        self._used.id(script)
+        says = script.shapes
+        return Step(
+            self,
+            self._add(
+                id, "script", title, description, after, when, language=says["language"], script=script.id, input=says["input"], with_=input, output=says["output"],
+                limits=says.get("limits"), retry=None if retry is None else retry.value, on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
     def code(
         self,
         id: str,
@@ -490,6 +527,58 @@ class Steps:
                 on_failure=on_failure,
             ),
         )  # fmt: skip
+
+    def remember(
+        self,
+        id: str,
+        what: Kept,
+        *,
+        key: Expr | str | None = None,
+        set: Value = None,
+        only_if: Value | _Only = _Only.LEFT_OUT,
+        add: Value = None,
+        put: Value = None,
+        look: Value = None,
+        forget: Value = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Works with one value that the workflow keeps from one run for the next one, at one moment, however many runs do it at the same time.
+
+        It does one of these: ``set`` a new value, ``add`` to a number, ``put`` an entry into a list, ``look`` at it as it is now, or
+        ``forget`` it::
+
+            before = w.remember("seen-before", seen, put=w.input.print)
+            w.end("done-already", when=before.output.wasThere)
+            now = w.remember("now", last_letter, look=True)
+            w.remember("keep-last", last_letter, set=w.input.number, only_if=now.output.value)
+
+        ``set`` and ``add`` give ``value`` and ``before``, ``look=True`` gives ``value``, ``forget=True`` gives ``before``. With an entry of a
+        list, ``put``, ``look`` and ``forget`` say in ``wasThere`` whether it was in it. With ``only_if``, a value that another run has
+        changed meanwhile is not written over: the step fails. ``only_if=None``: only when there is no value yet. ``key`` says which one,
+        when each key has a value of its own, and the one of `kept` when it is left out.
+        """
+        if not isinstance(what, Kept):
+            raise WrongPackage(
+                f'The step "{id}" works with something that the workflow keeps. Describe it before the workflow: '
+                'last_letter = kept("last-letter", holds=data.integer(), keep="400d").'
+            )
+        if not any(one is what for one in self._kept):
+            raise WrongPackage(
+                f'The step "{id}" works with "{what.name}", and its workflow does not keep it. Name it in the workflow: kept=[...].'
+            )
+        ways = [name for name, value in (("set", set), ("add", add), ("put", put), ("look", look), ("forget", forget)) if value is not None]
+        if len(ways) != 1:
+            found = "None is there." if not ways else f"Here are {' and '.join(f'`{name}`' for name in ways)}."
+            raise WrongPackage(f'The step "{id}" does one thing with "{what.name}": `set`, `add`, `put`, `look` or `forget`. {found}')
+        value = self._add(id, "remember", title, description, after, when, name=what.name, key=maybe_expression(key, Given()), set=set)
+        if not isinstance(only_if, _Only):
+            value["only_if"] = json_of(only_if)
+        value.update(written(add=add, put=put, look=look, forget=forget, on_failure=on_failure))
+        return Step(self, value)
 
     # --- People and time ----------------------------------------------------------------------------------------------------------------
 
@@ -778,6 +867,7 @@ def workflow(
     case_keep: Duration | None = None,
     triggers: Sequence[Trigger] = (),
     input: Fields,
+    kept: Sequence[Kept] = (),
     deadline: Duration,
     budget: Money | None = None,
     budget_tokens: int | None = None,
@@ -797,7 +887,7 @@ def workflow(
             return {"refundId": booked.output.refundId}
 
     What the function returns is the output of the workflow. ``case_key`` says what makes two starts the same case, and for ``case_keep`` the
-    same key gives the run that is there. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
+    same key gives the run that is there. ``kept`` is what one run keeps for the next one, see `Steps.remember`. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
     ``budget`` is for all agents of one case together; without it, only the budget of each agent counts.
     """
     place = place_of_caller()
@@ -805,14 +895,14 @@ def workflow(
         raise WrongPackage('The tokens of a case stand beside its money: budget=money("2.00", "EUR"), budget_tokens=100_000.')
 
     def describe(function: Callable[[Steps], Input | None]) -> Workflow:
-        w = Steps()
+        w = Steps(kept)
         output = function(w)
         w._finished()
         value = {
             **written(
                 id=checked_id(id, "a workflow"), title=title_from(id, title), description=description, time_zone=time_zone,
                 case=written(key=expression_text(case_key, Given()), keep=maybe_duration(case_keep)),
-                triggers=[trigger.value for trigger in triggers], input=shape_of(input),
+                triggers=[trigger.value for trigger in triggers], input=shape_of(input), kept=kept_by(id, kept),
             ),
             "steps": w._list,
             **written(

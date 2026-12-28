@@ -1,0 +1,5 @@
+connections:
+  yard:
+    kind: http
+    title: The system of the freight company
+    access: itself

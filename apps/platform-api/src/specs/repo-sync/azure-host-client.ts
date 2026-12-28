@@ -663,7 +663,7 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
 
   async readPullRequest(_repo: RepoRef, number: number): Promise<PullRequestState | null> {
     const pr = await this.pullRequest(number)
-    return pr ? { state: pr.state, branch: pr.sourceBranch, headSha: pr.sha, mergeCommitSha: pr.mergeCommitSha } : null
+    return pr ? { state: pr.state, branch: pr.sourceBranch, headSha: pr.sha, mergeCommitSha: pr.mergeCommitSha, body: pr.description } : null
   }
 
   async pullRequestsOf(_repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]> {

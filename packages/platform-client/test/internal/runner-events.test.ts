@@ -181,6 +181,18 @@ describe('RUNNER_EVENT_TYPES', () => {
     ]) expect([bad, rejection(bad)]).toEqual([bad, 'invalid_data'])
   })
 
+  test('CWK-3: work_item_thread.steps takes what the checks left for the person, and none of the change', () => {
+    const line = { weight: 'stops', criterion: 2, place: 'src/basket.ts:41', text: 'It is emptied too early.' }
+    const left = { at: '2026-12-02T12:00:00.000Z', lines: [line] }
+    const rejection = (o: object | null) =>
+      runnerEventRejection(event('work_item_thread.steps', { runId: 'run_1', threadId: 'thr_1', round: 1, steps: [{ step: 'check', state: 'done', seconds: 3, costUsd: 0.1 }], spentUsd: 0.1, at: '2026-12-02T12:00:00.000Z', left: o }))
+    for (const good of [left, { ...left, lines: [] }, { ...left, notChecked: 'budget', lines: [] }, { ...left, more: 4 }, { ...left, lines: [{ weight: 'note', rule: 'Names', text: 'x' }] }]) expect([good, rejection(good)]).toEqual([good, null])
+    for (const bad of [
+      null, { ...left, at: 'now' }, { lines: [] }, { ...left, notChecked: 'lunch' }, { ...left, more: 0 }, { ...left, diff: '+1' }, { ...left, lines: Array.from({ length: 21 }, () => line) },
+      ...[{ weight: 'nothing' }, { text: '' }, { text: 't'.repeat(601) }, { place: 'p'.repeat(401) }, { rule: 'r'.repeat(201) }, { criterion: 0 }, { code: 'x' }].map((o) => ({ ...left, lines: [{ ...line, ...o }] })),
+    ]) expect([bad, rejection(bad)]).toEqual([bad, 'invalid_data'])
+  })
+
   test('CWK-4: work_item_thread.tried takes a result, a sentence and a second for each line, and nothing of the change', () => {
     const line = { line: 1, text: 'It holds', result: 'holds', sentence: 'It did.' }
     const base = { runId: 'run_1', threadId: 'thr_1', round: 1, time: 1, state: 'tried', kind: 'api', lines: [line], extras: [], phone: false, refused: [], at: '2026-12-02T12:00:00.000Z' }

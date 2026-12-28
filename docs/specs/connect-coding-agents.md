@@ -506,7 +506,9 @@ item the way we want it done (CAG-2). Asked to work on an item, the agent:
 3. writes `plan.md`, `checklist.md`, `context.md` and `review-log.md` in `.nexgile/work/<KEY>/` at the top of the
    repository, and keeps the checklist ticked, so a later session goes on where the last one stopped;
 4. builds the change on a branch named after the key;
-5. reviews its own diff against the acceptance criteria, in one to three rounds written in the review log;
+5. reads its own diff once, then has it checked by an agent that did not build it and is told nothing of how it was
+   built, three times at most, where the tool can start one
+   ([who checks what](run-in-cloud.md#the-second-agent-checks)); the review log has what was found;
 6. runs the repository's checks;
 7. opens the pull request and links it with `link_pull_request`;
 8. sets the item In review with a note on how each criterion was checked.

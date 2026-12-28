@@ -18,6 +18,7 @@ import { ShellLink } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { groupsOf, TOOL_GROUPS, type Place, type PlaceId } from '../components/project-places'
 import { useProjectPlaces } from '../components/use-project-places'
+import { NothingFound } from '../help/NothingFound'
 import { usePins } from '../menu/menu-choices'
 import { useIsPhone } from '../menu/ProjectMenu'
 import { searchPath, toolsPath } from '../paths'
@@ -65,11 +66,13 @@ function AllTools({ org, project }: { org: CurrentOrg; project: SpecProjectDetai
             <ListSearch value={text} maxLength={FIND_MAX} onChange={event => find(event.target.value)} placeholder={t(useIsPhone() ? 'specs.menu.tools.findShort' : 'specs.menu.tools.find')} aria-label={t('specs.menu.tools.find')} autoComplete="off" data-tools-find="" />
           </form>
         </div>
-        <p role="status" className={isLooking && count === 0 ? undefined : 'sr-only'} data-tools-found={isLooking ? count : undefined}>
-          {isLooking && (count > 0 ? t('specs.menu.tools.found', { count }) : t('specs.menu.tools.none', { query: text.trim() }))}
+        <p role="status" className="sr-only" data-tools-found={isLooking ? count : undefined}>
+          {isLooking && count > 0 && t('specs.menu.tools.found', { count })}
         </p>
         {isLooking && count === 0 && (
-          <p className="all-tools-else"><ShellLink href={searchPath(org.slug, `project:${project.key} ${text.trim()}`)} data-tools-search="">{t('specs.menu.tools.searchInstead')}</ShellLink></p>
+          <NothingFound words={text} onClear={() => find('')}>
+            <p className="all-tools-else"><ShellLink href={searchPath(org.slug, `project:${project.key} ${text.trim()}`)} data-tools-search="">{t('specs.menu.tools.searchInstead')}</ShellLink></p>
+          </NothingFound>
         )}
         <div className="all-tools-groups">
           {groups.map(group => (

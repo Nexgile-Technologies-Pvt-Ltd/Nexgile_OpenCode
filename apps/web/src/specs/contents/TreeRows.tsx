@@ -78,10 +78,11 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
   // the row is gone: the one that took its place has the Tab stop
   const at = found >= 0 ? found : Math.max(0, Math.min(focus.index, rows.length - 1))
   const stop = rows[at]?.key ?? null
-  const wantsFocus = useRef(false)
+  /** The row that gets the focus once it is drawn. */
+  const wanted = useRef<string | null>(null)
   const rowElement = (key: string) => list.current?.querySelector<HTMLElement>(`[data-tree-row="${CSS.escape(key)}"]`)
   const focusRow = useCallback((key: string, index: number) => {
-    wantsFocus.current = true
+    wanted.current = key
     setFocus({ key, index })
   }, [])
 
@@ -114,10 +115,11 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
   }
 
   useEffect(() => {
-    if (!wantsFocus.current || stop === null) return
+    // a key can come between a render and its effects: that render does not know yet which row is wanted, and must not use it up
+    if (wanted.current === null || wanted.current !== focus.key || stop === null) return
     const element = rowElement(stop)
     if (!element) return show.current(at)
-    wantsFocus.current = false
+    wanted.current = null
     element.focus()
   })
   // the open document comes in sight, and the part that the address names
@@ -290,7 +292,7 @@ function Row<R extends TreeLine>({ row, index, place, isTabStop, isCurrent, isPl
   const name = (
     <>
       {number !== undefined && <><span className="tree-number">{number}</span>{' '}</>}
-      <span {...nameProps(title, 120)} />
+      <span>{title}</span>
     </>
   )
   return (

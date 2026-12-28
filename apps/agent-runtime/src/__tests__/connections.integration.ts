@@ -66,7 +66,7 @@ async function book(invoiceId: string): Promise<ActionResult> {
 test('an administrator gives the value of a stored secret, nobody reads it back, and calls sign in with it from then on', async () => {
   await start({ more: '    forTests: true\n' })
   await activate()
-  const waits = { name: 'ledgerly', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: null } }
+  const waits = { name: 'ledgerly', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: null }, functionSecrets: [] }
   expect(await list()).toEqual({ connections: [waits], unused: [] })
   expect(await book('inv-1001')).toMatchObject({ kind: 'failed' })
 

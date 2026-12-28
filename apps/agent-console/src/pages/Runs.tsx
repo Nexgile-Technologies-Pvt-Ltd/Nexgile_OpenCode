@@ -1,23 +1,25 @@
 /**
  * `areas/<area>/runs`: the list. `runs/<run>`, with the depth behind it: one run. `runs/<run>/actions/<receipt>`: one action of it, and
- * the way to take it back. `runs/compare/<run>/<run>`: two of them side by side (docs/agents/console.md).
+ * the way to take it back. `runs/<run>/files/<file>/<page>`: a file of its case. `runs/compare/<run>/<run>`: two of them side by side (docs/agents/console.md).
  */
-import { ActionPage } from '../runs/pages/ActionPage.tsx'
-import { RunList } from '../runs/pages/RunList.tsx'
 import { RunPage } from '../runs/pages/RunPage.tsx'
+import { withLateTexts } from '../i18n/index.ts'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import { isHere, type ConsolePageProps } from './index.ts'
 
+/** Whoever opens a run by a link needs neither a list nor an action. */
+const LIST = { path: 'runs/list', load: async () => (await import('../runs/pages/RunList.tsx')).RunList }
+const ACTION = { path: 'runs/action', load: async () => (await import('../runs/pages/ActionPage.tsx')).ActionPage }
 /** Only for areas that have the part `runs`, so the others need not load it. */
-const FIND = { path: 'runs/find', load: async () => (await import('../runs/pages/FindRuns.tsx')).FindRuns }
-const COMPARE = { path: 'runs/compare', load: async () => (await import('../runs/pages/ComparePage.tsx')).ComparePage }
+const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import('../runs/pages/FindRuns.tsx'), 'runs.find', 'runs.views')).FindRuns }
+const COMPARE = { path: 'runs/compare', load: async () => (await withLateTexts(import('../runs/pages/ComparePage.tsx'), 'picture', 'problems.together', 'runs.find')).ComparePage }
 
 export function Runs(props: ConsolePageProps) {
   const { area, me, rest } = props
   const [run, depth = '', receipt] = rest
-  if (depth === 'actions' && receipt !== undefined) return <ActionPage key={receipt} area={area} receipt={receipt} />
+  if (depth === 'actions' && receipt !== undefined) return <OpenPage key={receipt} page={ACTION} area={area} receipt={receipt} />
   const findsByAll = isHere({ feature: 'runs' }, area)
   if (findsByAll && run === 'compare' && receipt !== undefined) return <OpenPage key={rest.join('/')} page={COMPARE} {...props} />
-  if (run === undefined) return findsByAll ? <OpenPage key={FIND.path} page={FIND} {...props} /> : <RunList area={area} />
-  return <RunPage key={run} area={area} me={me} run={run} depth={depth} />
+  if (run === undefined) return findsByAll ? <OpenPage key={FIND.path} page={FIND} {...props} /> : <OpenPage key={LIST.path} page={LIST} area={area} />
+  return <RunPage key={run} area={area} me={me} run={run} depth={depth} rest={rest.slice(2)} />
 }

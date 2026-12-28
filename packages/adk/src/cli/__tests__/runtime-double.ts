@@ -2,7 +2,8 @@
 import { createServer as createHttps } from 'node:https'
 import { createServer, type RequestListener, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { MissingAccess, MissingAccount } from '../releases.ts'
+import { partsOfDocument } from '@nexgile/agent-spec/documents'
+import type { MissingAccess, MissingAccount, MissingBase } from '../releases.ts'
 
 /** Made up: a real one is random. */
 export const KEY = `nxr_${'made-up-key'.padEnd(43, '0')}`
@@ -47,6 +48,11 @@ export class Contents {
   /** Not there in a Runtime of an older version. */
   missingAccess: MissingAccess[] | undefined = undefined
   missingAccounts: MissingAccount[] | undefined = undefined
+  missingBases: MissingBase[] | undefined = undefined
+  /** Null: they are switched off in the area. */
+  bases: Map<string, MadeUpBase> | null = new Map()
+  /** The Runtime has read the documents of a change only when it was asked so often. */
+  looksUntilRead = 0
   /** After the next change, its database is away. */
   isAwayAfterChange = false
   releases = ['1.2.0', '1.1.0', '1.0.0'].map((version, at) => ({
@@ -54,6 +60,19 @@ export class Contents {
     installedAt: '2026-12-24T06:00:00.000Z', installedBy: { id: 'k', name: 'build server' }, bytes: 1000, isActive: at === 1, activated: null, openRuns: at === 1 ? 2 : 0,
   }))
   stops = [{ stopId: STOP, covers: 'tool', id: 'book-refund', form: 'pause', allowsReserve: false, reason: 'Odd\namounts', by: 'mia', byName: 'Mia', at: '2026-12-25T05:00:00.000Z', openRuns: null as number | null, waitingRuns: 1, remindedAt: null }]
+}
+/** A knowledge base, and what stands in it by the names of its documents. */
+export interface MadeUpBase {
+  id: string
+  title: string
+  owner: string
+  editors: string[]
+  agents: string[]
+  needsApproval: boolean
+  inUse: number
+  latest: number
+  may: { search: boolean; change: boolean; set: boolean; give: boolean; approve: boolean }
+  documents: Map<string, { title: string; text: string }>
 }
 export const STOP = '0199d2c4-7a51-7c3e-9b7e-0000000000aa'
 
@@ -69,7 +88,7 @@ function answerReleases(contents: Contents, path: string, { method, json }: Aske
   }
   if (path === '' && method === 'POST') {
     if (bytes[0] !== 0x1f) return refused(400, 'bad_request', 'not_a_release', 'This file is no release.')
-    return { status: 201, body: { release: releases[0], missingConnections: [], missingModels: [], missingReserves: ['reserve'], missingAccounts: contents.missingAccounts } }
+    return { status: 201, body: { release: releases[0], missingConnections: [], missingModels: [], missingReserves: ['reserve'], missingAccounts: contents.missingAccounts, missingBases: contents.missingBases } }
   }
   const [, id, what] = path.split('/')
   const release = releases.find((one) => one.id === id)
@@ -79,7 +98,41 @@ function answerReleases(contents: Contents, path: string, { method, json }: Aske
   const before = releases.find(({ isActive }) => isActive)
   if (json.instead !== undefined && json.instead !== (before?.id ?? null)) return refused(409, 'conflict', 'another_is_active', `Somebody else has activated refund ${before?.version} in the meantime. Look at it, and decide again.`)
   for (const one of releases) one.isActive = one === release
-  return { status: 200, body: { release, before: before ?? null, missingReserves: [], warnings: contents.warnings, missingAccess: contents.missingAccess, missingAccounts: contents.missingAccounts } }
+  return { status: 200, body: { release, before: before ?? null, missingReserves: [], warnings: contents.warnings, missingAccess: contents.missingAccess, missingAccounts: contents.missingAccounts, missingBases: contents.missingBases } }
+}
+
+/** Each change makes a version, and a text of a comment alone cannot be read. Everything else is as in the real one, for a key with the role builder. */
+function answerBases(contents: Contents, path: string, { method, json }: Asked, query: URLSearchParams): Answer | null {
+  if (contents.bases === null) return null
+  const seen = ({ documents, ...base }: MadeUpBase) => ({ ...base, documents: documents.size })
+  const [, id, what, name] = path.split('/')
+  if (id === undefined) {
+    if (method === 'GET') return { status: 200, body: { bases: [...contents.bases.values()].map(seen), mayMake: true } }
+    if (contents.bases.has(json.id)) return refused(409, 'conflict', 'taken', `There is a knowledge base "${json.id}" in this area already.`)
+    const made: MadeUpBase = { needsApproval: false, editors: [], ...json, inUse: 0, latest: 0, may: { search: json.editors?.includes('builder') ?? false, change: json.editors?.includes('builder') ?? false, set: false, give: false, approve: false }, documents: new Map() }
+    contents.bases.set(json.id, made)
+    return { status: 201, body: seen(made) }
+  }
+  const base = contents.bases.get(id)
+  if (!base) return refused(404, 'not_found', 'not_found', 'There is no such knowledge base, or it is not open to you.')
+  if (what === undefined) {
+    if (method === 'PATCH') Object.assign(base, json)
+    return { status: 200, body: seen(base) }
+  }
+  const isEmpty = ({ text }: { text: string }) => text.replace(/<!--.*?-->/g, '').trim() === ''
+  if (what === 'documents') return { status: 200, body: { version: base.latest, documents: [...base.documents].filter(([one, { title }]) => `${one} ${title}`.includes(query.get('search')!)).map(([one, { title }]) => ({ name: one, title })), next: null } }
+  if (what === 'document') return { status: 200, body: { texts: partsOfDocument({ body: base.documents.get(query.get('name')!)!.text }).parts } }
+  if (what === 'unreadable') return { status: 200, body: { documents: [...base.documents].filter(([, one]) => isEmpty(one)).map(([one]) => ({ name: one, why: 'empty' })) } }
+  if (what !== 'changes') return null
+  if (method === 'POST') {
+    for (const { name: one, ...document } of json.put) base.documents.set(one, document)
+    for (const one of json.remove) base.documents.delete(one)
+    base.latest++
+    if (!base.needsApproval) base.inUse = base.latest
+  }
+  const isRead = contents.looksUntilRead-- <= 0
+  const unreadable = [...base.documents.values()].filter(isEmpty).length
+  return { status: name === undefined ? 201 : 200, body: { number: base.latest, endedAt: isRead ? '2026-12-25T05:00:00.000Z' : null, version: isRead ? base.latest : null, waiting: isRead ? 0 : 1, unreadable } }
 }
 
 function answerStops(contents: Contents, path: string, { method, json }: Asked): Answer | null {
@@ -99,7 +152,7 @@ function answerStops(contents: Contents, path: string, { method, json }: Asked):
 
 function answer(mode: Mode, contents: Contents, url: URL, key: string | undefined, asked: Asked, bytes: Buffer): Answer {
   const { pathname: path, searchParams } = url
-  if (path === '/agents/api/v1/openapi.json') return { status: 200, body: { paths: mode === 'older' ? {} : { '/api/v1/areas/{area}/runs': { get: {} }, '/api/v1/areas/{area}/runs/{run}': { get: {} }, '/api/v1/areas/{area}/releases/{release}': { get: {} }, '/api/v1/areas/{area}/stops': { post: {} }, '/api/v1/areas/{area}/stops/{stop}': { delete: {} } } } }
+  if (path === '/agents/api/v1/openapi.json') return { status: 200, body: { paths: mode === 'older' ? {} : { '/api/v1/areas/{area}/knowledge-bases': { get: {} }, '/api/v1/areas/{area}/runs': { get: {} }, '/api/v1/areas/{area}/runs/{run}': { get: {} }, '/api/v1/areas/{area}/releases/{release}': { get: {} }, '/api/v1/areas/{area}/stops': { post: {} }, '/api/v1/areas/{area}/stops/{stop}': { delete: {} } } } }
   if (key !== `Bearer ${KEY}`) return error(401, 'not_signed_in', 'This access key is not known here, or it has ended.')
   if (path === '/agents/api/v1/me') return { status: 200, body: { kind: 'access_key', id: 'k', name: 'build server', email: null, areas: [{ id: 'finance', name: 'Finance', roles: ['operator'] }], version: mode === 'newer' ? '9.0.0' : '0.0.0' } }
   if (mode === 'busy') return error(503, 'unavailable', 'The Runtime cannot reach its database now. Try again in a moment.')
@@ -116,6 +169,7 @@ function answer(mode: Mode, contents: Contents, url: URL, key: string | undefine
   const area = '/agents/api/v1/areas/finance'
   const found = mode === 'older' ? null
     : path.startsWith(`${area}/releases`) ? answerReleases(contents, path.slice(`${area}/releases`.length), asked, searchParams, bytes)
+    : path.startsWith(`${area}/knowledge-bases`) ? answerBases(contents, path.slice(`${area}/knowledge-bases`.length), asked, searchParams)
     : path.startsWith(`${area}/stops`) ? answerStops(contents, path.slice(`${area}/stops`.length), asked)
     : null
   if (found) return found

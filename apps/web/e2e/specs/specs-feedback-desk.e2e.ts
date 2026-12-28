@@ -554,16 +554,16 @@ test('FDB-2: a project without a message says how feedback arrives; the list of 
   const d = await deskOf(team, 'DSE', { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
   const editor = team.people[EDITOR]!.page
   const viewer = team.people[VIEWER]!.page
-  await openShown(editor, team, deskPath(team, d.key), editor.getByRole('heading', { name: en('specs.feedback.desk.empty.title') }))
-  await expect(editor.getByText(en('specs.feedback.desk.empty.text'))).toBeVisible()
-  await expect(editor.getByRole('main').getByRole('link', { name: en('specs.feedback.desk.empty.connect') })).toHaveAttribute('href', `${specsPaths.project(team.orgSlug, d.key)}/settings/feedback-form`)
+  await openShown(editor, team, deskPath(team, d.key), editor.getByRole('heading', { name: en('specs.help.empty.feedback.heading') }))
+  await expect(editor.getByText(en('specs.help.empty.feedback.sentence'))).toBeVisible()
+  await expect(editor.getByRole('main').getByRole('link', { name: en('specs.help.empty.feedback.connect') })).toHaveAttribute('href', `${specsPaths.project(team.orgSlug, d.key)}/settings/feedback-form`)
   await expectNoSeriousViolations(editor)
-  await openShown(viewer, team, deskPath(team, d.key), viewer.getByText(en('specs.feedback.desk.empty.textRead')))
-  await expect(viewer.getByRole('link', { name: en('specs.feedback.desk.empty.connect') })).toHaveCount(0)
+  await openShown(viewer, team, deskPath(team, d.key), viewer.getByText(en('specs.help.empty.who')))
+  await expect(viewer.getByRole('link', { name: en('specs.help.empty.feedback.connect') })).toHaveCount(0)
   await expectNoSeriousViolations(viewer)
 
   // the first one is written here, and the page goes on with it
-  await editor.getByRole('button', { name: en('specs.feedback.desk.empty.write') }).click()
+  await editor.getByRole('button', { name: en('specs.help.empty.feedback.write') }).click()
   await editor.locator('[data-new-feedback] input[name="title"]').fill(`${WORLD} ${MARKUP}`)
   await editor.locator('[data-new-feedback] textarea').fill('x'.repeat(3_000))
   await editor.locator('[data-new-feedback-send]').click()
@@ -588,7 +588,7 @@ test('FDB-2: a project without a message says how feedback arrives; the list of 
   await editor.locator('[data-desk-more-toggle]').click()
   // … the menu of the theme …
   await editor.locator('[data-desk-theme-menu="THM-1"]').click()
-  expect(await editor.locator('[data-desk-action]').evaluateAll((all) => all.map((one) => one.getAttribute('data-desk-action')))).toEqual(['edit', 'fields', 'history', 'look', 'work-item', 'spec'])
+  expect(await editor.locator('[data-desk-action]').evaluateAll((all) => all.map((one) => one.getAttribute('data-desk-action')))).toEqual(['edit', 'fields', 'history', 'look', 'mark-live', 'work-item', 'spec'])
   await action(editor, 'fields').click()
   // … and More: the state, the fields, the brief, the business case and the links
   const parts = editor.locator('[data-desk-more="open"]')

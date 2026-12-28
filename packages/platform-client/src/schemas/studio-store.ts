@@ -24,7 +24,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioComparison, StudioFile, StudioMessage, StudioPerson, StudioProject, StudioProjectDescription, StudioProjectTitle, StudioSaved } from './studio-projects.ts'
+import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioComparison, StudioFile, StudioMessage, StudioPerson, StudioProject, StudioProjectDescription, StudioProjectTitle, StudioSaved, StudioUnitForNew, StudioUnitOfThing } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_STORE_LIMITS = {
@@ -96,6 +96,7 @@ export const StudioStoreEntry = z.strictObject({
   /** Projects that were made from it and are there. */
   uses: Count,
   createdAt: Timestamp,
+  unit: StudioUnitOfThing.optional(),
 })
 export type StudioStoreEntry = z.infer<typeof StudioStoreEntry>
 
@@ -112,7 +113,10 @@ export const StudioStorePutIn = z.strictObject({
   description: StudioProjectDescription.min(1),
   area: StudioStoreArea,
   note: words(L.note).default(''),
-  /** Only some people see the project (ORG-1), and the person says that everybody may see and copy this version of it. Without it: 409 `private_project`. */
+  /**
+   * Only some people see the project (ORG-1), or only those of a unit and what they put it into is for others too (ORG-3), and the person says
+   * that all of those may see and copy this version of it. Without it: 409 `private_project`.
+   */
   ofPrivate: z.boolean().default(false),
 })
 export type StudioStorePutIn = z.input<typeof StudioStorePutIn>
@@ -150,6 +154,7 @@ export const StudioStoreUse = z.strictObject({
   title: StudioProjectTitle,
   description: StudioProjectDescription.default(''),
   message: StudioMessage.default(''),
+  unitId: StudioUnitForNew,
 })
 export type StudioStoreUse = z.input<typeof StudioStoreUse>
 

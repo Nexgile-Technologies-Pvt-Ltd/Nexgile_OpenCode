@@ -1,9 +1,6 @@
-/** How much was read of the scans and photos among some files (FIL-2), for a list. The words themselves are in `file-pages.ts`. */
-import { isUnclear, type PageForm } from '@nexgile/agent-runtime/recognition'
-import { type AreaTx, countReadPages, type FileRow, type ReadPageRow } from '@nexgile/agent-runtime/store'
-import { plainType } from '@nexgile/agent-spec/file-kinds'
-import { mediaTypeOf } from '@nexgile/agent-spec/schema'
-import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
+/** How much was read of some files, for a list: of the scans and photos among them (FIL-2), and what is in the others (FIL-3). The words themselves are in `file-pages.ts`. */
+import { containerOf, formOfFile, isUnclear } from '@nexgile/agent-runtime/recognition'
+import { type AreaTx, countReadPages, type FileRow, readingsOf, type ReadPageRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 
 /** What was read of the pictures of a file. Null: it has none, or no agent has read it yet. */
@@ -37,24 +34,36 @@ async function recognisedIn(tx: AreaTx, files: readonly string[]): Promise<Map<s
   }))
 }
 
-/** How a page of it is drawn. Null: nothing here draws it, or somebody made it up for a try, and only its text is there. */
-export function formOfFile({ told, type, name }: Pick<FileRow, 'told' | 'type' | 'name'>): PageForm | null {
-  if (told !== null) return null
-  const kind = plainType(type)
-  const known = kind === 'application/octet-stream' ? mediaTypeOf(name) : kind
-  return known === 'application/pdf' ? 'pdf' : PICTURE_TYPES.includes(known) ? 'picture' : null
-}
+/** What an agent got of a file, in numbers. */
+export const FileReading = z.object({
+  /** Null: the agent has the text. Otherwise why there is none, such as `password` or `damaged`. */
+  why: z.string().nullable(),
+  /** `pages`, `sheets`, `rows`, `formulas`, `slides`, `notes` or `files`. */
+  holds: z.array(z.object({ what: z.string(), count: z.int() })),
+  /** What the reader has noticed, by its code: `hidden_sheets`, `pictures` that have no text, `cells_left_out`. */
+  noticed: z.array(z.object({ code: z.string(), count: z.int() })),
+})
+export type FileReading = z.input<typeof FileReading>
 
 /** What a list says of a file beside its name and its size. */
 export const SeenInList = {
+  /** Null: no agent of the case has got it yet. */
+  read: FileReading.nullable(),
   recognised: Recognised.nullable(),
   /** Its pages can be shown as pictures (`files.page_picture`). */
   hasPictures: z.boolean(),
 }
-export type SeenInList = Pick<z.input<z.ZodObject<typeof SeenInList>>, 'recognised' | 'hasPictures'>
+export type SeenInList = Pick<z.input<z.ZodObject<typeof SeenInList>>, 'read' | 'recognised' | 'hasPictures'>
 
-/** The same for several files, with one question to the database. */
-export async function seenInList(tx: AreaTx, files: ReadonlyArray<Pick<FileRow, 'id' | 'told' | 'type' | 'name'>>): Promise<(file: Pick<FileRow, 'id' | 'told' | 'type' | 'name'>) => SeenInList> {
-  const read = await recognisedIn(tx, files.map(({ id }) => id))
-  return (file) => ({ recognised: read.get(file.id) ?? null, hasPictures: formOfFile(file) !== null })
+type Looked = Pick<FileRow, 'id' | 'told' | 'type' | 'name' | 'caseId'>
+
+/** The same for several files, with two questions to the database. */
+export async function seenInList(tx: AreaTx, files: readonly Looked[]): Promise<(file: Looked) => SeenInList> {
+  const [recognised, readings] = await Promise.all([recognisedIn(tx, files.map(({ id }) => id)), readingsOf(tx, files)])
+  return (file) => {
+    const reading = readings.get(file.id)
+    const read = recognised.get(file.id) ?? null
+    // whether an archive has a photo in it is known when an agent has got it
+    return { read: reading ? { why: reading.why, holds: reading.holds, noticed: reading.noticed } : null, recognised: read, hasPictures: formOfFile(file) !== null || (read !== null && containerOf(file) !== null) }
+  }
 }

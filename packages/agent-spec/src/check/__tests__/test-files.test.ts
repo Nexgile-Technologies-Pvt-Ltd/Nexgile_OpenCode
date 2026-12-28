@@ -44,7 +44,7 @@ describe('in the answer to a question', () => {
   })
 
   test('a recording with a text, a name that is missing, and a field too many', () => {
-    expect(problems(answered('{ letter: { name: call.mp3, text: Broken } }'))).toMatchObject([{ at: 'answers.0.value.letter.text', message: 'Nobody can read the text of such a file, so take "text" out, or give the name of one that can be read: "letter.pdf", "letter.docx", "letter.txt", "letter.jpg".' }])
+    expect(problems(answered('{ letter: { name: call.mp3, text: Broken } }'))).toMatchObject([{ at: 'answers.0.value.letter.text', message: 'Nobody can read the text of such a file, so take "text" out, or give the name of one that can be read: "letter.pdf", "letter.docx", "letter.xlsx", "letter.txt", "letter.jpg".' }])
     expect(problems(answered('{ letter: { text: Broken } }'))).toMatchObject([{ code: 'missing', at: 'answers.0.value.letter.name' }])
     expect(problems(answered('{ letter: { name: letter.pdf, content: Broken } }'))).toMatchObject([{ code: 'unknown_field', at: 'answers.0.value.letter.content' }])
   })

@@ -86,6 +86,10 @@ for (const [from, port, to, at] of ${JSON.stringify(ways)}) {
 }`
 const BESIDE = 'bun --no-env-file --config=/app/program.toml -e "$1" & shift; exec nexgile-agent-runtime "$@"'
 
+/** Where a container finds Docker, and where the service that makes boxes answers inside of its own. */
+const SOCKET = '/var/run/docker.sock'
+const BOXES_PORT = 4160
+
 /** Docker reads its mounts as a line of a table. */
 const quoted = (field: string): string => `"${field.replaceAll('"', '""')}"`
 
@@ -148,6 +152,28 @@ export function imageLauncher(image: string, docker: () => Docker, place: Place,
                 carrying([['0.0.0.0', door, '127.0.0.1', port], ...outside.map((at) => ['127.0.0.1', at, OUTSIDE, at] as const)]), ...own,
               ]),
         ],
+      }
+    },
+    async boxes(settingsFile, port, address, env) {
+      const network = await (ready ??= prepare())
+      const name = containerOf(place, 'boxes')
+      await docker().remove(name)
+      // where Docker has a machine of its own, its socket is there, and the containers find it at the usual place
+      const socket = network === 'shared' && address.startsWith('unix://') ? address.slice('unix://'.length) : SOCKET
+      const settings = '/etc/nexgile-agents/boxes.yaml'
+      return {
+        file: 'docker',
+        env: { ...around.env, ...env },
+        // whoever reaches Docker is an administrator of this machine, so it is a container of its own, and the Runtime is not that
+        args: [
+          'run', '--rm', '--interactive', '--pull', 'never', '--name', name, ...docker().labels, '--no-healthcheck',
+          '--user', 'root', '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--security-opt', 'label=disable',
+          '--mount', `type=bind,${quoted(`src=${socket}`)},dst=${SOCKET}`, '--mount', `type=bind,${quoted(`src=${place.path(settingsFile)}`)},dst=${settings},readonly`,
+          ...Object.keys(env).flatMap((variable) => ['--env', variable]), '--publish', `127.0.0.1:${port}:${BOXES_PORT}`,
+          image, 'boxes', 'serve', '--settings', settings,
+        ],
+        listen: `0.0.0.0:${BOXES_PORT}`,
+        socket: `unix://${SOCKET}`,
       }
     },
     after: () => docker().remove(containerOf(place, 'runtime')),

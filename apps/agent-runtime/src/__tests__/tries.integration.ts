@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import { fillKept } from '@nexgile/agent-runtime/kept-values'
 import { listInbox, listReleases, listRuns } from '@nexgile/agent-runtime/store'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { type MadeUpVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
@@ -95,6 +96,7 @@ beforeAll(async () => {
   t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, try]`)}
   try-out:
     name: Try out
+    features: [memory]
     timeZone: Europe/Berlin
     forTests: true
     ${roles}
@@ -663,6 +665,49 @@ deadline: 14d
     expect([old, next].map((id) => (openAsk(id, 'why').about as { text: string }).text)).toEqual(['Why?', 'Why so late?'])
     for (const id of [old, next]) await say(id, { do: 'answer', ask: openAsk(id, 'why').id, answer: { note: id } })
     expect((await Promise.all([old, next].map(resultOf))).map(({ output }) => (output as { value: { why: string } }).value.why)).toEqual([old, next])
+  }, 60_000)
+})
+
+describe('what a draft keeps from one run for the next one', () => {
+  const COUNTS = `id: counts
+title: Counts
+time_zone: UTC
+case: { key: "\${run.id}" }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { note: { type: string } }, required: [note] }
+kept:
+  rounds: { schema: { type: integer }, begin: 0, keep: 30d }
+  seen: { entries: { type: string, maxLength: 100 }, keep: 30d }
+steps:
+  - { id: one, title: One more, kind: remember, name: rounds, add: 1 }
+  - { id: seen, title: Was it here before?, kind: remember, name: seen, put: "\${input.note}" }
+  - { id: pause, title: Wait, kind: wait, for: 2d }
+  - { id: ten, title: Ten more, kind: remember, name: rounds, add: 10 }
+output: { rounds: "\${steps.ten.output.value}", was_there: "\${steps.seen.output.wasThere}" }
+deadline: 10d
+`
+  const counts = () => draft((files) => void files.set('workflows/counts.yaml', COUNTS))
+  const outputOf = async (id: string) => {
+    await waits(id, 'pause')
+    expect(await say(id, { do: 'go_on', step: 'pause' })).toBeNull()
+    return (await resultOf(id)).output
+  }
+
+  test('stays in the try: another one, the area and its real runs know nothing of it, and one that goes on from it does', async () => {
+    const { store, clock, content, settings, kept } = program.runtime
+    const real = { package: 'refund', workflow: 'counts', name: 'rounds', key: null, value: 5, entries: [], keepMs: 86_400_000 }
+    await fillKept({ store, clock, content, keys: settings.encryptionKeys }, 'try-out', [real])
+    const work = { start: { workflow: 'counts' }, input: { note: 'a letter' } }
+    const [first, second] = [order(work, counts()), order(work, counts())]
+    expect(await Promise.all([outputOf(first), outputOf(second)])).toEqual([{ value: { rounds: 11, was_there: false } }, { value: { rounds: 11, was_there: false } }])
+    // the step before is not done again, and what the last one had added before does not count
+    const again = order({ ...work, from: { order: first, step: 'pause' } }, counts())
+    expect(await outputOf(again)).toEqual({ value: { rounds: 11, was_there: false } })
+    const last = order({ ...work, from: { order: again, step: 'ten' } }, counts())
+    expect((await resultOf(last)).output).toEqual({ value: { rounds: 11, was_there: false } })
+
+    const { values } = await kept.list('try-out', { text: null, package: null, workflow: null, after: null, limit: 10 })
+    expect(values.map(({ name, value, version }) => [name, value, version])).toEqual([['rounds', 5, 1]])
   }, 60_000)
 })
 

@@ -5,7 +5,8 @@
 import { fileURLToPath } from 'node:url'
 import type { Shown } from '@nexgile/text-recognition'
 import { ownProcess } from '../own-process/index.ts'
-import type { ShowOrder } from './show-child.ts'
+import type { PageForm } from './draw.ts'
+import type { CountOrder, ShowOrder } from './show-child.ts'
 
 /** A page takes half a second, and one of 80 million dots four. */
 const AT_ONCE = 2
@@ -18,6 +19,8 @@ export type ShownPage = ({ ok: true } & Shown) | { ok: false; why: 'too_much' | 
 export interface PageShower {
   /** Rejects only when the signal ends it. */
   show(bytes: Uint8Array, order: ShowOrder, signal?: AbortSignal): Promise<ShownPage>
+  /** How many pages the file has. Null when it cannot be opened. */
+  count(bytes: Uint8Array, form: PageForm, signal?: AbortSignal): Promise<number | null>
 }
 
 export function createPageShower({ mostMs = MOST_MS, mostMemory = MOST_MEMORY, child = CHILD }: { mostMs?: number; mostMemory?: number; child?: string } = {}): PageShower {
@@ -26,8 +29,12 @@ export function createPageShower({ mostMs = MOST_MS, mostMemory = MOST_MEMORY, c
     async show(bytes, order, signal) {
       const answer = await showers.run(bytes, { args: [JSON.stringify(order)], ...(signal && { signal }) })
       if (!answer.ok) return answer
-      const { webp, width, height } = JSON.parse(answer.said) as { webp: string; width: number; height: number }
-      return { ok: true, webp: new Uint8Array(Buffer.from(webp, 'base64')), width, height }
+      const { base64, width, height } = JSON.parse(answer.said) as { base64: string; width: number; height: number }
+      return { ok: true, bytes: new Uint8Array(Buffer.from(base64, 'base64')), width, height }
+    },
+    async count(bytes, form, signal) {
+      const answer = await showers.run(bytes, { args: [JSON.stringify({ count: form } satisfies CountOrder)], ...(signal && { signal }) })
+      return answer.ok ? Number(answer.said) : null
     },
   }
 }

@@ -21,6 +21,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
+import { showTab } from './support/side-panel.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { ARCHIVE_WORDS, specDownload } from './support/spec-download.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
@@ -71,6 +72,7 @@ test('export names the changed files, import first resolves them, the pull reque
   const requirementsId = spec.documents.find((d) => d.kind === 'requirements')!.id
   const tasksId = spec.documents.find((d) => d.kind === 'tasks')!.id
   await openSpec(page, team, 'RS', 'demo', 'requirements')
+  await showTab(page, 'history')
 
   const row = page.locator(`[data-repo-row="${repo.fullName}"]`)
   await expect(row.locator('[data-repo-status="neverSynced"]')).toHaveText(en('specs.repo.status.neverSynced'))
@@ -202,6 +204,7 @@ test('an Editor may export but not import; a Viewer may only download', async ({
 
   const viewer = team.people['viewer@acme.test']!.page
   await openSpec(viewer, team, 'RR', 'demo', 'requirements')
+  await showTab(viewer, 'history')
   await expect(viewer.locator(`[data-repo-row="${repo.fullName}"]`)).toBeVisible()
   expect(await isInDocumentMenu(viewer, '[data-repo-export], [data-repo-import]')).toBe(false)
   expect(ARCHIVE_WORDS).toContain(await (await specDownload(viewer)).innerText())

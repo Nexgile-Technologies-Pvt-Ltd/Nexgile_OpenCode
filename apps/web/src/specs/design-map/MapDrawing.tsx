@@ -1,0 +1,122 @@
+/** The boxes, arrows and words of a map (MAP-2), as SVG: the same on the page, on paper and in a file. */
+import { Fragment, memo, type KeyboardEvent, type MouseEvent } from 'react'
+import { headOf, pathOf } from './map-layout'
+import { LINE, LINE_HEIGHT, NAME, outlineOf, PAD, padOf, STATE, WORD, type Scene, type SceneArrow, type SceneBox } from './map-scene'
+
+/** In the style, which a sheet on paper leaves alone. */
+const STATE_STYLE = { fontSize: STATE.size, fontWeight: STATE.weight } as const
+
+/** From the top of a line of text to where its letters stand. */
+const base = (font: { size: number }, height: number): number => (height - font.size) / 2 + font.size * 0.86
+
+function Lines({ lines, x, y, height, font, anchor, className }: { lines: readonly string[]; x: number; y: number; height: number; font: { size: number; weight: number }; anchor?: 'middle' | 'end'; className: string }) {
+  // a text for each line, with a space between them: who reads the words of a box one after the other reads whole words
+  return lines.map((line, i) => (
+    <Fragment key={i}>
+      <text className={className} x={x} y={y + i * height + base(font, height)} style={{ fontSize: font.size, fontWeight: font.weight }} textAnchor={anchor}>{line}</text>
+      {' '}
+    </Fragment>
+  ))
+}
+
+/** What is drawn of one box, from its own upper left corner. */
+export const BoxDrawing = memo(function BoxDrawing({ box }: { box: SceneBox }) {
+  const { shape, width, state } = box
+  const pad = padOf(shape)
+  /** Above its first line, as the size of the box counts it (`map-scene.ts`). */
+  const above = shape === 'open' ? PAD : PAD - 1
+  const isMiddle = shape === 'person'
+  const x = isMiddle ? width / 2 : box.isRightToLeft ? width - pad : pad
+  const anchor: 'middle' | 'end' | undefined = isMiddle ? 'middle' : box.isRightToLeft ? 'end' : undefined
+  const text = { x, ...(anchor ? { anchor } : {}) }
+  const lineTop = above + box.name.length * LINE_HEIGHT.name
+  const stateTop = lineTop + box.line.length * LINE_HEIGHT.line
+  const outline = outlineOf(box)
+  const chipAt = box.isRightToLeft ? pad : width - pad - (state?.width ?? 0) - 16
+  return (
+    <>
+      {shape === 'group' && <path className="map-outline" d={outline} transform="translate(4 4)" />}
+      <path className="map-outline" d={outline} data-map-outline="" />
+      <Lines className="map-name" lines={box.name} {...text} y={above} height={LINE_HEIGHT.name} font={NAME} />
+      {box.line.length > 0 && <Lines className="map-line" lines={box.line} {...text} y={lineTop} height={LINE_HEIGHT.line} font={LINE} />}
+      {state && (shape === 'open' ? (
+        <>
+          <rect className="map-chip" x={chipAt} y={above - 1} width={state.width + 16} height={LINE_HEIGHT.name + 2} rx={6} data-state={state.is} />
+          <text className="map-state" x={chipAt + 8} y={above + base(STATE, LINE_HEIGHT.name)} style={STATE_STYLE} data-state={state.is}>{state.words}</text>
+        </>
+      ) : (
+        <text className="map-state" x={x} y={stateTop + base(STATE, LINE_HEIGHT.state)} style={STATE_STYLE} textAnchor={anchor} data-state={state.is}>{state.words}</text>
+      ))}
+    </>
+  )
+})
+
+export const ArrowDrawing = memo(function ArrowDrawing({ arrow, isNear = false }: { arrow: SceneArrow; isNear?: boolean }) {
+  const { words } = arrow
+  return (
+    <g className="map-arrow" data-map-arrow={`${arrow.from}>${arrow.to}`} data-near={isNear ? '' : undefined}>
+      <path className="map-arrow-line" d={pathOf(arrow.points)} />
+      <path className="map-arrow-head" d={headOf(arrow.points)} />
+      {words && <Lines className="map-word" lines={words.lines} x={words.x + 2} y={words.y} height={LINE_HEIGHT.word} font={WORD} />}
+    </g>
+  )
+})
+
+/** How a box says what it is, to the styles. */
+export const dataOf = (box: SceneBox) => ({ 'data-shape': box.shape, 'data-state': box.state?.is, 'data-inside': box.isInside ? '' : undefined })
+
+/** The whole map without anything to press: for paper and for a file. */
+export const MapPaper = memo(function MapPaper({ scene, title }: { scene: Scene; title: string }) {
+  return (
+    <svg className="map-svg map-paper" viewBox={`0 0 ${Math.ceil(scene.width)} ${Math.ceil(scene.height)}`} role="img" aria-label={title} data-map-paper="">
+      {scene.boxes.map((box) => (
+        <g key={box.id} className="map-box" transform={`translate(${box.x} ${box.y})`} {...dataOf(box)}>
+          <BoxDrawing box={box} />
+        </g>
+      ))}
+      {scene.arrows.map((arrow) => <ArrowDrawing key={`${arrow.from}>${arrow.to}`} arrow={arrow} />)}
+    </svg>
+  )
+})
+
+export interface BoxButtonProps {
+  box: SceneBox
+  label: string
+  /** Of a part with pieces and of a group: whether they are shown. */
+  isOpen: boolean | null
+  /** Its page is open beside the map. */
+  isCurrent: boolean
+  onPress(id: string, from: Element): void
+  onNear(id: string | null): void
+}
+/** A box that can be pressed. */
+export const BoxButton = memo(function BoxButton({ box, label, isOpen, isCurrent, onPress, onNear }: BoxButtonProps) {
+  const press = (event: MouseEvent<SVGGElement> | KeyboardEvent<SVGGElement>) => onPress(box.id, event.currentTarget)
+  return (
+    <g
+      className="map-box"
+      transform={`translate(${box.x} ${box.y})`}
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      aria-expanded={isOpen ?? undefined}
+      aria-current={isCurrent ? 'true' : undefined}
+      // the second press of a double one would close the part again, or open what stands there now
+      onClick={(event) => event.detail < 2 && press(event)}
+      onKeyDown={(event) => {
+        if ((event.key !== 'Enter' && event.key !== ' ') || event.altKey || event.ctrlKey || event.metaKey) return
+        event.preventDefault()
+        if (!event.repeat) press(event)
+      }}
+      onPointerEnter={() => onNear(box.id)}
+      onPointerLeave={() => onNear(null)}
+      onFocus={() => onNear(box.id)}
+      onBlur={() => onNear(null)}
+      data-map-box={box.id}
+      {...dataOf(box)}
+    >
+      {/* the label says it all */}
+      <g aria-hidden="true"><BoxDrawing box={box} /></g>
+    </g>
+  )
+})

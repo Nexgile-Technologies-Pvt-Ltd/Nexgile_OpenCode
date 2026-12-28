@@ -11,6 +11,9 @@ export const HOUSE_RULES_MAX_CHARS = 4_000;
 /** A line as it is compared: its letters and digits only, because the editor writes other escapes, list marks and spaces. */
 const compared = (line: string): string => line.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
+/** Whether two texts say the same: what the editor alone writes differently does not count. */
+export const isSameText = (a: string, b: string): boolean => compared(a) === compared(b);
+
 /**
  * The lines of a copy below its last line that the shipped text has too, without the headings that hold nothing, or
  * null: nothing was added there, or the copy keeps no line of the shipped text (then all of it is the team's own).

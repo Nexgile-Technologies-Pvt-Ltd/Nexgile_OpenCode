@@ -3,6 +3,7 @@
  * somebody else's is a small double here: the policies, the stops and the business system. Every part
  * writes down that it was asked, so that a test sees what ran and what did not.
  */
+import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
 import type { ActionRequest, ActionResult, JsonObject, PolicyAnswer, PolicyQuestion, RunEvent, RunScope, Stop, StopQuestion, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
@@ -10,7 +11,7 @@ import { PostgresLedger } from '../../ledger/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { peopleWorld, type PeopleWorld } from '../../people/__tests__/world.ts'
 import { type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
-import { getRun } from '../../store/index.ts'
+import { addConversation, addTurn, getRun } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import { StoredRights } from '../../teams/index.ts'
 import { known } from '../../testing/index.ts'
@@ -18,6 +19,21 @@ import { attemptEvents, Gateway, type GatewayOptions, type GatewayParts, StoredF
 import { refundsPackage } from './package.ts'
 
 export const RELEASE = 'a'.repeat(64)
+
+/**
+ * What the agents of the tests work for. With `isTalk`, each run is the answer to somebody who talks with the agent, and the agent works in the
+ * name of this person: `in-a-conversation.integration.ts` runs the same tests that way. Nothing may come out in another way.
+ */
+export const work = { isTalk: false }
+const TALKER = 'sam'
+/** The workflow of the runs of `newRun`. */
+export const workflowOfRuns = (): string => (work.isTalk ? chatWorkflowId('refund-agent') : 'refund')
+/** People can talk with every agent of the package that may act. */
+function open(pkg: AgentPackage): AgentPackage {
+  if (!work.isTalk) return pkg
+  const chat = { open_to: ['role:employee'], time_zone: 'Europe/Berlin', keep: '30d', max_turns: 100, budget: { money: { amount: '5.00', currency: 'EUR' } } } as NonNullable<AgentPackage['agents'][string]['chat']>
+  return withChats({ ...pkg, agents: Object.fromEntries(Object.entries(pkg.agents).map(([id, agent]) => [id, { ...agent, chat }])) })
+}
 
 /** What the made-up finance system does with the next call that changes something. */
 export type Next =
@@ -127,7 +143,8 @@ export interface GatewayWorld {
   whyBroken: (name: string) => Error
   /** Forgets the package, as a new process has. */
   restart(options?: GatewayOptions): Gateway
-  newRun(startedBy?: string): Promise<RunScope>
+  /** `of`: also in a conversation the run of the workflow, whose steps do something without an agent. */
+  newRun(startedBy?: string, of?: 'workflow'): Promise<RunScope>
   events(runId: string): Promise<RunEvent[]>
   attempts(scope: RunScope): Promise<Array<{ requestKey: string; action: string; state: string }>>
   drop(): Promise<void>
@@ -192,10 +209,17 @@ export async function gatewayWorld(options: { countsTrips?: boolean } = {}): Pro
       world.gateway = new Gateway(world.parts, options)
       return world.gateway
     },
-    async newRun(startedBy = 'sam') {
+    async newRun(startedBy = TALKER, of) {
+      const isTalk = work.isTalk && of !== 'workflow'
       const runId = await people.newRun()
       await sql`update runs set started_by = ${startedBy} where id = ${runId}`
+      if (isTalk) await sql`update runs set workflow = ${chatWorkflowId('refund-agent')} where id = ${runId}`
       const run = (await t.store.inArea('finance', (tx) => getRun(tx, runId)))!
+      if (isTalk) await t.store.inArea('finance', async (tx) => {
+        const [id, at] = [`talk-${runId}`, clock.now()]
+        await addConversation(tx, { id, personId: startedBy, package: 'refunds', agent: 'refund-agent', caseId: run.caseId, firstRunId: runId, releaseId: run.releaseId, title: null, beginKey: null, keepMs: 30 * 86_400_000, at })
+        await addTurn(tx, { conversationId: id, number: 1, runId, key: 'said', body: 'b', said: new Uint8Array([1]), at, isNewer: false })
+      })
       const [release] = (await sql`select digest from releases where area_id = 'finance' and id = ${run.releaseId}`) as Array<{ digest: string }>
       return { areaId: 'finance', runId, caseId: run.caseId, releaseDigest: release!.digest }
     },
@@ -207,7 +231,7 @@ export async function gatewayWorld(options: { countsTrips?: boolean } = {}): Pro
     drop: () => people.drop(),
   }
   world.parts = {
-    packages: watched('packages', { load: async () => world.package, active: async () => world.active() }),
+    packages: watched('packages', { load: async () => open(world.package), active: async () => ((active) => active && open(active))(world.active()) }),
     facts: watched('facts', {
       run: (area: string, run: string) => stored.run(area, run),
       person: (area: string, person: string) => stored.person(area, person),
@@ -238,7 +262,7 @@ let count = 0
 /** A request of the agent to book a refund for an invoice that no other test has. */
 export function book(scope: RunScope, change: Partial<ActionRequest> & { amount?: string; invoiceId?: string } = {}): ActionRequest {
   const { amount = '100.00', invoiceId = `inv-${++count}`, ...rest } = change
-  return { scope, requestKey: `work/${invoiceId}`, tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId, amount }, agentId: 'refund-agent', forPerson: null, observationIds: [], ...rest }
+  return { scope, requestKey: `work/${invoiceId}`, tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId, amount }, agentId: 'refund-agent', forPerson: work.isTalk ? TALKER : null, observationIds: [], ...rest }
 }
 
 export const codeOf = (result: ActionResult): string => ('code' in result ? `${result.kind} ${result.code}` : result.kind)

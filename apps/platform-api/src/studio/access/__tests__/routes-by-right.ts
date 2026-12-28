@@ -1,0 +1,37 @@
+/**
+ * Every route of Studio with what it needs, for the tests that ask all of them: with each right on a project (ORG-1), and with units (ORG-3).
+ * A new route stands in one of these lists, or both tests fail.
+ */
+import { STUDIO_PROJECT_RIGHTS, type StudioProjectRight } from '@nexgile/platform-client'
+import type { Action } from '../../../authz/actions.ts'
+
+/** The right on the project that each route below a project needs, as docs/agents/project-members.md says it. */
+export const NEEDS: Record<StudioProjectRight, string> = {
+  look: `
+    access.get locks.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.download versions.compare store.origin texts.ofProject git.get
+    map.list map.reviewers map.get map.history map.source tables.asked tables.places tables.work tests.get tests.files tests.cases judges.ofProject tries.list tries.look tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release`,
+  change: `
+    locks.ask projects.update versions.save versions.restore store.take texts.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop documents.read
+    assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
+    judges.use judges.measure judges.stop
+    tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop tryFiles.add tryFiles.text tryFiles.delete releases.ask releases.withdraw releases.addReport releases.runTests releases.stopTests pipeline.send pipeline.check`,
+  release: `
+    locks.lock locks.unlock map.settings map.decide map.approve tests.updateSet tests.deleteSet tests.decide tests.lock releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack`,
+  manage: `access.open access.find access.add access.change access.remove units.placeProject git.connect git.disconnect projects.delete projects.bringBack`,
+}
+/** A route that asks for more when its request does, as the one of the isolation suite: the locked cases are for whoever may approve. */
+export const FOR_MORE: Record<string, { right: StudioProjectRight; action: Action }> = { 'studio.tests.files': { right: 'release', action: 'studio.entry.approve' } }
+const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.${id}`)
+export const BELOW = STUDIO_PROJECT_RIGHTS.flatMap((right) => idsOf(NEEDS[right]).map((id) => ({ id, needs: right })))
+/** The routes of the whole organisation. None of them tells of a project that is shut to whoever asks, but the first, which is there for Owners and Admins to find one. */
+export const FINDS = 'studio.access.shut'
+export const OF_THE_ORGANISATION = idsOf(`
+  access.shut access.letIn access.settings access.updateSettings groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove
+  home.get projects.list projects.create agents.list progress.list texts.list texts.create texts.get texts.write texts.version texts.delete
+  judges.list judges.create judges.get judges.write judges.version judges.delete judges.answers judges.addAnswers judges.answer judges.mark judges.deleteAnswer
+  store.list store.putIn store.use store.delete store.withdraw store.bringBack store.compare store.package store.decide store.takeBack
+  registry.list registry.csv registry.agent registry.note registry.makeFolder registry.renameFolder registry.deleteFolder registry.addOutside registry.outside registry.changeOutside registry.deleteOutside
+  registry.readCard registry.views registry.keepView registry.deleteView registry.settings
+  units.list units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
+  units.rules units.setRules units.placeRuntime units.placeText units.placeEntry
+  runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update`)

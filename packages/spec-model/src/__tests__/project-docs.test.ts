@@ -144,7 +144,14 @@ describe('system design documents', () => {
     module: ['Responsibility', 'Public interface', 'Where it lives', 'Used by', 'Tests'],
     // DOC-3
     decision: ['Context', 'Decision', 'Consequences', 'Status', 'Date'],
+    // MAP-4
+    feature: ['How it works', 'Parts it uses', 'Data', 'When something fails', 'Decisions'],
   };
+
+  it('knows what a design can be about', () => {
+    // the same as `DESIGN_SCOPES` of platform-client (specs-project-docs.test.ts there)
+    expect(DESIGN_SCOPES).toEqual(['overview', 'service', 'module', 'decision', 'category', 'feature']);
+  });
 
   // a category's document starts with the project's text (design-blocks.test.ts)
   it.each(DESIGN_SCOPES.filter((s) => s !== 'category').map((s) => [s]))('%s: front matter inclusion manual, kind system-design, its scope; the sections of the issue, in order', (scope) => {

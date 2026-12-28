@@ -35,13 +35,22 @@ export function useSideTabMarks(list: SideTabMarkList): ReadonlyMap<SideTab, Sid
 
 /** From here on the exact number says no more than that there are many. */
 const COUNT_MAX = 99
+const drawnCount = (count: number) => (count > COUNT_MAX ? `${COUNT_MAX}+` : String(count))
+/** The words have the number that is drawn. They do not when it adds two kinds: 5 is "1 open comment. 4 open suggestions". */
+const isCountInWords = ({ count = 0, words }: SideTabMark) => count === 0 || words.split(/\D+/).includes(drawnCount(count))
+
+/** The name of a button that shows only a picture and the mark. What can be read on it is in its name (WCAG 2.5.3). */
+export function nameWithMark(name: string, mark: SideTabMark | undefined): string {
+  if (!mark) return name
+  return `${name}${isCountInWords(mark) ? '' : ` ${drawnCount(mark.count ?? 0)}`}. ${mark.words}`
+}
 
 export function TabMark({ mark }: { mark: SideTabMark | undefined }) {
   if (!mark) return null
   const { count = 0, isNew = false, isUnsent = false, words } = mark
   return (
     <span className="frame-mark" data-tab-count={count || undefined} data-tab-new={isNew ? '' : undefined} data-tab-unsent={isUnsent ? '' : undefined}>
-      {count > 0 && <span className="frame-mark-count" aria-hidden="true">{count > COUNT_MAX ? `${COUNT_MAX}+` : count}</span>}
+      {count > 0 && <span className="frame-mark-count" aria-hidden={isCountInWords(mark) || undefined}>{drawnCount(count)}</span>}
       {isUnsent ? <PencilLine aria-hidden="true" /> : isNew && count === 0 && <span className="frame-mark-new" aria-hidden="true" />}
       <span className="sr-only">. {words}</span>
     </span>

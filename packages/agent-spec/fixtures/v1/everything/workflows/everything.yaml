@@ -95,7 +95,8 @@ steps:
   - { id: morning, title: Morning, kind: wait, until: "${steps.ask.output.day}" }
   - { id: news, title: News, kind: wait, event: order-paid, key: "${input.orderId}", deadline: 2d, output: { type: object, properties: {} } }
   - { id: compute, title: Compute, description: Then., after: [news], when: "true", kind: code, connection: own, function: sum, version: "1", with: { a: 1 }, output: { type: integer }, retry: { attempts: 1, wait: 1s }, timeout: 5s, on_failure: stop }
-  - { id: more, title: More, description: Then., after: [compute], when: "true", kind: workflow, workflow: everything, with: { orderId: b }, on_failure: stop }
+  - { id: counted, title: Count again, description: Then., after: [compute], when: "true", kind: script, language: python, script: count, input: { type: object, properties: { a: { type: integer } } }, with: { a: 1 }, output: { type: integer }, limits: { seconds: 5, memory_mb: 128 }, retry: { attempts: 1, wait: 1s }, on_failure: stop }
+  - { id: more, title: More, description: Then., after: [counted], when: "true", kind: workflow, workflow: everything, with: { orderId: b }, on_failure: stop }
   - { id: over, title: Over, description: Last., after: [more], when: "true", kind: end, result: closed, state: done, message: "Closed ${input.orderId}." }
 output: { text: "${steps.think.output.text}" }
 deadline: 30d

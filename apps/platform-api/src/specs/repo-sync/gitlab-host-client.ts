@@ -735,19 +735,19 @@ export class GitLabHostClient implements GitHostClient, FollowedHost {
 
   async readPullRequest(_repo: RepoRef, number: number): Promise<PullRequestState | null> {
     const mr = await this.mergeRequest(number)
-    return mr ? { state: mr.state === 'merged' ? 'merged' : mr.state === 'closed' ? 'closed' : 'open', branch: mr.branch, headSha: mr.headSha, mergeCommitSha: mr.mergeCommitSha } : null
+    return mr ? { state: mr.state === 'merged' ? 'merged' : mr.state === 'closed' ? 'closed' : 'open', branch: mr.branch, headSha: mr.headSha, mergeCommitSha: mr.mergeCommitSha, body: mr.body } : null
   }
 
   /** `GET /merge_requests/:iid` (the daily follow-up of exports without a webhook); null when there is none. */
   async mergeRequest(number: number): Promise<GitLabMergeRequestState | null> {
-    const mr = await this.call<{ state?: unknown; source_branch?: unknown; merge_commit_sha?: unknown; squash_commit_sha?: unknown; sha?: unknown }>(
+    const mr = await this.call<{ state?: unknown; source_branch?: unknown; merge_commit_sha?: unknown; squash_commit_sha?: unknown; sha?: unknown; description?: unknown }>(
       { op: 'merge_requests.get', path: `/merge_requests/${number}` },
       'null',
     )
     if (!mr) return null
     const state = mr.state === 'opened' || mr.state === 'closed' || mr.state === 'merged' || mr.state === 'locked' ? mr.state : null
     if (!state || typeof mr.source_branch !== 'string') throw new GitLabHostRequestError('merge_requests.get', 200, 'GitLab gave the merge request no state or branch.', false)
-    return { state, branch: mr.source_branch, headSha: typeof mr.sha === 'string' && SHA.test(mr.sha) ? mr.sha : null, mergeCommitSha: state === 'merged' ? mergedAs(mr) : null }
+    return { state, branch: mr.source_branch, headSha: typeof mr.sha === 'string' && SHA.test(mr.sha) ? mr.sha : null, mergeCommitSha: state === 'merged' ? mergedAs(mr) : null, body: typeof mr.description === 'string' ? mr.description : '' }
   }
 
   // ── SPC-12: the merge requests that work items follow ───────────────────
@@ -956,6 +956,7 @@ export interface GitLabMergeRequestState {
   headSha: string | null
   /** The commit the target branch holds the merge request as: the merge commit, the squash commit, or (fast-forward) its head. */
   mergeCommitSha: string | null
+  body: string
 }
 
 /** What a merged merge request became on its target branch (GitLab's API and webhook name the same fields). */

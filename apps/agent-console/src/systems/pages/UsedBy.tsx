@@ -7,7 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import type { Connected, PackageUse } from '../state.ts'
 
-export function UsedBy({ area, connection: { name } }: { area: AreaOfMe; connection: Connected }) {
+export function UsedBy({ area, connection: { name } }: { area: AreaOfMe; connection: Pick<Connected, 'name'> }) {
   const { t } = useTexts()
   const known = useAnswer('connections.uses', { params: { area: area.id, connection: name } })
   return (

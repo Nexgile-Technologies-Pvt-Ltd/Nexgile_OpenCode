@@ -37,9 +37,13 @@ import { useSession } from '../../shell/session'
 import { projectPath, specsHomePath } from '../paths'
 import { lastDay } from '../../guest/model'
 import { useGuestOrgs } from '../../guest/orgs'
-import { projectAllows, seesLess } from '../permissions'
+import { projectAllows, seesLess, seesNewChange } from '../permissions'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { PlaceWordContext } from '../help/place-word'
+import { PlaceTip } from '../help/PlaceTip'
+import { usePlaceWord } from '../help/usePlaceWord'
+import type { WordId } from '../help/words'
 import { RequirementsNav } from '../menu/RequirementsNav'
 import { FrameBar } from './FrameBar'
 import { useSpecsTitle, wordsOfHeading } from './page-title'
@@ -70,15 +74,20 @@ interface FrameProps {
   whole?: boolean
   /** UIK-1: the page's `PageBar` on the new screens, in the place of the name, the key, the role, the search and the agent's button. */
   bar?: ReactNode
+  /** HLP-3: the word this page is about: the (i) beside its name explains it (new screens). For the page of all of them, not of one. A `whole` page shows `PlaceTip` itself. */
+  word?: WordId | undefined
   /** LNK-2: what the page is, as the platform's `of` names it (`document:<id>`, `theme:THM-3`): the new screens have **Connections** then. */
   connections?: string | null
+  /** HLP-2: the page has a field of its own for the agent, so the agent's panel does not open beside it by itself. */
+  agentWaits?: boolean
 }
 
-export function ProjectFrame({ orgSlug, project, current, title, children, band, specDetails = false, loading = false, whole = false, bar, connections = null }: FrameProps) {
+export function ProjectFrame({ orgSlug, project, current, title, children, band, specDetails = false, loading = false, whole = false, bar, connections = null, word, agentWaits = false }: FrameProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const org = useOptionalCurrentOrg()
   const newScreens = useNewScreens()
+  const about = usePlaceWord(newScreens && !loading ? word : undefined)
   // a guest, and who works on a part of the project, are told nothing of the rest of it
   const withConnections = newScreens && org !== null && !seesLess(project)
   const { session } = useSession()
@@ -97,7 +106,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   const withDrawer = org !== null && current !== 'ask' && !agentOff
   // DOC-7: beside the specification the agent is there from the start, on a wide screen
   const [stepsChoice] = useStepsChoice({ userId: session?.user.id ?? null, orgId: org?.orgId ?? '', projectId: project.id })
-  useAgentDrawerOpenHere((loading && !whole) || !withDrawer ? null : current === 'specs', whole ? DRAWER_FROM_START_IN_PAGE_MIN_PX : undefined, newScreens && stepsChoice === 'open' && hasFirstSteps(project))
+  useAgentDrawerOpenHere((loading && !whole) || !withDrawer ? null : current === 'specs' && !agentWaits, whole ? DRAWER_FROM_START_IN_PAGE_MIN_PX : undefined, newScreens && stepsChoice === 'open' && hasFirstSteps(project))
   // AGT-6: a role that may comment may share a chat on a work item
   const canShare = project.allowed.includes('document.comment') && !part
   const canWrite = projectAllows(project, 'document.edit') && !part
@@ -116,17 +125,19 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   }, [isAgentAway])
   const sheet = withConnections && !(loading && !whole) && <ConnectionsSheet org={org} project={project} client={platform} mayAsk={withDrawer} />
   if (whole) return (
-    <div className="project-page-whole" data-project-page={project.key}>
-      {children}
-      {sheet}
-    </div>
+    <PlaceWordContext.Provider value={about}>
+      <div className="project-page-whole" data-project-page={project.key}>
+        {children}
+        {sheet}
+      </div>
+    </PlaceWordContext.Provider>
   )
-  return (
+  const frame = (
     <div className={SPECS_PAGE} data-project-page={project.key} data-spec-details={specDetails ? '' : undefined}>
       <header className="specs-project-header" data-bar={newScreens ? '' : undefined}>
         {!newScreens && <ProjectTabs orgSlug={orgSlug} project={project} current={current} tabs={tabs} isPlace={title === undefined} />}
         {!loading && bar}
-        {newScreens && org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} connections={withConnections ? connections : null} state={current === 'home' && project.kind === 'programme' ? { label: t('specs.programmes.one') } : null} />}
+        {newScreens && org && (loading || !bar) && <FrameBar org={org} project={project} title={wordsOfHeading(named) || project.name} headingRef={loading ? undefined : heading} withAgent={withDrawer} newChange={current === 'home' && seesNewChange(project)} connections={withConnections ? connections : null} state={current === 'home' && project.kind === 'programme' ? { label: t('specs.programmes.one') } : null} />}
         {!newScreens && (loading || !bar) && <div className="specs-project-heading">
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="project-title-row flex min-w-0 flex-wrap items-center gap-2">
@@ -170,10 +181,12 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
       </header>
       {/* RPL-9: the project of a system that was switched off can only be read */}
       {project.switchedOff && <SwitchedOffNote orgSlug={orgSlug} switchedOff={project.switchedOff} />}
+      <PlaceTip />
       {loading ? <SkeletonRows rows={4} label={t('specs.project.loadingProject')} /> : children}
       {sheet}
     </div>
   )
+  return <PlaceWordContext.Provider value={about}>{frame}</PlaceWordContext.Provider>
 }
 
 type Tab = { id: PlaceId; label: string; href: string; Icon: LucideIcon }

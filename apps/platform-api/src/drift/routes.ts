@@ -4,7 +4,7 @@
  *
  * - `specs.drift.settings` (`specs.project.view`): the switches and the responsible person.
  * - `specs.drift.updateSettings` (`specs.project.manage`: project Admins and Owners; 30 an hour per person): the
- *   switches named; whoever saves becomes the responsible person. Each change writes one `specs.drift.settings_changed`
+ *   settings named; whoever saves a switch becomes the responsible person, not who only says when others are asked too. Each change writes one `specs.drift.settings_changed`
  *   (`{ from, to }` of each changed setting, by its name) with the change.
  * - `specs.drift.checks` (`specs.project.view`; 120 a minute): the project's checks, newest first.
  * - `specs.drift.retry` (`specs.project.manage`; 30 an hour): a `stale` check's GitHub writes enqueued again (the
@@ -31,7 +31,9 @@ export const DRIFT_SETTINGS_WRITES: RateLimitRule = { key: 'user', limit: 30, wi
 export const DRIFT_LIST_READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 export const DRIFT_RETRIES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
 
-const SETTINGS = ['checks', 'conclusionOnDifference', 'comment', 'forkPullRequests'] as const
+const SETTINGS = ['checks', 'conclusionOnDifference', 'comment', 'forkPullRequests', 'secondAfterDays', 'adminsAfterDays', 'timeZone'] as const
+/** DFT-5: who is asked about a difference, and when, says nothing about whom the checks are attributed to. */
+const ONLY_DAYS: ReadonlySet<string> = new Set(['secondAfterDays', 'adminsAfterDays', 'timeZone'])
 
 /** The `spec_drift_check` resolver: a drift check's project. */
 export function registerDriftResolver(registry: ResourceGrantRegistry = defaultResourceGrants): void {
@@ -86,11 +88,13 @@ export function driftHandlers(deps: AppDeps): Handlers<typeof SPECS_DRIFT_ROUTES
         }
         if (Object.keys(changes).length === 0) return driftSettingsJson(tx, params.projectId, row, check)
         const before = responsibleOf(row)
-        if (before !== actor.userId) changes.responsible = { from: before, to: actor.userId }
-        const next = { ...row, ...Object.fromEntries(SETTINGS.filter((k) => body[k] !== undefined).map((k) => [k, body[k]])), updatedBy: actor.userId }
+        const isSwitched = Object.keys(changes).some((key) => !ONLY_DAYS.has(key))
+        if (isSwitched && before !== actor.userId) changes.responsible = { from: before, to: actor.userId }
+        const next = { ...row, ...Object.fromEntries(SETTINGS.filter((k) => body[k] !== undefined).map((k) => [k, body[k]])), ...(isSwitched ? { updatedBy: actor.userId } : {}) }
         await tx.named('drift.settings_update')`
           update spec_projects set drift_checks = ${next.checks}, drift_conclusion_on_difference = ${next.conclusionOnDifference},
-            drift_comment = ${next.comment}, drift_fork_prs = ${next.forkPullRequests}, drift_settings_updated_by = ${actor.userId},
+            drift_comment = ${next.comment}, drift_fork_prs = ${next.forkPullRequests}, drift_settings_updated_by = ${next.updatedBy},
+            drift_second_after_days = ${next.secondAfterDays}, drift_admins_after_days = ${next.adminsAfterDays}, time_zone = ${next.timeZone},
             updated_at = greatest(updated_at, ${new Date(deps.now())})
           where id = ${params.projectId} and org_id = ${tx.orgId}`
         await recordSpecsEvent(tx, specsContext(deps, ctx), {

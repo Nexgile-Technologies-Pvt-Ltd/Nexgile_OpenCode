@@ -901,6 +901,8 @@ for (const [screens, isNew] of [['the screens of before', false], ['the new scre
     const team = await specsTeam(browser, [])
     await setNewScreens(team, isNew)
     const project = await createProject(team, { name: 'Navigation', key: 'NV' })
+    // An empty Work page of the new screens says how to begin, and has no views to choose from
+    await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Weigh the parcels' } })
     await page.goto(specsPaths.project(team.orgSlug, project.key))
     const items = page.locator(isNew ? '[data-place="items"]' : '[data-project-tab="items"]')
     await expect(items).toBeVisible()
@@ -923,13 +925,20 @@ for (const [screens, isNew] of [['the screens of before', false], ['the new scre
     } finally {
       release()
     }
-    await expect(page.locator('[data-view-kind="table"]')).toBeVisible()
+    // The new screens change the view in one menu, those of before with a link for each
+    await expect(page.locator(isNew ? '[data-view-select]' : '[data-view-kind="table"]')).toBeVisible()
     await page.unroute(lookup)
     const tabs = await page.locator(isNew ? 'nav[data-project-menu]' : '[data-project-tabs]').elementHandle()
-    for (const kind of ['board', 'roadmap', 'table']) {
-      const link = page.locator(`[data-view-kind="${kind}"]`)
-      await link.click()
-      await expect(link).toHaveAttribute('aria-current', 'page')
+    for (const kind of ['board', 'roadmap', 'table'] as const) {
+      if (isNew) {
+        await page.locator('[data-view-select]').click()
+        await page.getByRole('menuitemradio', { name: en(kind === 'table' ? 'specs.views.builtIns.all' : `specs.views.builtIns.${kind}`), exact: true }).click()
+        await expect(page.locator(`[data-views-kind="${kind}"]`)).toBeVisible()
+      } else {
+        const link = page.locator(`[data-view-kind="${kind}"]`)
+        await link.click()
+        await expect(link).toHaveAttribute('aria-current', 'page')
+      }
       expect(await tabs.evaluate(node => node.isConnected)).toBe(true)
     }
     await expectSamePage(page)
@@ -1246,16 +1255,19 @@ test('ACC-3: Continue where you left off: the last five things opened in this br
   const listed = async () => {
     await page.goto(home)
     await expect(page.locator('[data-home-continue]')).toBeVisible()
+    if (HAS_NEW_SCREENS) return page.locator('[data-home-recent-link]').allInnerTexts()
     // the link says when it was opened too, which is not what is asked here
     return page.locator('[data-home-recent-link] > span:not(.sr-only)').allTextContents()
   }
+  // the new home has four of them (SHL-4)
+  const tasks = (...numbers: number[]) => numbers.slice(0, HAS_NEW_SCREENS ? 4 : 5).map((n) => `CW-${n} Task ${n}`)
 
   await page.goto(home)
   await expect(page.locator('[data-home-continue-empty]')).toBeVisible()
   for (const item of items) await open(item.key)
-  expect(await listed()).toEqual(['CW-6 Task 6', 'CW-5 Task 5', 'CW-4 Task 4', 'CW-3 Task 3', 'CW-2 Task 2'])
+  expect(await listed()).toEqual(tasks(6, 5, 4, 3, 2))
   await open('CW-3')
-  expect(await listed()).toEqual(['CW-3 Task 3', 'CW-6 Task 6', 'CW-5 Task 5', 'CW-4 Task 4', 'CW-2 Task 2'])
+  expect(await listed()).toEqual(tasks(3, 6, 5, 4, 2))
   await page.locator('[data-home-recent-link]').first().click()
   await expect(page).toHaveURL(new RegExp(`${escape(specsPaths.item(team.orgSlug, 'CW', 'CW-3'))}$`))
 
@@ -1270,12 +1282,14 @@ test('ACC-3: Continue where you left off: the last five things opened in this br
     await other.close()
   }
 
-  // a deleted item: its link answers not found, and it leaves the list
+  // a deleted item: its link answers not found, and it leaves the list; the new home asks what is there and has no such link
   await client.call('specs.workItems.delete', { params: { orgId: team.orgId, key: 'CW-6' } })
-  await page.goto(home)
-  await page.locator('[data-home-recent-link]', { hasText: 'CW-6 Task 6' }).click()
-  await expect(notFoundHeading(page)).toBeVisible()
-  expect(await listed()).toEqual(['CW-3 Task 3', 'CW-5 Task 5', 'CW-4 Task 4', 'CW-2 Task 2', 'CW-1 Task 1'])
+  if (!HAS_NEW_SCREENS) {
+    await page.goto(home)
+    await page.locator('[data-home-recent-link]', { hasText: 'CW-6 Task 6' }).click()
+    await expect(notFoundHeading(page)).toBeVisible()
+  }
+  await expect.poll(listed).toEqual(tasks(3, 5, 4, 2, 1))
 })
 
 const checklist = (page: Page) => page.locator('[data-home-checklist]')
@@ -1356,7 +1370,7 @@ test('ACC-4: a new project shows five open steps to people who may create specs 
   // each link opens its page; back returns to the home with the checklist
   for (const [step, path, landed] of [
     ['repository', specsPaths.settings(team.orgSlug, 'GS', 'repositories'), '[data-repositories-settings]'],
-    ['work_items', `${home}/items`, '[data-work-items-empty]'],
+    ['work_items', `${home}/items`, '[data-work-items-empty], [data-place-empty]'],
     ['coding_agent', `/o/${team.orgSlug}/specs/connect-agent`, '[data-connect-agent-setup]'],
   ] as const) {
     await page.locator(`[data-checklist-action="${step}"]`).click()

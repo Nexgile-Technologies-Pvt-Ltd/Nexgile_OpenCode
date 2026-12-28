@@ -5,7 +5,7 @@
  * Several Runtimes with one database share the work, document by document. What one of them holds is given to nobody else until it says nothing any
  * more, and what it has made is written down batch by batch: after a stop at any place, the next one goes on behind the last batch.
  */
-import { pause } from '../clock/index.ts'
+import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import {
   addShelfModel, addVectors, copyVectors, deleteOldVectors, endSearchWork, giveUpSearchWork, holdSearchWork, letGoSearchWork, listShelfModels, listShelfStates, listShelves, partsWithoutVector, type SearchWork, setModelUses, settleTroubles, type ShelfState, type Store, takeSearchWork, takeShelf,
@@ -370,34 +370,6 @@ interface PartToRead {
   number: number
   place: string
   text: string
-}
-
-/** For each area one work at a time. Whoever asks while it goes on has it done once more after that. */
-class Ones {
-  private readonly going = new Map<string, { again: boolean; end: Promise<void> }>()
-  constructor(private readonly signal: AbortSignal) {}
-
-  async run(areaId: string, work: () => Promise<void>): Promise<void> {
-    const known = this.going.get(areaId)
-    if (known) {
-      known.again = true
-      return known.end
-    }
-    const one = { again: true, end: Promise.resolve() }
-    this.going.set(areaId, one)
-    one.end = (async () => {
-      while (one.again && !this.signal.aborted) {
-        one.again = false
-        await work()
-      }
-      this.going.delete(areaId)
-    })()
-    return one.end
-  }
-
-  async all(): Promise<void> {
-    await Promise.all([...this.going.values()].map(({ end }) => end))
-  }
 }
 
 /** Whether this is only the word that others have stopped, too. */

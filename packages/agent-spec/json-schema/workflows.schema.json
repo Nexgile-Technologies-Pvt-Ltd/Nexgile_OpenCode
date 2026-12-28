@@ -61,6 +61,54 @@
           "description": "What is known at the start.",
           "$ref": "#/$defs/ObjectData"
         },
+        "kept": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "What it is for, in a few sentences."
+              },
+              "schema": {
+                "description": "The shape of the value.",
+                "$ref": "#/$defs/Data"
+              },
+              "entries": {
+                "description": "The shape of one entry of a long list, a text or a whole number. The list takes up to a million of them, keeps only a digest of each one, and answers whether something is in it.",
+                "$ref": "#/$defs/Data"
+              },
+              "begin": {
+                "description": "What it is before the first run: 0. Without it there is no value then, and \"is_missing(${kept.last-letter})\" is true."
+              },
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "Each key has a value of its own: \"${input.customerId}\". Without it there is one value for all runs."
+              },
+              "keep": {
+                "type": "string",
+                "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                "description": "For how long, such as \"400d\", counted from its last change. After it, the value is gone. Of a long list each entry has its own time."
+              }
+            },
+            "required": [
+              "keep"
+            ],
+            "additionalProperties": false
+          },
+          "minProperties": 1,
+          "maxProperties": 50,
+          "description": "What this workflow keeps from one run for the next one, by its name. A step of the kind \"remember\" changes it, and \"${kept.last-letter}\" is the value as this run has found it when it began."
+        },
         "steps": {
           "minItems": 1,
           "maxItems": 200,
@@ -2561,6 +2609,170 @@
             },
             "kind": {
               "type": "string",
+              "const": "script"
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "language": {
+              "type": "string",
+              "enum": [
+                "python",
+                "javascript"
+              ],
+              "description": "The language of the program: \"python\" is Python 3.12, \"javascript\" is JavaScript in Node.js 22."
+            },
+            "script": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "A file in scripts/: \"days-late\" is scripts/days-late.py, or scripts/days-late.js for JavaScript. It has a function \"run\" that gets the input and gives the result."
+            },
+            "input": {
+              "description": "The shape of what the script gets. Without it, it gets nothing.",
+              "$ref": "#/$defs/ObjectData"
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input: for each field a fixed value or a reference, { invoiceId: \"${input.invoiceId}\" }."
+            },
+            "output": {
+              "description": "The shape of what the script gives. Fields that are not named here are left out.",
+              "$ref": "#/$defs/Data"
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "seconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 600,
+                  "description": "The longest time. 10 when nothing is written."
+                },
+                "memory_mb": {
+                  "type": "integer",
+                  "minimum": 64,
+                  "maximum": 4096,
+                  "description": "The most memory, in MB. 256 when nothing is written."
+                }
+              },
+              "additionalProperties": false,
+              "description": "What the script may have at most. A script that needs more is ended, and the step fails with the name of the limit."
+            },
+            "retry": {
+              "type": "object",
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10,
+                  "description": "All attempts, with the first one."
+                },
+                "wait": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "The time before the second attempt. It doubles for each one after it."
+                }
+              },
+              "required": [
+                "attempts",
+                "wait"
+              ],
+              "additionalProperties": false,
+              "description": "Trying again when no box could be had. A mistake of the script itself comes again each time, so it is not tried again."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "kind",
+            "language",
+            "script",
+            "output"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "kind": {
+              "type": "string",
               "const": "code"
             },
             "after": {
@@ -2694,6 +2906,125 @@
             "function",
             "version",
             "output"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "kind": {
+              "type": "string",
+              "const": "remember"
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "What it works with: a name in \"kept\" of this workflow."
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "Which one, when each key has a value of its own: \"${item.customer}\". Without it, the key that stands in \"kept\" counts."
+            },
+            "set": {
+              "description": "The new value: \"${steps.letters.output.last}\"."
+            },
+            "only_if": {
+              "description": "For \"set\": only when this is still the value, such as \"${kept.last-letter}\". When another run has changed it meanwhile, this step fails and nothing is written over."
+            },
+            "add": {
+              "description": "Adds this to a number: 1. Several runs at the same time all count."
+            },
+            "put": {
+              "description": "Puts this into a list when it is not there. The step then says in \"wasThere\" whether it was."
+            },
+            "look": {
+              "description": "true: gives the value as it is now. For a list: says whether this is in it, \"${item.number}\"."
+            },
+            "forget": {
+              "description": "true: deletes the value. For a list: takes this out of it."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "kind",
+            "name"
           ],
           "additionalProperties": false
         },

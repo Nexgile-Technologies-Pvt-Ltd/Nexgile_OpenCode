@@ -184,6 +184,8 @@ export interface GatewayParts {
   /** Without it, a try reaches only connections that are for tests themselves. */
   trySystems?: TrySystems
   aroundCalls?: AroundCalls
+  /** Why no agent of this package may use this system of the catalogue, in a sentence, or null. Left out: nobody says anything about it. */
+  whyNotApp?(packageName: string, app: string): string | null
   /** Without it, only the step that made the call says it. */
   signIns?: RefusedSignIns
   uses?: ConnectionUses

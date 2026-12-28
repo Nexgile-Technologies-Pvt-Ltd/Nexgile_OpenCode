@@ -11,7 +11,7 @@ import { NAMES, views, wordsFor } from './made-up.ts'
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.read v1': true, 'file.corrected v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.finished v2': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'model.called v1': true, 'model.called v2': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.refused v1': true, 'action.refused v2': true,
+  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.read v1': true, 'file.read v2': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'conversation.heard v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'model.called v1': true, 'model.called v2': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.refused v1': true, 'action.refused v2': true,
   'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'outside.asked v1': true, 'outside.sent v1': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const PASSED_OVER = all<PassedOverReason>({ away: true, slow: true, limit: true, stopped: true, not_allowed: true, not_set_up: true, model_gone: true, bad_request: true, too_long: true, not_tested: true, not_for_agent: true, price_unknown: true })
@@ -50,6 +50,7 @@ const checked = (more: object): RunEvent => ({ type: 'content.checked', v: 1, st
 const found = (rule: string, kinds: readonly string[] = CONTENT_KINDS) => kinds.map((kind, index) => ({ kind, ...(kind === 'own' && { by: 'Customer number' }), rule, count: index + 1, paths: ['/a'] }))
 const rule = (more: object): RunEvent => ({ type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true }, ...more }) as RunEvent
 const memory = (more: object): RunEvent => ({ type: 'memory.used', v: 1, step: 'read-letter', does: 'remember', memory: 'memory-1', entries: ['3.1'], refused: null, input: { text: 'Ada Example wants letters on paper.' }, output: {}, ...more }) as RunEvent
+const heard = (more: object): RunEvent => ({ type: 'conversation.heard', v: 1, step: 'answer', turn: 13, from: 5, summary: { number: 2, digest: 'a'.repeat(64), upTo: 4, isCorrected: false, isNew: true }, leftOut: null, noSummary: null, ...more }) as RunEvent
 const compared = (result: string, person: string | null = null): RunEvent => ({
   type: 'sources.compared', v: 1, step: 'decide', result, person,
   sources: [
@@ -85,14 +86,23 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...(['person', 'api', 'schedule', 'event', 'workflow'] as const).map((kind): RunEvent => ({ type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind, id: kind === 'person' ? 'person-1' : kind === 'api' ? 'key-1' : `${kind}-1` }, input: { customer: 'Ada Example' } })),
   ...['ClamAV', null].map((lookedBy): RunEvent => ({ type: 'file.given', v: 1, file: 'file-1', field: 'letter', name: 'Letter of Ada Example.pdf', mediaType: 'application/pdf', size: 1_400_000, digest: 'd'.repeat(64), lookedBy })),
   ...[[245, 0, 0], [12_450, 3, 2], [0, 0, 1], [0, 0, 0]].map(([words, unsure, unread]): RunEvent => ({ type: 'file.read', v: 1, file: 'file-1', pages: words === 0 ? 0 : 1, words: words!, unsure: unsure!, unread: unread! })),
+  { type: 'file.read', v: 2, file: 'file-1', why: null, holds: [{ what: 'sheets', count: 4 }, { what: 'rows', count: 212 }, { what: 'formulas', count: 30 }], noticed: [{ code: 'hidden_sheets', count: 1 }, { code: 'pictures', count: 2 }], recognised: null },
+  { type: 'file.read', v: 2, file: 'file-1', why: null, holds: [{ what: 'pages', count: 3 }], noticed: [], recognised: { pages: 2, words: 245, unsure: 1, unread: 0 } },
+  { type: 'file.read', v: 2, file: 'file-1', why: 'password', holds: [], noticed: [], recognised: null },
   ...[['l2', '12'], ['l2', 'l2'], ['~', ''], ['', '12']].map(([was, now]): [Actor, RunEvent] => [{ kind: 'person', id: 'person-1' }, { type: 'file.corrected', v: 1, file: 'file-1', page: 2, word: 7, was: was!, now: now! }]),
+  ...[[[1], [], 0], [[1, 2, 5], [2], 3]].map(([pages, unread, covered]): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, { type: 'file.shown', v: 1, step: 'read-letter', file: 'file-1', pages: pages as number[], unread: unread as number[], covered: covered as number }]),
   { type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'api', id: 'key-1' }, input: { customer: 'Ada Example' }, headers: { 'x-acme-tenant': 'Ada Example' } },
+  ...[[], ['last-letter'], ['last-letter', 'customers']].map((found): RunEvent => ({ type: 'kept.found', v: 1, names: ['last-letter', 'customers'], found, values: { customers: ['Ada Example'] } })),
   { type: 'step.started', v: 1, step: 'read-letter', kind: 'agent' },
   ...(['done', 'failed', 'skipped', 'canceled'] as const).map((result): RunEvent => ({ type: 'step.finished', v: 1, step: 'read-letter', result, output: 'Ada Example has asked twice', problem: result === 'failed' ? { code: 'max_turns', message: 'The agent needed more than 20 rounds.' } : null, observationIds: [] })),
   ...[[], ['invoice', 'refund']].map((handsOver): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, { type: 'helper.asked', v: 1, step: 'read-letter/credit/1', helper: 'credit', input: { customer: 'Ada Example' }, handsOver }]),
   { type: 'step.retried', v: 1, step: 'read-letter', person: 'person-2', reason: 'Ada Example has called.' },
   rule({}), rule({ row: 'small' }), rule({ row: 'otherwise' }), rule({ by: 'expressions', row: null }), rule({ by: 'person', row: null, person: 'person-3' }),
   ...[[], ['3.1'], ['3.1', '4.2']].map((entries): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory({ does: 'recall', memory: entries.length > 0 ? 'memory-1' : null, entries, input: { words: 'letters' }, output: { texts: entries.map((entry) => `Ada Example ${entry}`) } })]),
+  ...[
+    {}, { summary: { number: 2, digest: 'a'.repeat(64), upTo: 4, isCorrected: true, isNew: false } }, { summary: { number: null, digest: null, upTo: 4, isCorrected: false, isNew: true } }, { summary: null, leftOut: { from: 1, to: 4 } },
+    { summary: null, leftOut: { from: 1, to: 4 }, noSummary: 'unavailable' }, { leftOut: { from: 3, to: 4 }, noSummary: 'answer_invalid' },
+  ].map((more): [Actor, RunEvent] => [{ kind: 'agent', id: 'refunds' }, heard(more)]),
   ...[{}, { refused: 'known' }, ...(['not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person'] as const).map((refused) => ({ refused, memory: null, entries: [] })), { refused: 'changed' }].map((more): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory(more)]),
   program({}), [letterReader, program({ writtenBy: 'agent', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] })],
   ended('done', { files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] }), ended('failed', { exit: 1, errors: 'Ada Example is missing' }), ended('lost', { exit: null, output: '' }),
@@ -161,6 +171,9 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   checked({ place: 'to_system', verdict: 'refuse', marks: [{ kind: 'topic', count: 1, paths: [''], by: 'Legal advice' }] }),
   ...LEVELS.map((level) => checked({ place: 'input', harms: harms('note', level) })),
   checked({ harms: harms('ask'), raisesApproval: true }),
+  checked({ place: 'to_system', verdict: 'refuse', checks: [{ check: 'Export control', says: 'refuse', reason: 'We send nothing to Atlantis' }, { check: 'Second', says: 'note', reason: null }] }),
+  checked({ place: 'to_system', verdict: 'ask', checks: [{ check: 'Export control', says: 'ask', reason: '101 pieces' }, { check: 'Second', says: 'ask', reason: null, isAway: true }] }),
+  checked({ place: 'to_system', verdict: 'ask', checks: [{ check: 'Export control', says: 'ask', reason: null, isAway: true }], gaps: [{ kind: 'outside_check_failed', by: 'Export control', count: 1 }] }),
   checked({ place: 'input', verdict: 'ask', harms: [...harms('ask').slice(3), ...harms('note', 'low').slice(0, 1)] }),
   checked({ place: 'to_system', verdict: 'refuse', found: found('hide', ['card']), harms: [...harms('refuse').slice(1, 3), ...harms('ask', 'medium').slice(3)] }),
   checked({ gaps: CONTENT_GAPS.map((kind) => ({ kind, count: 1, paths: ['/a'] })) }),
@@ -170,6 +183,11 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   // since the second version it is told who said what is wrong, and the words of a problem are personal
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { ...problem, by: 'gateway' }, allowedBy: [] },
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'closed', message: 'The account of Ada Example is closed.', by: 'system' }, allowedBy: ['small-refund'] },
+  // a check with a name said no: a server of the company, one without a reason for people, two at once, and one that nobody has named
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The check "Export control" refuses this input.', details: { found: [], by: 'Export control', reason: 'We send nothing to Atlantis' }, by: 'gateway' }, allowedBy: [] },
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The check "Export control" refuses this input.', details: { found: [{ kind: 'iban', count: 2 }], by: 'Export control' }, by: 'gateway' }, allowedBy: [] },
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'not_allowed', message: 'The company does not allow this.', details: { principal: 'agent:payer', decidedBy: ['pay'], errors: [], checks: [{ check: 'Who may see prices', reason: 'Only for the board' }, { check: 'Second', reason: null }] }, by: 'gateway' }, allowedBy: [] },
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The input holds something that must not leave.', details: { found: [{ kind: 'iban', count: 2 }], by: null }, by: 'gateway' }, allowedBy: [] },
   { type: 'action.failed', v: 2, requestKey: 'pay', attemptId: null, problem: { code: 'no_answer', message: 'Ada Example cannot be reached.', by: null }, saw: null, allowedBy: [] },
   { type: 'action.unknown', v: 2, requestKey: 'pay', attemptId: 'attempt-1', problem: { code: 'timeout', message: 'No answer for 60 seconds.', by: null }, allowedBy: [] },
   { type: 'step.finished', v: 2, step: 'read-letter', result: 'failed', output: null, problem: { code: 'made_up', message: 'Ada Example asked twice.', by: null }, observationIds: [] },
@@ -189,7 +207,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
 const events = views(WAYS)
 
 /** The fields that the Runtime marks as personal, wherever they are (`record/event-schemas.ts`), and how they come without their value. */
-const EMPTY: Record<string, unknown> = { input: {}, headers: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null, where: '', words: '', sources: [], fields: [], notUsed: [], documents: [], name: '', program: '', files: [], errors: '', was: '', now: '' }
+const EMPTY: Record<string, unknown> = { input: {}, headers: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null, where: '', words: '', sources: [], fields: [], notUsed: [], documents: [], name: '', program: '', files: [], errors: '', was: '', now: '', values: {} }
 /** The event as somebody without the right to the data gets it. */
 function emptied(event: RunEvent): RunEvent {
   // the answer to a question is a value of the case, and a yes or a no is not; the name of a file says who it is about, and how many words are in it does not

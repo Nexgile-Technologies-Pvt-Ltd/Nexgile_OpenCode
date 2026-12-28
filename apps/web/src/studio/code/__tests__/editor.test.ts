@@ -1,12 +1,12 @@
 /** The parts of the code editor that need no window (STU-6): the smallest change, and which language a file has. */
 import { describe, expect, test } from 'bun:test'
-import { Language, language } from '@codemirror/language'
+import { getIndentUnit, Language, language } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { highlightTree, tagHighlighter, tags } from '@lezer/highlight'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { smallestChange } from '../Editor'
 import { wordsOfEditor } from '../editor-words'
-import { languageOf } from '../languages'
+import { indentOf, languageOf } from '../languages'
 
 describe('the smallest change', () => {
   test.each([
@@ -37,6 +37,14 @@ describe('languages', () => {
     expect(colored('workflows/refund.yaml', 'title: "A" # b\n')).toEqual(['name title', 'string "A"', 'comment # b'])
     expect(colored('skills/tidy/SKILL.md', '---\nname: tidy\n---\n# Heading\ntext: no name\n')).toEqual(['name name', 'heading # Heading'])
     expect(colored('policies/all.cedar', 'permit (principal == Agent::"a\\"b"); // all\n')).toEqual(['word permit', 'type Agent', 'string "a\\"b"', 'comment // all'])
+  })
+  test('a script in Python and one in JavaScript, each with its own', () => {
+    expect(colored('scripts/days.py', 'def run(input):  # days\n    return "a"\n')).toEqual(['word def', 'comment # days', 'word return', 'string "a"'])
+    expect(colored('scripts/days.js', 'export function run(input) { return "a" } // days\n')).toEqual(['word export', 'word function', 'word return', 'string "a"', 'comment // days'])
+  })
+  test('a line of Python goes in by four signs, and every other by two', () => {
+    const [python, script, yaml, other] = ['scripts/days.py', 'scripts/days.js', 'workflows/a.yaml', 'notes.txt'].map((path) => EditorState.create({ extensions: indentOf(path) }))
+    expect([python, script, yaml, other].map((state) => [getIndentUnit(state!), state!.tabSize])).toEqual([[4, 4], [2, 2], [2, 2], [2, 2]])
   })
   test('a file that no package knows has no colors, and is still text', () => {
     expect(EditorState.create({ doc: 'x', extensions: languageOf('notes.txt') }).facet(language)).toBeNull()

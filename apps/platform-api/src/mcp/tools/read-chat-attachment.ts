@@ -17,7 +17,7 @@
  */
 import { SPECS_MCP_LIMITS, type CHAT_ATTACHMENT_IMAGE_NOT_SHOWN } from '@nexgile/platform-client/mcp-tools'
 import { isKnowledgeImageType, type KnowledgeContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
-import { humanBytes, imageInfo } from '../../knowledge/image-info.ts'
+import { humanBytes, imageInfo } from '@nexgile/file-readers/image-info'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { readableAttachment } from '../../specs/agent-chat/attachments.ts'
 import { ticketExportLine, ticketExportOf } from '../../trackers/exports.ts'

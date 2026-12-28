@@ -25,11 +25,14 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_FILTER_SELECT, SPECS_LINK_WRAP, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
+import { KindBars } from '../old-specs/KindBars'
+import { oldSpecsSearch } from '../old-specs/model'
 import { WithProject } from '../pages/ProjectHomePage'
-import { featuresPath, oldSystemPath, ownDocPath, projectSettingsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath } from '../paths'
+import { featuresPath, oldSpecsPlanPath, oldSystemPath, ownDocPath, projectSettingsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { usd } from '../recovery/model'
 import { RunView } from '../recovery/RunView'
+import { SampleWork } from '../rule-samples/SampleWork'
 import { NO_REVIEW_FILTERS, withReviewFilters } from '../suggestions/review-model'
 import { CheckStep, useRunQuery } from './CheckStep'
 import { CompareStep } from './CompareStep'
@@ -40,15 +43,16 @@ import { NextStep } from './NextStep'
 import { ReadStep } from './ReadStep'
 import { SortStep } from './SortStep'
 import { StepCards } from './StepCards'
-import { useOldSystem } from './useOldSystem'
+import { useOldSystem, type ProjectParams } from './useOldSystem'
 
 type Dialog = 'new' | 'edit' | 'auto' | 'delete'
 
-function ExpertsStep({ step: { numbers, reason }, mayEdit, at }: { step: OldSystemStepOf<'experts'>; mayEdit: boolean; at: { orgSlug: string; key: string } }) {
+/** The rules that were sent to the people who know them: beside a sample, or alone where nobody draws one. */
+function SentRules({ step: { numbers, reason }, mayEdit, at }: { step: OldSystemStepOf<'experts'>; mayEdit: boolean; at: { orgSlug: string; key: string } }) {
   const { t } = useTranslation()
   if (!numbers) return null
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4" data-old-sent="">
       {numbers.asked > 0 && <Facts>
         <Fact name="asked" label={t('specs.oldSystem.experts.asked')}>{formatNumber(numbers.asked)}</Fact>
         <Fact name="confirmed" label={t('specs.oldSystem.experts.confirmed')}>{formatNumber(numbers.confirmed)}</Fact>
@@ -65,6 +69,27 @@ function ExpertsStep({ step: { numbers, reason }, mayEdit, at }: { step: OldSyst
         </>
       )}
     </div>
+  )
+}
+
+function ExpertsStep({ org, project, client, params, system, seq, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; params: ProjectParams; system: OldSystem; seq: number; onChanged(): void }) {
+  const { t } = useTranslation()
+  const sent = <SentRules step={stepOf(system, 'experts')} mayEdit={projectAllows(project, 'document.edit')} at={{ orgSlug: org.slug, key: project.key }} />
+  const compared = stepOf(system, 'compare').numbers
+  const plan = compared?.planId ? oldSpecsPlanPath(org.slug, project.key, compared.planId) : null
+  return (
+    <SampleWork
+      {...{ org, project, client, params, seq, onChanged }}
+      systemId={system.id}
+      beside={plan !== null && compared!.compared > 0 ? <KindBars kinds={compared!.kinds} same={compared!.same} hrefOf={(kind, state) => `${plan}${oldSpecsSearch({ show: 'differs', kind, state })}`} /> : null}
+      below={
+        <section className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
+          <h3 className="text-label-lg font-semibold">{t('specs.oldSystem.experts.sent')}</h3>
+          {sent}
+        </section>
+      }
+      otherwise={sent}
+    />
   )
 }
 
@@ -303,7 +328,7 @@ function StepWork({ org, project, client, params, system, view, open, seq, filte
     case 'compare':
       return <CompareStep client={client} params={params} project={project} orgSlug={org.slug} system={system} handbooks={view.handbooks} mayChange={mayChange} seq={seq} starting={starting} offered={system.next?.id ?? null} onStarting={onStarting} onSaved={onSaved} onChanged={onChanged} />
     case 'experts':
-      return <ExpertsStep step={stepOf(system, 'experts')} mayEdit={projectAllows(project, 'document.edit')} at={{ orgSlug: org.slug, key: project.key }} />
+      return <ExpertsStep {...{ org, project, client, params, system, seq, onChanged }} />
     case 'publish':
       return <p className="text-label-sm text-foreground/70">{t('specs.oldSystem.card.publish')}</p>
   }

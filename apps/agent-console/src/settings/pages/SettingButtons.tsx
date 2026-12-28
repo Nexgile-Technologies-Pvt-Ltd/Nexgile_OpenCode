@@ -1,5 +1,5 @@
 /** The two ways to change a setting: a new value, and the value of before. Each has a reason, and names the change that the person has seen, so nobody writes over another one. */
-import { useRef, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -33,7 +33,7 @@ const isNumeric = ({ value, file }: Setting): boolean => typeof (value ?? file) 
 const draftOf = ({ value, file }: Setting): string => (value === null && file === null ? '' : writtenValue(value ?? file))
 
 /** What both ways share: the change that the person has before them, what came of it, and what to do when somebody else was faster. */
-function useSending({ me, setting, proposals }: SettingButtonProps) {
+export function useSending({ me, setting, proposals }: SettingButtonProps) {
   const { t } = useTexts()
   /** From when the dialog opened: a newer change does not take its place while somebody writes. */
   const [seen, setSeen] = useState(setting)
@@ -70,6 +70,8 @@ function useSending({ me, setting, proposals }: SettingButtonProps) {
       done.current ??= { state: isThere ? 'changed' : 'waits', number: change?.number ?? null, proposal: null }
       return true
     },
+    /** Another administrator has to agree to what was sent. */
+    waits: (): boolean => done.current?.state === 'waits',
     said: (): string => (done.current?.state === 'waits' ? t('changes.said.waits') : t('changes.said.changed')),
     failed: (failure: Failure) => (
       <div className="space-y-3">
@@ -163,8 +165,17 @@ export function ChangeSetting(props: SettingButtonProps) {
   )
 }
 
+interface GoBackProps extends SettingButtonProps {
+  onOpen?(): void
+  onClose?(): void
+  to: number
+  /** Where the settings file has nothing to go back to, such as for a connection that a page has made: what the button does there, and what is said when it was done. */
+  words?: { label: string; title: string; confirm: string; more: ReactNode; said: string }
+  onDone?(): void
+}
+
 /** Back to the value of the change `to`, or with 0 to what the settings file says. */
-export function GoBack({ to, ...props }: SettingButtonProps & { to: number }) {
+export function GoBack({ to, words, onOpen, onClose, onDone, ...props }: GoBackProps) {
   const { area, setting, at, refresh } = props
   const texts = useTexts()
   const { t } = texts
@@ -173,27 +184,33 @@ export function GoBack({ to, ...props }: SettingButtonProps & { to: number }) {
   const name = settingName(texts, setting.name)
   return (
     <ReasonDialog
-      label={t(to === 0 ? 'changes.toFile' : 'changes.back')}
-      title={to === 0 ? t('changes.toFile.title', { name }) : t('changes.back.title', { name, number: String(to) })}
-      confirm={t(to === 0 ? 'changes.toFile.now' : 'changes.back.now')}
+      label={words?.label ?? t(to === 0 ? 'changes.toFile' : 'changes.back')}
+      title={words ? words.title : to === 0 ? t('changes.toFile.title', { name }) : t('changes.back.title', { name, number: String(to) })}
+      confirm={words?.confirm ?? t(to === 0 ? 'changes.toFile.now' : 'changes.back.now')}
       offBecause={sending.offBecause}
       confirmLook="main"
       leave={t('changes.back.leave')}
       reasonLabel={t('changes.reason')}
-      onOpen={sending.open}
+      onOpen={() => {
+        sending.open()
+        onOpen?.()
+      }}
+      onClose={onClose}
       send={(reason) => sending.send((replaces) => client('settings.back', { params: { area, name: setting.name }, body: { to, replaces, reason } }))}
       failed={sending.failed}
       refresh={refresh}
       at={at}
       hasArrived={sending.hasArrived}
-      said={sending.said}
-      onDone={refresh}
+      said={() => words?.said ?? sending.said()}
+      onDone={onDone ?? refresh}
       // then the settings file says it, and there is nothing to go back from
       goesAway={to === 0}
     >
-      <p className="text-label">{t('changes.back.more')}</p>
+      {!words && <p className="text-label">{t('changes.back.more')}</p>}
       <Rules setting={setting} />
-      {to === 0 ? (
+      {words ? (
+        words.more
+      ) : to === 0 ? (
         <div className="text-label">
           <p className="font-medium">{t(setting.file === null ? 'changes.toFile.nothing' : 'changes.toFile.value')}</p>
           {setting.file !== null && <Value name={setting.name} value={setting.file} />}

@@ -103,6 +103,18 @@ describe('workItemStepsEvent (CWK-2)', () => {
     expect(event.data).toEqual((({ workspaceId: _w, projectId: _p, ...rest }) => rest)(steps({ plan: '1. A form' })) as never)
   })
 
+  it('what the checks left goes with the steps, and is cut before it is too long for an event: how many there are is still said', () => {
+    const line = { weight: 'should' as const, place: 'src/a.ts:1', text: '🧺'.repeat(300) }
+    const left = { at: new Date(NOW).toISOString(), lines: [{ weight: 'stops' as const, criterion: 1, text: 'It is gone.' }, ...Array.from({ length: 19 }, () => line)] }
+    expect(workItemStepsEvent(steps({ left: { ...left, lines: left.lines.slice(0, 1) } }), () => NOW)!.data).toMatchObject({ left: { lines: [{ weight: 'stops', criterion: 1, text: 'It is gone.' }] } })
+    const event = workItemStepsEvent(steps({ left }), () => NOW)!
+    expect(runnerEventDataBytes(event.data)).toBeLessThanOrEqual(RUNNER_EVENT_DATA_MAX_BYTES)
+    const told = (event.data as { left: { lines: unknown[]; more?: number }; steps: unknown[] })
+    expect(told.steps).toHaveLength(steps().steps.length)
+    expect(told.left.lines.length + (told.left.more ?? 0)).toBe(20)
+    expect(told.left.lines[0]).toEqual(left.lines[0])
+  })
+
   it('a plan that is too long for an event is cut, also one in letters of three bytes; the steps stay whole', () => {
     const event = workItemStepsEvent(steps({ plan: '計'.repeat(3500) }), () => NOW)!
     expect(runnerEventDataBytes(event.data)).toBeLessThanOrEqual(RUNNER_EVENT_DATA_MAX_BYTES)
@@ -135,6 +147,13 @@ describe('workItemTriedEvent (CWK-4)', () => {
     const event = workItemTriedEvent(tried(), () => NOW)!
     expect(event).toMatchObject({ type: WORK_ITEM_TRIED_EVENT, threadId: 'thr_1' })
     expect(event.data).toEqual((({ workspaceId: _w, projectId: _p, ...rest }) => rest)(tried()) as never)
+  })
+
+  it('its film stays out of the event, which only says how long it is (CWK-5)', () => {
+    const film = { folder: '/workspace/try-outs/thr_1', width: 1280, height: 720, video: { file: 'film.webm', seconds: 60, bytes: 9 }, pictures: [], steps: [{ second: 1, did: 'open' as const }] }
+    const event = workItemTriedEvent(tried({ film }), () => NOW)!
+    expect(event.data).toEqual(workItemTriedEvent(tried(), () => NOW)!.data)
+    expect(event.data).toMatchObject({ recordingSeconds: 60 })
   })
 
   it('twenty long lines fit into an event, also in letters of four bytes: the texts are cut, the results and seconds stay', () => {

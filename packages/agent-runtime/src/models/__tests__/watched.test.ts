@@ -58,7 +58,7 @@ describe.each([...KINDS])('%s', (kind) => {
     expect(answer.usage.output).toBeGreaterThan(2)
     expect(answer.usage.output).toBeLessThan(60)
     expect(Number(answer.costUsd)).toBeGreaterThan(0)
-    expect(vendors.seen).toHaveLength(kind === 'vertex' ? 2 : 1)
+    expect(vendors.seen.filter(({ path }) => !path.startsWith('/token'))).toHaveLength(1)
   })
 
   test('it breaks off behind its first words: no other try and no reserve begins it anew', async () => {

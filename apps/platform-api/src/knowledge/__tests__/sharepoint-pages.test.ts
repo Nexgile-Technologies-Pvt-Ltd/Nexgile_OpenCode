@@ -1,6 +1,6 @@
 /** SRC-14 (#917): what a modern page of SharePoint becomes. No network, no database. */
 import { expect, test } from 'bun:test'
-import { convertHtml } from '../convert/html.ts'
+import { convertHtml } from '@nexgile/file-readers/html'
 import { pageHtml } from '../connectors/sharepoint-pages.ts'
 
 const text = (innerHtml: string, type = '#microsoft.graph.textWebPart') => ({ '@odata.type': type, id: 't', innerHtml })

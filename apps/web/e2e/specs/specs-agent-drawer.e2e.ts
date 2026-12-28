@@ -30,7 +30,7 @@ import { en } from '../support/session-checks.ts'
 import { runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
@@ -43,6 +43,13 @@ const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const question = (page: Page) => drawer(page).locator('[data-chat-question]')
 const chip = (page: Page) => drawer(page).locator('[data-agent-chip]')
 const altJ = (page: Page) => page.keyboard.press('Alt+KeyJ')
+
+/** Its button. On the new screens a narrow page has it behind the three dots of its bar. */
+const wayToAgent = (page: Page) => page.locator('[data-agent-drawer-toggle], [data-page-bar-menu]').filter({ visible: true }).first()
+async function pressAgent(page: Page): Promise<void> {
+  if (!(await toggle(page).isVisible())) await page.locator('[data-page-bar-menu]').click()
+  await toggle(page).filter({ visible: true }).click()
+}
 
 async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>): Promise<void> {
   const client = clientOf(team)
@@ -159,9 +166,10 @@ test.describe('the agent drawer', () => {
       { what: 'the skills page', path: `${project}/skills`, chip: 'page', label: en('specs.project.tabs.skills') },
     ]
     for (const p of pages) {
-      await openShown(page, team, p.path, toggle(page))
+      await openShown(page, team, p.path, toggle(page).or(agentTab(page)).first())
       await opensAndCloses(page, p.what)
-      await toggle(page).click()
+      if (await agentTab(page).isVisible()) await altJ(page)
+      else await toggle(page).click()
       await expect(chip(page), `the chip on ${p.what}`).toHaveAttribute('data-agent-chip', p.chip)
       await expect(chip(page).locator('[data-agent-chip-label]')).toHaveText(p.label)
       if (p.chip === 'workItem') await expectNoSeriousViolations(page)
@@ -379,8 +387,8 @@ test.describe('the agent drawer', () => {
     const box = async (l: Locator) => (await l.boundingBox())!
 
     await page.setViewportSize({ width: 360, height: 780 })
-    await openShown(page, team, itemPath, toggle(page))
-    await toggle(page).click()
+    await openShown(page, team, itemPath, wayToAgent(page))
+    await pressAgent(page)
     await expect(drawer(page)).toBeVisible()
     expect(await box(drawer(page))).toEqual({ x: 0, y: 0, width: 360, height: 780 })
     const close = drawer(page).locator('[data-agent-drawer-close]')
@@ -420,11 +428,14 @@ test.describe('the agent drawer', () => {
     // the page is laid out again for the new width a moment after the resize
     await expect.poll(async () => (await box(page.locator('[data-project-page]'))).width).toBeGreaterThan(360)
     const pageWidth = (await box(page.locator('[data-project-page]'))).width
-    await toggle(page).click()
+    await pressAgent(page)
     const over = await box(drawer(page))
     // where the header ends: until SHL-1 it stood at 48 px and covered the last 13 px of the header
     expect([over.x + over.width, over.y, over.width]).toEqual([1024, (await box(page.locator('#main'))).y, 400])
-    expect((await box(page.locator('[data-project-page]'))).width).toBe(pageWidth)
+    // on the new screens the project's menu folds to its icons and gives the page its room; either way the page gets no narrower
+    const keptWidth = (await box(page.locator('[data-project-page]'))).width
+    if (HAS_NEW_SCREENS) expect(keptWidth).toBeGreaterThan(pageWidth)
+    else expect(keptWidth).toBe(pageWidth)
 
     // 1440 px: beside the page, which narrows; the edge's arrow keys widen it, kept after a reload with the open state
     await page.setViewportSize({ width: 1440, height: 900 })

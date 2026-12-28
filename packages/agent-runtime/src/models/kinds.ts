@@ -1,7 +1,12 @@
 /**
  * The five kinds of connections, each through Pi's adapter for that vendor. This file says what is different between
  * them: the address, how the key is sent, and where in the stream the numbers and the version of the model stand.
+ *
+ * The models of other makers on Google Vertex, read on 28 December 2026: Claude at https://platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai,
+ * Mistral at https://docs.cloud.google.com/vertex-ai/generative-ai/docs/partner-models/mistral, and most others in the form of OpenAI's chat:
+ * https://docs.cloud.google.com/vertex-ai/generative-ai/docs/maas/call-open-model-apis
  */
+import { createHash } from 'node:crypto'
 import type { Api, AssistantMessageEventStream, Model, SimpleStreamOptions, TranscriptContext } from '@earendil-works/pi-ai'
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
 import { azureOpenAIResponsesApi } from '@earendil-works/pi-ai/api/azure-openai-responses.lazy'
@@ -10,11 +15,14 @@ import { googleVertexApi } from '@earendil-works/pi-ai/api/google-vertex.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy'
 import type { Fetch } from '../http/index.ts'
+import { type AzureConnection, azureAddress, type AzureTokens, withAzureToken } from './azure.ts'
+import { seesPictures } from './chosen.ts'
 import type { GoogleAccess } from './google-access.ts'
 import type { ListedModel } from './price-list.ts'
 import type { SecretSource } from '../secrets/local.ts'
 import { MOST_THINKING_TOKENS } from './highest-use.ts'
-import type { ModelChoice, WritingConnection } from './settings.ts'
+import { azureRepair, type RepairOf, vertexRepair } from './repair.ts'
+import { type ModelChoice, vertexModel, type WritingConnection } from './settings.ts'
 import type { ModelValues } from './values.ts'
 
 /** When nobody says how much a model can read and write. */
@@ -38,8 +46,10 @@ export interface VendorCall {
    * themselves. Without it, a model that thinks for long has no room left to answer.
    */
   roomToThink: number
-  /** Texts that must not be seen in anything that comes back. */
-  secrets: string[]
+  /** Texts that must not be seen in anything that comes back. The call can get more of them on its way. */
+  secrets: readonly string[]
+  /** What an administrator has to repair, when the vendor's answer says so. */
+  repair?: RepairOf
 }
 
 export class KeyProblem extends Error {
@@ -54,21 +64,22 @@ export interface CallTools {
   /** Reports each answer of the vendor to the client before Pi reads it. */
   fetch: Fetch
   google: GoogleAccess
+  azure: AzureTokens
   signal: AbortSignal
 }
 
-export const apiOf = (connection: WritingConnection): Api => {
+export const apiOf = (connection: WritingConnection, model: string): Api => {
   switch (connection.kind) {
     case 'openai-compatible':
       return connection.api === 'responses' ? 'openai-responses' : 'openai-completions'
     case 'anthropic':
       return 'anthropic-messages'
     case 'azure-openai':
-      return 'azure-openai-responses'
+      return connection.api === 'chat' ? 'openai-completions' : connection.api === 'messages' ? 'anthropic-messages' : 'azure-openai-responses'
     case 'amazon-bedrock':
       return 'bedrock-converse-stream'
     case 'google-vertex':
-      return 'google-vertex'
+      return ({ gemini: 'google-vertex', messages: 'anthropic-messages', raw_chat: 'openai-completions', chat: 'openai-completions' } as const)[vertexModel(model).form]
   }
 }
 
@@ -90,18 +101,18 @@ export async function vendorCall(
     id: chosen.model,
     // Some adapters look at the name when the id is an ARN or a name of the customer's own
     name: chosen.knownAs ?? chosen.model,
-    api: apiOf(connection),
+    api: apiOf(connection, chosen.model),
     // Never the bare name of a vendor: Pi would then look for that vendor's variables in the environment
     provider: `runtime:${name}`,
-    baseUrl: addressOf(connection),
+    baseUrl: baseOf(connection, chosen.model),
     reasoning: listed?.reasoning ?? chosen.thinking !== 'off',
-    input: ['text'],
+    input: seesPictures(chosen, listed) ? ['text', 'image'] : ['text'],
     // The costs are counted here and not by Pi, which does it with floating point numbers
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: chosen.contextTokens ?? listed?.contextTokens ?? DEFAULT_CONTEXT_TOKENS,
     maxTokens: chosen.maxOutputTokens ?? listed?.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
     ...(listed?.thinkingLevelMap && { thinkingLevelMap: listed.thinkingLevelMap }),
-    ...(listed?.compat && { compat: listed.compat as never }),
+    ...((listed?.compat ?? chatOf(connection, chosen)) && { compat: { ...chatOf(connection, chosen), ...listed?.compat } as never }),
   }
   const options: SimpleStreamOptions = {
     signal: tools.signal,
@@ -147,23 +158,8 @@ export async function vendorCall(
         secrets: [key],
       }
     }
-    case 'azure-openai': {
-      const key = await tools.secrets.read(connection.key)
-      return {
-        model,
-        stream: (context, more) => azureOpenAIResponsesApi().streamSimple(model, context, more),
-        options: {
-          ...options,
-          ...topPOfOpenAi,
-          apiKey: key,
-          // Set here, so that variables of the same name in the environment of the program change nothing
-          env: { AZURE_OPENAI_BASE_URL: connection.address, AZURE_OPENAI_API_VERSION: connection.apiVersion },
-        },
-        factsOf: responsesFacts,
-        roomToThink: THINKING_TOKENS[chosen.thinking],
-        secrets: [key],
-      }
-    }
+    case 'azure-openai':
+      return azureCall(name, connection, chosen, { model, options, topP }, tools)
     case 'amazon-bedrock': {
       // The client repeats by itself and says so (`ModelAnswer.tries`). The AWS SDK would do it again below it, unseen
       process.env.AWS_MAX_ATTEMPTS ??= '1'
@@ -205,26 +201,125 @@ export async function vendorCall(
     case 'google-vertex': {
       const account = connection.access === 'machine' ? null : await tools.secrets.read(connection.access.serviceAccount)
       const token = await tools.google.token(account, tools.signal)
+      const common = { model, roomToThink: THINKING_TOKENS[chosen.thinking], secrets: [token, ...(account === null ? [] : secretsInAccount(account))], repair: vertexRepair(name, connection, chosen.model, account === null ? null : emailIn(account)) }
       const path = vertexPath(connection.project, connection.location, chosen.model)
-      return {
-        model,
-        stream: (context, more) => googleVertexApi().streamSimple(model, context, more),
-        options: {
-          ...options,
-          // Pi's adapter takes a key or looks for a role by itself, outside of our network settings. So it gets a key
-          // that is nowhere sent, and the token goes into the header
-          apiKey: 'in-the-header',
-          fetch: withHeaders(tools.fetch, headers => {
-            headers.delete('x-goog-api-key')
-            headers.set('authorization', `Bearer ${token}`)
-          }),
-          onPayload: payload => ({ ...(payload as object), model: path, ...(topP !== undefined && { config: { ...(payload as { config?: object }).config, topP } }) }),
-        },
-        factsOf: vertexFacts,
-        roomToThink: THINKING_TOKENS[chosen.thinking],
-        secrets: [token, ...(account === null ? [] : secretsInAccount(account))],
+      const { form, maker, name: bare } = vertexModel(chosen.model)
+      const withToken = (headers: Headers) => {
+        for (const other of ['x-goog-api-key', 'x-api-key']) headers.delete(other)
+        headers.set('authorization', `Bearer ${token}`)
+      }
+      // The models of other makers have the form of their maker, and an address that Google has given them
+      const raw = `${addressOf(connection)}/v1/${path}:streamRawPredict`
+      switch (form) {
+        case 'gemini':
+          return {
+            ...common,
+            stream: (context, more) => googleVertexApi().streamSimple(model, context, more),
+            options: {
+              ...options,
+              // Pi's adapter takes a key or looks for a role by itself, outside of our network settings. So it gets a key
+              // that is nowhere sent, and the token goes into the header
+              apiKey: IN_THE_HEADER,
+              fetch: withHeaders(tools.fetch, withToken),
+              onPayload: payload => ({ ...(payload as object), model: path, ...(topP !== undefined && { config: { ...(payload as { config?: object }).config, topP } }) }),
+            },
+            factsOf: vertexFacts,
+          }
+        case 'messages':
+          return {
+            ...common,
+            ...claudeElsewhere(model, { ...options, apiKey: IN_THE_HEADER, fetch: withHeaders((_, init) => tools.fetch(raw, init), withToken) }, topP, ({ model: _model, ...payload }) => ({ anthropic_version: 'vertex-2023-10-16', ...payload })),
+          }
+        default:
+          return {
+            ...common,
+            stream: (context, more) => openAICompletionsApi().streamSimple(model, context, more),
+            options: {
+              ...options,
+              ...topPOfOpenAi,
+              apiKey: IN_THE_HEADER,
+              fetch: withHeaders((address, init) => tools.fetch(form === 'raw_chat' ? raw : address, init), withToken),
+              onPayload: payload => (form === 'chat' ? { ...(payload as object), model: `${maker}/${bare}` } : { ...withShortIds(payload as ChatPayload), model: bare.replace(/@.*$/, '') }),
+            },
+            factsOf: chatFacts,
+          }
       }
     }
+  }
+}
+
+/** The adapters want a key; the token goes into the header instead, and this is sent nowhere. */
+const IN_THE_HEADER = 'in-the-header'
+
+interface CallBase {
+  model: Model<Api>
+  options: SimpleStreamOptions
+  topP: number | undefined
+}
+
+async function azureCall(name: string, connection: AzureConnection, chosen: ModelChoice, { model, options, topP }: CallBase, tools: CallTools): Promise<VendorCall> {
+  const { access, key, api = 'responses' } = connection
+  const login = access === undefined ? null : tools.azure(name, { ...connection, access })
+  const secret = login ? await login.token() : await tools.secrets.read(key!)
+  const secrets = [secret]
+  const send = login
+    ? withAzureToken(tools.fetch, login, secret, token => secrets.push(token))
+    : // the libraries for the other two ways put a key where Azure does not look for it
+      api === 'responses' ? tools.fetch : withHeaders(tools.fetch, headers => {
+        for (const other of ['authorization', 'x-api-key']) headers.delete(other)
+        headers.set('api-key', secret)
+      })
+  const common = { model, secrets, repair: azureRepair(name, connection, chosen.model, login && secret) }
+  const more: SimpleStreamOptions = { ...options, fetch: forPi(send), apiKey: login ? IN_THE_HEADER : secret }
+  if (api === 'messages') return { ...common, ...claudeElsewhere(model, more, topP, payload => payload), roomToThink: 0 }
+  const samplingParams = topP === undefined ? {} : { samplingParams: { top_p: topP } }
+  if (api === 'chat') {
+    return { ...common, stream: (context, last) => openAICompletionsApi().streamSimple(model, context, last), options: { ...more, ...samplingParams }, factsOf: chatFacts, roomToThink: THINKING_TOKENS[chosen.thinking] }
+  }
+  return {
+    ...common,
+    stream: (context, last) => azureOpenAIResponsesApi().streamSimple(model, context, last),
+    // The address is set here, so that variables of the same name in the environment of the program change nothing
+    options: { ...more, ...samplingParams, env: { AZURE_OPENAI_BASE_URL: connection.address, AZURE_OPENAI_API_VERSION: connection.apiVersion } },
+    factsOf: responsesFacts,
+    roomToThink: THINKING_TOKENS[chosen.thinking],
+  }
+}
+
+/** Claude at another cloud than Anthropic's own: without the parts that are being tried out there, which another cloud refuses or gets later. */
+function claudeElsewhere(model: Model<Api>, options: SimpleStreamOptions, topP: number | undefined, change: (payload: Record<string, unknown>) => object): Pick<VendorCall, 'stream' | 'options' | 'factsOf' | 'roomToThink'> {
+  return {
+    stream: (context, more) => anthropicMessagesApi().streamSimple(model, context, more),
+    options: { ...options, headers: { 'anthropic-beta': null }, onPayload: payload => ({ ...change(payload as Record<string, unknown>), ...(topP !== undefined && { top_p: topP }) }) },
+    factsOf: anthropicFacts,
+    roomToThink: 0,
+  }
+}
+
+/** What the servers of other makers do not know of OpenAI's own chat, for a model that the list does not have. */
+function chatOf(connection: WritingConnection, { model, knownAs }: ModelChoice): object | undefined {
+  const others = { supportsStore: false, supportsDeveloperRole: false, supportsStrictMode: false, maxTokensField: 'max_tokens' }
+  if (connection.kind === 'azure-openai' && connection.api === 'chat') return { ...others, maxTokensField: /^(gpt|chat|codex|o\d)/i.test(knownAs ?? model) ? 'max_completion_tokens' : 'max_tokens' }
+  if (connection.kind !== 'google-vertex') return undefined
+  const { form } = vertexModel(model)
+  // it counts by itself, and refuses the field that asks for it
+  return form === 'chat' ? others : form === 'raw_chat' ? { ...others, supportsUsageInStreaming: false } : undefined
+}
+
+interface ChatPayload {
+  messages?: Array<{ tool_calls?: Array<{ id: string }>; tool_call_id?: string }>
+}
+
+/** Mistral takes ids of nine letters and digits. Those of another model that has worked before it are longer. */
+function withShortIds(payload: ChatPayload): object {
+  const short = (id: string): string => (/^[a-zA-Z0-9]{9}$/.test(id) ? id : createHash('sha256').update(id).digest('hex').slice(0, 9))
+  return {
+    ...payload,
+    messages: (payload.messages ?? []).map(message => ({
+      ...message,
+      ...(message.tool_calls && { tool_calls: message.tool_calls.map(one => ({ ...one, id: short(one.id) })) }),
+      ...(message.tool_call_id !== undefined && { tool_call_id: short(message.tool_call_id) }),
+    })),
   }
 }
 
@@ -250,10 +345,16 @@ export function addressOf(connection: WritingConnection): string {
       return connection.address ?? `https://bedrock-runtime.${connection.region}.amazonaws.com${connection.region.startsWith('cn-') ? '.cn' : ''}`
     case 'google-vertex':
       return connection.address ?? vertexAddress(connection.location)
+    case 'azure-openai':
+      return azureAddress(connection)
     default:
       return connection.address.replace(/\/+$/, '')
   }
 }
+
+/** Most models of other makers on Vertex stand behind one address in the form of OpenAI. */
+const baseOf = (connection: WritingConnection, model: string): string =>
+  connection.kind === 'google-vertex' && vertexModel(model).form === 'chat' ? `${addressOf(connection)}/v1/projects/${connection.project}/locations/${connection.location}/endpoints/openapi` : addressOf(connection)
 
 function vertexAddress(location: string): string {
   if (location === 'global') return 'https://aiplatform.googleapis.com'
@@ -280,6 +381,15 @@ function withHeaders(send: Fetch, change: (headers: Headers) => void): typeof fe
     change(headers)
     return send(input, { ...init, headers })
   })
+}
+
+function emailIn(account: string): string | null {
+  try {
+    const { client_email: email } = JSON.parse(account) as Record<string, unknown>
+    return typeof email === 'string' ? email.slice(0, 200) : null
+  } catch {
+    return null
+  }
 }
 
 function secretsInAccount(account: string): string[] {

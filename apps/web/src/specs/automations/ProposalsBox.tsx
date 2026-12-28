@@ -3,7 +3,8 @@
  * **Improve our skills** proposes, each with one sentence, the lines it changes and the buttons that decide. Decided ones are a press away, with
  * **Go back** for thirty days and, two weeks later, whether it helped.
  *
- * With nothing to decide the box says so on Automations, where the nightly run is switched on, and is not there on Skills.
+ * With nothing to decide the box says so on Automations, where the nightly run is switched on, and is not there on Skills. At its foot there:
+ * which skills are used most (LRN-2).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,6 +18,7 @@ import { useSheet } from '../components/sheet-address'
 import { SPECS_LINK } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { automationPath } from '../paths'
+import { UsedMostFoot } from '../skills/UsedMost'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { DECIDED_PAGE_SIZE, proposalOfSheet, waitingOf, type ProposalPlace } from './proposals-model'
 import { ProposalCard } from './ProposalParts'
@@ -60,7 +62,7 @@ export function ProposalsBox({ org, project, client, learns, onDecided, classNam
     <>
       <section aria-labelledby={id} className={`flex min-w-0 flex-col gap-3 rounded-xl border border-accent/40 bg-raised px-4 py-4 shadow-lift-1 sm:px-5 ${className}`} data-proposals={list.status} data-proposals-waiting={waiting}>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <h2 id={id} className="text-label-lg font-semibold">{t('specs.automations.learned.heading')}</h2>
+          <h2 id={id} className="text-label-lg font-semibold">{t(items.length > 0 ? 'specs.automations.learned.heading' : 'specs.automations.learned.headingNone')}</h2>
           {waiting > 0 && <span className="inline-flex shrink-0 items-center rounded-md border border-transparent bg-kind-unclear-tint px-2 py-0.5 text-label-sm font-medium text-kind-unclear" data-proposals-count={waiting}>{t('specs.automations.learned.count', { count: waiting })}</span>}
         </div>
         <p className="text-label-sm text-foreground/75">{t(list.status === 'ready' && !canDecide ? 'specs.automations.learned.aboutRead' : 'specs.automations.learned.about')}</p>
@@ -75,6 +77,7 @@ export function ProposalsBox({ org, project, client, learns, onDecided, classNam
         )}
         {list.status === 'ready' && items.length === 0 && learns && <Nothing learns={learns} at={at} />}
         {list.status === 'ready' && <Before orgId={org.orgId} projectId={project.id} client={client} at={at} now={now} proposals={proposals} onCard={onCard} canDecide={canDecide} here={items} />}
+        {learns && <UsedMostFoot org={org} project={project} client={client} />}
       </section>
       {sheets}
     </>

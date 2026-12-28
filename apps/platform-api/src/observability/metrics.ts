@@ -374,6 +374,7 @@ export interface HttpMetrics {
   handoffCloudRunStartSeconds: Histogram
   handoffSyncEvents: Counter
   handoffStepEvents: Counter
+  handoffTries: Counter
   handoffBudgetRefusals: Counter
   /** SPC-05: comments created by source, threads orphaned, comments refused by reason. */
   specsCommentsCreated: Counter
@@ -665,6 +666,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     handoffCloudRunStartSeconds: registry.histogram('handoff_cloud_run_start_seconds', 'Seconds from Run in cloud to the thread running on the runner (HND-02).', [], HANDOFF_START_BUCKETS),
     handoffSyncEvents: registry.counter('handoff_sync_events_total', 'Thread changes of cloud runs (work_item_thread.changed events, and re-reads of quiet runs), by result (applied, duplicate, unknown_run, wrong_workspace, resynced; HND-02).', ['result']),
     handoffStepEvents: registry.counter('handoff_step_events_total', 'Reports of the steps of cloud runs (work_item_thread.steps events), by result (applied, duplicate, no_steps, unknown_run, wrong_workspace; CWK-2).', ['result']),
+    handoffTries: registry.counter('handoff_tries_total', 'How the changes of cloud runs were tried out in the running application (work_item_thread.tried events), by result (tried, not_started, not_tried, or why the event was ignored: duplicate, no_steps, unknown_run, wrong_workspace; CWK-4).', ['result']),
     handoffBudgetRefusals: registry.counter('handoff_budget_refusals_total', 'Cloud run requests refused at a limit (person_rate, active_runs, daily_budget; HND-02).', ['limit']),
     specsCommentsCreated: registry.counter('specs_comments_created_total', 'Comments written (new threads and replies), by source (person, agent, automation, mcp, api; SPC-05).', ['source']),
     specsCommentThreadsOrphaned: registry.counter('specs_comment_threads_orphaned_total', 'Comment threads whose anchored text was removed from the document (SPC-05).'),

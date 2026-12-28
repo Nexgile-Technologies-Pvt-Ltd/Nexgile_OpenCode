@@ -356,6 +356,8 @@ export const DRIFT_CONTRACT_CHANGES_MAX = 10
 /** IMP-2: the files, and the rules held by tests, that a drift check lists. */
 export const DRIFT_HELD_FILES_MAX = 20
 export const DRIFT_HELD_RULES_MAX = 50
+/** MAP-5: what is not to be touched, in the files that a pull request changes. */
+export const DRIFT_MARKS_MAX = 20
 const heldFiles = z.array(z.string().max(1000)).max(DRIFT_HELD_FILES_MAX)
 
 /** SAG-06: a drift check's verdict on one work item. */
@@ -429,6 +431,16 @@ export const DriftReport = z.object({
           product: z.object({ files: heldFiles, total: z.number().int().min(0), others: heldFiles }).nullable(),
           kept: z.object({ files: heldFiles, total: z.number().int().min(0) }),
           rules: z.array(z.object({ rule: z.string().max(80).nullable(), isChanged: z.boolean(), isTouched: z.boolean(), tests: heldFiles })).max(DRIFT_HELD_RULES_MAX),
+          total: z.number().int().min(0),
+        })
+        .optional(),
+      /**
+       * MAP-5: the oddities that are not to be touched (docs/specs/oddities.md) in files that the pull request changes: the very `lines`,
+       * other lines of the `file`, or `unknown` when the host shows no difference. Never part of the conclusion. Absent without one.
+       */
+      doNotTouch: z
+        .object({
+          items: z.array(z.object({ pointId: Id, path: z.string().max(1024), lineFrom: z.number().int().min(1).nullable(), lineTo: z.number().int().min(1).nullable(), touch: z.enum(['lines', 'file', 'unknown']) })).max(DRIFT_MARKS_MAX),
           total: z.number().int().min(0),
         })
         .optional(),
@@ -566,6 +578,22 @@ export const ReviewQuestionsJobReport = z.object({
 })
 export type ReviewQuestionsJobReport = z.infer<typeof ReviewQuestionsJobReport>
 
+/** RVW-6's `comment_checks` report: how many comments the agent looked at, and what it said. The answers are in the threads (`SpecComment.check`). */
+export const CommentChecksJobReport = z.object({
+  kind: z.literal('comment_checks'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type CommentChecksJobReport = z.infer<typeof CommentChecksJobReport>
+
+/** MAP-4's `design_update` report (how a feature works inside, or a part or piece of the system): how many finished specs it read. The suggestions are on the design. */
+export const DesignUpdateJobReport = z.object({
+  kind: z.literal('design_update'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type DesignUpdateJobReport = z.infer<typeof DesignUpdateJobReport>
+
 /** RPO-16's `compare_features` report (the same capability in several systems): counts. The table is in `specs.comparisons.get`, for who may read every one of them. */
 export const CompareFeaturesJobReport = z.object({
   kind: z.literal('compare_features'),
@@ -582,9 +610,9 @@ export const ExpertInterviewJobReport = z.object({
 })
 export type ExpertInterviewJobReport = z.infer<typeof ExpertInterviewJobReport>
 
-/** RUL-9's `compare_old_specs` report (one run of a plan): counts. What was found is in `specs.oldSpecs.findings`. */
+/** RUL-9's `compare_old_specs` and OLD-4's `find_rules_in_old_specs` reports (one run of a plan): counts. What was found is in `specs.oldSpecs.findings` and `specs.oldSpecs.differences`. */
 export const CompareOldSpecsJobReport = z.object({
-  kind: z.literal('compare_old_specs'),
+  kind: z.enum(['compare_old_specs', 'find_rules_in_old_specs']),
   counts: z.record(z.string(), z.number().int().min(0)),
   cleared: z.literal(true).optional(),
 })
@@ -605,7 +633,7 @@ export const RuleVerdictJobReport = z.object({
 })
 export type RuleVerdictJobReport = z.infer<typeof RuleVerdictJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, DifferenceChangesJobReport])
+export const AgentJobReport = z.union([DesignUpdateJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, CommentChecksJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

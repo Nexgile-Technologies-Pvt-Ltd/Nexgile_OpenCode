@@ -182,3 +182,47 @@ describe('the documents of the package itself', () => {
       .toEqual([`WRONG_CONNECTION ${TEST} faults[0].connection`, `WRONG_CONNECTION ${TEST} start.handbook`])
   })
 })
+
+describe('a knowledge base of the area (#1995)', () => {
+  const HTTP = 'object: customer\nconnection: ledgerly\ncall: { method: GET, path: "/customers/{customerId}/letters" }\n'
+  const base = (connection: string, call = 'search: "${input.customerId}", limit: 5', more = ''): [Change, ...Change[]] => [
+    swap(READ, HTTP, `connection: letters\ncall: { ${call} }\n${more}`), swap('connections.yaml', 'connections:\n', `connections:\n  letters: { ${connection} }\n`),
+  ]
+  const KNOWN = 'kind: knowledge, base: letters'
+  const LETTER = write('documents/letters.md', '---\nid: letters\ntitle: Letters\n---\n\n# Letters\n\nHow customers write.\n')
+
+  test.each(['', ', by: words', ', by: meaning', ', by: both'])('is searched in every way, for its agents and for a person: %j', (by) => {
+    for (const access of ['itself', 'person']) expect(codes('credit', ...base(`${KNOWN}, access: ${access}`, `search: "\${input.customerId}"${by}, limit: 5`))).toEqual([])
+  })
+  test('decides, because its owner approves its versions, and then the answer needs something to compare', () => {
+    expect(codes('credit', ...base(`${KNOWN}, access: itself`, undefined, 'use: decide\n'), always)).toEqual([])
+    expect(codes('credit', ...base(`${KNOWN}, access: itself`, undefined, 'use: decide\n'), ...answers('summary: { type: string, maxLength: 1000 }'))).toEqual([`DECISION_NOT_COMPARED ${LETTERS} output`])
+  })
+  test('needs its name, and nothing else has one', () => {
+    expect(found('credit', ...base('kind: knowledge, access: itself')).map(({ path, message }) => `${path.join('.')}: ${message}`)).toEqual(['connections.letters.base: Say which knowledge base of the area it is: "base: refund-rules".'])
+    for (const field of ['base: letters', 'test_documents: []']) {
+      expect(found('credit', ...base(`kind: sharepoint, access: itself, ${field}`)).map(({ path, message }) => `${path.join('.')}: ${message}`))
+        .toEqual([`connections.letters.${field.split(':')[0]}: Only a connection of the kind "knowledge" has "${field.split(':')[0]}". Take it out, or write "kind: knowledge".`])
+    }
+    expect(found('credit', ...base('kind: knowledge, base: "Letters!", access: itself')).map(({ path }) => path.join('.'))).toEqual(['connections.letters.base'])
+  })
+  test('has no facts, and nothing is written there', () => {
+    expect(codes('credit', ...base(`${KNOWN}, access: itself`, 'facts: "${input.customerId}", steps: 2, limit: 20'))).toEqual([`WRONG_CONNECTION ${READ} call`])
+    expect(codes('credit', ...base(`${KNOWN}, access: itself`), swap(ACTION, 'connection: ledgerly', 'connection: letters'))).toContain(`WRONG_CONNECTION ${ACTION} call`)
+  })
+  test('documents of the package stand in for it, when they are there and named once', () => {
+    expect(codes('credit', ...base(`${KNOWN}, access: itself, test_documents: [letters]`), LETTER)).toEqual([])
+    const [missing, ...others] = found('credit', ...base(`${KNOWN}, access: itself, test_documents: [leters]`), LETTER)
+    expect(others).toEqual([])
+    expect(missing).toMatchObject({ code: 'UNKNOWN_NAME', file: 'connections.yaml', path: ['connections', 'letters', 'test_documents', 0], message: 'There is no document "leters" in this package. Did you mean "letters"?' })
+    expect(found('credit', ...base(`${KNOWN}, access: itself, test_documents: [letters, letters]`), LETTER).map(({ message }) => message)).toEqual(['"letters" stands here twice.'])
+  })
+  test('a test can begin with documents of its own, and something can go wrong there', () => {
+    const TEST = 'tests/small.yaml'
+    const begins = (documents: string) => found('credit', ...base(`${KNOWN}, access: person`), swap(TEST, 'start:\n', `faults: [{ connection: letters, fault: slow }]\nstart:\n  letters: ${documents}\n`)).map(({ code, path }) => `${code} ${path.join('.')}`)
+    expect(begins('[{ title: Letters, text: How customers write., seen_by: [mia], changed_at: "2027-01-04T08:00:00Z" }]')).toEqual([])
+    // a base makes its versions itself, and its owner approves them as a whole
+    for (const field of ['version: "2.0"', 'approved: { owner: role:head, until: 2027-12-31 }', 'changes: []']) expect(begins(`[{ title: Letters, text: How customers write., ${field} }]`)).toHaveLength(1)
+    expect(begins('{ title: Letters }')).toHaveLength(1)
+  })
+})

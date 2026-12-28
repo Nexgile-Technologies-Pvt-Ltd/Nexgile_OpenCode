@@ -16,7 +16,7 @@ import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import { TOO_LARGE, type ConnectionSession } from '../../knowledge/connections/session.ts'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { FIGMA_LIMITS } from '@nexgile/platform-client'
-import { imageInfo } from '../../knowledge/image-info.ts'
+import { imageInfo } from '@nexgile/file-readers/image-info'
 import { frameContentOf, isFrame, isReady, type FrameContent } from './content.ts'
 
 /** `file_closed`: the account does not see the file, or there is none; `not_understood`: another answer than Figma documents. */

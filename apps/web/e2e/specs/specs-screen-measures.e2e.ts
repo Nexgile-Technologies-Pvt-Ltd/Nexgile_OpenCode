@@ -39,18 +39,27 @@ import { isNew, pagesOfRun, problemsOf, SIZES, TARGET, type Measured, type Row, 
 const DOCUMENT = '[data-spec-editor-content]'
 /** PGE-1: the column of the text, which begins with the document's name. */
 const PAPER = '[data-spec-page]'
+/** PGE-5: the same column of a page that belongs to no spec. */
+const PROJECT_PAPER = '[data-project-doc]'
 const spec = (tab: string) => (shop: BigProject) => `/s/${shop.specs[0]!.slug}/${tab}`
 
 const PAGES: Record<string, Row> = {
   // The 22 places of a project
   'specs': { path: '', content: '[data-spec-list-section]', today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] }, presses: { today: 0, target: 1, to: '/requirements' } },
-  'work items': { path: '/items', content: '[data-table-region]', today: { wide: [409, 36], laptop: [449, 36], phone: [847, 29] }, presses: { today: 1, target: 1 }, list: { row: '[data-work-item-row]', today: { rows: 11, shown: 140 }, target: { shown: 29 } } },
-  'knowledge': { path: '/knowledge', content: '[data-knowledge-browser]', today: { wide: [737, 26], laptop: [737, 26], phone: [1099, 19] }, presses: { today: 1, target: 1 }, list: { row: '[data-knowledge-file]', today: { rows: 0, shown: 31 }, target: { rows: 20, shown: 34 } } },
+  // WRK-4 reached two of the four. Not yet: `first` on a phone (236 pixels, two lines of controls; 161 on a computer), and `shown`
+  // (34: 15 above the list, 14 items, the headings of 3 phases, New item under 2)
+  'work items': { path: '/items', content: '[data-work-list]', reached: ['controls', 'rows'], today: { wide: [409, 36], laptop: [449, 36], phone: [847, 29] }, presses: { today: 1, target: 1 }, list: { row: '[data-work-item-row]', today: { rows: 11, shown: 140 }, target: { shown: 29 } } },
+  // A phone shows the list first, under the project's bar and the field that searches Specs. Each row of the tree counts: 42 are the
+  // 22 files in the window with their folders and the name of the group, the header, the search and the bars, and the way to the
+  // files that say nearly the same, which comes once they were compared
+  'knowledge': { path: '/knowledge', content: '.document-tree', reached: ['first', 'controls', 'rows', 'shown'], target: { phone: [190, 15] }, today: { wide: [737, 26], laptop: [737, 26], phone: [1099, 19] }, presses: { today: 1, target: 1 }, list: { row: '.document-tree > [data-kind="item"]', today: { rows: 0, shown: 31 }, target: { rows: 20, shown: 42 } } },
   'tests': { path: '/tests', content: '[data-tests-table]', today: { wide: [478, 34], laptop: [478, 34], phone: [995, 27] }, presses: { today: 1, target: 1 } },
   'feedback': { path: '/feedback', content: '[data-feedback-table]', today: { wide: [444, 28], laptop: [444, 28], phone: [731, 18] }, presses: { today: 1, target: 1 } },
   'product': { path: '/product', content: '[data-product-list]', today: { wide: [347, 24], laptop: [347, 23], phone: [594, 14] }, presses: { today: 1, target: 2 } },
   'features': { path: '/features', content: '[data-feature-tree]', today: { wide: [472, 32], laptop: [472, 31], phone: [759, 22] }, presses: { today: 1, target: 2 } },
-  'design': { path: '/design', content: '[data-design-doc]', today: { wide: [364, 24], laptop: [416, 23], phone: [709, 14] }, presses: { today: 2, target: 1 } },
+  // MAP-2: the ground of the map, in whose middle its boxes stand; on a phone the list of the same. One control more than
+  // elsewhere, where the agent stands beside it: the switch has the list too, for whoever does not read a picture
+  'design': { path: '/design', content: '[data-map-room], [data-design-map-list]', reached: ['first', 'controls'], target: { wide: [160, 16] }, today: { wide: [364, 24], laptop: [416, 23], phone: [709, 14] }, presses: { today: 2, target: 1 } },
   'skills': { path: '/skills', content: '[data-skill]', today: { wide: [423, 25], laptop: [423, 24], phone: [662, 15] }, presses: { today: 2, target: 1 }, list: { row: '[data-skill]', today: { rows: 4, shown: 42 }, target: { rows: 18 } } },
   'ask the agent': { path: '/ask', content: '[data-chat-column]', today: { wide: [368, 20], laptop: [368, 20], phone: [690, 11] }, presses: { today: 2, target: 2 } },
   'automations': { path: '/automations', content: '[data-automations-list]', today: { wide: [326, 21], laptop: [378, 21], phone: [517, 11] }, presses: { today: 2, target: 1 } },
@@ -71,10 +80,13 @@ const PAGES: Record<string, Row> = {
   'spec beside the agent': { path: spec('requirements'), content: PAPER, reached: ['first', 'controls'], today: { wide: [825, 69], laptop: [880, 57] }, target: [160, 20], agent: true, live: '[data-presence="2"]' },
   'design of a spec': { path: spec('design'), content: PAPER, reached: ['first', 'controls'], today: { wide: [615, 63], laptop: [630, 62], phone: [956, 38] } },
   'tasks of a spec': { path: spec('tasks'), content: PAPER, reached: ['first', 'controls'], today: { wide: [615, 65], laptop: [630, 64], phone: [956, 37] } },
-  'feature': { path: '/features/saved-basket', content: DOCUMENT, today: { wide: [538, 67], laptop: [570, 67], phone: [818, 36] } },
-  'design document': { path: '/design/checkout-service', content: DOCUMENT, today: { wide: [397, 37], laptop: [444, 37], phone: [668, 23] } },
-  'product document': { path: '/product/who-buys-here', content: DOCUMENT, today: { wide: [514, 48], laptop: [512, 47], phone: [800, 28] } },
-  'knowledge file': { path: shop => `/knowledge/${shop.files[0]}`, content: '[data-knowledge-text]', today: { wide: [251, 9], laptop: [251, 9], phone: [233, 6] } },
+  'feature': { path: '/features/saved-basket', content: PROJECT_PAPER, reached: ['first', 'controls'], today: { wide: [538, 67], laptop: [570, 67], phone: [818, 36] } },
+  'design document': { path: '/design/checkout-service', content: PROJECT_PAPER, reached: ['first', 'controls'], today: { wide: [397, 37], laptop: [444, 37], phone: [668, 23] } },
+  'product document': { path: '/product/who-buys-here', content: PROJECT_PAPER, reached: ['first', 'controls'], today: { wide: [514, 48], laptop: [512, 47], phone: [800, 28] } },
+  'skill': { path: '/skills/get-started', content: PROJECT_PAPER, reached: ['first', 'controls'], today: { wide: [445, 42], laptop: [445, 41], phone: [609, 24] } },
+  // PGE-5: a component is read in the paper of a document, and what it says begins with its name
+  'component of the design': { path: '/design/components/Checkout', content: '.frame-column', reached: ['first', 'controls'], today: { wide: [255, 22], laptop: [255, 21], phone: [327, 12] } },
+  'knowledge file': { path: shop => `/knowledge/${shop.files[0]}`, content: DOCUMENT, reached: ['first', 'controls'], today: { wide: [251, 9], laptop: [251, 9], phone: [233, 6] } },
   // The pages of one thing
   'board': { path: '/items/board', content: '[data-board-region]', today: { wide: [398, 35], laptop: [398, 35], phone: [836, 28] } },
   // On a phone the fields are a line of chips between the title and the purpose (WRK-2)

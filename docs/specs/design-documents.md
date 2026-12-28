@@ -19,6 +19,7 @@ A system design document has a scope, chosen when it is made, which picks the te
 | Module | Responsibility, Public interface, Where it lives (code links), Used by, Tests |
 | Decision | Context, Decision, Consequences, Status (`Proposed`), Date (the day it was made, `YYYY-MM-DD`) |
 | Category | The project's own: the category's starting text after the title (see [Categories](#categories)) |
+| Feature | How one feature works inside: How it works, Parts it uses, Data, When something fails, Decisions (see [features.md](features.md#how-a-feature-works-inside)) |
 
 Every template starts with this front matter:
 
@@ -31,7 +32,8 @@ scope: service
 ```
 
 A category's document also has `category: "<its name>"` in its front matter, so an import puts it back in the
-category of that name (as an Overview when the project has none of that name).
+category of that name (as an Overview when the project has none of that name). The design of a feature has `feature: <its name>` in the
+same way: an import makes it the design of the feature of that name, when that feature has none yet, and else an Overview.
 
 `inclusion: manual` keeps the exported file out of every chat: a chat reads it when it names it with `#name`, or by
 `auto` once a description is set in the document's Front matter tab. `kind` and `scope` tell an import that the file
@@ -155,8 +157,7 @@ are not. `not_checked`: nobody looked yet, or it links none. `not_written`: it h
 pieces have.
 
 **What is beside it.** The decisions of the project's log, each at the parts that it links or that link to it; the designs
-of features, at the parts they link; and what must not be touched, at the parts whose code it is in: an
-[oddity](oddities.md) that is open or decided to stay or to be put right, with why.
+of features, at the parts they link; and [what must not be touched](oddities.md#do-not-touch), at the smallest piece whose code it is in, with why.
 
 **The places are stable.** The service works out where each box stands: people at the top, what runs in the middle from
 the left to the right as the arrows go, stores and systems of others at the bottom. The same documents give the same
@@ -206,7 +207,7 @@ map stays what the documents say:
 - **An edit or a suggestion.** Whoever may edit the document changes it at once (`result: changed`). Of somebody who may only
   suggest, and in an approved document, it waits as a suggestion (`suggested`) and is not on the map before somebody accepts it.
   Another title of a document cannot wait: it takes the right to edit.
-- **What the map does not take** is a 409 with a `reason`: the name is there already (`there_already`), so is the arrow
+- **What the map does not take** is a 409 with a `reason`: the name is there already (`there_already`) or waits as a suggestion (`waiting`), so is the arrow
   (`arrow_there_already`), one of the two boxes is inside the other (`inside`), nothing would change (`no_change`), the name comes from a
   list (`name_in_list`), the words are in the sheet of an outside system (`words_in_sheet`), or somebody changes that block just now
   (`being_changed`).
@@ -611,11 +612,37 @@ reverse engineering run can leave out what is covered and name what is not.
 
 ## In the web app
 
-**The Design page** (`/o/<org>/specs/<KEY>/design`, the project's Design tab) lists the system design documents by
-scope (Overview, Service, Module, then each category by name and **No category**), then the decision log and the
+**Designs** (`/o/<org>/specs/<KEY>/design`) opens on the new screens with [the map of the system](#the-map-of-the-system)
+(MAP-2, `apps/web/src/specs/design-map/`). At the left stands what there is: the whole system, the parts that run, the pieces that
+several parts use, the designs of the features, the decisions, and what must not be touched.
+
+- **Map, List, Text.** The picture and the list are made from the same answer, so they say the same: the same boxes in the
+  same order, with their lines, what is known of the code, and their arrows. In a window of less than 768 pixels, and with
+  text of twice the size, the list comes first. **Text** is the documents behind it: of the whole system the lists below, of an open part
+  its own document.
+- **At most 12 boxes** on a level. Of more, those with the fewest arrows are joined, each kind into one box with a number ("9 more
+  services"), and a press shows them. A box that differs from the code always stands alone.
+- **A press** on a part opens it in place with its pieces; on anything else it opens its page beside the map: its text, its code (each
+  place with whether it is there), the work and the tests connected to it, and its arrows. The open part has the same on a card over
+  the picture. The path in the bar ("Whole system / Checkout service") and Back lead out of it.
+- **Moving and zooming:** drag, the wheel or two fingers move the map; Ctrl with the wheel, pinching, + and − change its size; **Fit** or 0
+  shows all of it. Tab and the arrow keys go from box to box as the map is read, Enter opens. A box says its name, its line, what is
+  known of it, its kind and its arrows to a screen reader.
+- **The place is the address:** `?part=<box>&more=<groups>&at=<x>,<y>,<zoom>&view=map|list|text&sheet=box:<what>:<box>`. A link, a reload and
+  a second tab show the same.
+- **Changes** of somebody else, such as another name of a part, come by themselves; what is open stays open.
+- **Forms:** whoever may suggest gets **+** (new part, piece, arrow) and **Change its words** on the page of a box. What they write is an
+  edit or a suggestion, as [above](#what-is-written-on-the-map). A Viewer has none of them.
+- **Take it along:** as a picture (PNG), or printed on one page of A4. Both are on light paper.
+- **No design yet:** read it from the code, start with a photo of a drawing on paper (it goes to the agent, with a request to
+  suggest the parts), or write the first part down.
+
+**The documents** (the view Text of the whole system; before the new screens, the project's Design tab) stand in lists: by
+scope (Overview, Service, Module, **By feature** once there is one, then each category by name and **No category**), then the decision log and the
 components and data models of the registry; each document with its title, how many of its code links were found,
 missing or not checked yet, when they were last checked, and Show links (its links, each with its status). **New
-design document** asks for the scope (which picks the template; each category is offered as one), a name, a title,
+design document** asks for the scope (which picks the template; each category is offered as one, and on the new screens **Feature**, with a choice of the features that have no
+design yet), a name, a title,
 the repository (when one is connected) and the export path (the default is shown). A document opens at
 `…/design/<name>`, in the same editor as specs.
 

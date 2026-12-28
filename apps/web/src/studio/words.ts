@@ -47,6 +47,9 @@ const OF_ROWS: Readonly<Record<string, string>> = {
   sum: 'studio.words.rows.sum', average: 'studio.words.rows.average', min: 'studio.words.rows.min', max: 'studio.words.rows.max', count: 'studio.words.rows.count', count_different: 'studio.words.rows.different',
 }
 
+/** "The largest of a and b": what stands beside it would be read as a part of it. Over rows it is another one, with one column. */
+const isExtreme = (expr: Expr, titles: StepTitles): boolean => expr.kind === 'call' && (expr.name === 'max' || expr.name === 'min') && columnsOf(titles) === null
+
 const NUMBER = /^-?\d+(\.\d+)?$/
 /** More digits than `Intl` keeps. */
 const MOST_DIGITS = 20
@@ -73,6 +76,7 @@ function referenceWords(t: TFunction, reference: Reference, titles: StepTitles):
       const step = (titles instanceof Map && titles.get(reference.step)) || reference.step
       return field ? t('studio.words.from.step', { field, step }) : t('studio.words.from.wholeStep', { step })
     }
+    case 'kept': return field ? t('studio.words.from.keptField', { field, name: reference.name }) : t('studio.words.from.kept', { name: reference.name })
     case 'item': return field ? t('studio.words.from.item', { field }) : t('studio.words.from.wholeItem')
     case 'output': return field ? t('studio.words.from.output', { field }) : t('studio.words.from.wholeOutput')
     case 'index': return t('studio.words.from.index')
@@ -142,7 +146,7 @@ function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null
       }
     case 'minus': {
       const of = words(expr.of)
-      return of && (isSum(withoutSilent(expr.of)) || isReshapeCall(withoutSilent(expr.of)) ? `−(${of})` : `−${of}`)
+      return of && (isSum(withoutSilent(expr.of)) || isReshapeCall(withoutSilent(expr.of)) || isExtreme(withoutSilent(expr.of), titles) ? `−(${of})` : `−${of}`)
     }
     case 'math': {
       const side = (one: Expr, isRight: boolean) => {
@@ -150,7 +154,7 @@ function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null
         const text = words(inner)
         // "a + b × 2" is not "(a + b) × 2", and "a − (b − c)" is not "a − b − c"
         const isWithCondition = columnsOf(titles) !== null && inner.kind === 'call' && inner.args.length > (inner.name === 'count' ? 0 : 1)
-        const isLoose = isWithCondition || isReshapeCall(inner) || inner.kind === 'math' && ((expr.op === '*' || expr.op === '/') && isSum(inner) || (isRight && expr.op !== '+' && !(expr.op === '*' && inner.op === '*')))
+        const isLoose = isWithCondition || isReshapeCall(inner) || isExtreme(inner, titles) || inner.kind === 'math' && ((expr.op === '*' || expr.op === '/') && isSum(inner) || (isRight && expr.op !== '+' && !(expr.op === '*' && inner.op === '*')))
         return text && (isLoose ? `(${text})` : text)
       }
       const [left, right] = [side(expr.left, false), side(expr.right, true)]
@@ -159,12 +163,13 @@ function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null
     case 'call': {
       if (columnsOf(titles) !== null && Object.hasOwn(OF_ROWS, expr.name)) return rowsWords(t, expr, titles)
       if (OF_LISTS.has(expr.name)) return listWords(t, expr, titles)
-      const inBrackets = (arg: Expr) => (isLong(arg) ? words(arg) && `(${words(arg)})` : words(arg))
+      const inBrackets = (arg: Expr) => (isLong(arg) || isExtreme(arg, titles) ? words(arg) && `(${words(arg)})` : words(arg))
       if (isReshape(expr.name)) return reshapeWords(t, expr, inBrackets)
       const args = expr.args.map(inBrackets)
       if (args.some((arg) => arg === null)) return null
       const [first, second] = args as string[]
       if (SILENT.has(expr.name) && first) return first
+      if (expr.name === 'max' || expr.name === 'min') return t(expr.name === 'max' ? 'studio.words.call.largest' : 'studio.words.call.smallest', { list: formatList(args as string[]) })
       if (expr.name === 'one_of' && args.length > 1) return t('studio.words.call.oneOf', { value: first, list: formatList(args.slice(1) as string[], { type: 'disjunction' }) })
       const key = CALLS[expr.name]
       return key ? t(key, { value: first, other: second }) : null
@@ -194,7 +199,7 @@ function conditionOf(t: TFunction, expr: Expr, titles: StepTitles): string | nul
     case 'compare': {
       const side = (inner: Expr) => {
         const words = value(inner)
-        return words && (isCondition(inner) || isReshapeCall(withoutSilent(inner)) ? `(${words})` : words)
+        return words && (isCondition(inner) || isReshapeCall(withoutSilent(inner)) || isExtreme(withoutSilent(inner), titles) ? `(${words})` : words)
       }
       const [left, right] = [side(expr.left), side(expr.right)]
       return left && right && t(COMPARE[expr.op], { left, right })

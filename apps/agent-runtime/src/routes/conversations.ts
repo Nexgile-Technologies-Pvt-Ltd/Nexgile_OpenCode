@@ -14,6 +14,7 @@ import type { StreamEvent } from '../http/event-streams.ts'
 import { BudgetStop, Cursor, cursorOf, Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { ToolView, toolView } from '../conversations/tool-view.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import { assertPerson, personOf } from './people.ts'
 import { idempotencyKey } from './starts.ts'
@@ -36,6 +37,8 @@ const CODES: Record<TalkRefusal, HttpErrorCode> = {
   result_unknown: 'conflict',
   busy: 'unavailable',
   budget_over: 'too_many',
+  no_such_summary: 'not_found',
+  summary_changed: 'conflict',
 }
 
 const WAIT: Partial<Record<TalkRefusal, string>> = { busy: '1', files_wait: '10' }
@@ -95,6 +98,28 @@ const Source = z.object({
   kind: z.literal('source'), number: z.int(), title: z.string(), tool: z.string(), receipt: z.string(),
   document: z.object({ page: z.string(), address: z.string(), version: z.string(), changedAt: z.string().nullable() }).nullable(),
 })
+/** `read`, `action`: of the package. The others run inside of the agent: a rule, another agent that helps, a piece of know-how, and its memory. */
+const Tool = z.object({ kind: z.enum(['read', 'action', 'rule', 'helper', 'skill', 'memory']), id: z.string() })
+const WHY_NOT = ['closed', 'not_here', 'not_asked', 'not_yet'] as const
+/** What the inbox shows the caller of it. Null: nothing. */
+const Sees = z.enum(['shown', 'not_yet', 'no_right'])
+/** Whom an answer waits for, or has waited for. */
+const ASKED = {
+  id: Id,
+  /** The call for which somebody was asked. */
+  call: z.string(),
+  /** So many characters of the text of the answer were there when it was asked. What the agent says from here on came afterwards. */
+  from: z.int(),
+  /** The role that is asked. Null: people are asked by name, and `to` has the names. */
+  role: z.string().nullable(),
+  to: z.array(z.string()),
+  /** The role that stands in, once it is asked too. */
+  standIn: z.string().nullable(),
+  at: Time,
+  /** Until then somebody has to answer, or the stand-in is asked, or it is over. */
+  until: Time,
+  endedAt: Time.nullable(),
+}
 const Part = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string() }),
   /** What the person has sent with the message. `files.content` gives it. `type`: what a look into it has found. */
@@ -104,10 +129,57 @@ const Part = z.discriminatedUnion('kind', [
    * page of a source of documents, in the version that was read, and when that was written, if the source says it.
    */
   Source,
-  /** What the agent has read (`read`), and what it has changed or tried to change: the others are the states of an action. */
-  z.object({ kind: z.literal('tool'), id: z.string(), tool: z.object({ kind: z.enum(['read', 'action']), id: z.string() }), title: z.string(), state: z.string(), at: Time }),
-  /** What a person was asked to approve. `role`: who is asked. */
-  z.object({ kind: z.literal('approval'), id: z.string(), action: z.string().nullable(), title: z.string().nullable(), role: z.string(), state: z.enum(['open', 'given', 'refused', 'over', 'withdrawn', 'used']), at: Time, until: Time }),
+  /** What the agent has used for the answer: what it has read, and what it has changed or tried to change. */
+  z.object({
+    kind: z.literal('tool'),
+    /** `conversations.tool` gives what was read or done. Null while it works, and when nothing of it was kept. */
+    id: z.string().nullable(),
+    /** The same as `call` of an approval or a question for which this waits. Null for a read in an answer of before. */
+    call: z.string().nullable(),
+    tool: Tool,
+    title: z.string(),
+    /**
+     * - `works`: it has not ended. Perhaps it waits for a person
+     * - `read`: something was read, or a rule, a helper or a piece of know-how has answered
+     * - `not_done`: it was refused or has failed, and nothing happened
+     * - `before`: the action was done already, for something else than this answer, so it was not done again
+     * - `claimed`, `sent`: an action is on its way
+     * - `done`, `failed`: how an action ended
+     * - `unknown`: nobody knows yet whether the action happened. Nobody should do it once more
+     */
+    state: z.enum(['works', 'read', 'not_done', 'before', 'claimed', 'sent', 'done', 'failed', 'unknown']),
+    /** When it began. */
+    at: Time,
+    /** How long it worked, without the time for which it waited for a person. Null while it works, or when nobody has written it down. */
+    ms: z.int().nullable(),
+  }),
+  /** What a person was asked to approve. `approvals.get` gives the values, and `approvals.decide` takes the answer. */
+  z.object({
+    kind: z.literal('approval'),
+    ...ASKED,
+    action: z.string().nullable(),
+    title: z.string().nullable(),
+    effect: z.enum(['reversible', 'compensated', 'final']),
+    /** Null also when the caller may not see it. */
+    amount: z.object({ value: z.string(), currency: z.string() }).nullable(),
+    /** `used`: it was approved, and the action has begun. */
+    state: z.enum(['open', 'given', 'refused', 'over', 'withdrawn', 'used']),
+    peopleNeeded: z.int(),
+    decisions: z.array(z.object({ person: z.string(), isMine: z.boolean(), answer: z.enum(['yes', 'no']), at: Time })),
+    you: z.object({ may: z.boolean(), why: z.enum([...WHY_NOT, 'own', 'wanted', 'said_yes']).nullable(), sees: Sees.nullable() }).nullable(),
+  }),
+  /** What a person was asked. `questions.get` gives the text and the form, and `questions.answer` takes the answer. */
+  z.object({
+    kind: z.literal('question'),
+    ...ASKED,
+    /** Null when the caller may not see it. */
+    title: z.string().nullable(),
+    state: z.enum(['open', 'answered', 'over', 'withdrawn']),
+    /** The approval about which whoever has to approve it has asked back. */
+    about: z.string().nullable(),
+    answeredBy: z.string().nullable(),
+    you: z.object({ may: z.boolean(), why: z.enum(WHY_NOT).nullable(), sees: Sees.nullable() }).nullable(),
+  }),
 ])
 
 const said = {
@@ -146,10 +218,45 @@ const Message = z.discriminatedUnion('role', [
     costUsd: z.string(),
     /** The run that makes the answer. */
     run: Id,
+    /**
+     * The person went on talking while the answer waited for somebody. From the character `from` of its text on, it came after the message of the
+     * person with the `turn` `after`, and stands behind that one as a message of its own. Empty for all other answers.
+     */
+    later: z.array(z.object({ from: z.int(), after: z.int() })),
   }),
 ])
+/** The older messages of a long conversation, of which the agent hears a summary. */
+const Summary = z.object({
+  number: z.int(),
+  /** So many messages of the person are in it, with their answers. The last of them is `upTo`. */
+  messages: z.int(),
+  upTo: z.int(),
+  /** Who wrote it as it is. */
+  by: z.enum(['agent', 'person']),
+  /** The person has corrected it, or one that it goes on from. */
+  isCorrected: z.boolean(),
+  at: Time,
+})
+const WholeSummary = Summary.extend({
+  /** False: nobody can read it any more. */
+  isReadable: z.boolean(),
+  /** The next answer goes on from it, so it is the one that can be corrected. */
+  isNewest: z.boolean(),
+  /** One line for each point. Each begins with "- " and ends with the messages that it comes from. */
+  text: z.string(),
+  /** What a program has copied out of the messages: amounts, numbers, days and the names of files. `turn`: the number of the message. */
+  values: z.array(z.object({ turn: z.int(), by: z.enum(['person', 'agent']), values: z.array(z.string()) })),
+  /** What became of the actions of the agent, by the record. `input`: in one line; null: it is deleted. */
+  acts: z.array(z.object({ turn: z.int(), action: z.string(), title: z.string(), input: z.string().nullable(), state: z.enum(['done', 'failed', 'unknown', 'approved', 'refused', 'over', 'withdrawn', 'open']) })),
+  /** Those before it that are still there, the oldest first. */
+  earlier: z.array(Summary),
+})
 const Messages = z.object({
   messages: z.array(Message),
+  /** Null: the agent hears every message word for word. `conversations.summary` gives its text. */
+  summary: Summary.nullable(),
+  /** So many messages at the beginning are deleted, because the area keeps none for longer (`conversations.messageDays`). */
+  deleted: z.int(),
   hasEarlier: z.boolean(),
   hasLater: z.boolean(),
   /** The number of the last event that is in these messages. `conversations.events` goes on behind it. */
@@ -169,7 +276,8 @@ const NUMBERED = {
   /** Which message of the person is answered. */
   turn: z.int(),
 }
-const CALL = { /** The same for all events of one call of a tool. */ call: z.string(), tool: z.object({ kind: z.enum(['read', 'action']), id: z.string() }), title: z.string() }
+const CALL = { /** The same for all events of one call of a tool. */ call: z.string(), tool: Tool, title: z.string() }
+const WAITS = { state: z.enum(['open', 'over']), after: z.int().optional() }
 /** What a page hears while an answer is made. */
 const TalkEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('turn.began'), ...NUMBERED }),
@@ -177,14 +285,23 @@ const TalkEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), ...NUMBERED, from: z.int(), text: z.string() }),
   z.object({ type: z.literal('source'), ...NUMBERED, source: Source.omit({ kind: true }) }),
   z.object({ type: z.literal('tool.began'), ...NUMBERED, ...CALL }),
-  /** `id`: the number with which the tool stands in the messages. */
-  z.object({ type: z.literal('tool.ended'), ...NUMBERED, ...CALL, state: z.enum(['done', 'not_done', 'unknown']), id: z.string().nullable() }),
-  /** `open`: a person has to approve it before it is done, and `id` is the number of the approval. `over`: it waits no longer. */
-  z.object({ type: z.literal('approval'), ...NUMBERED, ...CALL, id: z.string(), state: z.enum(['open', 'over']) }),
+  /** `id`: the number with which the tool stands in the messages. `ms`: how long it worked. */
+  z.object({ type: z.literal('tool.ended'), ...NUMBERED, ...CALL, state: z.enum(['done', 'not_done', 'unknown']), id: z.string().nullable(), ms: z.int().optional() }),
+  /**
+   * `open`: a person has to approve it before it is done, and `id` is the number of the approval. `over`: the answer goes on, behind the message of
+   * the person with the `turn` `after`, which is a later one when they went on talking.
+   */
+  z.object({ type: z.literal('approval'), ...NUMBERED, ...CALL, id: z.string(), ...WAITS }),
+  /** The same for an answer that waits until somebody has answered a question. */
+  z.object({ type: z.literal('question'), ...NUMBERED, call: z.string(), id: z.string(), ...WAITS }),
   z.object({ type: z.literal('turn.ended'), ...NUMBERED, state: z.enum(['answered', 'stopped']) }),
   z.object({ type: z.literal('turn.failed'), ...NUMBERED, problem: z.object({ code: z.string(), message: z.string() }), canTryAgain: z.boolean() }),
   /** How an answer stands now that is not there yet. It has no number, and comes again after a cut. */
-  z.object({ type: z.literal('state'), turn: z.int(), state: z.enum(['in_line', 'works', 'waits', 'held']) }),
+  z.object({
+    type: z.literal('state'), turn: z.int(), state: z.enum(['in_line', 'works', 'waits', 'held']),
+    /** What it waits for. It comes once more when somebody has said something about one of them: read the message again then. */
+    asks: z.array(z.object({ kind: z.enum(['approval', 'question']), id: z.string(), role: z.string().nullable(), said: z.int(), isStandInAsked: z.boolean() })),
+  }),
   /** What came before this number is not here any more: read the messages again. */
   z.object({ type: z.literal('again'), number: z.int() }),
 ])
@@ -196,7 +313,14 @@ function lastSeen(request: Request): number | undefined {
   return /^\d{1,15}$/.test(sent) ? Number(sent) : undefined
 }
 
-const TalkFile = z.object({ format: z.literal('nexgile.conversation/v1'), conversation: Titled, messages: z.array(Message) })
+const TalkFile = z.object({
+  format: z.literal('nexgile.conversation/v1'), conversation: Titled,
+  /** So many messages at the beginning are deleted. Left out: none. */
+  deleted: z.int().optional(),
+  messages: z.array(Message),
+  /** What the agent hears of the older messages. Left out: it hears every message word for word. */
+  summary: WholeSummary.omit({ earlier: true, isNewest: true }).optional(),
+})
 
 const PAGE = {
   /** The messages behind this one of the person, by its `turn`. */
@@ -255,14 +379,28 @@ const EXAMPLE_MESSAGES = {
     {
       role: 'agent', number: 2, turn: 1, at: '2027-01-04T08:00:07.000Z', isReadable: true, state: 'answered', problem: null, waitsFor: null, canTryAgain: false, release: EXAMPLE_RELEASE, isNewer: false, tokens: 2050, costUsd: '0.0061', run: EXAMPLE_RUN,
       parts: [
-        { kind: 'tool', id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', state: 'read', at: '2027-01-04T08:00:04.000Z' },
+        { kind: 'tool', id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', call: 'call_1', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', state: 'read', at: '2027-01-04T08:00:04.000Z', ms: 420 },
         { kind: 'text', text: 'It was sent on 2 January and arrives tomorrow [source 1].' },
         { kind: 'source', number: 1, title: 'Find orders', tool: 'read:find-orders', receipt: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', document: null },
       ],
+      later: [],
     },
   ],
-  hasEarlier: false, hasLater: false, events: 14,
+  summary: null, deleted: 0, hasEarlier: false, hasLater: false, events: 14,
 } as const
+const EXAMPLE_TOOL = {
+  id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', at: '2027-01-04T08:00:04.000Z', values: 'shown',
+  question: { person: 'mia.member@acme.test' }, questionFields: { titles: { person: 'Person' }, forms: {} },
+  data: [{ order: 'O-4711', sentAt: '2027-01-02' }], fields: { titles: { order: 'Order', sentAt: 'Sent on' }, forms: {} }, documents: [],
+} as const
+const EXAMPLE_SUMMARY = { number: 2, messages: 14, upTo: 14, by: 'agent', isCorrected: false, at: '2027-01-04T09:30:00.000Z' } as const
+const EXAMPLE_WHOLE_SUMMARY = {
+  ...EXAMPLE_SUMMARY, isReadable: true, isNewest: true, text: '- The invoice INV-2026-118 of Nordwind is about EUR 1,250.00, and the person asks for EUR 350.00 of it back. (messages 2, 3)\n- The refund was refused, because the goods did not come back. (message 5)',
+  values: [{ turn: 2, by: 'person', values: ['INV-2026-118', 'EUR 1,250.00'] }], acts: [{ turn: 5, action: 'create-credit-note', title: 'Create a credit note', input: 'invoice: INV-2026-118; amount: 350', state: 'refused' }],
+  earlier: [{ number: 1, messages: 4, upTo: 4, by: 'agent', isCorrected: false, at: '2027-01-04T08:40:00.000Z' }],
+} as const
+const SummaryQuery = z.object({ /** One from before, by its number. Without it, the newest. */ number: z.coerce.number().int().min(1).max(1_000_000).optional() })
+const noSuchSummary = (): HttpError => new HttpError('not_found', 'The agent hears every message of this conversation word for word, so there is no summary, or it is deleted.', { reason: 'no_such_summary' })
 
 export const conversationRoutes = [
   route({
@@ -370,6 +508,23 @@ export const conversationRoutes = [
     },
   }),
   route({
+    id: 'conversations.tool',
+    method: 'GET',
+    path: '/api/v1/areas/:area/conversations/:conversation/tools/:tool',
+    who: OWN,
+    ...FEATURE,
+    summary: 'What an agent has read or done for an answer: what it asked, the documents that it found, and what the system said, for whoever may see that.',
+    params: ConversationPath.extend({ /** `id` of a part of an answer. */ tool: z.string().min(1).max(200) }),
+    answer: ToolView,
+    example: { answer: EXAMPLE_TOOL },
+    async handle({ runtime, area, caller, params }) {
+      const found = await runtime.conversations.tool(area, personOf(caller).id, params.conversation, params.tool)
+      const view = found && (await toolView(runtime, area, caller, found))
+      if (!view) throw noSuchConversation(caller, area)
+      return view
+    },
+  }),
+  route({
     id: 'conversations.messages',
     method: 'GET',
     path: '/api/v1/areas/:area/conversations/:conversation/messages',
@@ -402,6 +557,42 @@ export const conversationRoutes = [
       const result = await runtime.conversations.send({ areaId: area, person: talkerOf(caller, area), conversation: params.conversation, ...body, key: idempotencyKey(request), headers: request.headers })
       if (result.kind === 'refused') throw refusedNow(result, caller, area)
       return takenAs(result)
+    },
+  }),
+  route({
+    id: 'conversations.summary',
+    method: 'GET',
+    path: '/api/v1/areas/:area/conversations/:conversation/summary',
+    who: OWN,
+    ...FEATURE,
+    summary: 'What the agent hears in the place of the older messages, when a conversation is long: a summary that a model has written, and the numbers, amounts and days that a program has copied out of them. 404 with "no_such_summary": there is none, because it hears every message word for word.',
+    params: ConversationPath,
+    query: SummaryQuery,
+    answer: WholeSummary,
+    example: { answer: EXAMPLE_WHOLE_SUMMARY },
+    async handle({ runtime, area, caller, params, query }) {
+      const { id } = personOf(caller)
+      const found = await runtime.conversations.summary(area, id, params.conversation, query.number)
+      if (found) return found
+      throw (await runtime.conversations.get(area, id, params.conversation)) ? noSuchSummary() : noSuchConversation(caller, area)
+    },
+  }),
+  route({
+    id: 'conversations.correct_summary',
+    method: 'PUT',
+    path: '/api/v1/areas/:area/conversations/:conversation/summary',
+    who: OWN,
+    ...FEATURE,
+    summary: 'The person writes the summary anew, and the agent goes on from theirs with the next message. The one before stays, and the record names both. "instead": the number of the summary that is corrected. When a newer one has come in between, 409 with "summary_changed".',
+    params: ConversationPath,
+    body: z.strictObject({ /** One line for each point, at most about 8,000 characters. A line can end with the messages that it comes from: "(message 3)". */ text: z.string(), instead: z.int().min(1) }),
+    errors: ['conflict'],
+    answer: Summary,
+    example: { body: { text: '- The invoice is INV-2026-119, and not INV-2026-118. (message 2)', instead: 2 }, answer: { ...EXAMPLE_SUMMARY, number: 3, by: 'person', isCorrected: true } },
+    async handle({ runtime, area, caller, params, body }) {
+      const done = await runtime.conversations.correctSummary(area, personOf(caller).id, params.conversation, body)
+      if ('kind' in done) throw refusedNow(done, caller, area)
+      return done
     },
   }),
   route({
@@ -491,7 +682,7 @@ export const conversationRoutes = [
         const { timeZone } = runtime.settings.areas.find(({ id }) => id === area)!
         return new Response(conversationAsMarkdown(found, { language: query.language, timeZone }), { headers: file('text/markdown; charset=utf-8', 'md') })
       }
-      const talk = TalkFile.parse({ format: 'nexgile.conversation/v1', conversation: found.conversation, messages: found.messages.map(messageOf) })
+      const talk = TalkFile.parse({ format: 'nexgile.conversation/v1', conversation: found.conversation, ...(found.deleted > 0 && { deleted: found.deleted }), messages: found.messages.map(messageOf), ...(found.summary && { summary: found.summary }) })
       return new Response(`${JSON.stringify(talk, null, 2)}\n`, { headers: file('application/json', 'json') })
     },
   }),
@@ -523,10 +714,28 @@ export const conversationRoutes = [
     answer: Messages,
     example: { answer: EXAMPLE_MESSAGES },
     async handle({ runtime, area, caller, params, query }) {
-      if (!mayReadTexts(runtime, area, caller)) throw new HttpError('forbidden', 'What people and agents say to each other in this area is for these people alone, unless its settings name a role that may read it ("conversations.textsFor").')
+      assertMayRead(runtime, area, caller)
       const found = await runtime.conversations.messagesFor(area, personOf(caller), params.conversation, pageOf(query))
       if (!found) throw noSuchConversation(caller, area)
       return messagesOf(found)
+    },
+  }),
+  route({
+    id: 'conversations.read_summary',
+    method: 'GET',
+    path: '/api/v1/areas/:area/all-conversations/:conversation/summary',
+    who: PEOPLE,
+    ...FEATURE,
+    summary: 'The summary of the older messages in the conversation of somebody else, by the same rules as their messages ("conversations.textsFor"). Each look stands in the record of the area. What the area hides stays hidden.',
+    params: ConversationPath,
+    query: SummaryQuery,
+    answer: WholeSummary,
+    example: { answer: EXAMPLE_WHOLE_SUMMARY },
+    async handle({ runtime, area, caller, params, query }) {
+      assertMayRead(runtime, area, caller)
+      const found = await runtime.conversations.summaryFor(area, personOf(caller), params.conversation, query.number)
+      if (found) return found
+      throw (await runtime.conversations.all(area, { id: params.conversation })).length > 0 ? noSuchSummary() : noSuchConversation(caller, area)
     },
   }),
 ]
@@ -540,6 +749,10 @@ function refusedNow(refused: TalkRefused, caller: Caller, area: string): HttpErr
 function mayReadTexts({ settings }: Pick<Runtime, 'settings'>, area: string, caller: Caller): boolean {
   const roles = rolesOf(caller, area)
   return caller.kind === 'person' && (settings.areas.find(({ id }) => id === area)?.conversations.textsFor.some((role) => roles.has(role)) ?? false)
+}
+
+function assertMayRead(runtime: Runtime, area: string, caller: Caller): void {
+  if (!mayReadTexts(runtime, area, caller)) throw new HttpError('forbidden', 'What people and agents say to each other in this area is for these people alone, unless its settings name a role that may read it ("conversations.textsFor").')
 }
 
 function withoutTitle<T extends { title: unknown; titleBy: unknown }>({ title: _, titleBy: __, ...rest }: T): Omit<T, 'title' | 'titleBy'> {

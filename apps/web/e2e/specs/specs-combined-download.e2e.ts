@@ -117,7 +117,7 @@ test('the Design page: one file with every system design document and a working 
   // a spec's design is not a system design document
   await createSpec(team, project.id, { name: 'Checkout', type: 'feature' })
 
-  await page.goto(designPage(team, 'CD'))
+  await page.goto(`${designPage(team, 'CD')}?view=text`)
   await expect(page.locator('[data-design-doc]')).toHaveCount(4)
   const listed = await page.locator('[data-design-doc]').evaluateAll(rows => rows.map(r => r.getAttribute('data-design-doc')))
   expect(listed).toEqual(['architecture', 'payments', 'ledger', 'recherche'])
@@ -154,7 +154,7 @@ test('the Design page: one file with every system design document and a working 
 
   // a Viewer of the project gets the same file
   const viewer = team.people[VIEWER]!.page
-  await viewer.goto(designPage(team, 'CD'))
+  await viewer.goto(`${designPage(team, 'CD')}?view=text`)
   await expect(viewer.locator('[data-design-doc]')).toHaveCount(4)
   await expect(viewer.locator('[data-new-design-doc]')).toHaveCount(0)
   const theirs = await saved(viewer, () => button(viewer, 'design').click())
@@ -233,12 +233,13 @@ test('corner cases: slow, double click, keyboard, refusals, a project archived m
   // the refusals below are answers the page shows
   consoleGuard.allow(combinedRoute)
   // once the project is archived, the open Design page's own reads (the list, the event stream, whether to offer
-  // the drift check) get 404 too; the stream reconnects with `?lastEventId=` once it has had an event (#814)
-  consoleGuard.allow(/\/spec-projects\/[^/]+\/(design-documents|design-components|events|code-drift-offer|code-imports|new-code)(\?|$)|\/spec-projects\/by-key\/CE$/)
+  // the drift check, the numbers of the menu and the first steps) get 404 too; the stream reconnects with
+  // `?lastEventId=` once it has had an event (#814)
+  consoleGuard.allow(/\/spec-projects\/[^/]+\/(design-documents|design-components|events|code-drift-offer|code-imports|new-code|menu-counts|first-steps)(\?|$)|\/spec-projects\/by-key\/CE$/)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Edge', key: 'CE', visibility: 'private' })
   await designDocs(team, project.id)
-  await page.goto(designPage(team, 'CE'))
+  await page.goto(`${designPage(team, 'CE')}?view=text`)
   const download = button(page, 'design')
   await expect(download).toHaveText(en('specs.repo.combined.button'))
 
@@ -311,7 +312,7 @@ test('corner cases: slow, double click, keyboard, refusals, a project archived m
   await page.setViewportSize({ width: 320, height: 800 })
   const other = await createProject(team, { name: 'Narrow', key: 'CN', visibility: 'private' })
   await designDocs(team, other.id)
-  await page.goto(designPage(team, 'CN'))
+  await page.goto(`${designPage(team, 'CN')}?view=text`)
   await expect(button(page, 'design')).toBeVisible()
   const box = (await button(page, 'design').boundingBox())!
   expect(box.x + box.width).toBeLessThanOrEqual(320)

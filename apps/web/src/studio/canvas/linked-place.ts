@@ -1,7 +1,8 @@
 /** The workflow and the step that a link names, when this version does not have them any more. */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { PictureStep, WorkflowOfPackage } from './picture'
+import type { PictureStep } from '@nexgile/agent-picture'
+import type { WorkflowOfPackage } from '@nexgile/agent-picture/files'
 
 /** The step that is meant, by its id, or by its place when the id does not say which one. */
 export function stepNamed(steps: readonly PictureStep[], name: string | null): PictureStep | null {

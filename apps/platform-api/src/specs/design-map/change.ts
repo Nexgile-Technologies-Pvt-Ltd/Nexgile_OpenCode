@@ -42,6 +42,7 @@ type Actor = SuggestionActor & { userId: string }
 
 const REASONS = {
   there_already: 'The map has a box with this name already.',
+  waiting: 'A box with this name is suggested already, and waits in the document.',
   arrow_there_already: 'The map has this arrow already.',
   inside: 'One of them is inside the other: the box around it says so.',
   no_change: 'The map says this already.',
@@ -157,10 +158,11 @@ const inBlock = (box: MapBox, change: (source: string) => string | null): Write 
   },
 })
 
-/** A block that is new in a document, at the end of the first of these sections. */
-const newBlock = (box: { name: string; title: string }, source: string, ...sections: Array<ReadonlySet<string> | undefined>): Write => ({
+/** A block that is new in a document, at the end of the first of these sections; `isNewBox`: nobody named its box before. */
+const newBlock = (box: { name: string; title: string }, source: string, isNewBox: boolean, ...sections: Array<ReadonlySet<string> | undefined>): Write => ({
   block: (doc) => {
-    if (blocksCalled(doc, new Set([nameKey(box.name), nameKey(box.title)])).length > 0) return null
+    const there = blocksCalled(doc, new Set([nameKey(box.name), nameKey(box.title)]))
+    if (there.length > 0) throw refused(!isNewBox ? 'being_changed' : there.every((block) => block.waits) ? 'waiting' : 'there_already')
     const at = endOf(doc, ...sections)
     return { from: at, to: at, markdown: fenced(source) }
   },
@@ -186,7 +188,7 @@ function newBox(map: SystemMap, { name: title, kind, line, partOf }: Extract<Des
   const home = part?.own ?? null
   const source = componentSource({ name, title, part: home && kind === 'piece' ? null : kind, partOf: part && !(home && kind === 'piece') ? writtenName(part) : null, responsibility: line })
   const sections = part ? [home ? undefined : SERVICES] : [SECTIONS[kind], kind === 'piece' || kind === 'person' ? undefined : SERVICES]
-  return { document: home, writes: [newBlock({ name, title }, source, ...sections)], title: null, box: `name:${nameKey(title)}` }
+  return { document: home, writes: [newBlock({ name, title }, source, true, ...sections)], title: null, box: `name:${nameKey(title)}` }
 }
 
 function words(map: SystemMap, change: Extract<DesignMapChange, { what: 'words' }>): Plan {
@@ -223,7 +225,7 @@ function words(map: SystemMap, change: Extract<DesignMapChange, { what: 'words' 
 function described(box: MapBox, more: { responsibility?: string | null; dependsOn?: ComponentUse[] }): Write {
   const name = nameFor(box.name)
   const kind: DesignMapKind = box.level === 'piece' ? 'piece' : box.kind
-  return newBlock({ name, title: box.name }, componentSource({ name, title: box.name, part: kind, responsibility: box.line, ...more }), SECTIONS[kind], SERVICES)
+  return newBlock({ name, title: box.name }, componentSource({ name, title: box.name, part: kind, responsibility: box.line, ...more }), false, SECTIONS[kind], SERVICES)
 }
 
 function arrow(map: SystemMap, change: Extract<DesignMapChange, { what: 'arrow' }>): Plan {
@@ -251,7 +253,7 @@ function arrow(map: SystemMap, change: Extract<DesignMapChange, { what: 'arrow' 
   }
   if (from.blockKind === 'component') return plan(documentOf(map, from.blockIn), inBlock(from, (source) => addToComponentSource(source, { dependsOn })))
   // the sheet of a system of others has no list of what it uses: a block beside it has
-  if (from.blockKind === 'integration') return plan(documentOf(map, from.blockIn), newBlock({ name: from.component!, title: from.name }, componentSource({ name: from.component!, dependsOn }), SECTIONS.outside))
+  if (from.blockKind === 'integration') return plan(documentOf(map, from.blockIn), newBlock({ name: from.component!, title: from.name }, componentSource({ name: from.component!, dependsOn }), false, SECTIONS.outside))
   return plan(null, described(from, { dependsOn }))
 }
 
@@ -300,7 +302,7 @@ export async function changeMap(env: ChangeEnv, actor: Actor, input: { orgId: st
     const made = 'block' in write ? await createBlockSuggestion(env.suggestions, actor, orgId, document.id, { place: write.block, quiet: accepts }) : await createWrittenSuggestion(env.suggestions, actor, orgId, document.id, { write: () => write.words, quiet: accepts })
     if ('skipped' in made) {
       if (isHeading) continue
-      throw refused(change.what === 'box' ? 'there_already' : made.skipped === 'unchanged' ? 'no_change' : 'being_changed')
+      throw refused(made.skipped === 'unchanged' ? 'no_change' : 'being_changed')
     }
     if (!accepts) waits = made.row.id
     else {

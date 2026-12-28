@@ -85,6 +85,10 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${feature}, ${orgId}, ${projectId}, 'feature', ${`feature-${++n}`}, 'Paying by card', '', ${SHA}, 0)`
   await aVersion(sql, { orgId, projectId, documentId: feature, authors: [me] })
   add('feature', feature)
+  const design = id()
+  await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${design}, ${orgId}, ${projectId}, 'system_design', ${`design-${++n}`}, 'How we pay', '', ${SHA}, 0)`
+  await aVersion(sql, { orgId, projectId, documentId: design, authors: [me] })
+  add('design', design)
 
   // a spec whose approvals name them, and an open request for one
   const step = (stepId: string, order: number, approvers: string[]) => ({ id: stepId, name: stepId, order, approverRoles: [], approvers, required: 1 })

@@ -448,14 +448,14 @@ export async function documentLinks(tx: OrgTx, documentId: string): Promise<Docu
   })
 }
 
-type DesignRow = Omit<DesignDocumentSummary, 'links' | 'checkedAt' | 'createdAt' | 'updatedAt' | 'decision' | 'release'> &
-  DocumentLinkCounts & { checkedAt: Date | null; createdAt: Date; updatedAt: Date; releaseId: string | null; releaseName: string | null; releaseDeleted: boolean }
+type DesignRow = Omit<DesignDocumentSummary, 'links' | 'checkedAt' | 'createdAt' | 'updatedAt' | 'decision' | 'release' | 'featureId' | 'featureTitle'> &
+  DocumentLinkCounts & { checkedAt: Date | null; createdAt: Date; updatedAt: Date; releaseId: string | null; releaseName: string | null; releaseDeleted: boolean; featureId: string | null; featureTitle: string | null }
 
 /** The project's live system design documents (of one scope), overview first and decisions last in date order, with their link counts. */
 export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: DesignScope): Promise<DesignDocumentSummary[]> {
   const rows = await tx.named('specs.design_docs.list')<DesignRow & { markdown: string | null }>`
     select d.id, d.project_id as "projectId", d.name, d.title, coalesce(d.design_scope, 'overview') as scope,
-           d.design_category_id as "categoryId", g.name as "categoryName",
+           d.design_category_id as "categoryId", g.name as "categoryName", f.id as "featureId", left(f.title, 200) as "featureTitle",
            case when d.design_scope = 'decision' then d.markdown end as markdown,
            coalesce(d.export_path, coalesce(r.steering_root, ${DEFAULT_STEERING_ROOT}) || '/design-' || d.name || '.md') as "exportPath",
            d.repository_id as "repositoryId", d.revision::float8 as revision, c.checked_at as "checkedAt", d.created_at as "createdAt", d.updated_at as "updatedAt",
@@ -465,6 +465,7 @@ export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: Desig
     from spec_documents d
     left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
     left join spec_design_categories g on g.org_id = d.org_id and g.id = d.design_category_id
+    left join spec_documents f on f.org_id = d.org_id and f.id = d.design_feature_id and f.deleted_at is null
     left join spec_document_link_checks c on c.org_id = d.org_id and c.document_id = d.id
     left join spec_releases rel on rel.org_id = d.org_id and rel.id = d.code_release_id
     left join lateral (
@@ -475,11 +476,13 @@ export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: Desig
     ) l on true
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'system_design' and d.deleted_at is null
       and (${scope ?? null}::text is null or coalesce(d.design_scope, 'overview') = ${scope ?? null}::text)
-    order by case coalesce(d.design_scope, 'overview') when 'overview' then 0 when 'service' then 1 when 'module' then 2 when 'category' then 3 else 4 end,
+    order by case coalesce(d.design_scope, 'overview') when 'overview' then 0 when 'service' then 1 when 'module' then 2 when 'category' then 3 when 'feature' then 4 else 5 end,
              lower(g.name), d.name, d.id
     limit 1000`
-  const out = rows.map(({ code, document, external, ok, missing, outsideRepo, unchecked, checkedAt, createdAt, updatedAt, markdown, releaseId, releaseName, releaseDeleted, ...d }) => ({
+  const out = rows.map(({ code, document, external, ok, missing, outsideRepo, unchecked, checkedAt, createdAt, updatedAt, markdown, releaseId, releaseName, releaseDeleted, featureId, featureTitle, ...d }) => ({
     ...d,
+    // MAP-4
+    ...(featureId ? { featureId, featureTitle: featureTitle ?? '' } : {}),
     // RPO-10
     ...(releaseId ? { release: { id: releaseId, name: releaseName ?? '', deleted: releaseDeleted } } : {}),
     // DOC-3's decision log: the status and date its text says now

@@ -159,6 +159,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   compare_features: 'specs.agent.panel.kindCompareFeatures',
   // RUL-9: the agent compares old specs with today's documents
   compare_old_specs: 'specs.agent.panel.kindCompareOldSpecs',
+  // OLD-4: the agent looks for the rules of the code in the old specs
+  find_rules_in_old_specs: 'specs.agent.panel.kindFindRulesInOldSpecs',
   sort_code: 'specs.agent.panel.kindSortCode',
   skill_try: 'specs.agent.panel.kindSkillTry',
   // OLD-3: the agent reads rules beside their code, and writes those again that are wrong
@@ -166,6 +168,9 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   rewrite_rules: 'specs.agent.panel.kindRewriteRules',
   // RVW-5: the agent writes a question with answers for each finding of a review
   review_questions: 'specs.agent.panel.kindReviewQuestions',
+  comment_checks: 'specs.agent.panel.kindCommentChecks',
+  // MAP-4: the design of a feature follows a finished spec
+  design_update: 'specs.agent.panel.kindDesignUpdate',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {
@@ -297,4 +302,10 @@ export function agentProblem(error: unknown): AgentProblem {
   if (code === 'network' || code === 'timeout') return { key: 'specs.agent.errors.offline', retryable: true }
   if (code === 'unavailable' || status === 503) return { key: 'specs.agent.errors.unavailable', retryable: true }
   return { key: 'specs.agent.errors.unexpected', retryable: true }
+}
+
+/** Why a job left nothing: its `errorCode`, or the code that a request for it was refused with. */
+export function jobProblem({ code, reason }: { code: string; reason: string | null }): AgentProblem {
+  if (Object.hasOwn(AGENT_JOB_ERRORS, code) && code !== 'agent_not_ready') return { key: AGENT_JOB_ERRORS[code as keyof typeof AGENT_JOB_ERRORS] }
+  return agentProblem({ code, details: { reason, limitKey: reason } })
 }

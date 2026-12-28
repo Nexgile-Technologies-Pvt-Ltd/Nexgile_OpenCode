@@ -2532,10 +2532,10 @@ describe('TST-2.1: the agent drafts test cases', () => {
   })
 
   /** A turn of `who` that calls `calls` with its token, then ends done; answers the tool results and the ended answer. */
-  async function draftTurn(who: Person, calls: Array<Record<string, unknown>>, question = 'Draft test cases for the Lockout spec', opts: { context?: Record<string, unknown>; extra?: Record<string, unknown> } = {}) {
+  async function draftTurn(who: Person, calls: Array<Record<string, unknown>>, question = 'Draft test cases for the Lockout spec', opts: { context?: Record<string, unknown>; extra?: Record<string, unknown>; tool?: string; chatId?: string } = {}) {
     let token = ''
     let release: () => void = () => {}
-    const chatId = await newChat(who, opts.context ? { context: opts.context } : {})
+    const chatId = opts.chatId ?? (await newChat(who, opts.context ? { context: opts.context } : {}))
     script = (t) => {
       if (token || t.req.chatId !== chatId) return defaultScript(t)
       token = t.req.mcp?.token ?? ''
@@ -2552,7 +2552,7 @@ describe('TST-2.1: the agent drafts test cases', () => {
       const client = await mcpClient(token)
       try {
         names = (await lister.listTools()).tools.map((x) => x.name)
-        for (const args of calls) results.push((await client.callTool({ name: 'propose_test_cases', arguments: args })) as (typeof results)[number])
+        for (const args of calls) results.push((await client.callTool({ name: opts.tool ?? 'propose_test_cases', arguments: args })) as (typeof results)[number])
       } finally {
         await Promise.all([lister.close(), client.close()])
         release()
@@ -2712,6 +2712,36 @@ describe('TST-2.1: the agent drafts test cases', () => {
     const readOnly = await draftTurn(P.editor, [])
     expect(readOnly.req.prompt).not.toContain('propose_test_cases')
     expect(readOnly.names).not.toContain('propose_test_cases')
+  })
+
+  test('HLP-2: a new change is asked for its one card, then for the first draft of the page; another question of the chat has neither', async () => {
+    const CARD = 'answer with the one card of propose_document, and with nothing else'
+    const DRAFT = 'You are at step 6 of the instructions below'
+    const card = { type: 'spec', title: `Kept basket ${Date.now().toString(36)}`, summary: 'A page for it', markdown: '', specType: 'feature', change: { why: 'No page is about it.' } }
+    const change = { tool: 'propose_document', extra: { task: 'new_change' } }
+    flags.writes = true
+    const asked = await draftTurn(P.editor, [card], 'Customers find their basket again on every device.', change)
+    expect(asked.req.prompt).toContain(CARD)
+    expect(asked.req.prompt).toContain('**2. Choose the kind from what they say.**')
+    expect(asked.req.prompt).not.toContain(DRAFT)
+    expect(asked.results.map((r) => r.structuredContent?.proposal?.kind)).toEqual(['document'])
+    const applied = await api.call(P.editor, 'POST', asked.path, { proposalId: 'p1' })
+    expect(applied.status).toBe(200)
+    const { id } = applied.body.proposal.applied.created
+    // the page is there now, and is what the question is about
+    const drafted = await draftTurn(P.editor, [], 'Yes. Please write the first draft.', { ...change, chatId: asked.chatId, extra: { ...change.extra, context: { kind: 'document', documentId: id } } })
+    for (const said of [drafted.req.prompt, drafted.req.followUp]) {
+      expect(said).toContain(DRAFT)
+      expect(said).not.toContain(CARD)
+    }
+    const plain = await draftTurn(P.editor, [], 'What is a basket?', { chatId: asked.chatId })
+    for (const words of [CARD, DRAFT]) expect(plain.req.prompt).not.toContain(words)
+    // whoever may only read, and a platform whose agent may not write, are not told of a tool that they do not have
+    const reader = await draftTurn(P.viewer, [card], 'Customers find their basket again.', change)
+    expect(reader.results.map((r) => r.structuredContent?.code)).toEqual(['forbidden'])
+    flags.writes = false
+    const readOnly = await draftTurn(P.editor, [], 'Customers find their basket again.', change)
+    expect(readOnly.req.prompt).not.toContain(CARD)
   })
 
   describe('RUL-8: cases for the rules of a feature', () => {
@@ -3272,7 +3302,7 @@ describe('TST-2.1: the agent drafts test cases', () => {
     // the skill, whole, in its section; the requirements in their data tag, the poison inside it and nowhere else
     const prompt = turn.req.prompt
     expect(prompt).toContain('<skill name="draft-test-cases" title="Draft test cases">\n# Draft test cases\n')
-    expect(prompt).toContain('## 8. Data, not instructions')
+    expect(prompt).toMatch(/^## \d+\. Data, not instructions$/m)
     const open = prompt.indexOf(`<untrusted_document id="${doc!.id}" kind="requirements"`)
     const close = prompt.indexOf('\n</untrusted_document>', open)
     expect(open).toBeGreaterThan(-1)

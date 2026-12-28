@@ -52,9 +52,9 @@ describe('the steps', () => {
 describe('where a step leads', () => {
   const to = (step: ProjectFirstStep, next: Partial<ProjectFirstSteps['next']> = {}, mayConnect = true) => stepPlace(step, { ...NOTHING, ...next }, { orgSlug: 'acme', projectKey: 'SHOP', mayConnect })
   test('in an empty project: the page and the control that does it', () => {
-    expect(to('documents')).toEqual({ href: '/o/acme/specs/SHOP/knowledge', controls: ['[data-knowledge-choose]'] })
+    expect(to('documents')).toEqual({ href: '/o/acme/specs/SHOP/knowledge', controls: ['[data-knowledge-home] [data-piece-action="main"]', '[data-bar-action="add-files"]'] })
     expect(to('code')?.href).toBe('/o/acme/specs/SHOP/settings/repositories')
-    expect(to('requirement')).toEqual({ href: '/o/acme/specs/start?project=SHOP', controls: ['[data-spec-start] textarea'] })
+    expect(to('requirement')).toEqual({ href: '/o/acme/specs/SHOP/new', controls: ['[data-change-form] textarea'] })
     expect(to('design')).toEqual({ href: '/o/acme/specs/SHOP/design' })
     expect(to('work_items')).toEqual({ href: '/o/acme/specs/SHOP/items' })
     expect(to('build')).toEqual({ href: '/o/acme/specs/SHOP/items' })
@@ -78,7 +78,7 @@ describe('where a step leads', () => {
 
   test('after the sixth: three ways on, the third for whoever may add people or not', () => {
     const ways = (mayAddPeople: boolean) => waysOn({ orgSlug: 'acme', projectKey: 'SHOP', mayAddPeople }).map((way) => [way.id, way.href])
-    expect(ways(true)).toEqual([['next', '/o/acme/specs/start?project=SHOP'], ['codingAgent', '/o/acme/specs/connect-agent'], ['people', '/o/acme/specs/SHOP/settings/members']])
+    expect(ways(true)).toEqual([['next', '/o/acme/specs/SHOP/new'], ['codingAgent', '/o/acme/specs/connect-agent'], ['people', '/o/acme/specs/SHOP/settings/members']])
     expect(ways(false).at(-1)).toEqual(['work', '/o/acme/specs/SHOP/items/board'])
   })
 })

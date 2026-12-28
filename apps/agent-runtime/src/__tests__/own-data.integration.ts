@@ -235,6 +235,22 @@ describe('a run in the name of Mia, who has no role for values', () => {
     }
   })
 
+  test('what earlier runs have kept is of others, and so is what rests on it', async () => {
+    const found = (names: string[]): RunEvent => ({ type: 'kept.found', v: 1, names: ['customers'], found: names, values: { customers: names.length > 0 ? [LETTER_OF_OTHERS] : [] } })
+    for (const [names, steps] of [[[], ['step.finished read-letter']], [['customers'], []]] as const) {
+      const run = await runFor(who.mia)
+      const read = await mail(run)
+      await add(run, [found([...names]), ...step('read-letter', 'agent', { text: MAIL }, [read])])
+      expect([names, (await shown(run, who.mia)).filter((line) => !line.startsWith('kept.found'))]).toEqual([names, ['run.started', 'action.done mail', ...steps]])
+      expect(await wholeOf(run, who.mia)).not.toContain(LETTER_OF_OTHERS)
+    }
+    // a step that changes such a value hears what stood there
+    const run = await runFor(who.mia)
+    await add(run, [...step('count', 'remember', { value: LETTER_OF_OTHERS, wasThere: true }, []), ...step('read-letter', 'agent', { text: MAIL }, [await mail(run)])])
+    expect(await wholeOf(run, who.mia)).not.toContain(LETTER_OF_OTHERS)
+    expect(await shown(run, who.mia)).toEqual(['run.started', 'action.done mail'])
+  })
+
   test('page by page it is the same', async () => {
     const run = await runFor(who.mia)
     const read = await mail(run)

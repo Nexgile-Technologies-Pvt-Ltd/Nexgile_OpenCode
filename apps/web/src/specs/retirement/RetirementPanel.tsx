@@ -4,17 +4,25 @@
  * specs and work items with a decision for each, a work item for each thing it leaves behind, the test cases that check nothing
  * else, and the code that is still there. **Bring it back** makes it part of the product again.
  *
+ * With the new screens (PGE-5) it stands in the History of the page: **Retire this feature** is an entry of the menu, a card above the text
+ * tells the approver that the plan waits for them, and `onRead` gives the page what its facts say of it.
+ *
  * Everyone who reads the feature sees the plan; the server decides every request. While the switch `specs.feature_retirement` is off,
  * only a feature that is retired shows it, so that it can be brought back.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Archive } from 'lucide-react'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import type { FeatureRetirement, RetirementPart, RetirementPerson, RetirementPlan, RetirementWorkAnswer } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { useDocumentAlerts } from '../editor/DocumentAlerts'
+import { useDocumentFrame } from '../editor/DocumentFrame'
+import { useInDocumentMenu } from '../editor/document-menu'
 import { useOneAction } from '../hooks/useOneAction'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { statusLabel } from '../items/statuses'
@@ -34,6 +42,8 @@ export interface RetirementViewProps {
   answer: FeatureRetirement
   busy: boolean
   problem: RetirementProblem | null
+  /** The button that begins a plan stands elsewhere. */
+  hasNoStart?: boolean
   onPlan(): void
   onAnswer(kind: AnswerKind): void
   onDecide(work: OpenWork): void
@@ -289,20 +299,21 @@ function Earlier({ earlier }: { earlier: FeatureRetirement['earlier'] }) {
 
 /** The panel, apart from the requests (unit tests render it with `react-dom/server`). */
 export function RetirementView(props: RetirementViewProps) {
-  const { answer, busy, problem, me, orgSlug, projectKey, onPlan, onAnswer } = props
+  const { answer, busy, problem, me, orgSlug, projectKey, hasNoStart = false, onPlan, onAnswer } = props
   const { t } = useTranslation()
   const { plan } = answer
   if (!plan) {
-    if (!answer.mayPlan && answer.earlier.length === 0) return null
+    const mayStart = answer.mayPlan && !hasNoStart
+    if (!mayStart && answer.earlier.length === 0) return null
     return (
       <section aria-label={t('specs.retirement.region')} className="flex min-w-0 flex-col gap-2 text-label-sm" data-retirement="none">
-        {answer.mayPlan && <div><SecondaryButton onClick={onPlan} data-retirement-start="">{t('specs.retirement.start')}</SecondaryButton></div>}
+        {mayStart && <div><SecondaryButton onClick={onPlan} data-retirement-start="">{t('specs.retirement.start')}</SecondaryButton></div>}
         <Earlier earlier={answer.earlier} />
       </section>
     )
   }
   return (
-    <section aria-label={t('specs.retirement.region')} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-3 text-label-sm sm:p-4`} data-retirement={plan.state}>
+    <section aria-label={t('specs.retirement.region')} tabIndex={-1} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent sm:p-4`} data-retirement={plan.state}>
       <div className="flex min-w-0 flex-col gap-1">
         <Standing answer={answer} plan={plan} me={me} />
       </div>
@@ -324,6 +335,16 @@ export function RetirementView(props: RetirementViewProps) {
   )
 }
 
+/** Opens the History beside the text, where the plan stands, and goes to it. */
+export function showRetirement(frame: ReturnType<typeof useDocumentFrame>): void {
+  frame?.reveal('history')
+  requestAnimationFrame(() => {
+    const plan = document.querySelector<HTMLElement>('[data-retirement]')
+    plan?.scrollIntoView({ block: 'start' })
+    plan?.focus({ preventScroll: true })
+  })
+}
+
 type Open = { kind: 'plan' } | { kind: 'answer'; answer: AnswerKind; plan: RetirementPlan } | { kind: 'work'; work: OpenWork }
 
 export interface RetirementPanelProps {
@@ -338,10 +359,14 @@ export interface RetirementPanelProps {
   retired: boolean
   /** The feature was retired or brought back by what the person did here. */
   onMoved(): void
+  /** What was read of it; null while nothing is known. */
+  onRead?(answer: FeatureRetirement | null): void
 }
 
-export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey, documentId, me, retired, onMoved }: RetirementPanelProps) {
+export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey, documentId, me, retired, onMoved, onRead }: RetirementPanelProps) {
   const { t } = useTranslation()
+  const { day } = useVersionTimes()
+  const frame = useDocumentFrame()
   const on = useFlag(RETIREMENT_FLAG, orgId) || retired
   const [answer, setAnswer] = useState<FeatureRetirement | null>(null)
   const [unread, setUnread] = useState<RetirementProblem | null>(null)
@@ -382,8 +407,33 @@ export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey,
   useProjectEvents(orgId, on ? projectId : null, () => void read())
   // the button that was pressed may be gone with what it did
   useEffect(() => {
-    if (said) saidLine.current?.focus()
+    if (!said) return
+    saidLine.current?.focus()
+    // the tab that holds it may only just open
+    if (document.activeElement !== saidLine.current) focusSoon(() => saidLine.current)
   }, [said])
+  const tell = useRef(onRead)
+  tell.current = onRead
+  useEffect(() => tell.current?.(answer), [answer])
+
+  const show = (dialog: Open) => {
+    setTold(null)
+    setOpen(dialog)
+  }
+  const isInMenu = useInDocumentMenu('retirement', [
+    on && answer !== null && answer.plan === null && answer.mayPlan && { id: 'retire', group: 'danger', order: 5, icon: Archive, label: t('specs.retirement.start'), data: { 'data-retirement-start': '' }, onSelect: () => show({ kind: 'plan' }) },
+  ])
+  const waiting = on && answer?.mayDecide && answer.plan?.state === 'waiting' ? answer.plan : null
+  useDocumentAlerts('retirement', [
+    waiting && {
+      id: `retirement-${waiting.id}`,
+      weight: 60,
+      kind: 'info',
+      title: t('specs.retirement.waiting.title', { name: waiting.askedBy?.name ?? t('specs.members.unnamed'), day: day(waiting.retireOn) }),
+      text: answer?.standsInFor ? t('specs.retirement.waiting.standIn', { name: answer.standsInFor }) : t('specs.retirement.waiting.you'),
+      main: { label: t('specs.frame.alert.retirement.main'), onPress: () => showRetirement(frame) },
+    },
+  ])
 
   if (!on) return null
   if (unread && !answer) return <SpecsProblemNotice problem={unread} onRetry={() => void read()} />
@@ -395,11 +445,9 @@ export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey,
     setAnswer(now)
     setOpen(null)
     setTold({ words: t(words), stand: planStand(now) })
+    // where it is said
+    frame?.reveal('history')
     if ((now.plan?.state === 'retired') !== retired) onMoved()
-  }
-  const show = (dialog: Open) => {
-    setTold(null)
-    setOpen(dialog)
   }
   const act = (action: () => Promise<FeatureRetirement>, words: string) => {
     setTold(null)
@@ -418,6 +466,7 @@ export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey,
         answer={answer}
         busy={busy}
         problem={problem}
+        hasNoStart={isInMenu}
         onPlan={() => show({ kind: 'plan' })}
         onAnswer={(kind) => answer.plan && show({ kind: 'answer', answer: kind, plan: answer.plan })}
         onDecide={(work) => show({ kind: 'work', work })}

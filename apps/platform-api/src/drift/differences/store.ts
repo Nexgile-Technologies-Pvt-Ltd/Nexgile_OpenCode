@@ -10,7 +10,7 @@
  *   takes its differences next), then the rows of differences in the order of their ids.
  */
 import type { OrgTx } from '@nexgile/db'
-import { DECIDED_DIFFERENCE_STATES, DIFFERENCE_LIMITS, type DifferenceFinder, type DifferencePlaceKind, type DifferenceReopener, type DifferenceState, type ListDifferencesQuery } from '@nexgile/platform-client'
+import { DECIDED_DIFFERENCE_STATES, DIFFERENCE_LIMITS, type DifferenceAskedTooWhy, type DifferenceAskedWhy, type DifferenceFinder, type DifferencePlaceKind, type DifferenceReopener, type DifferenceState, type ListDifferencesQuery } from '@nexgile/platform-client'
 import type { DifferencePlaceKey } from '@nexgile/spec-model/differences'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
@@ -38,7 +38,15 @@ export interface DifferenceRow {
   prAuthor: string | null
   prMergedAt: Date | null
   responsibleId: string | null
-  responsibleWhy: string | null
+  responsibleWhy: DifferenceAskedWhy | null
+  /** The page that its person looks after, agreed to or wrote, and when. */
+  responsibleDocumentId: string | null
+  responsibleAt: Date | null
+  /** Who gave it to them, with which line. */
+  responsibleBy: string | null
+  responsibleWords: string | null
+  /** When the days of its person began; null while nobody is asked, and until the job of the reminders sees a row of an earlier release. */
+  waitsSince: Date | null
   opinionSide: 'code' | 'text' | 'unsure' | null
   opinionReason: string | null
   askedId: string | null
@@ -51,6 +59,8 @@ export interface DifferenceRow {
   /** The position of the place that is right, when somebody named one. */
   rightPosition: number | null
   workItemId: string | null
+  /** The oddity that says that the code must stay as it is (must-stay.ts). */
+  openPointId: string | null
   /** The bug that was made of it last, also after it was opened again. */
   madeItemId: string | null
   suggestionIds: string[]
@@ -74,9 +84,10 @@ export interface DifferenceRow {
 const COLUMNS = (tx: OrgTx) => tx.fragment`
   d.id, d.project_id as "projectId", d.number, d.question, d.state, d.before_merge as "beforeMerge", d.sides, d.since,
   d.pr_repository_id as "prRepositoryId", d.pr_number as "prNumber", d.pr_title as "prTitle", d.pr_author as "prAuthor", d.pr_merged_at as "prMergedAt",
-  d.responsible_user_id as "responsibleId", d.responsible_why as "responsibleWhy", d.opinion_side as "opinionSide", d.opinion_reason as "opinionReason",
+  d.responsible_user_id as "responsibleId", d.responsible_why as "responsibleWhy", d.responsible_document_id as "responsibleDocumentId", d.responsible_at as "responsibleAt",
+  d.responsible_by as "responsibleBy", d.responsible_words as "responsibleWords", d.waits_since as "waitsSince", d.opinion_side as "opinionSide", d.opinion_reason as "opinionReason",
   d.asked_user_id as "askedId", d.asked_by as "askedBy", d.asked_at as "askedAt", d.asked_words as "askedWords",
-  d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.decide_reason as "decideReason", d.right_position as "rightPosition", d.work_item_id as "workItemId", d.made_item_id as "madeItemId", d.suggestion_ids::text[] as "suggestionIds",
+  d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.decide_reason as "decideReason", d.right_position as "rightPosition", d.work_item_id as "workItemId", d.open_point_id as "openPointId", d.made_item_id as "madeItemId", d.suggestion_ids::text[] as "suggestionIds",
   d.changes_job_id as "changesJobId", d.changes_problem as "changesProblem", d.reopened_by as "reopenedBy", d.reopened_at as "reopenedAt",
   d.ended_at as "endedAt", d.ended_why as "endedWhy", d.ended_repository_id as "endedRepositoryId", d.ended_commit as "endedCommit", d.ended_document_id as "endedDocumentId",
   d.ended_revision::int as "endedRevision", d.same_as as "sameAs", d.version, d.updated_at as "updatedAt"`
@@ -107,9 +118,15 @@ export const waitsSql = (tx: OrgTx, projectId: string): Fragment => tx.fragment`
 
 const isIds = (people: readonly string[] | Fragment): people is readonly string[] => Array.isArray(people)
 
-/** Whether `d` waits for one of these people, once it waits: whom somebody asked, while they are of the organisation, else who looks after it. `people`: their ids, or an array of them in SQL. */
-export const waitsForSql = (tx: OrgTx, people: readonly string[] | Fragment): Fragment =>
-  tx.fragment`(case when d.state = 'asked' and exists (select 1 from memberships m where m.org_id = d.org_id and m.user_id = d.asked_user_id) then d.asked_user_id else d.responsible_user_id end) = any(${isIds(people) ? tx.fragment`${uuidArray(people)}::uuid[]` : people})`
+/** Who is asked first about `d`: whom somebody asked, while they are of the organisation, else who looks after it. */
+export const firstSql = (tx: OrgTx): Fragment =>
+  tx.fragment`(case when d.state = 'asked' and exists (select 1 from memberships m where m.org_id = d.org_id and m.user_id = d.asked_user_id) then d.asked_user_id else d.responsible_user_id end)`
+
+/** Whether `d` waits for one of these people, once it waits: who is asked first, and those who were asked too (DFT-5). `people`: their ids, or an array of them in SQL. */
+export const waitsForSql = (tx: OrgTx, people: readonly string[] | Fragment): Fragment => {
+  const ids = isIds(people) ? tx.fragment`${uuidArray(people)}::uuid[]` : people
+  return tx.fragment`coalesce(${firstSql(tx)} = any(${ids}) or exists (select 1 from drift_difference_asks a where a.org_id = d.org_id and a.difference_id = d.id and a.user_id = any(${ids})), false)`
+}
 
 /** One difference of a project by its number. `lock`: its row locked until the transaction ends. */
 export async function readDifference(tx: OrgTx, projectId: string, number: number, opts: { lock?: boolean } = {}): Promise<DifferenceRow | null> {
@@ -247,6 +264,27 @@ export async function findingsOf(tx: OrgTx, ids: readonly string[]): Promise<Map
   return out
 }
 
+// ---- who was asked too ----
+
+export interface AskRow {
+  differenceId: string
+  userId: string
+  why: DifferenceAskedTooWhy
+  at: Date
+  toldAt: Date | null
+}
+
+/** Those who were asked about these differences too, the first one first. */
+export async function asksOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, AskRow[]>> {
+  if (ids.length === 0) return new Map()
+  return Map.groupBy(
+    await tx.named('drift.differences.asks')<AskRow>`
+      select a.difference_id as "differenceId", a.user_id as "userId", a.why, a.asked_at as at, a.told_at as "toldAt" from drift_difference_asks a
+      where a.org_id = ${tx.orgId} and a.difference_id = any(${uuidArray(ids)}::uuid[]) order by a.asked_at, a.why desc, a.user_id`,
+    (r) => r.differenceId,
+  )
+}
+
 // ---- the list and the counts ----
 
 const badCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
@@ -291,9 +329,9 @@ export async function listDifferences(tx: OrgTx, projectId: string, query: Diffe
 /** Which of these differences wait, and which of them for one of `me`. */
 export async function waitingOf(tx: OrgTx, projectId: string, ids: readonly string[], me: readonly string[]): Promise<Map<string, { mine: boolean }>> {
   if (ids.length === 0) return new Map()
-  const rows = await tx.named('drift.differences.waiting')<{ id: string; mine: boolean | null }>`
+  const rows = await tx.named('drift.differences.waiting')<{ id: string; mine: boolean }>`
     select d.id, ${waitsForSql(tx, me)} as mine from drift_differences d where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) and ${waitsSql(tx, projectId)}`
-  return new Map(rows.map((r) => [r.id, { mine: r.mine === true }]))
+  return new Map(rows.map((r) => [r.id, { mine: r.mine }]))
 }
 
 /** How many differences wait, were decided and are gone, and how many wait in each document. */

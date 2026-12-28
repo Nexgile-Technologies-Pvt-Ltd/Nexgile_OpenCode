@@ -62,11 +62,12 @@ afterAll(async () => {
 const body = (change: object = {}) => ({ sponsor: ann.id, until: '2027-06-30', connections: { tools: 'tools-of-reader' }, ...change })
 const list = async () => (await call(program, admin, 'GET', PATH)).body
 const troubles = async () => (await program.runtime.store.inArea('finance', (tx) => listTroubles(tx))).map(({ code }) => code).sort()
-/** The part works in the background. */
+/** The part works in the background. Its hour can begin some minutes after that of the test, so the clock goes on when nothing happens. */
 async function until(what: string, look: () => Promise<boolean>): Promise<void> {
   const end = performance.now() + 10_000
-  while (!(await look())) {
+  for (let round = 1; !(await look()); round++) {
     if (performance.now() > end) throw new Error(`It did not happen: ${what}`)
+    if (round % 50 === 0) await clock.advance(HOUR / 4)
     await Bun.sleep(20)
   }
 }

@@ -252,7 +252,7 @@ test.describe('the code index of a workspace', () => {
 
     // the project's Code coverage panel names the same file in the same words, by keyboard and at 320 px
     await page.setViewportSize({ width: 320, height: 800 })
-    await page.goto(`${specsPaths.project(org.slug, 'LED')}/design`)
+    await page.goto(`${specsPaths.project(org.slug, 'LED')}/design?view=text`)
     const encoded = page.locator('[data-code-coverage] [data-left-out-row="generated:=wrapped"]')
     await expect(encoded).toContainText(en('specs.leftOut.encoded', { files: '1' }))
     await encoded.getByRole('button').focus()
@@ -465,7 +465,7 @@ test.describe('the code index of a workspace', () => {
 
     // the coverage panel says the same, and names the files; it fits a phone
     await page.setViewportSize({ width: 320, height: 720 })
-    await page.goto(`${specsPaths.project(org.slug, 'PLT')}/design`)
+    await page.goto(`${specsPaths.project(org.slug, 'PLT')}/design?view=text`)
     const metadata = page.locator('[data-coverage-left-out] [data-left-out-row="ignored:=metadata"]')
     await expect(metadata).toContainText(phrases[0]!)
     const show = metadata.getByRole('button', { name: `Show files: ${phrases[0]}` })
@@ -485,7 +485,7 @@ test.describe('the code index of a workspace', () => {
       if (role) await addMember(org, email, role)
       const other = await (await browser.newContext()).newPage()
       try {
-        const path = `${specsPaths.project(org.slug, 'PLT')}/design`
+        const path = `${specsPaths.project(org.slug, 'PLT')}/design?view=text`
         await signInAs(other, email, path)
         await other.goto(path)
         if (role) await expect(other.locator('[data-coverage-left-out] [data-left-out-row="ignored:=metadata"]')).toContainText(phrases[0]!)
@@ -619,7 +619,7 @@ test.describe('the code index of a workspace', () => {
 
     // the coverage panel says the same, and names the files by keyboard; it fits a phone
     await page.setViewportSize({ width: 320, height: 720 })
-    const design = `${specsPaths.project(org.slug, 'RUL')}/design`
+    const design = `${specsPaths.project(org.slug, 'RUL')}/design?view=text`
     await page.goto(design)
     const plain = page.locator('[data-read-as-text="2"]')
     await expect(plain).toBeVisible({ timeout: 30_000 })
@@ -714,7 +714,7 @@ test.describe('the code index of a workspace', () => {
 
     // the coverage panel says the same, and names the damaged load by keyboard; it fits a phone
     await page.setViewportSize({ width: 320, height: 720 })
-    const design = `${specsPaths.project(org.slug, 'FIG')}/design`
+    const design = `${specsPaths.project(org.slug, 'FIG')}/design?view=text`
     await page.goto(design)
     const plain = page.locator('[data-read-as-text="1"]')
     await expect(plain).toBeVisible({ timeout: 30_000 })
@@ -806,7 +806,7 @@ test.describe('the code index of a workspace', () => {
     await screenshot(page, testInfo, 'code-index-exports.png')
 
     // the coverage panel names the damaged export; everybody with a role sees it, and nobody else
-    const design = `${specsPaths.project(org.slug, 'EXP')}/design`
+    const design = `${specsPaths.project(org.slug, 'EXP')}/design?view=text`
     const api = `/api/v1/orgs/${org.id}/spec-projects/${projectId}/code-coverage`
     for (const [email, role] of [['admin@acme.test', 'admin'], ['editor@acme.test', 'editor'], ['viewer@acme.test', 'viewer'], ['owner@globex.test', null]] as const) {
       if (role) await addMember(org, email, role)
@@ -905,7 +905,7 @@ test.describe('the code index of a workspace', () => {
 
     // the coverage panel says the same, and names the files by keyboard; it fits a phone
     await page.setViewportSize({ width: 320, height: 720 })
-    const design = `${specsPaths.project(org.slug, 'BNK')}/design`
+    const design = `${specsPaths.project(org.slug, 'BNK')}/design?view=text`
     await page.goto(design)
     const names = page.locator('[data-read-as-text="2"]')
     await expect(names).toContainText(sentence, { timeout: 30_000 })

@@ -967,7 +967,7 @@ describe('knowledge (SAG-02)', () => {
 // ---- KB-1: view_knowledge_image ------------------------------------------------------------------------------------
 
 describe('knowledge images (KB-1)', () => {
-  const FIXTURES = join(import.meta.dir, '../src/knowledge/__tests__/fixtures')
+  const FIXTURES = join(import.meta.dir, '../../../packages/file-readers/src/__tests__/fixtures')
   const fixture = (name: string) => new Uint8Array(readFileSync(join(FIXTURES, name)))
   const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
   // the uploads go to the store of the app the MCP calls reach (`app`), which reads them back

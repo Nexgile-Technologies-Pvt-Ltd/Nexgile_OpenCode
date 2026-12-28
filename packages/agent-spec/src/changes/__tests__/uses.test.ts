@@ -88,9 +88,9 @@ describe('who uses it', () => {
 /** A field that names another file is a field that can only hold an id. Those that name something else are listed here. */
 test('no field of the format that names a file is forgotten', () => {
   const OWN = new Set(['id', 'name', 'step', 'result', 'event', 'after', 'from', 'to'])
-  // these name something of the catalogue of ready connections, not of the package
+  // these name something of the catalogue of ready connections or of the area, not of the package
   // and these something of the settings of an area: a label of a connection for models
-  const known = new Set<string>(['connections connections.app', 'reads call.action', 'actions call.action', 'workflows triggers.start', 'agents .model_labels'])
+  const known = new Set<string>(['connections connections.app', 'connections connections.base', 'reads call.action', 'actions call.action', 'workflows triggers.start', 'agents .model_labels'])
   for (const read of [...models.map(({ model }) => model), readPackage(example('v1/notes')).package.model]) for (const part of Object.keys(PACKAGE_PARTS) as PartName[]) {
     const model: Record<string, unknown> = read as never
     if (part === 'policies' || part === 'manifest') continue

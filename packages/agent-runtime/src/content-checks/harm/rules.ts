@@ -38,7 +38,7 @@ export const TOLD_AT_FIRST: readonly string[] = ['operator']
 export const DEFAULT_HARM_POLICY: HarmPolicy = { places: eachPlace(missing), away: 'wait', says: { self_harm: null, refused: null }, tell: TOLD_AT_FIRST }
 
 const strictness = (rule: HarmRule): number => HARM_RULES.indexOf(rule)
-const stricter = (a: HarmRule, b: HarmRule): HarmRule => (strictness(a) >= strictness(b) ? a : b)
+export const stricterHarm = (a: HarmRule, b: HarmRule): HarmRule => (strictness(a) >= strictness(b) ? a : b)
 
 /** One rule for every level, or one from a level on: `{ medium: refuse }` lets a low one through and stops the others. */
 export function harmLevels(written: HarmRule | Partial<Record<HarmLevel, HarmRule>>): HarmLevels {
@@ -100,7 +100,7 @@ export const holdsForHarm = (policy: HarmPolicy | null, place: ContentPlace): bo
 export function joinHarm(one: HarmPolicy | null, other: HarmPolicy | null): HarmPolicy | null {
   if (one === null || other === null) return one ?? other
   return {
-    places: eachPlace((place, harm) => Object.fromEntries(HARM_LEVELS.map((level) => [level, stricter(one.places[place][harm][level], other.places[place][harm][level])])) as unknown as HarmLevels),
+    places: eachPlace((place, harm) => Object.fromEntries(HARM_LEVELS.map((level) => [level, stricterHarm(one.places[place][harm][level], other.places[place][harm][level])])) as unknown as HarmLevels),
     away: one.away === 'wait' ? 'wait' : other.away,
     says: { self_harm: other.says.self_harm ?? one.says.self_harm, refused: other.says.refused ?? one.says.refused },
     tell: [...new Set([...one.tell, ...other.tell])],

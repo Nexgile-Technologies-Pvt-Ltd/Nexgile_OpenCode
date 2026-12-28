@@ -9,12 +9,13 @@
  *   so two tabs pinning at once cannot pass it: 422 `limit_reached`, `pinned_chats`) and `archived` (archiving unpins;
  *   pinning brings a chat back from the archive). Pressing Pin on a pinned chat, or Archive on an archived one, keeps
  *   its first time. None of it moves the chat in the list: `updated_at` is the last question or answer.
+ *   LIV-6: `goOnDeclined` keeps when the person said "Not now" to going on in a new chat, so that they are asked once.
  * - `markChatRead`: every answer finished so far is read: `last_read_at` becomes the latest of now, the last answer's
  *   `finished_at` (an instance's clock may run ahead) and what it was.
  * - `chatMarkdown`: the chat as one Markdown file: its title, the project, then each message in order with its time
  *   (in the time zone the person asked for, UTC otherwise), a question's files and items by name, an answer's citations
  *   as links into the app (`PLATFORM_PUBLIC_URL` and the web app's paths, apps/web/src/specs/paths.ts), its proposals,
- *   and a Questions card's questions. AGT-9: a steer comes before the answer that read it, and a message that waits or
+ *   and a Questions card's questions. LIV-6: a chat that goes on from another one begins with the summary of that one. AGT-9: a steer comes before the answer that read it, and a message that waits or
  *   could not start says so.
  *
  * None of these writes an audit row: they change only the person's own view of their own chats (and a title, which is
@@ -24,6 +25,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, type AgentChatCitation, type AgentChatMessageReference, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { sanitizeFileName } from '../../modules/storage/object-store.ts'
+import { summaryAnswer } from './conversation.ts'
 import { referenceJson } from './references.ts'
 import { refuseUnofferedModel } from './models.ts'
 import { ownChat, readChat, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
@@ -88,10 +90,11 @@ export async function updateChat(env: ChatHistoryEnv, orgId: string, userId: str
           pinnedAt = at
         }
       }
-      if (title !== chat.title || pinnedAt !== chat.pinnedAt || archivedAt !== chat.archivedAt || modelConnection !== chat.modelConnection || modelId !== chat.modelId) {
+      const goOnAnsweredAt = body.goOnDeclined ? (chat.goOnAnsweredAt ?? at) : chat.goOnAnsweredAt
+      if (title !== chat.title || pinnedAt !== chat.pinnedAt || archivedAt !== chat.archivedAt || modelConnection !== chat.modelConnection || modelId !== chat.modelId || goOnAnsweredAt !== chat.goOnAnsweredAt) {
         await tx.named('specs.agent_chat.update')`
           update spec_agent_chats set title = ${title}, pinned_at = ${pinnedAt}, archived_at = ${archivedAt},
-            model_connection = ${modelConnection}, model_id = ${modelId}
+            model_connection = ${modelConnection}, model_id = ${modelId}, continue_offered_at = ${goOnAnsweredAt}
           where id = ${chat.id} and org_id = ${tx.orgId}`
       }
       const now = await readChat(tx, chat.id)
@@ -300,7 +303,9 @@ function size(bytes: number): string {
 }
 
 /** The chat as one Markdown file (see the module's comment). */
-export function chatMarkdown(chat: AgentChatRow, messages: readonly AgentChatMessageRow[], place: ChatExportPlace, opts: ChatMarkdownOptions): string {
+export function chatMarkdown(chat: AgentChatRow, all: readonly AgentChatMessageRow[], place: ChatExportPlace, opts: ChatMarkdownOptions): string {
+  const messages = all.filter((m) => !m.isSummary)
+  const summary = summaryAnswer(all)
   const zone = knownTimeZone(opts.timeZone) ?? 'UTC'
   const when = (at: Date) => `${stamp(at, zone)} (${zone})`
   const out: string[] = []
@@ -310,6 +315,7 @@ export function chatMarkdown(chat: AgentChatRow, messages: readonly AgentChatMes
   if (chat.automationName) out.push(`- Started by the automation: ${linkText(chat.automationName)}`)
   out.push(`- Downloaded: ${when(opts.now)}`)
   out.push(`- Messages: ${messages.length}`, '')
+  if (summary?.status === 'done') out.push('---', '', `## Summary of the chat before this one · ${when(summary.editedAt ?? summary.finishedAt ?? summary.createdAt)}`, '', linkedAnswerText(summary.text, summary.citations, place), '')
   // AGT-9: a steer comes right before the answer that read it, and what still waits comes last, in the order it is asked
   const waits = (m: AgentChatMessageRow) => m.status === 'queued'
   const waiting = messages.filter(waits).sort((a, b) => (a.queuedAt ?? a.createdAt).getTime() - (b.queuedAt ?? b.createdAt).getTime())

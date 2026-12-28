@@ -1,16 +1,20 @@
-/** `areas/<area>/cost`: what the calls of models cost, day by day and by agent, workflow and model. The days stand in the address (docs/agents/console.md). */
+/**
+ * `areas/<area>/cost`: what the calls of models cost, day by day and by agent, workflow and model. The days stand in the address (docs/agents/console.md).
+ * In an area with budgets they stand below it, and `areas/<area>/cost/budgets` opens the page there.
+ */
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { CHOICES, daysOf, MOST_DAYS, periodOf, type Cost as Sum, type Costs, type Period } from '../agents/cost.ts'
 import { DayChart } from '../agents/pages/DayChart.tsx'
 import { StopButton } from '../agents/pages/StopButton.tsx'
 import { maySetStops, useStops } from '../agents/pages/StopsThatHold.tsx'
 import { dollarsIn } from '../agents/words.ts'
+import { AroundBudgets, BUDGETS_ID } from '../budgets/pages/AroundBudgets.tsx'
 import { Section } from '../inbox/pages/parts.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
 import { FIELD } from '../ui/field.ts'
-import { Link } from '../ui/Link.tsx'
+import { Link, LinkButton } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import { KnownPart, Page } from '../ui/Page.tsx'
@@ -23,7 +27,7 @@ const EVERY_MS = 60_000
 /** Of agents, workflows or models, before somebody asks for the others. */
 const FIRST_ROWS = 20
 
-export function Cost({ area, me }: ConsolePageProps) {
+export function Cost({ area, me, rest: [part] }: ConsolePageProps) {
   const { t } = useTexts()
   const { address } = useConsole()
   usePlace()
@@ -37,21 +41,42 @@ export function Cost({ area, me }: ConsolePageProps) {
     <Page
       title={t('agents.cost')}
       known={now}
-      actions={maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />}
+      actions={
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          {area.features?.includes('budgets') && <LinkButton to={`${areaPath(area.id, 'cost', 'budgets')}${asked.size > 0 ? `?${asked.toString()}` : ''}`} onClick={() => document.getElementById(BUDGETS_ID)?.focus()}>{t('problems.to.cost')}</LinkButton>}
+          {maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />}
+        </div>
+      }
     >
       {period !== null && now.data && (
-        <div className="max-w-3xl space-y-8">
+        <WithBudgets
+          area={area}
+          me={me}
+          isWanted={part === 'budgets'}
+          end={
+            <p className="text-label text-secondary">
+              {t('agents.cost.zone', { zone: now.data.timeZone })} {t('agents.cost.what')}
+            </p>
+          }
+        >
           <NearLimits area={area.id} />
           <div>
             <WhichDays key={asked.toString()} area={area.id} today={now.data.today} period={period} asked={asked} />
             {period === 'order' || period === 'long' ? <Notice kind="bad">{t(`agents.cost.${period}`, { most: MOST_DAYS })}</Notice> : <OfPeriod area={area} period={period} today={now.data.today} />}
           </div>
-          <p className="text-label text-secondary">
-            {t('agents.cost.zone', { zone: now.data.timeZone })} {t('agents.cost.what')}
-          </p>
-        </div>
+        </WithBudgets>
       )}
     </Page>
+  )
+}
+
+function WithBudgets({ children, end, ...rest }: Parameters<typeof AroundBudgets>[0]) {
+  if (rest.area.features?.includes('budgets')) return <AroundBudgets end={end} children={children} {...rest} />
+  return (
+    <div className="max-w-3xl space-y-8">
+      {children}
+      {end}
+    </div>
   )
 }
 

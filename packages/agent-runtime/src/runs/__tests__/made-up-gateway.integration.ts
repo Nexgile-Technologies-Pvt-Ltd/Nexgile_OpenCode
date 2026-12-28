@@ -22,8 +22,8 @@ afterAll(() => w?.drop())
 /** How many events the runs have by now. */
 const events = async (): Promise<number> => (await w.sql`select count(*)::int as n from run_events` as [{ n: number }])[0].n
 
-test('80 of them side by side: each ends as with a gateway in memory, and is booked as it was told', async () => {
-  const runs = await p.play(Array.from({ length: 80 }, (_, at) => 21_000 + at))
+test('100 of them side by side: each ends as with a gateway in memory, and is booked as it was told', async () => {
+  const runs = await p.play(Array.from({ length: 100 }, (_, at) => 21_000 + at))
   expect(runs.filter(({ retries }) => retries.length > 0).length).toBeGreaterThan(10)
   expect(finance.said.yes).toBeGreaterThan(20)
   expect(finance.said.no).toBeGreaterThan(0)

@@ -18,6 +18,7 @@ import { InDocumentMenu, type DocumentMenuEntry } from '../editor/document-menu'
 import { InFrame, useDocumentFrame } from '../editor/DocumentFrame'
 import { useOpenAtText } from '../editor/open-at-text'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { FileDecisions } from '../old-specs/FileDecisions'
 import { knowledgePath, type KnowledgePlace } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { AttachedFiles } from './AttachedFiles'
@@ -51,6 +52,7 @@ export interface FileAsks {
 
 export interface KnowledgeFileViewProps extends FileAsks {
   orgSlug: string
+  projectId: string
   projectKey: string
   client: SpecsClient & KnowledgePreviewClient
   detail: KnowledgeFileDetail
@@ -164,6 +166,7 @@ function FileView(p: KnowledgeFileViewProps) {
       <FileTabs file={file} row={row} />
       <div className="flex min-w-0 flex-col gap-4 font-sans text-foreground" data-knowledge-file-page={file.id} data-knowledge-file-status={file.status}>
         <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
+        <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={p.orgSlug} projectId={p.projectId} projectKey={p.projectKey} fileId={file.id} client={client} />
         {stillWorking([file]) && <LoadingStatus data-knowledge-file-reading="">{t(file.status === 'uploading' ? 'specs.knowledge.page.arriving' : 'specs.knowledge.page.reading')}</LoadingStatus>}
         {canListen && <audio controls preload="metadata" src={recordingPath(actions.orgId, file.id)} aria-label={t('specs.knowledge.page.listen', { name: file.name })} className="w-full" data-knowledge-player="" />}
         {(file.status === 'ready' || place.version !== null) && (
@@ -214,6 +217,7 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
         {/* its text begins with the name as a rule, and the bar has it in any case */}
         <h1 ref={p.headingRef} tabIndex={-1} className="sr-only">{file.name}</h1>
         <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
+        <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={p.orgSlug} projectId={p.projectId} projectKey={p.projectKey} fileId={file.id} client={client} />
         {note.status === 'loading' && waits}
         {note.status === 'error' && <SpecsProblemNotice problem={knowledgeProblem(note.error)} onRetry={() => void load(false)} />}
         {(note.status === 'notFound' || note.status === 'ended') && <p className="text-label-sm">{t('specs.knowledge.notePage.ended')}</p>}

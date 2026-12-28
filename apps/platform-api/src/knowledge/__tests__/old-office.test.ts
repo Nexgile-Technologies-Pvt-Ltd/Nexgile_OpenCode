@@ -1,5 +1,5 @@
 /**
- * Old Office files (DRD-11, convert/old-office.ts): what the bytes are decides what is read; LibreOffice gets a new,
+ * Old Office files (DRD-11, file-readers/old-office.ts): what the bytes are decides what is read; LibreOffice gets a new,
  * locked profile and nothing of this process; what it starts is stopped with it; and a file that hangs or ends without
  * an answer does not touch the next one. A shell script stands in for LibreOffice there, so these run everywhere.
  *
@@ -14,11 +14,11 @@ import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { knowledgeTypeOfName } from '@nexgile/platform-client'
-import { fileKind } from '../convert/file-kind.ts'
-import { OFFICE_PROFILE } from '../convert/office-profile.ts'
+import { fileKind } from '@nexgile/file-readers/file-kind'
+import { OFFICE_PROFILE } from '@nexgile/file-readers/office-profile'
 import { ExtractError, processExtractor } from '../extractor.ts'
-import { linkedPicture, macroFile, OLD_FILES, OLD_OFFICE } from './old-office-files.ts'
-import { p, wordFile } from './word-file.ts'
+import { linkedPicture, macroFile, OLD_FILES, OLD_OFFICE } from '@nexgile/file-readers/testing/old-office-files'
+import { p, wordFile } from '@nexgile/file-readers/testing/word-file'
 
 const DOC = 'application/msword'
 const XLS = 'application/vnd.ms-excel'

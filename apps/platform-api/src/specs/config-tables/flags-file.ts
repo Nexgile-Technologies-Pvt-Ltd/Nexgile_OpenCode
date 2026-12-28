@@ -14,8 +14,8 @@
  */
 import { CONFIG_TABLE_LIMITS, type CheckedFlags, type ConfigFlagsFormat } from '@nexgile/platform-client'
 import { FLAG_COLUMNS, flagCell, isCustomersEnvironment, shareOf, type FlagState } from '@nexgile/spec-model/feature-flags'
-import { decodeText } from '../../knowledge/convert/encoding.ts'
-import { oneLine } from '../../knowledge/convert/xlsx-workbook.ts'
+import { decodeText } from '@nexgile/file-readers/encoding'
+import { oneLine } from '@nexgile/file-readers/xlsx-workbook'
 import { ConfigTableRefused, foldName, readTableFile, type ReadTable } from './file.ts'
 
 const L = CONFIG_TABLE_LIMITS

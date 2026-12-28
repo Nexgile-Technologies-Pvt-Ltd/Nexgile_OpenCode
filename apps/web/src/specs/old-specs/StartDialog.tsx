@@ -11,7 +11,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { describedBy, Field } from '../parity/parts'
 import { amountOf, usd } from '../recovery/model'
-import { budgetFault, budgetOffered, oldSpecsProblem } from './model'
+import { budgetFault, budgetOffered, leftWords, oldSpecsProblem } from './model'
 
 export function StartDialog({ client, params, plan, onClose, onStale, onStarted }: {
   client: SpecsClient
@@ -36,7 +36,7 @@ export function StartDialog({ client, params, plan, onClose, onStale, onStarted 
       title={t(plan.state === 'draft' ? 'specs.oldSpecs.start.title' : 'specs.oldSpecs.start.titleRest')}
       description={
         <>
-          {estimate && <p>{t('specs.oldSpecs.now.left', { count: estimate.files, number: formatNumber(estimate.files, { locale }) })} {t('specs.oldSpecs.now.cost', { count: estimate.runs, number: formatNumber(estimate.runs, { locale }), low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}</p>}
+          {estimate && <p>{leftWords(estimate, (count) => formatNumber(count, { locale })).map((w) => t(w.key, w.values)).join(' ')} {t('specs.oldSpecs.now.cost', { count: estimate.runs, number: formatNumber(estimate.runs, { locale }), low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}</p>}
           <p>{t('specs.oldSpecs.start.text')}</p>
         </>
       }

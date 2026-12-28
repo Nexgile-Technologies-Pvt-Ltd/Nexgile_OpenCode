@@ -7,6 +7,7 @@ import { nameOfRun } from '../../runs/name.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
 import type { Times } from '../../runs/times.ts'
 import { API_ROUTES } from '../../api/routes.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
 import { kindsInWords } from '../../pages/kinds.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -20,7 +21,7 @@ import type { Approval } from '../words.ts'
 
 /** What the pages get from `src/pages/Inbox.tsx`. */
 export interface InboxPlace {
-  area: { id: string; roles: readonly string[] }
+  area: Pick<AreaOfMe, 'id' | 'roles' | 'features'>
   me: { id: string; name: string }
   /** The search of the list from which the person came, with its "?": "back" and "the next one" keep to it. */
   search: string

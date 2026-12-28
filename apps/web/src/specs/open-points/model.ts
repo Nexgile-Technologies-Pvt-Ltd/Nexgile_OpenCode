@@ -145,6 +145,8 @@ const EVENT_KEYS = {
   fix: 'specs.openPoints.history.fix',
   wording: 'specs.openPoints.history.wording',
   side: 'specs.openPoints.history.side',
+  code_changed: 'specs.openPoints.history.codeChanged',
+  code_gone: 'specs.openPoints.history.codeGone',
 } as const
 
 /** IMP-7: the same of an oddity, which is no rule. */
@@ -181,8 +183,8 @@ export function eventWords(e: OpenPointEvent, sides: readonly OpenPointSide[], t
   }
 }
 
-/** The text under a line of the history: a comment, a decision and its reason, the words before they were changed. */
-const WITH_TEXT: ReadonlySet<OpenPointEvent['event']> = new Set(['comment', 'decided', 'confirmed', 'wrong', 'edited', 'keep', 'fix'])
+/** The text under a line of the history: a comment, a decision and its reason, the words before they were changed, the lines a push changed. */
+const WITH_TEXT: ReadonlySet<OpenPointEvent['event']> = new Set(['comment', 'decided', 'confirmed', 'wrong', 'edited', 'keep', 'fix', 'code_changed', 'code_gone'])
 export const eventText = (e: OpenPointEvent): { body: string | null; before: boolean; reason: string | null } => ({ body: WITH_TEXT.has(e.event) ? e.body : null, before: e.event === 'edited', reason: e.reason })
 
 // ---- rights ----

@@ -232,6 +232,30 @@ agent job of the kind `theme_verdict` does, on the quick model, as the person th
   connection it runs on the default one: add one under Settings, AI. Turning the automation off stops the looks nobody asked for.
 - A verdict changes no requirement, no work item and no theme. A wrong one does no harm beyond the page.
 
+## Messages to the people who wrote
+
+When a theme is live, somebody of the team sends one message to the people who wrote about it (FDB-3,
+[feedback.md](../specs/feedback.md#when-it-is-live)): `apps/platform-api/src/feedback/live.ts` (when a theme is live, and when it came back),
+`tell.ts` (who is told), `told.ts` (what became of each message, and the end of an address). An outsider gets the email `feedback.live`
+through the outbox; a member the notification `specs.feedback.live`.
+
+- **How many go out**: `sum by (result) (increase(emails_sent_total{job="nexgile-platform-api",template="feedback.live"}[1h]))`, and the log
+  line `feedback.people_told` with the two counts. At most 300 an hour and 1,000 a day of one organisation, and 3 a day to one address;
+  the rest wait (`deferred`).
+- **"It says on its way, and nothing arrives."** The page counts the rows that are not sent yet: `begin; set local app.org_id = '<org>'; select
+  t.state, t.problem, count(*) from feedback_told t join feedback_theme_lives l on l.id = t.live_id where l.theme_id = '<theme>' group by 1, 2;
+  rollback;`. `waiting` with `refused`: the mail server said no and is asked again, up to 8 times. `failed` with `refused`: it was asked 8 times,
+  and the page offers to send those again. `bounced` and `blocked`: the address does not exist, or is on the
+  [suppression list](email-delivery.md); it is not written to again.
+- **"Somebody got a message who never wrote."** Whoever filled in the form typed that address. The link in the email deletes it from
+  everything of the organisation; `bun run admin feedback-find --email <address> --erase` does it everywhere
+  ([privacy-requests.md](privacy-requests.md)). When it is many, switch the form off or change its link.
+- **"I got it twice."** One message for each theme is all there is, and a report is answered once. Two themes are two messages. Look for two rows:
+  `select told_id, theme_id, item_id from feedback_told_items where item_id = '<item>'`.
+- **"It is not live, but people were told."** Release dates and versions decide; look at the newest row of `feedback_theme_lives` of the theme:
+  `source` and `release_id` say why. **It is not live** in the menu of the theme stops what has not gone out.
+- **Everybody's at once**: `specs.feedback_told` ([kill-switches.md](kill-switches.md#specsfeedback_told)).
+
 ## The project agent's triage (FB-3)
 
 The project agent proposes feedback changes with the MCP tools `triage_feedback`, `update_feedback_theme` and

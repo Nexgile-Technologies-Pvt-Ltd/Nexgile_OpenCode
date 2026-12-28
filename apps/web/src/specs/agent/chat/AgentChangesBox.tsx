@@ -21,11 +21,10 @@ import { formatNumber } from '../../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import { ShellLink } from '../../components/parts'
+import type { Translate } from '../../editor/nodes/SpecTaskItemView'
 import { useProjectEventsOf } from '../../design-docs/links-store'
 import type { ChatPlace } from './answer'
-import { CHANGES_EVENT_TYPES, changedDocumentHref, createChangesStore, decidable, decisionScope, documentLabel, type ChangesClient, type ChangesDecision, type ChangesLine, type ChangesState } from './changes'
-
-type Translate = (key: string, values?: Record<string, unknown>) => string
+import { CHANGES_EVENT_TYPES, changedDocumentHref, counted, createChangesStore, decidable, decisionScope, documentLabel, say, type ChangesClient, type ChangesDecision, type ChangesState } from './changes'
 
 export interface AgentChangesBoxProps {
   client: ChangesClient
@@ -37,19 +36,6 @@ export interface AgentChangesBoxProps {
   answerKey?: string
   /** A document's link was followed (the drawer closes where it lies over the page). */
   onFollow?(): void
-}
-
-/** "3 suggestions", "1 document": the numbers a sentence names, in the page's language. */
-function counted(t: Translate, locale: string, values: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...values }
-  if (typeof values.suggestions === 'number') out.suggestions = t('specs.agent.chat.changes.suggestionCount', { count: values.suggestions, n: formatNumber(values.suggestions, { locale }) })
-  if (typeof values.documents === 'number') out.documents = t('specs.agent.chat.changes.documentCount', { count: values.documents, n: formatNumber(values.documents, { locale }) })
-  if (typeof values.count === 'number') out.n = formatNumber(values.count, { locale })
-  return out
-}
-
-function say(line: ChangesLine, t: Translate, locale: string): string {
-  return t(line.key, counted(t, locale, line.values))
 }
 
 /** The document's counts: pending, accepted and rejected always; withdrawn, outdated and comments when there are some. */
@@ -282,7 +268,7 @@ function DocumentName({ d }: { d: AgentChatChangedDocument }) {
   )
 }
 
-function DecideDialog({ confirming, locale, onClose, onConfirm }: { confirming: Confirming; locale: string; onClose(): void; onConfirm(): Promise<void> }) {
+export function DecideDialog({ confirming, locale, onClose, onConfirm }: { confirming: Confirming; locale: string; onClose(): void; onConfirm(): Promise<void> }) {
   const { t } = useTranslation()
   const accept = confirming.decision === 'accept'
   const values = counted(t, locale, { suggestions: confirming.suggestions, documents: confirming.documents })

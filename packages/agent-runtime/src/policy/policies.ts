@@ -62,7 +62,7 @@ export class Policies {
     const answer = statefulIsAuthorized({
       principal: { type: TYPES[principal.kind], id: principal.id },
       action: { type: 'Action', id: tool.id },
-      resource: object === null ? { type: AREA_TYPE, id: areaId } : { type: resourceTypeOf(object), id: object },
+      resource: resourceOf(areaId, object),
       context: { input, area: areaId, mode, time: cedarMoment(time), ...(person && { person: { __entity: { type: 'Person', id: person.id } } }) },
       preparsedPolicySetId: this.slot,
       entities: peopleOf(principal, person),
@@ -84,6 +84,9 @@ export class Policies {
     return cedarValue(schema, Object.fromEntries(seen)) as { [name: string]: CedarValue }
   }
 }
+
+/** The business object that a call is about, or the whole area. */
+export const resourceOf = (areaId: string, object: string | null): { type: string; id: string } => (object === null ? { type: AREA_TYPE, id: areaId } : { type: resourceTypeOf(object), id: object })
 
 /** The people of a call with their roles, so that a policy can say `principal in Role::"finance-lead"`. */
 function peopleOf(principal: Principal, person: PolicyQuestion['person']): EntityJson[] {

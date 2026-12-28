@@ -14,10 +14,10 @@ import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { KindChip } from '../../components/KindChip'
 import { shownText } from '../../editor/shown-text'
+import { COMMENT_BUTTON } from '../buttons'
 import { OtherPlace } from '../FindingCards'
 import type { Finding } from '../kinds'
 import { commentAuthor, type MentionCandidate } from '../model'
-import { FINDING_BUTTON } from '../NotAProblem'
 import { changeWords } from '../OfferActions'
 import { anchorWords } from '../other-place'
 import type { AnswerPreview } from '../store'
@@ -152,7 +152,7 @@ export function WalkCard(props: WalkCardProps) {
       {isOld && (
         <div className="flex flex-col items-start gap-1.5" data-walk-old="">
           <p className="text-label-sm">{t('specs.comments.walk.old')}</p>
-          <SecondaryButton className={FINDING_BUTTON} disabled={isLocked} onClick={props.onWriteAgain} data-walk-write-again="">
+          <SecondaryButton className={COMMENT_BUTTON} disabled={isLocked} onClick={props.onWriteAgain} data-walk-write-again="">
             {t('specs.comments.offers.again.action')}
           </SecondaryButton>
         </div>
@@ -214,14 +214,14 @@ export function WalkCard(props: WalkCardProps) {
           }}
           data-walk-actions=""
         >
-          <PrimaryButton type="submit" className={FINDING_BUTTON} disabled={isLocked || !canTake} aria-busy={busy === 'answer' || undefined} data-walk-take="">
+          <PrimaryButton type="submit" className={COMMENT_BUTTON} disabled={isLocked || !canTake} aria-busy={busy === 'answer' || undefined} data-walk-take="">
             {busy === 'answer' && <LoaderCircle aria-hidden="true" className="me-1.5 size-3.5 shrink-0 motion-safe:animate-spin" />}
             {typeof chosen === 'number' ? t('specs.comments.walk.take', { n: chosen + 1 }) : t(chosen === 'own' ? 'specs.comments.walk.takeOwn' : 'specs.comments.walk.takeNone')}
           </PrimaryButton>
-          <SecondaryButton className={FINDING_BUTTON} disabled={isLocked} onClick={props.onSkip} data-walk-skip="">
+          <SecondaryButton className={COMMENT_BUTTON} disabled={isLocked} onClick={props.onSkip} data-walk-skip="">
             {t('specs.comments.walk.skip')}
           </SecondaryButton>
-          <SecondaryButton className={FINDING_BUTTON} disabled={isLocked} onClick={() => setAskedAt(finding.id)} data-walk-ask="">
+          <SecondaryButton className={COMMENT_BUTTON} disabled={isLocked} onClick={() => setAskedAt(finding.id)} data-walk-ask="">
             {t('specs.comments.walk.ask.action')}
           </SecondaryButton>
           <StopButton onStop={props.onStop} />
@@ -305,7 +305,7 @@ function NoAnswers({ missing, isLocked, onWriteAgain }: { missing: NonNullable<W
         {typeof missing === 'object' ? missing.sentence : t(isWriting ? 'specs.comments.walk.stillWriting' : 'specs.comments.walk.none')}
       </p>
       {!isWriting && (
-        <SecondaryButton className={FINDING_BUTTON} disabled={isLocked} onClick={onWriteAgain} data-walk-write-again="">
+        <SecondaryButton className={COMMENT_BUTTON} disabled={isLocked} onClick={onWriteAgain} data-walk-write-again="">
           {t('specs.comments.walk.again')}
         </SecondaryButton>
       )}

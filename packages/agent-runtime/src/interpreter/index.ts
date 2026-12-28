@@ -4,7 +4,7 @@
  */
 export { cancelRun, type CancelRequest } from './cancel.ts'
 export { nameOfCase, shortened, subjectOf } from './case-name.ts'
-export { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf, inputOfTurn } from './chat-turn.ts'
+export { type ChatBefore, type ChatHistory, type ChatTurn, type ChatTurns, chatTurnOf, type HeardTurn, historyOf, inputOfTurn } from './chat-turn.ts'
 export { checkedWorkflow, type CheckedWorkflow, lengthOf } from './checked.ts'
 export { madeUpHashKey, MOST_LEVELS } from './kinds.ts'
 export { CannotRun, StepProblem } from './problems.ts'

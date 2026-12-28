@@ -5,9 +5,11 @@
 import { z } from 'zod'
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import { sentAs } from '@nexgile/agent-spec/places'
-import { HttpActionCallSchema, HttpReadCallSchema, KeyPlaceSchema, pathFields } from '@nexgile/agent-spec/schema'
+import { answerOf, HttpActionCallSchema, HttpReadCallSchema, KeyPlaceSchema, pathFields } from '@nexgile/agent-spec/schema'
+import { emptyElements, fillTemplate, readTemplate, type TemplateElement, XmlValueError } from '@nexgile/agent-spec/xml'
 import { isHeaderValue, type Json, type JsonObject, type ToolCall } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
+import { envelopeOf, soapHeaders, type SoapMessage, withAddressing, XML_HEAD } from './soap.ts'
 
 const WriteOperationSchema = z.strictObject({ ...HttpActionCallSchema.shape, key_sent_as: KeyPlaceSchema.optional() })
 export type Operation = z.infer<typeof HttpReadCallSchema> | z.infer<typeof WriteOperationSchema>
@@ -23,6 +25,8 @@ export interface HttpRequest {
   url: string
   headers: Headers
   body: string | null
+  /** What the body was made of, for a sign-in that writes into the header of the message. */
+  soap?: SoapMessage
 }
 
 type Bad = (message: string, code?: string) => CallFailure
@@ -40,20 +44,22 @@ export function requestOf(way: 'read' | 'write', operation: Operation, { input, 
   const inPath = pathFields(operation.path)
   const others = (): JsonObject => Object.fromEntries(Object.entries(input).filter(([name]) => !inPath.includes(name)))
   // where one of the two is written, it is the whole truth
-  const isWritten = operation.query !== undefined || operation.body !== undefined
+  const isXml = operation.xml !== undefined || operation.soap !== undefined
+  const isWritten = operation.query !== undefined || operation.body !== undefined || isXml
   const query = operation.query !== undefined ? (filled('What stands behind "?"', operation.query) as JsonObject) : way === 'read' && !isWritten ? others() : {}
   let body = operation.body !== undefined ? filled('What is sent', operation.body) : way === 'write' && !isWritten ? others() : null
   // an action without anything to say sends nothing: some systems refuse an empty object
   if (operation.body === undefined && body !== null && Object.keys(body).length === 0) body = null
 
-  const headers = new Headers({ accept: 'application/json', 'user-agent': 'Nexgile-Agents' })
+  const headers = new Headers({ accept: acceptOf(operation), 'user-agent': 'Nexgile-Agents' })
   for (const [name, value] of Object.entries(operation.headers ?? {})) headers.set(name, value)
   const place = 'key_sent_as' in operation ? operation.key_sent_as : undefined
+  const field = key !== null && typeof place === 'object' && 'field' in place ? { name: place.field, value: key } : undefined
   if (key !== null && place !== undefined && place !== 'none') {
     if ('header' in place) {
       if (!isHeaderValue(key)) throw new TypeError('The key has a sign in it that no header can hold.')
       headers.set(place.header, key)
-    } else {
+    } else if (!isXml) {
       if (body !== null && (typeof body !== 'object' || Array.isArray(body))) throw bad(`The key belongs into the field "${place.field}", and what the package sends has no fields.`, 'bad_operation')
       body = { ...body, [place.field]: key }
     }
@@ -62,7 +68,52 @@ export function requestOf(way: 'read' | 'write', operation: Operation, { input, 
 
   const search = searchOf(query, (name, what) => bad(`"${name}" cannot stand behind "?", because it is ${what}.`))
   const url = `${base.replace(/\/+$/, '')}${pathOf(operation.path, input, bad)}${search === '' ? '' : `?${search}`}`
-  return { method: operation.method, url: checked(url, base), headers, body: body === null ? null : written(body, headers, bad) }
+  const request = { method: operation.method, url: checked(url, base), headers }
+  if (!isXml) return { ...request, body: body === null ? null : written(body, headers, bad) }
+
+  const { xml, soap } = operation
+  if (soap === undefined) {
+    if (!headers.has('content-type')) headers.set('content-type', 'application/xml; charset=utf-8')
+    const [text] = xmlOf([elementsOf(xml!)], input, field, bad)
+    if (text === '') throw bad('What is sent cannot be made from this input: its only element has no value.')
+    return { ...request, body: XML_HEAD + text }
+  }
+  for (const [name, value] of Object.entries(soapHeaders(soap))) headers.set(name, value)
+  const ofHeader = withAddressing(elementsOf(soap.header ?? ''), { to: request.url, keyIn: field?.name })
+  const [header = '', inside = ''] = xmlOf([ofHeader, elementsOf(soap.body)], input, field, bad)
+  const message: SoapMessage = { version: soap.version, header, body: inside }
+  return { ...request, body: envelopeOf(message), soap: message }
+}
+
+function elementsOf(text: string): TemplateElement[] {
+  if (text === '') return []
+  const read = readTemplate(text)
+  if (!read.ok) throw new TypeError(`The operation has no XML that can be sent: ${read.problem.message}`)
+  return read.elements
+}
+
+/** The elements of a package with the values of the input in them. Our key stands once in all of them together. */
+function xmlOf(templates: readonly TemplateElement[][], input: JsonObject, key: { name: string; value: string } | undefined, bad: Bad): string[] {
+  const places = key === undefined ? [] : templates.map((elements) => emptyElements(elements, key.name).length)
+  if (key !== undefined && places.reduce((all, one) => all + one, 0) !== 1) throw bad(`The key belongs into the one empty element "${key.name}", and what the package sends has ${places.every((one) => one === 0) ? 'none' : 'more than one'}.`, 'bad_operation')
+  try {
+    return templates.map((elements, index) => fillTemplate(elements, input, key !== undefined && places[index] === 1 ? { key } : {}))
+  } catch (error) {
+    if (error instanceof XmlValueError) throw bad(`What is sent cannot be made from this input: ${error.message}`)
+    throw error
+  }
+}
+
+/** Some systems answer in another form when nobody says which one is wanted. */
+function acceptOf(operation: Operation): string {
+  const { soap, xml } = operation
+  if (soap !== undefined) return soap.version === '1.1' ? 'text/xml, multipart/related' : 'application/soap+xml, multipart/related'
+  switch (answerOf({ ...(xml !== undefined && { xml }), ...(operation.answer && { answer: operation.answer }) }).kind) {
+    case 'json': return 'application/json'
+    case 'xml': return 'application/xml, text/xml'
+    case 'text': return 'text/plain, */*;q=0.5'
+    case 'csv': return 'text/csv, text/plain;q=0.9, */*;q=0.5'
+  }
 }
 
 /** Both go to the same address: only then the `ETag` of the read says something in the `If-Match` of the write. */

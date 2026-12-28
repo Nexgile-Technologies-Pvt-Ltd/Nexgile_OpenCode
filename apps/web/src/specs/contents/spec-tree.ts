@@ -5,7 +5,8 @@
  * - The folders, specs and documents are those of the contents (`model.ts`), in the same order. The product overview, where nobody
  *   put it in a folder, stands first; the features come last, below one another as on the Features page.
  * - A document opens to its requirements. One without requirements opens to its headings.
- * - Beside a design the tree has the designs only: those of the specs and of the system, in their folders.
+ * - Beside a design the tree has the designs only: those of the specs and of the system, in their folders. How each feature works
+ *   inside comes last, in a group of its own (MAP-4).
  * - A folder's number is the sum of what stands directly in it. A feature's is its own.
  */
 import type { DocumentPart, OpenFlags, SpecFolder, SpecTree, TreeDocument, TreeFeature, TreeSpec } from '@nexgile/platform-client'
@@ -67,6 +68,8 @@ export interface ItemNode extends NodeBase {
   /** The document whose parts stand below it, and whether it is agreed; null where nobody has to agree. */
   documentId: string
   agreed: boolean | null
+  /** It stands with what it belongs to, wherever its folder is (MAP-4): nobody moves it here. */
+  isFixed?: boolean
 }
 export interface FeatureNode extends NodeBase {
   kind: 'feature'
@@ -89,6 +92,8 @@ export interface MoreNode extends NodeBase {
 export type TreeNode = FolderNode | ItemNode | FeatureNode | FeaturesNode | PartNode | MoreNode
 
 export const FEATURES_KEY = 'features'
+/** Beside a design: how each feature works inside. */
+export const FEATURE_DESIGNS_KEY = 'feature-designs'
 const NOTHING: OpenFlags = { open: 0, mine: 0 }
 const sumOf = (nodes: readonly TreeNode[]): OpenFlags => nodes.reduce((sum, { flags }) => ({ open: sum.open + flags.open, mine: sum.mine + flags.mine }), NOTHING)
 
@@ -155,12 +160,26 @@ function featureNodes(place: TreePlace, features: readonly TreeFeature[]): Featu
   return nodesOf(null)
 }
 
-/** Every node of one half. `features`: the name of the group they stand in. */
+/** MAP-4: the designs of features, in the order of the features; one whose feature is not in the tree comes last. */
+function featureDesignNodes(place: TreePlace, features: readonly FeatureNode[], items: readonly TreeItem[]): ItemNode[] {
+  const order = new Map<string, number>()
+  for (const { node } of eachNode(features)) if (node.kind === 'feature') order.set(node.feature.id, order.size)
+  const at = (item: TreeItem) => order.get(item.document!.featureId!) ?? order.size
+  return items
+    .filter(isFeatureDesign)
+    .toSorted((a, b) => at(a) - at(b))
+    .flatMap((item) => itemNode(place, item, 'designs') ?? [])
+    .map((node) => ({ ...node, isFixed: true }))
+}
+const isFeatureDesign = (item: TreeItem): boolean => item.document?.featureId !== undefined
+
+/** Every node of one half. `features`: the name of the group that the features, or their designs, stand in. */
 export function treeNodes(place: TreePlace, tree: SpecTree, items: readonly TreeItem[], half: TreeHalf, features: string): TreeNode[] {
   const top: TreeNode[] = []
   const folders = new Map<string, FolderNode>()
   const first: TreeNode[] = []
-  for (const row of arrangeContents(tree.tree.folders, items)) {
+  const inFolders = half === 'designs' ? items.filter((item) => !isFeatureDesign(item)) : items
+  for (const row of arrangeContents(tree.tree.folders, inFolders)) {
     const into = row.parentId === null ? top : folders.get(row.parentId)!.children
     if (row.folder) {
       const node: FolderNode = { kind: 'folder', key: `folder:${row.folder.id}`, title: row.folder.name, href: null, flags: NOTHING, children: [], folder: row.folder }
@@ -180,10 +199,14 @@ export function treeNodes(place: TreePlace, tree: SpecTree, items: readonly Tree
       return half === 'designs' && node.children.length === 0 ? [] : [node]
     })
   const all = [...first, ...finish(top)]
-  if (half === 'designs' || tree.features.length === 0) return all
-  const children = featureNodes(place, tree.features)
+  const ofFeatures = featureNodes(place, tree.features)
+  if (half === 'designs') {
+    const children = featureDesignNodes(place, ofFeatures, items)
+    return children.length === 0 ? all : [...all, { kind: 'features', key: FEATURE_DESIGNS_KEY, title: features, href: null, flags: sumOf(children), children }]
+  }
+  if (tree.features.length === 0) return all
   const flags = tree.features.reduce((sum, { openFlags }) => ({ open: sum.open + openFlags.open, mine: sum.mine + openFlags.mine }), NOTHING)
-  return [...all, { kind: 'features', key: FEATURES_KEY, title: features, href: null, flags, children }]
+  return [...all, { kind: 'features', key: FEATURES_KEY, title: features, href: null, flags, children: ofFeatures }]
 }
 
 /** Each node with the nodes above it, from the top. */
@@ -303,7 +326,7 @@ export interface TreeRow {
 /** What `TreeRows.tsx` and the keyboard need of a row; the tree of the knowledge files has rows of its own (KNW-1). */
 export interface TreeLine extends Pick<TreeRow, 'key' | 'level' | 'parentKey' | 'posinset' | 'setsize' | 'hasChildren' | 'expanded'> {
   /** `isButton`: a row without a page that does something when it is pressed, such as reading the next files. */
-  node: Pick<NodeBase, 'title' | 'href' | 'onTheWay'> & { kind: string; isButton?: boolean }
+  node: Pick<NodeBase, 'title' | 'href' | 'onTheWay'> & { kind: string; isButton?: boolean; isFixed?: boolean }
   /** How far it stands in, where that is not its level: what a heading holds stands below it, not to its right. */
   indent?: number
 }
@@ -364,7 +387,7 @@ export type TreeKeyDoes<R extends TreeLine = TreeRow> = { type: 'focus'; key: st
 
 const ARROWS: readonly TreeArrow[] = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
 /** Whether a row can stand somewhere else: a folder, a spec, a document or a feature. */
-export const isMovable = ({ node }: Pick<TreeLine, 'node'>): boolean => node.kind === 'folder' || node.kind === 'item' || node.kind === 'feature'
+export const isMovable = ({ node }: Pick<TreeLine, 'node'>): boolean => !node.isFixed && (node.kind === 'folder' || node.kind === 'item' || node.kind === 'feature')
 
 /**
  * What a key does on a row (ARIA's tree): up and down, Home and End; right opens a row and then goes to the first one in it, left

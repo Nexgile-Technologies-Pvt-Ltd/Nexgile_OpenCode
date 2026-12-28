@@ -4,7 +4,8 @@
  * run nor in its steps.
  */
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
-import type { AnswerReader, ChatAnswer, ChatMessage, InputFile } from '../agent-step/index.ts'
+import type { Chat } from '@nexgile/agent-spec/schema'
+import type { AnswerReader, ChatAnswer, ChatMessage, InputFile, KeptAct } from '../agent-step/index.ts'
 import type { Json, JsonObject, RunScope } from '../contracts/index.ts'
 import type { HeldBudget, RunStart } from './services.ts'
 
@@ -21,14 +22,41 @@ export interface ChatTurn {
   files?: string[]
 }
 
-/** What the agent hears of before the message, chosen once at the beginning of the answer. */
+/** What the package says about the messages before this one (`chat.history`), with what holds when it says nothing. */
+export interface ChatHistory {
+  /** So many of the last ones go to the model word for word. */
+  last: number
+  older: 'summary' | 'left_out'
+  /** The role of the model that writes the summary. Left out: that of the agent. */
+  model?: string
+}
+
+export const historyOf = (chat: Chat | undefined): ChatHistory => ({ last: chat?.history?.last ?? 8, older: chat?.history?.older ?? 'summary', ...(chat?.history?.model !== undefined && { model: chat.history.model }) })
+
+export type HeardTurn = { number: number; end: 'answered' | 'waits' | 'stopped' | 'none' }
+
+/** What the agent hears of before the message, chosen once at the beginning of the answer. It says which messages, and nothing of what stands in them. */
 export type ChatBefore = {
   /** The messages before this one of which it reads the words, and how each of them ended. */
-  turns: Array<{ number: number; end: 'answered' | 'waits' | 'stopped' | 'none' }>
-  /** Earlier messages have no room. */
+  turns: HeardTurn[]
+  /** Of an answer that began before there were summaries (CHT-5): earlier messages had no room. */
   isCut: boolean
-  /** What the answers among them rest on, and so what the next answer and its actions rest on too. */
+  /** What all of this rests on, and so what the next answer and its actions rest on too. */
   observationIds: string[]
+  /** What stands before `turns`. Left out: nothing does. */
+  older?: {
+    /** Others read the answer too, so nothing stands in its summary that is for the person alone. */
+    isForAll: boolean
+    /** The number of the summary that is there. */
+    summary: number | null
+    /** What has become of the actions in it that were not over when it was made. */
+    states: Array<{ id: string; state: KeptAct['state'] }>
+    /** Those that go into a summary now, and what the agent did for them. */
+    turns: HeardTurn[]
+    acts: Array<Omit<KeptAct, 'with'> & { kind: 'attempt' | 'approval' }>
+    /** The first and the last message of which it hears nothing, because the package says so. */
+    leftOut: [first: number, last: number] | null
+  }
 }
 
 export interface ChatTurns {
@@ -39,9 +67,12 @@ export interface ChatTurns {
    * - Restart: nothing is kept here.
    * - Cancel: it reads, and there is nothing to end.
    */
-  before(scope: RunScope, turn: ChatTurn): Promise<ChatBefore>
-  /** The words themselves. The same for the same `before`, because no message ever changes. Null: they were deleted. */
-  words(scope: RunScope, turn: ChatTurn, before: ChatBefore): Promise<{ message: ChatMessage; files: InputFile[] } | null>
+  before(scope: RunScope, turn: ChatTurn, history: ChatHistory): Promise<ChatBefore>
+  /**
+   * The words themselves. The same for the same `before`, because no message ever changes. Null: they were deleted. `key`: names the durable steps
+   * in which the agent puts older messages into a summary.
+   */
+  words(scope: RunScope, turn: ChatTurn, before: ChatBefore, how: { history: ChatHistory; key: string }): Promise<{ message: ChatMessage; files: InputFile[] } | null>
   /**
    * Writes the answer into the conversation, with what the models have used. Gives what stands in the run in its place. Null for an answer
    * that did not come about.

@@ -2,8 +2,8 @@
  * A recording of runs (ADK-3): `nexgile-agents dev --record` writes it, and `--replay` plays it on another machine, without a key and
  * without the business systems. The Runtime and the command line both read it. docs/agents/dev.md is the page for people.
  *
- * It holds what came from outside while the runs worked: what they began with, the answers of the models and of the business systems, and what
- * people and events said. Everything else, the Runtime does again, so a package that was changed goes its new way as far as the answers fit.
+ * It holds what came from outside while the runs worked: what they began with and what runs before had kept, the answers of the models and of
+ * the business systems, and what people and events said. Everything else, the Runtime does again, so a package that was changed goes its new way as far as the answers fit.
  */
 import { z } from 'zod'
 
@@ -92,7 +92,8 @@ const call = z.discriminatedUnion('kind', [
   z.strictObject({ step: z.string(), kind: z.literal('model'), asked: askedOfModel, answer: group }),
   /** The most that the call could cost, which a limit of money is compared with. */
   z.strictObject({ step: z.string(), kind: z.literal('cost'), asked: askedOfModel, answer: group }),
-  z.strictObject({ step: z.string(), kind: z.enum(['read', 'write', 'function']), asked: askedOfSystem, answer: group }),
+  /** `kept`: what runs before have left (docs/agents/kept-values.md). Its `connection` is the workflow. */
+  z.strictObject({ step: z.string(), kind: z.enum(['read', 'write', 'function', 'kept']), asked: askedOfSystem, answer: group }),
 ])
 /** One answer from outside. `step`: as `stepName` says it. */
 export type RecordedCall = z.infer<typeof call>

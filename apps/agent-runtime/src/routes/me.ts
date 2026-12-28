@@ -2,6 +2,7 @@
 import { getArea, listRuns, rolesInAreas, ROLES, type Store } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, DEFAULT_HARM_POLICY, HARM_ANSWERS, textsOf, TOPIC_RULES } from '@nexgile/agent-runtime/content-checks'
+import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { z } from 'zod'
 import { AREA_FEATURES, type AreaFeature } from '../features.ts'
@@ -40,6 +41,8 @@ async function whatTheySee(store: Store, area: string, roles: readonly string[],
 }
 
 const Content = z.object({
+  /** The rules of the organisation in Studio, or of a unit there, ask for some of it: here it can only be stricter (docs/agents/units.md). */
+  fromStudio: z.boolean(),
   /** What happens with each kind of value, in each place on its way. */
   places: z.object(record(CONTENT_PLACES, z.object(record(CONTENT_SHAPES, z.enum(CONTENT_RULES))))),
   /** What a sign of a hidden order leads to. */
@@ -68,9 +71,32 @@ const Content = z.object({
   }).nullable(),
   /** What whoever waits reads until the area has written words of its own. */
   harmWords: z.object(record(HARM_ANSWERS, z.record(z.string(), z.string()))),
+  /** The servers in the settings file that check, those of the company (SAF-7) and the services of its cloud (SAF-6), and what this area lets them do. */
+  checks: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    kind: z.enum(['http', 'opa', ...CLOUD_KINDS]),
+    isAsked: z.boolean(),
+    /** Where it is asked about texts and values. Empty for `opa`, which is asked about each read and each action. */
+    places: z.array(z.enum(CONTENT_PLACES)),
+    away: z.enum(AWAY_RULES),
+    /** Of the service of a cloud alone: what follows when it reports something. */
+    found: z.enum(FOUND_RULES).nullable(),
+    /** How many milliseconds it took lately, as this copy of the program saw it. Null: it was not asked since the start, or it is no service of a cloud. */
+    ms: z.number().int().nullable(),
+  })),
   /** What nobody looks at. */
   limits: z.array(z.enum(CONTENT_CHECK_LIMITS)),
 })
+
+/** Each server of the settings file, also one that this area does not ask. */
+function checksOf({ settings, areaSettings, companyChecks }: Runtime, area: string): z.input<typeof Content>['checks'] {
+  const asked = areaSettings.of(area, 'checks')
+  return settings.checks.map(({ id, name, kind }) => {
+    const check = Object.hasOwn(asked, id) ? asked[id]! : null
+    return { id, name, kind, isAsked: check !== null, places: kind === 'opa' ? [] : [...(check?.places ?? [])], away: check?.away ?? 'stop', found: isCloudKind(kind) ? (check?.found ?? USUAL_FOUND) : null, ms: companyChecks.msOf(id) }
+  })
+}
 
 export const meRoutes = [
   route({
@@ -110,7 +136,7 @@ export const meRoutes = [
       const content = runtime.areaSettings.of(area, 'content')
       const { places, marks, own, topics, readable, shownToPeople, harm } = content
       const why = asksForMeanings(content) || asksForHarm(content) ? await runtime.meanings.whyNot() : null
-      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
+      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
     },
   }),
 ]

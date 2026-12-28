@@ -1,0 +1,89 @@
+/**
+ * What a tool of an agent has read or done for an answer, for the person of the conversation (CHT-3). What an agent reads with the access of
+ * the company is not for everybody who talks with it: they see what it asked and which documents it was given, and the data itself only where
+ * they see it in the run too (../runs/may-see.ts).
+ */
+import type { UsedInTalk } from '@nexgile/agent-runtime/conversations'
+import type { Json } from '@nexgile/agent-runtime/contracts'
+import { getAttempt, getObservations, getRunFacts, type Kept, placesOfReceipts } from '@nexgile/agent-runtime/store'
+import { z } from 'zod'
+import type { Caller } from '../http/caller.ts'
+import { Time } from '../http/fields.ts'
+import { MOST_BYTES } from '../inbox/data-behind.ts'
+import { Fields, readable } from '../inbox/fields.ts'
+import { maySeeValues } from '../runs/may-see.ts'
+import { maySeeValuesOf } from '../runs/others-data.ts'
+import { packageOf } from '../runs/packages.ts'
+import type { Runtime } from '../runtime.ts'
+
+export const ToolView = z.object({
+  id: z.string(),
+  tool: z.object({ kind: z.enum(['read', 'action']), id: z.string() }),
+  title: z.string(),
+  at: Time,
+  /**
+   * Whether `data` is here.
+   *
+   * - `no_right`: the caller may not see what the system said. Whoever looks after the area can
+   * - `deleted`: nobody keeps it any more
+   * - `too_large`: it is more than a page can show
+   * - `none`: the system has not said anything, or nobody knows it
+   */
+  values: z.enum(['shown', 'no_right', 'deleted', 'too_large', 'none']),
+  /** What the system was asked, or what the action was done with: null for who may not see that. */
+  question: z.unknown(),
+  questionFields: Fields,
+  data: z.unknown(),
+  fields: Fields,
+  /** Of a search in documents: what it found. `isUsed`: the agent was given its text. Whoever may not see `data` gets only these. */
+  documents: z.array(z.object({ title: z.string(), address: z.string(), version: z.string(), changedAt: z.string().nullable(), isUsed: z.boolean() })),
+})
+type ToolView = z.input<typeof ToolView>
+
+type Data = { values: ToolView['values']; data: Json }
+const NOTHING: Data = { values: 'none', data: null }
+
+/** Null: the record does not have it any more. */
+export async function toolView(runtime: Runtime, area: string, caller: Caller, used: UsedInTalk): Promise<ToolView | null> {
+  const facts = await runtime.store.inArea(area, (tx) => getRunFacts(tx, used.runId), 'conversations.tool')
+  if (!facts) return null
+  const found = used.tool.kind === 'read' ? await readView(runtime, area, used, caller) : await actionView(runtime, area, used, maySeeValues(caller, area))
+  if (!found) return null
+  const pack = await packageOf(runtime, area, facts.release.digest)
+  const title = (used.tool.kind === 'read' ? pack?.reads : pack?.actions)?.[used.tool.id]?.title ?? used.tool.id
+  const { question, data, ...rest } = found
+  // the signs of what the area hides stay signs, but for the words of the person themselves
+  const [asked, said] = [await inTexts(question, used.read), await inTexts(data, used.read)]
+  return { id: used.id, tool: used.tool, title, ...rest, ...readable(pack, { source: used.tool, question: asked, data: said }) }
+}
+
+type Found = Omit<ToolView, 'id' | 'tool' | 'title' | 'questionFields' | 'fields'> & { question: Json; data: Json }
+
+async function readView(runtime: Runtime, area: string, { runId, id }: UsedInTalk, caller: Caller): Promise<Found | null> {
+  const { store, record } = runtime
+  const { row, place } = await store.inArea(area, async (tx) => ({ row: (await getObservations(tx, runId, [id]))[0], place: (await placesOfReceipts(tx, runId, [id]))[0] }), 'conversations.tool')
+  if (!row) return null
+  const [done] = place ? await record.withNumbers({ areaId: area, runId: place.runId, numbers: [place.done], size: { ofOne: MOST_BYTES, ofAll: MOST_BYTES } }) : []
+  const event = done?.event.type === 'action.done' ? done.event : null
+  const isSeen = event !== null && (await maySeeValuesOf(runtime, area, place!.runId, { event, number: place!.done }, caller))
+  const { values, data }: Data = !event ? NOTHING : done!.personalDataDeleted ? { values: 'deleted', data: null } : !isSeen ? { values: 'no_right', data: null } : done!.leftOutBytes !== undefined ? { values: 'too_large', data: null } : { values: 'shown', data: event.output }
+  return {
+    at: row.at, values, data, question: values === 'deleted' ? null : row.input,
+    documents: event && 'documents' in event && values !== 'deleted' ? event.documents.map(({ title, address, version, changedAt, why }) => ({ title, address, version, changedAt, isUsed: why === null })).filter(({ isUsed }) => isUsed || isSeen) : [],
+  }
+}
+
+async function actionView({ store }: Runtime, area: string, { id }: UsedInTalk, isAllowed: boolean): Promise<Found | null> {
+  const row = await store.inArea(area, (tx) => getAttempt(tx, id), 'conversations.tool')
+  if (!row) return null
+  const load = async (kept: Kept | undefined): Promise<Json> => (kept ? await store.load(area, kept) : null)
+  const said: Data = !row.output ? NOTHING : !isAllowed ? { values: 'no_right', data: null } : { values: 'shown', data: await load(row.output) }
+  return { at: row.claimedAt, ...said, question: isAllowed ? await load(row.input) : null, documents: [] }
+}
+
+async function inTexts(node: Json, read: (text: string) => Promise<string>): Promise<Json> {
+  if (typeof node === 'string') return read(node)
+  if (Array.isArray(node)) return Promise.all(node.map((item) => inTexts(item, read)))
+  if (typeof node !== 'object' || node === null) return node
+  return Object.fromEntries(await Promise.all(Object.entries(node).map(async ([key, item]) => [key, await inTexts(item, read)] as const)))
+}

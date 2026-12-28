@@ -5,7 +5,7 @@
  */
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
-import type { Action, Limit } from '@nexgile/agent-spec/schema'
+import { isScriptLanguage, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
 import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
@@ -63,7 +63,7 @@ export const day: Phrase = (value) => (typeof value === 'string' ? dayWords(valu
 export const names: Phrase = (value, say) => (Array.isArray(value) ? (value.length > 0 ? formatList(value.map(raw)) : say.t('studio.changes.value.none')) : raw(value))
 
 /** A number with what it counts, in the right form: "1 item", "2 items". */
-export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'runs' | 'results' | 'people' | 'messages'): Phrase => (value, say) =>
+export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'runs' | 'results' | 'people' | 'messages' | 'answers'): Phrase => (value, say) =>
   typeof value === 'number' ? say.t(`studio.changes.count.${what}`, { count: value, number: numberWords(value) }) : raw(value)
 
 /** A word of the format, such as `final` or `before_effect`. One that this app does not know yet stays as it is. */
@@ -135,6 +135,11 @@ export const chat: Phrase = (value, say) => {
   const { open_to: people, budget } = fieldsOf(value)
   return say.t('studio.changes.value.chat', { who: formatList(itemsOf(people).map((one) => who(one, say))) || MISSING, money: money(fieldsOf(budget).money, say) })
 }
+/** What an agent hears of what was said before in a conversation. */
+export const history: Phrase = (value, say) => {
+  const { last = 8, older = 'summary' } = fieldsOf(value)
+  return say.t('studio.changes.value.history', { last: count('messages')(last, say), older: word('older')(older, say) })
+}
 /** The question that an agent is asked from time to time. */
 export const question: Phrase = (value) => raw(fieldsOf(value).question)
 /** What an agent keeps, for whom and for how long. */
@@ -147,6 +152,8 @@ export const remembered: Phrase = (value, say) => {
   const { agent, about, text } = fieldsOf(value)
   return say.t(has(about) ? 'studio.changes.value.rememberedAbout' : 'studio.changes.value.remembered', { agent: raw(agent), about: raw(about), text: raw(text) })
 }
+/** What the systems answered in a real case: thousands can stand in one test, so only their number is said. */
+export const recorded: Phrase = (value, say) => count('answers')(itemsOf(value).length, say)
 export const team: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).helpers).map((one) => helper(one, say))) || MISSING
 
 // --- The shape of data ------------------------------------------------------------------------------------------------------------------
@@ -309,7 +316,7 @@ export const row: Phrase = (value, say) => {
 export const step: Phrase = (value, say) => {
   const one = fieldsOf(value)
   if (typeof one.kind !== 'string') return any(value, say)
-  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, code: one.function, workflow: one.workflow, end: one.result }[one.kind]
+  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
   return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })
 }
 /** How many steps, also inside others. */
@@ -337,6 +344,14 @@ export const retry: Phrase = (value, say) => {
   const { attempts, wait, errors } = fieldsOf(value)
   return say.t('studio.changes.value.retry', { attempts: count('times')(attempts, say), wait: duration(wait, say), errors: word('errors')(errors ?? 'before_effect', say) })
 }
+export const seconds: Phrase = (value, say) => (typeof value === 'number' ? duration(`${value}s`, say) : raw(value))
+export const megabytes: Phrase = (value) => (typeof value === 'number' ? numberFormat(activeLanguage(), { style: 'unit', unit: 'megabyte' }).format(value) : raw(value))
+/** Of a script: what is not written is the usual one. */
+export const scriptLimits: Phrase = (value, say) => {
+  const limits = { ...USUAL_SCRIPT_LIMITS, ...fieldsOf(value) }
+  return say.t('studio.canvas.scriptLimits', { time: seconds(limits.seconds, say), memory: megabytes(limits.memory_mb, say) })
+}
+export const scriptLanguage: Phrase = (value, say) => (isScriptLanguage(value) ? say.t(`studio.form.choice.language_${value}`) : raw(value))
 export const otherwiseTitle: Phrase = (value, say) => {
   const { title } = fieldsOf(value)
   return has(title) ? raw(title) : say.t('studio.changes.value.none')
@@ -390,6 +405,24 @@ export const answers: Phrase = (value, say) =>
     const said = has(answer) ? word('answer')(answer, say) : fieldList(form, say)
     return say.t(has(by) ? 'studio.changes.value.answerBy' : 'studio.changes.value.answer', { step: raw(step), answer: said, who: who(by, say) })
   }).join('; ')
+/** What a workflow keeps from one run for the next one: "whole number, for 400 days". */
+export const kept: Phrase = (value, say) => {
+  const { schema, entries, key, keep } = fieldsOf(value)
+  const time = duration(keep, say)
+  if (has(entries)) return say.t('studio.changes.value.keptList', { what: dataType(entries, say), time })
+  return has(key) ? say.t('studio.changes.value.keptEach', { what: dataType(schema, say), key: any(key, say), time }) : say.t('studio.changes.value.kept', { what: dataType(schema, say), time })
+}
+/** With what a step works: `true` is the whole value, and anything else an entry of a list. */
+export const keptEntry: Phrase = (value, say) => (value === true ? say.t('studio.changes.value.keptWhole') : any(value, say))
+/** What is kept when a test begins, or at its end. */
+export const keptInTest: Phrase = (value, say) => {
+  const { name, workflow, key, is, has: holds, has_not: lacks } = fieldsOf(value)
+  const owner = [workflow, key].filter(has).map((one) => any(one, say))
+  const what = owner.length === 0 ? raw(name) : say.t('studio.changes.value.keptOf', { name: raw(name), owner: formatList(owner) })
+  if (is === null) return say.t('studio.changes.value.keptIsNothing', { what })
+  if (is !== undefined) return say.t('studio.changes.value.keptIs', { what, value: any(is, say) })
+  return formatList([has(holds) ? say.t('studio.changes.value.keptHas', { what, entries: any(holds, say) }) : '', has(lacks) ? say.t('studio.changes.value.keptHasNot', { what, entries: any(lacks, say) }) : ''].filter((one) => one !== ''))
+}
 export const testPerson: Phrase = (value, say) => {
   const { account, roles } = fieldsOf(value)
   const named = itemsOf(roles).map((role) => who(role, say))

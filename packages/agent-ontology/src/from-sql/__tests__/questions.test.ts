@@ -116,6 +116,25 @@ describe('a draft for questions in plain language', () => {
     expect(numbers.added).toEqual(['number/turnover'])
   })
 
+  test('says never for a column whose values name people under a name that does not say so, and neither the draft nor the model gets one of them', async () => {
+    const people = ['lee@stockly.test', 'kim@stockly.test', 'sam@stockly.test']
+    const tables = [
+      table('w.staff', { email: 'text(80)', team: 'text(20)' }, { primaryKey: ['email'], data: people.map((email) => ({ email, team: 'night' })) }),
+      table('w.counts', { id: 'integer', counter: 'text(40)', checker: 'text(40)', site: 'text(20)', hall: 'text(20)' }, {
+        primaryKey: ['id'], foreignKeys: [{ name: 'checked', columns: ['checker'], to: { schema: 'w', name: 'staff' }, toColumns: ['email'] }],
+        // the one that is linked holds nothing yet that would say it
+        data: rows(30, (n) => ({ id: n, counter: people[n % 3], checker: null, site: ['Hamburg Hafen', 'Lee Made-up'][n % 2], hall: ['H-01', 'H-02'][n % 2] })),
+      }),
+    ]
+    const asked = model({ tables: [], links: [], numbers: [] })
+    const { placed: { map } } = await draft({ tables, model: asked, exampleValues: true })
+    for (const name of ['counter', 'checker']) expect([name, field(map, 'count', name)]).toEqual([name, expect.objectContaining({ personal: true, agents_may: 'never' }) as never])
+    expect(field(map, 'count', 'hall')).toMatchObject({ agents_may: ['show'], examples: ['H-01', 'H-02'] })
+    expect(field(map, 'count', 'site')).not.toHaveProperty('examples')
+    expect(`${JSON.stringify(map)}${JSON.stringify(asked.requests)}`).not.toMatch(/stockly\.test|Hamburg|Made-up/)
+    expect(JSON.stringify(asked.requests)).toContain('H-01')
+  })
+
   test('that comes twice changes nothing, and what a person wrote stays', async () => {
     const once = (await draft({ model: model(MEANINGS), exampleValues: true })).placed.map
     const again = (await draft({ model: model(MEANINGS), exampleValues: true, map: once })).placed

@@ -46,9 +46,9 @@ export type ProjectLevelDocKind = (typeof PROJECT_LEVEL_DOC_KINDS)[number]
 /**
  * What a system design document describes (`@nexgile/spec-model/project-docs` `DESIGN_SCOPES`; a test keeps them
  * equal). DOC-3 adds `decision` (the project's decision log) and `category` (a category the project added, named by
- * the document's `categoryId`).
+ * the document's `categoryId`). MAP-4 adds `feature` (how one feature works inside; the document's `featureId` says which).
  */
-export const DESIGN_SCOPES = ['overview', 'service', 'module', 'decision', 'category'] as const
+export const DESIGN_SCOPES = ['overview', 'service', 'module', 'decision', 'category', 'feature'] as const
 export type DesignScopeName = (typeof DESIGN_SCOPES)[number]
 export const DesignScopeSchema = z.enum(DESIGN_SCOPES)
 
@@ -67,6 +67,8 @@ export const DesignDocFields = z.strictObject({
   repositoryId: Id.nullable(),
   /** A `category` document's category (DOC-3); null for the other scopes, and once its category was deleted. */
   categoryId: Id.nullable(),
+  /** MAP-4: the feature that a `feature` document is the design of; absent for the other scopes, and once the feature is gone. */
+  featureId: Id.optional(),
 })
 
 /** The spec name rule (`@nexgile/spec-model/project-docs` `PROJECT_DOC_NAME_PATTERN`; a test keeps them equal). */
@@ -146,6 +148,8 @@ export const CreateProjectDocBody = z.discriminatedUnion('kind', [
     scope: DesignScopeSchema,
     /** DOC-3: with scope `category`, the project's category (its starting text is the document's); else refused. */
     categoryId: Id.optional(),
+    /** MAP-4: with scope `feature`, the project's feature; else refused. A feature has one design: 409 `conflict` (`feature_has_design`). */
+    featureId: Id.optional(),
     /** Default `<steering_root>/design-<name>.md` of its repository (`.nexgile/steering` without one). */
     exportPath: ExportPathInput.optional(),
     /** A repository connected to the project; default the project's first one. */
@@ -187,10 +191,12 @@ export const UpdateProjectDocBody = z
     scope: DesignScopeSchema.optional(),
     /** DOC-3: the category of a `category` document (with `scope: 'category'`, or on one that is already). */
     categoryId: Id.optional(),
+    /** MAP-4: the feature of a `feature` document (with `scope: 'feature'`, or on one that is already). */
+    featureId: Id.optional(),
     exportPath: ExportPathInput.optional(),
     repositoryId: Id.optional(),
   })
-  .refine((body) => Object.values(body).some((v) => v !== undefined), { message: 'title, name, scope, categoryId, exportPath or repositoryId is required' })
+  .refine((body) => Object.values(body).some((v) => v !== undefined), { message: 'title, name, scope, categoryId, featureId, exportPath or repositoryId is required' })
 
 export type ProjectDocumentSummary = z.infer<typeof ProjectDocumentSummary>
 export type ProjectDocumentList = z.infer<typeof ProjectDocumentList>

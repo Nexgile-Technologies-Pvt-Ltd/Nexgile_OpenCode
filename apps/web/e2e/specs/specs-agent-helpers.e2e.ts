@@ -416,7 +416,10 @@ test('LIV-4: a reader of the chat’s copy on a work item sees that there were h
   await clientOf(team, team.people[ANA]!).call('specs.agentChats.share', { params: { orgId: team.orgId, chatId }, body: { item: item.key } })
   const victor = team.people[VIEWER]!.page
   const copy = victor.locator('[data-shared-message="agent"]')
-  await openShown(victor, team, specsPaths.item(team.orgSlug, target.project.key, item.key), victor.locator('[data-shared-chat-toggle]'))
+  // The chats of an item are folded on the new screens (WRK-2)
+  const chats = victor.locator('[data-item-fold="chats"]').getByRole('button', { name: en('specs.workItems.sharedChats.title') })
+  await openShown(victor, team, specsPaths.item(team.orgSlug, target.project.key, item.key), chats)
+  await chats.click()
   await victor.locator('[data-shared-chat-toggle]').click()
   await expect(copy.locator('[data-answer-fold="helpers"]')).toHaveText(/^2 helpers, 1 failed, /)
   await copy.locator('[data-answer-fold="helpers"]').click()

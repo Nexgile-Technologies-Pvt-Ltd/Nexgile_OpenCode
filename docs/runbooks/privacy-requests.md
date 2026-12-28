@@ -203,8 +203,11 @@ organisation's export; point them to its owners.
 
 People who send feedback through a project's public form without an account (SAG-05) may give a name and an email.
 These are kept on the item for FEEDBACK_SUBMITTER_RETENTION_DAYS (365) and then removed by the daily
-`feedback.retention` job; the item itself stays with its project, as the organisation's content. The sender's
-address (IP) is never stored. To remove them sooner, for a deletion request:
+`feedback.retention` job; the item itself stays with its project, as the organisation's content. The email goes 90 days
+after the one message that what they wrote about is live (FDB-3), and that message has a link with which they delete their
+name and email themselves, from everything they wrote to that organisation (`feedback.sender_forgotten`). An Editor of the project can
+do the same on the item. The sender's
+address (IP) is never stored. To remove them sooner everywhere, for a deletion request:
 
 1. Check it is them: reply to the address they name and ask them to confirm from it.
 2. Find their items (ids only, `<organisation id> <item id>` per line; any case of the address; nothing is changed):
@@ -213,7 +216,7 @@ address (IP) is never stored. To remove them sooner, for a deletion request:
    bun run admin feedback-find --email <their email>
    ```
 
-3. Remove the name and email from those items, with the ticket as the reason (one `feedback.submitter_erased` audit
+3. Remove the name and email from those items, and the emails to them that wait or were sent, with the ticket as the reason (one `feedback.submitter_erased` audit
    row in each organisation, with the count, the ticket and you as the operator; never the address):
 
    ```sh

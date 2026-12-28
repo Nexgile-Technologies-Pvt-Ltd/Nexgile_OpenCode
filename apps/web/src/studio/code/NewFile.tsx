@@ -8,17 +8,17 @@ import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FOCUS } from '../changes/parts'
-import { LISTED_PARTS } from '../edit/new-things'
+import { partsListed } from '../edit/new-things'
 
 const hasName = (part: PartName) => PACKAGE_PARTS[part].after !== undefined
 /** The kinds that a person can choose from: a file that exists once, only while it is missing. */
-const kindsFor = (files: PackageFiles): PartName[] => LISTED_PARTS.filter((part) => hasName(part) || !files.has(filePath(part)))
+const kindsFor = (files: PackageFiles, hasScripts: boolean): PartName[] => partsListed(files, hasScripts).filter((part) => hasName(part) || !files.has(filePath(part)))
 
-/** `like` is the open file: the next one is often of the same kind. */
-export function NewFileDialog({ files, like, onClose, onMake }: { files: PackageFiles; like: string | null; onClose(): void; onMake(path: string, text: string): void }) {
+/** `like` is the open file: the next one is often of the same kind. `hasScripts`: steps with code are offered here. */
+export function NewFileDialog({ files, like, hasScripts, onClose, onMake }: { files: PackageFiles; like: string | null; hasScripts: boolean; onClose(): void; onMake(path: string, text: string): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [kinds] = useState(() => kindsFor(files))
+  const [kinds] = useState(() => kindsFor(files, hasScripts))
   const [part, setPart] = useState<PartName>(() => {
     const same = like === null ? undefined : partOfPath(like)?.part
     return kinds.includes('manifest') ? 'manifest' : same && kinds.includes(same) ? same : 'agents'

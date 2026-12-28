@@ -105,6 +105,7 @@ import {
   withAppCheck,
   withUnansweredLines,
 } from '@nexgile/shared/threads/verify'
+import { RUN_CHECK_BUDGET_SHARE } from '@nexgile/shared/threads/run-check'
 import { THREAD_VERIFY_ROUNDS, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, type ThreadPr } from '@nexgile/shared/threads/types'
 import {
   isPrAddress,
@@ -153,11 +154,11 @@ import {
   type ThreadFolderAccess,
 } from '@nexgile/shared/threads/folders'
 import { placeRunContracts } from './contract-files'
-import { RunStepsKeeper } from './run-steps'
-import { placedRunFiles, placeRunFiles } from './run-files'
+import { RunStepsKeeper, type RunStepCheckRequest } from './run-steps'
+import { runCheckOfChange, wantedOf, type RunCheckAsk } from './run-check'
+import { criteriaOfItemFile, keptRunFiles, placedRunFiles, placeRunFiles } from './run-files'
 import { runStepOf, type ThreadRunSteps } from '@nexgile/shared/threads/run-steps'
 import { runStepsSection } from '@nexgile/shared/threads/run-steps-prompt'
-import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import { countAddressed, fileStamps, folderChanges, folderGitState, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -173,6 +174,7 @@ import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-ho
 import { ThreadReviewGit } from './review'
 import { ThreadApps } from './apps'
 import { TryOuts, type TryOutBrowser } from './try-out'
+import { tryFilmsPath } from './work-item-events'
 import {
   nextRecordings,
   pageFiles,
@@ -344,6 +346,11 @@ interface ThreadSession {
   askedToGoOn?: boolean
   /** The finished report that was sent back for screenshots (THR-14): it holds when the thread answers without a new one. */
   sentBack?: ThreadReport
+  /**
+   * The finished report of a cloud run that the check or the try of its change sent back (CWK-3, CWK-4): it holds when the thread answers
+   * in words only, as many do ("I repaired it."), and both look at the change again. A question goes to the person, as always.
+   */
+  stands?: ThreadReport
 }
 
 /**
@@ -437,6 +444,12 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick
 function withoutScreenshots(report: ThreadReport, said: string | undefined): ThreadReport {
   const why = said?.trim()
   return why ? { ...report, couldNotReach: [...report.couldNotReach, cutText(`Screenshots of its pages: ${why}`, SUMMARY_MAX)] } : report
+}
+
+/** A report that stands although its work went on: what the thread said last is part of what it did. */
+function withLastWords(report: ThreadReport, said: string | undefined): ThreadReport {
+  const words = said?.trim()
+  return words ? { ...report, did: cutText([report.did, words].filter(Boolean).join('\n\n'), SUMMARY_MAX) } : report
 }
 
 /** A text of a tool call; undefined when it says nothing. Some models write a null that the tool asks for as the word. */
@@ -586,6 +599,7 @@ export class ThreadRunner {
       subtasks: sessionId => host.sessions.subtasksOf?.(sessionId) ?? [],
       checkout: thread => thread.worktree && thread.base && !thread.worktreeRemovedAt ? { folder: thread.worktree, base: thread.base } : undefined,
       stateTree: (folder, key) => this.review.stateTree(folder, key),
+      check: request => this.checkRun(request),
       now: () => new Date(host.now?.() ?? Date.now()),
       log: host.log,
     })
@@ -623,9 +637,13 @@ export class ThreadRunner {
       browser: () => host.browser?.(),
       ...(tester ? { tester: (parentId, input) => tester.call(host.sessions, parentId, input) } : {}),
       listen: (sessionId, listener) => host.sessions.onSessionActivity(sessionId, listener),
-      recordings: id => {
+      overBudget: id => {
+        const { thread } = at(id)
+        return !!thread.budget && budgetReached({ usd: thread.budget.usd, spentUsd: this.spentOf(thread) ?? 0 })
+      },
+      films: id => {
         const { project } = at(id)
-        return join(getProjectThreadsPath(project.workspaceRootPath, project.config.slug), 'try-outs', id)
+        return tryFilmsPath(project.workspaceRootPath, project.config.slug, id)
       },
       stateTree: (folder, key) => this.review.stateTree(folder, key),
       now: () => new Date(host.now?.() ?? Date.now()),
@@ -672,7 +690,7 @@ export class ThreadRunner {
     for (const thread of threads) {
       if (!thread.runSteps) continue
       this.withSteps.set(thread.id, { workspaceId, projectId: project.config.id })
-      this.runSteps.follow(thread, thread.sessionId ? this.spentOf(thread.sessionId) : undefined)
+      this.runSteps.follow(thread, this.spentOf(thread))
     }
   }
 
@@ -739,6 +757,7 @@ export class ThreadRunner {
     if (live?.checking) {
       // Its finish is being checked: it stops once the check returns.
       live.stopping = true
+      this.runSteps.stopCheck(threadId)
       this.tryOuts.cancel(threadId)
       return
     }
@@ -1112,6 +1131,7 @@ export class ThreadRunner {
     }
     if (live?.checking) {
       live.stopping = 'coordinator'
+      this.runSteps.stopCheck(threadId)
       return
     }
     if (live && thread.running) {
@@ -1355,17 +1375,19 @@ export class ThreadRunner {
     this.host.changed(workspaceId, config.id)
   }
 
-  /** What a thread has spent, in USD: its session and the sub-tasks it started. */
-  private spentOf(sessionId: string): number | undefined {
-    const own = this.host.spentUsd?.(sessionId) ?? this.host.sessions.costWithSubtasks?.(sessionId)
-    if (own !== undefined) return own
-    return this.host.sessions.getSessionSnapshot?.(sessionId)?.tokenUsage?.costUsd
+  /** What a thread has spent, in USD: its session and the sub-tasks it started, and the second agents that checked a cloud run (CWK-3), which are in no session. */
+  private spentOf(thread: ThreadRecord): number | undefined {
+    const { sessionId } = thread
+    if (!sessionId) return undefined
+    const own = this.host.spentUsd?.(sessionId) ?? this.host.sessions.costWithSubtasks?.(sessionId) ?? this.host.sessions.getSessionSnapshot?.(sessionId)?.tokenUsage?.costUsd
+    const checks = thread.runSteps?.checkSpentUsd
+    return checks ? (own ?? 0) + checks : own
   }
 
   /** Records what a thread with a budget has spent; returns the thread as it is now. */
   private noteSpend(project: LoadedProject, thread: ThreadRecord): ThreadRecord {
     if (!thread.budget || !thread.sessionId) return thread
-    const spent = this.spentOf(thread.sessionId)
+    const spent = this.spentOf(thread)
     if (spent === undefined || spent === (thread.budget.spentUsd ?? 0)) return thread
     return this.patch(project, thread.id, th => {
       if (th.budget) th.budget = { ...th.budget, spentUsd: Math.round(spent * 10_000) / 10_000 }
@@ -2218,7 +2240,7 @@ export class ThreadRunner {
       ...(started.startedFrom?.length ? { startedFrom: started.startedFrom } : {}),
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
       ...(taskFile ? { taskFile } : {}),
-    }), ...(started.runSteps ? [runStepsSection({ opensPullRequest: !!own && !thread.noPullRequest, triesOut: this.triesOut(started), files: thread.worktree ?? started.worktree ? placedRunFiles((started.worktree ?? thread.worktree)!) : [] })] : []), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
+    }), ...(started.runSteps ? [runStepsSection({ opensPullRequest: !!own && !thread.noPullRequest, checks: started.runSteps.steps.some(row => row.step === 'check'), triesOut: this.triesOut(started), files: thread.worktree ?? started.worktree ? placedRunFiles((started.worktree ?? thread.worktree)!) : [] })] : []), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
     const message = thread.task.length < THREAD_TASK_FILE_MIN ? firstMessage() : this.keptAsFile(sessionFolderOf(root, sessionId), firstMessage)
     await this.markTurnStart(workspaceId, project, thread.id)
     // The brief is for the thread's model only: hidden, so its chat starts with the thread's own work.
@@ -2910,7 +2932,10 @@ export class ThreadRunner {
       })
       this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} has pull request #${found.number}`)
     }
-    if (saved?.runSteps && isNew) void this.runSteps.lookedForPullRequest(threadId, false)
+    if (saved?.runSteps && isNew) {
+      const noting = this.runSteps.lookedForPullRequest(threadId, false).finally(() => { this.telling.delete(noting) })
+      this.telling.add(noting)
+    }
     // Saved as merged here, it would never be read as open and then merged: the watcher says it and resolves the thread
     if (isNew || ended) this.host.prFound?.(workspaceId, project, threadId)
     this.host.changed(workspaceId, config.id)
@@ -3533,6 +3558,8 @@ export class ThreadRunner {
       clearInterval(live.subtaskChecks)
       live.subtaskChecks = undefined
     }
+    // CWK-3: a check that its `report_step` waited for has nobody to tell any more
+    if (!live.checking) this.runSteps.stopCheck(live.threadId)
     // Background agents still running wake the session for another turn: not done yet.
     if (evt.reason === 'complete' && (evt.backgroundWorkRunning ?? 0) > 0 && !live.report) return
     let project: LoadedProject
@@ -3597,9 +3624,12 @@ export class ThreadRunner {
       ? { ...live.report, doneWhen: withUnansweredLines(thread.doneWhen, live.report.doneWhen, thread, live.metBefore) }
       : live.sentBack && evt.reason === 'complete' && !stoppedByPerson
         ? withoutScreenshots(live.sentBack, evt.finalText)
-        : fallbackReport(thread, evt, stoppedByPerson)
+        : live.stands && evt.reason === 'complete' && !stoppedByPerson && !evt.finalText?.trim().endsWith('?')
+          ? withLastWords(live.stands, evt.finalText)
+          : fallbackReport(thread, evt, stoppedByPerson)
     live.report = undefined
     live.sentBack = undefined
+    live.stands = undefined
     live.stopping = undefined
     // THR-14: a finished report that lists no screenshots after the thread changed what a page
     // shows is sent back once to take them (only when the project has a run command, and its budget is not spent).
@@ -4073,6 +4103,7 @@ export class ThreadRunner {
         continue
       }
       live.stopping = reason
+      this.runSteps.stopCheck(thread.id)
       if (!live.checking) await this.host.sessions.cancelProcessing(thread.sessionId!).catch(() => {})
     }
     this.host.changed(workspaceId, config.id)
@@ -4153,8 +4184,9 @@ export class ThreadRunner {
 
   // ─── Checks (THR-06) ──────────────────────────────────────────────────────
 
-  /** Whether a finishing thread is checked: Verify with lines and rounds left, or Second opinion. */
+  /** Whether a finishing thread is checked: Verify with lines and rounds left, Second opinion, or the second agent of a cloud run (CWK-3). */
   private checksDue(project: LoadedProject, thread: ThreadRecord): boolean {
+    if (this.runSteps.mayCheck(thread)) return true
     const checks = this.host.checks?.(project)
     if (!checks) return false
     const verify = checks.verify && thread.doneWhen.length > 0 && verifyRoundsLeft(thread.verification)
@@ -4172,6 +4204,39 @@ export class ThreadRunner {
     const ask = this.host.sessions.askSessionModel
     if (!ask) return undefined
     return request => ask.call(this.host.sessions, sessionId, { ...request, maxTokens: LONG_SIDE_REQUEST_MAX_TOKENS, purpose: 'thread-check' })
+  }
+
+  /**
+   * CWK-3: a second agent reads the change of a cloud run. What it is given is the item as the platform sent it, never a word of the
+   * thread's own (`run-check.ts`). It costs at most its part of the run's budget, and never more than what is left of that.
+   */
+  private async checkRun({ thread, claims, signal, onCost }: RunStepCheckRequest): ReturnType<NonNullable<ConstructorParameters<typeof RunStepsKeeper>[0]['check']>> {
+    const at = this.threadWithSteps(thread.id)
+    const { worktree: folder, base, sessionId } = thread
+    const askModel = sessionId ? this.checkerOf(sessionId) : undefined
+    if (!at || !folder || !base || !askModel) return { result: { state: 'not_checked', why: 'no_answer', note: 'no model can be asked here' }, noCriteria: false }
+    const files = keptRunFiles(at.project.workspaceRootPath, at.project.config.slug, thread.workItem?.runId)
+    const item = files.find(file => file.path === 'item.md')?.text
+    const criteria = item ? criteriaOfItemFile(item) : thread.doneWhen
+    const wanted = await wantedOf(item ? files : [{ path: 'item.md', text: thread.task }], criteria, { folder, base })
+    const room = () => {
+      const now = this.threadWithSteps(thread.id)?.thread
+      if (!now?.budget) return undefined
+      return Math.min(now.budget.usd * RUN_CHECK_BUDGET_SHARE - (now.runSteps?.checkSpentUsd ?? 0), now.budget.usd - (this.spentOf(now) ?? 0))
+    }
+    const ask: RunCheckAsk = async ({ onCost: hear, ...request }) => askModel({ ...request, onCost: usd => { hear(usd); onCost(usd) } })
+    const said = this.threadWithSteps(thread.id)?.thread.personSaid?.map(words => words.text)
+    const result = await runCheckOfChange({ ask, folder, base, wanted, claims, signal, room, ...(said?.length ? { said } : {}) })
+    return { result, noCriteria: criteria.length === 0 }
+  }
+
+  /** Asks the model of whoever checks the work of a session: another than the session's own where there is one. */
+  private checkerOf(sessionId: string): RunCheckAsk | undefined {
+    const own = this.host.ask?.(sessionId)
+    if (own) return own
+    const ask = this.host.sessions.askSessionModel
+    if (!ask) return undefined
+    return request => ask.call(this.host.sessions, sessionId, { ...request, maxTokens: LONG_SIDE_REQUEST_MAX_TOKENS, purpose: 'run-check' })
   }
 
   /**
@@ -4236,6 +4301,15 @@ export class ThreadRunner {
       this.host.changed(live.workspaceId, config.id)
     }
     const account = [report.summary, report.did, finalText].filter(s => s && s.trim()).join('\n\n')
+
+    // CWK-3: a cloud run whose change no second agent read as it is now.
+    const sentBack = this.runSteps.mayCheck(thread) ? await this.runSteps.checkAtEnd(thread.id) : undefined
+    if (stoppedNow()) return undefined
+    if (sentBack) {
+      live.stands = report
+      record(th => { th.lastActivityAt = new Date().toISOString() })
+      return sentBack
+    }
 
     // Verify threads before review.
     if (checks.verify && thread.doneWhen.length > 0 && verifyRoundsLeft(thread.verification)) {
@@ -4305,6 +4379,7 @@ export class ThreadRunner {
     const notHeld = await this.tryOuts.atFinish(thread.id)
     if (stoppedNow()) return undefined
     if (notHeld) {
+      live.stands = report
       record(th => { th.lastActivityAt = new Date().toISOString() })
       return notHeld
     }
@@ -4393,7 +4468,12 @@ export class ThreadRunner {
     // CWK-2: its steps end with what is true of them now, the pull request once it was looked for.
     if (thread?.runSteps) {
       void this.runSteps.settle(threadId, report.outcome)
-      if (report.outcome === 'finished') void Promise.resolve(looked).catch(() => undefined).then(() => this.runSteps.lookedForPullRequest(threadId, true))
+      if (report.outcome === 'finished') {
+        const noting = Promise.resolve(looked).catch(() => undefined)
+          .then(() => this.runSteps.lookedForPullRequest(threadId, true))
+          .finally(() => { this.telling.delete(noting) })
+        this.telling.add(noting)
+      }
     }
     if (thread && looked && report.outcome === 'finished' && !thread.pr && this.github.requestsBy) {
       // RUN-19: where the app opens the merge request itself, it is on the thread before the coordinator hears of the report. Told

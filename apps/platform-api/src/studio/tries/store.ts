@@ -18,6 +18,7 @@ export interface TryRow {
   version: number
   startKind: StudioTryStart['kind']
   startId: string
+  startStep: string | null
   model: string | null
   runtimeId: string
   runtimeName: string
@@ -44,13 +45,15 @@ export function stateOfTry({ order, ended }: Pick<TryRow, 'order' | 'ended'>): S
   return order === 'failed' ? 'not_run' : order
 }
 
+export const startOf = ({ startKind: kind, startId: id, startStep }: Pick<TryRow, 'startKind' | 'startId' | 'startStep'>): StudioTryStart => (kind === 'step' ? { kind, id, step: startStep! } : { kind, id })
+
 export const isOver = (state: StudioTryState): boolean => state !== 'waiting' && state !== 'running'
 
 export const tryJson = (row: TryRow): StudioTry => ({
   id: row.id,
   group: row.groupId,
   version: row.version,
-  start: { kind: row.startKind, id: row.startId },
+  start: startOf(row),
   model: row.model,
   runtime: { id: row.runtimeId, name: row.runtimeName },
   area: row.area,
@@ -64,7 +67,7 @@ export const tryJson = (row: TryRow): StudioTry => ({
 })
 
 const triesWith = (tx: OrgTx) => tx.fragment`
-  t.id, t.group_id as "groupId", o.project_version as version, t.start_kind as "startKind", t.start_id as "startId", t.model, coalesce(r.stands_for, r.id) as "runtimeId", r.name as "runtimeName", o.area,
+  t.id, t.group_id as "groupId", o.project_version as version, t.start_kind as "startKind", t.start_id as "startId", t.start_step as "startStep", t.model, coalesce(r.stands_for, r.id) as "runtimeId", r.name as "runtimeName", o.area,
   t.from_try as "fromTry", t.from_step as "fromStep", o.created_by as "createdBy", u.display_name as "createdByName", api_token_name(o.org_id, o.token_id) as "tokenName", o.created_at as "createdAt", o.taken_at as "takenAt", o.ended_at as "endedAt",
   o.state as "order", o.failed, t.ended, trim_scale(t.cost_usd)::text as "costUsd", t.changes, t.is_cut as "isCut"
   from studio_tries t join studio_runtime_orders o on o.org_id = t.org_id and o.id = t.id join studio_runtimes r on r.org_id = o.org_id and r.id = o.runtime_id left join users u on u.id = o.created_by`
@@ -94,8 +97,8 @@ export interface NewTry {
 
 export async function insertTry(tx: OrgTx, { id, projectId, groupId, start, model, from }: NewTry): Promise<void> {
   await tx.named('studio.tries.insert')`
-    insert into studio_tries (org_id, id, project_id, group_id, start_kind, start_id, model, from_try, from_step)
-    values (${tx.orgId}, ${id}, ${projectId}, ${groupId}, ${start.kind}, ${start.id}, ${model}, ${from?.tryId ?? null}, ${from?.step ?? null})`
+    insert into studio_tries (org_id, id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step)
+    values (${tx.orgId}, ${id}, ${projectId}, ${groupId}, ${start.kind}, ${start.id}, ${start.kind === 'step' ? start.step : null}, ${model}, ${from?.tryId ?? null}, ${from?.step ?? null})`
 }
 
 /** The steps that were written after `after`, the oldest writing first, as many as fit into `most` bytes and at least one. */

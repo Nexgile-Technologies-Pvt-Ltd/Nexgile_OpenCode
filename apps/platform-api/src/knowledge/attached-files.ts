@@ -2,15 +2,14 @@
  * The files attached to a saved email (DRD-11), as the converter gives them back: a line of JSON with each one's name,
  * type and size, and then their bytes one after the other.
  */
-import type { KnowledgeContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
-import { knowledgeNameProblem, KNOWLEDGE_ATTACHMENTS_MAX } from '@nexgile/platform-client/schemas/specs-knowledge'
+import type { AttachedFile as AttachedTo, AttachmentRules } from '@nexgile/file-readers/message-parts'
+import { knowledgeNameProblem, knowledgeTypeOfName, KNOWLEDGE_ATTACHMENTS_MAX, type KnowledgeContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { isKnowledgeContentType } from './limits.ts'
 
-export interface AttachedFile {
-  name: string
-  contentType: KnowledgeContentType
-  bytes: Uint8Array
-}
+export type AttachedFile = AttachedTo<KnowledgeContentType>
+
+/** The attached files that Knowledge reads: the types that it knows. */
+export const KNOWLEDGE_ATTACHMENTS: AttachmentRules<KnowledgeContentType> = { typeOf: knowledgeTypeOfName, max: KNOWLEDGE_ATTACHMENTS_MAX }
 
 const NEWLINE = 10
 

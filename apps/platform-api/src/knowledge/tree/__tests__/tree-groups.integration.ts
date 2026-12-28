@@ -6,13 +6,14 @@
  * - `needs`: why a file needs somebody, the most pressing reason first; how many there are in the place, and the list of them.
  * - How many files are being read.
  * - Who: what somebody may not read is in no group and in no number; another organisation and nobody of the project get 404.
- * - 60 folders with 2,000 files.
+ * - 60 folders with 2,000 files, and what a level reads while PostgreSQL does not know yet how many there are.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { KnowledgeFile, KnowledgeFileNeed, KnowledgeTreeLevel } from '@nexgile/platform-client'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createProject, putMember } from '../../../specs/store.ts'
+import { readLevel } from '../store.ts'
 import { treeWorld, type TreeWorld } from './world.ts'
 import type { Who } from '../../../specs/private-areas/__tests__/world.ts'
 
@@ -249,18 +250,27 @@ describe('what needs somebody', () => {
   })
 })
 
-test('60 folders with 2,000 files, half of them from a source: each level in under 100 ms', async () => {
-  const source = await aSource('Shop')
-  await db()`insert into knowledge_folders (id, org_id, project_id, name, created_by) select gen_random_uuid(), ${t.A}, ${place}, 'Folder ' || i, case when i <= 30 then ${t.P.lead.userId}::uuid end from generate_series(1, 60) i`
+/** 60 folders with 2,000 files, half of them from the source, and as many more files at the top as `loose` says. */
+async function fill(orgId: string, projectId: string, by: string, source: string, loose = 0): Promise<void> {
+  await db()`insert into knowledge_folders (id, org_id, project_id, name, created_by) select gen_random_uuid(), ${orgId}, ${projectId}, 'Folder ' || i, case when i <= 30 then ${by}::uuid end from generate_series(1, 60) i`
   await db()`
     with made as (
       insert into knowledge_files (id, org_id, project_id, name, kind, status, current_version, created_by, folder_id, source_id, external_id, source_state)
-      select gen_random_uuid(), ${t.A}, ${place}, 'File ' || i, 'file', case when i % 50 = 0 then 'failed' when i % 70 = 0 then 'processing' else 'ready' end, 1, ${t.P.lead.userId}, k.id,
+      select gen_random_uuid(), ${orgId}, ${projectId}, 'File ' || i, 'file', case when i % 50 = 0 then 'failed' when i % 70 = 0 then 'processing' else 'ready' end, 1, ${by}, k.id,
         case when k.created_by is null then ${source}::uuid end, case when k.created_by is null then i::text end, case when k.created_by is null then 'current' end
-      from generate_series(1, 2000) i join (select id, created_by, row_number() over (order by name) as n from knowledge_folders where project_id = ${place}) k on k.n = 1 + i % 60 returning id
+      from generate_series(1, 2000) i join (select id, created_by, row_number() over (order by name) as n from knowledge_folders where project_id = ${projectId}) k on k.n = 1 + i % 60 returning id
+    ),
+    more as (
+      insert into knowledge_files (id, org_id, project_id, name, kind, status, current_version, created_by)
+      select gen_random_uuid(), ${orgId}, ${projectId}, 'Loose ' || i, 'file', 'ready', 1, ${by} from generate_series(1, ${loose}::int) i returning id
     )
     insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by)
-    select ${t.A}, id, 1, null, 'text/markdown', 10, repeat('a', 64), ${t.P.lead.userId} from made`
+    select ${orgId}, id, 1, null, 'text/markdown', 10, repeat('a', 64), ${by} from (select id from made union all select id from more) all_of_them`
+}
+
+test('60 folders with 2,000 files, half of them from a source: each level in under 100 ms', async () => {
+  const source = await aSource('Shop')
+  await fill(t.A, place, t.P.lead.userId, source)
   await db()`analyze knowledge_files, knowledge_folders, knowledge_versions`
   const ms: Record<string, number> = {}
   for (const [name, ask] of [['ours', () => t.level('pia', null, place, '&of=ours')], ['source', () => t.level('pia', null, place, `&of=${source}`)], ['all', () => t.level('pia', null, place)]] as const) {
@@ -276,4 +286,36 @@ test('60 folders with 2,000 files, half of them from a source: each level in und
   }
   console.log(`KNW-1 top of 2,000 files in 60 folders, median ms: ${Object.entries(ms).map(([name, m]) => `${name} ${m.toFixed(1)}`).join(', ')}`)
   expect(Math.max(...Object.values(ms))).toBeLessThan(100)
+})
+
+test('an organisation that has just brought its files, which PostgreSQL has not counted yet: a level does not read all of them again for each row', async () => {
+  const by = t.P.outsider.userId
+  const { id: projectId } = await t.w.t.db.withOrg(t.B, (tx) => createProject(tx, t.sctx, { userId: by, source: 'person' }, { name: 'New here', key: 'NEW', visibility: 'private' }), { userId: by })
+  await file('counted.md')
+  await db()`analyze knowledge_files, knowledge_folders, knowledge_versions`
+  const source = Bun.randomUUIDv7()
+  await db()`insert into knowledge_sources (id, org_id, project_id, name, kind, created_by) values (${source}, ${t.B}, ${projectId}, 'Shop', 'sharepoint', ${by})`
+  await fill(t.B, projectId, by, source, 500)
+  const read = (inFolder?: string) =>
+    t.w.t.db.withOrg(
+      t.B,
+      async (tx) => {
+        const rows = async () => {
+          const [row] = await tx.named('test.rows_read')<{ n: number }>`
+            select sum(seq_tup_read + coalesce(idx_tup_fetch, 0))::int as n from pg_stat_xact_user_tables where relname in ('knowledge_files', 'knowledge_versions', 'knowledge_folders')`
+          return Number(row!.n)
+        }
+        const before = await rows()
+        const level = await readLevel(tx, projectId, { of: 'ours', limit: 100, ...(inFolder ? { in: inFolder } : {}) })
+        return { level, rows: (await rows()) - before }
+      },
+      { userId: by },
+    )
+  const top = await read()
+  expect([top.level.items.length, top.level.nextCursor !== null]).toEqual([100, true])
+  const inside = await read(top.level.items[0]!.folderId!)
+  expect(inside.level.items.length).toBeGreaterThan(30)
+  // about a dozen times over all of them; once for each row would be several hundred thousand
+  console.log(`KNW-1 rows read for a level of 2,500 files that nobody counted: top ${top.rows}, a folder ${inside.rows}`)
+  expect(Math.max(top.rows, inside.rows)).toBeLessThan(20 * 2_500)
 })

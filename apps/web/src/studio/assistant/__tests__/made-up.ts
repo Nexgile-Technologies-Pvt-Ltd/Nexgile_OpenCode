@@ -7,9 +7,9 @@ export const CHAT = idOf(100)
 
 export const summary = (more: Partial<StudioChatSummary> = {}): StudioChatSummary => StudioChatSummary.parse({ id: CHAT, title: 'Refund a customer', createdAt: AT, updatedAt: AT, busy: false, draftFiles: 0, ...more })
 export const message = (number: number, role: StudioChatMessage['role'], more: Partial<StudioChatMessage> = {}): StudioChatMessage =>
-  StudioChatMessage.parse({ id: idOf(number), role, status: 'done', text: '', seq: 0, error: null, questions: null, answers: null, note: null, documents: [], reading: null, rounds: 0, model: null, costUsd: null, createdAt: AT, finishedAt: AT, ...more })
+  StudioChatMessage.parse({ id: idOf(number), role, status: 'done', text: '', seq: 0, error: null, questions: null, answers: null, note: null, documents: [], proposals: null, reading: null, rounds: 0, model: null, costUsd: null, createdAt: AT, finishedAt: AT, ...more })
 export const writing = (number: number, more: Partial<StudioChatMessage> = {}) => message(number, 'assistant', { status: 'streaming', finishedAt: null, ...more })
-export const assistant = (more: Partial<StudioAssistant> = {}): StudioAssistant => ({ readiness: { ready: true, reason: null, canFix: true, connection: null }, chats: [], ...more })
+export const assistant = (more: Partial<StudioAssistant> = {}): StudioAssistant => ({ readiness: { ready: true, reason: null, canFix: true, connection: null }, chats: [], proposed: null, ...more })
 
 const nobody = { agents: { total: 0, first: [] }, workflows: { total: 0, first: [] }, tests: { total: 0, first: [] } }
 const added = (file: string, part: 'workflows' | 'actions', id: string, title: string) =>

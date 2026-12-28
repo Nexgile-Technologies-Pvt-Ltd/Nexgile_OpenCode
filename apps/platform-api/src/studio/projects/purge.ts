@@ -116,7 +116,7 @@ export const PARTS: readonly Part[] = [
     // project that only some people saw stays hidden from the others (ORG-1).
     table: 'studio_releases', rows: 500,
     go: (tx, id, rows) => tx.named('studio.projects.purge_leave_taken_back')`
-      update studio_releases set project_id = null, was_private = exists (select 1 from studio_projects p where p.org_id = ${tx.orgId} and p.id = ${id} and p.access = 'people')
+      update studio_releases set project_id = null, was_private = exists (select 1 from studio_projects p where p.org_id = ${tx.orgId} and p.id = ${id} and (p.access = 'people' or p.unit_id is not null))
       where org_id = ${tx.orgId} and ctid = any(array(
         select ctid from studio_releases where org_id = ${tx.orgId} and project_id = ${id} and state = 'taken_back' limit ${rows})) returning 1`,
   },
@@ -167,7 +167,7 @@ export async function purgeProject(inOrg: InOrg, projectId: string, mayGo: (tx: 
       // what was told about a project of some people would be there again for those who lost their right, once nothing says that it is shut to them
       await tx.named('studio.projects.purge_notices')`
         delete from notifications where org_id = ${tx.orgId} and type like 'studio.%' and payload ->> 'projectId' = ${projectId}
-          and exists (select 1 from studio_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.access = 'people')`
+          and exists (select 1 from studio_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId} and (p.access = 'people' or p.unit_id is not null))`
       await tx.named('studio.projects.purge')`delete from studio_projects where org_id = ${tx.orgId} and id = ${projectId}`
       return 'gone' as const
     })

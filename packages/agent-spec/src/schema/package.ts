@@ -8,7 +8,7 @@ import type { z } from 'zod'
 import { ActionSchema, type Action } from './actions.ts'
 import { AgentSchema, type Agent } from './agents.ts'
 import { FactsSchema, type DocumentFacts } from './facts.ts'
-import { ConnectionsSchema, DocumentSchema, ManifestSchema, ModelsSchema, PolicySchema, SkillSchema, type Connections, type Manifest, type Models, type PackageDocument, type Skill } from './files.ts'
+import { ConnectionsSchema, DocumentSchema, JavaScriptScriptSchema, ManifestSchema, ModelsSchema, PolicySchema, PythonScriptSchema, SkillSchema, type Connections, type Manifest, type Models, type PackageDocument, type Skill } from './files.ts'
 import { JudgeSchema, type PackageJudge } from './judges.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { LinkSchema, type Link } from './links.ts'
@@ -34,6 +34,9 @@ export interface AgentPackage {
   actions: Record<string, Action>
   numbers: Record<string, PackageNumber>
   policies: Record<string, string>
+  /** The programs of the steps `script`, each language with names of its own: `scripts/<id>.py` and `scripts/<id>.js`. */
+  python: Record<string, string>
+  javascript: Record<string, string>
   connections?: Connections
   models?: Models
   skills: Record<string, Skill>
@@ -70,6 +73,8 @@ export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
   actions: { title: 'Action', format: 'yaml', schema: ActionSchema, before: 'ontology/actions/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   numbers: { title: 'Number', format: 'yaml', schema: NumberSchema, before: 'ontology/numbers/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   policies: { title: 'Policy', format: 'text', schema: PolicySchema, before: 'policies/', after: '.cedar', max: PACKAGE_LIMITS.policies },
+  python: { title: 'Script in Python', format: 'text', schema: PythonScriptSchema, before: 'scripts/', after: '.py', max: PACKAGE_LIMITS.scripts },
+  javascript: { title: 'Script in JavaScript', format: 'text', schema: JavaScriptScriptSchema, before: 'scripts/', after: '.js', max: PACKAGE_LIMITS.scripts },
   connections: { title: 'Connections', format: 'yaml', schema: ConnectionsSchema, before: 'connections.yaml', max: 1 },
   models: { title: 'Models', format: 'yaml', schema: ModelsSchema, before: 'models.yaml', max: 1 },
   skills: { title: 'Skill', format: 'markdown', schema: SkillSchema, before: 'skills/', after: '/SKILL.md', max: PACKAGE_LIMITS.skills },
@@ -158,5 +163,5 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
 
 /** A package that holds nothing but its head, to be filled. */
 export function emptyPackage(manifest: Manifest): AgentPackage {
-  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }
+  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }
 }

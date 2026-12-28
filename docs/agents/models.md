@@ -60,9 +60,9 @@ models:
 | --- | --- | --- |
 | `openai-compatible` | The address up to `/v1`, and a key or `none`. `api: responses` for servers that have `/responses` | |
 | `anthropic` | A key of the API. The sign-in of a person (`sk-ant-oat…`) is refused | |
-| `azure-openai` | The address of the resource, a key, and the name of the deployment as `model` | Not yet: a managed identity cannot be used |
+| `azure-openai` | The address of the resource, a key, and the name of the deployment as `model`. `api: chat` for models of other makers, `api: messages` for Claude | `access` in place of `key` takes a [managed identity, the identity of a pod or a client of Azure](#azure-without-a-key) |
 | `amazon-bedrock` | The region, and as `model` an id, a profile or an ARN. `address` only for a private endpoint | `access: machine` takes the role of the machine or the container |
-| `google-vertex` | The project and the location. Models with Google's own API only (Gemini) | `access: machine` takes the service account of the machine |
+| `google-vertex` | The project and the location. As `model` the name of a Gemini, or `maker/name` for a [model of another maker](#models-of-other-makers-at-google) | `access: machine` takes the service account of the machine |
 | `on-this-machine` | The folder with the files of the model for the [search by meaning](search.md#the-model-on-this-machine). It writes no texts, so it has only the role `embedding` | It needs none, and no network |
 
 More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `maxOutputTokens`, and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. For a [list of models](#models-in-their-order) also `next`, `slowAfter`, `temperature`, `topP` and `agentsMaySet`. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each, and [`labels`](#labels).
@@ -75,13 +75,89 @@ Another vendor can have an API in the form of Anthropic's, as DeepSeek does. Tak
 
 When `AWS_BEARER_TOKEN_BEDROCK` is set in the environment of the program, the AWS client takes it before any access key of the settings. Leave it out if you do not want that.
 
+## Azure without a key
+
+Many companies switch the keys of their Azure resources off. Then the Runtime signs in as who it is in Azure, and no key of the model is stored anywhere. This needs the part `models` of the area ([how to switch a part on](runtime.md#new-parts-of-an-area)). It was tried with a made-up identity service and made-up models that answer and refuse what Microsoft's documents of December 2026 say, and not yet with a real account ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)).
+
+```yaml
+areas:
+  finance:
+    features: [models]
+
+models:
+  connections:
+    azure:
+      kind: azure-openai
+      address: https://example.openai.azure.com   # the resource itself, never the address of a region
+      access: machine
+  areas:
+    finance:
+      main: { connection: azure, model: made-up-deployment, knownAs: gpt-example }
+```
+
+| `access` | Who signs in |
+| --- | --- |
+| `machine` | The managed identity of the machine, of an app (App Service, Functions) or of a container (Container Apps). It has to have exactly one |
+| `{ identity: 00000000-… }` | One of several identities, by its client id |
+| `{ tenant: …, clientId: …, tokenFile: /var/run/secrets/azure/tokens/azure-identity-token }` | A pod on Kubernetes with a workload identity. The chart can [prepare the pod for it](install.md#7-write-the-choices-for-the-cluster) |
+| `{ tenant: …, clientId: …, secret: { env: AZURE_CLIENT_SECRET } }` | A client (service principal) with a secret |
+| `{ tenant: …, clientId: …, certificate: { file: ./client.pem } }` | A client with a certificate, in one PEM file with its key. `password` is for a key that is encrypted. This is better than a secret: the key never leaves the machine |
+
+**What to give in Azure.** The identity needs one role on the resource, and "Owner" or "Contributor" is not enough:
+
+- `Cognitive Services OpenAI User` for the models of OpenAI,
+- `Cognitive Services User` for the models of other makers in Azure AI Foundry, and for Claude. It holds for those of OpenAI too.
+
+A new role holds after up to five minutes. A run that waits for it goes on by itself.
+
+**The way to a model.** `api` says how the model is asked: `responses` (without a line) for OpenAI's, `chat` for those of other makers such as Mistral, Llama or DeepSeek, and `messages` for Claude. One resource can have several connections, one for each way. `model` is always the name of the deployment. When that name says nothing about the model, write [`knownAs`](#settings), so that its price and its limits are known.
+
+**Other clouds.** The address says in which cloud the resource is: `.azure.us` signs in at `login.microsoftonline.us`, `.azure.cn` at `login.partner.microsoftonline.cn`, and everything else at `login.microsoftonline.com`. For an address that does not say it, such as one of your own network, write `signInAddress` and `audience`, the service that the token is for.
+
+**The token** holds for about an hour. The Runtime asks for a new one five minutes before its end, once for all calls, and goes on with the one that it has while the identity service does not answer. One that Azure takes back early is replaced at once. No token stands in a log, a message or a record.
+
+When something is missing, the entry for the operators and [`try-models`](#try-the-models) say it in one sentence:
+
+| What the sentence says | What to do |
+| --- | --- |
+| The identity "loan-agents" lacks the role "Cognitive Services OpenAI User" on the resource "example" | Give it that role there |
+| The resource has no deployment with this name | Look at the name of the deployment, which is not the name of the model |
+| The identity is of another tenant than the resource | Take one of the tenant that the resource belongs to. Azure lets no other one in |
+| The resource takes no key | Write `access` in place of `key` |
+| The connection has the address of a region | Write the address of the resource itself |
+| The network rules do not let this machine in | Allow its address, or take a private endpoint |
+| This machine has no identity, or several | Give it one, or name one by its client id |
+
+## Models of other makers at Google
+
+A connection of the kind `google-vertex` asks Gemini with Google's own API. A model of another maker is written with its maker, and the Runtime asks it in the way that its maker knows. This needs the part `models` of the area too, and was tried with made-up models only ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)).
+
+```yaml
+models:
+  connections:
+    google: { kind: google-vertex, project: example-project, location: europe-west4, access: machine }
+  areas:
+    finance:
+      main: { connection: google, model: anthropic/claude-example }
+      judge: { connection: google, model: mistralai/mistral-example, prices: { input: "0.40", output: "2.00" } }
+```
+
+| `model` | How it is asked |
+| --- | --- |
+| `gemini-…`, `google/…`, or `projects/…/endpoints/…` for one that you have trained | Google's own API |
+| `anthropic/…` | In the form of Anthropic. What Claude takes and does not take is the same as at Anthropic. In a location that is not `global`, a price of the list is a tenth higher |
+| `mistralai/…`, `ai21/…` | In the form of a chat, at the address of the model |
+| `meta/…`, `deepseek-ai/…` and every other maker | In the form of a chat, at the address that all of them share |
+
+The sign-in is the one of the connection. The account needs the role "Vertex AI User" (`roles/aiplatform.user`) in the project, the Vertex AI API has to be on there, and most of these models have to be enabled once in the Model Garden. A message says which of the three is missing. Not every model is in every location.
+
 ## Try the models
 
 ```sh
 bun run apps/agent-runtime/src/main.ts try-models --settings runtime.yaml
 ```
 
-It asks each model on each connection one short question, with the keys, the proxy and the certificates of the settings, and says for each whether it answers, whether it calls a tool when it is asked to, the exact version, the time, the tokens and the cost. A reserve is asked like every other model. So is each model of a [list](#models-in-their-order), with its place, and the line says which values it does not take. One for the search by meaning makes the vectors of two short texts. It needs no database, writes nothing, and ends with 1 when one of them does not answer. Each question costs what a few hundred tokens cost.
+It is the test of a model from the command line, and it says in one sentence what is missing: the identity, its role, or the name of the deployment. It asks each model on each connection one short question, with the keys, the proxy and the certificates of the settings, and says for each whether it answers, whether it calls a tool when it is asked to, the exact version, the time, the tokens and the cost. A reserve is asked like every other model. So is each model of a [list](#models-in-their-order), with its place, and the line says which values it does not take. One for the search by meaning makes the vectors of two short texts. It needs no database, writes nothing, and ends with 1 when one of them does not answer. Each question costs what a few hundred tokens cost.
 
 ## How much a model should think
 
@@ -217,6 +293,17 @@ An agent can ask for its own values in its file, as text: `temperature: "0.2"` a
 
 Both are part of the [test report](test-report.md#the-values-of-a-model), like `thinking` and `agentsMaySet`: after a change the releases of the area need new tests before they can be activated.
 
+### Pictures
+
+A model that can see gets pages of scans and photos as pictures, when an area [allows that](files.md#a-model-that-can-see). Two more fields say what a model does with them:
+
+| Field | Meaning |
+| --- | --- |
+| `sees` | `true`: it takes pictures. `false`: it gets the text alone. Without it, the list of models that comes with the Runtime says so, and a model that is not in it gets none |
+| `pictureTokens` | The most tokens that its vendor counts for one picture of 1,568 dots, for the budget before a call. Without it 6,500, the highest number that a vendor named in December 2026 (48,200 for `gpt-4o-mini`). The invoice counts what the vendor says after the call |
+
+A vendor that refuses a request with pictures is asked at once without them, because the text of the pages stands in it too. When that is taken, the model gets the text alone for an hour, and the operators get an entry (`model.no_pictures`). A model that cannot see and says nothing about it only answers worse: `try-models` does not find that, so look at one run.
+
 ### One reserve
 
 An area without the part `models` has one reserve, as it always had: the role `reserve`, for the role `main` alone. It goes on to work after the part is on, until `main` has a `next`.
@@ -241,7 +328,7 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 | No connection, 429, or an error of the server (5xx, or no answer in time) | Asks up to three times, after about 1 and 4 seconds, or after the time that the vendor names, up to 20 seconds. A vendor that said nothing at all until its time was over is asked once. Then the reserve, if it may. In a role with a [list](#models-in-their-order), the first call that gets no answer asks once more after a second, and then the next model. All other calls go to the next model at once. Else the step [waits and tries again later](agent-step.md#a-model-that-is-away), if need be for hours. After five minutes without an answer, `away`: an entry for the operators, also when the reserve does the work |
 | The answer breaks off in the middle | Is not repeated here, because it may have cost something. The step decides |
 | The answer does not end | Is cut off after 10 MB and 1,000 bytes for each token that the model may write, and counts as one that broke off. The library of AWS reads the answers of Amazon Bedrock by itself, without this limit |
-| 401, 403, or an error of the sign-in of AWS or Google | `not_allowed`, and an entry for the operators. The step [waits](agent-step.md#a-model-that-is-away) for a key that is taken, and asks again after 10 seconds, a minute, and then every 5 to 30 minutes. So it does for the next two |
+| 401, 403, or an error of the sign-in of AWS, Azure or Google | `not_allowed`, and an entry for the operators. The step [waits](agent-step.md#a-model-that-is-away) for a key that is taken, and asks again after 10 seconds, a minute, and then every 5 to 30 minutes. So it does for the next two |
 | The vendor does not have the model any more | `model_gone`, and an entry for the operators |
 | The role has no model in this area | `not_set_up`, and an entry for the operators |
 | The text is too long, the vendor's filter refuses, or the request is wrong | `too_long`, `filtered` or `bad_request`. Never the reserve |
@@ -315,6 +402,6 @@ import { networkSettings, openNetwork } from '@nexgile/agent-runtime/http'
 - In the program, `runtime.models` is the client and `runtime.network.fetch` the way to the outside (`apps/agent-runtime/src/models-part.ts`). Use this `fetch` for every call that leaves the program.
 - `createModelClient(parts)` gives the `ModelClient` of the contracts. Vendors are reached only through Pi's adapters (`@earendil-works/pi-ai`).
 - `models.call(request, signal, watch)`: `watch.text(piece)` gets the text as it comes, and `watch.enough` ends the call with `ended: 'enough'`. The calls that nobody watches are as they were.
-- `packages/agent-runtime/src/testing/vendors.ts` starts made-up vendors on this machine: all five kinds, with each failure. Use it for a test that needs a real connection, and `ScriptedModel` for all others.
+- `packages/agent-runtime/src/testing/vendors.ts` starts made-up vendors on this machine: all kinds, with each failure. `startAzure` in `testing/azure-identity.ts` is the identity service of Azure and a resource that knows who has which role. Use it for a test that needs a real connection, and `ScriptedModel` for all others.
 - Both refuse a request that a real vendor would refuse. `packages/agent-runtime/src/testing/vendor-rules.ts` has the rules as the vendors publish them, with the pages. When a vendor refuses something that they let pass, add the rule there first. For a model that you write yourself in a test, call `mustBeTaken(request)`.
 - Tests: `bun test ./packages/agent-runtime/src/models ./packages/agent-runtime/src/http`.

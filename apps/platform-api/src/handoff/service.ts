@@ -47,6 +47,7 @@ import { dependenciesOf, keyOf, readItem, requireItem, type WorkItemRow } from '
 import { textArray, uuidArray } from '../specs/work-items/rules.ts'
 import { addComment, setByTicket, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
 import { lockOrgHandoff, noRoomFor, personRateDecision, personRunsLastHour, runsWaiting, type HandoffLimit, type NoRoom } from './limits.ts'
+import type { RunPullRequests } from './pull-requests.ts'
 import { closeSteps, makeSteps } from './steps.ts'
 import { activeRunOfItem, heldRuns, isFinal, itemKeyOf, itemKeysOf, readRun, roundAskedAt, runActor, waitingRuns, type RunRow } from './store.ts'
 
@@ -83,6 +84,8 @@ export interface HandoffMetrics {
   syncEvents: Pick<Counter, 'inc'>
   /** `handoff_step_events_total{result}` (CWK-2). */
   stepEvents: Pick<Counter, 'inc'>
+  /** `handoff_tries_total{result}` (CWK-4). */
+  tries: Pick<Counter, 'inc'>
   /** `handoff_budget_refusals_total{limit}`. */
   budgetRefusals: Pick<Counter, 'inc'>
 }
@@ -101,10 +104,12 @@ export interface HandoffEnv {
   now: () => number
   logger: Logger
   metrics: HandoffMetrics
-  /** OPS-16: `specs.run_in_cloud` (and DSI-1's `specs.contracts`, CWK-2's `specs.run_steps`, `specs.knowledge` for the meetings it reads) for the organisation (and the person). */
-  flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.knowledge', ctx: { orgId: string; userId?: string }) => boolean
+  /** OPS-16: `specs.run_in_cloud` (and DSI-1's `specs.contracts`, CWK-2's `specs.run_steps`, CWK-3's `specs.run_check`, `specs.knowledge` for the meetings it reads, `specs.tests` for the results of a try) for the organisation (and the person). */
+  flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.run_check' | 'specs.knowledge' | 'specs.tests', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-15's runner calls. */
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
+  /** The pull requests of the runs, at their Git hosts (CWK-4). */
+  pullRequests?: RunPullRequests
 }
 
 let active: HandoffEnv | null = null
@@ -435,7 +440,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
       select ${tx.orgId}, ${id}, t.item_id, t.n from unnest(${uuidArray(items.slice(1).map((row) => row.id))}::uuid[]) with ordinality as t(item_id, n)`
   }
   // CWK-2: one that only reads builds nothing, so it has no steps
-  if ((input.mode ?? 'code') === 'code' && env.flagEnabled('specs.run_steps', { orgId: tx.orgId, userId: input.requestedBy })) await makeSteps(tx, { id, openPullRequest: input.openPullRequest ?? true }, 1, at)
+  if ((input.mode ?? 'code') === 'code' && env.flagEnabled('specs.run_steps', { orgId: tx.orgId, userId: input.requestedBy })) await makeSteps(env, tx, { id, openPullRequest: input.openPullRequest ?? true }, 1, input.requestedBy, at)
   if (waits || room) await enqueueWaitingCheck(tx, id, 1, nowMs, 1)
   else await enqueueRunJobs(env, tx, id, nowMs, 1)
   const run = await readRun(tx, id)

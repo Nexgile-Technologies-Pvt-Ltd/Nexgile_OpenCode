@@ -7,7 +7,7 @@ import type { Clock, ContentChecks, JsonObject } from '../contracts/index.ts'
 import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
 import type { RunStart } from '../interpreter/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import type { FileGiver, Store, TriggerKind } from '../store/index.ts'
+import type { AreaTx, FileGiver, Store, TriggerKind } from '../store/index.ts'
 import type { FieldCode } from './field-code.ts'
 import type { HeadersOfStart } from './passed-on.ts'
 
@@ -109,6 +109,8 @@ export interface StartRequest {
   isTrial?: boolean
   /** For a test of a package: words in the field of a file that are the number of none stay words, and an agent that reads them hears that there is no such file. */
   takesWordsForFiles?: boolean
+  /** Written with the new run, in the same transaction, and not when the case has its run already. What it throws takes the start back. */
+  alsoWrite?(tx: AreaTx, runId: string): Promise<void>
 }
 
 /** An event that its sender has proven. */

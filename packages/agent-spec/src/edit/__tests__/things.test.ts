@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { bytes } from '../../check/__tests__/helpers.ts'
 import type { PackageFiles } from '../../files/index.ts'
-import type { PartName } from '../../schema/index.ts'
+import { partOfPath, type PartName } from '../../schema/index.ts'
 import { edit, usesOfThing, type Command } from '../index.ts'
 import { after, difference, done, everything, findings, refund, refused, REFUND, textIn, valueIn } from './helpers.ts'
 
@@ -51,11 +51,11 @@ describe('another id', () => {
   test('each thing of the package with everything', () => {
     const before = findings(everything).sort()
     for (const file of everything.keys()) {
-      const [, part, id] = /^(?:ontology\/)?(\w+)\/([\w-]+)[./]/.exec(file) ?? []
-      if (part === undefined || id === undefined) continue
-      const renamed = after(everything, rename(part as PartName, id, 'a-new-name'))
+      const { part, id } = partOfPath(file)!
+      if (id === undefined) continue
+      const renamed = after(everything, rename(part, id, 'a-new-name'))
       const said = findings(renamed).map((line) => line.replaceAll('a-new-name', id)).sort()
-      expect([file, said, usesOfThing(renamed, part as PartName, id)]).toEqual([file, before, []])
+      expect([file, said, usesOfThing(renamed, part, id)]).toEqual([file, before, []])
     }
   }, 30_000)
   test('goes into the rights, not into their comments, and not into another kind of thing', () => {

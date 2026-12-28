@@ -35,7 +35,7 @@ export function createPageReader({ mostMs = MOST_MS, mostMemory = MOST_MEMORY, c
   return {
     async read(bytes, order, signal) {
       const answer = await readers.run(bytes, { args: [JSON.stringify(order)], ...(signal && { signal }) })
-      return answer.ok ? { ok: true, read: JSON.parse(answer.said) as PageRead } : answer
+      return answer.ok ? { ok: true, read: JSON.parse(answer.said) as PageRead } : { ok: false, why: answer.why }
     },
   }
 }

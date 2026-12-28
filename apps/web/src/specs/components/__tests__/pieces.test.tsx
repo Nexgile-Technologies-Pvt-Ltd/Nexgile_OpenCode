@@ -13,7 +13,7 @@ import { FINDING_KINDS, KIND_LOOK, KindChip } from '../KindChip'
 import type { PieceAction } from '../piece-actions'
 import { cutAt, SENTENCE_LIMIT, TITLE_LIMIT } from '../piece-text'
 import { WordTip, WordTipButton } from '../WordTip'
-import { isWordTipClosed, setWordTipClosed, wordTipKey, type WordTipState } from '../word-tips'
+import { setWordTipChoice, wordTipChoice, wordTipKey, type WordTipState } from '../word-tips'
 
 const press = (label: string): PieceAction => ({ label, onPress: () => {} })
 const card = (props: Partial<AlertCardProps> = {}) => <AlertCard kind="warning" title="Code and page differ" text="The page says 90." main={press('Decide')} {...props} />
@@ -148,7 +148,10 @@ describe('WordTip', () => {
   const tip = (isOpen: boolean): WordTipState => ({ word: 'page', isOpen, cardId: 'card', button: { current: null }, open: () => {}, close: () => {} })
 
   test('the question, the answer, the three rules in their order, the example', () => {
-    expect(textOf(render(<WordTip tip={tip(true)} words={words} />))).toBe('What is a page? One part of the product. Make a new one when people name it. Put it under another when it only makes sense there. Do not make one for each screen. See a good example')
+    expect(textOf(render(<WordTip tip={tip(true)} words={words} />))).toBe('What is a page? One part of the product. Make a new one when people name it. Put it under another when it only makes sense there. Do not make one for each screen. See a good example (opens in a new tab)')
+  })
+  test('what has no levels says when to use one that is there', () => {
+    expect(textOf(render(<WordTip tip={tip(true)} words={{ question: 'What is a skill?', answer: 'A rule.', makeNew: 'when you said it twice.', useThere: 'when it is about the same work.', doNot: 'write facts in it.' }} />))).toBe('What is a skill? A rule. Make a new one when you said it twice. Use one that is there when it is about the same work. Do not write facts in it.')
   })
   test('a rule or an example without words is left out', () => {
     expect(textOf(render(<WordTip tip={tip(true)} words={{ question: 'What?', answer: 'That.' }} />))).toBe('What? That.')
@@ -158,9 +161,12 @@ describe('WordTip', () => {
     expect(render(<WordTipButton tip={tip(false)} question={words.question} />)).toContain('aria-label="What is a page?"')
     expect([true, false].map(isOpen => render(<WordTipButton tip={tip(isOpen)} question="?" />).match(/aria-expanded="\w+"/)?.[0])).toEqual(['aria-expanded="true"', 'aria-expanded="false"'])
   })
+  test('in the line of a page the (i) is a part of the line', () => {
+    expect(render(<WordTipButton tip={tip(false)} question="What is a page?" inBar="page-bar-button page-bar-word" />)).toMatch(/class="page-bar-button page-bar-word"[^>]*data-bar-part="word"/)
+  })
 })
 
-describe('which tips are closed', () => {
+describe('what a person did with a tip', () => {
   function memory(refuses = false) {
     const kept = new Map<string, string>()
     const no = () => { if (refuses) throw new Error('refused') }
@@ -172,24 +178,32 @@ describe('which tips are closed', () => {
     }
   }
 
-  test('for each person and each word, and opened again', () => {
+  test('for each person and each word: nothing yet, closed, opened again', () => {
     const storage = memory()
-    setWordTipClosed('olivia', 'page', true, storage)
+    expect(wordTipChoice('olivia', 'page', storage)).toBeNull()
+    setWordTipChoice('olivia', 'page', 'closed', storage)
     expect([...storage.kept.keys()]).toEqual([wordTipKey('olivia', 'page')])
-    expect([['olivia', 'page'], ['olivia', 'phase'], ['eddie', 'page']].map(([person, word]) => isWordTipClosed(person!, word!, storage))).toEqual([true, false, false])
-    setWordTipClosed('olivia', 'page', false, storage)
+    expect([['olivia', 'page'], ['olivia', 'phase'], ['eddie', 'page']].map(([person, word]) => wordTipChoice(person!, word!, storage))).toEqual(['closed', null, null])
+    setWordTipChoice('olivia', 'page', 'open', storage)
+    expect(wordTipChoice('olivia', 'page', storage)).toBe('open')
+    setWordTipChoice('olivia', 'page', null, storage)
     expect(storage.kept.size).toBe(0)
-    expect(isWordTipClosed('olivia', 'page', storage)).toBe(false)
+  })
+
+  test('what somebody else wrote there is no choice', () => {
+    const storage = memory()
+    storage.kept.set(wordTipKey('olivia', 'page'), 'true')
+    expect(wordTipChoice('olivia', 'page', storage)).toBeNull()
   })
 
   test('a browser that refuses storage keeps it for this visit, and nothing throws', () => {
     for (const storage of [memory(true), null]) {
       const person = storage ? 'refused' : 'without'
-      expect(isWordTipClosed(person, 'page', storage)).toBe(false)
-      setWordTipClosed(person, 'page', true, storage)
-      expect(isWordTipClosed(person, 'page', storage)).toBe(true)
-      setWordTipClosed(person, 'page', false, storage)
-      expect(isWordTipClosed(person, 'page', storage)).toBe(false)
+      expect(wordTipChoice(person, 'page', storage)).toBeNull()
+      setWordTipChoice(person, 'page', 'closed', storage)
+      expect(wordTipChoice(person, 'page', storage)).toBe('closed')
+      setWordTipChoice(person, 'page', 'open', storage)
+      expect(wordTipChoice(person, 'page', storage)).toBe('open')
     }
   })
 })

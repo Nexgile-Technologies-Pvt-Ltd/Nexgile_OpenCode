@@ -275,7 +275,7 @@ describe('the blocks as they render', () => {
     expect(render(<NeedsAttentionView snapshot={{ status: 'loading' }} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)).toContain('data-specs-skeleton')
     const failed = render(<NeedsAttentionView snapshot={{ status: 'error', error: new Error('offline') }} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
     expect(failed).toContain('data-specs-problem')
-    const none = render(<NeedsAttentionView snapshot={{ status: 'ready', home: home(), error: null }} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
+    const none = render(<NeedsAttentionView snapshot={{ status: 'ready', home: home(), error: null, asked: 1 }} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
     expect(textOf(none)).toContain(en('specs.project.attention.empty'))
     expect(none).not.toContain('data-attention=')
   })
@@ -285,6 +285,7 @@ describe('the blocks as they render', () => {
     const blocked = Array.from({ length: 10 }, (_, i) => ({ workItemId: ID(100 + i), key: `NEX-${i + 1}`, title: `Item ${i + 1}`, blockedReason: i === 0 ? '' : 'Waiting on legal', updatedAt: at }))
     const snapshot = {
       status: 'ready' as const,
+      asked: 1,
       error: null,
       home: home({
         approvals: { count: 1, items: [{ requestId: ID(1), specId: ID(2), specSlug: 'sign-in', specName: 'Sign-in links', phase: 'requirements', documentId: ID(3), requestedAt: at, requestedByName: 'Eddie Editor' }] },
@@ -310,7 +311,7 @@ describe('the blocks as they render', () => {
   })
 
   test('RUL-5: questions to an expert say how many wait, or how many sentences are to be read, and no day: they have none', () => {
-    const snapshot = (waiting: number, toRead: number) => ({ status: 'ready' as const, error: null, home: home({ expertQuestions: { count: 1, items: [{ waiting, toRead, sentAt: new Date(NOW - 3_600_000).toISOString(), sentByName: 'Eddie Editor' }] } }) })
+    const snapshot = (waiting: number, toRead: number) => ({ status: 'ready' as const, error: null, asked: 1, home: home({ expertQuestions: { count: 1, items: [{ waiting, toRead, sentAt: new Date(NOW - 3_600_000).toISOString(), sentByName: 'Eddie Editor' }] } }) })
     const shown = (waiting: number, toRead: number) => textOf(render(<NeedsAttentionView snapshot={snapshot(waiting, toRead)} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />))
     expect(shown(8, 2)).toContain('8 questions wait for you')
     expect(shown(1, 0)).toContain('1 question waits for you')
@@ -319,7 +320,7 @@ describe('the blocks as they render', () => {
   })
 
   test('RUL-3: the rules that wait for the person are one entry with their number, linked to the queue', () => {
-    const snapshot = { status: 'ready' as const, error: null, home: home({ ruleChecks: { count: 1, items: [{ waiting: 40, sentAt: new Date(NOW - 3_600_000).toISOString(), sentByName: 'Eddie Editor' }] } }) }
+    const snapshot = { status: 'ready' as const, error: null, asked: 1, home: home({ ruleChecks: { count: 1, items: [{ waiting: 40, sentAt: new Date(NOW - 3_600_000).toISOString(), sentByName: 'Eddie Editor' }] } }) }
     expect(attentionTotal(snapshot.home)).toBe(1)
     const html = render(<NeedsAttentionView snapshot={snapshot} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
     expect([...html.matchAll(/data-attention="(\w+)"/g)].map(m => m[1])).toEqual(['ruleChecks'])
@@ -332,7 +333,7 @@ describe('the blocks as they render', () => {
   test('SCP-2: clauses of a contract that are due, with their day, state and list, linked to the clause and counted', () => {
     const clause = (n: number, dueOn: string, number: string | null) => ({ demandId: ID(n), listId: ID(80), listName: 'Contract 2026', number, text: '<b>Archive</b> of invoices', dueOn, delivery: 'in_work' as const })
     const day = new Date(NOW).toISOString().slice(0, 10)
-    const snapshot = { status: 'ready' as const, error: null, home: home({ contractClauses: { count: 2, items: [clause(70, '2020-01-31', '4.2'), clause(71, day, null)] } }) }
+    const snapshot = { status: 'ready' as const, error: null, asked: 1, home: home({ contractClauses: { count: 2, items: [clause(70, '2020-01-31', '4.2'), clause(71, day, null)] } }) }
     expect(attentionTotal(snapshot.home)).toBe(2)
     const html = render(<NeedsAttentionView snapshot={snapshot} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
     expect([...html.matchAll(/data-attention="(\w+)"/g)].map(m => m[1])).toEqual(['contractClauses'])
@@ -346,7 +347,7 @@ describe('the blocks as they render', () => {
   })
 
   test('SCP-6: questions that wait for the person open their own page, with how many and until when', () => {
-    const snapshot = { status: 'ready' as const, error: null, home: home({ questionSets: { count: 2, items: [{ setId: ID(90), title: '<b>Dispatch</b>', waiting: 3, dueOn: '2027-01-12' }, { setId: ID(91), title: 'Sales', waiting: 1, dueOn: '2027-01-13' }] } }) }
+    const snapshot = { status: 'ready' as const, error: null, asked: 1, home: home({ questionSets: { count: 2, items: [{ setId: ID(90), title: '<b>Dispatch</b>', waiting: 3, dueOn: '2027-01-12' }, { setId: ID(91), title: 'Sales', waiting: 1, dueOn: '2027-01-13' }] } }) }
     expect(attentionTotal(snapshot.home)).toBe(2)
     const html = render(<NeedsAttentionView snapshot={snapshot} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
     expect([...html.matchAll(/data-attention="(\w+)"/g)].map(m => m[1])).toEqual(['questionSets'])
@@ -358,7 +359,7 @@ describe('the blocks as they render', () => {
 
   test('IMP-5: an urgent fix whose spec is overdue: its bug and line, who owes it until when, linked to its page and counted', () => {
     const late = (n: number, workItemKey: string | null, ownerName: string | null) => ({ fixId: ID(n), text: 'Card payments <b>failed</b>', workItemKey, ownerName, dueOn: '2026-12-15' })
-    const snapshot = { status: 'ready' as const, error: null, home: home({ urgentFixes: { count: 2, items: [late(60, 'NEX-7', 'Eddie Editor'), late(61, null, null)] } }) }
+    const snapshot = { status: 'ready' as const, error: null, asked: 1, home: home({ urgentFixes: { count: 2, items: [late(60, 'NEX-7', 'Eddie Editor'), late(61, null, null)] } }) }
     expect(attentionTotal(snapshot.home)).toBe(2)
     const html = render(<NeedsAttentionView snapshot={snapshot} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
     expect([...html.matchAll(/data-attention="(\w+)"/g)].map(m => m[1])).toEqual(['urgentFixes'])
@@ -373,7 +374,7 @@ describe('the blocks as they render', () => {
   test("AUTO-3: an automation's call waiting for approval: its name, the tool in words, Test run for a test's; the link opens the run; counted in the total", () => {
     const at = new Date(NOW - 5 * 60_000).toISOString()
     const call = (n: number, test: boolean, name: string) => ({ callId: ID(n), runId: ID(n + 1), automationId: ID(n + 2), automationName: name, tool: 'suggest_spec_change', test, createdAt: at, expiresAt: new Date(NOW + 6 * 864e5).toISOString() })
-    const snapshot = { status: 'ready' as const, error: null, home: home({ automationCalls: { count: 3, items: [call(10, true, 'Review designs'), call(20, false, '<b>Nightly</b>')] } }) }
+    const snapshot = { status: 'ready' as const, error: null, asked: 1, home: home({ automationCalls: { count: 3, items: [call(10, true, 'Review designs'), call(20, false, '<b>Nightly</b>')] } }) }
     expect(attentionTotal(snapshot.home)).toBe(3)
     expect(automationCallHref(ID(11), PLACE)).toBe(`/o/acme/specs/NEX/automations/runs/${ID(11)}`)
     const html = render(<NeedsAttentionView snapshot={snapshot} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
@@ -392,7 +393,7 @@ describe('the blocks as they render', () => {
 
   test('names that are HTML show as text', () => {
     const at = new Date(NOW).toISOString()
-    const snapshot = { status: 'ready' as const, error: null, home: home({ blockedItems: { count: 1, items: [{ workItemId: ID(1), key: 'NEX-1', title: '<img src=x onerror=alert(1)>', blockedReason: '<b>why</b>', updatedAt: at }] } }) }
+    const snapshot = { status: 'ready' as const, error: null, asked: 1, home: home({ blockedItems: { count: 1, items: [{ workItemId: ID(1), key: 'NEX-1', title: '<img src=x onerror=alert(1)>', blockedReason: '<b>why</b>', updatedAt: at }] } }) }
     const html = render(<NeedsAttentionView snapshot={snapshot} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />)
     expect(html).not.toContain('<img')
     expect(html).not.toContain('<b>')

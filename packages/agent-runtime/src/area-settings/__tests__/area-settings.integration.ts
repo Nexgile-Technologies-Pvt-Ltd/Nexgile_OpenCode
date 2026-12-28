@@ -2,7 +2,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { SQL } from 'bun'
 import type { Json } from '../../contracts/index.ts'
-import { addSetting, getNewestSetting, holdSettings, listAreaEvents, listSettingChanges, putPerson } from '../../store/index.ts'
+import { addAreaEvent } from '../../record/index.ts'
+import { addSetting, type AreaTx, getNewestSetting, holdSettings, listAreaEvents, listSettingChanges, putPerson } from '../../store/index.ts'
 import { addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { sealSetting, type SettingAnswer, settingDigest } from '../index.ts'
 import { type Files, keysOf, programOn } from './rig.ts'
@@ -81,6 +82,24 @@ describe('what holds', () => {
     expect((await start({ finance: { most: 30 } })).live.of('finance', 'most')).toBe(30)
     // the file says nothing any more, so nothing limits the value of the Console
     expect((await start()).live.of('finance', 'most')).toBe(40)
+  })
+
+  test('what is done together with a change is done with it or not at all, once, and not for a proposal', async () => {
+    const program = await start()
+    const done: string[] = []
+    const also = (what: string) => async (tx: AreaTx) => {
+      done.push(what)
+      await addAreaEvent(tx, program.clock, { type: 'connection.secret_stored', v: 1, actor: { kind: 'person', id: 'ada' }, details: { connection: what, version: 1 } })
+      if (what === 'broken') throw new Error('not kept')
+    }
+    const input = { name: 'rule', value: 5, replaces: null, by: 'ada', reason: 'why not' }
+    const before = (await events()).length
+    await expect(program.desk.change('finance', input, also('broken'))).rejects.toThrow('not kept')
+    expect([await newest('rule'), (await events()).length]).toEqual([null, before])
+    expect(await program.desk.change('finance', input, also('kept'))).toEqual({ kind: 'changed', number: 1 })
+    expect(await program.desk.change('finance', input, also('once more'))).toEqual({ kind: 'changed', number: 1 })
+    expect(codeOf(await program.desk.change('finance', { ...input, name: 'owners', value: ['finance-lead'] }, also('waits')))).toBe('waits')
+    expect(done).toEqual(['broken', 'kept'])
   })
 
   test('with the switch off, or locked in the file, only the file counts, and the change is still there', async () => {

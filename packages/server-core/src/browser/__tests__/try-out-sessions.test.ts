@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTryOutBrowsing, tryOutBrowsingOf, tryOutMayReach, tryOutRefusal, type TryOutBrowsing } from '../try-out-sessions'
-import { readTypedSecretsProject, resolveTypedText, TypedValueRegistry } from '../typed-secrets'
+import { projectTestAccountsNote, readTypedSecretsProject, resolveTypedText, TypedValueRegistry } from '../typed-secrets'
 
 const refused: string[] = []
 const browsing = (o: Partial<TryOutBrowsing> = {}): TryOutBrowsing => ({
@@ -33,6 +33,15 @@ describe('addresses', () => {
     expect(tryOutMayReach('s1', '::1', 4000)).toBe(true)
     expect(tryOutMayReach('s1', 'shop.example', 443)).toBe(false)
     expect(tryOutMayReach('s1', 'bad host', 443)).toBe(false)
+  })
+
+  test('what the browser calls for itself is refused and not told; the same host is told when a page asks for it', () => {
+    setTryOutBrowsing('s1', browsing())
+    for (const host of ['www.google.com', 'content-autofill.googleapis.com', 'clients2.google.com', 'r4.gvt1.com', 'update.googleapis.com']) expect(tryOutMayReach('s1', host, 443)).toBe(false)
+    expect(refused).toEqual([])
+    expect(tryOutMayReach('s1', 'www.google.com.evil.example', 443)).toBe(false)
+    expect(tryOutRefusal('s1', 'https://www.google.com/recaptcha/api.js')).toMatchObject({ reason: 'not-allowed' })
+    expect(refused).toEqual(['www.google.com.evil.example', 'www.google.com'])
   })
 
   test('an address that the project allows opens, on its path only, and production never', () => {
@@ -70,6 +79,16 @@ describe('test accounts', () => {
     // nobody approved the file: a secret is not typed, and the words are for whoever tries it out
     await expect(type('LOCAL_MAX_PASSWORD')).rejects.toThrow('could_not_try')
     await expect(type('LOCAL_LEA_PASSWORD', 'http://localhost:5000/')).rejects.toThrow('not on it')
+    // what is said at the first page: the made one was given to the application, the secret one types nothing
+    const note = projectTestAccountsNote(project)!
+    expect(note).toContain('LOCAL_LEA_EMAIL (lea@shop.test), LOCAL_LEA_PASSWORD, LOCAL_MAX_EMAIL (max@shop.test).')
+    expect(note).toContain('LOCAL_LEA_PASSWORD: made for this try, and the application was given it when it started.')
+    expect(note).toContain('LOCAL_MAX_PASSWORD: nothing is typed, because nobody approved the file')
+    expect(note).not.toMatch(/made-1|LIVE_BOSS|project admin|Blocked|seed/)
+    const approved = projectTestAccountsNote({ folder, parsed: project.parsed, approved: true, tryOut: true })!
+    expect(approved).toContain('LOCAL_MAX_PASSWORD.')
+    expect(approved).not.toMatch(/nothing is typed|made for this try/)
+    expect(projectTestAccountsNote({ ...project, parsed: { ...project.parsed, environments: [] } })).toBeNull()
     // an account of production is only words here
     expect(await type('LIVE_BOSS_PASSWORD')).toBe('LIVE_BOSS_PASSWORD')
     rmSync(folder, { recursive: true, force: true })

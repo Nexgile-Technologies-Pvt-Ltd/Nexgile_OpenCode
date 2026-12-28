@@ -24,6 +24,7 @@ import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
+import { showTab } from './support/side-panel.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -159,6 +160,7 @@ test('components: cards with errors as typed, # mentions across documents, the c
     await expect(page).toHaveURL(new RegExp(`/design/components/BillingService$`))
     await expect(page.locator(`[data-component-definition="${billing}"]`)).toContainText('Billing service')
     await expect(page.locator(`[data-component-definition="${billing}"]`)).toContainText('Charges cards and keeps invoices')
+    await showTab(page, 'connections')
     await expect(page.locator(`[data-mentioned-in-section="component"] [data-mentioned-in="${overview}"]`)).toBeVisible({ timeout: 30_000 })
     await expectNoSeriousViolations(page)
     // back, then reload: the chip again
@@ -187,7 +189,7 @@ test('components: cards with errors as typed, # mentions across documents, the c
     await expect(page.locator('[data-component-definition]')).toHaveCount(2)
     await expect(page.locator('[data-component-duplicate]')).toHaveText(en('specs.designDocs.component.duplicate_other', { count: 2 }))
     await page.locator('main').screenshot({ path: test.info().outputPath('component-page.png') })
-    await page.goto(designPage(team))
+    await page.goto(`${designPage(team)}?view=text`)
     const row = page.locator('[data-design-components] [data-design-component="BillingService"]')
     await expect(row.locator('[data-design-component-duplicate]')).toHaveText(en('specs.designDocs.page.definedTimes_other', { count: 2 }))
     await expect(page.locator('[data-design-components] [data-design-component]')).toHaveCount(3)
@@ -269,7 +271,7 @@ test('categories with starting text, the decision log in date order; editors, vi
     await editor.goto(specsPaths.settings(team.orgSlug, KEY))
     await expect(editor.locator('[data-settings-tab]').first()).toBeVisible()
     await expect(editor.locator('[data-settings-tab="design-categories"]')).toHaveCount(0)
-    await editor.goto(designPage(team))
+    await editor.goto(`${designPage(team)}?view=text`)
     await editor.locator('[data-new-design-doc]').click()
     await editor.locator('[data-new-design-doc-category="Integrations"]').check()
     await editor.locator('[data-new-design-doc-field="name"]').fill('stripe')
@@ -282,7 +284,7 @@ test('categories with starting text, the decision log in date order; editors, vi
     const docs = await clientOf(team).call('specs.designDocs.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })
     stripe = docs.items.find(d => d.name === 'stripe')!.id
     expect(await storedMarkdown(team, stripe)).toBe(`${FRONT('category').replace('scope: category\n', 'scope: category\ncategory: "Integrations"\n')}\n# Stripe\n\n${STARTING}\n`)
-    await editor.goto(designPage(team))
+    await editor.goto(`${designPage(team)}?view=text`)
     await expect(editor.locator('[data-design-category-group="Integrations"] [data-design-doc="stripe"]')).toBeVisible()
   })
 
@@ -292,7 +294,7 @@ test('categories with starting text, the decision log in date order; editors, vi
     await designDoc(team, project.id, 'drop-redis', 'Drop Redis', 'decision', decision('Drop Redis', '**Superseded** by use-postgres', '2025-11-20'))
     await designDoc(team, project.id, 'cache-later', 'Cache later', 'decision', decision('Cache later', 'Proposed', '_soon_'))
     // a new decision from the dialog: Proposed, dated today
-    await page.goto(designPage(team))
+    await page.goto(`${designPage(team)}?view=text`)
     await page.locator('[data-new-design-doc]').click()
     await page.locator('[data-new-design-doc-scope="decision"]').check()
     await page.locator('[data-new-design-doc-field="name"]').fill('adopt-yjs')
@@ -301,7 +303,7 @@ test('categories with starting text, the decision log in date order; editors, vi
     await expect(page).toHaveURL(/\/design\/adopt-yjs$/)
     // The editor is there before the page is left: Firefox says "Error" about a part of the app that it no longer loads
     await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-    await page.goto(designPage(team))
+    await page.goto(`${designPage(team)}?view=text`)
     const log = page.locator('[data-design-scope="decision"] [data-decision]')
     await expect(log).toHaveCount(4)
     const names = await log.evaluateAll(els => els.map(e => e.getAttribute('data-decision')))
@@ -316,7 +318,7 @@ test('categories with starting text, the decision log in date order; editors, vi
 
   await test.step('a viewer sees the categories and the decision log, but neither the tab nor New design document', async () => {
     const viewer = team.people[VIEWER]!.page
-    await viewer.goto(designPage(team))
+    await viewer.goto(`${designPage(team)}?view=text`)
     await expect(viewer.locator('[data-design-category-group="Integrations"] [data-design-doc="stripe"]')).toBeVisible()
     await expect(viewer.locator('[data-design-scope="decision"] [data-decision]')).toHaveCount(4)
     await expect(viewer.locator('[data-new-design-doc]')).toHaveCount(0)
@@ -371,7 +373,7 @@ test('categories with starting text, the decision log in date order; editors, vi
     await expect(page.locator('[data-design-category="Integrations"]')).toBeVisible()
     await fitsWidth(page)
     await page.screenshot({ path: test.info().outputPath('categories-320.png') })
-    await page.goto(designPage(team))
+    await page.goto(`${designPage(team)}?view=text`)
     await expect(page.locator('[data-design-scope="decision"]')).toBeVisible()
     await fitsWidth(page)
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -384,7 +386,7 @@ test('categories with starting text, the decision log in date order; editors, vi
     await edit.locator('[data-design-category-field="name"]').fill('Integrations & APIs')
     await edit.locator('[data-design-category-save]').click()
     await expect(page.locator('[data-design-category="Integrations & APIs"]')).toContainText(en('specs.designCategories.documents_one', { count: 1 }))
-    await page.goto(designPage(team))
+    await page.goto(`${designPage(team)}?view=text`)
     await expect(page.locator('[data-design-category-group="Integrations & APIs"] [data-design-doc="stripe"]')).toBeVisible()
     // tab one edits it; tab two deletes it meanwhile; tab one's save finds it gone and reads the list again
     await page.goto(settings)
@@ -402,7 +404,7 @@ test('categories with starting text, the decision log in date order; editors, vi
     await page.locator('[data-design-category-form="edit"] [data-design-category-save]').click()
     await expect(page.locator('[data-design-category-form="edit"]')).toHaveCount(0)
     await expect(page.locator('[data-design-category]')).toHaveCount(1)
-    await page.goto(designPage(team))
+    await page.goto(`${designPage(team)}?view=text`)
     await expect(page.locator('[data-design-category-group=""] [data-design-doc="stripe"]')).toBeVisible()
     await expect(page.locator('[data-design-category-group=""] h2')).toHaveText(en('specs.designDocs.page.noCategory'))
     // the document's text did not change

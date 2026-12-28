@@ -22,7 +22,7 @@ const VIEWER = 'viewer@acme.test'
 const READ_MS = 60_000
 /** Whether the local stack's platform-api, which runs on this machine, reads old Office files: `extractor.ts` looks for LibreOffice in PATH. */
 const READS_OLD_OFFICE = (process.env.PATH ?? '').split(delimiter).some((folder) => existsSync(join(folder, 'soffice')))
-const LOCKED = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures/locked')
+const LOCKED = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/locked')
 
 const knowledgePath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/knowledge`
 const panel = (page: Page) => page.locator('[data-knowledge-panel]')

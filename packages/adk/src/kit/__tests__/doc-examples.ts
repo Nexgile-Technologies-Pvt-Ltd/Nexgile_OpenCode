@@ -7,7 +7,7 @@
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, skill, smallest, sql, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
+import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, script, skill, smallest, sql, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -278,6 +278,23 @@ export const days: About<'until', DateExpr>[] = [
   },
 ]
 
+// --- A script ------------------------------------------------------------------------------------------------------------------------------
+
+export const getDelivery = read('get-delivery', { connection: 'ledgerly', call: { method: 'GET', path: '/deliveries/{deliveryId}' }, input: { deliveryId: 'text' }, output: { due: 'date', came: 'date' }, ...HEAD })
+
+// @example scripts.ts script
+export const daysLate = script('days-late', {
+  language: 'python',
+  text: `from datetime import date
+
+def run(input):
+    late = date.fromisoformat(input["came"]) - date.fromisoformat(input["due"])
+    return {"days": max(late.days, 0)}
+`,
+  input: { due: 'date', came: 'date' }, output: { days: 'integer' }, limits: { seconds: 2, memoryMb: 128 },
+})
+// @end
+
 // --- The agent -------------------------------------------------------------------------------------------------------------------------------
 
 // @example agent.ts skill
@@ -314,6 +331,22 @@ export const refundPolicy = policy('refund', 'permit (principal == Workflow::"re
 
 // --- The workflow ----------------------------------------------------------------------------------------------------------------------------
 
+// @example kept.ts kept
+const lastLetter = kept('last-letter', { description: 'The number of the last letter that was done.', holds: 'integer', keep: '400d' })
+const lettersOfCustomer = kept('letters-of-customer', { holds: 'integer', begin: 0, key: ({ input }) => input.customer, keep: '365d' })
+// up to a million entries, of which only digests are kept
+const seen = kept('seen', { entries: text({ maxLength: 200 }), keep: '90d' })
+// @end
+export const remembering = workflow('remembering', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customer: 'text', number: 'integer' }, kept: [lastLetter, lettersOfCustomer, seen], deadline: '1h' }, (w) => {
+  // @example workflow.ts StepBuilder.remember
+  const seenBefore = w.remember('seen-before', seen, { put: w.input.letterId })
+  w.end('done-already', { when: seenBefore.output.wasThere })
+  const now = w.remember('now', lastLetter, { look: true })
+  // only when no other run has written it meanwhile
+  w.remember('keep-last', lastLetter, { set: w.input.number, onlyIf: now.output.value })
+  // @end
+  w.end('kept', { message: `Letter ${lettersOfCustomer.value} of ${w.input.customer}.` })
+})
 // @example workflow.ts workflow
 export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', letter: 'text' }, deadline: '10d' }, (w) => {
   const facts = w.agent('read-letter', reader, { letter: w.input.letter })
@@ -395,6 +428,10 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
     // @end
     return { half: halves.sum('half') }
   }, { when: open.output.total.above('1000') })
+  const delivery = w.read('delivery', getDelivery, { deliveryId: facts.output.invoiceId })
+  // @example workflow.ts StepBuilder.script
+  const late = w.script('days-late', daysLate, { due: delivery.output.due, came: delivery.output.came })
+  // @end
   // @example workflow.ts StepBuilder.code
   const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })
   // @end

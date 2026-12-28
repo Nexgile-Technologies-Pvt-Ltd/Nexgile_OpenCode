@@ -101,6 +101,30 @@ describe('development signed URLs', () => {
   })
 })
 
+describe('parts of an object', () => {
+  test('a signed GET gives the part that is asked for, as the cloud stores do: a video is jumped in like that', async () => {
+    const store = createMemoryStore({ baseUrl: BASE, now: () => 1_000_000 })
+    const key = `orgs/${crypto.randomUUID()}/dev_demo/${crypto.randomUUID()}`
+    const put = await store.presignPut('objects', key, { expiresInSeconds: 900, contentType: 'text/plain', sizeBytes: 10 })
+    await store.handleSigned(new Request(put.url, { method: 'PUT', headers: put.headers, body: '0123456789' }))
+    const { url } = await store.presignGet('objects', key, { expiresInSeconds: 900, contentType: 'text/plain', downloadName: 'ten.txt' })
+    const get = async (range?: string) => {
+      const res = await store.handleSigned(new Request(url, { headers: range ? { range } : {} }))
+      return [res.status, await res.text(), res.headers.get('content-range'), res.headers.get('content-length')]
+    }
+    expect(await get()).toEqual([200, '0123456789', null, '10'])
+    expect(await get('bytes=2-4')).toEqual([206, '234', 'bytes 2-4/10', '3'])
+    expect(await get('bytes=0-')).toEqual([206, '0123456789', 'bytes 0-9/10', '10'])
+    expect(await get('bytes=8-99')).toEqual([206, '89', 'bytes 8-9/10', '2'])
+    expect(await get('bytes=-3')).toEqual([206, '789', 'bytes 7-9/10', '3'])
+    expect(await get('bytes=-99')).toEqual([206, '0123456789', 'bytes 0-9/10', '10'])
+    // nothing of it lies there
+    for (const range of ['bytes=10-', 'bytes=10-12', 'bytes=-0']) expect([range, ...(await get(range)).slice(0, 3)]).toEqual([range, 416, '', 'bytes */10'])
+    // no range of bytes, or several: all of it
+    for (const range of ['bytes=-', 'bytes=4-2', 'bytes=0-1,4-5', 'items=0-1', 'bytes=a-b']) expect([range, (await get(range))[0]]).toEqual([range, 200])
+  })
+})
+
 describe('file names in downloads', () => {
   test('paths, control and bidirectional characters are removed; an empty name becomes "download"', () => {
     expect(sanitizeFileName('../../orgs/other/x')).toBe('x')

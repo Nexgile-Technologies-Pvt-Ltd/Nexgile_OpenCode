@@ -38,6 +38,11 @@ The page of a text says which projects have it, which version each of them has, 
 Which version a project has is read from its file. So it is right too when somebody goes back to an old version of the project, copies it, or
 gets its files from Git.
 
+## In a unit
+
+A text can belong to a [unit](units.md). Then only the people of the unit read it, whoever may change things there writes it, and only projects of the unit and of those
+below it take it (409 `other_unit`).
+
 ## Delete one
 
 The projects that have it keep it as a skill of their own.

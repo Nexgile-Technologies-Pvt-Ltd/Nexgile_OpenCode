@@ -32,6 +32,7 @@ const SEES_EVERY_AREA: Record<string, string> = {
   'knowledge/readers/objects.ts': 'finds the stored files of private areas, to leave them out of what is exported for others',
   'specs/suggestions.ts': 'a finding in a private page whose change for a page of the project was decided there: it is settled, rejected or open again, and its person alone reads that',
   // what becomes of an area without its person
+  'knowledge/tree/deleting.ts': 'job: deletes for good what was deleted together 30 days ago, also in an area (KNW-2)',
   'specs/jobs.ts': 'deletes for good what was deleted 30 days ago, also in an area, and the areas of a project with it',
   'specs/private-areas/hand-over.ts': 'gives the area of somebody who left to a colleague, by support (`private-area hand-over`)',
   'specs/private-areas/leaving.ts': 'notes since when its person has had no role on the project, and deletes the area 30 days later',
@@ -40,6 +41,7 @@ const SEES_EVERY_AREA: Record<string, string> = {
 
 const LETS_A_MODEL_READ_IT: Record<string, string> = {
   'mcp/tools/define.ts': 'a tool that is called for a person who alone reads the answer: a chat of theirs, or a program they connected (`answersItsPersonAlone`)',
+  'specs/agent-chat/summary.ts': 'how much of their own chat the agent gets with a person\'s next question: two percentages and the id of a message, for that person alone',
   'specs/agent-chat/turns.ts': 'what a person gives to their own question to the agent; an answer of an automation is shut out',
 }
 

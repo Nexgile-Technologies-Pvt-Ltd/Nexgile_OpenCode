@@ -83,7 +83,7 @@ async function finish(chatId: string, text: string): Promise<void> {
   ])
 }
 
-test('SYNC-2.2: Check design against requirements after Review with agent on a design and a system design; who sees it; the kill switches; 320 px; sent and answered; no copy', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
+test('SYNC-2.2: Check design against requirements after Review with agent on a design, a system design and the design of a feature; who sees it; the kill switches; 320 px; sent and answered; no copy', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
   test.setTimeout(420_000)
   const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
   const team = await specsTeam(browser, [
@@ -98,8 +98,10 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
   await addProjectMember(team, built.projectId, VIEWER, 'viewer')
   const params = { orgId: team.orgId, projectId: built.projectId }
   const client = clientOf(team)
-  await client.call('specs.projectDocs.create', { params, body: { kind: 'feature', name: 'exports', title: 'Exports' } })
+  const exportsFeature = await client.call('specs.projectDocs.create', { params, body: { kind: 'feature', name: 'exports', title: 'Exports' } })
   await client.call('specs.projectDocs.create', { params, body: { kind: 'system_design', name: 'reports-api', title: 'Reports API', scope: 'module' } })
+  // MAP-4: how the feature works inside
+  await client.call('specs.projectDocs.create', { params, body: { kind: 'system_design', name: 'exports-inside', title: 'Exports', scope: 'feature', featureId: exportsFeature.id } })
   const at = (path: string) => `${specsPaths.project(team.orgSlug, built.key)}${path}`
   const design = at('/s/csv-export/design')
   expect(built.skills[ENTRY]?.source, 'a new project has its copy').toBe(`builtin/${ENTRY}`)
@@ -143,6 +145,12 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
   await expect(drawer(editor).locator(`[data-chat-skill="${ENTRY}"]`)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(sends, 'nothing was sent').toBe(0)
+  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  // and so has the design of a feature, which the skill compares with that feature
+  await openAt(editor, at('/design/exports-inside'))
+  await runDocumentAction(editor, ACTION)
+  await expect(drawer(editor).locator(`[data-chat-skill="${ENTRY}"]`)).toBeVisible()
+  await expect(box(editor)).toHaveValue(REQUEST)
   await drawer(editor).locator('[data-agent-drawer-close]').click()
   // the requirements, the tasks and a feature document have none (Review with agent stays on them)
   for (const path of [at('/s/csv-export/requirements'), at('/s/csv-export/tasks'), at('/features/exports')]) {

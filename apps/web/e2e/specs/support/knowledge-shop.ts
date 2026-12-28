@@ -11,7 +11,7 @@ import { addProjectMember, clientOf, createProject, expect, setNewScreens, specs
 /** A file is read within this on the local stack (SAG-02's acceptance: 60 s). */
 export const READ_MS = 60_000
 
-const FIXTURES = join(import.meta.dirname, '../../../../platform-api/src/knowledge/__tests__/fixtures')
+const FIXTURES = join(import.meta.dirname, '../../../../../packages/file-readers/src/__tests__/fixtures')
 export interface PickedFile {
   name: string
   mimeType: string

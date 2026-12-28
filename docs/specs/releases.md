@@ -228,7 +228,7 @@ limits: [limits.md](../cloud/limits.md).
 
 | Route | Does |
 |---|---|
-| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/releases` | the releases, planned ones first, then the newest frozen; the deleted ones; the policy; `allowed` |
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/releases` | the releases, planned ones first, then the newest frozen; the deleted ones; the policy; `allowed`. With `?documentId=` only the releases of that document: the frozen ones that hold it, and the planned ones that would take it as they are now |
 | `POST …/releases` | a planned release, or with `freeze: true` a frozen one |
 | `POST …/releases/check` | what a scope holds now and what a freeze would warn about |
 | `PUT …/spec-projects/:projectId/release-policy` | for each warning `warn` or `stop` |

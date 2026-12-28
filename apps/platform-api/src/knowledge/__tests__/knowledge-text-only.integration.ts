@@ -33,14 +33,14 @@ import { createReconvertHandler } from '../reconvert.ts'
 import { createLetGoHandler } from '../source-originals.ts'
 import type { SyncDeps } from '../sync.ts'
 import { MemoryConnector, type Original } from './memory-connector.ts'
-import { emlFile } from './message-file.ts'
+import { emlFile } from '@nexgile/file-readers/testing/message-file'
 import { A, clearSources, connected, connection, depsWith, files, items, lastRun, log, MANY, now, openSyncWorld, P, project, sync, w } from './sync-world.ts'
 
 setDefaultTimeout(60_000)
 
 const extractor = processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 })
 const places = conversionPlaces(() => 2)
-const png = new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', 'checkout-screen.png')))
+const png = new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', 'checkout-screen.png')))
 const PNG = 'image/png'
 const services: FlagService[] = []
 
@@ -196,7 +196,7 @@ describe('a source of which only the text is kept', () => {
   })
 
   test('preview and download answer the address of the original, and nobody else hears of the file', async () => {
-    m.put(RATES, { id: 'plan', name: 'Plan.pdf', text: new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', 'rate-limits.pdf'))), contentType: 'application/pdf', url: null })
+    m.put(RATES, { id: 'plan', name: 'Plan.pdf', text: new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', 'rate-limits.pdf'))), contentType: 'application/pdf', url: null })
     const id = await source()
     await sync(id, o())
     await settle()

@@ -1,0 +1,25 @@
+id: note
+title: Read the note of the customer
+object: delivery
+connection: yard
+call:
+  method: GET
+  path: /deliveries/{number}
+  # two elements are called "Id" here: that of the delivery, and that of its customer
+  answer: { kind: xml, namespaces: { customer: "http://freight.example/customers" } }
+input:
+  type: object
+  properties:
+    number: { type: string, minLength: 1, maxLength: 40 }
+  required: [number]
+output:
+  type: object
+  properties:
+    Id: { type: string }
+    customer_Id: { type: string }
+    Note: { type: string }
+  required: [Id]
+state: approved
+source: { kind: service, ref: deliveries.xsd }
+owner: role:dispatch-lead
+valid: { from: 2026-01-01, until: null }

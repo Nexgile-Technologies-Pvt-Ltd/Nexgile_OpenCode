@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -57,11 +57,13 @@ export const SPECS_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id
 /** Every route id starting `studio.` (STU-1), so later Studio routes are covered without editing this file. */
 export const STUDIO_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id) => id.startsWith('studio.'))
 
-/** Who sees a project of Studio, the groups of the organisation (ORG-1), and what is locked in a project (ORG-4). */
-const STUDIO_ORG_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => ['studio.access.', 'studio.groups.', 'studio.locks.'].some((start) => id.startsWith(start)))
+/** Who sees a project of Studio, the groups of the organisation (ORG-1), what is locked in a project (ORG-4), and the units of the organisation (ORG-3). */
+const STUDIO_ORG_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => ['studio.access.', 'studio.groups.', 'studio.locks.', 'studio.units.'].some((start) => id.startsWith(start)))
 
 /** The routes of Studio that a program reaches with an API token (OPN-1). */
 const STUDIO_TOKEN_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => (ROUTES as RouteTable)[id]!.auth === 'session_or_token')
+
+const COMPARED = 'studio/ontology/routes.ts (studio.map.compare is for drafts of a service and of a database: it answers while one of the two groups is on)'
 
 /**
  * The new parts of Studio, a switch for each group (BAS-1; docs/agents/new-parts.md). A route that a group adds stands in `routes` here:
@@ -71,8 +73,8 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   cht: { about: 'Talk with an agent: a chat beside the cases: writing to an agent on the canvas, and what a package says about a chat.', routes: [] },
   chn: { about: 'Where people already are: agents that answer in Teams, Slack and Telegram, as far as Studio sets them up.', routes: [] },
   kbs: { about: 'Knowledge bases: collections of documents that agents search, and the pages that show what a search finds.', routes: [] },
-  dat: { about: 'Ask databases: questions to the databases of a company in plain words, and what is set up for them.', routes: [] },
-  cnx: { about: 'Connect systems: the catalogue of systems, their pages, MCP and OpenAPI. A service is taken into the business map on a page, from a file, an address or a pasted command.', routes: ['studio.map.serviceFile', 'studio.map.source', 'studio.map.compare'] },
+  dat: { about: 'Ask databases: questions to the databases of a company in plain words, and what is set up for them. While it is off, Studio asks no Runtime what is in a database.', enforcedIn: COMPARED, routes: Object.keys(STUDIO_TABLES_ROUTES) },
+  cnx: { about: 'Connect systems: the catalogue of systems, their pages, MCP and OpenAPI. A service is taken into the business map on a page, from a file, an address or a pasted command.', routes: ['studio.map.serviceFile', 'studio.map.source'], enforcedIn: COMPARED },
   fil: {
     about: 'Files in and out: files that agents read and write. While it is off, no try of a draft begins with a file, and none answers a question of it.',
     routes: Object.keys(STUDIO_TRY_FILE_ROUTES),
@@ -90,7 +92,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   },
   obs: { about: 'Operations: what agents do and cost, and who hears when something is wrong.', routes: [] },
   org: {
-    about: 'Large organisations: units, rights for each project and budgets. While it is off, nobody makes a project that only some people see, or changes who sees one, and one that is there stays shut. Nobody locks a project or a part of it either, and what is locked can be changed, because nobody could unlock it.',
+    about: 'Large organisations: units, rights for each project and budgets. While it is off, nobody makes a project that only some people see, or changes who sees one, and one that is there stays shut. Nobody locks a project or a part of it either, and what is locked can be changed, because nobody could unlock it. Nobody changes the units of the organisation either, and what belongs to one stays there: whoever works in a unit still makes new projects in it.',
     routes: STUDIO_ORG_ROUTE_IDS,
     enforcedIn: 'studio/projects/routes.ts (who sees a new project), studio/locks/check.ts (what a lock refuses)',
   },
@@ -928,12 +930,12 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_folders',
     description:
-      "Knowledge folders (KB-2): while off, making, renaming, moving and deleting a folder answer 403 feature_disabled, as do making a page below a page, writing in a folder and every move in the tree (KNW-2), filing a file in a folder (an upload's, a note's or a move's folderId) and the agents' proposals to move knowledge (propose_move answers feature_disabled; applying one answers 403). The folders, the files in them and their folder paths keep showing, and a file can still be taken out of its folder.",
+      "Knowledge folders (KB-2): while off, making, renaming, moving and deleting a folder answer 403 feature_disabled, as do making a page below a page, writing in a folder, every move in the tree, and deleting something with everything below it and bringing it back (KNW-2), filing a file in a folder (an upload's, a note's or a move's folderId) and the agents' proposals to move knowledge (propose_move answers feature_disabled; applying one answers 403). The folders, the files in them and their folder paths keep showing, and a file can still be taken out of its folder.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-19',
-    gates: { routes: ['specs.knowledge.org.folders.create', 'specs.knowledge.project.folders.create', 'specs.knowledge.folders.update', 'specs.knowledge.folders.delete', 'specs.knowledge.tree.createPage', 'specs.knowledge.tree.write', 'specs.knowledge.tree.move'] },
+    gates: { routes: ['specs.knowledge.org.folders.create', 'specs.knowledge.project.folders.create', 'specs.knowledge.folders.update', 'specs.knowledge.folders.delete', 'specs.knowledge.tree.createPage', 'specs.knowledge.tree.write', 'specs.knowledge.tree.delete', 'specs.knowledge.tree.restore', 'specs.knowledge.tree.purge', 'specs.knowledge.tree.move', 'specs.knowledge.tree.copy'] },
     enforcedIn: 'the route gate of the four folder changes and of pages inside pages (KNW-2), knowledge/routes.ts (a folderId of an upload, a note or a PATCH), mcp/tools/propose.ts (propose_move of a knowledge file or folder) and specs/agent-chat/proposals.ts (applying one), each per organisation and person',
   },
   {
@@ -1554,7 +1556,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-28',
-    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen', 'specs.differences.work', 'specs.differences.takeTest'] },
+    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen', 'specs.differences.work', 'specs.differences.takeTest', 'specs.differences.lookedAfter', 'specs.differences.lookAfter'] },
     enforcedIn: 'also drift/differences/ (what checks write down, the pushes and the notice), per organisation',
   },
   {
@@ -2161,6 +2163,17 @@ export const FLAGS = [
     gates: { routes: ['specs.feedback.alarm'] },
   },
   {
+    key: 'specs.feedback_told',
+    description:
+      "Messages to the people who wrote feedback when it is live (FDB-3): while off, Send answers 403 feature_disabled, nothing goes out by itself, and emails that wait stay waiting. That a theme is live and that it came back is still worked out and shown, and the link in an email that was sent still deletes the person's address.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.themes.tell'] },
+    enforcedIn: 'feedback/live.ts (the message that goes out by itself, and the word to the person who looks after the theme) and notifications/email/sender.ts (each email that waits)',
+  },
+  {
     key: 'specs.feedback_agent',
     description:
       "The project agent's feedback changes (FB-3): while off, triage_feedback, update_feedback_theme and merge_feedback_themes are not listed and a call answers feature_disabled, an Ask the agent chat's feedback proposal is not applied (feature_disabled), and the Recommended automation Triage feedback is not listed, added (404) or updated, its runs skipped feature_disabled. The agent is not asked what a theme is (FDB-1: `specs.themeVerdicts.ask` answers feature_disabled unless the dates decide it); what the dates and the links say is still worked out. Reading feedback (get_feedback_item, get_feedback_theme) and people's own triage keep working.",
@@ -2498,13 +2511,23 @@ export const FLAGS = [
   {
     key: 'specs.old_specs',
     description:
-      'All old specs of a folder or a connected source compared with the documents of today (RUL-9): while off, what was found can be read, nobody sorts the files of a place, starts a comparison or goes on with one (403 feature_disabled), a plan that runs pauses before its next run, and what a run at work answers then is not used. A plan can still be stopped and deleted. Open points that were made before stay.',
+      'All old specs of a folder or a connected source compared with the documents of today (RUL-9): while off, what was found can be read, nobody sorts the files of a place, starts a comparison or goes on with one, or decides about a difference (403 feature_disabled), a plan that runs pauses before its next run, and what a run at work answers then is not used. A plan can still be stopped and deleted. Open points that were made before stay.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.oldSpecs.create', 'specs.oldSpecs.start'] },
+    gates: { routes: ['specs.oldSpecs.create', 'specs.oldSpecs.start', 'specs.oldSpecs.decide'] },
     enforcedIn: 'the route gates above, specs/old-specs/service.ts (what the answers let a person do), specs/old-specs/work.ts (each run) and specs/old-specs/kind.ts (the agent job and its answer)',
+  },
+  {
+    key: 'specs.old_specs_from_code',
+    description:
+      'The rules of the code looked for in the old specs (OLD-4), once all files of a comparison are compared: while off, a comparison ends with its files as before, no rule is looked for, and what an agent at work answers then is not used. What was found stays and is counted, and people can decide about it.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    enforcedIn: 'specs/old-specs/service.ts (what is left of a comparison), specs/old-specs/work.ts (each run) and specs/old-specs/rules-kind.ts (the agent job and its answer)',
   },
   {
     key: 'specs.code_sorts',
@@ -2527,6 +2550,17 @@ export const FLAGS = [
     created: '2026-12-28',
     gates: { routes: ['specs.ruleVerdicts.decide'] },
     enforcedIn: 'the route gate above, specs/recovery/service.ts (a run that checks rules), specs/rule-verdicts/work.ts (each job) and specs/rule-verdicts/kind.ts (the agent job and its answer)',
+  },
+  {
+    key: 'specs.rule_samples',
+    description:
+      'How sure a team can be of the rules of an old system (OLD-5): experts grade rules that the server draws by chance, and the share of right ones is shown with its range. While off, its routes answer 403 feature_disabled, no sample is drawn or graded, and the page of the old system counts what experts confirmed instead. Samples, grades and what came of them stay. Also off while specs.rule_checks or specs.rule_certainty is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.ruleSamples.get', 'specs.ruleSamples.plan', 'specs.ruleSamples.create', 'specs.ruleSamples.update', 'specs.ruleSamples.next', 'specs.ruleSamples.grade', 'specs.ruleSamples.rules'] },
+    enforcedIn: 'the route gates above, specs/rule-samples/routes.ts (ruleSamplesOn, with the switches of the checks) and specs/old-system/read.ts (the step of the experts)',
   },
   {
     key: 'specs.submodules',
@@ -2623,6 +2657,17 @@ export const FLAGS = [
     created: '2026-12-28',
     gates: { routes: ['specs.cloudRuns.askForChange'] },
     enforcedIn: 'handoff/ (createCloudRun, which makes the steps of a new run, changes.ts, and the answers of the cloud run routes)',
+  },
+  {
+    key: 'specs.run_check',
+    description:
+      'A second agent checks the change of a cloud run that builds a work item, without seeing how it was built (CWK-3): what stops the change goes back to the builder, three checks at most, and what is left stands in the pull request. Off: new runs and changes that people ask for have no such step, and work as before it; runs that work go on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: {},
+    enforcedIn: 'handoff/steps.ts (makeSteps, for each round of a run); the workspace is told with the start request',
   },
   {
     key: 'specs.new_screens',

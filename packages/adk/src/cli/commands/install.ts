@@ -1,7 +1,7 @@
 import type { Command, Result } from '../command.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { MOST_RELEASE_BYTES, readNamed } from '../named-file.ts'
-import { accessNote, accountNote, listed, nameOf, reserveNote, type MissingAccess, type MissingAccount, type Release } from '../releases.ts'
+import { accessNote, accountNote, baseNote, closedBases, listed, nameOf, reserveNote, type MissingAccess, type MissingAccount, type MissingBase, type Release } from '../releases.ts'
 import { connect, RUNTIME_EXITS, RUNTIME_OPTIONS } from '../runtime.ts'
 
 interface Installed {
@@ -16,6 +16,8 @@ interface Installed {
   missingFeatures?: string[]
   /** Only there when an account at a business system is missing, or may not do enough. */
   missingAccounts?: MissingAccount[]
+  /** Only there when a knowledge base of the area is missing, closed or not approved. */
+  missingBases?: MissingBase[]
 }
 
 /** A package that is signed and cannot run there: every place in it, and not only the first. */
@@ -47,13 +49,14 @@ export const install: Command = {
       if (err instanceof CommandError && err.more.reason === 'package_invalid') return mistakes(err)
       throw err
     }
-    const { release, missingConnections, missingModels, missingReserves, missingAccess, missingAccounts, missingLabels = [], missingFeatures = [] } = installed
+    const { release, missingConnections, missingModels, missingReserves, missingAccess, missingAccounts, missingLabels = [], missingBases, missingFeatures = [] } = installed
     const { name } = runtime.area
     const is = `${release.package} ${release.version} is installed in ${name}`
     const lacks = [
       ...(missingConnections.length > 0 ? [`Before it can be activated, ${name} needs ${listed(missingConnections, 'connection')}.`] : []),
       ...(missingModels.length > 0 ? [`Before it can be activated, the settings of the Runtime have to name a model for ${listed(missingModels, 'role')} in ${name}.`] : []),
       ...missingLabels.map(({ role, agent, labels }) => `Before it can be activated, the role "${role}" in ${name} needs a model of a connection with ${listed(labels, 'label')}: the agent "${agent}" asks for ${labels.length === 1 ? 'it' : 'them'}.`),
+      ...closedBases(missingBases, release.package, name),
       ...(missingFeatures.length > 0 ? [`Before it can be activated, the settings of the Runtime have to switch on ${listed(missingFeatures, 'part')} in ${name}: "features: [${missingFeatures.join(', ')}]".`] : []),
     ]
     return {
@@ -67,6 +70,7 @@ export const install: Command = {
         ...(release.isActive || lacks.length > 0 ? [] : [`So that they do: nexgile-agents activate ${nameOf(release)} --reason <why>`]),
         ...accessNote(missingAccess, name),
         ...accountNote(missingAccounts, name),
+        ...baseNote(missingBases, release.package, name),
       ],
     }
   },

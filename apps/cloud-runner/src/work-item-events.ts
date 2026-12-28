@@ -18,6 +18,7 @@
 import { randomUUID } from 'node:crypto'
 import { RUNNER_EVENT_DATA_MAX_BYTES, RUNNER_EVENT_TYPES } from '@nexgile/platform-client/internal'
 import { tryWithinBytes, withinBytes, type WorkItemThreadSteps, type WorkItemThreadTry } from '@nexgile/shared/threads/run-steps'
+import type { TryFilm } from '@nexgile/shared/threads/try-out'
 import type { RunnerEventEntry } from './events-outbox.ts'
 import { logEvent } from './log.ts'
 
@@ -102,11 +103,13 @@ export function workItemStepsNotifier(deps: { emit: (events: RunnerEventEntry[])
 export interface WorkItemThreadTriedInput extends WorkItemThreadTry {
   workspaceId: string
   projectId: string
+  /** CWK-5: its film with the folder of its files. It does not fit into an event: `run-films.ts` sends it. */
+  film?: TryFilm & { folder: string }
 }
 
 /** The event a try is sent as, or null (logged) when the platform's schema would refuse it. */
 export function workItemTriedEvent(input: WorkItemThreadTriedInput, now: () => number = Date.now): RunnerEventEntry | null {
-  const { workspaceId: _workspace, projectId: _project, ...tried } = input
+  const { workspaceId: _workspace, projectId: _project, film: _film, ...tried } = input
   const data = tryWithinBytes(tried, RUNNER_EVENT_DATA_MAX_BYTES)
   if (!RUNNER_EVENT_TYPES[WORK_ITEM_TRIED_EVENT].safeParse(data).success) {
     logEvent('runner.events_outbox', { result: 'work_item_try_not_sent', thread_id: input.threadId.slice(0, 200) }, 'warn')

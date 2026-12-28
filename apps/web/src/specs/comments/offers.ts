@@ -4,6 +4,7 @@
  */
 import type { CommentOffer, OfferReason, OfferSide, PlatformClient, SpecCommentThread, TakeBackReason, TakenOffer } from '@nexgile/platform-client'
 import { suggestionErrorKey } from '../suggestions/errors'
+import { lastCheck } from './ask-agent'
 import type { ReadablePlace } from './other-place'
 import type { CommentStore } from './store'
 
@@ -18,7 +19,8 @@ export interface OfferedChange {
 
 /** The change of one side of an open finding. The mark of a difference between code and documents has none: its question is answered there. */
 export function changeOn(thread: SpecCommentThread, side: OfferSide): OfferedChange | null {
-  if (thread.status !== 'open' || thread.kind === null || thread.difference) return null
+  // RVW-6: a normal comment offers a change once the agent found it right
+  if (thread.status !== 'open' || (thread.kind === null && !lastCheck(thread)) || thread.difference) return null
   const { anchor, offer, other } = thread
   if (side === 'here') return offer && anchor.type === 'range' ? { side, offer, before: anchor.quote.exact, place: null } : null
   return other?.readable && other.offer && other.document ? { side, offer: other.offer, before: other.quote ?? '', place: other } : null

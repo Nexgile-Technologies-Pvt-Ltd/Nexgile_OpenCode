@@ -18,7 +18,7 @@ export interface ChannelWorld extends Omit<PeopleWorld, 'drop'> {
   newDesk(more?: Partial<ChannelDeskDeps>): ChannelDesk
   /** Somebody writes, and everything that is due is done. */
   write(event: Partial<ChannelEvent>, on?: MadeUpChannel): Promise<TakenEvent>
-  /** Mia writes, opens the link, signs in as `person` and writes the number. */
+  /** Mia writes, opens the link, signs in as `person` and writes the number. What she wrote first is not answered here. */
   link(person: string, event?: Partial<ChannelEvent>, on?: MadeUpChannel): Promise<void>
   tokenIn(place: string, on?: MadeUpChannel): string
   drop(): Promise<void>
@@ -50,6 +50,7 @@ export async function channelWorld(options: { connections?: number } = {}): Prom
     },
     async link(person, event = {}, on = chat) {
       await world.write({ text: 'Hello', ...event }, on)
+      await w.sql`update channel_events set state = 'done', next_at = null, content = null, key_id = null, ended_at = received_at, result = 'not_linked' where state = 'asked' and turn is null`
       const from = event.person?.id ?? 'T1/mia'
       const claimed = await desk.links.claim('finance', world.tokenIn(`dm:${from}`, on), person)
       if (claimed.kind !== 'claimed') throw new Error(claimed.kind)

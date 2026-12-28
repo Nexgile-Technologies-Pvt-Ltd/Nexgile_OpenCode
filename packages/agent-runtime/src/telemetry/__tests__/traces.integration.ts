@@ -251,6 +251,21 @@ describe('the trace of a case', () => {
     expect([third!.name, lengthMs(third!), third!.status]).toEqual(['step skip', 0, undefined])
   })
 
+  test('with a read that failed twice before it went well: each try is a span of its own', async () => {
+    const fail = (nth: number): Promise<void> => then(2 * SECOND, { type: 'action.failed', v: 2, requestKey: 'look', attemptId: null, problem: { code: 'http_503', by: null, message: 'Away.' }, saw: null, allowedBy: [] }, { key: `action:look:failed/${nth}` })
+    await then(0, begins)
+    await then(SECOND, started('look', 'read'))
+    await then(0, asked('look', 'look', 'get-invoice', 'read'))
+    await fail(1)
+    await fail(2)
+    await then(3 * SECOND, done('look'))
+    await follower().sendAll()
+    const tries = spans().filter(({ name }) => name === 'execute_tool get-invoice')
+    expect(tries.map((span) => [said_(span)['nexgile.result'], lengthMs(span)])).toEqual([['failed', 2000], ['failed', 2000], ['done', 3000]])
+    expect(new Set(tries.map(({ spanId }) => spanId)).size).toBe(3)
+    expect(new Set(tries.map(({ parentSpanId }) => parentSpanId)).size).toBe(1)
+  })
+
   test('of several cases are several traces, and no id says what it was made of', async () => {
     const other = await w.newRun()
     for (const scope of [run, other]) {

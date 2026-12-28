@@ -297,6 +297,8 @@ test.describe('the four tabs beside a document', () => {
     await openShown(page, team, one.url(), ready(page))
     await expect(tab(page, 'agent')).toHaveAttribute('aria-selected', 'true')
     const wraps = () => editorContent(page).evaluate((element) => [element.clientWidth, element.clientHeight])
+    // what stands behind each criterion is read after the text, and may take a line of its own
+    await expect(editorContent(page).getByText(en('specs.tests.criterion.none'))).toHaveCount(4)
 
     // One press: the comment with its answer, at the height of its words. The open tab stays, the text keeps its lines
     await mark(page, price.id).click()

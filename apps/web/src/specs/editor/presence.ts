@@ -75,11 +75,18 @@ export function outlineOf(doc: ProseMirrorNode): OutlineEntry[] {
   return entries
 }
 
-/** The words of the level 1 heading that the document begins with, or null; undefined while there is no text yet. */
-export function firstHeadingOf(doc: ProseMirrorNode): string | null | undefined {
+/** Where the text begins: after its front matter, which says something about the document and is no part of it. */
+export function textStartOf(doc: ProseMirrorNode): { pos: number; node: ProseMirrorNode | null } {
   const first = doc.firstChild
-  if (!first || (doc.childCount === 1 && first.content.size === 0)) return undefined
-  return first.type.name === N.heading && Number(first.attrs.level) === 1 ? headingText(first).trim() : null
+  return first?.type.name === N.frontMatter ? { pos: first.nodeSize, node: doc.childCount > 1 ? doc.child(1) : null } : { pos: 0, node: first }
+}
+
+/** The words of the level 1 heading that the text begins with, or null; undefined while there is no text yet. */
+export function firstHeadingOf(doc: ProseMirrorNode): string | null | undefined {
+  const { pos, node } = textStartOf(doc)
+  if (!node) return pos > 0 ? null : undefined
+  if (pos === 0 && doc.childCount === 1 && node.content.size === 0) return undefined
+  return node.type.name === N.heading && Number(node.attrs.level) === 1 ? headingText(node).trim() : null
 }
 
 /** The heading a position is under (the nearest one before it), or null before the first. */

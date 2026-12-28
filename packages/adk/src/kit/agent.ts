@@ -8,7 +8,7 @@ import type { CodePlace, NotedPlace } from './place.ts'
 
 export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
-export const CONNECTION_FIELDS = ['kind', 'app', 'title', 'description', 'access'] as const
+export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
 
 export type SkillEntry = Entry<'skills'>
@@ -45,6 +45,15 @@ export interface ChatSpec {
   maxTurns: number
   /** What one conversation may cost, from its first message to its last. */
   budget: { money: Money; tokens?: number }
+  /** What the agent hears of what was said before. Without it, the last 8 messages word for word and a summary of the older ones. */
+  history?: {
+    /** So many of the last messages of the person, with their answers, the model reads word for word. */
+    last?: number
+    /** What becomes of the older ones. */
+    older?: 'summary' | 'left_out'
+    /** The role of the model that writes the summary, such as "small". Without it, the model of the agent does. */
+    model?: string
+  }
 }
 
 /** A question that changes nothing, and that is asked from time to time. Its answer says that the agent, its model and the key for it work. */
@@ -157,9 +166,13 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
     }
     if (spec.chat !== undefined) {
       if (!isGroup(spec.chat)) throw new DescriptionError(`"chat" says who may talk with the agent, and how much: { openTo: [role('employee')], timeZone: 'Europe/Berlin', keep: '30d', maxTurns: 100, budget: { money: money('2.00', 'EUR') } }.`)
-      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget'])
+      only(spec.chat, '"chat"', ['openTo', 'timeZone', 'keep', 'maxTurns', 'budget', 'history'])
       if (!isGroup(spec.chat.budget)) throw new DescriptionError(`"chat.budget" says what one conversation may cost: { money: money('2.00', 'EUR') }.`)
       only(spec.chat.budget, '"chat.budget"', ['money', 'tokens'])
+      if (spec.chat.history !== undefined) {
+        if (!isGroup(spec.chat.history)) throw new DescriptionError(`"chat.history" says what the agent hears of what was said before: { last: 8, older: 'summary' }.`)
+        only(spec.chat.history, '"chat.history"', ['last', 'older', 'model'])
+      }
     }
     if (spec.signOfLife !== undefined) {
       if (!isGroup(spec.signOfLife)) throw new DescriptionError(`"signOfLife" is a question that the agent is asked from time to time: { question: 'Which refunds do you take care of?' }.`)
@@ -205,8 +218,8 @@ function promptsOf(prompts: readonly unknown[], input: Described<Shape> | undefi
   })
 }
 
-const chatOf = ({ openTo, timeZone, keep, maxTurns, budget }: ChatSpec) =>
-  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }) })
+const chatOf = ({ openTo, timeZone, keep, maxTurns, budget, history }: ChatSpec) =>
+  said({ open_to: openTo, time_zone: timeZone, keep, max_turns: maxTurns, budget: said({ money: budget.money && { ...budget.money }, tokens: budget.tokens }), history: history && said({ last: history.last, older: history.older, model: history.model }) })
 
 function teamOf(team: TeamSpec, compiler: Compiler, named: (refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]) => string[]) {
   if (!isGroup(team) || !Array.isArray(team.helpers)) throw new DescriptionError('"team" says which agents this one can ask: { helpers: [reader, { agent: clerk, handsOver: [customer] }], tools: [getCustomer, writeNote] }.')
@@ -324,11 +337,15 @@ export function policy(id: string, cedar: string): Entry<'policies'> {
 export interface ConnectionSpec {
   /**
    * How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. "app" is a system of the
-   * catalogue of ready connections.
+   * catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share.
    */
-  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app'
+  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge'
   /** Only for "app": which system of the catalogue it is, such as "todoist". */
   app?: string
+  /** Only for "knowledge": the name of the knowledge base in the area, such as "refund-rules". */
+  base?: string
+  /** Only for "knowledge": what stands in for the knowledge base when somebody tries a draft, and in tests: `[refundRules]`, from `document()`. */
+  testDocuments?: readonly Ref<Entry<'documents'>>[]
   title?: string
   description?: string
   /** "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. */

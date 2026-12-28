@@ -13,10 +13,12 @@ import { FlagService, staticFlagSource } from '../../src/flags/flags.ts'
 import { registerHandoffJobs } from '../../src/handoff/dispatcher.ts'
 import { handoffEnvOf } from '../../src/handoff/env.ts'
 import { configureHandoff, DISPATCH_JOB, registerHandoffClaimCheck, type HandoffEnv } from '../../src/handoff/service.ts'
+import { runRepository, type RunPullRequests } from '../../src/handoff/pull-requests.ts'
 import type { RunStepsInput } from '../../src/handoff/steps.ts'
 import { watchWaitingRuns } from '../../src/handoff/stories.ts'
 import { readRun, type RunRow } from '../../src/handoff/store.ts'
 import { registerHandoffEventSink, type ThreadChangeInput } from '../../src/handoff/sync.ts'
+import type { RunTryInput } from '../../src/handoff/tries.ts'
 import { JobRegistry, type JobContext } from '../../src/jobs/registry.ts'
 import { RunnerEventSinks } from '../../src/modules/runners/event-sinks.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../src/specs/store.ts'
@@ -28,6 +30,13 @@ export const RUNNER_PROJECT = 'runner-project-1'
 const ENGINE_WS = 'engine-ws-steps'
 
 export type HandoffPeople = Record<'owner' | 'admin' | 'dana' | 'ravi' | 'viewer' | 'outsider', Person>
+export type TryEvent = Partial<Omit<RunTryInput, 'runId' | 'threadId'>> & Pick<RunTryInput, 'lines'>
+/** A pull request at the made-up Git host. */
+export interface HostPullRequest {
+  state: 'open' | 'closed' | 'merged'
+  branch: string
+  body: string
+}
 export type StepsEvent = Omit<RunStepsInput, 'runId' | 'threadId' | 'at' | 'round'> & { round?: number; at?: string }
 
 export interface HandoffWorld {
@@ -47,7 +56,7 @@ export interface HandoffWorld {
   /** What the runner got to start and to go on with. */
   starts: StartWorkItemThreadRequest[]
   config: HandoffConfig
-  flags: Record<'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.knowledge', boolean>
+  flags: Record<'specs.run_in_cloud' | 'specs.contracts' | 'specs.run_steps' | 'specs.run_check' | 'specs.knowledge' | 'specs.tests', boolean>
   /** What the fake runner answers the start with instead of a thread. */
   answer: { start: ((req: StartWorkItemThreadRequest) => unknown) | null }
   app(): WorldApp
@@ -65,6 +74,10 @@ export interface HandoffWorld {
   jobs(kind: string, runId?: string): Promise<Array<Error | null>>
   event(run: Pick<RunRow, 'id' | 'workspaceId' | 'threadId'>, change: Partial<ThreadChangeInput> & Pick<ThreadChangeInput, 'state'>): Promise<void>
   steps(run: Pick<RunRow, 'id' | 'workspaceId' | 'threadId'>, data: StepsEvent, workspaceId?: string): Promise<void>
+  /** How it was tried out in the running application, as the runner tells it. */
+  tried(run: Pick<RunRow, 'id' | 'workspaceId' | 'threadId'>, data: TryEvent, workspaceId?: string): Promise<void>
+  /** The pull requests at the Git host by number; `fails`: what the host answers the next calls with instead, one after the other. */
+  pulls: Map<number, HostPullRequest> & { fails: Error[]; writes: number }
   item(key: string, who?: Person): Promise<{ id: string; status: string; links: Array<{ kind: string; ref: Record<string, unknown> }> }>
   comments(key: string): Promise<Array<{ body: string; source: string }>>
   audit(runId: string): Promise<Array<{ action: string; actorType: string; details: Record<string, unknown> }>>
@@ -149,8 +162,26 @@ export async function handoffWorld(tag: string): Promise<HandoffWorld> {
   runner.onCall('threads:stopThread', () => undefined)
 
   const config: HandoffConfig = { defaultBudgetUsd: 5, maxBudgetUsd: 50, personRunsPerHour: 1000, activePerOrg: 1000, orgDailyBudgetUsd: 1_000_000 }
-  const flags: HandoffWorld['flags'] = { 'specs.run_in_cloud': true, 'specs.contracts': true, 'specs.run_steps': true, 'specs.knowledge': true }
-  const env: HandoffEnv = { ...handoffEnvOf(w.deps), config, now: () => w.clock.now, startTimeoutSeconds: 120, flagEnabled: (key) => flags[key], runnerCalls: runner.deps }
+  const flags: HandoffWorld['flags'] = { 'specs.run_in_cloud': true, 'specs.contracts': true, 'specs.run_steps': true, 'specs.run_check': true, 'specs.knowledge': true, 'specs.tests': true }
+  const pulls: HandoffWorld['pulls'] = Object.assign(new Map<number, HostPullRequest>(), { fails: [], writes: 0 })
+  const answered = () => {
+    const err = pulls.fails.shift()
+    if (err) throw err
+  }
+  const pullRequests: RunPullRequests = {
+    repository: runRepository,
+    async read(_orgId, _repository, number) {
+      answered()
+      const pr = pulls.get(number)
+      return pr ? { ...pr, headSha: null, mergeCommitSha: null } : null
+    },
+    async write(_orgId, _repository, number, body) {
+      answered()
+      pulls.get(number)!.body = body
+      pulls.writes++
+    },
+  }
+  const env: HandoffEnv = { ...handoffEnvOf(w.deps), config, now: () => w.clock.now, startTimeoutSeconds: 120, flagEnabled: (key) => flags[key], runnerCalls: runner.deps, pullRequests }
   configureHandoff(env)
   const removers = [registerHandoffEventSink(), registerHandoffClaimCheck(), watchWaitingRuns()]
   const registry = new JobRegistry()
@@ -162,7 +193,7 @@ export async function handoffWorld(tag: string): Promise<HandoffWorld> {
   let told = 0
   let api = app()
 
-  async function deliver(type: 'work_item_thread.changed' | 'work_item_thread.steps', data: { threadId: string; at: string }, workspaceId: string): Promise<void> {
+  async function deliver(type: 'work_item_thread.changed' | 'work_item_thread.steps' | 'work_item_thread.tried', data: { threadId: string; at: string }, workspaceId: string): Promise<void> {
     // as the runner's token sends it: what the event's schema refuses never gets to a sink
     RUNNER_EVENT_TYPES[type].parse(data)
     const sinks = new RunnerEventSinks().for(type)
@@ -175,7 +206,7 @@ export async function handoffWorld(tag: string): Promise<HandoffWorld> {
   const nextAt = () => new Date((told = Math.max(told + 1, w.clock.now))).toISOString()
 
   const world: HandoffWorld = {
-    w, c, A, P, projectId, projectKey, specId, repoId, repoName, WS, env, runner, starts, config, flags, answer, app,
+    w, c, A, P, projectId, projectKey, specId, repoId, repoName, WS, env, runner, starts, config, flags, answer, app, pulls,
     async newItem(o = {}) {
       const made = await inA((tx) => createWorkItem(tx, wctx, actor, projectId, { title: o.title ?? `Item ${++items}`, ...(o.spec ? { specId } : {}), description: { purpose: 'A customer sends something back.', ...(o.acceptance ? { acceptance: o.acceptance } : {}) } }))
       return { key: `${projectKey}-${made.number}`, id: made.id }
@@ -228,6 +259,9 @@ export async function handoffWorld(tag: string): Promise<HandoffWorld> {
     },
     async steps(run, data, workspaceId = run.workspaceId) {
       await deliver('work_item_thread.steps', { runId: run.id, threadId: run.threadId ?? 'thread-x', round: 1, at: nextAt(), ...data } as RunStepsInput, workspaceId)
+    },
+    async tried(run, data, workspaceId = run.workspaceId) {
+      await deliver('work_item_thread.tried', { runId: run.id, threadId: run.threadId ?? 'thread-x', round: 1, time: 1, state: 'tried', kind: 'web', extras: [], phone: true, refused: [], at: nextAt(), ...data } as RunTryInput, workspaceId)
     },
     async item(key, who = P.owner) {
       const res = await api.call(who, 'GET', `/api/v1/orgs/${A}/work-items/${key}`)

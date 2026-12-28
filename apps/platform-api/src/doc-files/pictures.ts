@@ -3,7 +3,7 @@
  * WebP and GIF become PNG (a GIF's first frame, as printed). A photo that says it lies on its side is turned, because not
  * every reader does it. A very large one is made smaller: 2,000 pixels are more than a page prints.
  */
-import { imageInfo } from '../knowledge/image-info.ts'
+import { imageInfo } from '@nexgile/file-readers/image-info'
 
 export interface Picture {
   bytes: Uint8Array

@@ -11,7 +11,7 @@ export const TRY_LIMITS = {
   valueBytes: 100 * 1024,
   /** The input and the output of one read or action. */
   toolValueBytes: 16 * 1024,
-  /** Reads, actions, models, rules and questions of one step: the newest are told, with the number of those that are left out. */
+  /** Reads, actions, models, rules, programs and questions of one step: the newest are told, with the number of those that are left out. */
   perStep: 100,
   /** Steps of one request. */
   steps: 200,
@@ -51,6 +51,9 @@ export type StudioLinkFile = z.infer<typeof StudioLinkFile>
 export const TryValue = z.union([z.object({ cut: z.string(), bytes: z.int().min(1) }), z.object({ value: z.unknown() })])
 export type TryValue = z.infer<typeof TryValue>
 const Problem = z.object({ code: z.string().max(100), message: Text })
+/** What a program printed: its beginning, or of its errors the end, and how much it was. */
+const Printed = z.object({ text: z.string().max(L.toolValueBytes), bytes: z.int().min(0) })
+const Milliseconds = z.int().min(0)
 
 /** `taken_over`: not done in this try, but in the one before it. */
 export const TRY_STEP_STATES = ['running', 'waiting', 'done', 'failed', 'skipped', 'canceled', 'taken_over'] as const
@@ -130,9 +133,27 @@ export const TryStep = z.object({
   models: list(z.object({ role: Name, model: z.string().max(2_100).nullable(), inputTokens: z.int().min(0), outputTokens: z.int().min(0), costUsd: Usd.nullable(), failure: z.string().max(100).nullable() })),
   tools: list(tool),
   asks: list(asked),
+  /** The programs that ran in a sealed box. A Runtime from before #2073 does not say it. */
+  code: list(z.object({
+    /** Names the call in its run. */
+    key: z.string().max(2_000),
+    language: z.string().max(40),
+    /** `broke_off`: it came to `limit`. `lost`: its box died. `refused`: it did not run. */
+    state: z.enum(['asked', 'done', 'failed', 'broke_off', 'lost', 'refused']),
+    limit: z.string().max(40).nullable(),
+    refusal: z.string().max(40).nullable(),
+    /** What it had at most. Null: it did not run. */
+    limits: z.object({ seconds: z.number().min(0), memoryBytes: z.int().min(0) }).nullable(),
+    /** For a free place, for its box, and of the program itself. */
+    times: z.object({ waitedMs: Milliseconds, startMs: Milliseconds, tookMs: Milliseconds }).nullable(),
+    output: Printed,
+    errors: Printed,
+    /** Of the script of the package, or of what an agent wrote: the line where it failed. Null: its errors do not say it. */
+    line: z.int().min(1).nullable(),
+  })).optional(),
   /** The names of the files whose numbers stand in the input or the output, by their number. A Runtime from before #2022 does not say it. */
   files: z.record(z.string().max(100), Name).optional(),
-  /** How many of `rules`, `memory`, `models`, `tools` and `asks` are left out. */
+  /** How many of `rules`, `memory`, `models`, `tools`, `asks` and `code` are left out. */
   leftOut: z.int().min(0),
   /** What it waits for beside people. Somebody who tries a draft can say "go on now". */
   waits: z.discriminatedUnion('for', [
@@ -144,6 +165,7 @@ export type TryStep = z.infer<typeof TryStep>
 export type TryAsk = TryStep['asks'][number]
 export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryTool = TryStep['tools'][number]
+export type TryCode = NonNullable<TryStep['code']>[number]
 
 export const TRY_ENDS = ['done', 'failed', 'overdue', 'canceled'] as const
 

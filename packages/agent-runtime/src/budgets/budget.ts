@@ -6,7 +6,9 @@ import { momentOf, type Window, windowOf } from '../ledger/window.ts'
 import type { BudgetAsked, BudgetSubjectKind, BudgetWhat } from '../store/index.ts'
 
 export const BUDGET_FOR = ['area', 'package', 'other_packages', 'agent', 'person', 'access_key'] as const
-export type BudgetFor = (typeof BUDGET_FOR)[number]
+/** `unit`: a unit of the organisation in Studio, or the organisation itself (ORG-3). No setting has it: it comes over the connection with Studio. */
+export const BUDGET_FOR_ALL = ['unit', ...BUDGET_FOR] as const
+export type BudgetFor = (typeof BUDGET_FOR_ALL)[number]
 export const BUDGET_PER = ['day', 'week', 'month'] as const
 export type BudgetPer = (typeof BUDGET_PER)[number]
 export const BUDGET_END = ['warn', 'wait', 'refuse'] as const
@@ -40,17 +42,34 @@ export const budgetSchema = z
     }
   })
 export type Budget = z.output<typeof budgetSchema>
-export type Budgets = Readonly<Record<string, Budget>>
+/** What a unit may use in a month, in this Runtime and in all others together. */
+export interface UnitBudget extends Omit<Budget, 'for' | 'per'> {
+  for: 'unit'
+  /** Its name. Null: the whole organisation. */
+  unit: string | null
+  /** The packages whose runs count for it. Null: every run. */
+  packages: readonly string[] | null
+  per: 'month'
+  /** What it has used outside of this area in a month such as `2026-12`, in US dollars. */
+  elsewhere(month: string): number
+}
+/** Those of the settings alone. */
+export type OwnBudgets = Readonly<Record<string, Budget>>
+export type Budgets = Readonly<Record<string, Budget | UnitBudget>>
+type AnyBudget = Budget | UnitBudget
 
 /** The name of a budget in the settings. */
 export const BUDGET_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
+/** What the names of the budgets that come from Studio begin with. No budget of the settings can have such a name. */
+export const OF_STUDIO = 'studio:'
 
-export const whatOf = (budget: Budget): BudgetWhat => BUDGET_WHAT.find((what) => budget[what] !== undefined)!
-export const limitOfBudget = (budget: Budget): string => String(budget[whatOf(budget)])
+export const whatOf = (budget: AnyBudget): BudgetWhat => BUDGET_WHAT.find((what) => budget[what] !== undefined)!
+export const limitOfBudget = (budget: AnyBudget): string => String(budget[whatOf(budget)])
 
-export const KIND_OF: Record<BudgetFor, BudgetSubjectKind> = { area: 'area', package: 'package', other_packages: 'package', agent: 'agent', person: 'person', access_key: 'key' }
+const KIND_OF: Record<BudgetFor, BudgetSubjectKind> = { unit: 'area', area: 'area', package: 'package', other_packages: 'package', agent: 'agent', person: 'person', access_key: 'key' }
+export const kindOf = (budget: AnyBudget): BudgetSubjectKind => (budget.for === 'unit' && budget.packages !== null ? 'package' : KIND_OF[budget.for])
 /** One budget for each of them, and not one for all together. */
-export const isForEach = ({ for: whom }: Pick<Budget, 'for'>): boolean => whom === 'person' || whom === 'access_key'
+export const isForEach = ({ for: whom }: Pick<AnyBudget, 'for'>): boolean => whom === 'person' || whom === 'access_key'
 
 /** What a run is to the budgets. */
 export interface RunOfBudgets {
@@ -62,8 +81,10 @@ export interface RunOfBudgets {
 }
 
 /** Whose part of this budget a run would use, as in `budget_days`. Null: it is not about this run. */
-export function subjectOf(budget: Budget, budgets: Budgets, run: RunOfBudgets): string | null {
+export function subjectOf(budget: AnyBudget, budgets: Budgets, run: RunOfBudgets): string | null {
   switch (budget.for) {
+    case 'unit':
+      return budget.packages === null || budget.packages.includes(run.package) ? '' : null
     case 'area':
       return ''
     case 'package':
@@ -101,10 +122,11 @@ export function windowOfBudget(per: BudgetPer, at: Date, timeZone: string): Budg
   return { key, start: start!, end: end!, from, to: new Date(Date.parse(from) + (days - 1) * DAY).toISOString().slice(0, 10) }
 }
 
-export function askedOf(id: string, budget: Budget, budgets: Budgets, subject: string, window: BudgetWindow): BudgetAsked {
+export function askedOf(id: string, budget: AnyBudget, budgets: Budgets, subject: string, window: BudgetWindow): BudgetAsked {
   return {
-    id, kind: KIND_OF[budget.for], subject, what: whatOf(budget), from: window.from, to: window.to, window: window.key,
+    id, kind: kindOf(budget), subject, what: whatOf(budget), from: window.from, to: window.to, window: window.key,
     ...(budget.for === 'other_packages' && { without: packagesOf(budgets, budget.per) }),
+    ...(budget.for === 'unit' && budget.packages !== null && { those: budget.packages }),
   }
 }
 
@@ -116,6 +138,8 @@ export interface BudgetStop {
   for: BudgetFor
   package?: string
   agent?: string
+  /** Of a unit in Studio: its name. Null: the whole organisation. */
+  unit?: string | null
   /** For each person or each key: whose. */
   subject: string
   per: BudgetPer
@@ -131,7 +155,7 @@ export interface BudgetStop {
 }
 
 /** What everybody may know who starts something: not how much the budget holds, nor what others have used. */
-export interface BudgetStopTold extends Pick<BudgetStop, 'for' | 'package' | 'agent' | 'per' | 'until'> {
+export interface BudgetStopTold extends Pick<BudgetStop, 'for' | 'package' | 'agent' | 'unit' | 'per' | 'until'> {
   /** What is left is set aside for runs at work, so there may be something free long before `until`. */
   isHeld: boolean
   /** One sentence for the person. */
@@ -144,8 +168,9 @@ export const isOnlyHeld = ({ limit, used }: Pick<BudgetStop, 'limit' | 'used'>):
 const NOW: Record<BudgetPer, string> = { day: 'today', week: 'this week', month: 'this month' }
 
 /** `The budget of the package "help-desk" for today` */
-export function nameOfBudget({ for: whom, package: pkg, agent, per }: Pick<BudgetStop, 'for' | 'package' | 'agent' | 'per'>, isTheirs = false): string {
+export function nameOfBudget({ for: whom, package: pkg, agent, unit, per }: Pick<BudgetStop, 'for' | 'package' | 'agent' | 'unit' | 'per'>, isTheirs = false): string {
   const whose: Record<BudgetFor, string> = {
+    unit: unit ? `The budget of "${unit}" in Studio` : 'The budget of the organisation in Studio',
     area: 'The budget of this area', package: `The budget of the package "${pkg}"`, other_packages: 'The budget that all other packages share', agent: `The budget of the agent "${agent}" of the package "${pkg}"`,
     person: isTheirs ? 'Your budget' : 'The budget of this person', access_key: 'The budget of this access key',
   }
@@ -164,17 +189,18 @@ export function dollars(amount: string): string {
 }
 
 export function toldOf(stop: BudgetStop, words: { timeZone: string; does: 'waits' | 'refused'; isTheirs?: boolean }): BudgetStopTold {
-  const { for: whom, package: pkg, agent, per, until } = stop
-  return { for: whom, ...(pkg !== undefined && { package: pkg }), ...(agent !== undefined && { agent }), per, until, isHeld: isOnlyHeld(stop), message: sentenceOf(stop, words) }
+  const { for: whom, package: pkg, agent, unit, per, until } = stop
+  return { for: whom, ...(pkg !== undefined && { package: pkg }), ...(agent !== undefined && { agent }), ...(unit !== undefined && { unit }), per, until, isHeld: isOnlyHeld(stop), message: sentenceOf(stop, words) }
 }
 
 /** For the person or the program that wants to start something. */
 export function sentenceOf(stop: BudgetStop, { timeZone, does, isTheirs = false }: { timeZone: string; does: 'waits' | 'refused'; isTheirs?: boolean }): string {
   const name = nameOfBudget(stop, isTheirs)
   const when = momentOf(new Date(stop.until), timeZone)
+  const [ask, gives] = stop.for === 'unit' ? ['whoever manages it in Studio', 'somebody gives it more in Studio'] : ['an administrator', 'an administrator gives more']
   if (isOnlyHeld(stop)) {
     const state = `${name} has nothing free at the moment: the rest is set aside for runs that are at work.`
-    return does === 'waits' ? `${state} This run waits and begins by itself.` : `${state} Try again when one of them is over, or ask an administrator to give more.`
+    return does === 'waits' ? `${state} This run waits and begins by itself.` : `${state} Try again when one of them is over, or ask ${ask} to give more.`
   }
-  return does === 'waits' ? `${name} is used up. This run waits. It begins by itself on ${when}, or when an administrator gives more.` : `${name} is used up. New runs can begin on ${when}, or when an administrator gives more.`
+  return does === 'waits' ? `${name} is used up. This run waits. It begins by itself on ${when}, or when ${gives}.` : `${name} is used up. New runs can begin on ${when}, or when ${gives}.`
 }

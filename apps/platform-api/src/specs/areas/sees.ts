@@ -42,7 +42,7 @@ export async function personSees(tx: OrgTx, projectId: string, userId: string): 
   if (!areaRole) return { ...base, sees: shared.count > 0 ? 'documents' : 'nothing', role: null }
 
   const features = await tx.named('specs.areas.sees_features')<Row>`
-    select d.id, d.title, count(*) over ()::int as total from area_documents_of(${userId}) a join spec_documents d on d.org_id = ${tx.orgId} and d.id = a.document_id
+    select d.id, d.title, count(*) over ()::int as total from area_documents_of(${userId}) a join spec_documents d on d.org_id = ${tx.orgId} and d.id = a.document_id and d.kind = 'feature'
     where a.project_id = ${projectId} and a.spec_id is null order by lower(d.title), d.id limit ${NAMED}`
   const specs = await tx.named('specs.areas.sees_specs')<Row & { slug: string }>`
     select s.id, s.title, s.slug, count(*) over ()::int as total from area_specs_of(${userId}) a join specs s on s.org_id = ${tx.orgId} and s.id = a.spec_id

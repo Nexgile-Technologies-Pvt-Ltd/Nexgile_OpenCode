@@ -1,6 +1,6 @@
 /**
- * Orders for a Runtime (STU-12): a try of a draft (STU-10), its tests (EVL-1), or answers for a judge (QUA-1), in an area that the Runtime's
- * settings mark as one for tests. Whoever orders calls `makeOrder` in the transaction of the request, and reads what came of it with `readOrder`.
+ * Orders for a Runtime (STU-12): a try of a draft (STU-10), its tests (EVL-1), answers for a judge (QUA-1), or what is in a test database
+ * (DAT-4), in an area that the Runtime's settings mark as one for tests. Whoever orders calls `makeOrder` in the transaction of the request, and reads what came of it with `readOrder`.
  *
  * A Runtime takes an order with its next question, which is open most of the time. It names what it works on in every question; after
  * `LEASE_MS` without a word the order is given to the next one. The id of the order is the id of the work, so a Runtime that gets it a
@@ -17,6 +17,7 @@ import { textArray } from '../../modules/oauth/clients.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { StudioActor } from '../projects/service.ts'
 import { knownVersion, openProject, tokenIdOf } from '../projects/service.ts'
+import { isUnder } from '../units/store.ts'
 import { standIn, stateOf, usableRuntime } from './store.ts'
 
 /** Payload: the id of a Runtime. There is something new for it. */
@@ -58,13 +59,15 @@ export interface OrderEnv {
 type Work = StudioLinkOrder extends infer O ? (O extends unknown ? Omit<O, 'id' | 'link'> : never) : never
 export type NewOrder = Work & { runtimeId: string; projectId: string; version: number }
 
-/** The first number of the messages that has what an order of this kind needs. One that needs more says so here. */
-export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2 }
+/** The first number of the messages that has what an order of this kind needs. One that needs more says so in `linkOf`. */
+export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2, tables: 3 }
+const linkOf = (work: Work): number => (work.do === 'try' && 'step' in work.start ? 4 : LINK_OF[work.do])
 
 const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
   try: 'The input is too large: a try',
   tests: 'The locked cases of this project are too large: one order',
   judge: 'The answers are too large: one measurement',
+  tables: 'These entries of the map are too large: one check',
 }
 
 const refuse = (reason: string, message: string): never => {
@@ -81,17 +84,20 @@ function checkOurs({ open, today }: { open: number; today: number }): void {
 /** Writes the order down. 409 when the Runtime would not take it, with a sentence that says what to do. */
 export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, order: NewOrder): Promise<{ orderId: string }> {
   const { runtimeId, projectId, version, ...work } = order
-  await openProject(tx, projectId)
+  const project = await openProject(tx, projectId)
   await knownVersion(tx, projectId, version)
   const runtime = await usableRuntime(tx, runtimeId)
   if (!runtime) throw new ApiError('not_found', 'There is no such Runtime.')
+  // ORG-3: the agents of a unit reach the systems of that unit alone
+  if (!(await isUnder(tx, project.unitId, runtime.unitId)) && !(await isUnder(tx, runtime.unitId, project.unitId))) refuse('other_unit', 'This Runtime belongs to another unit than the project. Choose one of the unit of the project, or one of the whole organisation.')
   // a report lets a release be approved, and the locked cases are nobody else's to read
-  if (runtime.isLent && work.do !== 'try') refuse('order_not_taken', `Our test Runtime does tries alone. ${work.do === 'tests' ? 'The tests of a draft run' : 'A judge is measured'} in a Runtime that your organisation has connected.`)
+  if (runtime.isLent && work.do !== 'try') refuse('order_not_taken', `Our test Runtime does tries alone. ${work.do === 'tests' ? 'The tests of a draft run' : work.do === 'judge' ? 'A judge is measured' : 'A database is asked'} in a Runtime that your organisation has connected.`)
   const state = stateOf(runtime, env.now())
   if (state === 'waiting' || state === 'taken_back') refuse('runtime_not_connected', 'This Runtime is not connected. Pair it first.')
   if (state === 'silent' || !('areas' in runtime.said)) refuse('runtime_silent', 'Nothing is heard of this Runtime now. Look whether its program runs and reaches Studio.')
   const said = runtime.said as Exclude<typeof runtime.said, Record<string, never>>
-  if (runtime.link! < LINK_OF[work.do]) refuse('runtime_too_old', 'This Runtime is too old for it. Install a newer version of it.')
+  const link = linkOf(work)
+  if (runtime.link! < link) refuse('runtime_too_old', 'This Runtime is too old for it. Install a newer version of it.')
   if (!takesOrder(said.takes, work.do)) refuse('order_not_taken', `The settings of this Runtime do not take this. Its administrator can add "${STUDIO_LINK_TAKEN_AS[work.do][0]}" to "studio.orders".`)
   const area = said.areas.find(({ id }) => id === work.area)
   if (!area) refuse('area_unknown', 'This Runtime has no such area.')
@@ -106,14 +112,14 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   else if (count!.open >= OPEN_ORDERS) refuse('too_many_orders', `This Runtime has ${OPEN_ORDERS} orders that did not end. Wait for one of them, or stop one.`)
 
   const orderId = Bun.randomUUIDv7()
-  const text = JSON.stringify(StudioLinkOrder.parse({ ...work, id: orderId, link: LINK_OF[work.do] }))
+  const text = JSON.stringify(StudioLinkOrder.parse({ ...work, id: orderId, link }))
   if (Buffer.byteLength(text) > STUDIO_LINK_LIMITS.orderBytes) {
     throw new ApiError('limit_reached', `${TOO_LARGE[work.do]} can have at most ${STUDIO_LINK_LIMITS.orderBytes / 1024 / 1024} MB.`, { details: { limit: 'studio_order_bytes', max: STUDIO_LINK_LIMITS.orderBytes } })
   }
   const encrypted = packEncrypted(await env.encryptForOrg(tx, { label: ORDER_LABEL, id: orderId }, text))
   await tx.named('studio.orders.insert')`
     insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, token_id, created_at, expires_at)
-    values (${orderId}, ${tx.orgId}, ${rowId}, ${work.do}, ${LINK_OF[work.do]}, ${work.area}, ${projectId}, ${version}, ${encrypted}, ${actor.userId}, ${tokenIdOf(actor)}, ${at}, ${new Date(at.getTime() + WAITS_MS)})`
+    values (${orderId}, ${tx.orgId}, ${rowId}, ${work.do}, ${link}, ${work.area}, ${projectId}, ${version}, ${encrypted}, ${actor.userId}, ${tokenIdOf(actor)}, ${at}, ${new Date(at.getTime() + WAITS_MS)})`
   await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.runtime.ordered', target: { type: 'studio_runtime', id: runtimeId }, outcome: 'success', ...actor.meta, details: { kind: work.do, orderId, projectId, version } }, tx)
   await tellRuntime(tx, runtimeId)
   return { orderId }
@@ -142,18 +148,18 @@ const RUNTIME = (tx: OrgTx) => tx.fragment`(select coalesce(r.stands_for, r.id) 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
   id, ${RUNTIME(tx)} as "runtimeId", kind, area, project_id as "projectId", project_version as version, created_by as "createdBy", token_id as "tokenId", created_at as "createdAt", state, taken_at as "takenAt", ended_at as "endedAt", failed`
 
-/** How far an order is, and what came back: the result, or the sentence that says why there is none. */
+/** How far an order is, and what came back: the result, or the sentence that says why there is none. Null too when its Runtime is of a unit that is shut to the reader: what happened there is the unit's. */
 export async function readOrder(decryptForOrg: DecryptForOrg, tx: OrgTx, orderId: string): Promise<{ order: OrderState; answer: StudioLinkAnswer | null } | null> {
   const [row] = await tx.named('studio.orders.get')<OrderState & { answer: Uint8Array | null }>`select ${COLUMNS(tx)}, answer_encrypted as answer from studio_runtime_orders where org_id = ${tx.orgId} and id = ${orderId}`
-  if (!row) return null
+  if (!row?.runtimeId) return null
   const { answer, ...order } = row
   return { order, answer: answer ? (JSON.parse(new TextDecoder().decode(await decryptForOrg(tx, { label: ANSWER_LABEL, id: orderId }, unpackEncrypted(new Uint8Array(answer))))) as StudioLinkAnswer) : null }
 }
 
 /** Nobody waits for it any more: a Runtime that works on it hears so with its next question, and what it answers is not kept. */
 export async function stopOrder(env: Pick<OrderEnv, 'audit' | 'now'>, tx: OrgTx, actor: StudioActor, orderId: string): Promise<void> {
-  const [row] = await tx.named('studio.orders.stop')<{ runtimeId: string; kind: StudioLinkOrderKind }>`
-    update studio_runtime_orders set state = 'stopped', taken_until = null, ended_at = ${new Date(env.now())} where org_id = ${tx.orgId} and id = ${orderId} and state in ('waiting', 'taken') returning ${RUNTIME(tx)} as "runtimeId", kind`
+  const [row] = await forNobody(tx, () => tx.named('studio.orders.stop')<{ runtimeId: string; kind: StudioLinkOrderKind }>`
+    update studio_runtime_orders set state = 'stopped', taken_until = null, ended_at = ${new Date(env.now())} where org_id = ${tx.orgId} and id = ${orderId} and state in ('waiting', 'taken') returning ${RUNTIME(tx)} as "runtimeId", kind`)
   // a second click, or it ended meanwhile
   if (!row) return
   await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.runtime.order_stopped', target: { type: 'studio_runtime', id: row.runtimeId }, outcome: 'success', ...actor.meta, details: { kind: row.kind, orderId } }, tx)
@@ -173,8 +179,9 @@ export async function tellRuntime(tx: OrgTx, runtimeId: string): Promise<void> {
   await tx.named('studio.runtimes.tell')`select pg_notify(${STUDIO_LINK_CHANNEL}, ${runtimeId})`
 }
 
+/** All of the organisation, also those of a unit that is shut to the person. */
 export async function tellAllRuntimes(tx: OrgTx): Promise<void> {
-  await tx.named('studio.runtimes.tell_all')`select pg_notify(${STUDIO_LINK_CHANNEL}, id::text) from studio_runtimes where org_id = ${tx.orgId} and public_key is not null`
+  await forNobody(tx, () => tx.named('studio.runtimes.tell_all')`select pg_notify(${STUDIO_LINK_CHANNEL}, id::text) from studio_runtimes where org_id = ${tx.orgId} and public_key is not null`)
 }
 
 /** Wakes who waits for the end of these orders. */

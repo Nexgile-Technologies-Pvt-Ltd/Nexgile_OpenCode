@@ -1,9 +1,11 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
+import type { KeptValues } from '../kept-values/index.ts'
 import type { StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, RulesInUse } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
+import type { CodeDesk } from '../code/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import type {
@@ -190,6 +192,8 @@ export interface TrySupport {
    * `end` that was reached there. Rejects with `StepProblem` when its data is gone.
    */
   stepsOf(scope: RunScope, runId: string, ids: readonly string[]): Promise<DoneBefore[]>
+  /** The try `scope` keeps what these steps of the try `runId` had kept, and what the workflows that they started had. */
+  takeKept(scope: RunScope, runId: string, ids: readonly string[]): Promise<void>
 }
 
 /** Which step of a run something is about. */
@@ -245,6 +249,8 @@ export interface InterpreterServices {
   /** Whether a rule of the business map may decide now, in a step of its own and as a tool of an agent. */
   rules: RulesInUse
   functions: Functions
+  /** The sealed boxes, for the scripts of a package. Left out: there are none here, and a script is refused. */
+  code?: CodeDesk
   /** Left out: no area has one. */
   hashKeys?: HashKeys
   questions: Questions
@@ -260,8 +266,12 @@ export interface InterpreterServices {
   sources: SourceAnswers
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
+  /** What workflows keep from one run for the next one. */
+  kept: KeptValues
   /** The files that people gave with an answer in this case, for an agent whose input names one. */
   files: CaseFiles
+  /** The same files as pictures, for a model that can see. */
+  pictures?: CasePictures
   record: RunRecord
   journal: Journal
   runs: InnerRuns

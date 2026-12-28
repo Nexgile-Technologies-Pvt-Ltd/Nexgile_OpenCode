@@ -32,9 +32,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import { MessageSquarePlus } from 'lucide-react'
 import type { Editor } from '@tiptap/core'
-import type { Transaction } from '@tiptap/pm/state'
 import type { DecideSuggestionsResult, PlatformClient, RequirementSource, Suggestion, SuggestionSource } from '@nexgile/platform-client'
-import { mayAddSuggestions, suggestionsIn } from '@nexgile/spec-editor'
+import { suggestionsIn } from '@nexgile/spec-editor'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { focusSoon } from '@nexgile/ui/focus-soon'
@@ -48,7 +47,9 @@ import { asksForRequest, WriteRequestLink } from '../change-requests/WriteReques
 import { useLinkedInView } from '../hooks/useStaysInSight'
 import { askForSuggestion, useAskedSuggestion } from './asked'
 import { lockedFileOf, useDecideRight } from './decide'
+import { decidesHere, useDecidedHere } from './decided-here'
 import { decisionErrorKey, RETRYABLE_ERRORS, suggestionErrorKey } from './errors'
+import { useMarksInDocument, withMarks } from './marks-in-document'
 import { suggestionColour } from './marks-view'
 import {
   authorOf,
@@ -487,59 +488,6 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
   )
 }
 
-/** A suggestion as its marks are in the document now: where it starts, and its texts as they are. */
-export interface MarksOf {
-  from: number
-  /** Where its last mark ends (EDT-2: the review bar follows a caret placed in it). */
-  to: number
-  kind: Suggestion['kind']
-  inserted: string
-  deleted: string
-}
-
-/**
- * The suggestions in the editor's document, read again when the document changes. Their texts come from the marks:
- * a writer's record is filled only after the next Markdown copy, and someone may have typed in a suggestion since.
- */
-export function useMarksInDocument(editor: Editor | null): ReadonlyMap<string, MarksOf> {
-  const [marks, setMarks] = useState<ReadonlyMap<string, MarksOf>>(new Map())
-  useEffect(() => {
-    if (!editor) {
-      setMarks(new Map())
-      return
-    }
-    let last = ''
-    const read = () => {
-      const next = new Map<string, MarksOf>()
-      for (const [id, s] of suggestionsIn(editor.state.doc)) next.set(id, { from: s.from, to: s.to, kind: s.kind, inserted: s.inserted, deleted: s.deleted })
-      const key = JSON.stringify([...next])
-      if (key === last) return
-      last = key
-      setMarks(next)
-    }
-    read()
-    const onTransaction = ({ transaction, appendedTransactions }: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
-      const changes = [transaction, ...appendedTransactions].filter((tr) => tr.docChanged)
-      if (changes.length === 0) return
-      // a document without suggestions that steps without any changed (as typing does) still has none
-      if (last === '[]' && !changes.some(mayAddSuggestions)) return
-      read()
-    }
-    editor.on('transaction', onTransaction)
-    return () => {
-      editor.off('transaction', onTransaction)
-    }
-  }, [editor])
-  return marks
-}
-
-/** A pending record with the kind and texts its marks have now (when they are in the document). */
-export function withMarks(record: Suggestion, marks: MarksOf | undefined): Suggestion {
-  if (!marks) return record
-  if (marks.kind === record.kind && marks.deleted === record.beforeText && marks.inserted === record.afterText) return record
-  return { ...record, kind: marks.kind, beforeText: marks.deleted, afterText: marks.inserted }
-}
-
 /** Shows a suggestion in the document: selects its text, moves the focus there and scrolls to it. */
 export function showSuggestion(editor: Editor | null, id: string): boolean {
   if (!editor || editor.isDestroyed) return false
@@ -562,6 +510,19 @@ export interface SuggestionsPanelDeps {
 
 const decidedItem = (id: string) => document.querySelector<HTMLElement>(`[data-suggestions-decided] [data-suggestion-id="${CSS.escape(id)}"]`)
 
+/** The review bar does not say of these that somebody else decided them. */
+async function asMine<T>(ids: readonly string[], ask: () => Promise<T>, decidedOf: (answer: T) => readonly string[] = () => ids): Promise<T> {
+  const settle = decidesHere(ids)
+  try {
+    const answer = await ask()
+    settle(decidedOf(answer))
+    return answer
+  } catch (error) {
+    settle([])
+    throw error
+  }
+}
+
 export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: SuggestionsPanelDeps }) {
   const { t } = useTranslation()
   const { client } = deps
@@ -575,6 +536,9 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   // EDT-2: shared with the review bar and the address
   const review = useReviewStore(ctx.documentId, deps.review)
   const filter: PanelFilter = useMemo(() => ({ author: review.filters.author, source: review.filters.source }), [review.filters.author, review.filters.source])
+  const { remember } = useDecidedHere(ctx, review.filters, t)
+  const latestRemember = useRef(remember)
+  latestRemember.current = remember
   const driftId = review.filters.drift
   const chatId = review.filters.chat
   // AGT-2.4: the Agent page of this document's project (ProjectFrame names it), for a suggestion's chat
@@ -704,7 +668,9 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
     (id: string, decision: Decision) => {
       setReopening(null)
       void run(async () => {
-        await client.call(decision === 'accept' ? 'specs.suggestions.accept' : 'specs.suggestions.reject', { params: { orgId: ctx.orgId, suggestionId: id } })
+        const at = Date.now()
+        await asMine([id], () => client.call(decision === 'accept' ? 'specs.suggestions.accept' : 'specs.suggestions.reject', { params: { orgId: ctx.orgId, suggestionId: id } }))
+        latestRemember.current(decision, [id], at)
         if (!alive.current) return
         setChanged((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : c))
         setOutcome([{ key: decision === 'accept' ? 'specs.suggestions.panel.acceptedCount' : 'specs.suggestions.panel.rejectedCount', values: { count: 1 } }])
@@ -716,7 +682,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const withdraw = useCallback(
     (id: string) => {
       void run(async () => {
-        await client.call('specs.suggestions.withdraw', { params: { orgId: ctx.orgId, suggestionId: id } })
+        await asMine([id], () => client.call('specs.suggestions.withdraw', { params: { orgId: ctx.orgId, suggestionId: id } }))
         if (alive.current) setOutcome([{ key: 'specs.suggestions.panel.withdrew', values: {} }])
       }, [id], suggestionErrorKey)
     },
@@ -728,14 +694,17 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       setConfirming(null)
       const body = driftId !== null || chatId !== null ? idsBulkBody(shownIds, decision) : bulkBody(shownFilter, decision)
       void run(async () => {
-        const result: DecideSuggestionsResult = await client.call('specs.suggestions.decide', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, body })
+        const at = Date.now()
+        const decidedIn = (answer: DecideSuggestionsResult) => answer.decided.map((d) => d.id)
+        const result = await asMine(records.list().map((r) => r.id), () => client.call('specs.suggestions.decide', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, body }), decidedIn)
+        latestRemember.current(decision, decidedIn(result), at)
         if (!alive.current) return
         const skipped = changedIds(result)
         setChanged((c) => new Set([...[...c].filter((id) => !result.decided.some((d) => d.id === id)), ...skipped]))
         setOutcome(bulkOutcome(result, decision))
       }, shownIds)
     },
-    [chatId, client, ctx.documentId, ctx.orgId, driftId, run, setConfirming, shownFilter],
+    [chatId, client, ctx.documentId, ctx.orgId, driftId, records, run, setConfirming, shownFilter],
   )
 
   return (

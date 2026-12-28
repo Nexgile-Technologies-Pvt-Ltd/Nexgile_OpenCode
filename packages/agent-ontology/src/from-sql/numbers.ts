@@ -19,9 +19,10 @@ export function numberFind(reader: Pick<DatabaseReader, 'name'>, guess: NumberGu
     object: object.id, formula: guess.formula,
     ...(guess.where === undefined ? {} : { where: guess.where }), ...(guess.unit === undefined ? {} : { unit: guess.unit }), ...(day === undefined ? {} : { day }), ...(guess.also === undefined ? {} : { also: guess.also }),
   }
+  const howIt = `${guess.formula}${guess.where === undefined ? '' : ` where ${guess.where}`}`
   const content = {
     id: idFrom(guess.title, 'number'), title: guess.title, ...(guess.description === undefined ? {} : { description: guess.description }), ...said,
-    source: { kind: 'database' as const, ref: reader.name, place: `${placeOf(guess.table)}: ${guess.formula}${guess.where === undefined ? '' : ` where ${guess.where}`}`, read_at: at, found_by: { method: 'model' as const, model: guess.model, prompt: guess.prompt } },
+    source: { kind: 'database' as const, ref: reader.name, place: `${placeOf(guess.table)}: ${howIt}`, read_at: at, found_by: { method: 'model' as const, model: guess.model, prompt: guess.prompt } },
   }
   const number = readPart(PACKAGE_PARTS.numbers.schema, { ...content, state: 'draft' })
   // who answers for it and since when, a person says
@@ -31,7 +32,7 @@ export function numberFind(reader: Pick<DatabaseReader, 'name'>, guess: NumberGu
     kind: 'number',
     content,
     open: [
-      { kind: 'guess', code: 'guessed_number', field: 'formula', risk: 'high', text: `Is this what your company means by "${guess.title}"?`, value: guess.formula, reason: 'A model proposed it from the names of the columns.' },
+      { kind: 'guess', code: 'guessed_number', field: 'formula', risk: 'high', text: `Is this what your company means by "${guess.title}"?`, value: howIt, reason: 'A model proposed it from the names of the columns.' },
       { kind: 'question', code: 'known_answer', field: 'known', risk: 'middle', text: `What was "${guess.title}" in a time that is over, such as last year? With an answer that somebody knows to be right, each check works the number out and compares.` },
     ],
   }

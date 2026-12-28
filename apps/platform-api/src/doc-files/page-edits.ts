@@ -10,9 +10,9 @@
  *
  * It runs in the file maker's process (`maker.ts`): the page is somebody else's.
  */
-import { MACRO_ELEMENT } from '../knowledge/convert/html-markdown.ts'
-import { readConfluence, readableStorage } from '../knowledge/convert/confluence.ts'
-import { childrenOf, isBlock, isElement, isText, parseHtml, type HtmlElement } from '../knowledge/convert/html-dom.ts'
+import { MACRO_ELEMENT } from '@nexgile/file-readers/html-markdown'
+import { readConfluence, readableStorage } from '@nexgile/file-readers/confluence'
+import { childrenOf, isBlock, isElement, isText, parseHtml, type HtmlElement } from '@nexgile/file-readers/html-dom'
 import { alignBlocks, LIKE, likeness } from './align.ts'
 
 export const PAGE_EDIT_LIMITS = {

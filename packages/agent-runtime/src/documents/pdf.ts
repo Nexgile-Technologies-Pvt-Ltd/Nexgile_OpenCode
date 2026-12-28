@@ -1,6 +1,6 @@
 /**
  * From a PDF to text, page by page, with PDFium as WebAssembly: a file that was made to do harm stays inside its memory. A page that is a
- * picture of text is told and not read. How that is found (`picturesOn`) is taken over from `apps/platform-api/src/knowledge/convert/pdf-scans.ts`.
+ * picture of text is told and not read. How that is found (`picturesOn`) is taken over from `packages/file-readers/src/pdf-scans.ts`.
  */
 import { PDFiumLibrary } from '@hyzyla/pdfium'
 import { Blocks, type Converted, pagesOf, plainWords, unreadable } from '@nexgile/agent-spec/documents'
@@ -27,6 +27,7 @@ interface Pdfium {
   _FPDFFormObj_CountObjects(form: number): number
   _FPDFFormObj_GetObject(form: number, index: number): number
   _FPDF_GetLastError(): number
+  _FPDFImageObj_GetImageDataRaw(picture: number, buffer: number, length: number): number
   wasmExports: { malloc(size: number): number; free(at: number): void }
   HEAPU8: Uint8Array
 }
@@ -36,17 +37,24 @@ const insideOf = (library: Library) => library['module'] as unknown as Pdfium
 const NEEDS_PASSWORD = [4, 5]
 
 export async function convertPdf(bytes: Uint8Array, { now = () => performance.now() } = {}): Promise<Converted> {
+  return (await countPdf(bytes, { now })).read
+}
+
+/** The same with how many pages it has, and the page of each picture that stands beside a text. */
+export async function countPdf(bytes: Uint8Array, { now = () => performance.now() } = {}): Promise<{ read: Converted; pages: number; pictures: number[] }> {
   const library = await PDFiumLibrary.init()
   const pdfium = insideOf(library)
   let document: Awaited<ReturnType<Library['loadDocument']>>
   try {
     document = await library.loadDocument(bytes)
   } catch {
-    return unreadable(NEEDS_PASSWORD.includes(pdfium._FPDF_GetLastError()) ? 'password' : 'damaged')
+    return { read: unreadable(NEEDS_PASSWORD.includes(pdfium._FPDF_GetLastError()) ? 'password' : 'damaged'), pages: 0, pictures: [] }
   }
   const blocks = new Blocks()
   const pictures: number[] = []
   const broken: number[] = []
+  /** Those that stand on pages with a text, each once: a logo on every page is one. */
+  const seen = new Map<string, number>()
   const count = document.getPageCount()
   const end = now() + MOST_MS
   let read = 0
@@ -56,6 +64,7 @@ export async function convertPdf(bytes: Uint8Array, { now = () => performance.no
       const page = document.getPage(read)
       const text = textOf(page)
       if (isPicture(pdfium, page, text.match(/[\p{L}\p{N}]/gu)?.length ?? 0)) pictures.push(number)
+      else for (const picture of picturesOn(pdfium, page)) if (!seen.has(picture)) seen.set(picture, number)
       for (const part of text.split(/\n\s*\n/)) blocks.add({ text: part, page: number })
       page.close()
     } catch {
@@ -63,13 +72,27 @@ export async function convertPdf(bytes: Uint8Array, { now = () => performance.no
     }
   }
   document.destroy()
+  const all = (read: Converted) => ({ read, pages: count, pictures: [...seen.values()] })
   const scans = pictures.length > 0 ? { pages: pictures, of: count } : undefined
-  if (blocks.all.length === 0 && scans) return { ...unreadable('scan'), scans }
-  if (blocks.all.length === 0 && broken.length > 0) return unreadable('damaged')
-  return blocks.result([
+  if (blocks.all.length === 0 && scans) return all({ ...unreadable('scan'), scans })
+  if (blocks.all.length === 0 && broken.length > 0) return all(unreadable('damaged'))
+  return all(blocks.result([
     ...(broken.length > 0 ? [`${pagesOf(broken)} of ${count} ${broken.length === 1 ? 'is damaged and was' : 'are damaged and were'} not read.`] : []),
     ...(read < count && !blocks.isFull ? [`The document has ${count} pages. Only the first ${read} were read.`] : []),
-  ], scans)
+  ], scans))
+}
+
+/** How many pages it has. None: it cannot be opened. */
+export async function pagesOfPdf(bytes: Uint8Array): Promise<number> {
+  const library = await PDFiumLibrary.init()
+  try {
+    const document = await library.loadDocument(bytes)
+    const count = document.getPageCount()
+    document.destroy()
+    return count
+  } catch {
+    return 0
+  }
 }
 
 /** PDFium writes a word that is cut at the end of a line with one of two marks. */
@@ -84,21 +107,51 @@ function isPicture(pdfium: Pdfium, page: Page, letters: number): boolean {
   return covered >= originalWidth * originalHeight * COVERED
 }
 
-/** Whether the object is a picture, or a group that holds one. */
-function hasPicture(pdfium: Pdfium, object: number, depth = 0): boolean {
-  const type = pdfium._FPDFPageObj_GetType(object)
-  if (type !== FORM || depth === DEPTH) return type === IMAGE
-  return Array.from({ length: pdfium._FPDFFormObj_CountObjects(object) }, (_, i) => i).some((i) => hasPicture(pdfium, pdfium._FPDFFormObj_GetObject(object, i), depth + 1))
+/** Pictures that a person sees as such: shown with sides of 100 dots at least, as in the files of an office. Smaller ones are icons and lines. */
+const LEAST_POINTS = 75
+function picturesOn(pdfium: Pdfium, page: Page): string[] {
+  const objects = Array.from({ length: page.getObjectCount() }, (_, i) => pdfium._FPDFPage_GetObject(page['pageIdx'], i))
+  return objects.flatMap((object) => {
+    const box = boxOf(pdfium, object)
+    if (!box || box.width < LEAST_POINTS || box.height < LEAST_POINTS) return []
+    const pictures = picturesIn(pdfium, object)
+    return pictures.length > 0 ? [pictures.map((picture) => contentOf(pdfium, picture)).join(' ')] : []
+  })
 }
+
+/** A name for what the picture shows, so that the same one in two places is known. */
+function contentOf(pdfium: Pdfium, picture: number): string {
+  const size = pdfium._FPDFImageObj_GetImageDataRaw(picture, 0, 0)
+  const at = pdfium.wasmExports.malloc(size)
+  try {
+    pdfium._FPDFImageObj_GetImageDataRaw(picture, at, size)
+    return `${size}:${Bun.hash(pdfium.HEAPU8.subarray(at, at + size))}`
+  } finally {
+    pdfium.wasmExports.free(at)
+  }
+}
+
+/** The object itself when it is a picture, or those in a group. */
+function picturesIn(pdfium: Pdfium, object: number, depth = 0): number[] {
+  const type = pdfium._FPDFPageObj_GetType(object)
+  if (type !== FORM || depth === DEPTH) return type === IMAGE ? [object] : []
+  return Array.from({ length: pdfium._FPDFFormObj_CountObjects(object) }, (_, i) => picturesIn(pdfium, pdfium._FPDFFormObj_GetObject(object, i), depth + 1)).flat()
+}
+const hasPicture = (pdfium: Pdfium, object: number): boolean => picturesIn(pdfium, object).length > 0
 
 /** The area of an object's box in square points. */
 function areaOf(pdfium: Pdfium, object: number): number {
+  const box = boxOf(pdfium, object)
+  return box ? box.width * box.height : 0
+}
+
+function boxOf(pdfium: Pdfium, object: number): { width: number; height: number } | null {
   const at = pdfium.wasmExports.malloc(16)
   try {
-    if (!pdfium._FPDFPageObj_GetBounds(object, at, at + 4, at + 8, at + 12)) return 0
+    if (!pdfium._FPDFPageObj_GetBounds(object, at, at + 4, at + 8, at + 12)) return null
     const box = new DataView(pdfium.HEAPU8.buffer, at, 16)
     const side = (from: number) => Math.max(0, box.getFloat32(from + 8, true) - box.getFloat32(from, true))
-    return side(0) * side(4)
+    return { width: side(0), height: side(4) }
   } finally {
     pdfium.wasmExports.free(at)
   }

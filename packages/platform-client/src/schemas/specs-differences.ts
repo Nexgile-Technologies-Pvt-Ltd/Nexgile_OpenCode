@@ -10,6 +10,8 @@
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/reopen      specs.differences.reopen    specs.workItem.write or specs.suggestion.decide
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/work        specs.differences.work      as the answer that it follows from
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/tests/:testId  specs.differences.takeTest  specs.tests.write
+ * GET  /api/v1/orgs/:orgId/spec-documents/:documentId/looked-after                  specs.differences.lookedAfter  specs.document.read
+ * PUT  /api/v1/orgs/:orgId/spec-documents/:documentId/looked-after                  specs.differences.lookAfter    specs.document.edit on the project
  *
  * The states: `open` (nobody said which side is right), `asked` (somebody else has to say), `code_wrong` and `text_wrong`
  * (decided, and the work is on its way), `not_a_difference` (with a reason), `gone` (the sides agree again; a check or a
@@ -18,6 +20,9 @@
  * What follows from an answer (DFT-4): `code_wrong` makes a bug (`item`) and drafts a test (`test`); `text_wrong` has the agent
  * suggest what the documents have to say (`changes`). Nothing of it changes a document or the code by itself. A difference whose
  * bug is closed without a fix, or whose suggestions are all rejected, is open again.
+ *
+ * Who is asked (DFT-5): the first person that fits, `responsible` with the reason; after some working days without an answer a
+ * second one too, and then the project's Owners and Admins (`next`, `askedToo`; the days are settings of the project, specs-drift.ts).
  *
  * A place the reader may not see (code of a repository they cannot open, a document outside their parts of the project) is
  * there with `readable: false` and nothing else, so that everybody sees how many sides there are.
@@ -30,6 +35,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { GIT_PROVIDERS } from './git.ts'
+import { OPEN_POINT_TITLE_CHARS, OpenPointTitle, ReliedOnBy } from './specs-open-point-words.ts'
 
 export const DIFFERENCE_LIMITS = {
   places: 5,
@@ -55,6 +61,8 @@ export const DIFFERENCE_LIMITS = {
   left: 20,
   changedTests: 50,
   whyChars: 300,
+  /** People that a difference names as asked too: a second one and the Admins. */
+  askedToo: 60,
 } as const
 
 const L = DIFFERENCE_LIMITS
@@ -78,6 +86,15 @@ export const DIFFERENCE_ENDS = ['agree', 'not_merged', 'same'] as const
 /** Who or what opened one again: a person, a check, a push, a change of a document, its bug closed without a fix, or its suggestions all rejected. */
 export const DIFFERENCE_REOPENERS = ['person', 'check', 'code', 'text', 'item', 'suggestions'] as const
 export type DifferenceReopener = (typeof DIFFERENCE_REOPENERS)[number]
+/**
+ * Why somebody is asked first: they look after one of its pages, agreed to it last, wrote the passage, are named by the drift settings of the
+ * project; or somebody gave it to them.
+ */
+export const DIFFERENCE_ASKED_WHY = ['looks_after', 'agreed', 'wrote', 'drift_settings', 'person'] as const
+export type DifferenceAskedWhy = (typeof DIFFERENCE_ASKED_WHY)[number]
+/** Why somebody is asked too: they stand in for the first person, are the next one that fits, or are an Owner or Admin of the project. */
+export const DIFFERENCE_ASKED_TOO_WHY = ['deputy', 'next', 'admin'] as const
+export type DifferenceAskedTooWhy = (typeof DIFFERENCE_ASKED_TOO_WHY)[number]
 /** The parts of a test case that a decision can change; a step's two have the step's index. */
 export const DIFFERENCE_TEST_PARTS = ['title', 'description', 'preconditions', 'action', 'expected'] as const
 export type DifferenceTestPart = (typeof DIFFERENCE_TEST_PARTS)[number]
@@ -191,7 +208,7 @@ export const DifferencePlan = z.strictObject({
   start: z.enum(['may', 'ask', 'off']),
   /** The agent suggests the change of the documents when this reader says that a text is wrong; for a guest, or a role on a part of the project, somebody else has to start it. */
   suggests: z.boolean(),
-  /** Whom to ask: who agreed to the requirement last, else who wrote it, else who looks after the difference; only somebody who may answer. */
+  /** Whom to ask: the first that fits and is not the reader, else an Owner or Admin; only somebody who may answer. */
   ask: Person.nullable(),
 })
 export type DifferencePlan = z.infer<typeof DifferencePlan>
@@ -214,8 +231,19 @@ export const Difference = z.strictObject({
     .strictObject({ number: z.number().int().min(1), url: Url, title: z.string().max(300).nullable(), author: z.string().max(200).nullable(), mergedAt: Timestamp.nullable() })
     .nullable(),
   places: z.array(DifferencePlace).min(1).max(L.places),
-  /** Who looks after it, and why they do (a code: `drift_settings`, `person`). */
-  responsible: Person.extend({ why: z.string().max(40).nullable() }).nullable(),
+  /** Who looks after it, and why: `document` is the page that they look after, agreed to or wrote (null when the reader may not see it), and `at` when. */
+  responsible: Person.extend({
+    why: z.enum(DIFFERENCE_ASKED_WHY).nullable(),
+    document: DifferenceDocument.nullable(),
+    at: Timestamp.nullable(),
+    /** Who gave it to them, with which line. */
+    by: Person.nullable(),
+    words: z.string().max(L.reasonChars).nullable(),
+  }).nullable(),
+  /** Those who were asked too because nobody answered, the first one first. */
+  askedToo: z.array(z.strictObject({ person: Person, why: z.enum(DIFFERENCE_ASKED_TOO_WHY), at: Timestamp })).max(L.askedToo),
+  /** Only when one is read by its number, while it waits: who is asked too when nobody answers until `at`, after `afterDays` working days. `person` is null for the project's Admins. */
+  next: z.strictObject({ person: Person.nullable(), afterDays: z.number().int().min(1), at: Timestamp }).nullable(),
   /** The reason is null for a reader who may not see the code it may quote. */
   opinion: z.strictObject({ side: z.enum(DIFFERENCE_OPINIONS), reason: z.string().max(L.opinionChars).nullable() }).nullable(),
   /** Whom somebody asked, and with which words. */
@@ -232,6 +260,8 @@ export const Difference = z.strictObject({
     .nullable(),
   /** What came of it. */
   item: Item.nullable(),
+  /** MAP-5: the oddity that says that the code must stay as it is, by its number among the open points. Null for who sees no open points. */
+  mustStay: z.strictObject({ number: z.number().int().min(1), title: z.string().max(OPEN_POINT_TITLE_CHARS * 4) }).nullable(),
   /** The test that was drafted with the bug, while it is there. */
   test: z.strictObject({ id: Id, key: z.string().max(32), title: z.string().max(1200), status: z.string().max(32) }).nullable(),
   suggestions: z.array(Id).max(20),
@@ -329,17 +359,48 @@ export const DecideDifferenceBody = z.discriminatedUnion('answer', [
   }),
   /** The code is right, or between documents the one that `right` names: a text has to change. */
   z.strictObject({ answer: z.literal('text_wrong'), reason: Reason.optional(), right: Right, version: Seen }),
-  z.strictObject({ answer: z.literal('not_a_difference'), reason: Reason, version: Seen }),
+  z.strictObject({
+    answer: z.literal('not_a_difference'),
+    reason: Reason,
+    version: Seen,
+    /**
+     * MAP-5: what the code does looks wrong, and must stay as it is, for `reason`. It becomes an oddity that is kept on purpose, at the
+     * places of the difference in the code (docs/specs/oddities.md#do-not-touch); one that is there for the same lines is taken.
+     */
+    mustStay: z.strictObject({ title: OpenPointTitle, reliedOnBy: ReliedOnBy.optional(), until: z.iso.date().nullable().optional() }).optional(),
+  }),
   /** Somebody else must say. */
   z.strictObject({ answer: z.literal('asked'), userId: Id, words: Reason.optional(), version: Seen }),
 ])
 export type DecideDifferenceBody = z.input<typeof DecideDifferenceBody>
 
-/** Null: nobody looks after it. */
-export const HandOverDifferenceBody = z.strictObject({ userId: Id.nullable() })
+/** Null: whoever fits, as if nobody had chosen a person. */
+export const HandOverDifferenceBody = z.strictObject({ userId: Id.nullable(), words: Reason.optional() })
 export type HandOverDifferenceBody = z.input<typeof HandOverDifferenceBody>
 
+/** Why somebody looks after a page: somebody chose them, they agreed to it last, made it, or are named by the drift settings of the project. */
+export const LOOKED_AFTER_WHY = ['chosen', 'agreed', 'made', 'drift_settings'] as const
+
+/** Who looks after a page (DFT-5): "Looks after this". `of`: a spec has one person for all its pages. */
+export const LookedAfter = z.strictObject({
+  of: z.enum(['spec', 'feature', 'design']),
+  /** Null: nobody of the project fits, or the reader has a role on a part of it only. */
+  person: Person.nullable(),
+  why: z.enum(LOOKED_AFTER_WHY).nullable(),
+  at: Timestamp.nullable(),
+  /** Who chose them. */
+  by: Person.nullable(),
+  mayChange: z.boolean(),
+})
+export type LookedAfter = z.infer<typeof LookedAfter>
+
+/** Null: nobody is chosen, so it is whoever fits. */
+export const LookAfterBody = z.strictObject({ userId: Id.nullable() })
+export type LookAfterBody = z.input<typeof LookAfterBody>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
+const LOOKED_AFTER_PATH = '/api/v1/orgs/:orgId/spec-documents/:documentId/looked-after'
 const DifferenceParams = z.strictObject({ orgId: Id, projectId: Id, number: z.coerce.number().int().min(1).max(999_999_999) })
 const DifferenceTestParams = DifferenceParams.extend({ testId: Id })
 const PATH = '/api/v1/orgs/:orgId/spec-projects/:projectId/differences'
@@ -419,6 +480,27 @@ export const SPECS_DIFFERENCE_ROUTES = {
     path: `${PATH}/:number/tests/:testId`,
     params: DifferenceTestParams,
     response: Difference,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** Who looks after a page. 404 for a page of another kind. */
+  'specs.differences.lookedAfter': defineRoute({
+    id: 'specs.differences.lookedAfter',
+    method: 'GET',
+    path: LOOKED_AFTER_PATH,
+    params: DocumentParams,
+    response: LookedAfter,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** Chooses who looks after a page; its differences that nobody gave to a person go to them. */
+  'specs.differences.lookAfter': defineRoute({
+    id: 'specs.differences.lookAfter',
+    method: 'PUT',
+    path: LOOKED_AFTER_PATH,
+    params: DocumentParams,
+    body: LookAfterBody,
+    response: LookedAfter,
     auth: 'session',
     scope: 'org',
   }),

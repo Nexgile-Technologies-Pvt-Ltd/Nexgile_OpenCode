@@ -4,7 +4,7 @@ A ready connection is a system that many companies have, such as Todoist, with e
 
 The first part of this page is for whoever connects a system. The second one, from [What lies where](#what-lies-where), is for developers who add a system or change one.
 
-> **Being built** (issue #2011). A package can use a ready connection, and a Runtime works with it, in an area that has the [switch](new-parts.md) `connections`. The Console has the catalogue, with everything that a system can do and the ways to connect, test and take back an account, and something that happens in the system can start a workflow. In Studio, the forms do not offer the catalogue yet: write the lines of the package in the editor.
+It works in an area that has the [switch](new-parts.md) `connections`. In Studio it is there when the organisation has the group `cnx`.
 
 ## Set one up
 
@@ -88,6 +88,24 @@ Some systems do not say which rights a key has. Then nothing is named before, an
 
 An older Runtime, without this kind, refuses a package that uses it when somebody installs the package. It never runs half of it.
 
+## Choosing it in Studio
+
+Nobody has to write these lines. On the picture of a workflow, **All parts**, **Ready connections** opens the catalogue. It finds what has to be done by the task ("send a mail") or by the system, and asks what belongs to it:
+
+- **Connection.** One that the project has already, or a new one: its name, and whether the area has one account or each person their own.
+- **Title and name** in the project.
+- **What goes in.** What the system needs is ticked and stays so. Whoever uses the action can fill in the fields with a check mark, and no others.
+- **What comes back.** A field without a check mark never reaches the project. A list also has a longest length.
+- **Also add …, which takes it back.** An action that another one undoes comes with that one.
+
+**Add to the project** writes all of it as one change, so one undo takes it away. A read is ready then. An action is a draft: how much it may do, who approves it, which record it is about and how one sees that it has happened are decisions, so nobody fills them in, and the check asks for them. A start goes to the workflow on the page.
+
+A step gets one in the same way: **New…** in its list of reads or actions, then **Take one from a ready connection**.
+
+The forms and [the editor](code-editor.md) know what the systems of the project can do. They offer its actions, its starts and their fields. The form writes the newest version beside the action, and never changes it afterwards by itself.
+
+[Studio's assistant](assistant.md#when-a-step-needs-a-system-that-is-not-there) looks in the same catalogue when a sentence needs a system that the project does not have. It shows what fits on a card, and **Use it** brings it into the project.
+
 ## The pages in the Console
 
 **Connections** (`areas/<area>/connections`) is there for administrators, operators, builders and auditors of an area with the switch `connections`.
@@ -140,6 +158,8 @@ When an account is connected on a page (`area` or `person`), the secret in this 
 | `packages/agent-connectors/src/schema/` | The form, with the words for each mistake. `parts.ts` has what a page needs of it, without the library of the checks |
 | `packages/agent-connectors/src/calls/` | How a request is made from a description, and an answer is read. Pure functions: nothing here calls anybody |
 | `packages/agent-connectors/src/run/` | Functions for the few actions that HTTP alone cannot say |
+| `packages/agent-spec/src/apps/entry.ts` | How an action becomes an entry of a project (`entryFromApp`, `startFromApp`). Decisions stay open |
+| `apps/web/src/studio/ready/` | Choosing it in Studio: the search, what goes in and comes back, a new connection |
 | `packages/agent-runtime/src/connectors/app/` | The way to the system: it sends what the description says, with the sign-in of the area or of the person |
 | `packages/agent-runtime/src/connectors/area/` | The account of the area (`AreaAccess`), and how each ready connection stands (`ReadyConnections`) |
 | `packages/agent-runtime/src/connectors/consent.ts` | What the accounts of areas and of people have in common: the way through the service, renewing, one renewal at a time |
@@ -205,10 +225,12 @@ finish-task:
   repeat: key                      # what a second time does, see below
   right: data:read_write
   record: "task/{task}"            # a read and a change with this name are about the same record
-  input: { type: object, properties: { task: { type: string } }, required: [task] }
+  input: { type: object, properties: { task: { type: string, title: Number of the task } }, required: [task] }
   output: { type: object, properties: {} }
   request: { method: POST, path: "/tasks/{task}/close", headers: { Idempotency-Key: "${run.key}" } }
 ```
+
+**Each field has a `title`**, because people choose the fields by it, in Studio and in the Console.
 
 **What a request can name.** `${input.x}` is a field of the input, `${settings.x}` one of the settings, and `{x}` in a path a field of the input, written so that it cannot climb out of its part. `${run.key}` is our key against repeats, `${run.uuid}` the same as a UUID, `${run.attempt}` the number of the attempt, and `${run.version}` the version that the record must still have. A field whose value is only a reference to something missing is left out. Nothing that comes from an input or a model can stand in a header.
 
@@ -246,7 +268,7 @@ task-finished:
   input: { type: object, properties: { project: { type: string } } }          # what somebody can choose
   output:                                                                     # what the workflow gets
     type: object
-    properties: { task: { type: string }, title: { type: string }, project: { type: string }, finishedAt: { type: string, format: date-time } }
+    properties: { task: { type: string, title: Number of the task }, title: { type: string, title: Title }, project: { type: string, title: Number of the project }, finishedAt: { type: string, title: Finished at, format: date-time } }
     required: [task, title, finishedAt]
   fields: { task: id, title: content, project: project_id, finishedAt: completed_at }
   only: { project: project }       # the field of the input, and the one of the output that has to be the same
@@ -271,6 +293,8 @@ task-finished:
 **`account`** says whose an event is. One program at the system often has one address for the events of everybody who agreed to it. So the Runtime looks which of its connections has this account. Leave it out only when the system has an address for each account.
 
 **`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, and an event that is older than five minutes is refused.
+
+**What the format cannot say yet**, because no system of the catalogue needed it: the answer that some systems want when somebody gives them the address, one header that holds the time and the signature together, and an event that comes as a form. The first system that needs one adds it to `event` in `packages/agent-connectors/src/schema/app.ts` and to `packages/agent-runtime/src/connectors/app/events.ts`, with a test in `start-tests.ts`. Until then such a system starts workflows with `ask` alone.
 
 **Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature, an old time, another account and something else start nothing.
 

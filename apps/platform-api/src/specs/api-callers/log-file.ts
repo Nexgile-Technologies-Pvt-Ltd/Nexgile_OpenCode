@@ -6,7 +6,7 @@
 import { API_CALLER_LIMITS, API_LOG_COLUMNS, type ApiLogColumn, type ApiLogColumns, type ApiLogFault, type ApiLogPersonal } from '@nexgile/platform-client'
 import { headingKind, isPhoneWithCountry, personalColumn, type PersonalDataKind } from '@nexgile/shared/personal-data'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { foldTitle, readTableSheets, sheetTable, TableFileFault, type RawRow, type RawSheet } from '../../knowledge/convert/table-file.ts'
+import { foldTitle, readTableSheets, sheetTable, TableFileFault, type RawRow, type RawSheet } from '@nexgile/file-readers/table-file'
 
 const L = API_CALLER_LIMITS
 const PART_BYTES = 64 * 1024 * 1024

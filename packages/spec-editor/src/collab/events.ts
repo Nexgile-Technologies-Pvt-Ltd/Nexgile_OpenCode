@@ -10,6 +10,8 @@
  * - Events are `{ id, type, verb, objectType, objectId, documentId?, at }`; pages listen for `document.changed`,
  *   `comment.changed`, `suggestion.changed`, `approval.changed`, `work_item.changed`, … An event that does not read as
  *   one is ignored.
+ * - SHL-4: what agents do in the project changes far more often than its documents, and only a page that shows it wants to
+ *   know. That is an event with a name (`agents-at-work`), which `onmessage` never gets: `onAgentsAtWork` hears it.
  * - The subscribers of one project on a page share one `EventSource` (SAG-09 follow-up). A spec page subscribed four
  *   times (the page, approvals, comments, versions), and with the notifications stream and an agent chat's answer that
  *   made six open requests to one host: Chrome's limit over HTTP/1.1, so the chat's Cancel was queued and never sent.
@@ -41,8 +43,13 @@ export interface EventSourceLike {
   onopen: ((ev: unknown) => void) | null
   onmessage: ((ev: { data: string; lastEventId?: string }) => void) | null
   onerror: ((ev: unknown) => void) | null
+  /** For the events with a name; a fake of a test may have none. */
+  addEventListener?(type: string, listener: () => void): void
   close(): void
 }
+
+/** `AGENTS_AT_WORK_EVENT` of `@nexgile/platform-client`: something that agents do in the project changed. It says no more. */
+export const AGENTS_AT_WORK_EVENT = 'agents-at-work'
 
 export type EventSourceFactory = new (url: string, init: { withCredentials: boolean }) => EventSourceLike
 
@@ -78,6 +85,8 @@ export interface SubscribeProjectEventsOptions {
    * person's access to the project may be over, so a page that must not stay open then asks the server again.
    */
   onRefused?: () => void
+  /** SHL-4: something that agents do in the project changed. */
+  onAgentsAtWork?: () => void
   /** The EventSource class (default: `globalThis.EventSource`). */
   EventSource?: EventSourceFactory
   /** Backoff between new connections after an error (default 1 s to 30 s, with jitter). */
@@ -164,6 +173,7 @@ interface StreamListener {
   onEvent(e: ProjectEvent): void
   onStatus(s: ProjectEventsStatus): void
   onRefused(): void
+  onAgentsAtWork(): void
 }
 
 function openStream(ES: EventSourceFactory, orgId: string, projectId: string, opts: SubscribeProjectEventsOptions, to: StreamListener): { close(): void } {
@@ -200,6 +210,7 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
       if (lastId === null || !EVENT_ID.test(lastId) || BigInt(e.id) > BigInt(lastId)) lastId = e.id
       to.onEvent(e)
     }
+    es.addEventListener?.(AGENTS_AT_WORK_EVENT, () => to.onAgentsAtWork())
     es.onerror = () => {
       if (stopped || source !== es) return
       if (es.readyState === CLOSED) {
@@ -301,9 +312,10 @@ export function subscribeProjectEvents(orgId: string, projectId: string, onEvent
   if (!ES) throw new Error('subscribeProjectEvents: no EventSource in this environment')
   const status = (s: ProjectEventsStatus) => opts.onStatus?.(s)
   const refused = () => opts.onRefused?.()
+  const agentsAtWork = () => opts.onAgentsAtWork?.()
 
   if (opts.lastEventId !== undefined) {
-    const own = openStream(ES, orgId, projectId, opts, { onEvent, onStatus: status, onRefused: refused })
+    const own = openStream(ES, orgId, projectId, opts, { onEvent, onStatus: status, onRefused: refused, onAgentsAtWork: agentsAtWork })
     let closed = false
     return {
       close() {
@@ -318,7 +330,7 @@ export function subscribeProjectEvents(orgId: string, projectId: string, onEvent
   const key = projectEventsUrl(opts.baseUrl ?? '', orgId, projectId, null)
   let byUrl = shared.get(ES)
   if (!byUrl) shared.set(ES, (byUrl = new Map()))
-  const me: StreamListener = { onEvent, onStatus: status, onRefused: refused }
+  const me: StreamListener = { onEvent, onStatus: status, onRefused: refused, onAgentsAtWork: agentsAtWork }
   let entry = byUrl.get(key)
   if (entry) {
     entry.listeners.add(me)
@@ -334,6 +346,7 @@ export function subscribeProjectEvents(orgId: string, projectId: string, onEvent
         tellEach(made.listeners, (l) => l.onStatus(s))
       },
       onRefused: () => tellEach(made.listeners, (l) => l.onRefused()),
+      onAgentsAtWork: () => tellEach(made.listeners, (l) => l.onAgentsAtWork()),
     })
   }
   const mine = entry

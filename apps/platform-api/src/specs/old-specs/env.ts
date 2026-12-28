@@ -15,6 +15,7 @@ import type { CodeCheckEnv } from '../rule-evidence/check.ts'
 import { codeCheckEnv } from '../rule-evidence/env.ts'
 import { OLD_SPECS_FLAG } from './events.ts'
 import { compareOldSpecsKind } from './kind.ts'
+import { findRulesKind } from './rules-kind.ts'
 import { registerOldSpecsWork, watchOldSpecs } from './work.ts'
 
 export interface OldSpecsEnv {
@@ -53,13 +54,9 @@ export const oldSpecsEnv = (deps: AppDeps): OldSpecsEnv => ({
 /** The work on the plans (worker role). */
 export const registerOldSpecsJobs = (registry: JobRegistry, deps: AppDeps): void => registerOldSpecsWork(registry, () => oldSpecsEnv(deps))
 
-/** The agent job's kind, and what follows the end of a run and a new version of a file (API and worker roles). Returns the function that removes them. */
+/** The kinds of agent jobs, and what follows the end of a run and a new version of a file (API and worker roles). Returns the function that removes them. */
 export function startOldSpecs(deps: AppDeps): () => void {
   const envOf = () => oldSpecsEnv(deps)
-  const offKind = registerAgentJobKind(compareOldSpecsKind(envOf))
-  const offWork = watchOldSpecs(envOf)
-  return () => {
-    offKind()
-    offWork()
-  }
+  const offs = [registerAgentJobKind(compareOldSpecsKind(envOf)), registerAgentJobKind(findRulesKind(envOf)), watchOldSpecs(envOf)]
+  return () => offs.forEach((off) => off())
 }

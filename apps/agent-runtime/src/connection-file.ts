@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
+import { needsNoSecret } from '@nexgile/agent-runtime/connectors'
 import { appSettingsProblem, createAppConnector } from '@nexgile/agent-runtime/connectors/app'
 import { createHttpConnector, httpSettingsProblem } from '@nexgile/agent-runtime/connectors/http'
 import { createMcpConnector, type McpConnection, mcpSettingsProblem } from '@nexgile/agent-runtime/connectors/mcp'
@@ -51,7 +52,7 @@ export function openConnectionFile(path: string, env: Record<string, string | un
   const { settings, secret: place } = file.data
   const problem = PROBLEM_OF[kind](settings)
   if (problem !== null) throw new WrongCall(`${path}: ${problem}`)
-  if (!place && settings.sign_in !== 'none') throw new WrongCall(`${path}: "sign_in" needs a secret. Write "secret: { env: NAME }" or "secret: { file: /path }".`)
+  if (!place && !needsNoSecret(settings)) throw new WrongCall(`${path}: "${settings.sign_in === 'none' ? 'client_certificate' : 'sign_in'}" needs a secret. Write "secret: { env: NAME }" or "secret: { file: /path }".`)
   const connection = { settings: settings as JsonObject, secret: place ? secretAt(place, env) : null }
   const options = { connectionOf: () => Promise.resolve(connection) }
   switch (kind) {

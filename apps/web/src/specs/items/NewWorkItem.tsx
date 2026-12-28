@@ -195,11 +195,14 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, f
   )
 }
 
+/** Somebody with a role on parts of the project makes items for the features of those parts only. */
+export const mayMakeWorkItem = (project: SpecProjectDetail, features: readonly ItemFeature[]): boolean => projectAllows(project, 'workItem.write') && !(onPartsOnly(project) && features.length === 0)
+
 /** Beside a project's work items, for people who may change them. */
 export function NewWorkItemButton({ org, project, client, features, assignees }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; features: readonly ItemFeature[]; assignees: readonly ProjectPerson[] }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  if (!projectAllows(project, 'workItem.write') || (onPartsOnly(project) && features.length === 0)) return null
+  if (!mayMakeWorkItem(project, features)) return null
   return (
     <>
       <PrimaryButton className="h-9 gap-2 !px-3 text-label-sm" onClick={() => setOpen(true)} data-new-item-open="">

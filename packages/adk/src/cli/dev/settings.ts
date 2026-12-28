@@ -23,7 +23,7 @@ export const PLAYED = 'recording.json'
 /** Three, because who starts a run may not approve what it does, and an action can need the yes of two. They are those of the Runtime. */
 export const PEOPLE = ['developer@localhost', 'colleague@localhost', 'second-colleague@localhost'] as const
 /** Everybody may do everything here. The rules that hold for one person in one run hold all the same. */
-const ROLES = ['administrator', 'operator', 'builder', 'approver', 'auditor']
+export const ROLES = ['administrator', 'operator', 'builder', 'approver', 'auditor']
 
 export const MODEL_OPTIONS: Record<string, Option> = {
   model: { value: '<name>', says: 'The model that answers, as its service calls it. Without it: a small one of the vendor whose key is there.' },
@@ -77,7 +77,7 @@ export function ownModel({ options }: Pick<Call, 'options'>, { env }: Surroundin
 }
 
 /** The names that this file may have at its top, and below `models`. What is in them, the Runtime checks. */
-const FIELDS = ['connections', 'content', 'events', 'features', 'hashKeys', 'models', 'network', 'secrets', 'testWorkers', 'timeZone']
+const FIELDS = ['boxes', 'connections', 'content', 'events', 'features', 'hashKeys', 'models', 'network', 'secrets', 'testWorkers', 'timeZone']
 const MODEL_FIELDS = ['connections', 'exchangeRates', 'roles']
 
 export interface DevFile {
@@ -123,6 +123,7 @@ export function readDevFile(folder: string, given: string | undefined, { cwd }: 
   if (isGroup(value.models)) check(value.models, 'models.', MODEL_FIELDS)
   else if ((value.models ?? null) !== null) say('models', `This is a group with ${MODEL_FIELDS.join(', ')}.`)
   checkTestWorkers(value, say)
+  checkPrograms(value, say)
   return {
     name, value, findings,
     state: text,
@@ -150,11 +151,53 @@ const isCommand = (value: unknown): value is string[] => Array.isArray(value) &&
 export const testWorkersIn = ({ value }: Pick<DevFile, 'value'>): ReadonlyMap<string, readonly string[]> =>
   new Map(Object.entries((value.testWorkers ?? {}) as Record<string, { command: string[] }>).map(([name, { command }]) => [name, command]))
 
+/** An MCP server that is a program of this machine. */
+export interface LocalProgram {
+  command: readonly string[]
+  /** Names of variables that it gets beside those that every program gets. */
+  env: readonly string[]
+}
+
+const isVariables = (value: unknown): value is string[] => Array.isArray(value) && value.every((name) => typeof name === 'string' && /^[a-z_]\w*$/i.test(name))
+/** It gets both from `dev`, and there are no headers on the way to a program. */
+const NOT_FOR_PROGRAMS = ['url', 'sign_in', 'tls', 'pass_on']
+
+/** A connection whose MCP server `dev` starts itself: `program` in place of an address and a secret (docs/agents/dev.md). */
+function checkPrograms({ connections }: Group, say: (place: string, message: string) => void): void {
+  if (!isGroup(connections)) return
+  for (const [name, one] of Object.entries(connections)) {
+    if (!isGroup(one) || !Object.hasOwn(one, 'program')) continue
+    const { kind, program, secret, settings } = one
+    const place = `connections.${name}`
+    if (kind !== 'mcp') say(`${place}.program`, 'Only a connection of the kind "mcp" can be a program of this machine.')
+    else if (!isGroup(program) || Object.keys(program).some((field) => !['command', 'env'].includes(field)) || !isCommand(program.command) || !isVariables(program.env ?? [])) {
+      say(`${place}.program`, 'Write { command: [<program>, <argument>, …] } here, and with "env" the names of the variables that it needs, never their values: { command: […], env: [<variable>, …] }. It is started in the folder of this file.')
+    }
+    if (secret !== undefined) say(`${place}.secret`, 'A program gets its keys as variables. Write the name of the variable into "env" of the program.')
+    for (const field of isGroup(settings) ? NOT_FOR_PROGRAMS.filter((field) => Object.hasOwn(settings, field)) : []) say(`${place}.settings.${field}`, 'This is for a server with an address. A program of this machine has none, and nobody signs in to it.')
+  }
+}
+
+/** The programs of a file without findings, by the names of the connections. */
+export const programsIn = ({ value: { connections } }: Pick<DevFile, 'value'>): ReadonlyMap<string, LocalProgram> =>
+  new Map(Object.entries(isGroup(connections) ? connections : {}).flatMap(([name, one]) => (isGroup(one) && isGroup(one.program) ? [[name, { env: [], ...one.program } as unknown as LocalProgram] as const] : [])))
+
+/** For the Runtime, such a program is a server with an address on this machine. Without `servers` nobody starts it, so it is not there. */
+function withAddresses(connections: unknown, servers: RuntimeServers | null): unknown {
+  if (!isGroup(connections)) return connections
+  return Object.fromEntries(Object.entries(connections).flatMap(([name, one]): Array<[string, unknown]> => {
+    if (!isGroup(one) || !isGroup(one.program)) return [[name, one]]
+    if (servers === null) return []
+    const { program: _, settings, ...rest } = one
+    return [[name, { ...rest, settings: { ...(isGroup(settings) ? settings : {}), url: servers.addressOf(name), sign_in: 'bearer' }, secret: { env: SERVERS_KEY } }]]
+  }))
+}
+
 /** The name in this file of a field in the settings of the Runtime. */
 function ownName(field: string): string | null {
   if (field.startsWith(`areas.${AREA}.`)) return field.slice(`areas.${AREA}.`.length)
   if (field.startsWith(`models.areas.${AREA}`)) return `models.roles${field.slice(`models.areas.${AREA}`.length)}`
-  return /^(?:models|network|secrets)\b/.test(field) ? field : null
+  return /^(?:boxes|models|network|secrets)\b/.test(field) ? field : null
 }
 
 /** Where a field begins, or the nearest group around it. A name can have a dot in it. */
@@ -193,6 +236,16 @@ export const modelRoles = (pkg: Pick<AgentPackage, 'agents'>): string[] => [...n
 
 /** The variable with the key of the workers. When it is there, they come from this machine to the Runtime of the tests. */
 export const WORKER_KEY = 'NEXGILE_DEV_WORKER_KEY'
+/** The variable with the key of the service that makes sealed boxes, when `dev` has started one (`boxes.ts`). */
+export const BOXES_KEY = 'NEXGILE_DEV_BOXES_KEY'
+/** The variable with the key of the programs that are MCP servers. */
+const SERVERS_KEY = 'NEXGILE_DEV_SERVERS_KEY'
+
+/** Where the Runtime finds the MCP servers that `dev` has started. */
+export interface RuntimeServers {
+  key: string
+  addressOf(name: string): string
+}
 
 export interface RuntimeSettings {
   text: string
@@ -202,18 +255,24 @@ export interface RuntimeSettings {
   withoutModel: string[]
   /** A run can begin with a file. */
   takesFiles: boolean
+  /** Scripts can run. */
+  hasBoxes: boolean
 }
 
 /** `judges`: the roles that judge what the others wrote, so they get another model when there is one. */
-export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, judges = [], around, recording = null, workerKey = null, seen = (path) => path }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; judges?: readonly string[]; around: Surroundings; recording?: 'record' | 'play' | null; workerKey?: string | null; seen?: (path: string) => string }): RuntimeSettings {
+export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, judges = [], around, recording = null, workerKey = null, servers = null, boxes = null, seen = (path) => path }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; judges?: readonly string[]; around: Surroundings; recording?: 'record' | 'play' | null; workerKey?: string | null; servers?: RuntimeServers | null; boxes?: { address: string; key: string } | null; seen?: (path: string) => string }): RuntimeSettings {
   const { keys } = place
   const from = dirname(resolve(around.cwd, file.name))
   const own = wholePaths(file.value, (path) => seen(resolve(from, path))) as Group
   // what is no group goes on as it is: the Runtime says what is wrong with it
   const beside = (value: unknown, more: Group): unknown => ((value ?? null) === null ? more : isGroup(value) ? { ...more, ...value } : value)
+  const connections = withAddresses(own.connections, servers)
   const models = isGroup(own.models) ? own.models : {}
   const chosen = isGroup(models.roles) ? models.roles : {}
   const missing = roles.filter((role) => !Object.hasOwn(chosen, role))
+  // a service that the person names goes before one that `dev` has started
+  const ownBoxes = own.boxes ?? (boxes ? { address: boxes.address, key: { env: BOXES_KEY } } : undefined)
+  const features = ownBoxes !== undefined && (own.features === undefined || Array.isArray(own.features)) ? [...new Set([...(own.features ?? []), 'sealed_box'])] : own.features
   const name = 'from-dev'
   const address = `http://127.0.0.1:${port}`
   const settings = {
@@ -225,6 +284,7 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
     development: { key: { env: 'NEXGILE_DEV_KEY' }, endsWithInput: true, ...(workerKey === null ? {} : { workerKey: { env: WORKER_KEY } }), ...(recording ? { recording: { folder: '.', ...(recording === 'play' ? { play: `./${PLAYED}` } : {}) } } : {}) },
     mail: { folder: './mail' },
     releases: { keys: [{ name: 'dev', publicKey: keys.signing.public_key }] },
+    ...(ownBoxes === undefined ? {} : { boxes: ownBoxes }),
     ...(own.network === undefined ? {} : { network: own.network }),
     ...(own.secrets === undefined ? {} : { secrets: own.secrets }),
     models: {
@@ -237,8 +297,8 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
         name: 'Development',
         timeZone: own.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone,
         ...(own.content === undefined ? {} : { content: own.content }),
-        ...(own.features === undefined ? {} : { features: own.features }),
-        ...(own.connections === undefined ? {} : { connections: own.connections }),
+        ...(features === undefined ? {} : { features }),
+        ...(connections === undefined ? {} : { connections }),
         ...(own.events === undefined ? {} : { events: own.events }),
         ...(own.hashKeys === undefined ? {} : { hashKeys: own.hashKeys }),
         roles: Object.fromEntries(ROLES.map((role) => [role, { people: PEOPLE }])),
@@ -248,8 +308,9 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
   return {
     // each JSON is YAML too
     text: `${JSON.stringify(settings, null, 2)}\n`,
-    env: { NEXGILE_DEV_PROGRAM_URL: database.programUrl, NEXGILE_DEV_OWNER_URL: database.ownerUrl, NEXGILE_DEV_ENCRYPTION_KEY: keys.encryption, NEXGILE_DEV_KEY: keys.development, ...(workerKey !== null && { [WORKER_KEY]: workerKey }) },
+    env: { NEXGILE_DEV_PROGRAM_URL: database.programUrl, NEXGILE_DEV_OWNER_URL: database.ownerUrl, NEXGILE_DEV_ENCRYPTION_KEY: keys.encryption, NEXGILE_DEV_KEY: keys.development, ...(workerKey !== null && { [WORKER_KEY]: workerKey }), ...(boxes !== null && { [BOXES_KEY]: boxes.key }), ...(servers !== null && { [SERVERS_KEY]: servers.key }) },
     withoutModel: model ? [] : missing,
     takesFiles: Array.isArray(own.features) && own.features.includes('files'),
+    hasBoxes: ownBoxes !== undefined,
   }
 }

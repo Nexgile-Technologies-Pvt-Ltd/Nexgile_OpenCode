@@ -66,17 +66,18 @@ export class Consequences {
     this.brokenOrders = brokenOrders
     for (const workflow of Object.values(known.pkg.workflows)) {
       const steps = known.stepsOf(workflow).map(({ step }) => step)
-      this.unknown.set(filePath('workflows', workflow.id), this.withoutOutput(steps))
+      this.unknown.set(filePath('workflows', workflow.id), this.withoutOutput(steps, workflow.kept ?? {}))
     }
   }
 
   /** The steps whose output nobody knows: what they use is not there or broken, or they hand on what such a step gives. */
-  private withoutOutput(steps: readonly Step[]): ReadonlySet<string> {
+  private withoutOutput(steps: readonly Step[], kept: Readonly<Record<string, unknown>>): ReadonlySet<string> {
     const found = new Set<string>()
     for (const step of steps) {
       const used = usedBy(step)
       if (used && this.known.is(used.part, used.id) !== 'there') found.add(step.id)
       if (step.kind === 'data' && orderOfResults(step).circle !== null) found.add(step.id)
+      if (step.kind === 'remember' && !Object.hasOwn(kept, step.name)) found.add(step.id)
     }
     for (let before = -1; before !== found.size; ) {
       before = found.size

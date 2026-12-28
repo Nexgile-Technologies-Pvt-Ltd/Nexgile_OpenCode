@@ -5,7 +5,7 @@
  */
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { packPackage } from '@nexgile/agent-spec/release'
-import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkDay, type StudioLinkOrder, type StudioLinkReleases, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkDay, type StudioLinkOrder, type StudioLinkReleases, type StudioLinkRules, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -52,6 +52,8 @@ export class MadeUpStudio {
   /** False: it is older than the message about agents. */
   knowsAgents = true
   releases: StudioLinkReleases = { digest: 'e'.repeat(64), releases: [] }
+  /** What the units say. Null: it is older than they are, or nobody has said anything. */
+  rules: StudioLinkRules | null = null
   readonly files = new Map<string, Uint8Array>()
   /** What it does instead of its work: `away` cuts the line, a number is the status of an empty answer, a function answers itself. */
   does: 'work' | 'away' | number | ((request: SeenRequest) => Response | null) = 'work'
@@ -107,6 +109,12 @@ export class MadeUpStudio {
   /** The time of every program with an order is over: the next question gets it. */
   endLeases(): void {
     for (const one of this.waiting.values()) if (one.takenUntil !== null) one.takenUntil = 0
+    this.tell()
+  }
+
+  /** The units say something else now. */
+  rule(sets: StudioLinkRules['sets'], budgets: StudioLinkRules['budgets'] = []): void {
+    this.rules = { digest: createHash('sha256').update(JSON.stringify([sets, budgets])).digest('hex'), sets, budgets }
     this.tell()
   }
 
@@ -220,8 +228,9 @@ export class MadeUpStudio {
           orders.push(one.order)
         }
         const releases = ask.takes.includes('releases') && ask.releases !== this.releases.digest && !(ask.releases === null && this.releases.releases.length === 0) ? this.releases : null
+        const rules = ask.takes.includes('rules') && this.rules !== null && ask.rules !== this.rules.digest ? this.rules : null
         const said = ask.busy.flatMap((order) => (this.saying.get(order) ?? []).flatMap((what, index) => (index + 1 > (ask.heard?.find((one) => one.order === order)?.number ?? 0) ? [{ order, number: index + 1, what }] : [])))
-        if (orders.length + stopped.length + said.length > 0 || releases || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, stopped, said, releases })
+        if (orders.length + stopped.length + said.length > 0 || releases || rules || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, stopped, said, releases, ...(rules && { rules }) })
         const until = new Date(Math.min(since + WAIT_MS, cutAt))
         await this.clock.waitUntil(until, AbortSignal.any([this.news.signal, line])).catch(() => {})
         line.throwIfAborted()

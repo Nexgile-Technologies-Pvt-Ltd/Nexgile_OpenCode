@@ -45,10 +45,10 @@ import { ownerRefOf, withKnowledgeLimits } from '../object-class.ts'
 import { INGEST_JOB, RECONVERT_JOB } from '../queue.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 import { knowledgeFileText } from '../text.ts'
-import { heading, table, wordFile } from './word-file.ts'
+import { heading, table, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { createReconvertHandler, planReconvert, RECONVERT_TRIES, type ReconvertDeps } from '../reconvert.ts'
 
-const FIXTURES = join(import.meta.dir, 'fixtures')
+const FIXTURES = join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures')
 const CONVERTERS = join(import.meta.dir, 'converters')
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')

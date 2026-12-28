@@ -3,7 +3,8 @@
  * through the steps one after the other, without an engine, a clock or anything side by side. The interpreter has to come to the same.
  */
 import { checkExpressions } from '@nexgile/agent-spec/places'
-import { type AgentPackage, type Step, type Workflow, WorkflowSchema } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, type Step, type Workflow, walkSteps, WorkflowSchema } from '@nexgile/agent-spec/schema'
+import { MadeUpBoxes } from '../../box/testing/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, SystemSays } from '../../testing/index.ts'
 import type { Functions } from '../services.ts'
@@ -16,7 +17,7 @@ const INPUT_SCHEMA = {
   properties: { yes: { type: 'boolean' }, no: { type: 'boolean' }, ...Object.fromEntries(['none', 'some', 'many'].map(name => [name, { type: 'array', maxItems: 9, items: { type: 'string' } }])) },
   required: ['yes', 'no', 'none', 'some', 'many'],
 }
-const base = packageWith(workflowFile('inner', '- { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: R-1 } }'))
+const base = packageWith(workflowFile('inner', '- { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: R-1 } }'), ['scripts/count.py', 'def run(input):\n    return 1\n'])
 
 /** What the world outside does. It follows from the name of the step alone, so a step that is done again meets the same. */
 export type Fate = 'done' | 'refused' | 'not_sent'
@@ -40,6 +41,10 @@ export interface MadeUp {
 
 /** A result with this name fails: letters are no number. */
 const NO_NUMBER = 'no_number'
+/** What the workflow keeps: `ROUNDS` counts, and into `FEW` nothing of a step here fits. */
+const ROUNDS = 'rounds'
+const FEW = 'few'
+const KEPT = { [ROUNDS]: { schema: { type: 'integer' }, begin: 0, keep: '30d' }, [FEW]: { schema: { type: 'integer', maximum: 3 }, keep: '30d' } }
 
 class Maker {
   private count = 0
@@ -67,7 +72,7 @@ class Maker {
     const { random } = this
     this.left--
     const id = `s${++this.count}`
-    const kinds = ['read', 'read', 'action', 'rule', 'ask', 'code', 'data', 'wait', 'event', 'workflow', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat', 'choose', 'parallel', 'each', 'repeat'] : []), ...(random.below(3) === 0 ? ['end'] : [])]
+    const kinds = ['read', 'read', 'action', 'rule', 'ask', 'code', 'data', 'remember', 'wait', 'event', 'workflow', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat', 'choose', 'parallel', 'each', 'repeat'] : []), ...(random.below(5) < 2 ? ['end'] : [])]
     if (this.doesMore) kinds.push('read', 'read', 'action', 'action', 'action', 'action')
     const step: JsonObject = { id, title: id, ...this.kind(random.pick(kinds), depth, id) }
     const luck = random.below(10)
@@ -89,9 +94,13 @@ class Maker {
       // The same action happens once in a case, so each step has its own
       case 'action': return { kind, action: 'book-refund', with: { invoiceId: id, amount: '40.00' } }
       case 'rule': return { kind, rule: 'refund-allowed', with: { amount: '40.00', status: 'paid' } }
-      case 'code': return { kind, connection: 'own', function: 'f', version: '1', output: { type: 'integer' } }
+      // every second one is a script, so the seeds give what they gave before there were scripts
+      case 'code':
+        if (this.count % 2 === 0) return { kind, connection: 'own', function: 'f', version: '1', output: { type: 'integer' } }
+        return { kind: 'script', language: 'python', script: 'count', input: { type: 'object', properties: { id: { type: 'string' }, run: { type: 'string' } } }, with: { id, run: '${run.id}' }, output: { type: 'integer' }, ...(this.count % 3 === 0 && { retry: { attempts: 2, wait: '1s' } }) }
       // it does nothing outside, so what it finds in its lists decides how it goes
       case 'data': return { kind, results: { twice: `\${steps.${id}.output.count} * 2`, count: `len(\${input.${random.pick(['none', 'some', 'many'])}})`, ...(random.below(8) === 0 && { [NO_NUMBER]: 'parse_number(join(${input.some}, ""), "en")' }) } }
+      case 'remember': return { kind, ...(random.below(8) === 0 ? { name: FEW, set: 5000 } : { name: ROUNDS, add: 1 }) }
       case 'workflow': return { kind, workflow: 'inner' }
       case 'ask': return { kind, to: 'role:finance-lead', question: 'Why?', form: [{ id: 'why', label: 'Why', kind: 'text' }], deadline: '1h' }
       case 'wait': return { kind, for: random.pick(['1m', '30m', '3h']) }
@@ -137,14 +146,14 @@ export function madeUpWorkflow(seed: number, options: MakeOptions = {}): MadeUp 
 function tried(seed: number, { most = 25, deadline = '30d', doesMore }: MakeOptions): MadeUp {
   const maker = new Maker(randomFrom(seed), most, doesMore)
   const steps = maker.list(0, 6)
-  const file = { id: 'flow', title: 'Flow', time_zone: 'Europe/Berlin', case: { key: '${run.id}' }, triggers: [], input: INPUT_SCHEMA, deadline, steps, ...(seed % 3 === 0 && { on_failure: { steps: maker.list(3, 2) } }) }
+  const file = { id: 'flow', title: 'Flow', time_zone: 'Europe/Berlin', case: { key: '${run.id}' }, triggers: [], input: INPUT_SCHEMA, kept: KEPT, deadline, steps, ...(seed % 3 === 0 && { on_failure: { steps: maker.list(3, 2) } }) }
   const read = WorkflowSchema.safeParse(file)
   if (!read.success) throw new Error(`The seed ${seed} gives no workflow: ${JSON.stringify(read.error.issues.slice(0, 2))}`)
   return { seed, workflow: read.data, pkg: { ...base, workflows: { ...base.workflows, flow: read.data } } }
 }
 
 /** The systems outside for this workflow. `nameOf` gives a run the name by which its fate is known: `run-flow`, and `run-flow>s5` for one that its step s5 started. */
-export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = placeOf, of: FateOf = name => fateOf(seed, name)): { gateway: MemoryGateway; functions: Functions['call'] } {
+export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = placeOf, of: FateOf = name => fateOf(seed, name)): { gateway: MemoryGateway; functions: Functions['call']; boxes: MadeUpBoxes } {
   const act = (runId: string, key: string) => {
     const fate = of(nameOf(runId) + key)
     if (fate !== 'done') throw new SystemSays(fate, fate)
@@ -155,6 +164,7 @@ export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = 
       actions: { 'book-refund': { key: ['invoiceId'], run: ({ invoiceId }, { scope }) => (act(scope.runId, String(invoiceId)), { refundId: 'G-1' }) } },
     }),
     functions: async ({ scope, requestKey }) => (of(nameOf(scope.runId) + placeOf(requestKey)) === 'done' ? { kind: 'done', output: 1 } : { kind: 'failed', code: 'refused', message: 'No.', again: false }),
+    boxes: new MadeUpBoxes(({ id, run }) => (of(nameOf(run as string) + (id as string)) === 'done' ? { result: 1 } : { kind: 'broke_off', limit: 'time', output: '', errors: '', times: { waitedMs: 0, startMs: 0, tookMs: 0 } })),
   }
 }
 
@@ -179,6 +189,14 @@ export const reactOf = ({ seed }: MadeUp) => async (workflows: MemoryWorkflows):
 
 export const RUN = 'run-flow'
 export const start = (workflows: MemoryWorkflows): Promise<string> => workflows.start('flow', INPUT as unknown as JsonObject)
+
+/** How often steps that came to this end have counted: so much more stands there afterwards. */
+export function countedIn({ workflow }: Pick<MadeUp, 'workflow'>, steps: Record<string, string>): number {
+  const counting = new Set<string>()
+  walkSteps(workflow, step => void (step.kind === 'remember' && step.name === ROUNDS && counting.add(step.id)))
+  return Object.entries(steps).filter(([key, state]) => state === 'done' && counting.has(key.split('/')[0]!)).length
+}
+export const roundsOf = ({ kept }: MemoryWorkflows): number => Number([...kept.values].find(([name]) => name.endsWith(`/flow/${ROUNDS}`))?.[1] ?? 0)
 
 // --- What has to come out -----------------------------------------------------------------------------------------------------------------
 
@@ -234,8 +252,9 @@ export function expected({ seed, workflow }: MadeUp, of: FateOf = name => fateOf
     const outside = (name = RUN + key): End => (of(name) === 'done' ? 'finished' : 'failed')
     switch (step.kind) {
       case 'read': case 'code': case 'ask': return outside()
-      case 'action': return outside(RUN + step.id)
+      case 'action': case 'script': return outside(RUN + step.id)
       case 'data': return NO_NUMBER in step.results ? 'failed' : 'finished'
+      case 'remember': return step.name === FEW ? 'failed' : 'finished'
       case 'wait': return step.event ? outside() : 'finished'
       case 'workflow': return outside(`${RUN}>${key}look`)
       case 'end': return { ended: step.state ?? 'done' }

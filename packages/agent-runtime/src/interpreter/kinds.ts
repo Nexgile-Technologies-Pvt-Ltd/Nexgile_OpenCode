@@ -1,25 +1,26 @@
 /** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
 import {
-  type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, fitData, formDetails, formShape, type ObjectData, type ParallelStep, type ReadStep,
-  type RepeatStep, type Retry, type RuleStep, type Step, VALUE_LIMIT, type WaitStep, type WorkflowStep,
+  type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, fitData, formDetails, formShape, itemsOfKept, type ObjectData, type ParallelStep, type ReadStep,
+  type RepeatStep, type RememberStep, REMEMBER_WAYS, type Retry, type RuleStep, type ScriptStep, type Step, USUAL_SCRIPT_LIMITS, VALUE_LIMIT, type WaitStep, type WorkflowStep,
 } from '@nexgile/agent-spec/schema'
 import { behindResult, calculateResults, resultPlaces, type ResultPath } from '@nexgile/agent-spec/data-step'
 import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
-import { type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, personalReadsOf, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
+import { answerOf, inputFile, programOf, runCode, takenFrom } from '../code/index.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
-import { spelled } from '../ledger/key.ts'
+import { inputDigest, spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
 import type { AskedWords } from '../people/asked-words.ts'
 import { formProblem } from '../people/form.ts'
 import { untilContinued } from '../stops/index.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { subjectOf } from './case-name.ts'
-import { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf } from './chat-turn.ts'
+import { type ChatBefore, type ChatTurn, type ChatTurns, chatTurnOf, historyOf } from './chat-turn.ts'
 import { lengthOf } from './checked.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
@@ -32,7 +33,7 @@ import {
   type Work,
 } from './work.ts'
 import { lookedAtEvent } from './told-event.ts'
-import type { WorkflowRun } from './workflow-run.ts'
+import { placeInLoops, type WorkflowRun } from './workflow-run.ts'
 
 /** The longest time of one attempt when the package names none. */
 const ATTEMPT_MS = 600_000
@@ -52,9 +53,42 @@ const TURN_MS = 20
 const NAMED_ITEMS = 20
 
 const KINDS: { [Kind in Step['kind']]: (run: WorkflowRun, work: Work<Extract<Step, { kind: Kind }>>) => Promise<Done> } = {
-  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, code, workflow, end,
+  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, script, code, remember, workflow, end,
 }
 export const doStep = (run: WorkflowRun, work: Work): Promise<Done> => KINDS[work.step.kind](run, work as never)
+
+// --- What a workflow keeps for its next run ------------------------------------------------------------------------------------------------
+
+/** Looks at one value that the workflow keeps, or changes it. Runs at the same moment do it one after the other, and the same step of a run once. */
+async function remember(run: WorkflowRun, work: Work<RememberStep>): Promise<Done> {
+  const { step, frame } = work
+  const is = run.checked.workflow.kept![step.name]!
+  const way = REMEMBER_WAYS.find(one => step[one] !== undefined)!
+  const item = itemsOfKept(is)
+  const isWhole = (way === 'look' || way === 'forget') && step[way] === true
+  const key = run.keyOfKept(step.name, step, frame)
+  const value: Read<Json> = isWhole ? { value: true, rests: [] } : run.given(step, frame, way, way === 'set' ? is.schema : way === 'add' ? undefined : (item ?? undefined))
+  const onlyIf: Read<Json> | null = step.only_if === undefined ? null : run.given(step, frame, 'only_if', is.schema)
+  const wrong = [key, value, ...(onlyIf ? [onlyIf] : [])].find(read => 'problem' in read)
+  if (wrong) return run.refuse(work, (wrong as { problem: StepProblem }).problem)
+  const { rests } = { rests: together(...[key, value, ...(onlyIf ? [onlyIf] : [])].map(read => (read as { rests: readonly string[] }).rests)) }
+  const said = { key: (key as { value: string | null }).value, value: (value as { value: Json }).value, ...(onlyIf && { onlyIf: (onlyIf as { value: Json }).value }) }
+  const input: JsonObject = { name: step.name, ...(said.key !== null && { key: said.key }), [way]: said.value, ...(onlyIf && { only_if: said.onlyIf! }) }
+  const done = await run.first(work, { value: input, rests }, async signal => {
+    const result = await run.services.kept.change(run.keptPlace, { name: step.name, is, key: said.key }, {
+      way, value: said.value, ...(onlyIf && { onlyIf: said.onlyIf! }), keepMs: lengthOf(is.keep), observationIds: rests, personalReads: personalReadsOf(run.checked.pkg),
+      // a run that goes back comes with the same step and perhaps with another value: that one is new
+      requestKey: `${placeInLoops(step, frame)} ${inputDigest(input).slice(0, 16)}`,
+    })
+    if ('refused' in result) throw new StepProblem(result.refused, result.says)
+    // the rules of the area can hide something by now that they let through when another run kept it
+    const output = await run.looked(work, 'from_outside', result.output, signal)
+    return run.writeDone(work, output, rests)
+  })
+  if (done === null) return OVERDUE
+  if (way !== 'look') hasActed(step.id, frame.stretch)
+  return { kind: 'done', ...done.value }
+}
 
 // --- What touches the world outside -------------------------------------------------------------------------------------------------------
 
@@ -77,11 +111,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
   for (let round = 0, times = 0, busy = 0, busyMs = 0; times <= MOST_APPROVALS; round++) {
     const mayWait = busyMs < LONGEST_BUSY_MS
     const pauseMs = busyPauseMs(busy + 1, `${run.scope.runId}/${name.key}`)
-    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
+    const act = async (signal: AbortSignal, nth: number): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }),
-        ...(run.ctx.retries > 0 && { retries: run.ctx.retries }),
+        ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
@@ -211,10 +245,61 @@ async function code(run: WorkflowRun, work: Work<CodeStep>): Promise<Done> {
   }
 }
 
+const MB = 1024 * 1024
+
+/**
+ * A script of the package in a sealed box (SBX-2). It changes nothing outside, so doing it twice gives the same. It works with the true values
+ * of what the area hides, and hands on their signs. A mistake of the script comes again each time, so only a box that could not be had is
+ * tried again.
+ */
+async function script(run: WorkflowRun, work: Work<ScriptStep>): Promise<Done> {
+  const { step, name, frame } = work
+  const { ctx, scope, start, services: { code: desk, content } } = run
+  const { language, output } = step
+  const text = run.checked.pkg[language][step.script]!
+  const input = run.input(work, step.input)
+  const begun = await run.first(work, input, async () => {
+    if (!desk) throw new StepProblem('code_not_here', 'There is no sealed box on this server, and code never runs without one.')
+    await mustFit(run, input, step.input, `the script "${step.script}"`)
+    return { retries: ctx.retries }
+  })
+  if (begun === null) return OVERDUE
+  const { value, rests } = input as Extract<typeof input, { value: unknown }>
+  const { seconds, memory_mb } = { ...USUAL_SCRIPT_LIMITS, ...step.limits }
+  const { attempts = 1, waitMs = 0 } = triesOf(step.retry, 0)
+  let { retries } = begun.value
+  for (let attempt = 1, failures = 0; ; attempt++) {
+    const key = `${name.key}/box${attempt === 1 ? '' : `-${attempt}`}`
+    const answer = await runCode(desk!, {
+      ctx, scope, actor: { kind: 'workflow', id: start.workflow }, workflowId: start.workflow, agentId: null, step: name.key, key, writtenBy: 'people', language, program: programOf(language, text), files: [inputFile(value)],
+      known: async () => {
+        const known = await knownValues(content, scope, value)
+        return { files: [inputFile(known.value)], taken: files => takenFrom(files, output), hide: made => known.hide(made) }
+      },
+      // the one file is its result
+      limits: { seconds, memory: memory_mb * MB, files: 1 }, until: frame.deadline,
+    })
+    if (answer.kind === 'refused' && answer.code === 'overdue') return OVERDUE
+    const seen = retries
+    const kept = await run.durable(`${key}@end`, async () => {
+      const outcome = answerOf(answer, { script: step.script, language, text })
+      if (outcome.ok) return run.writeDone(work, outcome.result, rests)
+      const isWorthIt = outcome.again && failures + 1 < attempts
+      // a person let this step go again: the script begins anew, because its last answer would only fail again
+      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person' }
+      throw new StepProblem(outcome.problem.code, outcome.problem.message)
+    })
+    if ('output' in kept) return { kind: 'done', ...kept }
+    retries = kept.retries
+    if (kept.by === 'person') failures = 0
+    else await ctx.sleepUntil(later(ctx.now(), waitMs * 2 ** failures++))
+  }
+}
+
 /** What a function says about its failure stands in the record and on pages, so it is looked at as everything from outside. */
 async function wordsOfFunction(run: WorkflowRun, message: string, signal: AbortSignal): Promise<string> {
   const { areaId, caseId } = run.scope
-  const { verdict, value } = await run.services.content.check({ areaId, caseId, place: 'from_outside', value: message }, signal)
+  const { verdict, value } = await run.services.content.check({ areaId, caseId, place: 'from_outside', value: message, about: { run: run.scope.runId, workflow: run.start.workflow } }, signal)
   return verdict === 'refuse' ? 'The words of the function are left out.' : value
 }
 
@@ -249,10 +334,11 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
 async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: ChatTurn | null, reader: AnswerReader | undefined): Promise<Done> {
   const { step, name, frame } = work
   const { ctx, services, scope, start } = run
-  const takes = run.checked.pkg.agents[step.agent]!.input
+  const { input: takes, chat } = run.checked.pkg.agents[step.agent]!
+  const history = historyOf(chat)
   const input = turn ? { value: {}, rests: [] } : run.input(work, takes)
   const begun = await run.first(work, input, async (): Promise<{ retries: number; waitsForRepair: ToRepair[]; before: ChatBefore | null }> => {
-    if (turn) return { retries: ctx.retries, waitsForRepair: [], before: await chatsOf(run).before(scope, turn) }
+    if (turn) return { retries: ctx.retries, waitsForRepair: [], before: await chatsOf(run).before(scope, turn, history) }
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
     const problem = memoryProblem(run.checked.pkg, step.agent, (input as Extract<typeof input, { value: unknown }>).value)
     if (problem) throw new StepProblem('input', problem)
@@ -264,7 +350,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   if (turn && held.length > 0) return { kind: 'done', ...(await run.durable(`${name.key}@area`, async () => run.writeDone(work, await answerOfArea(run, turn, held, 0), []))) }
   const { value } = input as Extract<typeof input, { value: unknown }>
   const rests = before?.observationIds ?? (input as Extract<typeof input, { value: unknown }>).rests
-  const words = turn && before ? await readAgain(services.clock, () => chatsOf(run).words(scope, turn, before)) : undefined
+  const words = turn && before ? await readAgain(services.clock, () => chatsOf(run).words(scope, turn, before, { history, key: `${name.key}/older` })) : undefined
   if (words === null) return run.fails(`${name.key}@words`, new StepProblem('data_deleted', 'What was said in this conversation is deleted.'))
   const budgets = sharedBudgets(budgetsOver(start, run.checked.pkg, ctx.retries), run.checked.pkg, services.agents)
   // the person hears that there is no answer, and says when to try again
@@ -312,7 +398,8 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
 /** The answer that the area has written, for whoever sent a text that can hurt somebody or got one (SAF-4). No model has seen the message then. */
 async function answerOfArea(run: WorkflowRun, turn: ChatTurn, harms: readonly HarmFinding[], tokens: number): Promise<Json> {
   const { services: { harm = harmDesk() }, scope } = run
-  const said = await chatsOf(run).words(scope, turn, { turns: [], isCut: false, observationIds: [] })
+  // nothing of what was said before
+  const said = await chatsOf(run).words(scope, turn, { turns: [], isCut: false, observationIds: [] }, { history: historyOf(undefined), key: `${turn.turn}/area` })
   if (said === null) throw new StepProblem('data_deleted', 'What was said in this conversation is deleted.')
   return chatsOf(run).answer(scope, turn, { answer: { text: harm.answer(scope.areaId, harms, said.message.text), sources: [], by: 'area' }, tokens })
 }
@@ -365,7 +452,7 @@ async function shownSubject({ checked, scope: { areaId, caseId }, services }: Wo
   const subject = subjectOf(checked.pkg, workflow, input)
   if (subject === null || holdsSigns(subject)) return null
   try {
-    const { verdict, value } = await services.content.check({ areaId, caseId, place: 'input', value: subject })
+    const { verdict, value } = await services.content.check({ areaId, caseId, place: 'input', value: subject, onlyHere: true })
     return verdict === 'pass' && value === subject ? subject : null
   } catch {
     // a check of the area that is away stops what it has to look at, and not a run for the sake of its name

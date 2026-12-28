@@ -14,7 +14,7 @@
  */
 import type { APIRequestContext, Page } from '@playwright/test'
 import { allMessagesText, toolResultTexts, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
-import { pdfFile } from '../../../platform-api/src/knowledge/__tests__/pdf-file.ts'
+import { pdfFile } from '../../../../packages/file-readers/src/testing/pdf-file.ts'
 import { ACTION, change, raisedLimit, refund, WORKFLOW, type TextFiles } from '../../src/studio/changes/__tests__/made-up.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'

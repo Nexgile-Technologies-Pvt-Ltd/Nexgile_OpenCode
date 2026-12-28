@@ -1,0 +1,43 @@
+{
+  "databases": ["warehouse"],
+  "list": { "do": "tables", "id": "0194b6a2-0000-7000-8000-0000000000e1", "link": 3, "area": "sales-tests", "connection": "warehouse", "work": { "do": "list" } },
+  "draft": {
+    "do": "tables", "id": "0194b6a2-0000-7000-8000-0000000000e2", "link": 3, "area": "sales-tests", "connection": "warehouse",
+    "work": { "do": "draft", "tables": [{ "schema": "sales", "name": "orders" }, { "schema": "sales", "name": "customers" }], "model": "main", "examples": true }
+  },
+  "check": {
+    "do": "tables", "id": "0194b6a2-0000-7000-8000-0000000000e3", "link": 3, "area": "sales-tests", "connection": "warehouse",
+    "work": { "do": "check", "entries": [{ "kind": "number", "id": "turnover", "content": { "title": "Turnover", "object": "order", "formula": "sum(net_amount)" } }] }
+  },
+  "listed": {
+    "system": "PostgreSQL",
+    "warnings": ["The account may write into 1 table: sales.orders."],
+    "tables": [
+      { "schema": "sales", "name": "orders", "kind": "table", "columns": 9, "rows": 1200000, "readable": true, "comment": "Every order since 2019" },
+      { "schema": "sales", "name": "open_orders", "kind": "view", "columns": 4, "rows": null, "readable": false }
+    ],
+    "more": 0
+  },
+  "drafted": {
+    "finds": [
+      {
+        "kind": "object",
+        "content": { "id": "order", "title": "Order", "key": ["id"], "fields": { "id": { "type": "string", "column": "id", "agents_may": ["show", "join"] } }, "questions": { "connection": "warehouse", "rows": [] } },
+        "open": [{ "about": "rows_of_roles", "kind": "question", "text": "Which rows may each role see?", "level": "high" }]
+      }
+    ],
+    "leftOut": [{ "table": "sales.customers", "why": "unreadable", "message": "The account may not read it." }],
+    "missed": [{ "schema": "sales", "name": "products" }],
+    "broke": "The database \"warehouse\" does not answer.",
+    "modelBroke": null,
+    "questions": ["Is \"id\" unique in sales.open_orders?"],
+    "notNumbers": ["\"Margin\" cannot be worked out: this table has no field \"cost\"."],
+    "model": "claude-sonnet-5-6",
+    "unanswered": 0,
+    "costUsd": "0.0123"
+  },
+  "checked": {
+    "at": "2027-01-04T09:00:00.000Z",
+    "entries": [{ "kind": "number", "id": "turnover", "digest": "ff", "results": [{ "name": "The known answer is right", "outcome": "failed", "note": "Known: 4812330.10. Now: 4812330.09." }, { "name": "It can be worked out", "outcome": "passed" }] }]
+  }
+}

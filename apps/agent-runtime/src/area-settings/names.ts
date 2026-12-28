@@ -4,6 +4,8 @@
  */
 export const SETTINGS_OF_PAGES = {
   budgets: 'many',
+  channels: 'many',
+  checks: 'one',
   confirmWithinDays: 'one',
   connections: 'many',
   content: 'one',
@@ -11,11 +13,12 @@ export const SETTINGS_OF_PAGES = {
   models: 'many',
   observationDays: 'one',
   pageOwners: 'one',
+  quality: 'many',
 } as const satisfies Record<string, 'one' | 'many'>
 export type SettingOfPages = keyof typeof SETTINGS_OF_PAGES
 
 /** What gives rights, reads secrets, names a place on the machine or decides what of this program is there at all. */
-export const SETTINGS_OF_THE_FILE = ['conversations', 'documentsFolder', 'events', 'features', 'files', 'forTests', 'hashKeys', 'locked', 'mcpServers', 'modelLabels', 'name', 'recordDays', 'releasesFolder', 'roles', 'timeZone', 'twoPeople'] as const
+export const SETTINGS_OF_THE_FILE = ['connectionHosts', 'conversations', 'documentsFolder', 'events', 'features', 'files', 'forTests', 'hashKeys', 'locked', 'mcpServers', 'modelLabels', 'name', 'recordDays', 'releasesFolder', 'roles', 'timeZone', 'twoPeople'] as const
 
 /** `content`, `models` for all of them, or `models.main`. */
 export function isSettingName(name: string): boolean {

@@ -24,15 +24,16 @@ import { forgetProposalsOf } from '../proofs.ts'
 import { INGEST_MAX_ATTEMPTS, LABEL_CONTENTS_JOB } from '../queue.ts'
 import { releaseRecordings } from '../recordings/store.ts'
 import { clearQuotes } from '../removal/remove.ts'
+import { isKept, standsAs, statusOf, takeOut } from '../tree/deletions.ts'
 import { forgetTexts } from '../version-texts.ts'
 import { LABEL_REASON, NO_COPY_LABELS } from './read.ts'
 
 /** Files whose contents one transaction takes. */
 const BATCH = 25
 
-/** The files `f` with one of `labels`, or attached to one that has, whose text or bytes are here. */
+/** The files `f` with one of `labels`, or attached to one that has, whose text or bytes are here, also while a deleted one can be brought back (KNW-2). */
 const WITH_CONTENTS = (tx: OrgTx, labels: ReturnType<OrgTx['fragment']>) => tx.fragment`
-  (f.org_id = ${tx.orgId} and f.status <> 'deleted' and f.document_id is null and not (f.status = 'refused' and f.refused_reason = ${LABEL_REASON})
+  (f.org_id = ${tx.orgId} and ${isKept(tx)} and f.document_id is null and not (${statusOf(tx)} = 'refused' and f.refused_reason = ${LABEL_REASON})
     and (((f.label_id is not null or f.source_label_ids <> '{}' or f.inner_label_ids <> '{}') and labels_among(f.label_id, f.source_label_ids, f.inner_label_ids, ${labels}))
       or f.id in (select unnest(attached_in_labels(${labels})))))`
 
@@ -49,8 +50,8 @@ export async function countContents(tx: OrgTx, labelIds: readonly string[]): Pro
 /** Takes away what is here of the file, in the caller's transaction, which holds the knowledge lock; answers the objects to purge after the commit. */
 export async function takeContents(tx: OrgTx, deps: { objects: Pick<ObjectsService, 'delete'>; audit?: Pick<AuditSink, 'record'> | undefined }, fileId: string, now: Date): Promise<string[]> {
   const [file] = await tx.named('knowledge.labels.take')<{ version: number; projectId: string | null; ofEmail: boolean }>`
-    select current_version as version, project_id as "projectId", attached_to is not null and source_id is null as "ofEmail" from knowledge_files
-    where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' for update`
+    select current_version as version, project_id as "projectId", attached_to is not null and source_id is null and deleted_from ->> 'source_id' is null as "ofEmail" from knowledge_files f
+    where id = ${fileId} and org_id = ${tx.orgId} and ${isKept(tx)} for update`
   if (!file) return []
   const quotes = await clearQuotes(tx, fileId, now)
   await dropTextsOf(tx, fileId, now)
@@ -60,6 +61,7 @@ export async function takeContents(tx: OrgTx, deps: { objects: Pick<ObjectsServi
       tx,
     )
   if (file.ofEmail) {
+    await takeOut(tx, fileId)
     const { versions } = await deleteFile(tx, fileId)
     await told(true, versions)
     // its objects go with its rows (`knowledge.purge`)
@@ -83,7 +85,7 @@ export async function takeContents(tx: OrgTx, deps: { objects: Pick<ObjectsServi
   await tx.named('knowledge.labels.version')`
     update knowledge_versions set object_id = null, original_ref = null, text_bytes = default, reading_report = default, pictures = default where file_id = ${fileId} and org_id = ${tx.orgId} and version = ${file.version}`
   await tx.named('knowledge.labels.refused')`
-    update knowledge_files set status = 'refused', refused_reason = ${LABEL_REASON}, failed_reason = null, description = null, languages = default, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
+    update knowledge_files f set ${standsAs(tx, 'refused')}, refused_reason = ${LABEL_REASON}, failed_reason = null, description = null, languages = default, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   const objects = versions.flatMap((v) => (v.objectId ? [v.objectId] : []))
   for (const id of objects) await deps.objects.delete(tx, tx.orgId, id)
   await told(false, versions.length)

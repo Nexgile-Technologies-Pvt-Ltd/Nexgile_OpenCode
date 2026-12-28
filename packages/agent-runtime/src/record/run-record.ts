@@ -14,7 +14,7 @@ import { KeyNotHere, newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } 
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
 import { checkEvent, isKnownForm, joinPersonal, newerEvent, personalFieldsOf, splitPersonal } from './event-schemas.ts'
 import { secretsHidden } from './hide-secrets.ts'
-import { closePrivate, openPrivate, sizeOfPrivate } from './private-part.ts'
+import { closePrivate, isDeletedPart, openPrivate, sizeOfPrivate } from './private-part.ts'
 
 const MAX_KEY_BYTES = 1000
 /** For `each`. */
@@ -291,8 +291,9 @@ export async function openRow(store: Pick<Store, 'load' | 'objects'>, scope: Omi
   const details = row.details ? ((await store.load(scope.areaId, row.details)) as JsonObject) : {}
   const isKnown = isKnownForm(row)
   const hasPersonal = isKnown ? personalFieldsOf(row.type, row.v).length > 0 : row.private !== undefined
-  const isDeleted = hasPersonal && !(caseKey && row.private)
-  const personal = caseKey && row.private ? await openPrivate(store.objects, scope, row.key, caseKey, row.private) : null
+  const hidden = row.private && !isDeletedPart(row.private) ? row.private : null
+  const isDeleted = hasPersonal && !(caseKey && hidden)
+  const personal = caseKey && hidden ? await openPrivate(store.objects, scope, row.key, caseKey, hidden) : null
   return {
     ...scope,
     releaseDigest: row.releaseDigest,

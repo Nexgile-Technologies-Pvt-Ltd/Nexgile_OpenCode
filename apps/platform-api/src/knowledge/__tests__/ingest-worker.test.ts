@@ -21,10 +21,10 @@ import { residentBytes } from '../converter-process.ts'
 import { ExtractError, processExtractor } from '../extractor.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 import { FIXTURE_TYPES, notesOf } from './fixture-types.ts'
-import { pdfFile } from './pdf-file.ts'
-import { box, powerPointFile } from './powerpoint-file.ts'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
+import { box, powerPointFile } from '@nexgile/file-readers/testing/powerpoint-file'
 
-const FIXTURES = join(import.meta.dir, 'fixtures')
+const FIXTURES = join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures')
 const CONVERTERS = join(import.meta.dir, 'converters')
 const fixture = (name: string) => new Uint8Array(readFileSync(join(FIXTURES, name)))
 const LINUX = process.platform === 'linux'

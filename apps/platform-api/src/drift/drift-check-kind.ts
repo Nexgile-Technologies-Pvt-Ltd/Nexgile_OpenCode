@@ -67,6 +67,7 @@ import { readContractDrift } from './contracts.ts'
 import { recordFindingsOfCheck, type FindingsOfCheck } from './differences/pull-request.ts'
 import type { DriftEnv } from './env.ts'
 import { enqueueGitHubWrite } from './github-writes.ts'
+import { readMarksTouched } from './do-not-touch.ts'
 import { readHeldBehavior } from './held.ts'
 import { DRIFT_MAX_FILES, pullRequestDataOf, readConnectedPullRequest, type CheckStarter, type JobCanceller, type PullRequestData } from './pull-request-job.ts'
 import { driftHeadings, driftSectionRange, replaceDriftSection } from './sections.ts'
@@ -432,7 +433,9 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
       const held = drift ? await readHeldBehavior(drift, job.orgId, { projectId: still.projectId, repositoryId: still.repositoryId, prNumber: still.prNumber }, Object.values(c.items)) : null
       // DFT-2: what the code and the documents say differently
       const differences = drift?.differences?.enabled(job.orgId) ? await recordDifferencesOf(drift, job, c, still, kept) : null
-      const counts = driftCounts(kept, made, uncovered, contracts, held, differences)
+      // MAP-5: what is not to be touched in the files it changes (information only)
+      const marks = drift ? await readMarksTouched(drift, job.orgId, { projectId: still.projectId, repositoryId: still.repositoryId, prNumber: still.prNumber }, Object.values(c.items)) : null
+      const counts = driftCounts(kept, made, uncovered, contracts, held, differences, marks)
 
       await saveReport(env, job, (r) => ({
         ...r,
@@ -443,6 +446,7 @@ export function driftCheckKind(envOf: () => DriftEnv | null): AgentJobKind {
           ...(uncovered ? { uncovered } : {}),
           ...(contracts ? { contracts } : {}),
           ...(held ? { heldBehavior: held } : {}),
+          ...(marks ? { doNotTouch: marks } : {}),
         },
         counts: { ...((r.counts as Record<string, number> | undefined) ?? {}), ...counts },
       }))

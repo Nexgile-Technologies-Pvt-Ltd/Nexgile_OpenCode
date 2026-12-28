@@ -9,10 +9,12 @@ reaches Studio (403 `feature_disabled`), and none can be made with a right for i
 
 ## The page in Studio
 
-**Studio for programs** on the start page of Studio leads to `/o/<organisation>/studio/programs`. It shows the three rights and what only people do. Tick what
-the program needs and press **Make a token**: the token shows once, so copy it into the secrets of your build server. What your role does not allow cannot
-be ticked. Under it stand [the request and the examples for a build server](build-server.md) with the address of your organisation, and the OpenAPI file with
-every request and an example of it (`/api/v1/openapi.json?area=studio`). **All your tokens** leads to your account page, where you take a token back.
+**Studio for programs** on the start page of Studio leads to `/o/<organisation>/studio/programs`. It shows the three rights and what only people do.
+Tick what the program needs and press **Make a token**: the token shows once, so copy it into the secrets of your build server. Making one needs a
+sign-in of the last 15 minutes: when you are asked for it, the form is open afterwards with what you typed. What your role does not allow cannot be
+ticked. Under it stand [the request and the examples for a build server](build-server.md) with the address of your organisation, and the OpenAPI file
+with every request and an example of it (`/api/v1/openapi.json?area=studio`). **All your tokens** leads to your account page, where you take a token
+back.
 
 ## The three rights
 
@@ -41,7 +43,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Approve, refuse, sign or take back a release, or allow an exception from the rules of its tests | A second person says yes to what works for real |
 | Approve or refuse an entry of the business map, and say how the map is reviewed | Whoever knows the business says what is right |
 | Set the key that signs releases, and say how long a test report counts | Whoever has the key can sign anything |
-| Say who sees a project and who may do what in it, change groups, and look up whom a [note](notes.md) can name | A program could give itself more, and has no need for a list of people |
+| Say who sees a project and who may do what in it, change groups and [units](units.md) and what belongs to them, and look up whom a [note](notes.md) can name | A program could give itself more, and has no need for a list of people |
 | Lock and unlock tests, and say that a case is right | A program could take away the test that it fails |
 | [Lock and unlock a project](project-locks.md) or a part of it. A program can ask for it | Whoever locked it has a reason, such as an audit |
 | Mark an answer, to see whether a [judge](judges.md) says the same as people do | A judge is measured against people, not against a program |
@@ -63,3 +65,7 @@ Each route of Studio says in `packages/platform-client/src/schemas/studio*.ts` w
 start with it. `apps/platform-api/src/studio/programs/__tests__/every-route.integration.ts` asks every route with every right, so it needs nothing new, but a
 route for people only has to be added to the list there and to the table above. A route that a program reaches takes `idempotency: 'supported'` when it makes
 something, and its handler takes the person from `actorOf(ctx)`, never from the principal, so that the record names the token.
+
+A route that a program reaches also has one sentence in `STUDIO_ROUTE_WORDS` (`apps/platform-api/src/studio/programs/words.ts`), which the OpenAPI file
+shows beside an example made from its schemas. `bun test apps/platform-api/src/http` names a route without one. Then write the file again:
+`cd apps/platform-api && bun scripts/openapi.ts`.

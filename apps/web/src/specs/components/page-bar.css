@@ -126,6 +126,19 @@
   background: transparent;
 }
 
+/* The (i) beside the name. Its card came by itself the first time, so with a mouse it waits for the pointer in the bar or for its own
+   focus: a page at rest shows no control more (UIK-5). A finger finds it always. */
+.page-bar-word {
+  width: 1.75rem;
+  margin-inline-start: -.375rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+
+  @media (hover: hover) and (pointer: fine) { .page-bar:not(:hover) > &:not(:focus, [aria-expanded=true]) { opacity: 0; } }
+}
+
 /* While it is measured every part is there and as wide as it wants (one step, nothing of it is painted) */
 .page-bar[data-measuring] {
   & > *, & .page-bar-end > * { flex: none !important; max-width: none !important; }

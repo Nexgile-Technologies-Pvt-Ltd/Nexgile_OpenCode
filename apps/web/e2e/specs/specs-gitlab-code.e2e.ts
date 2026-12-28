@@ -106,14 +106,14 @@ test('a GitLab repository in Specs: what its token can do, the path search, link
 
   // coverage counts both; the Viewer reads the same
   const own = card(page, FAKE_GITLAB_PROJECT)
-  await openShown(page, team, designPage(team), own.locator('[data-coverage-summary]'))
+  await openShown(page, team, `${designPage(team)}?view=text`, own.locator('[data-coverage-summary]'))
   await expect(own.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', /^2\/\d+\/1$/)
   await expect(card(page, billing.fullName).locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', /^0\/\d+\/0$/)
   await expect(own).not.toContainText('GitHub')
   await expectNoSeriousViolations(page)
   await page.locator('[data-code-coverage]').screenshot({ path: test.info().outputPath('gitlab-coverage.png') })
   const viewer = team.people[VIEWER]!.page
-  await openShown(viewer, team, designPage(team), card(viewer, FAKE_GITLAB_PROJECT).locator('[data-coverage-summary]'))
+  await openShown(viewer, team, `${designPage(team)}?view=text`, card(viewer, FAKE_GITLAB_PROJECT).locator('[data-coverage-summary]'))
   await expect(card(viewer, FAKE_GITLAB_PROJECT).locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', /^2\/\d+\/1$/)
 
   // the project's settings: the folders of the GitLab repository with their reasons, and a choice
@@ -153,7 +153,7 @@ test('a GitLab repository in Specs: what its token can do, the path search, link
     const state = own.locator('[data-coverage-error]')
     await expect
       .poll(async () => {
-        await openShown(page, team, designPage(team), card(page, billing.fullName).locator('[data-coverage-summary]'))
+        await openShown(page, team, `${designPage(team)}?view=text`, card(page, billing.fullName).locator('[data-coverage-summary]'))
         return await state.count()
       }, { timeout: 60_000, intervals: [2_000] })
       .toBe(1)
@@ -171,7 +171,7 @@ test('a GitLab repository in Specs: what its token can do, the path search, link
   }
   await expect
     .poll(async () => {
-      await openShown(page, team, designPage(team), own.locator('[data-coverage-summary], [data-coverage-error]'))
+      await openShown(page, team, `${designPage(team)}?view=text`, own.locator('[data-coverage-summary], [data-coverage-error]'))
       return await own.locator('[data-coverage-summary]').count()
     }, { timeout: 60_000, intervals: [2_000] })
     .toBe(1)

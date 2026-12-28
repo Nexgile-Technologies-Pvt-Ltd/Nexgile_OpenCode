@@ -23,6 +23,7 @@ import { en } from '../support/session-checks.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { clientOf, expect, openShown, reloadShown, type SpecsTeam, specsPaths, test } from './support/specs-fixtures.ts'
 import { editorSpec } from './support/spec-editor.ts'
+import { openFacts } from './support/facts.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
@@ -248,6 +249,8 @@ test('DBR-10: a person describes the screens of a program without source, tries 
     await expect(panel).toHaveAttribute('data-lost-rules', '0')
     await expect(panel.locator('[data-lost-write]')).toHaveCount(0)
     await press(panel.locator('[data-lost-open-document]'))
+    await expect(ana.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+    await openFacts(ana)
     await expect(ana.locator('[data-rule-counts], [data-rules-counts]').first()).toContainText(`${rules} seen on a screen`, { timeout: 30_000 })
     const markdown = await clientOf(team).call('specs.lostPrograms.get', { params: { orgId: team.orgId, projectId: project.id, programId } })
     expect(markdown.document).toMatchObject({ waiting: 0 })

@@ -22,6 +22,7 @@ import { insertEntry, newProjectsAre } from '../access/store.ts'
 import { askGit } from '../git/links.ts'
 import { refuseLocked, type LocksEnv } from '../locks/check.ts'
 import { packageReading } from '../reading/index.ts'
+import { unitForNew } from '../units/rights.ts'
 import { checkPackage, packageFile, readSent, refuseLimit, type PackageFile } from './files.ts'
 import { countVersions, makeRoom, putInto, SITTING_IS_OLD_AFTER_MS, WAYS_TO_MAKE_ROOM } from './sittings.ts'
 import {
@@ -44,8 +45,8 @@ export interface StudioEnv {
   now: () => number
   /** A new version of a project that is connected to a repository is written there by a job (`../git`). */
   queue: JobQueue
-  /** Whether what somebody locked is refused in this organisation (`../locks`). */
-  locksHold: LocksEnv['locksHold']
+  /** Whether what somebody locked is refused in this organisation, and what is not allowed in a unit (`../locks`, `../units`). */
+  orgRulesHold: LocksEnv['orgRulesHold']
 }
 
 export interface Change {
@@ -103,21 +104,26 @@ export async function knownVersion(tx: OrgTx, projectId: string, version: number
 
 export async function createProject(
   env: StudioEnv, tx: OrgTx, actor: StudioActor, input: { title: string; description: string; files: readonly StudioFileInput[]; message: string },
-  { writtenBy = [], copiedFrom, access }: {
+  { writtenBy = [], copiedFrom, access, unitId, unitOf }: {
     /** Everybody beside `actor` whose words these files bring in, as in `saveVersion`. */
     writtenBy?: ReadonlyArray<string | null>
     copiedFrom?: { projectId: string; version: number }
     /** Who sees it (ORG-1). Left out: what the organisation says about new projects. Whoever makes it manages it. */
     access?: StudioProjectAccessKind | undefined
+    /** The unit that it belongs to (ORG-3), or null for the whole organisation. Left out: where the person works (`unitForNew`). */
+    unitId?: string | null | undefined
+    /** The unit of that from which it is made. */
+    unitOf?: string | null
   } = {},
 ): Promise<StudioProject> {
   const { files } = await readSent(input.files, [])
   const size = checkPackage(new Map(files.map((file) => [file.path, file])))
+  const unit = await unitForNew(tx, actor, unitId, 'studio.project.create', unitOf)
   if ((await countProjects(tx)) >= L.projects) refuseLimit('projects', `An organisation can have at most ${L.projects} projects. Delete one that nobody needs.`)
   const id = Bun.randomUUIDv7()
   const at = new Date(env.now())
   const seenBy = access ?? (await newProjectsAre(tx))
-  await insertProject(tx, { id, title: input.title, description: input.description, userId: actor.userId, at, access: seenBy }, size)
+  await insertProject(tx, { id, title: input.title, description: input.description, userId: actor.userId, at, access: seenBy, unitId: unit }, size)
   // before anything else: a project of some people is there only for the people it names
   if (actor.userId) await insertEntry(tx, { projectId: id, who: { kind: 'person', id: actor.userId }, may: 'manage', how: 'made', by: actor.userId, at })
   await insertVersion(tx, id, {
@@ -126,7 +132,7 @@ export async function createProject(
   await writeFiles(tx, id, 1, [], files)
   // what a program began, it may go on with: nobody else has done anything here
   if (tokenIdOf(actor)) await setSentVersion(tx, id, 1)
-  await record(env, tx, actor, 'studio.project.created', id, { files: size.count, sizeBytes: size.sizeBytes, ...(copiedFrom && { copiedFrom }), ...(seenBy === 'people' && { access: seenBy }) })
+  await record(env, tx, actor, 'studio.project.created', id, { files: size.count, sizeBytes: size.sizeBytes, ...(copiedFrom && { copiedFrom }), ...(seenBy === 'people' && { access: seenBy }), ...(unit && { unitId: unit }) })
   return projectJson((await findProject(tx, id))!)
 }
 

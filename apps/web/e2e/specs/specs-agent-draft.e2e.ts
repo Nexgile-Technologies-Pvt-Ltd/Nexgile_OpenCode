@@ -213,7 +213,7 @@ async function expectTabOrder(page: Page, area: Locator): Promise<string[]> {
 }
 
 /** KB-1.2: the 80-page handbook (one section a page; sections 72 and 80 hold facts the first pages do not). */
-const HANDBOOK = readFileSync(join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures/handbook-80-pages.pdf'))
+const HANDBOOK = readFileSync(join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/handbook-80-pages.pdf'))
 const HANDBOOK_NAME = 'session-handbook.pdf'
 const HANDBOOK_SPEC = 'Session handbook rules'
 const HANDBOOK_INSTRUCTION = `Use ${HANDBOOK_NAME}: add its rule for sign-ins that keep failing`

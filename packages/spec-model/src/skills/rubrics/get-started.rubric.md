@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 10
+version: 11
 points: 20
 pass: 15
 ---
@@ -39,6 +39,10 @@ This scenario's project has notes, and its document **Measures of success** exis
 Version 10 (DOC-7) proposes the folders of the specification in step 4, with the product documents and the specs in them,
 where the project has folders turned on. In a run with a real model that was asked for a whole specification at once, seventeen
 documents came in no folder, though the person had asked for folders. This scenario's tools have no folders, so its criteria are the same.
+
+Version 11 (HLP-2, #1888) adds the section **A new change**, by which the agent answers the page **New change** with one card. It is used
+only when the prompt asks for it, which this scenario does not, so its criteria are the same. Its twelve sentences have a test of their
+own, `apps/platform-api/test/skill-harness/new-change.test.ts`.
 
 ## Scenario
 

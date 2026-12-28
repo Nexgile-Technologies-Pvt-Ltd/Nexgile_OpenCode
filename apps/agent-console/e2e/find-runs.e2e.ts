@@ -202,8 +202,8 @@ test('the whole way with the keyboard: a filter, another one, other days, two ru
   await expect(main(page).getByText('Choose a second one to compare them.')).toBeVisible()
   await rows(page).nth(1).getByRole('checkbox').press('Space')
   await main(page).getByRole('link', { name: 'Compare the two' }).press('Enter')
-  await expect(main(page).getByRole('heading', { level: 1, name: 'Two runs side by side' })).toBeVisible()
-  await expect(main(page).getByRole('columnheader', { name: /^LETTER-/ })).toHaveCount(2)
+  await expect(main(page).getByRole('heading', { level: 1, name: /^LETTER-\d+ beside LETTER-\d+$/ })).toBeVisible()
+  await expect(main(page).getByRole('region', { name: 'What is different' }).getByRole('columnheader', { name: /^LETTER-/ })).toHaveCount(2)
   await expectAccessible(page)
 })
 
@@ -310,6 +310,7 @@ test('an area without the part has the list of before, and none of the new addre
   await expect(main(page).getByRole('combobox', { name: 'State' })).toHaveValue('done')
   for (const path of ['runs/numbers', 'runs/uses', 'runs/choices', 'run-views']) expect((await context.request.get(`${bench.address}/api/v1/areas/finance/${path}`)).status()).toBe(404)
   await page.goto(`${bench.address}/areas/finance/runs/compare/a/b`)
+  await expect(main(page).getByRole('region', { name: 'What is different' })).toHaveCount(0)
   await expect(main(page).getByText('Two runs side by side')).toHaveCount(0)
 })
 

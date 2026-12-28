@@ -337,6 +337,101 @@ describe('bulk edits', () => {
   })
 })
 
+describe('WRK-4: to another group of the list', () => {
+  const list = (answerUpdate: (c: Call) => unknown) => {
+    const stored = new Map([item(1, { phaseId: 'a' }), item(2, { phaseId: 'a' }), item(3, { phaseId: 'a' }), item(4, { phaseId: 'b' }), item(9, { phaseId: 'b' })].map((i) => [i.id, i]))
+    const fake = fakeClient((c) => {
+      const of = (id: string) => [...stored.values()].filter((i) => (i.phaseId ?? 'none') === id)
+      if (c.id === 'specs.workItems.groups') return { groupBy: 'phase', total: stored.size, truncated: false, groups: ['a', 'b', 'c'].map((value) => ({ value, name: value.toUpperCase(), count: of(value).length })) }
+      if (c.id === 'specs.workItems.update')
+        return Promise.resolve(answerUpdate(c)).then((a) => {
+          stored.set((a as WorkItemListItem).id, a as WorkItemListItem)
+          return a
+        })
+      const ids = c.input.query?.id as string[] | undefined
+      return { items: ids ? ids.map((id) => stored.get(id)).filter((i) => i !== undefined) : of((c.input.query?.phase as string[])[0]!), nextCursor: null }
+    })
+    return { ...fake, stored }
+  }
+  const LQ: TableQuery = { filters: {}, sort: [], group: 'phase', fields: ['status', 'title'] }
+  const toB = { sectionId: 'b', value: 'b', name: 'B' }
+  const change = { phaseId: 'b' }
+  const open = async (answer: (c: Call) => unknown) => {
+    const all = list(answer)
+    const store = new TableStore(all.client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery(LQ, new Set())
+    await flush()
+    await flush()
+    return { ...all, store }
+  }
+
+  test('it stands in the other group at once, at the place that the order gives it, and only its field is sent, with the version seen', async () => {
+    let answer: (item: WorkItemListItem) => void = () => {}
+    const { store, calls } = await open(() => new Promise((r) => (answer = r)))
+    const moving = store.regroup('id-2', toB, change, change, 1)
+    expect([keys(store, 'a'), keys(store, 'b')]).toEqual([['NEX-1', 'NEX-3'], ['NEX-2', 'NEX-4', 'NEX-9']])
+    expect(store.getSnapshot().sections.map((s) => s.count)).toEqual([2, 3, 0])
+    expect(store.getSnapshot().saving.has('id-2')).toBe(true)
+    // A second press while the first is on its way sends nothing
+    expect(await store.regroup('id-2', { sectionId: 'c', value: 'c', name: 'C' }, { phaseId: 'c' }, { phaseId: 'c' })).toBeNull()
+    answer(item(2, { phaseId: 'b', version: 2 }))
+    expect((await moving)?.version).toBe(2)
+    await flush()
+    const writes = calls.filter((c) => c.id === 'specs.workItems.update')
+    expect(writes.map((c) => c.input)).toEqual([{ params: { orgId: ORG, key: 'NEX-2' }, body: { phaseId: 'b', version: 1 } }])
+    expect(keys(store, 'b')).toEqual(['NEX-2', 'NEX-4', 'NEX-9'])
+    expect(store.getSnapshot().saving.size).toBe(0)
+  })
+
+  test('refused, it stands where it was, in both groups with the counts of before; Try again moves it', async () => {
+    let isDown = true
+    const { store } = await open(() => {
+      if (isDown) throw err(503, 'unavailable')
+      return item(3, { phaseId: 'b', version: 2 })
+    })
+    expect(await store.regroup('id-3', toB, change, change)).toBeNull()
+    expect([keys(store, 'a'), keys(store, 'b')]).toEqual([['NEX-1', 'NEX-2', 'NEX-3'], ['NEX-4', 'NEX-9']])
+    expect(store.getSnapshot().sections.map((s) => s.count)).toEqual([3, 2, 0])
+    expect(store.getSnapshot().failure).toMatchObject({ kind: 'notSaved', keys: ['NEX-3'] })
+    isDown = false
+    store.getSnapshot().failure!.retry!()
+    await flush()
+    await flush()
+    expect(keys(store, 'b')).toEqual(['NEX-3', 'NEX-4', 'NEX-9'])
+    expect(store.getSnapshot().failure).toBeNull()
+  })
+
+  test('two people move the same item: the later one is told, and the item stands where the first one put it', async () => {
+    const { store, stored } = await open(() => {
+      throw err(409, 'version_conflict')
+    })
+    stored.set('id-1', item(1, { phaseId: 'c', version: 2 }))
+    expect(await store.regroup('id-1', toB, change, change, 1)).toBeNull()
+    await flush()
+    await flush()
+    expect([keys(store, 'a'), keys(store, 'b'), keys(store, 'c')]).toEqual([['NEX-2', 'NEX-3'], ['NEX-4', 'NEX-9'], ['NEX-1']])
+    expect(store.getSnapshot().failure).toMatchObject({ kind: 'conflict', keys: ['NEX-1'], retry: null })
+  })
+
+  test('into a phase that had no items, and one that the list does not know yet', async () => {
+    const { store } = await open((c) => item(1, { phaseId: (c.input.body as { phaseId: string }).phaseId, version: 2 }))
+    const moving = store.regroup('id-1', { sectionId: 'new', value: 'new', name: 'New' }, { phaseId: 'new' }, { phaseId: 'new' })
+    expect(keys(store, 'new')).toEqual(['NEX-1'])
+    expect(await moving).not.toBeNull()
+    expect(await store.regroup('id-unknown', toB, change, change)).toBeNull()
+  })
+
+  test('the first rows are read in the order that the list gives', async () => {
+    const all = list(() => null)
+    const store = new TableStore(all.client, { orgId: ORG, projectId: PROJECT }, { firstSections: 1 })
+    store.readingOrder = (sections) => [...sections].reverse()
+    store.setQuery(LQ, new Set())
+    await flush()
+    await flush()
+    expect(all.calls.filter((c) => c.id === 'specs.workItems.list').map((c) => c.input.query?.phase)).toEqual([['b']])
+  })
+})
+
 describe('board moves', () => {
   /** A board whose server holds the items (a move's answer is stored; the read again by id gives what is stored). */
   const board = (answerMove: (c: Call) => unknown) => {

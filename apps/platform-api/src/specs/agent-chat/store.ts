@@ -58,6 +58,9 @@ export interface AgentChatRow {
   /** AGT-7: the chat's model (migration 0131): a shared connection's slug and one of its models; both null: the default. */
   modelConnection: string | null
   modelId: string | null
+  /** LIV-6: the chat this one goes on from, and when its person answered the offer to go on in a new one (summary.ts). */
+  continuedFrom: string | null
+  goOnAnsweredAt: Date | null
 }
 
 /** AGT-9: a person's message is `steering` for a moment, while the runner is asked to take it into the answer (queue.ts). */
@@ -127,6 +130,9 @@ export interface AgentChatMessageRow {
   helpersSeq: number | null
   /** The long tool that a question's button asked for (workflow-caps.ts); null for an answer. */
   task: AgentChatTask | null
+  /** LIV-6: the question and the answer with which a chat begins that goes on from another one (summary.ts); when the person corrected it. */
+  isSummary: boolean
+  editedAt: Date | null
   createdAt: Date
   finishedAt: Date | null
 }
@@ -199,7 +205,7 @@ const messageColumns = (tx: OrgTx) =>
               where d.org_id = spec_agent_chat_messages.org_id and d.kind = 'skill' and d.id = any(spec_agent_chat_messages.skill_ids)), '[]'::jsonb) as skills,
     delivery, steered_into as "steeredInto", queued_at as "queuedAt", plan_only as "planOnly", ${taskColumn(tx)},
     todo, todo_seq as "todoSeq", step_count as "stepCount", steps_seq as "stepsSeq",
-    ${helpersColumn(tx)}, helpers_seq as "helpersSeq",
+    ${helpersColumn(tx)}, helpers_seq as "helpersSeq", is_summary as "isSummary", edited_at as "editedAt",
     created_at as "createdAt", finished_at as "finishedAt"`
 
 /**
@@ -220,7 +226,7 @@ const chatColumns = (tx: OrgTx) =>
               where m.org_id = c.org_id and m.chat_id = c.id and m.status not in ('queued', 'steering')
               order by m.created_at desc, m.id desc limit 1), false) as "needsInput",
     c.pinned_at as "pinnedAt", c.archived_at as "archivedAt", c.last_read_at as "lastReadAt",
-    c.model_connection as "modelConnection", c.model_id as "modelId",
+    c.model_connection as "modelConnection", c.model_id as "modelId", c.continued_from as "continuedFrom", c.continue_offered_at as "goOnAnsweredAt",
     exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.role = 'agent'
               and m.status in ('done', 'failed') and m.finished_at > c.last_read_at) as unread`
 
@@ -497,6 +503,8 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),
     ...(m.role === 'person' && m.queuedAt ? { queuedAt: iso(m.queuedAt) } : {}),
     ...(m.planOnly ? { planOnly: true as const } : {}),
+    ...(m.isSummary ? { summary: true as const } : {}),
+    ...(m.isSummary && m.editedAt ? { editedAt: iso(m.editedAt) } : {}),
     createdAt: iso(m.createdAt),
     finishedAt: m.finishedAt ? iso(m.finishedAt) : null,
   }

@@ -31,6 +31,8 @@
  *   events are `specs.project_document.*` with kind `feature`; the specs that change a feature are features.ts.
  *   DOC-2.1: a new feature goes last at the top of the feature tree, and a deleted one's sub-features move up to its
  *   parent (feature-tree.ts).
+ * - MAP-4: a system design document of the scope `feature` says how one feature works inside. It names its feature
+ *   (`design_feature_id`), and a feature has one at most: the project's row lock and a unique index decide.
  */
 import { sqlState, type OrgTx, type SpecDocumentRow } from '@nexgile/db'
 import { type DesignScopeName, type ProjectDocKindName, type ProjectDocumentSummary, type ProjectLevelDocKind, type SPECS_PROJECT_DOCS_ROUTES } from '@nexgile/platform-client'
@@ -72,10 +74,10 @@ import { refuseProtectedSkill } from './writing-rules.ts'
 const PROJECT_DOC_KIND_LIST = ['product', 'steering'] as const
 
 /** A project document's row with SPC-09's system design fields (null on product and steering documents). */
-export type ProjectDocRow = SpecDocumentRow & { designScope: DesignScopeName | null; designCategoryId: string | null; exportPath: string | null; repositoryId: string | null; skillSource: string | null; skillSourceVersion: number | null; skillKeptVersion: number | null; retiredAt: Date | null }
+export type ProjectDocRow = SpecDocumentRow & { designScope: DesignScopeName | null; designCategoryId: string | null; designFeatureId: string | null; exportPath: string | null; repositoryId: string | null; skillSource: string | null; skillSourceVersion: number | null; skillKeptVersion: number | null; retiredAt: Date | null }
 
 const PROJECT_DOC_COLUMNS = (tx: OrgTx) =>
-  tx.fragment`${DOCUMENT_COLUMNS(tx)}, design_scope as "designScope", design_category_id as "designCategoryId", export_path as "exportPath", repository_id as "repositoryId", skill_source as "skillSource", skill_source_version as "skillSourceVersion", skill_kept_version as "skillKeptVersion", retired_at as "retiredAt"`
+  tx.fragment`${DOCUMENT_COLUMNS(tx)}, design_scope as "designScope", design_category_id as "designCategoryId", design_feature_id as "designFeatureId", export_path as "exportPath", repository_id as "repositoryId", skill_source as "skillSource", skill_source_version as "skillSourceVersion", skill_kept_version as "skillKeptVersion", retired_at as "retiredAt"`
 
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 const utf8Bytes = (text: string) => Buffer.byteLength(text, 'utf8')
@@ -147,7 +149,7 @@ export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
     lock: d.lock,
     design:
       d.kind === 'system_design'
-        ? { scope: d.designScope ?? 'overview', exportPath: d.exportPath ?? defaultDesignExportPath(DEFAULT_STEERING_ROOT, d.name ?? ''), repositoryId: d.repositoryId, categoryId: d.designCategoryId ?? null }
+        ? { scope: d.designScope ?? 'overview', exportPath: d.exportPath ?? defaultDesignExportPath(DEFAULT_STEERING_ROOT, d.name ?? ''), repositoryId: d.repositoryId, categoryId: d.designCategoryId ?? null, ...(d.designFeatureId ? { featureId: d.designFeatureId } : {}) }
         : null,
     ...(d.retiredAt ? { retiredAt: iso(d.retiredAt) } : {}),
     createdAt: iso(d.createdAt),
@@ -246,6 +248,15 @@ export async function lockProject(tx: OrgTx, projectId: string): Promise<void> {
   if (!(await getProject(tx, projectId, { forUpdate: true }))) throw new ApiError('not_found')
 }
 
+/** MAP-4: the live feature of the project with this name, when it has no design yet. */
+export async function featureWithoutDesign(tx: OrgTx, projectId: string, name: string): Promise<string | null> {
+  const [feature] = await tx.named('specs.project_docs.feature_without_design')<{ id: string }>`
+    select f.id from spec_documents f
+    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.kind = 'feature' and f.name = ${name} and f.deleted_at is null and f.retired_at is null
+      and not exists (select 1 from spec_documents d where d.org_id = f.org_id and d.design_feature_id = f.id and d.deleted_at is null)`
+  return feature?.id ?? null
+}
+
 // ---- changes ----
 
 export interface CreateSteeringDocInput {
@@ -262,6 +273,8 @@ export interface CreateDesignDocInput {
   scope: DesignScopeName
   /** DOC-3: with scope `category`, the project's category. */
   categoryId?: string
+  /** MAP-4: with scope `feature`, the feature of the project that it is the design of. */
+  featureId?: string
   exportPath?: string
   repositoryId?: string
   /** REG-1: what a decided open point makes of the starting text. Not a field of the create route. */
@@ -310,10 +323,10 @@ export function skillMarkdownOf(input: CreateSkillDocInput): string {
 }
 
 /** A new document's text: a skill's (SSK-1), else the project's own template of its type (DOC-5) or the built-in one. */
-function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: string, category?: DesignCategoryRef, language?: SpecLanguage): string {
+function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: string, category?: DesignCategoryRef, language?: SpecLanguage, feature?: FeatureOfDesign): string {
   // DOC-3: a decision's day, and a category's starting text
   if (input.kind === 'system_design') {
-    const start = newDesignDocMarkdown(input.scope, input.title, { today: at.toISOString().slice(0, 10), ...(category ? { category } : {}), ...(projectTemplate !== undefined ? { projectTemplate } : {}), ...(language ? { language } : {}) })
+    const start = newDesignDocMarkdown(input.scope, input.title, { today: at.toISOString().slice(0, 10), ...(category ? { category } : {}), ...(feature ? { feature: feature.name } : {}), ...(projectTemplate !== undefined ? { projectTemplate } : {}), ...(language ? { language } : {}) })
     return input.compose ? input.compose(start) : start
   }
   if (input.kind === 'skill') return skillMarkdownOf(input)
@@ -324,6 +337,12 @@ function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: st
 
 /** A design category a new document starts from (DOC-3). */
 type DesignCategoryRef = Awaited<ReturnType<typeof categoryForDocument>>
+
+/** The feature that a new document is the design of (MAP-4). */
+interface FeatureOfDesign {
+  id: string
+  name: string
+}
 
 /** A system design document's resolved place: its repository's roots and its export path. */
 interface DesignPlace {
@@ -347,24 +366,24 @@ function templateTypeOf(input: CreateProjectDocInput): TemplateType | null {
  * the project's own template of the document's type (DOC-5), else the built-in text; `category`: a category document's
  * category (DOC-3), whose starting text it starts with.
  */
-async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, at: Date, place?: DesignPlace, from: { projectTemplate?: string | undefined; category?: DesignCategoryRef | undefined; language?: SpecLanguage | undefined } = {}): Promise<ProjectDocRow | null> {
+async function insertProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateProjectDocInput, at: Date, place?: DesignPlace, from: { projectTemplate?: string | undefined; category?: DesignCategoryRef | undefined; language?: SpecLanguage | undefined; feature?: FeatureOfDesign | undefined } = {}): Promise<ProjectDocRow | null> {
   const design = input.kind === 'system_design' ? input : null
-  const { projectTemplate, category, language } = from
+  const { projectTemplate, category, language, feature } = from
   // refused before the text is built (DOC-5): a template of many placeholders and a long title would make megabytes
   if (projectTemplate !== undefined && renderedTemplateBytes(projectTemplate, { title: input.title }) > MAX_PROJECT_DOC_BYTES) {
     throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
   }
   // an upload's size is checked before its front matter is read
   if (input.kind === 'skill' && input.markdown !== undefined && utf8Bytes(input.markdown) > MAX_SKILL_BYTES) throw limitReached(ctx, 'document_bytes', MAX_SKILL_BYTES)
-  const markdown = markdownOf(input, at, projectTemplate, category, language)
+  const markdown = markdownOf(input, at, projectTemplate, category, language, feature)
   const size = utf8Bytes(markdown)
   if (size > MAX_PROJECT_DOC_BYTES) throw limitReached(ctx, 'document_bytes', MAX_PROJECT_DOC_BYTES)
   const sha = sha256Hex(markdown)
   const id = Bun.randomUUIDv7()
   const [doc] = await tx.named('specs.project_docs.insert')<ProjectDocRow>`
-    insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes, design_scope, design_category_id, export_path, repository_id, created_at, updated_at)
+    insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes, design_scope, design_category_id, design_feature_id, export_path, repository_id, created_at, updated_at)
     values (${id}, ${tx.orgId}, ${projectId}, null, ${input.kind}, ${input.name}, ${input.title}, ${markdown}, ${sha}, ${size},
-            ${design?.scope ?? null}, ${category?.id ?? null}, ${place?.exportPath ?? null}, ${place?.roots.repositoryId ?? null}, ${at}, ${at})
+            ${design?.scope ?? null}, ${category?.id ?? null}, ${feature?.id ?? null}, ${place?.exportPath ?? null}, ${place?.roots.repositoryId ?? null}, ${at}, ${at})
     on conflict do nothing
     returning ${PROJECT_DOC_COLUMNS(tx)}`
   if (!doc) return null
@@ -409,10 +428,14 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   await lockProject(tx, projectId)
   let place: DesignPlace | undefined
   let category: DesignCategoryRef | undefined
+  let feature: FeatureOfDesign | undefined
   if (input.kind === 'system_design') {
     if (input.scope === 'category' && input.categoryId === undefined) throw categoryRequired()
     if (input.scope !== 'category' && input.categoryId !== undefined) throw categoryNotAllowed()
     if (input.categoryId !== undefined) category = await categoryForDocument(tx, projectId, input.categoryId)
+    if (input.scope === 'feature' && input.featureId === undefined) throw featureRequired()
+    if (input.scope !== 'feature' && input.featureId !== undefined) throw featureNotAllowed()
+    if (input.featureId !== undefined) feature = await featureForDesign(tx, projectId, input.featureId, null)
     place = await designPlace(tx, projectId, input.name, input, null)
     checkRoom(ctx, await documentCounts(tx, projectId), 1, 'design')
   } else if (input.kind === 'skill') {
@@ -430,7 +453,7 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const language = input.kind === 'system_design' && projectTemplate === undefined ? (await projectWritingStandard(tx, projectId)).language : undefined
   let doc: ProjectDocRow | null
   try {
-    doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at, place, { projectTemplate, category, language })
+    doc = await insertProjectDoc(tx, ctx, actor, projectId, input, at, place, { projectTemplate, category, language, feature })
   } catch (err) {
     // 23505 from 0067's index: two documents of one repository and path (checked above under the project lock)
     if (place && sqlState(err) === '23505') throw exportPathTakenError(place.exportPath)
@@ -488,6 +511,7 @@ export interface UpdateProjectDocInput {
   name?: string
   scope?: DesignScopeName
   categoryId?: string
+  featureId?: string
   exportPath?: string
   repositoryId?: string
 }
@@ -495,6 +519,19 @@ export interface UpdateProjectDocInput {
 const notSystemDesign = () => new ApiError('conflict', 'Only a system design document has a scope, an export path and a repository.', { details: { reason: 'not_system_design' } })
 const categoryRequired = () => new ApiError('validation_failed', undefined, { details: [{ path: 'categoryId', message: 'is required with the scope category' }] })
 const categoryNotAllowed = () => new ApiError('validation_failed', undefined, { details: [{ path: 'categoryId', message: 'is allowed only with the scope category' }] })
+const featureRequired = () => new ApiError('validation_failed', undefined, { details: [{ path: 'featureId', message: 'is required with the scope feature' }] })
+const featureNotAllowed = () => new ApiError('validation_failed', undefined, { details: [{ path: 'featureId', message: 'is allowed only with the scope feature' }] })
+
+/** The feature that a document becomes the design of: one of the project that is there (422 `invalid_target` else), without a design yet (409). */
+async function featureForDesign(tx: OrgTx, projectId: string, featureId: string, exceptId: string | null): Promise<FeatureOfDesign> {
+  const [feature] = await tx.named('specs.project_docs.feature_of_design')<FeatureOfDesign & { designId: string | null }>`
+    select f.id, f.name, d.id as "designId" from spec_documents f
+    left join spec_documents d on d.org_id = f.org_id and d.design_feature_id = f.id and d.deleted_at is null and d.id is distinct from ${exceptId}::uuid
+    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.id = ${featureId} and f.kind = 'feature' and f.deleted_at is null and f.retired_at is null`
+  if (!feature) throw new ApiError('invalid_target', 'featureId is not a feature of this project.', { details: { reason: 'not_feature_document' } })
+  if (feature.designId) throw new ApiError('conflict', 'This feature has a design already.', { details: { reason: 'feature_has_design', documentId: feature.designId } })
+  return { id: feature.id, name: feature.name }
+}
 
 /**
  * Change a document's title or name, and a system design document's scope, export path or repository. 409
@@ -504,9 +541,9 @@ const categoryNotAllowed = () => new ApiError('validation_failed', undefined, { 
 export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, documentId: string, input: UpdateProjectDocInput): Promise<ProjectDocRow> {
   const doc = await requireProjectDoc(tx, documentId, { lock: true })
   const design = doc.kind === 'system_design'
-  if (!design && (input.scope !== undefined || input.categoryId !== undefined || input.exportPath !== undefined || input.repositoryId !== undefined)) throw notSystemDesign()
+  if (!design && (input.scope !== undefined || input.categoryId !== undefined || input.featureId !== undefined || input.exportPath !== undefined || input.repositoryId !== undefined)) throw notSystemDesign()
   const exported = () => documentWasExported(tx, documentId)
-  const fields: Array<'name' | 'title' | 'scope' | 'category' | 'export_path' | 'repository'> = []
+  const fields: Array<'name' | 'title' | 'scope' | 'category' | 'feature' | 'export_path' | 'repository'> = []
   if (input.name !== undefined && input.name !== doc.name) {
     if (await exported()) throw new ApiError('name_locked')
     if (!design && doc.kind !== 'skill' && doc.kind !== 'feature' && (await systemDesignExportTaken(tx, doc.projectId, input.name))) throw nameOfDesign(input.name)
@@ -520,12 +557,19 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   // DOC-3: a `category` document's category; another scope has none
   const scopeNext = input.scope ?? doc.designScope ?? 'overview'
   let categoryNext = scopeNext === 'category' ? doc.designCategoryId : null
+  // MAP-4: a `feature` document's feature; another scope has none
+  let featureNext = scopeNext === 'feature' ? doc.designFeatureId : null
   if (design) {
     if (input.categoryId !== undefined) {
       if (scopeNext !== 'category') throw categoryNotAllowed()
       categoryNext = (await categoryForDocument(tx, doc.projectId, input.categoryId)).id
     } else if (fields.includes('scope') && scopeNext === 'category') throw categoryRequired()
     if (categoryNext !== doc.designCategoryId) fields.push('category')
+    if (input.featureId !== undefined) {
+      if (scopeNext !== 'feature') throw featureNotAllowed()
+      featureNext = (await featureForDesign(tx, doc.projectId, input.featureId, documentId)).id
+    } else if (fields.includes('scope') && scopeNext === 'feature') throw featureRequired()
+    if (featureNext !== doc.designFeatureId) fields.push('feature')
   }
   const currentPath = design ? (doc.exportPath ?? defaultDesignExportPath(DEFAULT_STEERING_ROOT, doc.name ?? '')) : null
   let place: DesignPlace | null = null
@@ -543,13 +587,14 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     title: fields.includes('title') ? input.title! : doc.title,
     scope: fields.includes('scope') ? input.scope! : doc.designScope,
     categoryId: design ? categoryNext : null,
+    featureId: design ? featureNext : null,
     exportPath: place ? place.exportPath : doc.exportPath,
     repositoryId: place ? place.roots.repositoryId : doc.repositoryId,
   }
   let rows: ProjectDocRow[]
   try {
     rows = await tx.named('specs.project_docs.update')<ProjectDocRow>`
-      update spec_documents set name = ${next.name}, title = ${next.title}, design_scope = ${next.scope}, design_category_id = ${next.categoryId}, export_path = ${next.exportPath}, repository_id = ${next.repositoryId}, updated_at = ${at}
+      update spec_documents set name = ${next.name}, title = ${next.title}, design_scope = ${next.scope}, design_category_id = ${next.categoryId}, design_feature_id = ${next.featureId}, export_path = ${next.exportPath}, repository_id = ${next.repositoryId}, updated_at = ${at}
       where id = ${documentId} and org_id = ${tx.orgId}
       returning ${PROJECT_DOC_COLUMNS(tx)}`
   } catch (err) {

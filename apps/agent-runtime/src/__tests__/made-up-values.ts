@@ -7,6 +7,7 @@
 import { boolean, list, optional, text } from '@nexgile/adk'
 import { defineFunction, FunctionFailure, type WorkerFunction } from '@nexgile/adk/worker'
 import { randomFrom, type Random } from '@nexgile/agent-runtime/testing'
+import type { BoxCall, BoxEnd } from '@nexgile/agent-runtime/contracts'
 import type { MadeUpMicrosoft } from './made-up-microsoft.ts'
 
 export const WORKFLOWS = 24
@@ -87,7 +88,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'data', 'data', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'find', 'find', 'decide', 'decide', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'decide', 'decide', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -107,6 +108,10 @@ class Maker {
         break
       case 'code':
         Object.assign(step, { kind: 'code', connection: 'far', function: 'things', version: '1', with: { text }, output: GIVES })
+        gives()
+        break
+      case 'script':
+        Object.assign(step, { kind: 'script', language: random.pick(['python', 'javascript']), script: 'hands-on', input: { type: 'object', properties: { text: { type: 'string', maxLength: LONGEST } } }, with: { text }, output: GIVES, on_failure: random.pick(['continue', 'stop']) })
         gives()
         break
       case 'data': {
@@ -130,6 +135,14 @@ class Maker {
       case 'agent':
         Object.assign(step, { kind: 'agent', agent: depth === 0 && this.inner === INNER ? random.pick(['clerk', 'clerk', 'looker']) : 'looker', with: { text } })
         gives()
+        break
+      case 'keep':
+        // the inner workflows run for everybody, so what one run keeps comes to the next one, whoever has started that
+        if (random.below(2) === 0) Object.assign(step, { kind: 'remember', name: 'last', set: text, on_failure: 'continue' })
+        else {
+          Object.assign(step, { kind: 'remember', name: 'last', look: true })
+          gives('value')
+        }
         break
       case 'find': {
         // the parts of the documents are a list, and an agent or a rule for each of them hands on one text
@@ -193,13 +206,14 @@ class Maker {
 
   workflow(id: string): string {
     const { random } = this
-    const { steps, seen } = id === DOOR ? { steps: [{ id: 'clerk', title: 'clerk', kind: 'agent', agent: 'clerk', with: { text: '${input.text}' } }], seen: ['${input.text}'] } : id === 'flow-0' ? this.always() : this.list(0, ['${input.text}'], 6)
+    const { steps, seen } = id === DOOR ? { steps: [{ id: 'clerk', title: 'clerk', kind: 'agent', agent: 'clerk', with: { text: '${input.text}' } }], seen: ['${input.text}'] } : id === 'flow-0' ? this.always() : this.list(0, ['${input.text}', '${kept.last}'], 6)
     const message = random.below(3) === 0 ? 'It is done.' : random.below(3) === 0 ? 'Done: ${input.text}' : `Done: ${this.text(seen)}`
     const isInner = id.startsWith('inner')
     const file = {
       id, title: id, time_zone: 'Europe/Berlin', case: { key: isInner && random.below(2) === 0 ? '${input.text}' : '${input.case}' }, triggers: isInner ? [] : [{ id: 'by-hand', kind: 'manual', open_to: ['role:staff'] }],
       ...(DECIDES.test(id) && { decides_about: { person: 'whoever has asked', review: { by: 'role:reviewer', how: 'Ask us.' } } }),
       input: { type: 'object', properties: { case: { type: 'string', maxLength: 100 }, text: { type: 'string', maxLength: 200_000 } }, required: ['case', 'text'] },
+      kept: { last: { schema: { type: 'string', maxLength: 60_000 }, begin: 'nothing yet', keep: '30d' } },
       steps: [...steps, { id: 'end', title: 'End', kind: 'end', result: 'over', message }],
       output: { text: this.text(seen) },
       deadline: '30d',
@@ -305,6 +319,17 @@ export class MadeUpValues {
     return { text: this.mark(whose), yes: this.random.below(2) === 0, list: Array.from({ length: this.random.below(3) }, () => ({ text: this.mark(whose) })) }
   }
 
+  /** A script prints what it got and hands it on. One in five ends with an error that says it. */
+  script({ files }: BoxCall): BoxEnd {
+    const { text = '' } = JSON.parse(new TextDecoder().decode(files[0]!.bytes)) as { text?: string }
+    const fails = this.random.below(5) === 0
+    const result = { text, yes: this.random.below(2) === 0, list: [{ text }] }
+    return {
+      kind: 'ended', code: fails ? 1 : 0, signal: null, output: `It got ${text}.`, errors: fails ? `ValueError: ${text}` : '', times: { waitedMs: 0, startMs: 0, tookMs: 1 },
+      files: fails ? [] : [{ name: 'result.json', bytes: new TextEncoder().encode(JSON.stringify({ result })) }],
+    }
+  }
+
   /** What the action worker offers. */
   functions(): WorkerFunction[] {
     const any = text({ maxLength: LONGEST })
@@ -346,6 +371,8 @@ export class MadeUpValues {
       'tests/comes-back.yaml': 'id: comes-back\ntitle: Somebody looks\nworkflow: flow-0\ninput: { case: A-1, text: a }\nmust: true\nexpect: { result: over }\n',
       'models.yaml': 'models:\n  main: { description: Hands on. }\n',
       'connections.yaml': 'connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n  far: { kind: worker, title: Far, access: itself }\n  books: { kind: sharepoint, title: Books, access: person }\n',
+      'scripts/hands-on.py': 'def run(input):\n    return input\n',
+      'scripts/hands-on.js': 'export const run = (input) => input\n',
       'policies/all.cedar': 'permit (principal is Person, action, resource);\npermit (principal is Workflow, action, resource);\npermit (principal is Agent, action, resource);\n',
       'ontology/objects/thing.yaml': `id: thing\ntitle: Thing\ndescription: Something.\nkey: [text]\nfields: { text: { type: string } }\n${HEAD}`,
       'ontology/rules/hands-on.yaml': `id: hands-on\ntitle: Hands it on\ninput: { type: object, properties: { text: ${TEXT} }, required: [text] }\noutput: { type: object, properties: { text: ${TEXT} }, required: [text] }\nexpressions: { text: "\${input.text}" }\n${HEAD}`,

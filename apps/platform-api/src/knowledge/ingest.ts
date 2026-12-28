@@ -58,18 +58,18 @@ import type { Counter, Histogram } from '../observability/metrics.ts'
 import { withChunkPages } from './chunk-pages.ts'
 import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import { MiB, type KnowledgeConfig } from './config.ts'
-import { isMessageType } from './convert/file-types.ts'
+import { isMessageType } from '@nexgile/file-readers/file-types'
 import { compareAgain, forgetCopies } from './copies/compare-job.ts'
 import { OriginalAway, readOriginal, type ChangedOriginal, type Originals } from './originals.ts'
 import { forgetOwnWords, readOwnWords } from './own-words.ts'
 import { keepVectors, vectorsOfSameText } from './embed/keep.ts'
-import type { FilePicture } from './convert/pictures.ts'
+import type { FilePicture } from '@nexgile/file-readers/pictures'
 import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
 import { lockKnowledge } from './files.ts'
 import { hiddenOfPages, IMAGE_PAGE, ownPages, recognisedText, reportOfPages, textOfPages, textsOfPages, wordsOf, type OwnPage } from './file-pages.ts'
 import type { HiddenLines } from './hidden-lines.ts'
 import { findingOf, hideInFile, keptPart, recordHidden, refusesSecretFiles, secretIn, secretInTyped, SecretsRefused, tooManyHidden } from './hide-secrets.ts'
-import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
+import { humanBytes, imageInfo, type ImageInfo } from '@nexgile/file-readers/image-info'
 import { takeContents } from './labels/contents.ts'
 import { mustNotBeHere, storeInsideLabels } from './labels/found.ts'
 import { labelsInside, type InsideLabel } from './labels/inside.ts'
@@ -242,15 +242,16 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
     const batch = input.chunks.slice(i, i + INSERT_BATCH).map((c, at) => {
       const { configs, words } = readings[i + at]!
       const leftOut = wordsIn(`${c.headingText}\n${c.text}`, input.leftOut ?? [])
-      return { ordinal: c.ordinal, heading_path: c.headingPath, heading_text: stored[i + at]!.headingText, text: stored[i + at]!.text, configs, words: words?.text ?? null, runs: words?.runs ?? null, page: c.page ?? null, left_out: leftOut.length > 0 ? leftOut : null }
+      return { ordinal: c.ordinal, heading_path: c.headingPath, heading_text: stored[i + at]!.headingText, text: stored[i + at]!.text, configs, words: words?.text ?? null, runs: words?.runs ?? null, page: c.page ?? null, page_starts: c.pageStarts ?? null, left_out: leftOut.length > 0 ? leftOut : null }
     })
     await tx.named('knowledge.chunks.insert')`
-      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text, search_configs, search_words, page, left_out)
+      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text, search_configs, search_words, page, page_starts, left_out)
       select ${tx.orgId}, ${input.fileId}, ${input.version}, ${input.projectId}, r.ordinal,
         array(select jsonb_array_elements_text(r.heading_path)), r.heading_text, r.text, c.configs,
-        case when r.words is not null then coalesce(r.runs, '')::tsvector || search_words(c.configs, r.words) end, r.page, nullif(r.left_out, 'null'::jsonb)
+        case when r.words is not null then coalesce(r.runs, '')::tsvector || search_words(c.configs, r.words) end, r.page,
+        case when jsonb_typeof(r.page_starts) = 'array' then array(select n::int from jsonb_array_elements_text(r.page_starts) with ordinality as x(n, i) order by i) end, nullif(r.left_out, 'null'::jsonb)
       from jsonb_to_recordset((${{ rows: batch }}::jsonb) -> 'rows')
-        as r(ordinal int, heading_path jsonb, heading_text text, text text, configs jsonb, words text, runs text, page int, left_out jsonb)
+        as r(ordinal int, heading_path jsonb, heading_text text, text text, configs jsonb, words text, runs text, page int, page_starts jsonb, left_out jsonb)
       cross join lateral (select array(select jsonb_array_elements_text(r.configs)) as configs) c`
   }
   // SRC-11: all that is kept of a file whose bytes are at its source
@@ -368,7 +369,7 @@ export async function storeConversion(
 /** The version cannot be read: the file is `failed` with the reason, and nothing of it is found. The caller locked the file. */
 export async function failVersion(tx: OrgTx, audit: Pick<AuditSink, 'record'> | undefined, at: { fileId: string; version: number }, reason: ExtractFailure | 'source_unavailable' | KnowledgeRecordingReason, job: string): Promise<void> {
   await keepText(tx, at)
-  await replacedDue(tx, at.fileId)
+  await replacedDue(tx, [at.fileId])
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${at.fileId} and org_id = ${tx.orgId}`
   await forgetCopies(tx, at.fileId)
   await forgetOwnWords(tx, at.fileId)

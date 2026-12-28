@@ -39,7 +39,7 @@ export async function unreadFolders(tx: OrgTx, projectId: string | null, inProje
     ),
     told (id) as (
       select p.id from place p where p.created_by is not null
-        or exists (select 1 from knowledge_files f where f.org_id = ${tx.orgId} and f.folder_id = p.id and f.status <> 'deleted' and ${countsIn(tx, inProject)})
+        or p.id in (select f.folder_id from knowledge_files f where f.org_id = ${tx.orgId} and f.folder_id is not null and f.status <> 'deleted' and ${countsIn(tx, inProject)})
       union
       select p.parent_id from place p join told t on t.id = p.id where p.parent_id is not null
     )

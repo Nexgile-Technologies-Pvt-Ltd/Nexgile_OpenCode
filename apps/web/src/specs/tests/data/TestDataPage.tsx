@@ -27,7 +27,7 @@ import { useNewScreens } from '../../hooks/useNewScreens'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
 import { testDataPath, testDataSetPath } from '../../paths'
-import { onPartsOnly } from '../../permissions'
+import { seesLess } from '../../permissions'
 import { useVersionTimes } from '../../versions/parts'
 import { TestsNav } from '../parts'
 import { EditSetDialog, MadeUpDialog, UploadDialog } from './dialogs'
@@ -178,8 +178,8 @@ export default function TestDataPage({ projectKey, client = platform }: { projec
       projectKey={projectKey}
       client={client}
       render={(org, project) =>
-        // the tests of a whole project: not for somebody with a part of it
-        !isNew || onPartsOnly(project) ? (
+        // not for somebody with a part of the project, nor for a guest
+        !isNew || seesLess(project) ? (
           <NotFoundPage />
         ) : (
           <ProjectFrame orgSlug={org.slug} project={project} current="tests" title={t('specs.tests.data.title')}>

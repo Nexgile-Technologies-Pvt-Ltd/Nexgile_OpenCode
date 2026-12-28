@@ -49,6 +49,8 @@ import {
   AGENT_CHAT_ORGANISED_LINES,
   AGENT_CHAT_ANSWER_QUOTE_CHARS,
   AGENT_CHAT_HISTORY_CHARS,
+  AGENT_CHAT_SUMMARY_NOTE,
+  agentChatMemoryOf,
   AGENT_CHAT_PARSE_LIMITS,
   AGENT_CHAT_PROMPT_CONTEXT_CHARS,
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -1132,9 +1134,58 @@ describe('renderAgentChatTurn', () => {
     expect(out).not.toContain('ooo');
   });
 
+  describe('LIV-6: a chat that goes on from an earlier one', () => {
+    const summary = '## What was decided\n\n- The higher number is kept.';
+    const q = { role: 'person' as const, text: 'Which number is kept?' };
+
+    it('tells a new session the summary before the conversation, and what it is', () => {
+      const out = renderAgentChatTurn({ instructions, summary, continued: false, messages: [{ role: 'person', text: 'first?' }, { role: 'agent', text: 'answer' }, q] });
+      expect(out).toBe(
+        `# Ask the agent\n\nrules\n\n## The summary of the chat before this one\n\n${AGENT_CHAT_SUMMARY_NOTE}\n\n${summary}\n\n## The conversation so far\n\n### The person asked\n\nfirst?\n\n### You answered\n\nanswer\n\n## The question\n\nWhich number is kept?\n`,
+      );
+      expect(renderAgentChatTurn({ instructions, summary, continued: false, messages: [q] })).toContain(`${AGENT_CHAT_SUMMARY_NOTE}\n\n${summary}\n\n## The question`);
+    });
+
+    it('says nothing of it to a session that holds the chat, nor where there is none', () => {
+      expect(renderAgentChatTurn({ instructions, summary, continued: true, messages: [q] })).toBe(q.text);
+      for (const none of [undefined, null, '', ' \n ']) expect(renderAgentChatTurn({ instructions, summary: none, continued: false, messages: [q] })).toBe(renderAgentChatTurn({ instructions, continued: false, messages: [q] }));
+    });
+
+    it('keeps the summary however long the chat gets: the oldest messages give way to it', () => {
+      const long = 's'.repeat(10_000);
+      const messages = [{ role: 'agent' as const, text: `OLDEST ${'o'.repeat(20_000)}` }, { role: 'agent' as const, text: `MIDDLE ${'m'.repeat(20_000)}` }, { role: 'agent' as const, text: `NEWEST ${'n'.repeat(15_000)}` }, q];
+      const out = renderAgentChatTurn({ instructions, summary: long, continued: false, messages });
+      expect([out.includes(long), out.includes('OLDEST'), out.includes('MIDDLE'), out.includes('NEWEST')]).toEqual([true, false, true, true]);
+    });
+  });
+
   it('refuses a turn whose last message is not the person\'s', () => {
     expect(() => renderAgentChatTurn({ instructions, continued: false, messages: [{ role: 'agent', text: 'x' }] })).toThrow();
     expect(() => renderAgentChatTurn({ instructions, continued: false, messages: [] })).toThrow();
+  });
+});
+
+describe('LIV-6: how much of a conversation the agent gets', () => {
+  const said = (...sizes: number[]) => sizes.map((n) => ({ text: 'x'.repeat(n) }));
+
+  it('everything while it fits, to the last character', () => {
+    expect(agentChatMemoryOf([])).toEqual({ from: 0, given: 0, total: 0 });
+    expect(agentChatMemoryOf(said(10, 20))).toEqual({ from: 0, given: 30, total: 30 });
+    expect(agentChatMemoryOf(said(AGENT_CHAT_HISTORY_CHARS - 1, 1))).toEqual({ from: 0, given: AGENT_CHAT_HISTORY_CHARS, total: AGENT_CHAT_HISTORY_CHARS });
+  });
+
+  it('the newest messages, whole ones only, without a gap', () => {
+    expect(agentChatMemoryOf(said(AGENT_CHAT_HISTORY_CHARS, 1))).toEqual({ from: 1, given: 1, total: AGENT_CHAT_HISTORY_CHARS + 1 });
+    // a small one before one that does not fit stays out as well
+    expect(agentChatMemoryOf(said(5, AGENT_CHAT_HISTORY_CHARS, 40_000, 9_000))).toEqual({ from: 2, given: 49_000, total: AGENT_CHAT_HISTORY_CHARS + 49_005 });
+    // the last one alone is too long: it gets none
+    expect(agentChatMemoryOf(said(3, AGENT_CHAT_HISTORY_CHARS + 1))).toEqual({ from: 2, given: 0, total: AGENT_CHAT_HISTORY_CHARS + 4 });
+  });
+
+  it('counts what a question pointed at, and the summary, which always stays', () => {
+    expect(agentChatMemoryOf([{ text: 'abc', references: '12345' }])).toEqual({ from: 0, given: 8, total: 8 });
+    expect(agentChatMemoryOf(said(30_000, 15_000), 's'.repeat(10_000))).toEqual({ from: 1, given: 25_000, total: 55_000 });
+    expect(agentChatMemoryOf([], 'sss')).toEqual({ from: 0, given: 3, total: 3 });
   });
 });
 

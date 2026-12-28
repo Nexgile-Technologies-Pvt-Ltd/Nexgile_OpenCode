@@ -51,7 +51,7 @@ nexgile-agents map check shop --from-sql WAREHOUSE_DATABASE_URL --entry number/t
 
 A [number with one meaning](questions.md#a-number-with-one-meaning) is worked out as an agent would do it later: the same query, with its conditions, for the days of its known answer. The two have to be equal up to as many digits as the known answer has: `"94.2"` fits 94.18.
 
-When they differ, the formula is wrong, or the system books something in another way than on the day on which somebody wrote the answer down. Both have to be known before an agent says the number, so a [release](releases.md) shows it.
+When they differ, the formula is wrong, or the system books something in another way than on the day on which somebody wrote the answer down. Both have to be known before an agent says the number, so the page of the next [release](studio-releases.md#what-a-release-needs) names the number, and no release is asked for until it is right.
 
 - `--time-zone` is the clock by which the database writes a time without a zone. The `time_zone` of the table is the clock by which a day begins. Without the first one it is UTC.
 - The rows of a role count for a question, and not here: the known answer is one for all rows.

@@ -1,5 +1,6 @@
 /*
- * A table on paper: the transition steps (RPL-3) on A3, the plan for a switch-over (RPL-5) on A4. What is inside
+ * A table on paper: the transition steps (RPL-3) on A3, the plan for a switch-over (RPL-5) on A4; and the map of a system
+ * (MAP-2, its own rules in `design-map/map.css`) on one sheet of A4. What is inside
  * `[data-print-sheet]` is printed and nothing else of the page, with the head of its table on top of every sheet. The
  * colours are fixed, so that a sheet from the dark theme is black on white too; each cell also says in words what its
  * colour says.
@@ -9,6 +10,10 @@
   margin: 10mm;
 }
 @page switch-over {
+  size: A4 landscape;
+  margin: 10mm;
+}
+@page design-map {
   size: A4 landscape;
   margin: 10mm;
 }

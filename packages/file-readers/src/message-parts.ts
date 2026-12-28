@@ -1,0 +1,166 @@
+/** Opens saved emails: who wrote to whom and when, the text and the page as they were written, and the files attached to it. `message.ts` makes the text of it. */
+import PostalMime, { type Address } from 'postal-mime'
+import { decodeText } from './encoding.ts'
+import { withoutAddresses } from './email-addresses.ts'
+import { hasStream } from './file-kind.ts'
+import type { MessageContentType } from './file-types.ts'
+import { FILE_NAME_MAX_CHARS, numberedName } from './names.ts'
+
+/** A file attached to a message; `Type`: the types that its reader reads. */
+export interface AttachedFile<Type extends string = string> {
+  name: string
+  contentType: Type
+  bytes: Uint8Array
+}
+
+/** Which of the attached files are read. */
+export interface AttachmentRules<Type extends string = string> {
+  /** The type of a file with this name; null for one that is not read. */
+  typeOf: (name: string) => Type | null
+  /** Files of one message, at most. */
+  max: number
+}
+
+export interface Person {
+  name?: string | undefined
+  address?: string | undefined
+}
+
+interface Message {
+  subject: string
+  date: Date | null
+  from: Person[]
+  to: Person[]
+  cc: Person[]
+  html: string | null
+  text: string | null
+  attachments: Array<{ name: string; /** Of the message's own, when it names one. */ contentType: string | null; bytes: () => Uint8Array }>
+}
+
+// ── .eml ────────────────────────────────────────────────────────────────────
+
+const peopleOf = (list: readonly Address[] = []): Person[] => list.flatMap((a): Person[] => (a.group ? (a.group.length > 0 ? a.group : [{ name: a.name }]) : [a]))
+
+async function readEml(bytes: Uint8Array): Promise<Message> {
+  // Without a header it is some other text, which would read as a message without a sender
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 65_536))
+  if (!/^(?:from|to|subject|date|received|message-id|mime-version|return-path):/im.test(head.split(/\r?\n\r?\n/)[0]!)) throw new Error('no message')
+  const mail = await PostalMime.parse(bytes, { forceRfc822Attachments: true, attachmentEncoding: 'arraybuffer', maxNestingDepth: 50 })
+  const date = mail.date ? new Date(mail.date) : null
+  return {
+    subject: mail.subject ?? '',
+    date: date && !Number.isNaN(date.getTime()) ? date : null,
+    from: mail.from ? peopleOf([mail.from]) : [],
+    to: peopleOf(mail.to),
+    cc: peopleOf(mail.cc),
+    html: mail.html ?? null,
+    text: mail.text ?? null,
+    attachments: mail.attachments
+      .filter((a) => !(a.disposition !== 'attachment' && a.contentId && a.mimeType.startsWith('image/')))
+      .map((a) => ({
+        name: a.filename ?? '',
+        contentType: a.mimeType,
+        bytes: () => (typeof a.content === 'string' ? new TextEncoder().encode(a.content) : new Uint8Array(a.content)),
+      })),
+  }
+}
+
+// ── .msg ────────────────────────────────────────────────────────────────────
+
+type MsgReader = InstanceType<typeof import('@kenjiuno/msgreader').default>
+
+/** Only who opens a file of Outlook needs it. The package is CommonJS: its class can be the default export of its default export. */
+async function loadReader(): Promise<new (bytes: ArrayBuffer) => MsgReader> {
+  const { default: given } = await import('@kenjiuno/msgreader')
+  return ((given as unknown as { default?: typeof given }).default ?? given) as unknown as new (bytes: ArrayBuffer) => MsgReader
+}
+
+/** The encodings of old messages by Windows' number of the code page, and by the language when that is all there is. */
+const CODE_PAGES: Readonly<Record<number, string>> = { 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 20127: 'windows-1252', 28591: 'windows-1252', 28592: 'iso-8859-2', 20866: 'koi8-r', 65001: 'utf-8' }
+const codePage = (page: number | undefined): string | null => (page === undefined ? null : page >= 1250 && page <= 1258 ? `windows-${page}` : (CODE_PAGES[page] ?? null))
+
+/** The message's page as text: many are UTF-8 whatever code page the message names, which counts when the bytes do not tell. */
+function pageText(bytes: Uint8Array, page: string | null): string {
+  const { text, guessed } = decodeText(bytes, { isPage: true })
+  return guessed && page ? new TextDecoder(page as ConstructorParameters<typeof TextDecoder>[0]).decode(bytes) : text
+}
+
+async function readMsg(bytes: Uint8Array): Promise<Message> {
+  // the reader gives an empty message for any other OLE file
+  if (!hasStream(bytes, ['__properties_version1.0'])) throw new Error('no message')
+  const Reader = await loadReader()
+  const buffer = bytes.slice().buffer
+  let reader = new Reader(buffer)
+  let mail = reader.getFileData()
+  if (mail.error || mail.dataType !== 'msg') throw new Error('no message')
+  // a message written before Unicode holds its texts in the code page it names
+  const page = codePage(mail.messageCodepage) ?? codePage(mail.internetCodepage)
+  if (page && page !== 'windows-1252') {
+    reader = new Reader(buffer)
+    reader.parserConfig = { ansiEncoding: page }
+    mail = reader.getFileData()
+  }
+  const recipients = (kind: 'to' | 'cc') => (mail.recipients ?? []).filter((r) => (r.recipType ?? 'to') === kind).map((r): Person => ({ name: r.name, address: r.smtpAddress ?? r.email }))
+  const when = mail.clientSubmitTime ?? mail.messageDeliveryTime ?? mail.creationTime
+  const date = when ? new Date(when) : null
+  return {
+    subject: mail.subject ?? '',
+    date: date && !Number.isNaN(date.getTime()) ? date : null,
+    from: mail.senderName || mail.senderEmail || mail.senderSmtpAddress ? [{ name: mail.senderName, address: mail.senderSmtpAddress ?? mail.senderEmail }] : [],
+    to: recipients('to'),
+    cc: recipients('cc'),
+    html: mail.bodyHtml ?? (mail.html ? pageText(mail.html, page) : null),
+    text: mail.body ?? null,
+    attachments: (mail.attachments ?? [])
+      .filter((a) => !a.attachmentHidden && !(a.pidContentId && !a.innerMsgContent && /\.(?:png|jpe?g|gif|bmp|webp|svg)$/i.test(a.fileName ?? a.fileNameShort ?? '')))
+      .map((a) => ({
+        name: a.innerMsgContent ? `${a.name ?? a.fileName ?? ''}.msg` : (a.fileName ?? a.fileNameShort ?? a.name ?? ''),
+        contentType: a.innerMsgContent ? 'application/vnd.ms-outlook' : (a.attachMimeTag ?? null),
+        bytes: () => reader.getAttachment(a).content,
+      })),
+  }
+}
+
+export const readMessage = (bytes: Uint8Array, contentType: MessageContentType): Promise<Message> => (contentType === 'message/rfc822' ? readEml(bytes) : readMsg(bytes))
+
+// ── its files ───────────────────────────────────────────────────────────────
+
+/** An attachment's name as a file here may have it. */
+function nameOf(given: string, contentType: string | null, number: number): string {
+  const name = given
+    .toWellFormed()
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, ' ')
+    .replace(/[/\\]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const known = withoutAddresses(name)
+  if (known && known === known.trim() && known.length <= FILE_NAME_MAX_CHARS && known !== '.' && known !== '..') return known
+  return contentType === 'message/rfc822' ? `Message ${number}.eml` : `Attachment ${number}`
+}
+
+interface Attachments<Type extends string> {
+  /** All of them, as the text names them. */
+  names: string[]
+  read: AttachedFile<Type>[]
+  leftOut: string[]
+}
+
+export function attachmentsOf<Type extends string>(message: Message, rules: AttachmentRules<Type>): Attachments<Type> {
+  const out: Attachments<Type> = { names: [], read: [], leftOut: [] }
+  for (const [i, a] of message.attachments.entries()) {
+    const given = nameOf(a.name, a.contentType, i + 1)
+    let name = given
+    for (let n = 2; out.names.includes(name); n++) name = numberedName(given, n)
+    const contentType = rules.typeOf(name)
+    out.names.push(name)
+    const bytes = contentType && out.read.length < rules.max ? a.bytes() : null
+    if (contentType && bytes && bytes.byteLength > 0) out.read.push({ name, contentType, bytes })
+    else out.leftOut.push(name)
+  }
+  return out
+}
+
+/** The files attached to a message that are read. */
+export async function attachedFiles<Type extends string>(bytes: Uint8Array, contentType: MessageContentType, rules: AttachmentRules<Type>): Promise<AttachedFile<Type>[]> {
+  return attachmentsOf(await readMessage(bytes, contentType), rules).read
+}

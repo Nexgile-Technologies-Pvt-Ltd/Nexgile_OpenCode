@@ -64,6 +64,7 @@ export interface StarterSettings {
 const TEMPLATES: readonly TemplateType[] = [
   'spec-requirements', 'spec-bugfix', 'spec-migration-requirements', 'spec-ai-requirements', 'spec-design', 'spec-design-high-level', 'spec-design-low-level', 'spec-bugfix-design',
   'spec-migration-design', 'system-design-overview', 'system-design-service', 'system-design-module', 'system-design-decision',
+  'system-design-feature',
 ]
 
 export async function starterSettingsOf(tx: OrgTx, projectId: string): Promise<StarterSettings> {

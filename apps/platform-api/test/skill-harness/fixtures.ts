@@ -18,7 +18,7 @@ import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/bu
 import { FINDING_KINDS, type FindingKind } from '@nexgile/spec-model/skills/review'
 import { readSkillFrontMatter, skillRulesOf, type SkillCategory, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
-import { imageInfo } from '../../src/knowledge/image-info.ts'
+import { imageInfo } from '@nexgile/file-readers/image-info'
 import { codeFileText } from '../../src/specs/rule-evidence/file-text.ts'
 import { copiedProjectOf, type FixtureTracker } from './fixture-tracker.ts'
 import type { FixtureRelease } from './releases.ts'

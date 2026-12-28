@@ -9,7 +9,9 @@
 
 import { createBackendFromConnection, resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import { NO_ANSWER_WITHIN_LIMIT, SIDE_REQUEST_MAX_TOKENS, type LLMQueryOptions } from '@nexgile/shared/agent'
-import { getActiveWorkspace, getHookModel, getHookProfile, getLlmConnection, getUtilityModel, getWorkspaces } from '@nexgile/shared/config'
+import { modelBeside, withoutAutoModel } from '@nexgile/shared/agent/model-router'
+import { getActiveWorkspace, getDefaultModelsForConnection, getHookModel, getHookProfile, getLlmConnection, getUtilityModel, getWorkspaces } from '@nexgile/shared/config'
+import { priceBilledTokens, profileModelPrices } from '@nexgile/shared/config/profile-settings'
 import type { HookProfileRequest } from '@nexgile/shared/hooks/profile-asker'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
@@ -89,6 +91,41 @@ function queryOptions({ signal, timeoutMs, onText }: AskOptions): LLMQueryOption
   return signal || timeoutMs || onText ? { ...(signal ? { signal } : {}), ...(timeoutMs ? { timeoutMs } : {}), ...(onText ? { onTextDelta: onText } : {}) } : undefined
 }
 
+export interface SessionModelRequest extends AskOptions {
+  systemPrompt: string
+  prompt: string
+  purpose?: string
+  maxTokens?: number
+  /** CWK-3: another model than the session's own where its connection has one that is no small one, or the session's own. Absent: the model for hooks. */
+  model?: 'other' | 'own'
+  /** What the request cost, as the provider's prices or the connection's own say it (USD). */
+  onCost?: (usd: number) => void
+}
+
+/** CWK-3: a request of whoever checks the session's work. Settings' model for hooks does not count: it is a small one, and nobody chose it for this. */
+async function askBuilderOrOther(managed: ManagedSession, request: SessionModelRequest, which: 'other' | 'own'): Promise<string> {
+  const mini = await acquireSessionMiniAgent(managed, request.purpose ?? 'thread-check')
+  if (!mini) throw new Error('No model connection is set up for this session')
+  try {
+    const connection = resolveSessionConnection(managed.llmConnection, loadWorkspaceConfig(managed.workspace.rootPath)?.defaults?.defaultLlmConnection)
+    const own = managed.turnModelRoute?.model ?? withoutAutoModel(managed.model) ?? connection?.defaultModel
+    const other = which === 'other' && connection
+      ? modelBeside(connection.models?.length ? connection : { ...connection, models: getDefaultModelsForConnection(connection.providerType, connection.piAuthProvider) }, own)
+      : undefined
+    const model = other ?? own
+    sessionLog.info(`[${request.purpose ?? 'thread-check'}] Session ${managed.id}: asks ${model ?? 'the default model'}${other ? ` beside ${own ?? 'the default model'}` : ''}`)
+    const result = await mini.agent.queryLlm(
+      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens ?? SIDE_REQUEST_MAX_TOKENS },
+      queryOptions(request),
+    )
+    const prices = profileModelPrices(connection?.modelSettings)
+    request.onCost?.(prices ? priceBilledTokens({ input: result.inputTokens ?? 0, output: result.outputTokens ?? 0, cacheRead: 0, cacheWrite: 0 }, prices) : result.costUsd ?? 0)
+    return result.text
+  } finally {
+    mini.release()
+  }
+}
+
 /**
  * THR-06: one plain request on the session's model connection, for a check of the session's work
  * (Verify threads, Second opinion). The model is the one chosen for prompt hooks in Settings → AI:
@@ -97,10 +134,11 @@ function queryOptions({ signal, timeoutMs, onText }: AskOptions): LLMQueryOption
 export async function askSessionModel(
   this: SessionManager,
   sessionId: string,
-  request: { systemPrompt: string; prompt: string; purpose?: string; maxTokens?: number } & AskOptions,
+  request: SessionModelRequest,
 ): Promise<string> {
   const managed = this.sessions.get(sessionId)
   if (!managed) throw new Error('Session not found')
+  if (request.model) return askBuilderOrOther(managed, request, request.model)
   // Settings → Hooks → Model for prompt hooks (MSH-17): a chosen profile is asked instead
   const profile = getHookProfile()
   if (profile && profile !== managed.llmConnection) {

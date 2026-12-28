@@ -68,8 +68,8 @@ import { processExtractor } from '../../../knowledge/extractor.ts'
 import { createNote, createUploads } from '../../../knowledge/files.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
 import { isChatOnlyTool, isLearningTool, OPENED_FOR_A_TURN, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
-import { excelFile, formula } from '../../../knowledge/__tests__/excel-file.ts'
-import { change, comment, commentHere, heading, p, run, wordFile } from '../../../knowledge/__tests__/word-file.ts'
+import { excelFile, formula } from '@nexgile/file-readers/testing/excel-file'
+import { change, comment, commentHere, heading, p, run, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { createIngestHandler } from '../../../knowledge/ingest.ts'
 import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
 import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
@@ -769,6 +769,8 @@ describe("SSK-2.2: the team's writing rules in a job's prompt", () => {
     const added = prompt.slice(prompt.indexOf('## What the team added to its writing rules'), prompt.indexOf('## Answer'))
     expect(added.slice(added.indexOf('<skill>'))).toBe(`<skill>\n## Terminology\n\n${TERMINOLOGY}\n</skill>\n\n`)
     expect(await jobRow(id)).toMatchObject({ status: 'succeeded' })
+    // LRN-2: the job used the skill, once, for whoever asked for it
+    expect(await w.t.admin`select skill_id as skill, way, user_id as "user" from spec_skill_uses where use_id = ${id}`).toEqual([{ skill: rulesId, way: 'job', user: P.editor.userId }] as never)
   })
 
   test('a design job gets the design rules, a task list the work item rules, a steering document none; a team skill tied to requirements.write joins; untied with rules: [], it leaves', async () => {
@@ -2423,7 +2425,7 @@ describe('knowledge snippets (SAG-02)', () => {
 
 describe('the Specs read tools (KB-1.2)', () => {
   const HANDBOOK_NAME = 'session-handbook.pdf'
-  const HANDBOOK = new Uint8Array(readFileSync(join(import.meta.dir, '../../../knowledge/__tests__/fixtures/handbook-80-pages.pdf')))
+  const HANDBOOK = new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../../packages/file-readers/src/__tests__/fixtures/handbook-80-pages.pdf')))
   const ingest = createIngestHandler(() => ({
     objects: w.deps.objects,
     extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }),

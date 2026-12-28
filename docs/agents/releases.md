@@ -66,6 +66,7 @@ It answers 201 for a new release, and 200 when exactly this release was there, s
 | --- | --- | --- |
 | `package_invalid` | 400 | Signed, and it cannot run here all the same. The Runtime checks every package [again](checks.md), because the check on the machine of its builder could be missing or old. `fields` names the files with their lines. A package that nobody can check [in time](#how-long-the-check-may-take) is refused with it too |
 | `version_taken` | 409 | This version is installed with other files. A version never changes: give the new one a new number |
+| `code_not_allowed` | 409, also when it is activated | It has [scripts](scripts.md), and no code runs in this area: the settings do not turn the part `sealed_box` on or name no service for it, or no administrator has [allowed it](sealed-box.md#allow-it-in-an-area). The message says which. A file in the folder is tried again each minute |
 | `missing_connections` | 409, when it is activated | The area has no connection of a name in `connections.yaml`, or has it as another `kind`. The message says which |
 | `missing_models` | 409, when it is activated | The settings of the area name no model for a role that an agent uses |
 | `missing_labels` | 409, when it is activated | An agent asks for models with a label (`model_labels` in its file), and the first model of its role lacks it in this area. The message says which, and `missingLabels` of its page and of the installation too. [Models](models.md#labels) says where a label is written |

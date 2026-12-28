@@ -1,10 +1,10 @@
 /** PGE-4: how a row of the tree beside a document looks: the symbol of its kind, the number of a requirement, and what is open on it. */
-import { BookOpen, Compass, Ellipsis, FileText, Folder, FolderOpen, Layers3, Palette, type LucideIcon } from 'lucide-react'
+import { BookOpen, Compass, Ellipsis, FileText, Folder, FolderOpen, Layers3, Network, type LucideIcon } from 'lucide-react'
 import { CountChip } from '../components/CountChip'
 import type { TreeNode, TreeRow } from './spec-tree'
 import type { TreeLook } from './TreeRows'
 
-const DOCUMENT_ICONS: Record<'product' | 'steering' | 'system_design', LucideIcon> = { product: BookOpen, steering: Compass, system_design: Palette }
+const DOCUMENT_ICONS: Record<'product' | 'steering' | 'system_design', LucideIcon> = { product: BookOpen, steering: Compass, system_design: Network }
 function iconOf(node: TreeNode, isExpanded: boolean): LucideIcon | null {
   if (node.kind === 'folder') return isExpanded ? FolderOpen : Folder
   if (node.kind === 'features') return Layers3

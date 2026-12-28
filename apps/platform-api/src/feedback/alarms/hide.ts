@@ -65,8 +65,8 @@ export function safeLink(link: string | null): string | null {
   } catch {
     return null
   }
-  if (url.protocol !== 'https:' || url.username || url.password || url.port || !isPublicName(url.hostname)) return null
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return null
   const kept = `https://${url.hostname}${url.pathname}`
-  // a path can carry a token too
+  // a name inside a network is a server, and a path can carry a token
   return kept.length <= 1000 && hideIn(kept) === kept ? kept : null
 }

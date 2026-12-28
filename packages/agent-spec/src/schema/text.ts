@@ -160,3 +160,11 @@ export const OwnerSchema = z.string().superRefine((value, ctx) => {
     ctx.addIssue({ code: 'custom', message })
   }
 }).meta({ pattern: '^(role:[a-z0-9][a-z0-9-]*|person:.+)$' }).describe('Who is responsible for it, such as "role:finance-head" or "person:mia@acme.test".')
+
+export const noneTwice = (values: readonly string[], ctx: z.core.$RefinementCtx<string[]>) => {
+  const seen = new Set<string>()
+  values.forEach((value, index) => {
+    if (seen.has(value)) ctx.addIssue({ code: 'custom', message: `"${value}" stands here twice.`, path: [index] })
+    seen.add(value)
+  })
+}

@@ -57,7 +57,7 @@ export function createConversations({ settings, areaSettings, connectionsNow, st
     store, releases, content, harm, keys: settings.encryptionKeys, clock, engine, files, budgets, ...line,
     passesOn: headersPassedOn(connectionsNow),
     // an area that was closed keeps what it has until its time is over
-    settingsOf: (id) => ({ releaseDays: areas.get(id)?.conversations.releaseDays ?? CONVERSATION_DAYS, recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
+    settingsOf: (id) => ({ ...(areas.get(id)?.conversations ?? { releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null }), recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),
     cancel: (run) => workflows.cancel(run),
     async goOn(area, runId, { person, reason }) {
       const { kind } = await letGoOn(runtime(), area, { runId, by: person, reason })
@@ -122,5 +122,7 @@ export function talksIn(settings: Pick<Settings, 'address' | 'areas'>, conversat
     agents: (area, person) => (isOn(area) ? talks.agents(area, person) : Promise.resolve([])),
     say: (said) => (isOn(said.areaId) ? talks.say(said) : Promise.resolve({ kind: 'refused', message: 'There are no conversations with agents in this area.' })),
     turn: (area, at) => talks.turn(area, at),
+    stop: (area, asked) => talks.stop(area, asked),
+    file: (area, personId, ref) => talks.file(area, personId, ref),
   }
 }

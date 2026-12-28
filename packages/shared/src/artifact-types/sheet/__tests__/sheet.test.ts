@@ -23,7 +23,7 @@ import {
   sortByColumn,
   type SheetContent,
 } from '../sheet.ts'
-import { cellKey, columnIndex, columnLetter, nextTypingCell, parseRangeKey } from '../refs.ts'
+import { cellKey, columnIndex, columnLetter, nextTypingCell, parseRangeKey } from '@nexgile/sheet-cells'
 
 const budget: SheetContent = {
   sheets: [

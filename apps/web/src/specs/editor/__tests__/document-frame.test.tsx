@@ -7,10 +7,11 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { Schema } from '@tiptap/pm/model'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { openAgentDrawer, resetAgentDrawer, setAgentProject, setAgentSeat, toggleAgentDrawer, agentDrawerSnapshot } from '../../agent/chat/drawer-state'
-import { chooseFrame, chooseInFrame, FIRST_CHOICE, fitFrame, MARGIN_FROM_REM, PANEL_FOLDS_UNDER_PX, PANEL_WIDTH, PHONE_UNDER_PX, readChoice, resetFrameChoice, roomOfText, stopAfter, TEXT_MIN_PX, TREE_FOLDS_UNDER_PX, TREE_WIDTH, type FrameChoice, type FrameFit } from '../document-frame'
+import { chooseFrame, chooseInFrame, FIRST_CHOICE, fitFrame, keepFirstChoice, MARGIN_FROM_REM, PANEL_FOLDS_UNDER_PX, PANEL_WIDTH, PHONE_UNDER_PX, readChoice, resetFrameChoice, roomOfText, stopAfter, TEXT_MIN_PX, TREE_FOLDS_UNDER_PX, TREE_WIDTH, type FrameChoice, type FrameFit } from '../document-frame'
 import { DocumentFrame, InFrame } from '../DocumentFrame'
 import { firstHeadingOf } from '../presence'
-import { TabMark, type SideTabMark } from '../SideTabMarks'
+import { placeUnderTitle } from '../under-title'
+import { nameWithMark, TabMark, type SideTabMark } from '../SideTabMarks'
 
 const choice = (tree: Partial<FrameChoice['tree']> = {}, panel: Partial<FrameChoice['panel']> = {}): FrameChoice => ({ ...FIRST_CHOICE, tree: { ...FIRST_CHOICE.tree, ...tree }, panel: { ...FIRST_CHOICE.panel, ...panel } })
 const places = (fit: FrameFit) => [fit.tree.place, fit.panel.place]
@@ -60,6 +61,21 @@ describe('what folds by itself', () => {
     expect(places(fitFrame(PANEL_FOLDS_UNDER_PX, FIRST_CHOICE, null))).toEqual(['away', 'beside'])
     expect(places(fitFrame(PANEL_FOLDS_UNDER_PX - 1, FIRST_CHOICE, null))).toEqual(['away', 'edge'])
     expect(places(fitFrame(PHONE_UNDER_PX - 1, FIRST_CHOICE, null))).toEqual(['away', 'away'])
+  })
+
+  test('where people come for the tree, the panel goes first', () => {
+    const at = (page: number, over: 'tree' | 'panel' | null = null) => places(fitFrame(page, FIRST_CHOICE, over, 'tree'))
+    expect(at(TREE_FOLDS_UNDER_PX)).toEqual(['beside', 'beside'])
+    expect(at(TREE_FOLDS_UNDER_PX - 1)).toEqual(['beside', 'edge'])
+    expect(at(TREE_FOLDS_UNDER_PX - 1, 'panel')).toEqual(['beside', 'over'])
+    expect(at(PANEL_FOLDS_UNDER_PX)).toEqual(['beside', 'edge'])
+    expect(at(PANEL_FOLDS_UNDER_PX - 1)).toEqual(['away', 'edge'])
+    expect(at(PHONE_UNDER_PX - 1, 'tree')).toEqual(['over', 'away'])
+    for (const page of [860, 1000, 1179]) {
+      const fit = fitFrame(page, choice({ width: 400 }), null, 'tree')
+      expect(fit.panel.place).toBe('edge')
+      expect(roomOfText(page, fit)).toBeGreaterThanOrEqual(TEXT_MIN_PX)
+    }
   })
 
   test('a part that the person folded stays folded, and leaves its edge', () => {
@@ -119,6 +135,22 @@ describe('what is kept of a choice', () => {
     expect(readChoice('olivia', { getItem: () => '{"tree":{"isOpen":false,"width":206},"panel":{"isOpen":true,"width":296}}' })).toEqual({ ...FIRST_CHOICE, tree: { isOpen: false, width: 206 }, panel: { isOpen: true, width: 296 } })
   })
 
+  test('who had closed the agent on the pages before finds the panel folded, and what happens to the agent later changes nothing', () => {
+    const DRAWER = 'nexgile.specs.agentDrawer'
+    const isOpenAt = (drawer: string) => readChoice('olivia', { getItem: (key) => (key === DRAWER ? drawer : null) }).panel.isOpen
+    expect(['{"open":false,"width":400}', '{"open":true,"width":400}', '{"width":400}', 'no JSON', 'null', '7'].map(isOpenAt)).toEqual([false, true, true, true, true, true])
+
+    const browser = storage()
+    keepFirstChoice('olivia', browser)
+    browser.setItem(DRAWER, '{"open":false}')
+    expect([readChoice('olivia', browser).panel.isOpen, readChoice('eddie', browser).panel.isOpen]).toEqual([true, false])
+    // a choice that is there stays
+    chooseFrame('olivia', 'tree', { isOpen: false }, browser)
+    keepFirstChoice('olivia', browser)
+    expect(readChoice('olivia', browser).tree.isOpen).toBe(false)
+    expect(() => keepFirstChoice('olivia', { getItem: () => null, setItem: () => { throw new Error('full') } })).not.toThrow()
+  })
+
   test('a browser that keeps nothing still does what was asked', () => {
     chooseFrame('olivia', 'tree', { isOpen: false }, { setItem: () => { throw new Error('full') } })
     const read = storage()
@@ -158,6 +190,14 @@ describe('the frame', () => {
     expect(html).toContain('tree of the shop')
   })
 
+  test('names the tree by what it lists', () => {
+    const files = render(<DocumentFrame label="Prices" tree={<p>files</p>} treeOf="files"><p>the text</p></DocumentFrame>)
+    expect(files).toContain(`<nav aria-label="${en('specs.project.tabs.knowledge')}"`)
+    expect(files).toContain(`aria-label="${en('specs.frame.closeFiles')}"`)
+    expect(files).toContain(`aria-label="${en('specs.frame.filesWidth')}"`)
+    expect(files).not.toContain(en('specs.frame.closeTree'))
+  })
+
   test('each edge is a separator with its limits', () => {
     const html = draw()
     expect(html).toMatch(new RegExp(`role="separator" aria-orientation="vertical" aria-label="${en('specs.frame.treeWidth')}" aria-valuemin="180" aria-valuemax="400" aria-valuenow="206" tabindex="0"`))
@@ -189,6 +229,19 @@ describe('the frame', () => {
     expect(render(<TabMark mark={undefined} />)).toBe('')
   })
 
+  test('the number on a folded tab is in its name: once, and also when it adds comments and suggestions', () => {
+    expect(nameWithMark('Comments', undefined)).toBe('Comments')
+    expect(nameWithMark('Comments', { count: 3, words: '3 open comments' })).toBe('Comments. 3 open comments')
+    const both: SideTabMark = { count: 5, words: '1 open comment. 4 open suggestions' }
+    expect(nameWithMark('Comments', both)).toBe('Comments 5. 1 open comment. 4 open suggestions')
+    expect(nameWithMark('Comments', { count: 15, words: '5 open comments. 10 open suggestions' })).toBe('Comments 15. 5 open comments. 10 open suggestions')
+    expect(nameWithMark('History', { count: 120, words: '120 new versions' })).toBe('History 99+. 120 new versions')
+    expect(nameWithMark('Agent', { isUnsent: true, words: 'A question is not sent' })).toBe('Agent. A question is not sent')
+    // on an open tab the number is read when the words do not have it
+    expect(render(<TabMark mark={both} />)).not.toContain('frame-mark-count" aria-hidden')
+    expect(render(<TabMark mark={{ count: 3, words: '3 open comments' }} />)).toContain('frame-mark-count" aria-hidden')
+  })
+
   test('the agent is the first tab, and shown while its drawer is open', () => {
     setAgentProject({ orgId: 'o', orgSlug: 'o', projectId: 'p', projectKey: 'SHOP' }, null)
     expect(draw()).toMatch(/aria-selected="false"[^>]*data-frame-tab="agent"/)
@@ -213,6 +266,7 @@ describe('the heading a text begins with', () => {
       doc: { content: 'block+' },
       heading: { group: 'block', content: 'text*', attrs: { level: { default: 1 } } },
       paragraph: { group: 'block', content: 'text*' },
+      frontMatter: { group: 'block', content: 'text*' },
       text: {},
     },
   })
@@ -224,6 +278,25 @@ describe('the heading a text begins with', () => {
     expect(first(heading(' Saved basket '), paragraph('Text'))).toBe('Saved basket')
     expect(first(heading('Introduction', 2))).toBeNull()
     expect(first(paragraph('Text'), heading('Later'))).toBeNull()
+  })
+
+  test('what belongs to the name stands after it, and before the text where the page writes the name', () => {
+    const place = (isInText: boolean, ...blocks: ReturnType<typeof heading>[]) => placeUnderTitle(schema.node('doc', null, blocks), isInText)
+    expect(place(true, heading('Saved basket'), paragraph('Text'))).toBe('Saved basket'.length + 2)
+    expect(place(false, heading('Requirements Document'), paragraph('Text'))).toBe(0)
+    // somebody took the heading away, or made another one of it, while they wrote
+    expect([place(true, paragraph('Text')), place(true, heading('Saved basket', 2)), place(true, paragraph())]).toEqual([0, 0, 0])
+  })
+
+  test('front matter is no part of the text: the name is what comes after it, and what belongs to the name stands below that', () => {
+    const front = schema.node('frontMatter', null, [schema.text('inclusion: always')])
+    expect(first(front, heading('How we test'), paragraph('Text'))).toBe('How we test')
+    expect(first(front, paragraph('Text'), heading('How we test'))).toBeNull()
+    expect(first(front)).toBeNull()
+    const place = (isInText: boolean, ...blocks: ReturnType<typeof heading>[]) => placeUnderTitle(schema.node('doc', null, blocks), isInText)
+    expect(place(true, front, heading('How we test'), paragraph('Text'))).toBe(front.nodeSize + 'How we test'.length + 2)
+    // where the page writes the name, it stands above the front matter too
+    expect([place(false, front, paragraph('Text')), place(true, front, paragraph('Text')), place(true, front)]).toEqual([0, 0, 0])
   })
 
   test('is not known while there is no text', () => {

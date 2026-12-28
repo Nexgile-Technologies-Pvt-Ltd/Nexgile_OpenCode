@@ -22,16 +22,25 @@
  *   they cannot read (a deleted spec's) are left out, apart from the delete of a project's own document (a feature,
  *   product or design document) or of an API contract of a spec that stays (DSI-1), which everyone who reads the
  *   project could read (DOC-2.2: open trees drop it; an open spec page drops the contract's tab).
+ * - SHL-4: what agents do in the project changes without a row of the activity. The tables of their work notify `agents_at_work`
+ *   themselves (migration 0466), with the project and, for a private chat, its person; the streams it is for get the named event
+ *   `agents-at-work`, which holds nothing and has no id. Whoever has a part of the project, or is a guest, never gets it. After the
+ *   listener came back every stream gets one, because a notification may have been missed.
  * - SGN-7: somebody with a role on a part gets the events of their part only, so nothing tells them of the change that
  *   takes a feature or a spec out of it. Their stream remembers what the part holds, and says that their own access
  *   changed when that is something else: an open page reads its list again, and learns nothing about the rest.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgile/platform-client'
+import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject } from '../authz.ts'
+
+/** SHL-4: `<projectId>`, or `<projectId>:<userId>` for what is that person's alone. Sent by triggers of the database. */
+export const AGENTS_AT_WORK_CHANNEL = 'agents_at_work'
+/** Named, so that a page that listens for the project's changes does not take it for one. */
+const AGENTS_AT_WORK_MESSAGE = `event: ${AGENTS_AT_WORK_EVENT}\ndata: {}\n\n`
 
 export const EVENTS_POLL_MS = 5000
 /** How long after a row was read a row with a lower id is still waited for (its transaction had not committed yet). */
@@ -158,6 +167,8 @@ interface Stream {
   /** The highest id it sent, or started after: where a reconnect goes on. */
   last: bigint
   rows: ReadRows
+  /** What agents do in the project changed since the last read. */
+  agentsAtWork: boolean
   send(text: string): void
   end(): void
   closed: boolean
@@ -245,6 +256,7 @@ export class ProjectEventStreams {
       part,
       last,
       rows,
+      agentsAtWork: false,
       closed: false,
       reading: null,
       again: false,
@@ -297,10 +309,14 @@ export class ProjectEventStreams {
   }
 
   private listen(): Promise<void> {
-    this.listening ??= this.deps.db
-      .listen(SPECS_ACTIVITY_CHANNEL, (payload) => this.notified(payload))
-      .then((sub) => {
-        this.unlisten = () => sub.unlisten()
+    this.listening ??= Promise.all([
+      this.deps.db.listen(SPECS_ACTIVITY_CHANNEL, (payload) => this.notified(payload)),
+      this.deps.db.listen(AGENTS_AT_WORK_CHANNEL, (payload) => this.agentsAtWork(payload), { onListen: () => this.agentsAtWorkEverywhere() }),
+    ])
+      .then((subs) => {
+        this.unlisten = async () => {
+          for (const sub of subs) await sub.unlisten()
+        }
       })
       .catch((err: unknown) => {
         this.deps.logger.warn('Event streams cannot listen for activity; they read every 5 s', {
@@ -318,6 +334,21 @@ export class ProjectEventStreams {
     if (!m) return
     const id = BigInt(m[2] as string)
     for (const stream of this.byProject.get((m[1] as string).toLowerCase()) ?? []) if (!stream.rows.has(id)) void this.read(stream)
+  }
+
+  private agentsAtWork(payload: string): void {
+    const [projectId = '', userId] = payload.split(':')
+    for (const stream of this.byProject.get(projectId) ?? []) if (userId === undefined || stream.userId === userId) this.tellAgentsAtWork(stream)
+  }
+
+  private agentsAtWorkEverywhere(): void {
+    for (const set of this.byProject.values()) for (const stream of set) this.tellAgentsAtWork(stream)
+  }
+
+  /** With the next read, which checks whether the person may still see the project. */
+  private tellAgentsAtWork(stream: Stream): void {
+    stream.agentsAtWork = true
+    void this.read(stream)
   }
 
   /** Reads and sends the rows the stream has not read (one read at a time; a call during a read reads once more). */
@@ -345,14 +376,16 @@ export class ProjectEventStreams {
 
   /** One batch; true when there may be more. */
   private async readOnce(stream: Stream): Promise<boolean> {
+    const { agentsAtWork } = stream
+    stream.agentsAtWork = false
     const out = await this.deps.db.withOrg(
       stream.orgId,
       async (tx) => {
         // the route's own check (`document.read`, which on a project of people is everyone who can view it), so the
         // organisation's knowledge project of KB-3 streams to everyone who reads its notes
         const project = await findLiveDocumentProject(tx, stream.projectId)
-        const allowed = project ? (await allowedSpecsActions(tx, { userId: stream.userId }, project)).allowed : []
-        if (!allowed.includes('document.read')) return null
+        const access = project ? await allowedSpecsActions(tx, { userId: stream.userId }, project) : null
+        if (!access?.allowed.includes('document.read')) return null
         const rows = await tx.named('specs.events.read')<ActivityEventRow>`
           select id::text as id, verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", event_type as "eventType", at
           from spec_activity a
@@ -375,7 +408,7 @@ export class ProjectEventStreams {
               and (d.spec_id is null or (d.kind = 'contract' and s.deleted_at is null))`
           if (gone) deletes.add(r.id)
         }
-        return { rows, readable, deletes, part: stream.areas ? await partOf(tx, stream.projectId, stream.userId) : '' }
+        return { rows, readable, deletes, wholeProject: !access.areas && !access.guest, part: stream.areas ? await partOf(tx, stream.projectId, stream.userId) : '' }
       },
       { userId: stream.userId, areas: stream.areas, name: 'specs.events.read' },
     )
@@ -396,6 +429,7 @@ export class ProjectEventStreams {
       stream.part = out.part
       stream.send(sseMessage({ id: stream.last.toString(), type: 'member.changed', verb: 'specs.area_member.changed', objectType: 'member', objectId: stream.userId, at: new Date().toISOString() }))
     }
+    if (agentsAtWork && out.wholeProject) stream.send(AGENTS_AT_WORK_MESSAGE)
     return out.rows.length === BATCH
   }
 

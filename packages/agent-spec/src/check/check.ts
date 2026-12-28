@@ -21,8 +21,11 @@ import { checkOrder } from './order.ts'
 import { documentProblems, fileProblems, readingOf, repairOf } from './reading.ts'
 import { checkPeople } from './people.ts'
 import { checkQuestions } from './questions.ts'
+import { checkRecorded } from './recorded.ts'
 import { checkRights } from './rights.ts'
+import { checkScripts } from './scripts.ts'
 import { checkMail, checkOutside } from './mails.ts'
+import { checkKept } from './kept.ts'
 import { checkMemory } from './memory.ts'
 import { checkPrompts } from './prompts.ts'
 import { checkSecrets } from './secrets.ts'
@@ -126,10 +129,14 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   between()
   checkTeams(known, add)
   checkMemory(known, add)
+  checkKept(known, add)
   checkPrompts(known, add)
   checkChats(known, add)
   checkOutside(known, add)
   checkDocuments(known, add)
+  checkRecorded(known, add)
+  between()
+  checkScripts(known, add)
   between()
   checkFacts(known, add)
   checkRights(known, cedar, add)
