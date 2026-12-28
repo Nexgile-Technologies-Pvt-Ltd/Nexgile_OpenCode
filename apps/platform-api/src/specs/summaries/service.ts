@@ -1,5 +1,5 @@
 /**
- * The one-page summary for people who decide (PGE-7, docs/specs/one-page-summary.md): a product document of its own that the agent of a
+ * The one-page summary for people who decide, PGE-7 (docs/specs/one-page-summary.md): a product document of its own that the agent of a
  * chat writes from the pages of the product, of a folder or of one spec.
  *
  * - Create makes the page (`createSummaryPage`) with its text, beside what it is about. It is a draft until an editor says "This is right",
