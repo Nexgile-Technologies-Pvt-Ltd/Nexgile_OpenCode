@@ -83,6 +83,8 @@ up, the **Agent** tab of a document and **Ask the agent** show a card that says 
   models too, and select **Save**. The connection is shared with every workspace and becomes
   the organisation's default; the card goes away and the agent is ready, on the same page. The organisation's **AI**
   settings page (`/o/<organisation>/settings/ai`) does the same and more ([organisation-ai.md](../cloud/organisation-ai.md)).
+  On the new screens every other page that asks the agent for something, such as **Suggest themes** in Feedback, says that
+  none is connected and has **Connect an AI provider**, which opens the same form over that page.
 - **Everyone else:** the card says that an organisation owner or admin sets it up, with a link to the AI settings page,
   which you may read. Ask one of them.
 

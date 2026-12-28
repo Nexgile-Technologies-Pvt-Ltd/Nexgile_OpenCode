@@ -9,6 +9,7 @@ import { Check, CircleDashed, LoaderCircle, Sparkles, X, type LucideIcon } from 
 import type { CommentCheck as Checked, CommentPlace, CommentVerdict, SpecCommentThread } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
+import { OrConnectAi } from '../agent/missing-ai'
 import type { AgentProblem } from '../agent/model'
 import { placeHref } from '../paths'
 import { isLookedAt, lastCheck, noAnswerProblem } from './ask-agent'
@@ -38,9 +39,11 @@ export function VerdictChip({ verdict, isInList = false }: { verdict: CommentVer
 const Problem = ({ problem }: { problem: AgentProblem }) => {
   const { t } = useTranslation()
   return (
-    <p role="alert" className="text-label-sm text-destructive wrap-anywhere" data-ask-problem={problem.key}>
-      {t(problem.key, problem.values)}
-    </p>
+    <OrConnectAi problem={problem}>
+      <p role="alert" className="text-label-sm text-destructive wrap-anywhere" data-ask-problem={problem.key}>
+        {t(problem.key, problem.values)}
+      </p>
+    </OrConnectAi>
   )
 }
 

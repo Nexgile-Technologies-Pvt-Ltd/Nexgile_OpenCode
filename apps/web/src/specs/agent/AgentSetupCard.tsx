@@ -16,25 +16,15 @@
  *
  * In a personal space every sentence reads the space's own wording (`space-wording.tsx`).
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AgentReadiness, AiConnection, PlatformClient } from '@nexgile/platform-client'
+import type { AgentReadiness } from '@nexgile/platform-client'
 import { Plug2, Settings2 } from 'lucide-react'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
-import { ConnectionDialog } from '../../settings/AiConnectionDialog'
 import { LAST_ERROR_KEYS } from '../../settings/ai-settings-org-model'
-import { codeOf, isHandledBySession } from '../../shell/errors'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../components/parts'
-import { useNewScreens } from '../hooks/useNewScreens'
-
-export type SetupClient = Pick<PlatformClient, 'call'>
-
-/** A connection that reaches every workspace, so the agent could work on it if it were the default. */
-export type UsableConnection = Pick<AiConnection, 'slug' | 'name'>
-
-/** How many of them the card offers; the AI settings have the others. */
-export const OFFERED_CONNECTIONS = 5
+import { OFFERED_CONNECTIONS, useConnectAi, type SetupClient, type UsableConnection } from './connect-ai'
 
 export interface AgentSetupCardViewProps {
   readiness: AgentReadiness
@@ -129,44 +119,6 @@ export function AgentSetupCardView({ readiness, settingsHref, busy, problem, usa
   )
 }
 
-/** Makes `slug` the organisation's default connection, keeping the rest of its policy (read again once on a conflict). */
-export async function makeDefaultConnection(client: SetupClient, orgId: string, slug: string): Promise<void> {
-  for (let attempt = 0; ; attempt++) {
-    const { policy } = await client.call('ai.policy.get', { params: { orgId } })
-    try {
-      await client.call('ai.policy.put', {
-        params: { orgId },
-        body: {
-          expectedVersion: policy.version,
-          allowedModels: policy.allowedModels,
-          allowedMcpServers: policy.allowedMcpServers,
-          defaultPermissionMode: policy.defaultPermissionMode,
-          allowWorkspaceConnections: policy.allowWorkspaceConnections,
-          defaultConnectionSlug: slug,
-        },
-      })
-      return
-    } catch (error) {
-      if (codeOf(error) !== 'version_conflict' || attempt >= 1) throw error
-    }
-  }
-}
-
-/** The connections that are there already and could be the default, while the agent has none (`asked`); empty until they are read, or without the list. */
-export function useUsableConnections(client: SetupClient, orgId: string, asked: boolean): readonly UsableConnection[] {
-  const [usable, setUsable] = useState<readonly UsableConnection[]>([])
-  useEffect(() => {
-    if (!asked) return
-    let current = true
-    client
-      .call('ai.connections.list', { params: { orgId } })
-      .then(list => { if (current) setUsable(list.items.filter(c => c.workspaceScope === 'all')) })
-      .catch(() => undefined)
-    return () => { current = false }
-  }, [client, orgId, asked])
-  return usable
-}
-
 export interface AgentSetupCardProps {
   client: SetupClient
   orgId: string
@@ -180,75 +132,11 @@ export interface AgentSetupCardProps {
 export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }: AgentSetupCardProps) {
   const { session } = useSession()
   const settingsHref = session?.memberships.some(m => m.orgId === orgId) === false ? null : `/o/${orgSlug}/settings/ai`
-  const [dialog, setDialog] = useState<{ takenSlugs: string[] } | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
-  const alive = useRef(true)
-  const setupButton = useRef<HTMLButtonElement | null>(null)
-  const newScreens = useNewScreens()
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
-  }, [])
-
-  useEffect(() => {
-    if (dialog || busy) return
-    setupButton.current?.focus()
-    setupButton.current = null
-  }, [dialog, busy])
-
-  const onSetUp = useCallback((from: HTMLButtonElement) => {
-    if (busy) return
-    setupButton.current = from
-    setBusy(true)
-    setProblem(null)
-    void client
-      .call('ai.connections.list', { params: { orgId } })
-      .then((list) => {
-        if (alive.current) setDialog({ takenSlugs: list.items.map((c) => c.slug) })
-      })
-      .catch((error: unknown) => {
-        if (alive.current && !isHandledBySession(error)) setProblem('specs.agent.setup.loadFailed')
-      })
-      .finally(() => {
-        if (alive.current) setBusy(false)
-      })
-  }, [busy, client, orgId])
-
-  const usable = useUsableConnections(client, orgId, setupCardOf(readiness).kind === 'setUp')
-
-  const onUse = useCallback(
-    (slug: string) => {
-      setDialog(null)
-      setBusy(true)
-      setProblem(null)
-      void makeDefaultConnection(client, orgId, slug)
-        .catch((error: unknown) => {
-          if (alive.current && !isHandledBySession(error)) setProblem('specs.agent.setup.defaultFailed')
-        })
-        .then(() => onChanged())
-        .finally(() => {
-          if (alive.current) setBusy(false)
-        })
-    },
-    [client, onChanged, orgId],
-  )
-  const onSaved = useCallback((connection: AiConnection) => onUse(connection.slug), [onUse])
-
+  const connect = useConnectAi(client, orgId, { isMissing: setupCardOf(readiness).kind === 'setUp', onChanged: () => onChanged() })
   return (
     <>
-      <AgentSetupCardView readiness={readiness} settingsHref={settingsHref} busy={busy} problem={problem} usable={usable} onSetUp={onSetUp} onUse={onUse} />
-      {dialog && (
-        <ConnectionDialog
-          takenSlugs={dialog.takenSlugs}
-          short={newScreens}
-          onSaved={onSaved}
-          onReload={async () => null}
-          onClose={() => setDialog(null)}
-        />
-      )}
+      <AgentSetupCardView readiness={readiness} settingsHref={settingsHref} busy={connect.busy} problem={connect.problem} usable={connect.usable} onSetUp={connect.onSetUp} onUse={connect.onUse} />
+      {connect.dialog}
     </>
   )
 }

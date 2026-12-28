@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { SpecsRole } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { OrConnectAi } from '../agent/missing-ai'
 import { useComesBack } from '../hooks/use-comes-back'
 import type { SpecsProblem } from '../specs-errors'
 
@@ -30,7 +31,7 @@ export function SpecsProblemNotice({ problem, onRetry, comesBack, retrying = fal
   if (!problem || problem.silent) return null
   return (
     <div className="flex flex-col items-start gap-2" data-specs-problem={problem.key}>
-      {onRetry ? <Notice>{t(problem.key, problem.values)}</Notice> : <RequestError problem={problem} />}
+      <OrConnectAi problem={problem}>{onRetry ? <Notice>{t(problem.key, problem.values)}</Notice> : <RequestError problem={problem} />}</OrConnectAi>
       {onRetry && (
         <SecondaryButton onClick={onRetry} disabled={retrying} aria-disabled={retrying}>
           {retrying ? t('specs.project.retrying') : t('specs.project.retry')}

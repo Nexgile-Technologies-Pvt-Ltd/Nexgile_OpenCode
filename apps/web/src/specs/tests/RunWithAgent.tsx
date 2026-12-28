@@ -22,6 +22,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
+import { OrConnectAi } from '../agent/missing-ai'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
@@ -34,7 +35,7 @@ export function AgentRunProblemNotice({ problem, orgSlug }: { problem: AgentRunP
   const { t } = useTranslation()
   if (!problem || problem.silent) return null
   if (!problem.network && !problem.setupAi) return <TestsProblemNotice problem={problem} />
-  return (
+  const notice = (
     <Notice>
       <span className="flex flex-col items-start gap-1" data-agent-problem={problem.key}>
         <span>{t(problem.key, problem.values)}</span>
@@ -51,6 +52,7 @@ export function AgentRunProblemNotice({ problem, orgSlug }: { problem: AgentRunP
       </span>
     </Notice>
   )
+  return <OrConnectAi problem={problem}>{notice}</OrConnectAi>
 }
 
 export interface RunWithAgentDialogProps {
