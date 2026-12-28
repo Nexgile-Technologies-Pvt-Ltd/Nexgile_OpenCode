@@ -20,6 +20,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { allowClipboard, pasteElsewhere } from '../support/clipboard.ts'
 import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { chooseMode, documentActions, runDocumentAction, runSelectionAction, selectionActions } from './support/document-actions.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -412,6 +413,34 @@ test('the bar at selected text leaves the buttons of a change free: above the wo
   await change.locator('[data-change-decision="accept"]').click()
   await expect(change).toHaveCount(0)
   await expect(line).toContainText('for thirty days.')
+})
+
+test('the bar never lies on the change that has to be decided: not on its first line, and not after the one before it was decided', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, TEAM)
+  const LONG = 'The basket of a customer is kept for ninety days, on every device that they sign in with, also when they were away for a long time and come back.'
+  const { url, requirements } = await shop(team, TEXT.replace('## Introduction\n', `## Introduction\n\n${LONG}\n`))
+  for (const [exact, text] of [['come back', 'return'], ['The shop keeps the basket of a customer for', 'Every shop keeps it for']] as const) await clientOf(team).call('specs.suggestions.create', { params: { orgId: team.orgId, documentId: requirements }, body: { kind: 'replace', anchor: { quote: { exact } }, text } })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openShown(page, team, url(), ready(page))
+  const change = page.locator('[data-change-card]')
+  const framed = editorContent(page).locator('.spec-change-framed')
+  await expect(framed).toContainText('The basket of a customer is kept', { timeout: 20_000 })
+  await expect.poll(async () => (await framed.boundingBox())!.height, 'the change is in the last of several lines').toBeGreaterThan(50)
+  /** Whether the bar is off the paragraph and off the card. */
+  const isFree = async () => {
+    const [own, card, words] = await Promise.all([atText(page).boundingBox(), change.boundingBox(), framed.boundingBox()])
+    return !!own && !!card && !!words && (own.y + own.height <= words.y + 1 || own.y >= card.y + card.height)
+  }
+  await selectText(page, 'return')
+  await expect(atText(page)).toBeVisible()
+  await expect.poll(isFree).toBe(true)
+
+  // the next one is chosen by the press: what stood above it is shorter now
+  await change.locator('[data-change-decision="accept"]').click()
+  await expect(framed).toContainText('Every shop keeps it for')
+  await expect(atText(page)).toBeVisible()
+  await expect.poll(isFree).toBe(true)
+  await holds(isFree, true, 500, 'the bar beside the next change')
 })
 
 test('"/" in the text opens the list of what can be added', async ({ page, browser, specsTeam }) => {

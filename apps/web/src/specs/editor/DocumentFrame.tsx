@@ -338,7 +338,8 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   useEffect(() => {
     if (!isTreeOver) return
     const leave = (event: Event) => {
-      if (event.target instanceof Element && !event.target.closest('[data-frame-part="tree"], [data-frame-open-tree]')) setOver(null)
+      // A menu is drawn at the end of the page. While the tree lies over the text only the tree has buttons for one, and it stands at its button
+      if (event.target instanceof Element && !event.target.closest('[data-frame-part="tree"], [data-frame-open-tree], [role="menu"]')) setOver(null)
     }
     document.addEventListener('pointerdown', leave)
     document.addEventListener('focusin', leave)

@@ -19,7 +19,7 @@
  *   back.
  * - The keyboard alone, 390 and 320 pixels with a finger, twice as large, a name of 300 letters, five levels; axe, light and dark.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInNew } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
@@ -633,6 +633,19 @@ test.describe('the tree beside a document', () => {
       await openTree()
       await phone.setViewportSize({ width: 320, height: 640 })
       expect([await sideways(phone) <= 0, await fits(phone)]).toEqual([true, true])
+      // a menu stands at its button, with the tree behind it
+      const isAt = async (button: Locator) => {
+        const [menu, from] = await Promise.all([phone.getByRole('menu').boundingBox(), button.boundingBox()])
+        return !!menu && !!from && Math.min(Math.abs(menu.y - (from.y + from.height)), Math.abs(from.y - (menu.y + menu.height))) < 12
+      }
+      for (const button of [phone.locator('[data-tree-add-button]'), rowOf(phone, 'Basket merge').locator('[data-row-menu]')]) {
+        await button.tap()
+        await expect.poll(() => isAt(button)).toBe(true)
+        await phone.keyboard.press('Escape')
+        await expect(phone.getByRole('menu')).toHaveCount(0)
+        await expect(treeOf(phone)).toBeVisible()
+        await expect(button).toBeFocused()
+      }
       await rowOf(phone, 'Basket merge').locator('[data-row-menu]').tap()
       await phone.locator('[data-row-action="move"]').tap()
       await expect(phone.getByRole('dialog')).toBeVisible()

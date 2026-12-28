@@ -93,7 +93,11 @@ export async function openStart(page: Page): Promise<void> {
 export async function showMiddle(page: Page): Promise<void> {
   if (!hasTree(page)) return
   const close = page.locator('[data-frame-close-tree]')
-  if (await close.isVisible()) await close.click()
+  // a tree that turns out to be empty goes by itself, perhaps just before the press
+  await expect(async () => {
+    if (await close.isVisible()) await close.click({ timeout: 2_000 })
+    await expect(close).toBeHidden({ timeout: 2_000 })
+  }).toPass({ timeout: 20_000 })
 }
 
 /** What is known of a file stands in the tab Connections beside it, which in a narrow window lies folded away: opens it. */
