@@ -10,7 +10,7 @@ import { type StudioRuleExample, StudioRuleExampleConflict, type StudioRuleExamp
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { detailsOf } from '../../shell/errors'
+import { codeOf, detailsOf } from '../../shell/errors'
 import { MoreButton } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { FIELD, LABEL, useStep } from '../release/parts'
@@ -191,7 +191,12 @@ function ExampleDialog({ client, orgId, kept, first, onDone, onClose }: { client
     onDone(t(kept ? 'studio.contentRules.example.done.changed' : 'studio.contentRules.example.done.kept'))
   })
   const remove = () => run('delete', async () => {
-    await client.call('studio.contentRules.deleteExample', { params: { orgId, exampleId: kept!.id } })
+    try {
+      await client.call('studio.contentRules.deleteExample', { params: { orgId, exampleId: kept!.id } })
+    } catch (caught) {
+      // somebody was faster, or it is the second press after a line that broke off
+      if (codeOf(caught) !== 'not_found') throw caught
+    }
     onDone(t('studio.contentRules.example.done.deleted'))
   })
   if (isDeleting) {

@@ -66,8 +66,8 @@ describe('written, changed and deleted', () => {
   test('the text is encrypted in the table, and the record of the organisation says how many and not what', async () => {
     const { id } = await s.example(BIRTH)
     await send(A.admin, 'PUT', `/${id}`, { revision: 1, example: { ...FULL, ...ORDER } })
-    // a second press deletes nothing, and the record does not say that it did
-    for (const _ of [1, 2]) expect((await send(A.admin, 'DELETE', `/${id}`)).status).toBe(200)
+    // a second press finds nothing, and the record does not say that it did
+    for (const status of [200, 404]) expect((await send(A.admin, 'DELETE', `/${id}`)).status).toBe(status)
     await s.example(BIRTH)
     const [row] = await db()`select t::text as row from studio_rule_examples t where org_id = ${orgA()}`
     expect(row.row).not.toContain('Jonas')
@@ -103,7 +103,7 @@ describe('written, changed and deleted', () => {
     await s.example(ORDER)
     expect((await change(3, { ...ORDER, hidden: [] })).body.error.details).toMatchObject({ reason: 'example_there' })
     expect((await send(A.admin, 'DELETE', `/${id}`)).status).toBe(200)
-    expect((await send(A.admin, 'DELETE', `/${id}`)).status).toBe(200)
+    expect((await send(A.admin, 'DELETE', `/${id}`)).status).toBe(404)
     expect((await change(3, {})).status).toBe(404)
   })
 
@@ -133,7 +133,7 @@ describe('written, changed and deleted', () => {
         await send(grace(), 'PUT', `/${id}`, { revision: 1, example: { ...FULL, ...ORDER } }, org), await send(grace(), 'GET', '', undefined, org),
         await send(grace(), 'POST', '/run', { rules: 'newest', after: null }, org), await send(grace(), 'DELETE', `/${id}`, undefined, org),
       ]
-      expect(answers.map(({ status }) => status)).toEqual(org === orgA() ? [404, 404, 404, 404] : [404, 200, 200, 200])
+      expect(answers.map(({ status }) => status)).toEqual(org === orgA() ? [404, 404, 404, 404] : [404, 200, 200, 404])
       expect(answers.map(({ text }) => text).join()).not.toContain('Jonas')
     }
     expect((await s.examples()).examples).toMatchObject([{ id, revision: 1 }])

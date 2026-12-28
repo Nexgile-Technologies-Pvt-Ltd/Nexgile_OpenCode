@@ -330,7 +330,7 @@ test('any text: nothing, 5,000 and 500,000 characters, Arabic, a file and a phot
 
 test('what must not get lost: the text after a refusal and a slow answer, a double press, and an example that two people change', async ({ page, org, addMember, consoleGuard }) => {
   test.slow()
-  consoleGuard.allow(/status of (401|403|409|500|503)|net::ERR_FAILED/)
+  consoleGuard.allow(/status of (40[1349]|500|503)|net::ERR_FAILED/)
   await addMember(org, ADMIN, 'admin')
   await writeRules(page.request, org, { content: { places: { input: { iban: 'hide' } } } })
   await open(page, org)
@@ -410,11 +410,12 @@ test('what must not get lost: the text after a refusal and a slow answer, a doub
   await expect(page.locator('[data-rules-save-example]')).toHaveText(en('studio.contentRules.example.saveOver'))
   await page.locator('[data-rules-save-example]').click()
   await expect(page.locator('[data-rules-example]')).toContainText('Hers.')
-  // and it is deleted, after a question
+  // and it is deleted, after a question; somebody else was faster, and nothing of that is said
   await page.locator('[data-rules-change-example]').click()
   await page.locator('[data-rules-delete-example]').click()
   await expect(dialog(page)).toContainText('“My order 4711 of 4 May.” does not run any more.')
   await expectAccessible(page)
+  await withRequest(ADMIN, (admin) => platformClient(admin).call('studio.contentRules.deleteExample', { params: { orgId: org.id, exampleId: kept!.id } }))
   await page.locator('[data-rules-delete-now]').click()
   await expect(page.locator('[data-rules-example]')).toHaveCount(0)
   await dialog(page).getByRole('button', { name: en('common.close') }).last().click()
