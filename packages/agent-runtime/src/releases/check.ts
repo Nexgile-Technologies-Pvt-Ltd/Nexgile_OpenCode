@@ -64,6 +64,17 @@ export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: strin
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }
 
+/**
+ * The agents whose answers come from this role, or for whom it stands in, and that cannot do their work with a model that calls no tools: they read, act, ask
+ * a rule or another agent, remember, open a skill or a file, calculate, or write files. All of these are tools for a model.
+ */
+export function agentsWithTools(pkg: AgentPackage, role: string): string[] {
+  return Object.values(pkg.agents).flatMap(({ id, model, tools, team, skills = [], memory, calculate, write_files: writes }) => {
+    const isOfRole = model === role || pkg.models?.models[model]?.reserve === role
+    return isOfRole && (tools.length > 0 || (team?.helpers.length ?? 0) > 0 || skills.length > 0 || memory !== undefined || calculate !== undefined || writes !== undefined) ? [id] : []
+  })
+}
+
 /** What the models of an area lack for the agents of a package: a helper reads what the agent that asks it reads, and needs its labels too. */
 export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: readonly string[]) => readonly string[]): LabelsMissing[] {
   const callers = new Map<string, Agent[]>()

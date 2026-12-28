@@ -59,7 +59,7 @@ A value that this version of the Runtime cannot use holds nowhere: a name from a
 - Each change has a number, its reason, who made it and when. **Nothing is changed or deleted later.** To go back means a new change with the old value, or with "What the settings file says".
 - Whoever saves says which change they have seen. When somebody else was faster, they are told, see that change, and nothing is written over.
 - Where a second administrator is needed, the change waits as a proposal. It shows the differences. Nobody agrees to their own. Only one proposal waits for a setting at a time; whoever made it can take it back, and any other administrator can refuse it.
-- Each of these steps stands in the [record](record.md) of the area: `setting.changed`, `setting.proposed`, `setting.proposal_refused`, `setting.proposal_withdrawn`. The record has the digest of the value, and the list has the value.
+- Each of these steps stands in the [record](record.md) of the area: `setting.changed`, `setting.proposed`, `setting.proposal_refused`, `setting.proposal_withdrawn`. The record has the digest of the value, and the list has the value. Whoever has said that they know what speaks against a change has that in it too, under `knew`.
 
 **No secret is ever stored here.** A value with the shape of a key or a password, or a field with such a name, is refused. Secrets belong to connections, to the bots of [channels](channels.md) and to [providers of models](models.md#providers-on-the-page), and are [stored encrypted](secrets.md).
 
@@ -104,6 +104,7 @@ A refusal has a word for programs in `reason`:
 | `unchanged` | 409 | It holds already |
 | `other_value` | 409 | The proposal is not the one that was looked at |
 | `in_use` | 409 | Something works with it and could not go on, such as a release that needs a connection. `message` names it |
+| `to_confirm` | 409 | Something speaks against it and does not forbid it, such as a [model that calls no tools](models.md#a-model-that-calls-no-tools) for agents that have some. `fields` say what, each under a name such as `knows.no_tools`. The same request with `"knows": ["no_tools"]` makes the change |
 
 ## A new setting
 

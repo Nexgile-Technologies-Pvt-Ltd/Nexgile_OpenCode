@@ -69036,7 +69036,7 @@
     "/api/v1/areas/{area}/settings/{name}": {
       "put": {
         "operationId": "settings.set",
-        "summary": "Changes a setting. It holds in every running copy of the Runtime within five seconds, without a restart. `replaces` is the number of its newest change, so that nobody writes over a change that they have not seen. Where another administrator has to agree, the answer is `waits`, and nothing holds yet.",
+        "summary": "Changes a setting. It holds in every running copy of the Runtime within five seconds, without a restart. `replaces` is the number of its newest change, so that nobody writes over a change that they have not seen. When something speaks against it that does not forbid it, such as a model without tools for agents that have some, the answer is `to_confirm`, and the same request with `knows` does it all the same. Where another administrator has to agree, the answer is `waits`, and nothing holds yet.",
         "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"settings\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -69083,6 +69083,14 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2000
+                  },
+                  "knows": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z_]{1,40}$"
+                    }
                   }
                 },
                 "required": [
@@ -69245,7 +69253,7 @@
     "/api/v1/areas/{area}/settings/{name}/back": {
       "post": {
         "operationId": "settings.back",
-        "summary": "Goes back to the value of an older change of this setting, or with `\"to\": 0` to what the settings file says. That is a new change with the old value: nothing is deleted. Where another administrator has to agree, the answer is `waits`, and nothing holds yet.",
+        "summary": "Goes back to the value of an older change of this setting, or with `\"to\": 0` to what the settings file says. That is a new change with the old value: nothing is deleted. When something speaks against it that does not forbid it, such as a model without tools for agents that have some, the answer is `to_confirm`, and the same request with `knows` does it all the same. Where another administrator has to agree, the answer is `waits`, and nothing holds yet.",
         "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"settings\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -69296,6 +69304,14 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2000
+                  },
+                  "knows": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z_]{1,40}$"
+                    }
                   }
                 },
                 "required": [
@@ -69646,7 +69662,7 @@
     "/api/v1/areas/{area}/settings/proposals/{proposal}/approve": {
       "post": {
         "operationId": "settings.approve",
-        "summary": "Agrees to the change of another administrator. From then on it holds. Nobody agrees to their own.",
+        "summary": "Agrees to the change of another administrator. From then on it holds. Nobody agrees to their own. When something speaks against it that does not forbid it, such as a model without tools for agents that have some, the answer is `to_confirm`, and the same request with `knows` does it all the same.",
         "description": "Needs the role administrator in the area. Not with an access key. Only where the area has \"settings\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -69679,6 +69695,14 @@
                   "digest": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "knows": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z_]{1,40}$"
+                    }
                   }
                 },
                 "required": [
@@ -70790,7 +70814,8 @@
                                         "type": "string",
                                         "enum": [
                                           "labels",
-                                          "tests"
+                                          "tests",
+                                          "tools"
                                         ]
                                       },
                                       "labels": {
@@ -71083,7 +71108,8 @@
                                               "type": "string",
                                               "enum": [
                                                 "labels",
-                                                "tests"
+                                                "tests",
+                                                "tools"
                                               ]
                                             },
                                             "labels": {
@@ -71377,7 +71403,8 @@
                                                   "type": "string",
                                                   "enum": [
                                                     "labels",
-                                                    "tests"
+                                                    "tests",
+                                                    "tools"
                                                   ]
                                                 },
                                                 "labels": {
@@ -71676,7 +71703,8 @@
                                                   "type": "string",
                                                   "enum": [
                                                     "labels",
-                                                    "tests"
+                                                    "tests",
+                                                    "tools"
                                                   ]
                                                 },
                                                 "labels": {

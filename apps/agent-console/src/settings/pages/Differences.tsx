@@ -62,7 +62,7 @@ export function Value({ value, name = '' }: { value: unknown; name?: string }) {
       {short !== null && <bdi className="wrap-anywhere">{short}</bdi>}
       {!isWhole && (
         <details>
-          <summary className="cursor-pointer text-label underline underline-offset-2">{texts.t('changes.value.show')}</summary>
+          <summary className="cursor-pointer py-1 text-label underline underline-offset-2 pointer-coarse:py-3">{texts.t('changes.value.show')}</summary>
           <pre tabIndex={0} aria-label={texts.t('changes.value.label')} role="region" className="mt-1 max-h-96 overflow-auto rounded-md border border-subtle bg-fill-hover p-2 font-mono text-mono-ui">
             {readableValue(value).split('\n').map(visible).join('\n')}
           </pre>

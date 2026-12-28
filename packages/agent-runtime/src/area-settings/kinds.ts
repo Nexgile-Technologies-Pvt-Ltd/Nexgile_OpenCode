@@ -60,6 +60,15 @@ interface Common<Value> {
 export interface SettingUsers<Value> {
   hold(tx: AreaTx): Promise<void>
   problems(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after'>): Promise<SettingProblem[]>
+  /** What speaks against the change and does not forbid it: whoever makes it, and whoever agrees to it, says that they know. `now`: other settings of the area. */
+  doubts?(tx: AreaTx, change: Pick<SettingApplied<Value>, 'key' | 'before' | 'after'>, now: (name: string) => unknown): Promise<SettingDoubt[]>
+}
+
+export interface SettingDoubt {
+  /** By which a person says that they know: `no_tools`. */
+  code: string
+  /** For people: what would go wrong, and for whom. */
+  message: string
 }
 
 /** A change on its way into the database. `before`: what held until now, as far as the Runtime can say. Undefined: nothing did, or does then. */

@@ -63,8 +63,8 @@ const RoleModel = z.object({
   staysOut: z.enum(['not_tested', 'test_failed', 'no_price']).nullable(),
   /** The rules of the whole organisation keep it from every agent (SAF-1). `labels`: those that its connection lacks; empty: its name is not allowed. */
   notAllowed: z.object({ labels: z.array(z.string()) }).nullable(),
-  /** The active packages that it does not work for. `labels`: its connection lacks some that the agent asks for. `tests`: the release has not passed its tests with it. */
-  notFor: z.array(z.object({ package: z.string(), /** Null: all agents of the package that have this role. */ agent: z.string().nullable(), why: z.enum(['labels', 'tests']), labels: z.array(z.string()) })),
+  /** The active packages that it does not work for. `labels`: its connection lacks some that the agent asks for. `tests`: the release has not passed its tests with it. `tools`: the agent has some, and the model called none in its test. */
+  notFor: z.array(z.object({ package: z.string(), /** Null: all agents of the package that have this role. */ agent: z.string().nullable(), why: z.enum(['labels', 'tests', 'tools']), labels: z.array(z.string()) })),
   /** There are more than the list has. */
   moreNotFor: z.boolean(),
 })

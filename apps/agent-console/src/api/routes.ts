@@ -8552,7 +8552,7 @@ export interface ApiRoutes {
       more: boolean
     }
   }
-  /** Changes a setting. It holds in every running copy of the Runtime within five seconds, without a restart. `replaces` is the number of its newest change, so that nobody writes over a change that they have not seen. Where another administrator has to agree, the answer is `waits`, and nothing holds yet. */
+  /** Changes a setting. It holds in every running copy of the Runtime within five seconds, without a restart. `replaces` is the number of its newest change, so that nobody writes over a change that they have not seen. When something speaks against it that does not forbid it, such as a model without tools for agents that have some, the answer is `to_confirm`, and the same request with `knows` does it all the same. Where another administrator has to agree, the answer is `waits`, and nothing holds yet. */
   'settings.set': {
     params: {
       area: string
@@ -8563,6 +8563,7 @@ export interface ApiRoutes {
       value: unknown
       replaces: number | null
       reason: string
+      knows?: Array<string>
     }
     answer: {
       state: "changed" | "waits"
@@ -8570,7 +8571,7 @@ export interface ApiRoutes {
       proposal: string | null
     }
   }
-  /** Goes back to the value of an older change of this setting, or with `"to": 0` to what the settings file says. That is a new change with the old value: nothing is deleted. Where another administrator has to agree, the answer is `waits`, and nothing holds yet. */
+  /** Goes back to the value of an older change of this setting, or with `"to": 0` to what the settings file says. That is a new change with the old value: nothing is deleted. When something speaks against it that does not forbid it, such as a model without tools for agents that have some, the answer is `to_confirm`, and the same request with `knows` does it all the same. Where another administrator has to agree, the answer is `waits`, and nothing holds yet. */
   'settings.back': {
     params: {
       area: string
@@ -8581,6 +8582,7 @@ export interface ApiRoutes {
       to: number
       replaces: number | null
       reason: string
+      knows?: Array<string>
     }
     answer: {
       state: "changed" | "waits"
@@ -8617,7 +8619,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** Agrees to the change of another administrator. From then on it holds. Nobody agrees to their own. */
+  /** Agrees to the change of another administrator. From then on it holds. Nobody agrees to their own. When something speaks against it that does not forbid it, such as a model without tools for agents that have some, the answer is `to_confirm`, and the same request with `knows` does it all the same. */
   'settings.approve': {
     params: {
       area: string
@@ -8626,6 +8628,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       digest: string
+      knows?: Array<string>
     }
     answer: {
       state: "changed" | "waits"
@@ -8782,7 +8785,7 @@ export interface ApiRoutes {
           notFor: Array<{
             package: string
             agent: string | null
-            why: "labels" | "tests"
+            why: "labels" | "tests" | "tools"
             labels: Array<string>
           }>
           moreNotFor: boolean
@@ -8828,7 +8831,7 @@ export interface ApiRoutes {
             notFor: Array<{
               package: string
               agent: string | null
-              why: "labels" | "tests"
+              why: "labels" | "tests" | "tools"
               labels: Array<string>
             }>
             moreNotFor: boolean
@@ -8873,7 +8876,7 @@ export interface ApiRoutes {
             notFor: Array<{
               package: string
               agent: string | null
-              why: "labels" | "tests"
+              why: "labels" | "tests" | "tools"
               labels: Array<string>
             }>
             moreNotFor: boolean
@@ -8918,7 +8921,7 @@ export interface ApiRoutes {
             notFor: Array<{
               package: string
               agent: string | null
-              why: "labels" | "tests"
+              why: "labels" | "tests" | "tools"
               labels: Array<string>
             }>
             moreNotFor: boolean
