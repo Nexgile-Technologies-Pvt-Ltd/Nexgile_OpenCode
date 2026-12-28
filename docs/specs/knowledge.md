@@ -1094,8 +1094,8 @@ down, a note, and a picture with a description (KNW-4). It says what was decided
   came and why, and **Go on reading** goes on from there. Of a meeting of more than eight hours the end is not read, and the panel says so.
 - **A new text of the file**: the panel says that the cards are of the older one. **Read it again** starts from the beginning and keeps what
   became something.
-- **Who said it** stands on the card. In **Settings → General** of the project an Admin can switch the names off: then it says "a participant",
-  also for who has to do something, for the source of a requirement and in its connections. The names in the text of the file stay.
+- **Who said it** stands on the card. In **Settings → General** of the project an Admin can take the tick from **Show who said something**: then it
+  says "a participant", also for who has to do something, for the source of a requirement and in its connections. The names in the text of the file stay.
 - **Where nobody is named** in a transcript, the minute is the one at which its paragraph begins.
 - **A file for named people**: only they see the cards. What you suggest from it is for everybody who can read the page, and the panel says so
   before you press. A file in **Only you** has to be published first.

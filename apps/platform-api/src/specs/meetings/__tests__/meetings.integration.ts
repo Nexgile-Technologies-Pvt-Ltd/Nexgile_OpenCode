@@ -105,7 +105,7 @@ async function newShop({ pages = SHOP_PAGES, phases = true }: { pages?: typeof S
   })
 }
 const chunksOf = (passages: readonly MeetingPassage[]) => passages.map((p) => ({ path: [...p.headingPath], text: p.text }))
-const addMeeting = (shop: { id: string }, meeting: Pick<MadeUpMeeting, 'lines' | 'file'>, by: Person = P.eddie) => addKnowledgeFile(w.t.admin, { orgId: A, projectId: shop.id, name: meeting.file, createdBy: by.userId, chunks: chunksOf(passagesOf(meeting)) })
+const addMeeting = (shop: { id: string }, meeting: Pick<MadeUpMeeting, 'lines' | 'file'>, by: Person = P.eddie) => addKnowledgeFile(w.t.admin, { orgId: A, projectId: shop.id, name: meeting.file, createdBy: by.userId, contentType: 'text/vtt', chunks: chunksOf(passagesOf(meeting)) })
 
 const at = (shop: { id: string }, fileId: string, rest = '', orgId = A) => `/api/v1/orgs/${orgId}/spec-projects/${shop.id}/meetings/${fileId}${rest}`
 const refused = (res: Answer) => [res.status, res.body?.error?.code ?? null, res.body?.error?.details?.reason ?? null]
@@ -232,6 +232,14 @@ describe('a meeting that was read', () => {
       ['1.3', 'knowledge', file, 'Leave it in, greyed out. Do not count it.'],
       ['1.4', 'knowledge', file, 'I want the merge to be tried again when it fails.'],
     ])
+    const listed = (await w.call(P.eddie, 'GET', `/api/v1/orgs/${A}/documents/${merge}/sources`)).body.items as Array<{ spoken?: { second: number; speaker: string | null } }>
+    expect(listed.map((s) => s.spoken)).toEqual([{ second: 92, speaker: 'Olivia' }, { second: 124, speaker: 'Olivia' }, { second: 281, speaker: 'Mia' }])
+    // a project that keeps no names keeps the minute
+    expect((await setNames(shop, false)).status).toBe(200)
+    const unnamed = (await w.call(P.eddie, 'GET', `/api/v1/orgs/${A}/documents/${merge}/sources`)).body.items as typeof listed
+    expect(unnamed.map((s) => s.spoken)).toEqual([{ second: 92, speaker: null }, { second: 124, speaker: null }, { second: 281, speaker: null }])
+    expect(JSON.stringify(unnamed)).not.toMatch(/Olivia|Mia/)
+    expect((await setNames(shop, true)).status).toBe(200)
     const last = await seen(P.victor, shop, file)
     expect(decisions(last).map((p) => p.result?.status)).toEqual(['accepted', 'accepted', 'open', 'accepted'])
     // whoever only reads sees it all, and has no button
@@ -755,6 +763,27 @@ describe('what the agent answers', () => {
     expect((await seen(P.eddie, shop, none)).notReadable).toBe('no_text')
     expect(refused(await press(P.eddie, shop, none))).toEqual([409, 'conflict', 'no_text'])
     expect((await press(P.eddie, shop, none, { again: 'yes' })).status).toBe(400)
+  })
+
+  test('the picture of a whiteboard is read by what somebody wrote about it, and not by the line that names it', async () => {
+    const shop = await newShop()
+    const { imageText } = await import('../../../knowledge/ingest.ts')
+    const line = (description: string | null) => imageText({ info: { contentType: 'image/png', width: 1200, height: 800 } as never, sizeBytes: 5000 }, 'Whiteboard.png', description)
+    const picture = (name: string, description: string | null) => addKnowledgeFile(w.t.admin, { orgId: A, projectId: shop.id, name, createdBy: P.eddie.userId, contentType: 'image/png', chunks: [{ path: [], text: line(description) }] })
+    const bare = await picture('Bare.png', null)
+    expect((await seen(P.eddie, shop, bare)).notReadable).toBe('no_text')
+    expect(refused(await press(P.eddie, shop, bare))).toEqual([409, 'conflict', 'no_text'])
+
+    const quote = 'A failed merge is tried again, decided.'
+    const told = await picture('Told.png', quote)
+    agent.script = (prompt) => saying([{ what: 'add', page: 'Basket merge', at: '1', text: 'IF the merge fails THEN THE SYSTEM SHALL try it again', short: 'a failed merge is tried again', quote }])(prompt)
+    good(await press(P.eddie, shop, told))
+    await agent.settle()
+    expect(agent.requests.at(-1)!.prompt).toContain(quote)
+    expect(agent.requests.at(-1)!.prompt).not.toContain('look at it with')
+    const [card] = (await seen(P.eddie, shop, told)).points
+    expect(card).toMatchObject({ kind: 'add', quote, second: null, speaker: null })
+    expect(by(good(await suggest(P.eddie, shop, told, [card!.id])), card!.short).result).toMatchObject({ type: 'suggestion', status: 'pending' })
   })
 
   test('typed notes have no minutes and no speakers, and their words are the source all the same', async () => {

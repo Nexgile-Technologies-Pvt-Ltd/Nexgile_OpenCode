@@ -17,9 +17,9 @@ export interface WaitsFor {
   other: string
 }
 
-/** `real`: a spec made through the API; all its kinds then stand in documents that open, and a suggestion is made through the API too. */
+/** `real`: a spec made through the API; all its kinds then stand in documents that open, and a suggestion is made through the API too. `meeting`: a file with the words that the decision rests on. */
 export type MakeWait =
-  | ['oneOfEach', real?: { specId: string; requirements: string; design: string }]
+  | ['oneOfEach', real?: { specId: string; requirements: string; design: string; meeting: string }]
   | ['aComment', documentId: string, of?: { body?: string; quote?: string }]
   | ['aSuggestion', documentId: string]
   | ['anApproval', of?: { title?: string }]

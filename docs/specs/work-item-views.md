@@ -181,7 +181,9 @@ Limits: 100 personal views per person in a project (and in "My work"), 50 shared
 ## Phases
 
 A project's phases (Discovery, Build, Launch, …) group items on the table, board and roadmap. Each has a name (unique
-in the project, whatever the case), a place among the others and, if you want, start and target dates. Editors, Admins
+in the project, whatever the case), a place among the others and, if you want, start and target dates and a note: **What was said
+about its time**, such as "Invoice payment: not before February", which can come from [a meeting](knowledge.md#from-a-meeting-to-requirements).
+The note stands beside the name of the phase until the phase is finished. Editors, Admins
 and Owners add, rename, reorder and delete phases with **Phases…** on the roadmap, or **Change the phases** By phase; each change is saved at once and
 everyone's roadmap follows. Deleting a phase moves its items to "No phase"; each of them shows the
 change in its history. A project has at most 200 phases.

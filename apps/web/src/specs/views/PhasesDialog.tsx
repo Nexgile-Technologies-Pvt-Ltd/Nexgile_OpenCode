@@ -1,18 +1,19 @@
 /**
  * The project's phases, managed from the roadmap (SPC-11 step 1's phases routes): add one with its dates, rename it,
- * change its start and target dates, move it up or down among the others, and delete it (its items go to "No phase").
+ * change its start and target dates and what was said about its time, move it up or down among the others, and delete it (its items go to "No phase").
  * Each change is saved at once; the roadmap's bands and lanes follow (the change also comes as a `phase.changed` event
  * to everyone else on the page).
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { WorkItemPhase } from '@nexgile/platform-client'
+import { VIEW_LIMITS, type WorkItemPhase } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { TextSave } from '../components/TextSave'
 import { useWordHelp } from '../help/useWordHelp'
 import { useSaveTurns } from '../hooks/save-turns'
+import { useFieldDraft } from '../hooks/useFieldDraft'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import type { TableClient } from './model/table-store'
 
@@ -27,6 +28,38 @@ export interface PhasesDialogProps {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/** What was said about the time of a phase, a line for each thing: a meeting puts "not before February" there (KNW-4). Saved when it is left. */
+function PhaseNote({ id, phase, onSave }: { id: string; phase: WorkItemPhase; onSave(note: string | null): void }) {
+  const { t } = useTranslation()
+  const note = phase.note ?? ''
+  const field = useFieldDraft(note)
+  return (
+    <div className="flex flex-col gap-1 text-caption">
+      <label htmlFor={id}>{t('specs.views.phases.note')}</label>
+      <textarea
+        id={id}
+        rows={Math.min(4, Math.max(1, field.draft.split('\n').length))}
+        maxLength={VIEW_LIMITS.phaseNoteChars}
+        className="min-w-0 rounded-md border border-border bg-background px-2 py-1 text-label-sm"
+        value={field.draft}
+        onChange={(event) => field.type(event.target.value)}
+        onFocus={field.mayResend}
+        onBlur={() => {
+          const next = field.draft.trim()
+          if (field.isAsBefore() || next === note.trim()) return field.back()
+          if (field.isSent(next)) return
+          field.send(next)
+          onSave(next || null)
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') field.back()
+        }}
+        data-phase-note={phase.id}
+      />
+    </div>
+  )
+}
 
 export function PhasesDialog(props: PhasesDialogProps) {
   const { t } = useTranslation()
@@ -62,7 +95,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
     }
     return isStored
   }
-  const update = (phaseId: string, body: { name?: string; position?: number; startDate?: string | null; targetDate?: string | null }) =>
+  const update = (phaseId: string, body: { name?: string; position?: number; startDate?: string | null; targetDate?: string | null; note?: string | null }) =>
     run(() => client.call('specs.phases.update', { params: { orgId, phaseId }, body }), body.position === undefined ? setIsSaving : setBusy)
   // a start after the target is not sent: the field keeps the day that was typed, and the words say what is wrong
   const setDay = (p: WorkItemPhase, change: { startDate?: string | null; targetDate?: string | null }) => {
@@ -139,6 +172,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
                   )}
                 </div>
               </div>
+              <PhaseNote id={`${id}-${p.id}-note`} phase={p} onSave={(note) => void update(p.id, { note })} />
             </li>
           ))}
         </ol>

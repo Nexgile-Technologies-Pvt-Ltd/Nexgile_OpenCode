@@ -4,11 +4,16 @@
  * file come as the reader asks for them.
  *
  * SRC-16: words that were left out for the agent stand in their place, marked and with the reason, for the person.
+ *
+ * KNW-4: a transcript is shown as its lines, and what decided something is marked and leads to its card.
  */
 import { Fragment, useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_LEFT_OUT_CHARS, type KnowledgeLeftOutWhy, type KnowledgeText as Text, type KnowledgeTextPart, type KnowledgeTextPassage } from '@nexgile/platform-client/schemas/knowledge-text'
 import { SecondaryButton } from '../../pages/page-parts'
+import { shownLines } from '@nexgile/file-readers/transcript-text'
+import { partAt, secondOfHeading } from './meeting/model'
+import { DecidedWords, SpokenLines, type TextOfMeeting } from './meeting/SpokenLines'
 import { leftOutPieces, markIn, piecesOf, textBlocks, type Span } from './text-blocks'
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -24,25 +29,51 @@ export interface KnowledgeTextProps {
   onPart(part: number): void
   /** The part to scroll to, once: that of the passage, or the one that was asked for. */
   target: { part: number; round: number } | null
+  /** KNW-4: the file may come from a meeting: a transcript is shown line by line, and what decided something leads to its card. */
+  meeting?: TextOfMeeting | undefined
 }
 
 type Passage = Pick<KnowledgeTextPassage, 'start' | 'end'> | null
 
-export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, target }: KnowledgeTextProps) {
+export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, target, meeting }: KnowledgeTextProps) {
   const { t } = useTranslation()
   const box = useRef<HTMLDivElement>(null)
   const [first, last] = [text.parts[0]?.part ?? 0, text.parts.at(-1)?.part ?? -1]
+  const openedAt = useRef(meeting?.onOpenedAt)
+  openedAt.current = meeting?.onOpenedAt
   useEffect(() => {
     const view = box.current
     if (!view || !target) return
     const at = (target.round === 0 ? view.querySelector('[data-passage-mark]') : null) ?? view.querySelector(`[data-text-part="${target.part}"]`)
     if (at) view.scrollTop += at.getBoundingClientRect().top - view.getBoundingClientRect().top - (target.round === 0 ? view.clientHeight / 3 : 0)
+    const line = target.round === 0 ? at?.closest<HTMLElement>('[data-spoken-line]') : null
+    if (line) openedAt.current?.(Number(line.dataset.spokenLine))
   }, [target])
 
+  // a card asked for the words of its minute: they come into view, after their part was read where it is not here yet
+  const shown = meeting?.shown ?? null
+  const isShown = useRef(shown)
+  useEffect(() => {
+    const view = box.current
+    if (!view || !shown || isShown.current === shown) return
+    const part = partAt(text.contents, shown.second)
+    const lines = [...view.querySelectorAll<HTMLElement>('[data-spoken-line]')]
+    const line = lines.find((l) => Number(l.dataset.spokenLine) === shown.second) ?? (text.parts.some((p) => p.part === part) ? lines.filter((l) => Number(l.dataset.spokenLine) < shown.second).at(-1) : undefined)
+    if (line) {
+      isShown.current = shown
+      view.scrollTop += line.getBoundingClientRect().top - view.getBoundingClientRect().top - view.clientHeight / 3
+      // the box itself may stand below what the window shows
+      line.scrollIntoView({ block: 'nearest' })
+    } else if (part !== null && loading === null) onPart(part)
+  }, [shown, text, loading, onPart])
+  // the lines of a transcript begin with their times: the times once more beside them would only take their room
+  const isSpoken = meeting !== undefined && text.contents.some((h) => secondOfHeading(h.text) !== null)
+  let heading: string | null = null
+
   return (
-    <div className="flex min-w-0 flex-col gap-3 lg:flex-row" data-knowledge-text="" data-knowledge-text-parts={text.total}>
+    <div className={`flex min-w-0 flex-col gap-3 ${isSpoken ? '' : 'lg:flex-row'}`} data-knowledge-text="" data-knowledge-text-parts={text.total}>
       {text.contents.length > 1 && (
-        <details open={text.contents.length <= 12 || undefined} className="min-w-0 shrink-0 rounded-md border border-border p-2 text-label-sm lg:w-64 lg:self-start" data-knowledge-contents="">
+        <details open={(!isSpoken && text.contents.length <= 12) || undefined} className={`min-w-0 shrink-0 rounded-md border border-border p-2 text-label-sm ${isSpoken ? '' : 'lg:w-64 lg:self-start'}`} data-knowledge-contents="">
           <summary className={`min-h-6 cursor-pointer rounded-sm font-medium ${FOCUS}`}>{t('specs.knowledge.file.contents')}</summary>
           <nav aria-label={t('specs.knowledge.file.contents')} tabIndex={0} className={`max-h-[60vh] overflow-auto ${FOCUS}`}>
             {text.contents.some((h) => h.about) && <p className="py-1 text-foreground/70">{t('specs.knowledge.file.about')}</p>}
@@ -71,9 +102,11 @@ export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, t
             {t(loading === 'earlier' ? 'specs.knowledge.file.loading' : 'specs.knowledge.file.earlier')}
           </SecondaryButton>
         )}
-        {text.parts.map((part, i) => (
-          <TextPart key={part.part} part={part} passage={text.passage} newPage={part.page !== null && part.page !== text.parts[i - 1]?.page ? part.page : null} />
-        ))}
+        {text.parts.map((part, i) => {
+          // the parts of one long turn have its heading once: over the first
+          heading = part.headings.at(-1)?.text ?? heading ?? text.contents.filter((h) => h.part <= part.part).at(-1)?.text ?? null
+          return <TextPart key={part.part} part={part} passage={text.passage} newPage={part.page !== null && part.page !== text.parts[i - 1]?.page ? part.page : null} heading={heading} meeting={meeting} />
+        })}
         {last + 1 < text.total && (
           <SecondaryButton onClick={onLater} disabled={loading !== null} data-text-later="">
             {t(loading === 'later' ? 'specs.knowledge.file.loading' : 'specs.knowledge.file.later')}
@@ -105,12 +138,13 @@ function Words({ text, leftOut }: { text: string; leftOut: KnowledgeTextPart['le
   )
 }
 
-function TextPart({ part, passage, newPage }: { part: KnowledgeTextPart; passage: Passage; newPage: number | null }) {
+function TextPart({ part, passage, newPage, heading, meeting }: { part: KnowledgeTextPart; passage: Passage; newPage: number | null; heading: string | null; meeting: TextOfMeeting | undefined }) {
   const { t } = useTranslation()
   const { text } = part
   const mark = markIn(passage, part.part, text)
   // a passage of which only the heading is known: its headings are marked
   const isHeading = passage?.start != null && passage.end === null && passage.start.part === part.part
+  const lines = meeting && heading !== null ? shownLines(heading, text) : null
   const words = (span: Span): ReactNode =>
     piecesOf(span, mark).map((piece) =>
       piece.marked ? (
@@ -123,11 +157,13 @@ function TextPart({ part, passage, newPage }: { part: KnowledgeTextPart; passage
         <Words key={piece.from} text={text.slice(piece.from, piece.to)} leftOut={part.leftOut} />
       ),
     )
+  /** The words of something that is no transcript, with those marked that decided something. */
+  const decided = (span: Span): ReactNode => (meeting && meeting.points.length > 0 ? <DecidedWords text={text} span={span} points={meeting.points} onCard={meeting.onCard} words={words} /> : words(span))
   return (
-    <div className="flex min-w-0 flex-col gap-2 py-1.5" data-text-part={part.part}>
+    <div className={`flex min-w-0 flex-col ${lines ? '' : 'gap-2 py-1.5'}`} data-text-part={part.part}>
       {newPage !== null && <p className="border-t border-border pt-1 text-label-sm text-foreground/70" data-text-page={newPage}>{t('specs.knowledge.file.page', { page: newPage })}</p>}
       {part.headings.map((h, i) => (
-        <p key={i} role="heading" aria-level={Math.min(h.depth + 2, 6)} dir="auto" className={`break-words ${HEADING[Math.min(h.depth - 1, 2)]}`}>
+        <p key={i} role="heading" aria-level={Math.min(h.depth + 2, 6)} dir="auto" className={lines && !isHeading ? 'sr-only' : `break-words ${HEADING[Math.min(h.depth - 1, 2)]}`}>
           {isHeading && i === part.headings.length - 1 ? (
             <mark className={MARK} tabIndex={-1} data-passage-mark="">
               <span className="sr-only">{t('specs.knowledge.file.markSection')} </span>
@@ -138,10 +174,11 @@ function TextPart({ part, passage, newPage }: { part: KnowledgeTextPart; passage
           )}
         </p>
       ))}
-      {textBlocks(text).map((block, i) =>
+      {lines && <SpokenLines lines={lines} text={text} meeting={meeting!} words={words} />}
+      {!lines && textBlocks(text).map((block, i) =>
         block.kind === 'text' ? (
           <p key={i} dir="auto" className="whitespace-pre-wrap break-words">
-            {words(block.span)}
+            {decided(block.span)}
           </p>
         ) : (
           <div key={i} className={`max-w-full overflow-x-auto ${FOCUS}`} role="region" aria-label={t('specs.knowledge.file.table')} tabIndex={0}>
@@ -149,7 +186,7 @@ function TextPart({ part, passage, newPage }: { part: KnowledgeTextPart; passage
               <thead>
                 <tr>
                   {block.heading.map((cell, k) => (
-                    <th key={k} scope="col" dir="auto" className="border border-border bg-foreground/[0.04] px-2 py-1 text-start align-top font-medium">{words(cell)}</th>
+                    <th key={k} scope="col" dir="auto" className="border border-border bg-foreground/[0.04] px-2 py-1 text-start align-top font-medium">{decided(cell)}</th>
                   ))}
                 </tr>
               </thead>
@@ -157,7 +194,7 @@ function TextPart({ part, passage, newPage }: { part: KnowledgeTextPart; passage
                 {block.rows.map((row, r) => (
                   <tr key={r}>
                     {row.map((cell, k) => (
-                      <td key={k} dir="auto" className="border border-border px-2 py-1 align-top">{words(cell)}</td>
+                      <td key={k} dir="auto" className="border border-border px-2 py-1 align-top">{decided(cell)}</td>
                     ))}
                   </tr>
                 ))}

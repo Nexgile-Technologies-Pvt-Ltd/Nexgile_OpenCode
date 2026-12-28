@@ -11,7 +11,7 @@ import { GoesOn } from '../agent/chat/TodoCard'
 import { ShellLink } from '../components/parts'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { formatList } from '../../format'
-import { nameOf, passageHref, workItemHref } from '../sources/SourceList'
+import { nameOf, passageHref, saidWords, workItemHref } from '../sources/SourceList'
 import { changeAuthor } from './dock-model'
 import { noteOf, shortText } from './panel-model'
 import { REVIEW_ARIA_KEYS, reviewKeyLabel } from './review-model'
@@ -34,7 +34,7 @@ export function sourcesOfChange(id: string, proposed: readonly RequirementSource
     if (source.suggestionId !== id) continue
     const file = nameOf(source, t)
     // the last heading above the words says where in a long file they stand
-    const heading = source.readable && source.kind === 'knowledge' ? source.headingPath?.at(-1) : undefined
+    const heading = source.readable && source.kind === 'knowledge' ? (saidWords(source, t) ?? source.headingPath?.at(-1)) : undefined
     const name = heading && heading !== file ? t('specs.suggestions.dock.sourcePlace', { name: file, place: heading }) : file
     const href = source.kind === 'work_item' ? workItemHref(source.name, pathname) : passageHref(source, pathname)
     if (!found.has(name)) found.set(name, { id: source.id, name, href })

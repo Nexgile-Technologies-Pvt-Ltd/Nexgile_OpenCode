@@ -38,6 +38,7 @@ import { WithdrawnBadge, WithdrawnReason } from './FileWithdrawn'
 import { KnowledgePreview, type KnowledgePreviewClient, type KnowledgePreviewProps } from './KnowledgePreview'
 import { KnowledgeTextView } from './KnowledgeText'
 import { knowledgeDownloadPath } from './model'
+import type { TextOfMeeting } from './meeting/SpokenLines'
 import { OpenAtSource } from './OpenAtSource'
 import { pdfMark } from './pdf-mark'
 import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
@@ -102,6 +103,8 @@ export interface FileTextProps {
   look?: Pick<KnowledgePreviewProps, 'canManage' | 'person' | 'onCorrected'>
   /** KNW-1: whether a text is shown as it looks too. It stays so while a new version of it is read. */
   looking?: { isOpen: boolean; toggle(): void }
+  /** KNW-4: what a meeting decided, marked in its words. */
+  meeting?: TextOfMeeting | undefined
 }
 
 /** The file's version, what is said of it, and its content. */
@@ -138,7 +141,7 @@ function FileText(props: FileTextProps) {
 }
 
 /** What the file says: a PDF as it looks, the text as agents read it, and the passage that the address names, marked. */
-export function FileContent({ detail, text, read, projectKey, passageId, asked, client, look, looking }: FileTextProps) {
+export function FileContent({ detail, text, read, projectKey, passageId, asked, client, look, looking, meeting }: FileTextProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
@@ -251,7 +254,7 @@ export function FileContent({ detail, text, read, projectKey, passageId, asked, 
                 {text.parts.some((part) => part.leftOut) && <span data-knowledge-left-out-hint=""> {t('specs.knowledge.file.leftOut.hint')}</span>}
               </p>
               {read.problem !== null && <SpecsProblemNotice problem={specsProblem(read.problem)} />}
-              <KnowledgeTextView text={text} loading={read.loading} target={read.target} onEarlier={() => void read.earlier()} onLater={() => void read.later()} onPart={read.jump} />
+              <KnowledgeTextView text={text} loading={read.loading} target={read.target} onEarlier={() => void read.earlier()} onLater={() => void read.later()} onPart={read.jump} meeting={meeting} />
             </div>
           ))}
       </div>

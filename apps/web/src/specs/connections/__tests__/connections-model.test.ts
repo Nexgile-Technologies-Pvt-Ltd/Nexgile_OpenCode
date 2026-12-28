@@ -1,8 +1,9 @@
 /** What the map and the list of connections show, and their words (LNK-2, LNK-3). */
 import { describe, expect, test } from 'bun:test'
 import { CONNECTION_KINDS, CONNECTION_MEANINGS, CONNECTION_PARTS, type ConnectionKind, type Connections, type OpenConnectionNode } from '@nexgile/platform-client'
+import { clockOf } from '../../clock'
 import en from '@nexgile/shared/i18n/locales/en.json'
-import { clockOf, dayWords, factWords, GAP_KEYS, GAPS, gapId, gapsOf, GROUP_FROM, groupId, groupWords, hrefOfNode, isUnproved, KIND_KEYS, KINDS_KEYS, lineWords, MEANING_KEYS, pageTitle, PART_KEYS, relationsOf, shownConnections, titleOf, wholeTitle, withMore, type WordsAt } from '../connections-model'
+import { dayWords, factWords, GAP_KEYS, GAPS, gapId, gapsOf, GROUP_FROM, groupId, groupWords, hrefOfNode, isUnproved, KIND_KEYS, KINDS_KEYS, lineWords, MEANING_KEYS, pageTitle, PART_KEYS, relationsOf, shownConnections, titleOf, wholeTitle, withMore, type WordsAt } from '../connections-model'
 
 const words = en as Record<string, string>
 /** The strings file, as i18next reads it. */
