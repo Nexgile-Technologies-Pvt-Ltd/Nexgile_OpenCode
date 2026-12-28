@@ -76,11 +76,11 @@ export function WaitingMeeting({ meeting, place, mayAdd, isOn, onAnswer }: {
       )}
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
         {isOn && (
-          <PrimaryButton className="!px-3 !text-label-sm" disabled={busy !== null} aria-label={t('specs.knowledge.arrivals.waiting.takeOf', { name: meeting.name })} onClick={() => void answer('take')} data-arrivals-take="">
+          <PrimaryButton className="!px-3 !text-label-sm" disabled={busy !== null} aria-label={busy === 'take' ? undefined : t('specs.knowledge.arrivals.waiting.takeOf', { name: meeting.name })} onClick={() => void answer('take')} data-arrivals-take="">
             {t(busy === 'take' ? 'specs.knowledge.arrivals.waiting.busy' : 'specs.knowledge.arrivals.waiting.take')}
           </PrimaryButton>
         )}
-        <SecondaryButton className="!px-3 !text-label-sm" disabled={busy !== null} aria-label={t('specs.knowledge.arrivals.waiting.leaveOf', { name: meeting.name })} onClick={() => void answer('leave')} data-arrivals-leave="">
+        <SecondaryButton className="!px-3 !text-label-sm" disabled={busy !== null} aria-label={busy === 'leave' ? undefined : t('specs.knowledge.arrivals.waiting.leaveOf', { name: meeting.name })} onClick={() => void answer('leave')} data-arrivals-leave="">
           {t(busy === 'leave' ? 'specs.knowledge.arrivals.waiting.busy' : 'specs.knowledge.arrivals.waiting.leave')}
         </SecondaryButton>
         {isOn && (mayAdd ? (
