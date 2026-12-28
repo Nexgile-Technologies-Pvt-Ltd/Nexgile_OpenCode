@@ -591,6 +591,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.suggestion.accepted` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | A suggestion was accepted: its change is now in the document. |
 | `specs.suggestion.rejected` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | A suggestion was rejected: the document keeps its text. |
 | `specs.suggestion.withdrawn` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | The author took their suggestion back. |
+| `specs.suggestion.taken_back` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | An accepted suggestion was undone: the document has the text of before, and the comment that it had settled is open again. |
 | `specs.suggestion.outdated` | `spec_suggestion` | `project_id`, `document_id`, `source`, `kind`, `before_bytes`, `after_bytes` |  | The text a suggestion changed is gone from the document, so it can no longer be decided. |
 | `specs.source.added` | `requirement_source` | `project_id`, `document_id`, `kind`, `proposed` |  | A source was attached to a place of a document (a criterion, a requirement or a heading): its kind, and whether it waits with a suggestion. |
 | `specs.source.removed` | `requirement_source` | `project_id`, `document_id`, `kind`, `proposed` |  | A source was taken away from a place of a document; the versions that had it still show it. |

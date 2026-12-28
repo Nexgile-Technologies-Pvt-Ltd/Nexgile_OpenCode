@@ -36,6 +36,8 @@ export const MeResponse = z.strictObject({
     displayName: z.string().max(200).nullable(),
     /** Null until they say. Older servers omit it. */
     workArea: WorkAreaSchema.nullable().optional(),
+    /** RVW-4: their press on the change that a finding offers accepts it too, where they may. Older servers omit it. */
+    acceptsAtOnce: z.boolean().optional(),
   }),
   /** Send it as `X-CSRF-Token` on POST, PUT, PATCH and DELETE in cookie mode. New at every sign-in. */
   csrfToken: z.string().min(1).max(512),
@@ -71,12 +73,12 @@ export const DisplayName = z
   .regex(/^[^\p{Cc}]*$/u, 'must not contain control characters')
   .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
-/** What to change: the name, the work area (null takes it back), or both. */
+/** What to change: the name, the work area (null takes it back), whether offered changes are accepted at once, or several of them. */
 export const UpdateMeBody = z
-  .strictObject({ displayName: DisplayName.optional(), workArea: WorkAreaSchema.nullable().optional() })
-  .refine((body) => body.displayName !== undefined || body.workArea !== undefined, { message: 'needs displayName or workArea' })
-/** Both as they are now. */
-export const UpdateMeResponse = z.strictObject({ displayName: z.string().max(200).nullable(), workArea: WorkAreaSchema.nullable().optional() })
+  .strictObject({ displayName: DisplayName.optional(), workArea: WorkAreaSchema.nullable().optional(), acceptsAtOnce: z.boolean().optional() })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), { message: 'needs displayName, workArea or acceptsAtOnce' })
+/** All of them as they are now. */
+export const UpdateMeResponse = z.strictObject({ displayName: z.string().max(200).nullable(), workArea: WorkAreaSchema.nullable().optional(), acceptsAtOnce: z.boolean().optional() })
 
 export const CurrentOrgBody = z.strictObject({ orgId: Id })
 export const CurrentOrgResponse = z.strictObject({ currentOrgId: Id })

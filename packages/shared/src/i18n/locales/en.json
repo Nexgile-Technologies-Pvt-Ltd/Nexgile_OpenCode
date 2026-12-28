@@ -23218,6 +23218,8 @@
   "specs.project.activity.suggestionOutdated": "The text that a suggested change was for was removed",
   "specs.project.activity.suggestionRejected": "{{actor}} rejected a suggested change",
   "specs.project.activity.suggestionRejectedInSpec": "{{actor}} rejected a suggested change in {{spec}}",
+  "specs.project.activity.suggestionTakenBack": "{{actor}} undid a suggested change that was accepted",
+  "specs.project.activity.suggestionTakenBackInSpec": "{{actor}} undid a suggested change in {{spec}} that was accepted",
   "specs.project.activity.suggestionWithdrawn": "{{actor}} took back a suggested change",
   "specs.project.activity.suggestionWithdrawnInSpec": "{{actor}} took back a suggested change in {{spec}}",
   "specs.project.activity.templateReset": "{{actor}} reset a document template to the built-in text",

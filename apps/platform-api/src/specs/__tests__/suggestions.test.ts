@@ -158,6 +158,8 @@ describe('suggestionJson', () => {
     decidedByName: null,
     decidedAt: null,
     answersThreadId: null,
+    answersHere: false,
+    canUndo: false,
     createdAt: new Date('2026-12-02T10:00:00.000Z'),
     updatedAt: new Date('2026-12-02T10:00:01.000Z'),
   }
@@ -173,7 +175,9 @@ describe('suggestionJson', () => {
     expect(Suggestion.parse(decided)).toMatchObject({ status: 'accepted', decidedByName: 'Ben', decidedAt: '2026-12-02T11:00:00.000Z', decisionNote: 'ok' })
     // SYNC-4: the thread it answers, or null
     expect(out.answersThreadId).toBeNull()
-    expect(Suggestion.parse(suggestionJson({ ...row, answersThreadId: row.documentId })).answersThreadId).toBe(row.documentId)
+    expect(Suggestion.parse(suggestionJson({ ...row, answersThreadId: row.documentId, answersHere: true })).answersThreadId).toBe(row.documentId)
+    // RVW-4: that of another document is not named: the reader may not be able to open it
+    expect(suggestionJson({ ...row, answersThreadId: row.documentId, answersHere: false }).answersThreadId).toBeNull()
   })
 
   test("SYNC-4: an answered thread's note names the suggestion by what it changes, each text on one line and at most 120 characters", () => {

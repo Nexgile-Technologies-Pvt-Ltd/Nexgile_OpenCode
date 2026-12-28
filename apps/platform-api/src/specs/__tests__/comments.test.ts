@@ -160,6 +160,7 @@ describe('the answer', () => {
     offer: null,
     other: null,
     notAProblem: null,
+    settledBy: null,
   }
   const comment: CommentRow = {
     id: id(6),

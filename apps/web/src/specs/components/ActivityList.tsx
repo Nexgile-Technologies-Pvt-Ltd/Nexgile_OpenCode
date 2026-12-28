@@ -471,6 +471,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.suggestion.accepted': 'specs.project.activity.suggestionAccepted',
   'specs.suggestion.rejected': 'specs.project.activity.suggestionRejected',
   'specs.suggestion.withdrawn': 'specs.project.activity.suggestionWithdrawn',
+  'specs.suggestion.taken_back': 'specs.project.activity.suggestionTakenBack',
   'specs.suggestion.outdated': 'specs.project.activity.suggestionOutdated',
   // test cases, runs, bugs and accounts
   'specs.test_accounts.approved': 'specs.project.activity.testAccountsApproved',
@@ -544,6 +545,7 @@ const IN_SPEC_KEYS: Readonly<Record<string, string>> = {
   'specs.suggestion.accepted': 'specs.project.activity.suggestionAcceptedInSpec',
   'specs.suggestion.rejected': 'specs.project.activity.suggestionRejectedInSpec',
   'specs.suggestion.withdrawn': 'specs.project.activity.suggestionWithdrawnInSpec',
+  'specs.suggestion.taken_back': 'specs.project.activity.suggestionTakenBackInSpec',
 }
 
 const SOURCE_KEYS: Readonly<Record<string, string>> = {

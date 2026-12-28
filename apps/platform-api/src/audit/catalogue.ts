@@ -2559,6 +2559,12 @@ export const AUDIT_ACTIONS = {
     description: 'The author took their suggestion back.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'person', kind: 'replace', before_bytes: 10, after_bytes: 10 },
   },
+  'specs.suggestion.taken_back': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'An accepted suggestion was undone: the document has the text of before, and the comment that it had settled is open again.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'agent', kind: 'replace', before_bytes: 11, after_bytes: 16 },
+  },
   'specs.suggestion.outdated': {
     targetType: 'spec_suggestion',
     details: SuggestionDetails,

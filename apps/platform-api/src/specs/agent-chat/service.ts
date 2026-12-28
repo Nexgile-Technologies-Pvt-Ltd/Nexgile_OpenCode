@@ -88,7 +88,7 @@ import { RESTRICTED_FLAG } from '../restricted/switch.ts'
 import { SCOPE_FLAG } from '../scope/flag.ts'
 import { refuseNotNow } from '../scope/not-now.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
-import { createSuggestion, suggestNewLines, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { createSuggestion, numberedFrom, suggestNewLines, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { keyOf } from '../work-items/records.ts'
 import { addLink, createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { addContext } from '../work-items/context.ts'
@@ -1699,9 +1699,6 @@ async function applySuggestionRest(env: AgentChatEnv, input: ApplyInput, chat: A
   )
   return appliedOut(env, message, input.proposalId)
 }
-
-/** The items of a list that begins with `given`, numbered from `next` on. */
-const numberedFrom = (text: string, given: number, next: number): string => text.replace(/^( ?(?:[-*+] \[[ xX]\] )?)(\d{1,6})(?=[.)][ \t])/gm, (_, before: string, n: string) => `${before}${Number(n) - given + next}`)
 
 /**
  * One change as SPC-04 suggestions, at the first form of its quote that is in the document (`quoteForms`): as the agent

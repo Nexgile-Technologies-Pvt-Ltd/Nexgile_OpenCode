@@ -151,6 +151,37 @@ open comment with a kind is a **finding**, and can be seen as one. Without them 
   copied address show the same.
 - Whoever writes a comment can choose a kind; it starts without one. In an open thread its author and project Editors, Admins and Owners change it.
 
+### Take the offered change
+
+The change that a finding offers becomes a [suggestion](suggestions.md) at its text: by the person who pressed, with the agent that wrote the
+finding as its source. The two belong together:
+
+| What happens to the suggestion | The finding |
+|---|---|
+| It waits | Stays open, and says who suggested the change |
+| Accepted | Settled, "settled by this change". The thread has a note with the change and the name of whoever accepted it |
+| Rejected | Stays open, with a note by whoever rejected it. The change can be taken again |
+| Taken back while it waits | As before |
+| Taken back after it was accepted | Open again, with a note, and the text is as it was before |
+
+- **Accept at once.** Whoever may decide on suggestions can have the same press accept the change. It is a choice of each person, off at first
+  (`acceptsAtOnce` of `me.update`). For whoever may only suggest, and in an [approved](approvals.md) document, the change waits: an approved
+  document is never opened again by this press.
+- **A finding has one change that waits.** A second press, or a second person at the same moment, gets the one there is.
+- **Only where the words still stand.** The change goes to the passage wherever it is by now. When somebody changed the words it was offered
+  for, nothing is written. The agent can then write it again: the finding gets the new change, for the words of now, and its thread says
+  so. A change that was written again since the page was read is not taken either, so nobody gets another text than the one they saw.
+- **A new criterion or task** goes after the last one of its list with the next free number, because the number of a criterion is its ID.
+- **A contradiction has two sides.** The change for the other place becomes a suggestion in the other document, for which the person needs the
+  right there. The note in the thread then names no word of that document, and its suggestion names no comment.
+- **Several at once**: up to 50 findings in one step. Each has its own answer, and one whose words changed does not stop the others. Two that
+  write other words for the same text both wait, so that a person chooses.
+- **Taking an accepted change back** puts the old text back where nobody changed the new one since; work beside it stays. It needs the right to
+  decide. For an approved document the approval has to be taken back first.
+
+The [API](../cloud/rest-api.md): `specs.offers.take` and `specs.offers.takeBack`, and `suggestion` of a thread: the change that waits or that
+settled it. Its ids are left out for whoever may not open the document it is in.
+
 ### Not a problem
 
 Whoever may resolve a finding can also say that it is **not a problem**, with the reason in one line of at most 200 characters.
@@ -207,6 +238,7 @@ members only.
 | Comments in a thread | 200 |
 | Threads in a document | 2,000 |
 | The change a comment offers | 4,000 characters; 40 for the words on its button |
+| Changes taken in one step | 50 |
 | The words of the other place | 1,000 characters, one document, file or place in the code |
 | Comments a person writes | 30 a minute |
 | Editing a comment | 7 days after it was written |

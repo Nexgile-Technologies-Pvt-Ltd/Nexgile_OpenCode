@@ -72,7 +72,7 @@ export const SCANS: readonly Scan[] = [
     tables: ['spec_suggestions'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.suggestions')<ScanRow>`
-      select s.id::text as id, s.id::text as object, s.project_id as "projectId", s.document_id as "documentId", jsonb_build_array(s.before_text, s.after_text, s.note, s.decision_note, s.anchor) as text
+      select s.id::text as id, s.id::text as object, s.project_id as "projectId", s.document_id as "documentId", jsonb_build_array(s.before_text, s.after_text, s.note, s.decision_note, s.anchor, s.undo) as text
       from spec_suggestions s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
   },
   {

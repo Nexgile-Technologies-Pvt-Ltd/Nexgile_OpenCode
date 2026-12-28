@@ -61,6 +61,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import {
   COMMENT_LIMITS,
   commentMentions,
+  OFFER_SIDES,
   type CommentAgentRating,
   type CommentAnchor,
   type CommentAnchorInput,
@@ -68,8 +69,10 @@ import {
   type CommentPlace,
   type CommentPlaceInput,
   type CommentSource,
+  type CommentSuggestion,
   type CommentThreadStatus,
   type FindingKind,
+  type OfferSide,
   type SPECS_COMMENTS_ROUTES,
   type SuggestionSourceRef,
   type ThreadDifference,
@@ -96,7 +99,7 @@ import { attachmentsOfComments } from './attachments.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject, specsResolver } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
-import { checkedPlace, checkOfferPlace, dismissedFindings, dismissedThatSays, openFindingCounts, openThreadsOn, placeOfInput, placesOf, textsOfOffer, threadThatSays, wordsAround, type OnlyOnce, type OpenThread, type StoredPlace } from './comment-kinds.ts'
+import { changeOf, changesOf, checkedPlace, checkOfferPlace, dismissedFindings, dismissedThatSays, openFindingCounts, openThreadsOn, placeOfInput, placesOf, stillFits, textsOfOffer, threadThatSays, wordsAround, type OnlyOnce, type OpenThread, type StoredPlace } from './comment-kinds.ts'
 import { documentLink } from './document-link.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import { questionsOfThreads } from './source-questions/store.ts'
@@ -194,6 +197,8 @@ export interface ThreadRow {
   other: StoredPlace | null
   /** RVW-2: the comment that says why it is not a problem, on a thread that was resolved with it. */
   notAProblem: string | null
+  /** RVW-4: of a resolved thread the suggestion that settled it. */
+  settledBy: string | null
 }
 
 export interface CommentRow {
@@ -218,7 +223,8 @@ const THREAD_COLUMNS = (tx: OrgTx) => tx.fragment`
   t.created_by as "createdBy", uc.display_name as "createdByName", t.created_at as "createdAt", t.updated_at as "updatedAt",
   t.agent_rating as "agentRating", t.rated_by as "ratedBy", urt.display_name as "ratedByName", t.rated_at as "ratedAt",
   t.members_only as "membersOnly",
-  t.kind, t.offer, t.other, case when t.status = 'resolved' then t.not_a_problem end as "notAProblem"`
+  t.kind, t.offer, t.other, case when t.status = 'resolved' then t.not_a_problem end as "notAProblem",
+  case when t.status = 'resolved' then t.settled_by end as "settledBy"`
 
 const COMMENT_COLUMNS = (tx: OrgTx) => tx.fragment`
   c.id, c.thread_id as "threadId", c.author_user_id as "authorUserId", u.display_name as "authorName", c.source,
@@ -297,8 +303,8 @@ export function writtenByAgent(c: Pick<CommentRow, 'source' | 'sourceRef'> | und
   return c.source === 'automation' && !!(c.sourceRef?.agentRunId || c.sourceRef?.agentChatMessageId)
 }
 
-/** `place`: the thread's other place as the reader may see it (`placesOf`). */
-export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean, question?: ThreadQuestion, place?: CommentPlace, difference?: ThreadDifference) {
+/** `place`: the thread's other place as the reader may see it (`placesOf`). `suggestion`: the one that waits for it, or settled it (`changesOf`). */
+export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean, question?: ThreadQuestion, place?: CommentPlace, difference?: ThreadDifference, suggestion?: CommentSuggestion) {
   return {
     id: t.id,
     projectId: t.projectId,
@@ -326,6 +332,7 @@ export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread
     offer: t.offer,
     other: t.other ? (place ?? { readable: false as const, type: t.other.type }) : null,
     notAProblem: t.notAProblem,
+    suggestion: suggestion ?? null,
     comments: comments.map(commentJson),
   }
 }
@@ -337,7 +344,7 @@ async function threadView(tx: OrgTx, userId: string, id: string): Promise<Thread
   if (!t) throw new ApiError('not_found')
   const comments = await commentsOf(tx, [id])
   const unread = await unreadOf(tx, userId, [id])
-  return threadJson(t, comments.get(id) ?? [], unread.has(id), (await questionsOfThreads(tx, userId, [id])).get(id), (await placesOf(tx, userId, [t])).get(id), (await differencesOfThreads(tx, userId, [id])).get(id))
+  return threadJson(t, comments.get(id) ?? [], unread.has(id), (await questionsOfThreads(tx, userId, [id])).get(id), (await placesOf(tx, userId, [t])).get(id), (await differencesOfThreads(tx, userId, [id])).get(id), (await changesOf(tx, userId, [t])).get(id))
 }
 
 // ── the service ─────────────────────────────────────────────────────────────
@@ -656,7 +663,7 @@ export async function insertThread(
  * passage: 409 `conflict` with that thread's id. With `unlessSame` (GRN-4.1, `comment_on_document`) the open thread is the
  * answer instead, with `existing: true`; the label of the text says the kind when none is given, and another phrase of the
  * same paragraph is the same passage. RVW-3: so is one that a person called not a problem while its words are the same (`notAProblem`).
- * Nothing is written then: no thread, no event, no notification.
+ * Nothing is written then: no thread, no event, no notification; but a change that fits no more is written again (RVW-4, `rewritten`).
  */
 export async function createThread(
   env: CommentsEnv,
@@ -664,7 +671,7 @@ export async function createThread(
   orgId: string,
   documentId: string,
   input: { anchor: CommentAnchorInput; body: string; membersOnly?: boolean | undefined; unlessSame?: boolean } & Omit<FindingInput, 'other'> & { other?: CommentPlaceInput | null | undefined },
-): Promise<ThreadView & { existing?: true }> {
+): Promise<ThreadView & { existing?: true; rewritten?: true }> {
   const ids = { document_id: documentId }
   const body = input.body.trim()
   const mentions = checkBody(env, body, ids)
@@ -692,8 +699,52 @@ export async function createThread(
     name: 'specs.comments.create_thread',
   })
   if (!('existing' in view)) env.metrics.created.inc({ source: actor.source })
-  else if (!input.unlessSame) throw new ApiError('conflict', 'An open comment on this passage already says that.', { details: { reason: 'finding_exists', threadId: view.id } })
+  else if (input.unlessSame) return (await writeOfferAgain(env, actor, orgId, documentId, view, { anchor, offer: input.offer ?? null, other })) ?? view
+  else throw new ApiError('conflict', 'An open comment on this passage already says that.', { details: { reason: 'finding_exists', threadId: view.id } })
   return view
+}
+
+/**
+ * RVW-4: an agent finds again what an open finding of an agent says, and the change which that one offers does not fit any more (or it
+ * offers none): the finding gets the new change, for the words as they stand now, and says so. Null, with nothing written, while its
+ * change fits, waits as a suggestion, or is a person's.
+ */
+async function writeOfferAgain(
+  env: CommentsEnv,
+  actor: CommentActor,
+  orgId: string,
+  documentId: string,
+  finding: ThreadView,
+  now: { anchor: CommentAnchor; offer: CommentOffer | null; other: StoredPlace | null },
+): Promise<(ThreadView & { rewritten: true }) | null> {
+  const offered = { documentId, ...now }
+  const sides = OFFER_SIDES.filter((side) => changeOf(offered, side) !== null)
+  if (sides.length === 0 || actor.source === 'person' || !finding.byAgent || finding.status !== 'open' || finding.suggestion) return null
+  const read = env.readLiveDocument ?? readLiveDocument
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const thread = await lockThread(tx, finding.id)
+      const waits = await tx.named('specs.comments.change_waits')<{ n: number }>`select 1 as n from spec_suggestions where org_id = ${tx.orgId} and answers_thread_id = ${thread.id} and status = 'pending' limit 1`
+      if (thread.status !== 'open' || waits.length > 0) return null
+      const old = new Set<OfferSide>()
+      for (const side of sides) {
+        const change = changeOf(thread, side)
+        if (!change || !(await stillFits(read, orgId, change))) old.add(side)
+      }
+      if (old.size === 0) return null
+      const { anchor, offer } = old.has('here') ? { anchor: now.anchor, offer: await enforceOffer(tx, now.offer!) } : thread
+      const place = old.has('there') && now.other?.type === 'document' ? { ...now.other, offer: await enforceOffer(tx, now.other.offer!) } : thread.other
+      await tx.named('specs.comments.offer_again')`
+        update spec_comment_threads
+        set anchor = ${anchor as unknown as Record<string, unknown>}::jsonb, offer = ${offer as unknown as Record<string, unknown> | null}::jsonb, other = ${place as unknown as Record<string, unknown> | null}::jsonb,
+          orphaned_at = null, updated_at = ${new Date(env.now())}
+        where id = ${thread.id} and org_id = ${tx.orgId}`
+      await addNote(env, tx, actor, thread, 'The change that is offered was written again, for the words that stand here now.')
+      return { ...(await threadView(tx, actor.userId, thread.id)), rewritten: true as const }
+    },
+    { userId: actor.userId, name: 'specs.comments.offer_again' },
+  )
 }
 
 /** Locks a thread for a change (404 when it or its document is gone). */
@@ -720,7 +771,7 @@ async function setStatus(
   actor: CommentActor,
   t: ThreadRow & { specId: string | null },
   to: CommentThreadStatus,
-  { rating, why = null }: { rating?: CommentAgentRating | undefined; why?: { commentId: string; of: string | null } | null } = {},
+  { rating, why = null, settledBy = null }: { rating?: CommentAgentRating | undefined; why?: { commentId: string; of: string | null } | null; settledBy?: string | null } = {},
 ): Promise<boolean> {
   const rated = rating !== undefined && to === 'resolved' && (await rate(env, tx, actor, t, rating))
   if (t.status === to) {
@@ -735,11 +786,11 @@ async function setStatus(
   if (to === 'resolved') {
     await tx.named('specs.comments.resolve')`
       update spec_comment_threads set status = 'resolved', resolved_by = ${actor.userId}, resolved_at = ${now}, updated_at = ${now},
-        not_a_problem = ${why?.commentId ?? null}::uuid, not_a_problem_of = ${why?.of ?? null}
+        not_a_problem = ${why?.commentId ?? null}::uuid, not_a_problem_of = ${why?.of ?? null}, settled_by = ${settledBy}::uuid
       where id = ${t.id} and org_id = ${tx.orgId}`
   } else {
     await tx.named('specs.comments.reopen')`
-      update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null, updated_at = ${now}, not_a_problem = null, not_a_problem_of = null where id = ${t.id} and org_id = ${tx.orgId}`
+      update spec_comment_threads set status = 'open', resolved_by = null, resolved_at = null, updated_at = ${now}, not_a_problem = null, not_a_problem_of = null, settled_by = null where id = ${t.id} and org_id = ${tx.orgId}`
   }
   await recordSpecsEvent(tx, env.events, {
     ...commentEvent(to === 'resolved' ? 'specs.comment.resolved' : 'specs.comment.reopened', { thread: t, specId: t.specId, ...(rated ? { rating } : {}) }),
@@ -1020,15 +1071,16 @@ async function addNote(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, acto
  * SYNC-4: a suggestion that answers this thread was accepted (suggestions.ts, in the transaction that accepted it): the
  * thread gets `note` as a comment of the person who accepted it, naming the suggestion, and is resolved by them; its
  * starter is told it was resolved, as with a resolve by hand. The person needs no right on comments for it: accepting
- * the suggestion is the decision, and the suggestion was made for this thread of the same document. False, and
+ * the suggestion is the decision, and the suggestion was made for this thread. False, and
  * nothing written, when the thread is gone, on another document or no longer open (resolved meanwhile, by hand or by
  * another suggestion). The note is left out when the thread holds as many comments as it may; it is still resolved.
+ * `settledBy`: the suggestion (RVW-4), which the thread keeps while it is resolved.
  */
 export async function resolveAnsweredThread(
   env: Pick<CommentsEnv, 'events' | 'now' | 'notifier'>,
   tx: OrgTx,
   actor: CommentActor,
-  input: { threadId: string; documentId: string; note: string },
+  input: { threadId: string; documentId: string; note: string; settledBy?: string },
 ): Promise<boolean> {
   const locked = await tx.named('specs.comments.lock_answered')<{ id: string }>`
     select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for update`
@@ -1037,7 +1089,7 @@ export async function resolveAnsweredThread(
   if (!t) return false
   const thread = { ...t, specId: await specIdOf(tx, t.documentId) }
   await addNote(env, tx, actor, thread, input.note)
-  await setStatus(env, tx, actor, thread, 'resolved')
+  await setStatus(env, tx, actor, thread, 'resolved', { settledBy: input.settledBy ?? null })
   if (t.createdBy) await notify(env, tx, actor, thread, [{ type: 'specs.comment.resolved', to: [t.createdBy] }])
   return true
 }
@@ -1045,16 +1097,20 @@ export async function resolveAnsweredThread(
 /**
  * DSI-2: the opposite of `resolveAnsweredThread`: what a thread was resolved for no longer holds (the exception that
  * covered a broken rule ended), so it is open again, with `note` as a comment that says so. False, and nothing written,
- * when the thread is gone, on another document or open already.
+ * when the thread is gone, on another document or open already. With `settledBy`, only a thread that this suggestion settled
+ * (RVW-4): one that somebody opened and resolved again since stays as they left it.
  */
 export async function reopenAnsweredThread(
   env: Pick<CommentsEnv, 'events' | 'now'>,
   tx: OrgTx,
   actor: CommentActor,
-  input: { threadId: string; documentId: string; note: string },
+  input: { threadId: string; documentId: string; note: string; settledBy?: string },
 ): Promise<boolean> {
   const locked = await tx.named('specs.comments.lock_reopened')<{ id: string }>`
-    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'resolved' for update`
+    select id from spec_comment_threads
+    where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'resolved'
+      and (${input.settledBy ?? null}::uuid is null or settled_by = ${input.settledBy ?? null}::uuid)
+    for update`
   if (!locked[0]) return false
   const t = await readThread(tx, input.threadId)
   if (!t) return false
@@ -1087,6 +1143,17 @@ export async function renewFirstComment(env: Pick<CommentsEnv, 'events' | 'now'>
     ...eventActor(actor),
     meta: actor.meta,
   })
+  return true
+}
+
+/** RVW-4: a suggestion that answers this thread was rejected: the thread says so, and by whom, and stays open. */
+export async function noteInAnsweredThread(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, actor: CommentActor, input: { threadId: string; documentId: string; note: string }): Promise<boolean> {
+  const locked = await tx.named('specs.comments.lock_answered')<{ id: string }>`
+    select id from spec_comment_threads where id = ${input.threadId} and org_id = ${tx.orgId} and document_id = ${input.documentId} and status = 'open' for update`
+  const t = locked[0] ? await readThread(tx, input.threadId) : null
+  if (!t) return false
+  await addNote(env, tx, actor, { ...t, specId: await specIdOf(tx, t.documentId) }, input.note)
+  await tx.named('specs.comments.touch')`update spec_comment_threads set updated_at = ${new Date(env.now())} where id = ${t.id} and org_id = ${tx.orgId}`
   return true
 }
 
@@ -1144,9 +1211,10 @@ export async function listThreads(tx: OrgTx, userId: string, documentId: string,
   const questions = await questionsOfThreads(tx, userId, threadIds)
   const differences = await differencesOfThreads(tx, userId, threadIds)
   const places = await placesOf(tx, userId, page)
+  const changes = await changesOf(tx, userId, page)
   const last = page[page.length - 1]
   const reviewed = await tx.named('specs.comments.reviewed_at')<{ at: Date | null }>`select reviewed_at as at from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
-  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id), questions.get(t.id), places.get(t.id), differences.get(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null, reviewedAt: iso(reviewed[0]?.at ?? null) }
+  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id), questions.get(t.id), places.get(t.id), differences.get(t.id), changes.get(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null, reviewedAt: iso(reviewed[0]?.at ?? null) }
 }
 
 // ── orphans ─────────────────────────────────────────────────────────────────

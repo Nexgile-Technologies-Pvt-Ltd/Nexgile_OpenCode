@@ -62,6 +62,7 @@ export function thread(extra: Partial<SpecCommentThread> = {}): SpecCommentThrea
     offer: null,
     other: null,
     notAProblem: null,
+    suggestion: null,
     comments: [comment({ threadId })],
     ...extra,
   }

@@ -34,6 +34,10 @@ export type SuggestionKindName = (typeof SUGGESTION_KINDS)[number]
 export const SUGGESTION_STATUSES = ['pending', 'accepted', 'rejected', 'outdated', 'withdrawn'] as const
 export type SuggestionStatus = (typeof SUGGESTION_STATUSES)[number]
 
+/** RVW-4: the change of a finding is for its own passage, or for the other place that it contradicts. */
+export const OFFER_SIDES = ['here', 'there'] as const
+export type OfferSide = (typeof OFFER_SIDES)[number]
+
 /** Limits of SPC-04 step 9. */
 export const SUGGESTION_LIMITS = {
   /** UTF-8 bytes of the text to insert. */
@@ -125,6 +129,8 @@ export const SuggestionSourceRef = z.strictObject({
   wordKey: z.string().max(64).optional(),
   /** SGN-6: the requirement of another project whose new version it takes over: `PAY REQ-SEC-003: Session timeout (v2)`. */
   sharedRequirement: z.string().max(200).optional(),
+  /** RVW-4: a person took the change that a finding offered: for its own passage, or for the other place it contradicts. */
+  offer: z.enum(OFFER_SIDES).optional(),
   /** SRC-18: somebody changed the published page there. The person of the record stands in for them, and is not shown. */
   publishedPage: z.boolean().optional(),
 })
@@ -154,9 +160,9 @@ export const Suggestion = z.strictObject({
   /** What the person who accepted or rejected it wrote. */
   decisionNote: z.string().max(SUGGESTION_LIMITS.noteChars).nullable(),
   /**
-   * SYNC-4: the comment thread of the same document this suggestion answers (a drift comment it fixes): accepting the
-   * suggestion resolves that thread, with a note in it that names the suggestion. Null for every other suggestion, and
-   * once the thread is deleted.
+   * SYNC-4: the comment thread this suggestion answers (a drift comment it fixes, a finding whose change it is): accepting the
+   * suggestion resolves that thread, with a note in it that names the suggestion. Null for every other suggestion, once the thread
+   * is deleted, and for the change that a finding of another document offers here (RVW-4): its reader may not be able to open that one.
    */
   answersThreadId: Id.nullable(),
   createdAt: Timestamp,

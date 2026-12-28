@@ -1616,7 +1616,8 @@ describe('SYNC-4: a suggestion that answers a comment thread', () => {
     const rejected = await decide(P.editor, second.body.id, 'reject')
     expect(rejected.status).toBe(200)
     expect(await threadOf(retry)).toEqual({ status: 'open', resolvedBy: null })
-    expect(await commentsOf(retry)).toHaveLength(1)
+    // RVW-4: the thread says that its change was rejected, by whom
+    expect((await commentsOf(retry)).slice(1)).toEqual([{ author: P.editor.userId, source: 'person', body: 'Still open: the suggestion that answers this comment was rejected (replace “Retry-After: 60” with “Retry-After: 30”).' }])
     // a withdrawn suggestion leaves its thread open too
     const third = await answering(doc, retry, 'Retry-After: 60', 'Retry-After: 45')
     expect((await decide(P.commenter, third.body.id, 'withdraw')).status).toBe(200)
@@ -1642,7 +1643,7 @@ describe('SYNC-4: a suggestion that answers a comment thread', () => {
     expect((await commentsOf(t2))[1]?.body).toBe('Resolved: the suggestion that answers this comment was accepted (replace “two” with “dos”).')
     expect((await bulk(P.owner, doc, { decision: 'reject', ids: [s3.body.id] })).status).toBe(200)
     expect(await threadOf(t3)).toEqual({ status: 'open', resolvedBy: null })
-    expect(await commentsOf(t3)).toHaveLength(1)
+    expect((await commentsOf(t3)).map((n) => n.body)).toEqual(['Drift three.\n\nSource: c.ts', 'Still open: the suggestion that answers this comment was rejected (replace “three” with “tres”).'])
   })
 
   test('the thread must be an open thread of the same document: another document, a resolved thread, an unknown id, another organisation, not an id: 400 and nothing written', async () => {

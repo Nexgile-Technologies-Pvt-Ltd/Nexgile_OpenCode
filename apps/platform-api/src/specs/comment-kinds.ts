@@ -25,8 +25,10 @@ import {
   type CommentOffer,
   type CommentPlace,
   type CommentPlaceInput,
+  type CommentSuggestion,
   type FindingCounts,
   type FindingKind,
+  type OfferSide,
   type ProjectFindingCounts,
 } from '@nexgile/platform-client'
 import { resolveSourceAnchor, sourceAnchorsOf, wordOverlap, wordsOf, type SourceAnchor } from '@nexgile/spec-model'
@@ -49,6 +51,28 @@ export type StoredPlace =
   | { type: 'code'; repository: string | null; path: string; line: number; endLine: number }
 
 type ReadLive = typeof readLiveDocument
+
+/** RVW-4: what a finding may offer: the change of its own passage, or that of the other place it contradicts. */
+export interface FindingChanges {
+  documentId: string
+  anchor: CommentAnchor
+  offer: CommentOffer | null
+  other: StoredPlace | null
+}
+
+/** The change of one side, the document it is for and the words there; null when the finding offers none there. */
+export function changeOf(finding: FindingChanges, side: OfferSide): { offer: CommentOffer; documentId: string; anchor: SpecAnchor } | null {
+  const { documentId, anchor, offer, other } = finding
+  if (side === 'here') return offer && anchor.type === 'range' ? { offer, documentId, anchor: anchor as unknown as SpecAnchor } : null
+  if (other?.type !== 'document' || !other.offer || !other.range || other.quote === null) return null
+  // the words as they were quoted: what a suggestion wrote between them is not one of them
+  return { offer: other.offer, documentId: other.documentId, anchor: { ...other.range, quote: { ...other.range.quote, exact: other.quote } } }
+}
+
+/** Whether the words that a change was offered for still stand there (`unchangedPassages`). */
+export async function stillFits(read: ReadLive, orgId: string, change: { documentId: string; anchor: SpecAnchor }): Promise<boolean> {
+  return (await read(orgId, change.documentId, ({ doc, adapter, kind }) => adapter.unchangedPassages(doc, kind, [change.anchor])[0] !== null)) === true
+}
 
 const wrong = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path: `body.${path}`, message }] })
 
@@ -198,6 +222,34 @@ function placeFor(
     return { ...shown, name: other.path.split('/').pop()!.slice(0, 400), code: { repository: other.repository, path: other.path, line: other.line, endLine: other.endLine } }
   }
   return { readable: false, type: other.type }
+}
+
+// ── its change ──────────────────────────────────────────────────────────────
+
+/**
+ * RVW-4: of each open thread the suggestion that waits for it, of each resolved one the suggestion that settled it. Which one it is and in
+ * which document is left out where the reader may not open that document.
+ */
+export async function changesOf(tx: OrgTx, userId: string, rows: ReadonlyArray<{ id: string; documentId: string; status: 'open' | 'resolved'; settledBy: string | null }>): Promise<Map<string, CommentSuggestion>> {
+  const out = new Map<string, CommentSuggestion>()
+  const threads = new Map(rows.filter((r) => r.status === 'open' || r.settledBy !== null).map((r) => [r.id, r]))
+  if (threads.size === 0) return out
+  type Row = Omit<CommentSuggestion, 'id' | 'documentId'> & { id: string; documentId: string; threadId: string }
+  const found = await tx.named('specs.comments.changes')<Row>`
+    select s.id, s.document_id as "documentId", s.answers_thread_id as "threadId", s.status, s.source_ref->>'offer' as side, s.author_user_id as "authorUserId",
+      left(u.display_name, 200) as "authorName", s.undo is not null as "canUndo"
+    from spec_suggestions s left join users u on u.id = s.author_user_id
+    where s.org_id = ${tx.orgId} and s.answers_thread_id = any(${`{${[...threads.keys()].join(',')}}`}::uuid[]) and s.status in ('pending', 'accepted')
+    order by s.created_at, s.id`
+  const readable = new Map<string, boolean>()
+  for (const { threadId, ...suggestion } of found) {
+    const thread = threads.get(threadId)!
+    if (thread.status === 'open' ? suggestion.status !== 'pending' : suggestion.id !== thread.settledBy) continue
+    const { documentId } = suggestion
+    if (!readable.has(documentId)) readable.set(documentId, documentId === thread.documentId || (await mayOpenDocument(tx, userId, documentId)))
+    out.set(threadId, readable.get(documentId) ? suggestion : { ...suggestion, id: null, documentId: null })
+  }
+  return out
 }
 
 // ── no doubles ──────────────────────────────────────────────────────────────
