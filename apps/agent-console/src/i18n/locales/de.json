@@ -8033,6 +8033,7 @@
   "setting.connections": "Verbindung „{{key}}“",
   "setting.content": "Regeln für persönliche Daten, Schlüssel und versteckte Anweisungen in Texten",
   "setting.doorRequestsPerMinute": "Anfragen eines fremden Agenten in einer Minute",
+  "setting.improvesIn": "Wo eine Änderung eines Agenten mit dem ausprobiert wird, was hier schiefging",
   "setting.memoryServices": "Gedächtnis-Dienst „{{key}}“",
   "setting.modelConnections": "Anbieter von Modellen „{{key}}“",
   "setting.models": "Modell „{{key}}“",

@@ -1190,6 +1190,20 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteCaseTestSent: { call: (tx) => store.noteCaseTestSent(tx, AGREED_TEST, at), answer: false },
   forgetCaseTests: { call: (tx, ids) => store.forgetCaseTests(tx, [ids.runId, ids.goneId]), answer: undefined },
   deleteCaseTests: { call: (tx, ids) => store.deleteCaseTests(tx, [ids.runId, ids.goneId]), answer: undefined },
+  // wrong.ts: `sales` has a group of the same name, and a failed test and a mark in it
+  findWrong: { call: (tx) => store.findWrong(tx, WRONG), answer: undefined },
+  setWrongTests: { call: (tx) => store.setWrongTests(tx, 'refunds', [], at), answer: undefined },
+  listWrongWaiting: { call: (tx) => store.listWrongWaiting(tx, WRONG, { but: [], limit: 10 }), answer: [] },
+  setWrongUnreadable: { call: (tx) => store.setWrongUnreadable(tx, [WRONG_WAITS]), answer: undefined },
+  listGroupNames: { call: (tx) => store.listGroupNames(tx, 'refunds', 10), answer: [] },
+  putInGroups: { call: (tx) => store.putInGroups(tx, 'refunds', [{ name: 'Forgets the day', cause: 'rule', cases: [WRONG_WAITS] }], at), answer: undefined },
+  joinGroups: { call: (tx) => store.joinGroups(tx, WRONG_GROUP, WRONG_OTHER), answer: undefined },
+  listWrongGroups: { call: (tx) => store.listWrongGroups(tx, WRONG, 10), answer: [] },
+  countWrong: { call: (tx) => store.countWrong(tx, WRONG), answer: { from: { low_score: 0, mark: 0, repair: 0, said_no: 0, test: 0 }, waiting: 0, unreadable: 0 } },
+  listCasesOfGroup: { call: (tx) => store.listCasesOfGroup(tx, { package: 'refunds', group: WRONG_GROUP, limit: 10 }), answer: [] },
+  getWrongCases: { call: (tx) => store.getWrongCases(tx, [WRONG_CASE]), answer: [] },
+  getWrongGroup: { call: (tx) => store.getWrongGroup(tx, { package: 'refunds', group: WRONG_GROUP }), answer: null },
+  deleteWrongCases: { call: (tx, ids) => store.deleteWrongCases(tx, [ids.runId, ids.goneId]), answer: undefined },
   putMark: { call: (tx, ids) => store.putMark(tx, { runId: ids.goneId, personId: PERSON, mark: { isGood: false, why: null }, at }), answer: false },
   listMarks: { call: (tx, ids) => store.listMarks(tx, [ids.runId]), answer: [] },
   listOwnMarks: { call: (tx, ids) => store.listOwnMarks(tx, PERSON, [ids.runId]), answer: new Map() },
@@ -1317,6 +1331,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   letGoOfLook: { call: (tx) => store.letGoOfLook(tx, FILE.waiting), answer: undefined },
   endLook: { call: (tx) => store.endLook(tx, FILE.waiting, { state: 'refused', why: 'virus', finding: 'x', ...LOOKED }), answer: null },
   giveFilesToRun: { call: (tx, ids) => store.giveFilesToRun(tx, [{ id: FILE.ready, field: 'invoice' }], ids), answer: false },
+  findCameFile: { call: (tx, ids) => store.findCameFile(tx, { runId: ids.runId, ...CAME }), answer: null },
   listFilesOfRuns: { call: (tx, ids) => store.listFilesOfRuns(tx, [ids.runId]), answer: [] },
   listFilesBehind: { call: (tx, ids) => store.listFilesBehind(tx, ids.runId), answer: [] },
   listGivenFilesOfCase: { call: (tx, ids) => store.listGivenFilesOfCase(tx, ids.caseId), answer: [] },
@@ -1550,6 +1565,8 @@ const fileOf = (id: string): store.QuestionFile => ({ id, questionId: 'question'
 const fileNumber = (n: number) => `file-0190a1b2-0000-7000-8000-${String(n).padStart(12, '0')}`
 const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6), rule: fileNumber(7), next: fileNumber(8), scan: fileNumber(9), older: fileNumber(10), made: fileNumber(11), other: fileNumber(12), letter: fileNumber(13), nextLetter: fileNumber(14) }
 const givenFile = (id: string): store.NewFile => ({ id, name: 'a.jpg', type: 'image/jpeg', size: 1, digest: null, givenBy: { kind: 'person', id: PERSON }, addedAt: at, until: new Date('2030-01-01'), dataKey: SEALED })
+/** A file that a connection of the other area has answered with. */
+const CAME = { connection: 'shop', field: 'photo', name: 'a.jpg', digest: 'c'.repeat(64) }
 /** What a program of an agent has written in the run of this area. */
 const madeFile = (id: string, { runId, caseId }: Pick<Ids, 'runId' | 'caseId'>): store.MadeFile => ({
   id, name: 'chart.png', type: 'image/png', size: 1, hasPassword: false, lookedBy: null, givenBy: { kind: 'agent', id: 'refund-agent' }, addedAt: at, digest: 'a'.repeat(64), parts: [{ name: 'e'.repeat(64), size: 1 }], dataKey: SEALED,
@@ -1561,6 +1578,8 @@ const PARTNER = { domain: 'partner.test', reason: 'r', by: PERSON, at }
 const OUTSIDE_MAIL = 'mail of jonas'
 /** Tests out of cases: a draft, one that waits for a second look, and one on its way. */
 const [CASE_TEST, ASKED_TEST, AGREED_TEST] = ['0190aaaa-0000-7000-8000-00000000000a', '0190aaaa-0000-7000-8000-00000000000b', '0190aaaa-0000-7000-8000-00000000000c'] as const
+const WRONG = { package: 'refunds', from: new Date('2026-12-01') }
+const [WRONG_GROUP, WRONG_OTHER, WRONG_CASE, WRONG_WAITS] = ['0190bbbb-0000-4000-8000-00000000000a', '0190bbbb-0000-4000-8000-00000000000b', '0190bbbb-0000-4000-8000-00000000000c', '0190bbbb-0000-4000-8000-00000000000d'] as const
 const outsideOn = (questionId: string, id: string): store.NewOutside => ({ id, about: 'question', aboutId: questionId, place: 0, at, endsAt: at, is: { link: SEALED, remindAt: at } })
 const LOOKED = { digest: 'a'.repeat(64), type: 'image/jpeg', hasPassword: false, lookedBy: null, at }
 const decisionOn = (approvalId: string, id: string, answer: 'yes' | 'no'): store.NewDecision => ({ id, approvalId, person: PERSON, answer, reason: 'r', wanted: null, role: 'operator', ownReason: null, saw: 's', seenDigest: 'x', asStandIn: false, at })
@@ -1884,6 +1903,9 @@ beforeAll(async () => {
     await owner`update runs set state = 'canceled', ended_at = ${at} where id = ${over}`
     await inTests(id, over, state)
   }
+  await owner`update files set given_as = 'connection', given_by = ${CAME.connection}, digest = ${CAME.digest} where area_id = 'sales' and id = ${FILE.given}`
+  await owner`insert into wrong_groups (area_id, id, package, name, cause, made_at) values ('sales', ${WRONG_GROUP}::uuid, 'refunds', 'Forgets the day', 'instructions', ${at}), ('sales', ${WRONG_OTHER}::uuid, 'refunds', 'Is not polite', 'example', ${at})`
+  await owner`insert into wrong_cases (area_id, id, package, kind, run_id, test_id, at, group_id) values ('sales', ${WRONG_CASE}::uuid, 'refunds', 'mark', ${runId}, null, ${at}, ${WRONG_GROUP}::uuid), ('sales', ${WRONG_WAITS}::uuid, 'refunds', 'test', null, 'large', ${at}, null)`
   ids = { releaseId, otherReleaseId, runId, goneId, caseId, attemptId: 'attempt', troubleId, ...ofBase }
 })
 afterAll(async () => {
@@ -2038,6 +2060,7 @@ describe('no function reaches a row of another area', () => {
       expect([(await store.listTurns(tx, TALK.id, {})).map(({ number }) => number), (await store.getTurn(tx, TALK.id, { number: 1 }))?.runId, await store.listOpenRunsOfCase(tx, ids.caseId)]).toEqual([[1, 2], ids.runId, [{ runId: ids.runId, parentRunId: null }]])
       expect([(await store.listSummaries(tx, TALK.id)).length, (await store.listSummariesOfRun(tx, ids.runId)).length, (await store.newestSummary(tx, TALK.id, false))?.number, await store.countTurns(tx, TALK.id), await store.isNothingLeft(tx, TALK.id), await store.listConversationsWithOldTurns(tx, new Date('2030-01-01')), await store.listKeptObservations(tx, ['seen'])]).toEqual([1, 1, 1, { count: 2, first: 1 }, false, [TALK.id], ['seen']])
       expect([await store.getCaseTest(tx, CASE_TEST), (await store.listCaseTests(tx, {})).length, await store.countCaseTests(tx)]).toMatchObject([{ madeBy: PERSON }, 3, { draft: 1, asked: 1, agreed: 1, sent: 0 }])
+      expect([(await store.listWrongGroups(tx, WRONG, 10)).map(({ id, cases }) => [id, cases]), (await store.listWrongWaiting(tx, WRONG, { but: [], limit: 10 })).map(({ id }) => id), (await store.countWrong(tx, WRONG)).waiting, (await store.listGroupNames(tx, 'refunds', 10)).length]).toEqual([[[WRONG_GROUP, 1]], [WRONG_WAITS], 1, 2])
       const ofRun = [store.listApprovalsOfRun(tx, ids.runId), store.listDecisionsOfRun(tx, ids.runId), store.listQuestionsOfRun(tx, ids.runId), store.listKeptChangesOfRun(tx, ids.runId)]
       expect((await Promise.all(ofRun)).map((list) => list.length > 0)).toEqual([true, true, true, true])
       expect((await store.statesOfActs(tx, [ids.attemptId, 'approval', 'x'])).map(({ state }) => state).sort()).toEqual(['open', 'sent'])
@@ -2109,6 +2132,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.getQuestionFile(tx, file!.id)).toMatchObject({ ...file, runId: ids.runId, caseId: ids.caseId })
       expect([(await store.getFile(tx, FILE.coming))?.state, (await store.getFiles(tx, [FILE.waiting, FILE.ready, FILE.gone])).size, await store.listGoneFiles(tx), (await store.takeFileKeys(tx, { ...OLD_KEY, after: '' })).length]).toEqual(['coming', 2, [FILE.gone, FILE.scan], 10])
       expect([await store.listFilesOfRuns(tx, [ids.runId]), await store.listFilesBehind(tx, ids.runId), await store.listGivenFilesOfCase(tx, ids.caseId)].map((list) => list.map(({ id }) => id))).toEqual([[FILE.given, FILE.older, FILE.made, FILE.letter, FILE.nextLetter], [FILE.given, FILE.older, FILE.made, FILE.letter, FILE.nextLetter], [FILE.given, FILE.made, FILE.nextLetter]])
+      expect(await store.findCameFile(tx, { runId: ids.runId, ...CAME })).toBe(FILE.given)
       expect([(await store.listMadeFiles(tx, [ids.runId])).map(({ id }) => id), await store.replacedBy(tx, { id: FILE.made, runId: ids.runId }), await store.countMadeFiles(tx, { runId: ids.runId, step: 'read' })]).toEqual([[FILE.made, FILE.nextLetter], FILE.older, 1])
       const letter = { caseId: ids.caseId, name: 'letter.docx' }
       expect([(await store.lastWritten(tx, letter))?.id, (await store.listWritten(tx, letter)).map(({ id, version, newer, template }) => [id, version, newer, template])]).toEqual([FILE.nextLetter, [[FILE.letter, 1, FILE.nextLetter, 'claim.docx'], [FILE.nextLetter, 2, null, 'claim.docx']]])

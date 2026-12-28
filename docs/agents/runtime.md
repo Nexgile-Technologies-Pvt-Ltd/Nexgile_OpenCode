@@ -31,6 +31,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | `check-map` | Holds the business map of a package in a folder against its databases, its systems and past cases ([map-checks.md](map-checks.md#reads-and-actions)): `nexgile-agents map check`, and with it the reads and the actions. It needs no settings and no running Runtime |
 | `try-models` | Asks every model of the settings three short questions: does it answer, can it call a tool, answer in a shape, read a picture, what did it cost ([models.md](models.md#try-the-models)). It needs no running Runtime and no database |
 | `simulate` | Lets simulated users talk with the agents of a package, within a limit of money, and says how each conversation went ([simulated-users.md](simulated-users.md#run-a-round-by-a-command)) |
+| `improve` | Writes and tries a change of an agent with cases of the real work ([improve.md](improve.md#it-is-tried-before-anybody-reads-it)). A Runtime starts it for Studio |
 | `version` | Prints the version |
 
 Without `--settings` it takes the file that `NEXGILE_AGENTS_SETTINGS` names, else `/etc/nexgile-agents/runtime.yaml`. It ends with 2 when a setting is wrong, and with 1 when something else is. All wrong settings are named at once, each with its field and its line. No message holds a value.
@@ -176,6 +177,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.documentsFolder` | no | Where the texts of the documents lie that rules quote ([map-watch.md](map-watch.md#the-folder-for-documents)). Without it, nobody notices when a quoted sentence is not there any more, and the owners hear of that after three days |
 | `areas.<id>.pageOwners` | no | The roles that may say which documents agents may decide with, such as `[support-lead]` ([knowledge.md](knowledge.md#who-approves-a-page)). Without it, nobody may |
 | `areas.<id>.testsFromCases` | no | `false`: no [test of a real case](case-tests.md) of this area goes to Studio, and no page can allow it. Without it, two people of the area can agree to one |
+| `areas.<id>.improvesIn` | no | The id of an area with `forTests` in which Studio may [try a change of an agent](improve.md) with what went wrong in this area. Without it, or with `false`, what went wrong here is for nobody else. It needs the switch `quality` and `studio`. A page of the Console can change it too |
 | `areas.<id>.confirmWithinDays` | no | For so many days an entry of the business map stays in use while its owner is asked whether it is still right: 1 to 365, 14 without it ([map-watch.md](map-watch.md#what-a-change-means)) |
 | `areas.<id>.work` | no | The name, the colour and the sign of the company on the [pages for employees](work.md#name-colour-and-sign), a text about the data, and whom to ask. A page of the Console can change it too |
 | `areas.<id>.locked` | no | Settings of the area that no page of the Console changes, such as `[content, models.main]` ([area-settings.md](area-settings.md)) |

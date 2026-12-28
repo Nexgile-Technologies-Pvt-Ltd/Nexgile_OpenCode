@@ -39,6 +39,7 @@
  */
 import { z } from 'zod'
 import { ID_PATTERN } from '../schema/text.ts'
+import { GroupsOrderSchema, GroupsProgressSchema, ImproveOrderSchema, ImproveProgressSchema } from '../improve/orders.ts'
 import { RoundOrderSchema, RoundProgressSchema } from '../simulate/round.ts'
 import { FieldsWork, SystemWithFields } from './fields.ts'
 import { TryPins } from './pins.ts'
@@ -55,8 +56,8 @@ export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. */
-export const STUDIO_LINK_VERSION = 10
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. 10: the order `fields`. 11: the orders `groups` and `improve`. */
+export const STUDIO_LINK_VERSION = 11
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -173,6 +174,8 @@ export const StudioLinkArea = z.object({
   code: z.enum(['on', 'off', 'not_here']).optional(),
   /** The connections of an area for tests to databases that are there for tests, when the settings take the order `tables`. */
   databases: known(Id, L.databases).optional(),
+  /** Areas with real work out of which this area for tests may improve an agent (`improvesIn` in the settings of each of them, QUA-5). */
+  improves: known(AreaId, L.areas).optional(),
   /** The ready connections of an area for tests whose systems say which fields the company has, when the settings take the order `fields`. */
   systems: known(SystemWithFields, L.systems).optional(),
 })
@@ -406,15 +409,25 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
       of: z.unknown(),
     })).min(1).max(L.classCases),
   }),
+  /**
+   * What went wrong in the real work of the area `from`, in groups (QUA-5). The Runtime reads it and names the groups itself: names and numbers come
+   * back, and no word of a case. `area` is the area for tests that the settings of `from` name. Nobody runs a package for it. From the number 11 on.
+   */
+  z.object({ do: z.literal('groups'), ...order, from: AreaId, groups: GroupsOrderSchema }),
+  /**
+   * A change of the draft that would repair one of these groups, written by a model and tried in the area for tests: with the cases of the group, whose
+   * data is replaced before, and with all tests. What is known is told each time that something is over. From the number 11 on.
+   */
+  z.object({ do: z.literal('improve'), ...order, from: AreaId, improve: ImproveOrderSchema }),
 ])
 export type StudioLinkOrder = z.infer<typeof StudioLinkOrder>
 export type StudioLinkOrderKind = StudioLinkOrder['do']
 /** What the settings of a Runtime have to take for an order of this kind: one of these. */
-export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'], tables: ['tables'], fields: ['fields'], text: ['tests', 'try'], simulate: ['tests'], classify: ['tests', 'try'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
+export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'], tables: ['tables'], fields: ['fields'], text: ['tests', 'try'], simulate: ['tests'], classify: ['tests', 'try'], groups: ['tests'], improve: ['tests'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
 export const takesOrder = (takes: readonly string[], kind: StudioLinkOrderKind): boolean => STUDIO_LINK_TAKEN_AS[kind].some((one) => takes.includes(one))
 
-/** How far an order is. A round names its conversations, and a try its steps. */
-export const OrderProgress = z.union([RoundProgressSchema, TryProgress])
+/** How far an order is. A round names its conversations, a try its steps, and an improvement everything that it knows. */
+export const OrderProgress = z.union([RoundProgressSchema, GroupsProgressSchema, ImproveProgressSchema, TryProgress])
 export type OrderProgress = z.infer<typeof OrderProgress>
 
 export const StudioLinkNews = z.object({

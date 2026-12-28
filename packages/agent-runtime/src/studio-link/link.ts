@@ -40,7 +40,7 @@ export interface StudioLinkOptions {
   address: string
   version: string
   /** The areas of the settings. */
-  areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string }>; /** It takes files. */ files?: boolean; /** People can talk with agents there. */ chat?: boolean; /** Its connections to databases for tests. */ databases?: readonly string[]; /** Its ready connections that can say which fields the company has. */ systems?: readonly SystemWithFields[] }>
+  areas: ReadonlyArray<{ id: string; forTests: boolean; /** By their role, for areas for tests. */ models?: ReadonlyArray<{ role: string; model: string }>; /** It takes files. */ files?: boolean; /** People can talk with agents there. */ chat?: boolean; /** Its connections to databases for tests. */ databases?: readonly string[]; /** The areas with real work whose mistakes may be repaired in it. */ improves?: readonly string[]; /** Its ready connections that can say which fields the company has. */ systems?: readonly SystemWithFields[] }>
   /** Whether code of a package runs in an area now. */
   codeOf?(area: string): Promise<StudioLinkArea['code']>
   /** The agents of the packages that are active in an area. */
@@ -83,7 +83,7 @@ const TELL_EVERY_MS = 5 * MINUTE
 const TELL_AGENTS_AGAIN_MS = 6 * 60 * MINUTE
 /** What the messages take as the code of a trouble or the name of a part. */
 /** They come without a package. */
-const ABOUT_NO_DRAFT: ReadonlySet<string> = new Set(['judge', 'tables', 'fields', 'text', 'classify'] satisfies StudioLinkOrderKind[])
+const ABOUT_NO_DRAFT: ReadonlySet<string> = new Set(['judge', 'tables', 'fields', 'text', 'classify', 'groups'] satisfies StudioLinkOrderKind[])
 const WORD = /^[a-z][a-z0-9._-]{0,99}$/
 /** Packages that are active, in all areas of one question together: more would not fit into it. */
 const MOST_ACTIVE = 5000
@@ -224,10 +224,10 @@ export class StudioLink {
     const troubles = new Map<string, number>()
     const said: StudioLinkAsk['areas'] = []
     let active = MOST_ACTIVE
-    for (const { id, forTests, models, files, chat, databases, systems } of areas.slice(0, L.areas)) {
+    for (const { id, forTests, models, files, chat, databases, improves, systems } of areas.slice(0, L.areas)) {
       const state = await store.inArea(id, readStudioArea, 'studio.area')
       for (const [code, count] of Object.entries(state.troubles)) troubles.set(code, (troubles.get(code) ?? 0) + count)
-      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }), ...(forTests && files !== undefined && { files }), ...(forTests && chat !== undefined && { chat }), ...(forTests && codeOf && { code: await codeOf(id) }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }), ...(forTests && systems && takes.includes('fields') && { systems: systems.slice(0, L.systems) }) })
+      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)), ...(forTests && models && { models: models.slice(0, L.models) }), ...(forTests && files !== undefined && { files }), ...(forTests && chat !== undefined && { chat }), ...(forTests && codeOf && { code: await codeOf(id) }), ...(forTests && databases && takes.includes('tables') && { databases: databases.slice(0, L.databases) }), ...(forTests && improves && takes.includes('tests') && { improves: improves.slice(0, L.areas) }), ...(forTests && systems && takes.includes('fields') && { systems: systems.slice(0, L.systems) }) })
       active -= said.at(-1)!.active.length
     }
     const { row, client } = this.known!

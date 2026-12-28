@@ -12,6 +12,7 @@ import { forgetAsked } from './asked-back.ts'
 import { forgetConnectionWaits } from './connection-tests.ts'
 import { forgetTurns, holdConversationOfCase } from './conversations.ts'
 import { deleteCaseTests, forgetCaseTests } from './case-tests.ts'
+import { deleteWrongCases } from './wrong.ts'
 import { forgetScores } from './quality.ts'
 import { forgetReadPages } from './read-pages.ts'
 import { forgetKeptChanges, forgetKeptOfTry } from './kept-values.ts'
@@ -61,6 +62,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetTurns(tx, runIds)
   await forgetScores(tx, runIds)
   await deleteCaseTests(tx, runIds)
+  await deleteWrongCases(tx, runIds)
   await forgetKeptChanges(tx, runIds)
 }
 

@@ -15,6 +15,7 @@ import { errorWords, type Log } from './log.ts'
 import { lookingPart, type Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 import { systemsForStudio } from './studio-fields.ts'
+import { improvesInOf } from './studio-improving.ts'
 import { testDatabases } from './studio-tables.ts'
 import type { TelemetryPart } from './telemetry-part.ts'
 import { hasFeature } from './features.ts'
@@ -48,7 +49,7 @@ export async function createStudioRules({ settings, store, clock, log }: { setti
 export function createStudio({ settings, connectionsNow, areaSettings, store, network, releases, runners, code, contentRules, caseTests, clock, log, health }: { settings: Settings; connectionsNow: Pick<ConnectionsNow, 'of'>; contentRules: StudioLinkOptions['contentRules'] & {}; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; code: Pick<CodeDesk, 'whyOff'>; caseTests: Pick<CaseTestDesk, 'sendAll'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
   if (!settings.studio) return null
   return new StudioLink({
-    store, clock, health, runners, contentRules, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), chat: hasFeature(settings, area.id, 'chat'), databases: testDatabases(area), get systems() { return systemsForStudio(connectionsNow, area) }, get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
+    store, clock, health, runners, contentRules, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas.map((area) => ({ id: area.id, forTests: area.forTests, files: hasFeature(settings, area.id, 'files'), chat: hasFeature(settings, area.id, 'chat'), databases: testDatabases(area), get improves() { return area.forTests ? settings.areas.filter(({ id }) => improvesInOf({ settings, areaSettings }, id) === area.id).map(({ id }) => id) : undefined }, get systems() { return systemsForStudio(connectionsNow, area) }, get models() { return modelsIn(areaSettings, area.id) } })), takes: settings.studio.orders,
     async codeOf(area) {
       const off = await code.whyOff(area)
       return off === null ? 'on' : off.code === 'not_allowed' ? 'off' : 'not_here'

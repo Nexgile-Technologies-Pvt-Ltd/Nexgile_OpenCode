@@ -99,6 +99,8 @@ export interface Evidence {
   agents: ReadonlyArray<{ step: string; agent: string; input: Json; output: Json }>
   /** What the agents used and what came back, the first one first. What the gateway refused is not there. */
   tools: ReadonlyArray<{ agent: string; tool: string; input: Json; output: Json }>
+  /** What an agent wanted to do and nobody let it: a person said no, or a rule of the area. Left out: nothing. */
+  refused?: ReadonlyArray<{ agent: string; tool: string; input: Json }>
   /** The models that worked for the agents, by their exact names, and by the versions that the vendors named. */
   models: ReadonlySet<string>
   /** The files that the agents have opened and whose numbers stand in what their tools have said. Left out: none. */

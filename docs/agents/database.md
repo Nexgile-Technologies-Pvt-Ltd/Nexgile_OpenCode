@@ -109,6 +109,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `quality_costs` | What the judges of an agent cost on a day | Program | Always |
 | `run_marks` | Whether a person found a run good, and one line why, encrypted with the key of the case | People who see the run | As `quality_runs`, or until the person takes it back |
 | `case_tests` | Tests that people [make of real cases](case-tests.md): how far each one is, who made it and who agreed. What it says is encrypted with the key of the case | Operators | With the records of the run. When the personal data of the case is deleted, a draft goes, and of one that is in Studio stays who gave it out |
+| `wrong_groups`, `wrong_cases` | [What went wrong in the real work](improve.md), in groups with a name: which run or which test of the package, why it counts, and the group. What people and judges wrote about it is not here, and the name of a group holds nothing of a case | Program, when somebody in Studio looks at what goes wrong | With the records of the run. A group in which nothing is left goes too |
 | `run_events` | The [record](record.md) of a run: what happened, in order, each with the digest of the event before it | Program, **only added** | With their run |
 | `area_events` | The record of the area: activations, roles, keys, stops | Program, **only added** | Always |
 | `receivers`, `unsent_events` | The customer's systems that hear of events ([telemetry](telemetry.md)), and which event each of them has not had yet. Only numbers, never a content | Program, a trigger with each event | Until the receiver has the event |
@@ -324,6 +325,8 @@ Two transactions that hold a row each, and then want the row of the other one, w
 3. The case (`cases`). A start is the exception: it takes the case first, and its run is new, so nobody else has it.
 4. The counters of limits (`limit_counters`), by their ids. Everybody who uses the limit waits for this row, so nothing comes after it but the end of the transaction.
 5. The area (`areas`), because each event of its record changes this row. Who has to decide alone about the people or the releases of an area takes it first instead, before every other row.
+
+Who puts what went wrong into groups holds the groups first, by their names in small letters, and then the cases by their ids (`putInGroups`). Such a transaction takes none of the rows above either.
 
 Who changes more than one approved page holds all pages of the area first, by their titles (`listApprovedPages` with `holds`). Such a transaction takes none of the rows above.
 

@@ -4,6 +4,7 @@
  * The tests with the real Studio are beside it, in `apps/platform-api/src/studio/runtimes`.
  */
 import { createHash, createPublicKey, verify } from 'node:crypto'
+import type { GroupsProgress, ImproveProgress } from '@nexgile/agent-spec/improve'
 import { packPackage } from '@nexgile/agent-spec/release'
 import type { RoundProgress } from '@nexgile/agent-spec/simulate'
 import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkOrder, type StudioLinkReleases, type StudioLinkRules, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
@@ -42,6 +43,8 @@ export class MadeUpStudio {
   readonly progress = new Map<string, TryProgress[]>()
   /** What came of rounds of simulated users while they ran, by order. */
   readonly rounds = new Map<string, RoundProgress[]>()
+  /** What the orders `groups` and `improve` told while they ran, by order. */
+  readonly improving = new Map<string, Array<GroupsProgress | ImproveProgress>>()
   /** What somebody handed in for tries, by its number. */
   readonly handedIn = new Map<string, Uint8Array>()
   /** The drafts of orders; without one, `DRAFT`. */
@@ -113,8 +116,14 @@ export class MadeUpStudio {
     return order.id
   }
 
-  /** A round that another program has had: with what that one told, as `goingOn` of the real Studio (apps/platform-api/src/studio/rounds/told.ts). */
-  private goingOn(order: Extract<StudioLinkOrder, { do: 'simulate' }>): StudioLinkOrder {
+  /** An order that another program has had: with what that one told, as `goingOn` of the real Studio (apps/platform-api/src/studio/rounds/told.ts, and improve/told.ts). */
+  private goingOn(order: StudioLinkOrder): StudioLinkOrder {
+    if (order.do === 'groups' || order.do === 'improve') {
+      const last = this.improving.get(order.id)?.at(-1)
+      if (order.do === 'groups') return last && 'groups' in last ? { ...order, groups: { ...order.groups, spentUsd: last.spentUsd } } : order
+      return last && 'improve' in last ? { ...order, improve: { ...order.improve, state: last.improve } } : order
+    }
+    if (order.do !== 'simulate') return order
     const told = this.rounds.get(order.id) ?? []
     const done = [...new Map(told.flatMap(({ talks }) => talks).map((talk) => [talk.place, talk])).values()].map(({ place, result, failures }) => ({ place, wrong: result === 'not_good' ? (failures[0]?.message ?? null) : null }))
     const spentUsd = told.map(({ spentUsd }) => spentUsd).toSorted((a, b) => Number(b) - Number(a))[0] ?? '0'
@@ -218,8 +227,9 @@ export class MadeUpStudio {
     if (what === 'progress') {
       // of an order that was stopped it hears how it ended
       const isTaken = order?.takenUntil || this.stopped.has(name!)
-      const told = JSON.parse(body) as TryProgress | RoundProgress
+      const told = JSON.parse(body) as TryProgress | RoundProgress | GroupsProgress | ImproveProgress
       if (isTaken && 'talks' in told) this.rounds.set(name!, [...(this.rounds.get(name!) ?? []), told])
+      else if (isTaken && ('groups' in told || 'improve' in told)) this.improving.set(name!, [...(this.improving.get(name!) ?? []), told])
       else if (isTaken) this.progress.set(name!, [...(this.progress.get(name!) ?? []), told as TryProgress])
       return new Response(null, { status: 204 })
     }
@@ -263,7 +273,7 @@ export class MadeUpStudio {
           if (orders.length >= ask.free || ask.busy.includes(one.order.id) || !takesOrder(ask.takes, one.order.do)) continue
           if (one.takenUntil !== null && one.takenUntil >= now) continue
           Object.assign(one, { takenUntil: now + LEASE_MS, tries: one.tries + 1 })
-          orders.push(one.order.do === 'simulate' && one.tries > 1 ? this.goingOn(one.order) : one.order)
+          orders.push(one.tries > 1 ? this.goingOn(one.order) : one.order)
         }
         const releases = ask.takes.includes('releases') && ask.releases !== this.releases.digest && !(ask.releases === null && this.releases.releases.length === 0) ? this.releases : null
         const rules = ask.takes.includes('rules') && this.rules !== null && ask.rules !== this.rules.digest ? this.rules : null

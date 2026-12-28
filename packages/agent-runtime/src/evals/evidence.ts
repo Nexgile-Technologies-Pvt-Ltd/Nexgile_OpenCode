@@ -27,6 +27,7 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
   const [first] = runs
   const agents: Array<Evidence['agents'][number] & { isDone: boolean }> = []
   const tools: Evidence['tools'][number][] = []
+  const refused: Array<NonNullable<Evidence['refused']>[number]> = []
   const models = new Set<string>()
   for (const { steps, events } of runs) {
     const at = new Map<string, (typeof agents)[number]>()
@@ -85,7 +86,10 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
           if (!one) break
           // what a system has refused was sent to it. All other calls never left, so nothing was used
           if ('by' in event.problem && event.problem.by === 'system') one.output = { problem: event.problem.message }
-          else tools.splice(tools.indexOf(one), 1)
+          else {
+            tools.splice(tools.indexOf(one), 1)
+            refused.push({ agent: one.agent, tool: one.tool, input: one.input })
+          }
           break
         }
         case 'action.failed':
@@ -101,6 +105,7 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
     steps: Object.fromEntries((first?.steps ?? []).filter(({ isDone }) => isDone).map(({ key, output }) => [key, output])),
     agents: agents.filter(({ isDone }) => isDone).map(({ isDone: _, ...one }) => one),
     tools,
+    ...(refused.length > 0 && { refused }),
     models,
   }
 }

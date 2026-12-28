@@ -8033,6 +8033,7 @@
   "setting.connections": "Connection “{{key}}”",
   "setting.content": "Rules for personal data, keys and hidden orders in texts",
   "setting.doorRequestsPerMinute": "Requests of an outside agent in a minute",
+  "setting.improvesIn": "Where a change of an agent is tried with what went wrong here",
   "setting.memoryServices": "Memory service “{{key}}”",
   "setting.modelConnections": "Provider of models “{{key}}”",
   "setting.models": "Model “{{key}}”",

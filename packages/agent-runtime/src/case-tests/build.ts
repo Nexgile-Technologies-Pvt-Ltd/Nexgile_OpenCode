@@ -82,6 +82,15 @@ export function buildCase(pkg: AgentPackage, seen: SeenCase, options: BuildOptio
   return problem ? { problem } : new Builder(pkg, seen, options).build()
 }
 
+/**
+ * A conversation up to one of its answers (QUA-5): its runs, the oldest first, and what the person wrote in each. Nobody makes a test of the package
+ * out of it. It is only talked through again, in the Runtime.
+ */
+export function buildTalk(pkg: AgentPackage, seen: SeenCase, messages: readonly string[], options: BuildOptions): BuiltCase | { problem: NoTestOf } {
+  const built = new Builder(pkg, seen, options).build()
+  return 'problem' in built ? built : { ...built, data: { ...built.data, input: { messages: [...messages] } } }
+}
+
 interface Both<Part extends 'kept' | 'memory' | 'answers' | 'recorded'> {
   shape: CaseShape[Part][number]
   data: CaseData[Part][number]
