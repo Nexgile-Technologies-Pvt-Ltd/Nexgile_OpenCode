@@ -94,6 +94,7 @@ const BODIES: Record<string, unknown> = {
   'studio.judges.mark': { mark: 1, was: null, version: 1 },
   'studio.judges.use': { name: 'tone', on: true, base: 1 },
   'studio.judges.measure': { version: 1, runtimeId: NONE, area: 'finance' },
+  'studio.systems.ask': { do: 'kinds', runtimeId: NONE, area: 'finance', connection: 'crm' },
   'studio.tables.ask': { do: 'list', runtimeId: NONE, area: 'finance', connection: 'warehouse' },
   'studio.texts.create': { title: 'Should not be there', description: 'x', body: 'x' },
   'studio.texts.write': { base: 1, title: 'Should not be there', description: 'x', body: 'x' },

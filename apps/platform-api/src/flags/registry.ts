@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_CLASS_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_CLASS_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -74,7 +74,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   chn: { about: 'Where people already are: agents that answer in Teams, Slack and Telegram, as far as Studio sets them up.', routes: [] },
   kbs: { about: 'Knowledge bases: collections of documents that agents search, and the pages that show what a search finds.', routes: [] },
   dat: { about: 'Ask databases: questions to the databases of a company in plain words, and what is set up for them. While it is off, Studio asks no Runtime what is in a database.', enforcedIn: COMPARED, routes: Object.keys(STUDIO_TABLES_ROUTES) },
-  cnx: { about: 'Connect systems: the catalogue of systems, their pages, MCP and OpenAPI. A service is taken into the business map on a page, from a file, an address or a pasted command.', routes: ['studio.map.serviceFile', 'studio.map.source'], enforcedIn: COMPARED },
+  cnx: { about: 'Connect systems: the catalogue of systems, their pages, MCP and OpenAPI. A service is taken into the business map on a page, from a file, an address or a pasted command, and the fields of a company come from its systems. While it is off, Studio asks no Runtime for them.', routes: ['studio.map.serviceFile', 'studio.map.source', ...Object.keys(STUDIO_SYSTEMS_ROUTES)], enforcedIn: COMPARED },
   fil: {
     about: 'Files in and out: files that agents read and write. While it is off, no try of a draft begins with a file, and none answers a question of it.',
     routes: Object.keys(STUDIO_TRY_FILE_ROUTES),

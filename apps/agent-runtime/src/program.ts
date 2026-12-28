@@ -107,6 +107,7 @@ import { createKnowledge } from './knowledge-part.ts'
 import { createStudio, createStudioRules, studioPart } from './studio-part.ts'
 import { createStudioClassifying } from './studio-classifying.ts'
 import { createStudioJudging } from './studio-judging.ts'
+import { createStudioFields } from './studio-fields.ts'
 import { createStudioTables } from './studio-tables.ts'
 import { OrderPrograms } from './studio-program.ts'
 import { createStudioRounds } from './studio-rounds.ts'
@@ -486,7 +487,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const inPrograms = orderPrograms && { tests: createStudioTests({ programs: orderPrograms, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal) }), simulate: createStudioRounds({ programs: orderPrograms, log }) }
     const caseTests = createCaseTests({ settings, areaSettings, store, record, releases, files, content, policyOf: contentRules.policyOf, meanings, stops, clock })
     const studio: StudioLink | null = createStudio({
-      settings, areaSettings, store, network, releases, code, contentRules: organizationRules, caseTests, clock, log, runners: { try: tries.run, ...inPrograms, judge: createStudioJudging({ areaSettings, models, content: rulesOutside, log }), classify: createStudioClassifying({ areaSettings, models, content: rulesOutside, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: rulesOutside, clock, log }), text: createStudioText({ settings, areaSettings, meanings, topics, outsideWith: (checks) => checksWith(() => checks).outside, log }) },
+      settings, connectionsNow, areaSettings, store, network, releases, code, contentRules: organizationRules, caseTests, clock, log, runners: { try: tries.run, ...inPrograms, judge: createStudioJudging({ areaSettings, models, content: rulesOutside, log }), classify: createStudioClassifying({ areaSettings, models, content: rulesOutside, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: rulesOutside, clock, log }), fields: createStudioFields({ settings, now: connectionsNow, connectors, log }), text: createStudioText({ settings, areaSettings, meanings, topics, outsideWith: (checks) => checksWith(() => checks).outside, log }) },
       async health() {
         const { ready, parts: states } = await readiness(runtime)
         return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }

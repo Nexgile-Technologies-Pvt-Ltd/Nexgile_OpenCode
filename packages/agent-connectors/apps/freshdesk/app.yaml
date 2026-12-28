@@ -246,7 +246,7 @@ actions:
       properties: { ticket: { type: string, title: Number of the ticket }, link: { type: string, title: Link to the ticket, format: uri } }
       required: [ticket]
     codes: *codes
-    own_fields: { of: { kind: ticket }, input: more }
+    own_fields: { of: { kind: ticket }, input: more, is_new: true }
     prepare: make-ticket
     request:
       method: POST
@@ -485,7 +485,7 @@ actions:
         more: { type: object, title: Fields of your own, properties: {} }
       required: [name, mail]
     output: &customer_made { type: object, properties: { customer: { type: string, title: Number of the customer } }, required: [customer] }
-    own_fields: { of: { kind: contact }, input: more }
+    own_fields: { of: { kind: contact }, input: more, is_new: true }
     prepare: make-customer
     request: { method: POST, path: /contacts, body: "${made.changes}" }
     answer: { fields: { customer: { text: "{id}" } } }
@@ -629,7 +629,7 @@ actions:
         more: { type: object, title: Fields of your own, properties: {} }
       required: [name]
     output: { type: object, properties: { company: { type: string, title: Number of the company } }, required: [company] }
-    own_fields: { of: { kind: company }, input: more }
+    own_fields: { of: { kind: company }, input: more, is_new: true }
     prepare: make-company
     request: { method: POST, path: /companies, body: "${made.changes}" }
     answer: { fields: { company: { text: "{id}" } } }

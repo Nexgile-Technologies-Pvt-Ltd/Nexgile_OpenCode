@@ -29,6 +29,10 @@ export interface OwnFieldsFacts {
   of: { field: string } | { kind: string }
   input?: string
   output?: string
+  /** The action makes a new record: what the company needs in one is needed here. */
+  isNew?: true
+  /** The fields over there that other fields of the input fill, by the names of those. The system refuses one that comes twice. */
+  filled?: Readonly<Record<string, string>>
 }
 
 export interface AppStartFacts {
@@ -122,3 +126,4 @@ export function sharedFields(schema: DataSchema, other: DataSchema): DataSchema 
 }
 
 export * from './entry.ts'
+export * from './own.ts'

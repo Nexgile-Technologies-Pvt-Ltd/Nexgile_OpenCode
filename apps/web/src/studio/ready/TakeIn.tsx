@@ -1,7 +1,7 @@
 /** The second view of "Take from a ready connection": through which connection, what it is called, what goes in and what comes back. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { givenFields, newestOf, type AppActionFacts, type AppFacts } from '@nexgile/agent-spec/apps'
+import { givenFields, neededInput, newestOf, type AppActionFacts, type AppFacts } from '@nexgile/agent-spec/apps'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { idProblem, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { formatNumber } from '../../format'
@@ -9,12 +9,16 @@ import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { idOf, idsOf } from '../edit/new-things'
 import { CONTROL } from '../form/inputs'
+import type { Company } from './company-fields'
+import { firstChoice, lacksOwn, ownOf, type OwnChoice } from './own-choice'
+import { OwnFields } from './OwnFields'
 import { backOf, connectionsOf, type Taken, type TakenAction, type What } from './take'
 
 export type Adding = { kind: 'action'; facts: AppFacts; taken: TakenAction } | { kind: 'start'; facts: AppFacts; taken: Taken }
 
 export interface TakeInProps {
   files: PackageFiles
+  company: Company
   facts: AppFacts
   what: What
   /** Somebody has tried it with a real account. */
@@ -32,7 +36,7 @@ const USUAL_LIMIT = 100
 
 const LABEL = 'text-label-sm font-medium text-foreground'
 
-export function TakeIn({ files, facts, what, isTried, problem, onAdd, onClose, onBack }: TakeInProps) {
+export function TakeIn({ files, company, facts, what, isTried, problem, onAdd, onClose, onBack }: TakeInProps) {
   const { t } = useTranslation()
   const id = useId()
   const isStart = what.kind === 'start'
@@ -50,10 +54,20 @@ export function TakeIn({ files, facts, what, isTried, problem, onAdd, onClose, o
   const [title, setTitle] = useState(one?.title ?? '')
   const [ownName, setOwnName] = useState<string | null>(null)
   const name = ownName ?? (title.trim() === '' ? '' : idOf(title, part, new Set(idsOf(files, part))))
-  const input = Object.entries(action?.input.properties ?? {})
+  // the fields of the company have a place of their own
+  const own = action?.own
+  const [choice, setChoice] = useState<OwnChoice | null>(own ? firstChoice(own) : null)
+  const input = Object.entries(action?.input.properties ?? {}).filter(([field]) => field !== own?.input)
   const needed = new Set(action?.input.required)
   const [takes, setTakes] = useState<ReadonlySet<string>>(needed)
-  const given = action ? givenFields(action) : []
+  const companyNeeds = new Set(own && choice ? neededInput(choice.fields, own) : [])
+  const chooseOwnFields = (next: OwnChoice) => {
+    // what this company needs in a new record is chosen as soon as somebody knows it
+    const more = own ? neededInput(next.fields, own).filter((field) => !companyNeeds.has(field)) : []
+    if (more.length > 0) setTakes(new Set([...takes, ...more]))
+    setChoice(next)
+  }
+  const given = action ? givenFields(action).filter((field) => field !== own?.output) : []
   const [gives, setGives] = useState<ReadonlySet<string>>(new Set(given))
   const [limit, setLimit] = useState(String(USUAL_LIMIT))
   const [withBack, setWithBack] = useState(true)
@@ -63,14 +77,15 @@ export function TakeIn({ files, facts, what, isTried, problem, onAdd, onClose, o
   const connectionWrong = !isNew ? null : idProblem(newName) ?? (idsOf(files, 'connections').includes(newName) ? t('studio.form.nameTaken', { name: newName }) : null)
   const titleWrong = !isStart && title.trim() === '' ? t('studio.edit.newThing.noTitle') : null
   const nameWrong = isStart || name === '' ? null : idProblem(name) ?? (idsOf(files, part).includes(name) ? t('studio.form.nameTaken', { name }) : null)
-  const givesWrong = action && !action.changes && given.length > 0 && gives.size === 0 ? t('studio.ready.gives.none') : null
+  const givesWrong = action && !action.changes && given.length > 0 && gives.size === 0 && !choice?.gives.size ? t('studio.ready.gives.none') : null
+  const ownWrong = action && own && choice && lacksOwn(choice, own, action) ? t('studio.ready.own.lacks') : null
   const count = Number(limit)
   const limitWrong = action?.isList && !(Number.isInteger(count) && count >= 1 && count <= PACKAGE_LIMITS.readRows) ? t('studio.ready.limit.wrong', { most: formatNumber(PACKAGE_LIMITS.readRows) }) : null
 
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => { body.current?.querySelector<HTMLElement>('select, input')?.focus() }, [])
   const add = () => {
-    if (connectionWrong ?? titleWrong ?? nameWrong ?? givesWrong ?? limitWrong) {
+    if (connectionWrong ?? titleWrong ?? nameWrong ?? givesWrong ?? ownWrong ?? limitWrong) {
       setIsAsked(true)
       // as soon as it says what is wrong
       requestAnimationFrame(() => {
@@ -84,7 +99,7 @@ export function TakeIn({ files, facts, what, isTried, problem, onAdd, onClose, o
     const taken: Taken = { ...what, connection: isNew ? newName : connection, isNew: isNew && access }
     onAdd(isStart ? { kind: 'start', facts, taken } : {
       kind: 'action', facts,
-      taken: { ...taken, name, title: title.trim(), takes: [...takes], gives: [...gives], withBack, ...(action?.isList && { limit: count }) },
+      taken: { ...taken, name, title: title.trim(), takes: [...takes], gives: [...gives], withBack, ...(own && choice && { own: ownOf(choice, own, takes) }), ...(action?.isList && { limit: count }) },
     })
   }
   if (!one) return null
@@ -141,13 +156,14 @@ export function TakeIn({ files, facts, what, isTried, problem, onAdd, onClose, o
               id={`${id}-name`} label={t('studio.canvas.row.id')} dir="ltr" value={name} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={({ target }) => setOwnName(target.value)}
               hint={t('studio.edit.newThing.nameHint')} error={nameWrong} data-ready-name=""
             />
-            <Fields title={t('studio.ready.takes')} hint={t('studio.ready.takes.hint')} fields={input} chosen={takes} needed={needed} onChange={setTakes} name="takes" />
+            <Fields title={t('studio.ready.takes')} hint={t('studio.ready.takes.hint')} fields={input} chosen={takes} needed={needed} companyNeeds={companyNeeds} onChange={setTakes} name="takes" />
             {action.isList && (
               <TextField
                 id={`${id}-limit`} label={t('studio.ready.limit')} inputMode="numeric" value={limit} autoComplete="off" onChange={({ target }) => setLimit(target.value.trim())} error={limit === '' ? said(limitWrong) : limitWrong} className="w-32" data-ready-limit=""
               />
             )}
-            <Fields title={t('studio.ready.gives')} hint={t('studio.ready.gives.hint')} fields={fieldsOf(action)} chosen={gives} onChange={setGives} name="gives" problem={said(givesWrong)} />
+            <Fields title={t('studio.ready.gives')} hint={t('studio.ready.gives.hint')} fields={fieldsOf(action).filter(([field]) => field !== own?.output)} chosen={gives} onChange={setGives} name="gives" problem={said(givesWrong)} />
+            {own && choice && <OwnFields company={company} app={what.app} system={facts.name} action={action} own={own} choice={choice} onChange={chooseOwnFields} takes={takes} problem={said(ownWrong)} />}
             {back && 'missing' in back && (
               <label className="flex items-start gap-2 text-label-sm" data-ready-back-too="">
                 <input type="checkbox" checked={withBack} onChange={({ target }) => setWithBack(target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" />
@@ -176,11 +192,13 @@ interface FieldsProps {
   chosen: ReadonlySet<string>
   /** The system cannot do it without them. */
   needed?: ReadonlySet<string>
+  /** This company needs them in a new record. The person may still leave them out. */
+  companyNeeds?: ReadonlySet<string>
   onChange(chosen: ReadonlySet<string>): void
   name: string
   problem?: string | null
 }
-function Fields({ title, hint, fields, chosen, needed, onChange, name, problem = null }: FieldsProps) {
+function Fields({ title, hint, fields, chosen, needed, companyNeeds, onChange, name, problem = null }: FieldsProps) {
   const { t } = useTranslation()
   const id = useId()
   if (fields.length === 0) return null
@@ -197,7 +215,7 @@ function Fields({ title, hint, fields, chosen, needed, onChange, name, problem =
                 type="checkbox" checked={isNeeded || chosen.has(field)} disabled={isNeeded} value={field} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]"
                 onChange={({ target }) => onChange(new Set(target.checked ? [...chosen, field] : [...chosen].filter((one) => one !== field)))}
               />
-              <span className="min-w-0 wrap-anywhere">{words ?? field}{isNeeded && <span className="text-secondary"> {t('studio.ready.needed')}</span>}</span>
+              <span className="min-w-0 wrap-anywhere">{words ?? field}{(isNeeded || companyNeeds?.has(field)) && <span className="text-secondary"> {t('studio.ready.needed')}</span>}</span>
             </label>
           )
         })}

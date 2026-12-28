@@ -2914,11 +2914,12 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   package that uses it can still be opened, checked, released and run: what a Runtime does is switched in that Runtime
   (`areas.<id>.features`).
 - **Back on**: `set studio.gaps.cht --enabled true` (with the earlier `--percent` or allow-list).
-- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, and
-  `studio.map.compare` as long as `studio.gaps.dat` is off too, and the web app shows "Take in a service" in the business map only while it is on. Take it away when
-  Studio asks hosts at addresses that people type and that harms somebody, or when the page takes in what it should not. An
-  open page of it then says "This feature is turned off for now." **Keeps working**: every entry that was taken in, its
-  review and its approval, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
+- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, every route whose id begins with
+  `studio.systems.` ([the fields of the company](../agents/connect-studio.md#the-fields-of-the-company)), and `studio.map.compare` as long as
+  `studio.gaps.dat` is off too. The web app shows "Take in a service" in the business map and the ready connections only while it is on. Take it away
+  when Studio asks hosts at addresses that people type and that harms somebody, when the page takes in what it should not, or when Runtimes are asked
+  too much of the systems of their companies. An open page of it then says "This feature is turned off for now." **Keeps working**: every entry that was
+  taken in, its review and its approval, every action with its fields, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
 - **`studio.gaps.dat`** (epic DAT, #1965) gates every route whose id begins with `studio.tables.`
   ([questions about data](../agents/questions.md#in-studio)). While it is off, the business map has no "Tables and numbers", no "Draft from the
   database" and no "Compare with the database now", and no release asks whether the known answers of numbers are still right. Take it away when

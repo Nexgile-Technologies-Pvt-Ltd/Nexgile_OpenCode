@@ -27,6 +27,12 @@ export function areaSignInOf(settings: { sign_in?: unknown; app?: unknown }): Co
   return typeof signIn === 'object' && 'area' in signIn ? signIn.area : null
 }
 
+/** The system of a ready connection whose company can have fields of its own, when the connection signs in by itself: then its account can say which. Else null. */
+export function systemWithFields(settings: { app?: unknown }): string | null {
+  const open = isReady(settings) ? openApp(settings) : null
+  return open?.app.fields_of && personSignInOf(settings) === null ? open.app.id : null
+}
+
 /** What the connection needs and this access may not do, by the catalogue. Null: nothing, or nobody can say. */
 export function rightsLacking(settings: { app?: unknown }, granted: string | null): Lacking | null {
   const open = granted !== null && isReady(settings) ? openApp(settings) : null

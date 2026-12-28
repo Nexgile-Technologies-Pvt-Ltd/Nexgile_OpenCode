@@ -4492,6 +4492,28 @@ function studioTablesFixture(request: { ofWork?: true; body?: true } = {}): Isol
   }
 }
 
+/** CNX-8: a fixture of a route that asks a system of the company through a connected Runtime of A for a project of A, with a question that is open now. */
+function studioSystemsFixture(request: { ofWork?: true; body?: true } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [workId, runtimeId, name, connection] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-system-runtime-${++n}`, `secret-crm-${n}`]
+      const db = ctx.world.t.admin
+      const said = { takes: ['fields'], areas: [{ id: 'try-out', isTest: true, open: 0, active: [], systems: [{ connection, app: 'salesforce' }] }] }
+      await db`insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, link, said, last_seen_at) values (${runtimeId}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', 7, ${said}, now())`
+      const order = JSON.stringify({ do: 'fields', id: workId, link: 10, area: 'try-out', connection, work: { do: 'kinds' } })
+      const sealed = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'studio-order', id: workId }, order)))
+      await db`
+        insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, created_at, expires_at)
+        values (${workId}, ${A(ctx)}, ${runtimeId}, 'fields', 7, 'try-out', ${p.projectId}, 2, ${sealed}, ${ctx.members.A.owner.userId}, now(), now() + interval '15 minutes')`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.ofWork && { workId }) }, ...(request.body && { body: { do: 'kinds', runtimeId, area: 'try-out', connection } }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, workId, runtimeId, name, connection], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** STU-8: a fixture of a route of the keys that sign A's releases. */
 function studioSigningFixture(body?: unknown): IsolationFixture {
   return {
@@ -7391,6 +7413,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.classes.take': studioClassFixture({ of: 'other', body: () => ({ workflow: 'a-secret-mailbox', step: 'a-secret-step' }) }),
   'studio.classes.measure': studioClassFixture({ body: () => ({ of: `sha256:${'a'.repeat(64)}`, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
   'studio.classes.stop': studioClassFixture({ of: 'measurement' }),
+  'studio.systems.places': studioSystemsFixture(),
+  'studio.systems.ask': studioSystemsFixture({ body: true }),
+  'studio.systems.work': studioSystemsFixture({ ofWork: true }),
+  'studio.systems.stop': studioSystemsFixture({ ofWork: true }),
   'studio.tables.asked': studioMapFixture(),
   'studio.tables.places': studioTablesFixture(),
   'studio.tables.ask': studioTablesFixture({ body: true }),

@@ -1,7 +1,7 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
+  CompanyFields, CompanyKinds, FIELDS_LIMITS as F, readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
 } from '@nexgile/agent-spec/studio-link'
 import first from './messages-1.json'
 import second from './messages-2.json'
@@ -9,6 +9,7 @@ import third from './messages-3.json'
 import fourth from './messages-4.json'
 import seventh from './messages-7.json'
 import ninth from './messages-9.json'
+import tenth from './messages-10.json'
 
 describe('the messages of the first programs', () => {
   test('are read as they were sent', () => {
@@ -46,8 +47,8 @@ describe('a newer program on the other side', () => {
   })
 })
 
-test('there are seven orders, and none that approves, stops, activates or reads anything', () => {
-  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge', 'tables', 'text', 'simulate', 'classify'])
+test('there are eight orders, and none that approves, stops, activates or reads anything', () => {
+  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge', 'tables', 'fields', 'text', 'simulate', 'classify'])
 })
 
 describe('a judge and answers (QUA-1), the messages of the number 2', () => {
@@ -132,6 +133,42 @@ describe('the tables of a test database (DAT-4), the messages of the number 3', 
   })
 })
 
+describe('the fields of a company (CNX-8), the messages of the number 10', () => {
+  const { kinds, fields, foundKinds, foundFields } = tenth
+  test('are read as they were sent', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(10)
+    for (const order of [kinds, fields]) expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
+    expect([CompanyKinds.parse(foundKinds), CompanyFields.parse(foundFields)]).toEqual([foundKinds, foundFields] as never)
+    const ask = { ...first.ask, link: 10, takes: ['fields'], areas: [{ ...first.ask.areas[0], systems: tenth.systems }] }
+    expect(StudioLinkAsk.parse(ask)).toEqual(ask as never)
+    expect(StudioLinkAsk.parse(first.ask).areas[0]).not.toHaveProperty('systems')
+  })
+
+  test('are taken by a Runtime whose settings name them, and by no other', () => {
+    expect([['fields'], ['releases', 'try', 'tests', 'tables', 'rules'], []].map((takes) => takesOrder(takes, 'fields'))).toEqual([true, false, false])
+    expect(['try', 'tests', 'judge', 'tables', 'text', 'simulate', 'classify'].some((kind) => takesOrder(['fields'], kind as never))).toBe(false)
+  })
+
+  test('hold to their limits: exactly as many, and one more', () => {
+    const [field] = foundFields.fields
+    const withFields = (count: number) => CompanyFields.safeParse({ ...foundFields, fields: Array.from({ length: count }, () => field) }).success
+    const withKinds = (count: number) => CompanyKinds.safeParse({ ...foundKinds, kinds: Array.from({ length: count }, () => foundKinds.kinds[0]) }).success
+    const withChoices = (count: number) => CompanyFields.safeParse({ ...foundFields, fields: [{ ...field, choices: Array.from({ length: count }, () => ({ value: 'a', title: 'A' })) }] }).success
+    const named = (length: number) => readOrder({ ...fields, work: { do: 'fields', kind: 'ü'.repeat(length) } }).order !== null
+    expect([withFields(F.fields), withFields(F.fields + 1), withKinds(F.kinds), withKinds(F.kinds + 1), withChoices(F.choices), withChoices(F.choices + 1)]).toEqual([true, false, true, false, true, false])
+    expect([named(0), named(F.name), named(F.name + 1)]).toEqual([false, true, false])
+  })
+
+  test('have no place for a value of a record, and a kind of field that a newer program knows is one that nobody can choose', () => {
+    const [field] = foundFields.fields
+    const read = CompanyFields.parse({ ...foundFields, records: [{ Name: 'secret' }], fields: [{ ...field, value: 'secret', type: 'colour' }] })
+    expect(read.fields).toEqual([{ ...field, type: 'other' }] as never)
+    expect(JSON.stringify(read)).not.toContain('secret')
+    for (const work of [{ do: 'records', kind: 'Case' }, { do: 'fields' }, {}]) expect(readOrder({ ...fields, work }).order).toBeNull()
+    expect(readOrder({ ...fields, secret: 'x', work: { ...fields.work, query: 'SELECT Id FROM Case' } }).order).toEqual(fields as never)
+  })
+})
+
 describe('the rules of the units (ORG-3)', () => {
   const [digest, id] = ['c'.repeat(64), '019b6000-0000-7000-8000-000000000001']
   const all = { unit: null, packages: null, models: null, connections: { only: null, not: [] }, content: [] }
@@ -150,7 +187,7 @@ describe('the rules of the units (ORG-3)', () => {
 
   test('are taken by a Runtime whose settings name them, and are no order', () => {
     expect(STUDIO_LINK_TAKES).toContain('rules')
-    for (const kind of ['try', 'tests', 'judge', 'tables', 'text', 'classify'] as const) expect(takesOrder(['rules'], kind)).toBe(false)
+    for (const kind of ['try', 'tests', 'judge', 'tables', 'fields', 'text', 'classify'] as const) expect(takesOrder(['rules'], kind)).toBe(false)
   })
 
   test('a content rule in words of a newer Studio is read: the Runtime says that it cannot hold it', () => {

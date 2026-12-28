@@ -488,7 +488,7 @@ actions:
         more: *more
       required: [type, title]
     output: { type: object, properties: { ticket: { type: string, title: Number of the ticket for these actions }, shownAs: { type: string, title: Number that people see in Intercom } }, required: [ticket] }
-    own_fields: { of: { field: type }, input: more }
+    own_fields: { of: { field: type }, input: more, is_new: true }
     prepare: make-ticket
     request: { method: POST, path: /tickets, body: { ticket_type_id: "${made.type}", contacts: "${made.contacts}", created_at: "${made.at}", ticket_attributes: "${made.attributes}", assignment: "${made.to}" } }
     answer: { fields: &made_ticket { ticket: id, shownAs: ticket_id } }
@@ -691,7 +691,7 @@ actions:
         more: *more
       required: [mail]
     output: { type: object, properties: { customer: { type: string, title: Number of the customer } }, required: [customer] }
-    own_fields: { of: { kind: contact }, input: more }
+    own_fields: { of: { kind: contact }, input: more, is_new: true }
     prepare: make-customer
     request: { method: POST, path: /contacts, body: "${made.values}" }
     answer: { fields: &made_customer { customer: id } }
@@ -852,7 +852,7 @@ actions:
         more: *more
       required: [ourNumber, name]
     output: { type: object, properties: { company: { type: string, title: Number of the company } }, required: [company] }
-    own_fields: { of: { kind: company }, input: more }
+    own_fields: { of: { kind: company }, input: more, is_new: true }
     prepare: make-company
     request: { method: POST, path: /companies, body: "${made.values}" }
     answer: { fields: &made_company { company: id } }

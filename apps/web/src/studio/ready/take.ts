@@ -2,7 +2,7 @@
  * Something that a ready connection does, taken into a project (CNX-3): the connection when it is a new one, the read or the action, and the
  * action that takes it back. All of it is one change, so one undo takes it away again.
  */
-import { entryFromApp, newestOf, startFromApp, takesBack, type AppFacts } from '@nexgile/agent-spec/apps'
+import { entryFromApp, newestOf, startFromApp, takesBack, type AppFacts, type NewFromApp } from '@nexgile/agent-spec/apps'
 import type { Command } from '@nexgile/agent-spec/edit'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { filePath, type Json } from '@nexgile/agent-spec/schema'
@@ -28,6 +28,8 @@ export interface TakenAction extends Taken {
   title: string
   takes: readonly string[]
   gives: readonly string[]
+  /** The fields of the company, for what has a place for them. */
+  own?: NewFromApp['own']
   limit?: number
   /** Also the action that takes it back, when the project does not have it yet. */
   withBack: boolean
@@ -61,12 +63,12 @@ export function headFor(files: PackageFiles, title: string, day: string): Comman
 }
 
 export function takeAction(files: PackageFiles, facts: AppFacts, taken: TakenAction, day: string): { commands: Command[]; made: Thing } | null {
-  const { app, id: action, connection, name, title, takes, gives, limit, withBack } = taken
+  const { app, id: action, connection, name, title, takes, gives, own, limit, withBack } = taken
   const owner = ownerOf(files)
   const back = backOf(files, facts, connection, action)
   const missing = back && 'missing' in back && withBack ? back.missing : null
   const backName = back && 'name' in back ? back.name : missing === null ? undefined : idOf(newestOf(facts.actions, missing)!.title, 'actions', new Set([...idsOf(files, 'actions'), name]))
-  const entry = entryFromApp(facts, app, action, { connection, title, takes, gives, day, ...(limit !== undefined && { limit }), ...(backName !== undefined && { undo: backName }), ...(owner !== undefined && { owner }) })
+  const entry = entryFromApp(facts, app, action, { connection, title, takes, gives, day, ...(own && { own }), ...(limit !== undefined && { limit }), ...(backName !== undefined && { undo: backName }), ...(owner !== undefined && { owner }) })
   if (!entry) return null
   const commands: Command[] = [...connect(files, facts, taken)]
   if (missing !== null) {

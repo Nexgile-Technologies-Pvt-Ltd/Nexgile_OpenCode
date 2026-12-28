@@ -129,6 +129,7 @@ Nobody has to write these lines. On the picture of a workflow, **All parts**, **
 - **Title and name** in the project.
 - **What goes in.** What the system needs is ticked and stays so. Whoever uses the action can fill in the fields with a check mark, and no others.
 - **What comes back.** A field without a check mark never reaches the project. A list also has a longest length.
+- **Fields of your company.** For systems in which every company adds its own ([below](#fields-that-a-company-has-added)). A [connected Runtime](connect-studio.md#the-fields-of-the-company) looks up which there are, and a new record gets those that the company needs in it. An action for any kind of record asks for the kind first, and is for that one alone afterwards. Without a Runtime, or for a field that the list does not have, **Write a field yourself** takes its name and what it holds. A read or an action that is there already has the same choice: **Fields of your company** on its page.
 - **Also add …, which takes it back.** An action that another one undoes comes with that one.
 
 **Add to the project** writes all of it as one change, so one undo takes it away. A read is ready then. An action is a draft: how much it may do, who approves it, which record it is about and how one sees that it has happened are decisions, so nobody fills them in, and the check asks for them. A start goes to the workflow on the page.
@@ -365,6 +366,8 @@ actions:
       at: custom_fields            # where they stand in the answer. Without it, beside the other fields
       named: { name: id, value: value }     # when they stand there as a list of names and values
       texts: { between: ";" }     # when the system writes every value as a text, and what it writes between two choices
+      is_new: true                 # the action makes a new record, so what the company needs in one is needed here
+      filled: { subject: Subject } # the fields of the input that fill one over there: Studio does not offer that one twice
     output: { type: object, properties: { …, more: { type: object, title: More fields, properties: {} } } }
 ```
 

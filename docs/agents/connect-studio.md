@@ -132,7 +132,7 @@ The log has `agent_does_not_answer` and `agent_answers_again` once for each chan
 ```yaml
 studio:
   address: https://app.example.com
-  orders: [releases, try, tests, tables]
+  orders: [releases, try, tests, tables, fields]
   testDatabase:
     url: { env: AGENTS_TEST_DATABASE_URL }
     ownerUrl: { env: AGENTS_TEST_DATABASE_OWNER_URL }
@@ -146,7 +146,7 @@ areas:
 | Setting | What it means |
 | --- | --- |
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
-| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `tests` it also runs [rounds of simulated users](simulated-users.md) with an agent of a draft, up to the limit of money that whoever starts one gives. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do) and [cases for the scores of a step](scores.md#are-the-scores-right), which only ask a model of an area for tests, and [texts that somebody tries with the content rules](#a-text-that-somebody-tries). `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
+| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `tests` it also runs [rounds of simulated users](simulated-users.md) with an agent of a draft, up to the limit of money that whoever starts one gives. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do) and [cases for the scores of a step](scores.md#are-the-scores-right), which only ask a model of an area for tests, and [texts that somebody tries with the content rules](#a-text-that-somebody-tries). `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `fields`: [say which fields the company has in its systems](#the-fields-of-the-company). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
 | `studio.contentRules` | Whether new versions of the [content rules of the organisation](content-rules.md) come in by themselves. Without it, an administrator of every area decides on the page "Overview" of the Console. Until then none comes in |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
 | `studio.testDatabase` | A PostgreSQL server for the [tests of a draft](#the-tests-of-a-draft). `tests` needs it |
@@ -203,6 +203,25 @@ database mean, and compares the map with it. Studio has no way to a database, so
 - **The model** is one of the area, with the price and the limits that it has there. Without one, the draft has what the database itself says.
 - Nothing is kept in the Runtime. An order that is given a second time is done again. When the database stops answering in the middle, what was
   read until then comes back, and the page says which tables are missing.
+
+### The fields of the company
+
+With `fields` in `studio.orders`, somebody who builds agents chooses the fields that the company has added to its systems for customers and
+tickets, and types no name. Studio has no way to such a system, so the Runtime asks for two things there:
+
+| Order | What it does | What goes to Studio |
+| --- | --- | --- |
+| kinds | asks the system which kinds of records it has | their names and titles, up to 5,000 |
+| fields | asks for the fields of one kind | of up to 2,000 fields: the name, the title, the kind, the length, the choices of a list, what a record can name, whether a new record needs it, whether this account may write it, and what people wrote about it over there |
+
+- **Only an area for tests, and only a [ready connection](ready-connections.md) that signs in by itself.** What a person may see is nobody
+  else's to know. The connection needs no `test: true`: no record is read and nothing is written.
+- **No value of a record goes to Studio.** The messages have no place for one, and Studio drops what it does not know. The names and choices
+  themselves say something about the company, so `fields` is not in `studio.orders` unless somebody writes it there.
+- **The fields are those of the account.** One that it may not see is not in the list. When the real work has an account with other rights,
+  [the step says so](ready-connections.md#fields-that-a-company-has-added) as soon as a field is missing.
+- Each order asks the system anew, so a field that somebody has added over there just now is in the list.
+- Studio encrypts orders and answers, and deletes them after 30 days. Only the fields that somebody chooses come into the project.
 
 ### A text that somebody tries
 
@@ -269,7 +288,7 @@ run `studio leave` in the copy.
   `days.ts` counts. `src/signs` asks the agents. `studio-link/testing` has a Studio for tests. Whoever adds a kind of order gives `StudioLink` a runner for it
   (`orders.ts`); without one, the Runtime does not say that it takes the kind. The tests of a draft are `studio-tests.ts` of
   `apps/agent-runtime`, and a round of simulated users is `studio-rounds.ts`: both start its own program (`studio-program.ts`), with the command
-  `test --area` or `simulate --area`. The tables are its `studio-tables.ts`, and a text is its
+  `test --area` or `simulate --area`. The tables are its `studio-tables.ts`, the fields of a company its `studio-fields.ts`, and a text is its
   `studio-text.ts`.
 - **The numbers** come from the events of the record, each counted once in the transaction that deletes its note, like those for the
   customer's own [collector](telemetry.md#numbers). They are counted from the first start with `studio.address` on, also before the Runtime is
@@ -295,8 +314,9 @@ run `studio leave` in the copy.
   `messages-4.json` a try of one step alone, with whether each area runs code (`areas[].code`) and what the programs of a step printed,
   `messages-5.json` a try with [pinned answers](try-a-draft.md#pinned-answers), `messages-6.json` a text that somebody tries, `messages-7.json`
   a [chat with an agent](try-a-draft.md#talk-with-an-agent), with whether each area has one (`areas[].chat`), `messages-8.json` a round of
-  [simulated users](simulated-users.md), and `messages-9.json` the classes of a step with
-  [cases that people have marked](scores.md#are-the-scores-right). The schemas have to read them for ever.
+  [simulated users](simulated-users.md), `messages-9.json` the classes of a step with
+  [cases that people have marked](scores.md#are-the-scores-right), and `messages-10.json` the fields of a
+  company. The schemas have to read them for ever.
 - **The lock of a text** is `texts.ts` beside the messages: X25519, HKDF-SHA-256 and AES-256-GCM. The Runtime makes its key for it from the one with
   which it signs, so every copy of the program has the same one, and says the public half with each question (`textKey`).
 

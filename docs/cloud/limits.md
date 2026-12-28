@@ -1849,6 +1849,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.store.takeBack` (DELETE /api/v1/orgs/:orgId/studio/store/:entryId/versions/:number) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
 | `studio.store.use` (POST /api/v1/orgs/:orgId/studio/store/use) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
 | `studio.store.withdraw` (POST /api/v1/orgs/:orgId/studio/store/:entryId/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.systems.ask` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/systems/work) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CNX-8 |
+| `studio.systems.places` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/systems) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CNX-8 |
+| `studio.systems.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/systems/work/:workId/stop) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CNX-8 |
+| `studio.systems.work` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/systems/work/:workId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CNX-8 |
 | `studio.tables.ask` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases/work) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
 | `studio.tables.asked` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/questions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |
 | `studio.tables.places` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/databases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-4 |

@@ -1,7 +1,7 @@
 /** The side page of anything else than a step: an agent, an action, a rule, a business system, the workflow itself. */
 import { forwardRef, lazy, Suspense, useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, Info, Trash2 } from 'lucide-react'
+import { ArrowRight, Info, ListPlus, Trash2 } from 'lucide-react'
 import { isScriptLanguage, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { isError } from '@nexgile/agent-picture'
 import { ShellLink } from '../../shell/ShellLink'
@@ -29,6 +29,8 @@ export interface ThingPanelProps {
   onOpen(part: PartName, id: string): void
   onNew: OnNew
   onRemove(thing: Thing): void
+  /** Opens the fields of the company, for what has a place for them. */
+  onOwnFields: (() => void) | null
   /** Another name in the files. */
   onRenamed(id: string): void
 }
@@ -52,7 +54,7 @@ function EntryName({ editing: { run, isLocked }, thing: { part, id }, title, onR
 /** A person decides these in the map, which does not read them from a file. */
 const isDecidedInMap = (path: StepPath) => path.length === 1 && (path[0] === 'state' || path[0] === 'approved')
 
-export const ThingPanel = forwardRef<HTMLHeadingElement, ThingPanelProps>(function ThingPanel({ editing, thing, back, mapHref, onClose, onOpen, onNew, onRemove, onRenamed }, heading) {
+export const ThingPanel = forwardRef<HTMLHeadingElement, ThingPanelProps>(function ThingPanel({ editing, thing, back, mapHref, onClose, onOpen, onNew, onRemove, onOwnFields, onRenamed }, heading) {
   const { t } = useTranslation()
   const { files, findings, isLocked } = editing
   const { file, path } = placeOfThing(thing)
@@ -69,6 +71,7 @@ export const ThingPanel = forwardRef<HTMLHeadingElement, ThingPanelProps>(functi
       {thing.part !== 'manifest' && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {!isEntry && <ShowInCode file={file} line={1} buttonClass={PANEL_BUTTON} />}
+          {onOwnFields && <button type="button" disabled={isLocked} onClick={onOwnFields} className={PANEL_BUTTON} data-own-open=""><ListPlus aria-hidden="true" className="size-4 shrink-0" />{t('studio.ready.own.title')}</button>}
           <button type="button" disabled={isLocked} onClick={() => onRemove(thing)} className={`${PANEL_BUTTON} ms-auto text-destructive enabled:hover:bg-destructive/10`} data-remove-thing=""><Trash2 aria-hidden="true" className="size-4 shrink-0" />{t('studio.edit.step.remove')}</button>
         </div>
       )}

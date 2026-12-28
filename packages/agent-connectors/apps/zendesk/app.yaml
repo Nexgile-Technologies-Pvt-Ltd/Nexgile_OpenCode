@@ -257,7 +257,7 @@ actions:
       type: object
       properties: { ticket: { type: string, title: Number of the ticket }, link: { type: string, title: Link to the ticket, format: uri } }
       required: [ticket]
-    own_fields: { of: { kind: ticket }, input: more }
+    own_fields: { of: { kind: ticket }, input: more, is_new: true }
     prepare: new-ticket
     # a key against repeats holds only two hours at Zendesk, and our mark stays with the ticket
     request:

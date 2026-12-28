@@ -33,12 +33,12 @@ fields_of:
   gives:
     - { name: Place__c, title: Place, type: text, most: 50 }
     - { name: Built__c, title: Built, type: integer }
-    - { name: Account__c, title: Account, type: record }
+    - { name: Account__c, title: Account, type: record, to: [{ kind: Account, key: Account }] }
     - { name: Id, title: Record ID, type: record, isFixed: true }
     - { name: Name, title: Machine Name, type: text, most: 80, isNeeded: true }
-    - { name: OwnerId, title: Owner ID, type: record }
+    - { name: OwnerId, title: Owner ID, type: record, to: [{ kind: User, key: User }] }
     - { name: CreatedDate, title: Created Date, type: date-time, isFixed: true }
-    - { name: CreatedById, title: Created By ID, type: record, isFixed: true }
+    - { name: CreatedById, title: Created By ID, type: record, to: [{ kind: User, key: User }], isFixed: true }
     - { name: LastModifiedDate, title: Last Modified Date, type: date-time, isFixed: true }
     - { name: SystemModstamp, title: System Modstamp, type: date-time, isFixed: true }
   others:

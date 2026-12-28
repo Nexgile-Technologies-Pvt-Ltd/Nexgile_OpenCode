@@ -515,6 +515,8 @@ interface Described {
   defaultedOnCreate?: boolean
   deprecatedAndHidden?: boolean
   picklistValues?: Array<{ value: string; label: string | null; active: boolean }>
+  /** The kinds of records that it may name. */
+  referenceTo?: string[]
   inlineHelpText?: string | null
 }
 const TYPES: Readonly<Record<string, FieldType>> = {
@@ -536,7 +538,7 @@ export const FIELDS: FieldReader = {
     return { kind, title: label, fields: [...all.filter(isOwn), ...all.filter((one) => !isOwn(one))].map(fieldOf) }
   },
 }
-function fieldOf({ name, label, type, length = 0, nillable, createable, updateable, defaultedOnCreate, picklistValues = [], inlineHelpText }: Described): RecordField {
+function fieldOf({ name, label, type, length = 0, nillable, createable, updateable, defaultedOnCreate, picklistValues = [], referenceTo = [], inlineHelpText }: Described): RecordField {
   const choices = picklistValues.filter(({ active }) => active).map(({ value, label: title }) => ({ value, title: title ?? value }))
   const known = TYPES[type] ?? 'other'
   // a field for choices without any takes every text
@@ -544,6 +546,7 @@ function fieldOf({ name, label, type, length = 0, nillable, createable, updateab
   return {
     name, title: label, type: kind,
     ...((kind === 'choice' || kind === 'choices') && { choices }),
+    ...(kind === 'record' && referenceTo.length > 0 && { to: referenceTo.map((one) => ({ kind: one, key: one })) }),
     ...(kind === 'text' && length > 0 && { most: length }),
     ...(createable === true && nillable === false && defaultedOnCreate !== true && type !== 'boolean' && { isNeeded: true as const }),
     ...(createable !== true && updateable !== true && { isFixed: true as const }),
