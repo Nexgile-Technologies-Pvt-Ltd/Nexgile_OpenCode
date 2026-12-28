@@ -55,8 +55,8 @@ describe('a read that asks for the meaning', () => {
       const version = output[0]!.version
       expect(output[0]).toEqual({ title: 'Geld zurück', address: 'https://docs.shop.test/geld', version: expect.stringMatching(/^[0-9a-f]{12}$/), changed_at: '2027-01-02T00:00:00Z', place: 'Money > Erstattung', text: 'Die Erstattung kommt nach 14 Tagen.', is_read: true, also_at: ['documents/money-copy.md'] })
       expect(documents!.slice(0, 2)).toEqual([
-        { page: 'documents/money', title: 'Geld zurück', address: 'https://docs.shop.test/geld', version: version as string, changedAt: '2027-01-02T00:00:00Z', why: null, parts: [] },
-        { page: 'documents/money-copy', title: 'Money, a copy', address: 'documents/money-copy.md', version: expect.any(String), changedAt: null, why: null, parts: [] },
+        { page: 'documents/money', title: 'Geld zurück', address: 'https://docs.shop.test/geld', version: version as string, changedAt: '2027-01-02T00:00:00Z', why: null, parts: [], places: ['Money > Erstattung', 'Money > Parts'] },
+        { page: 'documents/money-copy', title: 'Money, a copy', address: 'documents/money-copy.md', version: expect.any(String), changedAt: null, why: null, parts: [], places: ['Money > Erstattung', 'Money > Parts'] },
       ])
       expect(notes).toEqual([])
     }
