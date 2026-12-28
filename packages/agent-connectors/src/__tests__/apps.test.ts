@@ -6,13 +6,13 @@ import { withOwn } from '@nexgile/agent-spec/apps'
 import { checkData, type ObjectData } from '@nexgile/agent-spec/schema'
 import { appIds, APPS, readApp, readExamples } from '../../scripts/read.ts'
 import { modulesOf, schemaFile, versionProblems, versionsOf } from '../../scripts/catalogue.ts'
-import { accountIn, ask, entryFrom, entryInEvent, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withSettings } from '../index.ts'
+import { accountIn, ask, entryFrom, entryInEvent, eventsIn, isChosen, isMeant, listIn, loadApp, loadExamples, nameOfEntry, nextPage, ownFieldsIn, refusalIn, requestOf, shownExamples, startIn, SUMMARIES, timeOfEntry, valueAt, withCodes, withSettings } from '../index.ts'
 import ALL from '../catalogue/files/all.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { type ActionDescription, type ActionExample, entryOf, type Examples, GROUPS, isList } from '../schema/index.ts'
-import { difference, withRun } from '../testing/index.ts'
+import { attemptOf, difference, withRun } from '../testing/index.ts'
 
-const RUN = { key: 'key-1', uuid4: '5f0c5a4e-6c0b-4d3c-8a55-3f3f0a3f1c11', uuid: '0b7e51a4-0f3c-4b7e-9a55-3f3f0a3f1c11', attempt: 'attempt-1', version: null, since: '2027-03-30T10:00:00Z', until: '2027-03-30T11:00:00Z' }
+const RUN = { key: 'key-1', uuid4: '5f0c5a4e-6c0b-4d3c-8a55-3f3f0a3f1c11', uuid: '0b7e51a4-0f3c-4b7e-9a55-3f3f0a3f1c11', attempt: attemptOf(1, '2027-03-30T10:00:00.123Z'), version: null, since: '2027-03-30T10:00:00Z', until: '2027-03-30T11:00:00Z' }
 
 /** What the Runtime does with a good answer, without its network. */
 export function outputOf(action: ActionDescription, answer: Json, { settings = {}, own }: { settings?: Readonly<Record<string, string>>; own?: ActionExample['own'] } = {}): Json {
@@ -54,7 +54,7 @@ describe.each(appIds())('%s', (id) => {
 
   test('every example of a list ends', () => {
     for (const [name, action] of actions) {
-      if (!isList(action)) continue
+      if (!isList(action) || action.code !== undefined) continue
       for (const { answer } of examples.actions[name]!) {
         const count = listIn(answer, action.answer ?? {})!.length
         expect(nextPage(action.answer?.next, { answer, link: null, page: 1, count, had: count, size: action.answer?.size?.most ?? null })).toBeNull()
@@ -78,7 +78,7 @@ describe.each(appIds())('%s', (id) => {
         expect(isChosen(start, example.input as JsonObject, output)).toBeTrue()
         expect([nameOfEntry(start, output), timeOfEntry(start, output)]).toEqual([expect.any(String), expect.any(Date)])
         if (example.event && start.event) {
-          const event = example.event.body as Json
+          const [event] = eventsIn(start.event, example.event.body as Json) as [Json]
           expect(isMeant(start.event, event)).toBeTrue()
           // of an entry that comes in both ways, the workflow gets the same, and once
           if (!start.event.tells_only) expect(entryInEvent(start, event)).toEqual(output)

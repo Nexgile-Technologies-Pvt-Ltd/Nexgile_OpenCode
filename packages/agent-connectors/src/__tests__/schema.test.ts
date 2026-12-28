@@ -47,6 +47,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a key that is sent and not said', (a) => { a.actions['finish-task'].repeat = 'never' }, 'The request sends a key, so write "repeat: key".'],
   ['a look without a mark', (a) => { a.actions['finish-task'].repeat = 'look'; a.actions['finish-task'].request.body = { id: 'fixed' } }, 'Nothing marks what is made.'],
   ['a look for something with a key', (a) => { a.actions['finish-task'].repeat = 'look'; a.actions['finish-task'].request.body = { a: '${run.attempt}', b: '${run.key}' } }, 'The request sends a key, so write "repeat: key".'],
+  ['two ways to look', (a) => { withLook(a); a.actions['finish-task'].look.code = 'said' }, 'It has either a request or a function in "code".'],
   ['a mark in one entry', (a) => { withLook(a); a.actions['finish-task'].look.mark = 'note'; a.actions['finish-task'].look.answer = { value: 'task' } }, 'Only the entries of a list have a mark.'],
   ['something made that nobody makes', (a) => { a.actions['read-task'].request.query = { q: '${made.question}' } }, 'Nothing here has the name "made.question".'],
   ['a function whose work nobody takes', (a) => { a.actions['read-task'].prepare = 'question' }, 'Nothing in the request takes what it makes.'],
@@ -99,8 +100,9 @@ test.each(REFUSED)('refuses %s', (_, change, words) => {
 const TAKEN: Array<[string, Change]> = [
   ['a read that searches with POST', (a) => { a.actions['read-task'].request = { method: 'POST', path: '/search', body: { task: '${input.task}' } } }],
   ['an address with a setting', (a) => { a.settings = { site: { title: { en: 'Site', de: 'Seite' }, example: 'acme' } }; a.addresses.api = 'https://${settings.site}.example.com/api' }],
-  ['a function in place of a request', (a) => { delete a.actions['find-tasks'].request; a.actions['find-tasks'].code = 'find' }],
+  ['a function in place of a request', (a) => { delete a.actions['find-tasks'].request; delete a.actions['find-tasks'].answer.next; delete a.actions['find-tasks'].answer.size; a.actions['find-tasks'].code = 'find' }],
   ['a mark with a look', withLook],
+  ['a function that looks', (a) => { withLook(a); a.actions['finish-task'].look = { code: 'said', answer: { list: 'items' } }; a.actions['finish-task'].request.body = {} }],
   ['a mark among others', (a) => { withLook(a); a.actions['finish-task'].look.mark = 'labels' }],
   ['a record that gets its number from us', (a) => { withLook(a); a.actions['finish-task'].request.body = { id: '${run.uuid}' }; a.actions['finish-task'].look.request = { method: 'GET', path: '/tasks', query: { id: '${run.uuid}' } } }],
   ['fields that a company has added', withOwnFields],

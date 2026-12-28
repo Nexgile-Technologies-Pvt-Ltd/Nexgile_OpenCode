@@ -75,9 +75,18 @@ function read(entry: Json, how: AppAnswer, { output, codes, own_fields: own, own
 function ownIn(entry: Json, own: OwnFields, names: ObjectData['properties'], run: Run): JsonObject {
   const found = ownFieldsIn(entry, own, Object.keys(names), run)
   return Object.fromEntries(Object.entries(found).map(([name, value]) => {
-    const { type, format } = names[name] as { type: string; format?: string }
-    return [name, type === 'string' && format === 'date-time' ? timeFrom(value)! : value]
+    const schema = names[name]!
+    const said = own.texts && typeof value === 'string' ? fromText(value, schema, own.texts.between) : value
+    return [name, schema.type === 'string' && schema.format === 'date-time' ? timeFrom(said)! : said]
   }))
+}
+
+/** What a system that writes every value as a text means with this one. A text that is no such value stays, so that the check of the answer finds it. */
+function fromText(text: string, { type }: DataSchema, between: string): Json {
+  if (text === '') return type === 'array' ? [] : null
+  if (type === 'array') return text.split(between).filter((one) => one !== '')
+  if (type === 'boolean') return text === 'true' ? true : text === 'false' ? false : text
+  return type === 'integer' && /^-?\d{1,15}(?:\.0+)?$/.test(text) ? Number(text) : text
 }
 
 /** The entries of one page in our words. */

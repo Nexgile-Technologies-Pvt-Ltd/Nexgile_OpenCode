@@ -127,6 +127,7 @@ const OwnFieldsSchema = z
     output: FieldNameSchema.describe('The field of the output, or of one of its entries, that gives them. There it is an object without fields.').optional(),
     at: PlaceSchema.describe('Where they stand in an entry of the answer. Without it, beside the other ones.').optional(),
     named: z.strictObject({ name: PlaceSchema, value: PlaceSchema }).describe('When they stand there as a list: where each has its name and its value.').optional(),
+    texts: z.strictObject({ between: line(5).describe('What stands between two choices.') }).describe('Every value stands there as a text: "3", "true", and nothing as an empty one.').optional(),
   })
   .refine(({ input, output }) => input !== undefined || output !== undefined, { error: 'Say which field takes them ("input") or gives them ("output").' })
 export type OwnFields = z.infer<typeof OwnFieldsSchema>
@@ -156,7 +157,7 @@ export const ActionDescriptionSchema = z
     request: RequestSchema.optional(),
     code: IdSchema.describe('The function in src/run/<app>.ts that does it, when one request cannot.').optional(),
     answer: AnswerSchema.optional(),
-    look: z.strictObject({ request: RequestSchema, answer: AnswerSchema, mark: PlaceSchema.describe('Where our mark stands in an entry, when others are in the list too. Those are not counted.').optional() }).describe('For "repeat: look": how what was made is found again by ${run.attempt}.').optional(),
+    look: z.strictObject({ request: RequestSchema.optional(), code: IdSchema.describe('The function in src/run/<app>.ts that looks for it, when one request cannot. It only reads.').optional(), answer: AnswerSchema, mark: PlaceSchema.describe('Where our mark stands in an entry, when others are in the list too. Those are not counted.').optional() }).describe('For "repeat: look": how what was made is found again by ${run.attempt}.').optional(),
   })
   .superRefine((action, ctx) => actionProblems(action, ctx))
 export type ActionDescription = z.infer<typeof ActionDescriptionSchema>
@@ -167,12 +168,13 @@ const EventSchema = z.strictObject({
       header: HeaderNameSchema,
       form: z.enum(['base64', 'hex']),
       before: line(50).describe('What stands in front of it, such as "sha256=".').optional(),
-      of: line(500).describe('What is signed: "{body}", or "{header:x-time}.{body}".'),
+      of: line(500).describe('What is signed: "{body}", or "{header:x-time}.{body}". "{address}" is our address that gets the event.'),
       time: HeaderNameSchema.describe('The header with the time that is signed: in seconds or thousandths of a second since 1970, or as "2027-03-30T10:39:38Z". An event that is older than five minutes is refused.').optional(),
       secret: z.enum(['client_secret', 'own']).describe('"client_secret": the one of the program. "own": one that is only for events.'),
     })
     .describe('HMAC with SHA-256 over the bytes of the event.'),
   page: link.describe('Where somebody writes down the address that gets the events.'),
+  list: z.literal(true).describe('The body is a list of events, and what follows is about each of them.').optional(),
   is: z.strictObject({ at: PlaceSchema, one_of: z.array(line(200)).min(1).max(20) }).describe('Which events mean this start. Others are taken and forgotten.'),
   account: PlaceSchema.describe('Where the event says whose it is. It has to be the account of the connection.').optional(),
   value: PlaceSchema.describe('Where the entry stands in the event. Without it, the event is the entry.').optional(),
@@ -278,18 +280,24 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
     if (repeat === 'key' && !hasKey) say(['repeat'], 'The request sends no key. Put ${run.key} or ${run.uuid} where the system looks for it.')
     // a UUID can be the number of what is made, and then it is found by it
     if (repeat !== 'key' && hasKey && !(repeat === 'look' && !names.includes('key'))) say(['repeat'], 'The request sends a key, so write "repeat: key".')
-    if (repeat === 'look' && !names.includes('attempt') && !names.includes('uuid')) say(['repeat'], 'Nothing marks what is made. Put ${run.attempt} into the request, or ${run.uuid} for a system that takes the number of a record from us.')
+    // A function that looks for it knows by what, and of what is deleted its own number is the mark. A function that
+    // makes the values can write the mark among them, and then the request that looks says it.
+    const looksBy = look?.request === undefined ? [] : referencesIn(look.request).filter(([root]) => root === 'run')
+    const madeWithMark = prepare !== undefined && looksBy.length > 0
+    if (repeat === 'look' && look?.code === undefined && !madeWithMark && request.method !== 'DELETE' && !names.includes('attempt') && !names.includes('uuid')) say(['repeat'], 'Nothing marks what is made. Put ${run.attempt} into the request, or ${run.uuid} for a system that takes the number of a record from us.')
   }
   if (prepare !== undefined && request === undefined) say(['prepare'], 'It makes values for a request. A function in "code" makes its own.')
   if (prepare !== undefined && !referencesIn(request).some(([root]) => root === 'made')) say(['prepare'], 'Nothing in the request takes what it makes. Put ${made.…} where it belongs.')
   if (look?.mark !== undefined && look.answer.list === undefined) say(['look', 'mark'], 'Only the entries of a list have a mark. Write "list" into the answer.')
   if (own) ownProblems(own, action, say)
   if ((repeat === 'look') !== (look !== undefined)) say(['look'], 'Beside "repeat: look" stands "look", and only there.')
-  if (look !== undefined) referencesAre(look.request, input, ['attempt', 'uuid'], ['look', 'request'], ctx)
+  if (look !== undefined && (look.request === undefined) === (look.code === undefined)) say(['look'], 'It has either a request or a function in "code".')
+  if (look?.request !== undefined) referencesAre(look.request, input, ['attempt', 'uuid'], ['look', 'request'], ctx)
   const isMany = (output).type === 'array'
   if (!isMany && (answer?.list !== undefined || answer?.next !== undefined || answer?.size !== undefined)) say(['answer'], '"list", "next" and "size" belong to an output that is a list.')
   if (isMany && answer?.value !== undefined) say(['answer', 'value'], 'The output is a list. Write "list".')
   if (isMany && changes) say(['output'], 'One that changes something gives one entry, not a list.')
+  if (isMany && code !== undefined && (answer?.next !== undefined || answer?.size !== undefined)) say(['answer'], 'A function gives the whole list, so "next" and "size" say nothing.')
   fieldsAreThere(output, answer?.fields, ['answer', 'fields'], ctx)
   titlesAreThere(input, ['input'], ctx)
   titlesAreThere(output, ['output'], ctx)
@@ -345,7 +353,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     if (action.own_fields && !app.fields_of) say([...path, 'own_fields'], 'Nobody can say which fields there are. Write "fields_of".')
     if (action.own_fields && 'kind' in action.own_fields.of && app.fields_of?.kinds && !Object.hasOwn(app.fields_of.kinds, action.own_fields.of.kind)) say([...path, 'own_fields', 'of'], `"fields_of" has no kind "${action.own_fields.of.kind}".`)
     requests(path, [action.request, action.answer, action.look])
-    for (const at of [action.request?.at, action.look?.request.at]) if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, 'request', 'at'], `"addresses" has no "${at}".`)
+    for (const at of [action.request?.at, action.look?.request?.at]) if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, 'request', 'at'], `"addresses" has no "${at}".`)
     if (typeof action.undo !== 'string') continue
     const undo = Object.hasOwn(app.actions, action.undo) ? app.actions[action.undo] : undefined
     if (undo?.changes !== true || action.undo === id) say([...path, 'undo'], `There is no other action "${action.undo}" that changes something.`)

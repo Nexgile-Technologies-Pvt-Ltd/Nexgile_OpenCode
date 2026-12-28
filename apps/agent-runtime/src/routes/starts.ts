@@ -419,7 +419,8 @@ export const startRoutes = [
       const [, area, connection] = CONNECTION_ADDRESS.exec(params.address) ?? []
       if (area === undefined || connection === undefined || !hasFeature(runtime.settings, area, 'connections')) throw notProven()
       const later = () => new HttpError('unavailable', 'This event cannot be taken at the moment. Send it again.', { headers: { 'retry-after': '30' } })
-      const result = await runtime.appEventDoor.take({ areaId: area, connection, body, headerOf: (name) => headers.get(name) }).catch((err: unknown) => {
+      const { origin, path } = runtime.settings.address
+      const result = await runtime.appEventDoor.take({ areaId: area, connection, body, address: `${origin}${path}/api/v1/connection-events/${params.address}`, headerOf: (name) => headers.get(name) }).catch((err: unknown) => {
         if (err instanceof SecretUnreadable) throw later()
         throw err
       })

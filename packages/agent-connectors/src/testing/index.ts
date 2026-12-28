@@ -6,6 +6,8 @@ import type { MadeRequest } from '../calls/index.ts'
 import type { Json } from '../json.ts'
 import type { RunName, SentExample } from '../schema/index.ts'
 
+export { attemptOf } from './attempt.ts'
+
 type Run = Partial<Record<RunName, string | null>>
 
 /** The example with the values that this test takes for `${run.…}`. */

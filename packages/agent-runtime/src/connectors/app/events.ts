@@ -4,7 +4,7 @@
  * happens in the accounts of the others too, so every connection of the same system is asked whether the event is its own.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { accountIn, entryInEvent, isMeant, signedBytes, startIn, timeFrom } from '@nexgile/agent-connectors/calls'
+import { accountIn, entryInEvent, eventsIn, isMeant, signedBytes, startIn, timeFrom } from '@nexgile/agent-connectors/calls'
 import type { AppEvent, StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import type { AppEntry, EventFound, Json, JsonObject, NotProvenEvent, SentEvent, WaitingStart } from '../../contracts/index.ts'
@@ -36,6 +36,14 @@ interface Known {
   secret: string | null
 }
 
+/** One event that a start waits for. `account`: whose it is, null when it does not say so, and undefined when this system never does. */
+interface Told {
+  one: WaitingStart
+  start: StartDescription
+  event: Json
+  account: string | null | undefined
+}
+
 export class AppEvents {
   constructor(private readonly deps: AppEventsDeps) {}
 
@@ -58,9 +66,9 @@ export class AppEvents {
     if (!addressed) return { kind: 'not_proven', reason: null }
     const proof = await this.proofOf(areaId, addressed, sent)
     if (proof !== null) return { kind: 'not_proven', reason: proof }
-    let event: Json
+    let body: Json
     try {
-      event = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(sent.body)) as Json
+      body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(sent.body)) as Json
     } catch {
       return { kind: 'not_json' }
     }
@@ -68,32 +76,28 @@ export class AppEvents {
     for (const known of all) {
       const { name, open } = known
       if (open.app.id !== addressed.open.app.id) continue
-      const mine = waiting.flatMap((one): Array<[WaitingStart, StartDescription]> => {
+      const mine = waiting.flatMap((one): Told[] => {
         const start = one.connection === name && one.app === open.app.id && (open.allowed.starts?.has(one.start) ?? true) ? startIn(open.app, one, open.fields) : null
-        return start?.event && isMeant(start.event, event) && choiceProblem(open, one) === null ? [[one, start]] : []
+        const { event: about } = start ?? {}
+        if (!start || !about || choiceProblem(open, one) !== null) return []
+        return eventsIn(about, body).filter((event) => isMeant(about, event)).map((event) => ({ one, start, event, account: accountIn(about, event) }))
       })
       if (mine.length === 0) continue
       // whoever knows the secret of one connection has shown nothing about another one that has another secret
       if (known !== addressed && (await this.proofOf(areaId, known, sent)) !== null) continue
-      const accounts = new Set(mine.map(([, { event: about }]) => accountIn(about!, event)))
-      const isOwn = await this.isOwn(areaId, name, accounts, known === addressed)
-      if (isOwn === 'wait') return { kind: 'wait' }
-      if (!isOwn) continue
-      for (const [one, start] of mine) {
+      const own = mine.some(({ account }) => typeof account === 'string') ? await deps.accountIdOf(areaId, name) : null
+      if (own === null && mine.some(({ account }) => typeof account === 'string')) return { kind: 'wait' }
+      for (const { one, start, event, account } of mine) {
+        // a system that does not say whose an event is: it belongs to the connection with this address
+        if (account === undefined ? known !== addressed : account !== own || own === null) continue
         const said = entryInEvent(start, event)
         const entry = said && entryFor(start, said, open.app.name)
+        // that something is new is said once, however many events say it
+        if (entry === null && found.some((other) => other.trigger === one.trigger && other.entry === null)) continue
         if (entry === null || isWanted(open, { start, name: one.start, chosen: one.chosen }, entry.output)) found.push({ trigger: one.trigger, entry })
       }
     }
     return { kind: 'proven', found }
-  }
-
-  /** `undefined` in `accounts`: this system does not say whose an event is. Then it belongs to the connection with this address. */
-  private async isOwn(areaId: string, connection: string, accounts: ReadonlySet<string | null | undefined>, isAddressed: boolean): Promise<boolean | 'wait'> {
-    if (accounts.has(undefined)) return isAddressed
-    if (accounts.has(null)) return false
-    const own = await this.deps.accountIdOf(areaId, connection)
-    return own === null ? 'wait' : accounts.has(own)
   }
 
   private signaturesOf({ app, allowed }: OpenApp): Array<AppEvent['signature']> {
@@ -150,10 +154,10 @@ export class AppEvents {
   }
 }
 
-function held(signature: AppEvent['signature'], key: Uint8Array, { headerOf, body }: SentEvent, now: Date): 'wrong_signature' | 'old_time' | null {
+function held(signature: AppEvent['signature'], key: Uint8Array, { headerOf, body, address }: SentEvent, now: Date): 'wrong_signature' | 'old_time' | null {
   const { header, form, before = '', time } = signature
   const given = headerOf(header)
-  const bytes = signedBytes(signature, headerOf, body)
+  const bytes = signedBytes(signature, headerOf, body, address)
   if (given === null || bytes === null || !given.startsWith(before)) return 'wrong_signature'
   const wanted = createHmac('sha256', key).update(bytes).digest()
   const said = Buffer.from(given.slice(before.length), form)

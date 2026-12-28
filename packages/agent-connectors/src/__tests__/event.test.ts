@@ -1,11 +1,12 @@
 /** What a system tells by itself, with the shapes of several systems and with what somebody would try. */
 import { describe, expect, test } from 'bun:test'
-import { accountIn, entryInEvent, isChosen, isMeant, nameOfEntry, signedBytes, startIn, timeOfEntry } from '../index.ts'
+import { accountIn, entryInEvent, eventsIn, isChosen, isMeant, nameOfEntry, signedBytes, startIn, timeOfEntry } from '../index.ts'
 import type { Json } from '../json.ts'
 import type { AppDescription, StartDescription } from '../schema/index.ts'
 
 const text = (bytes: Uint8Array | null) => bytes && new TextDecoder().decode(bytes)
 const body = new TextEncoder().encode('{"a":1}')
+const OURS = 'https://agents.acme.test/api/v1/connection-events/office.mine'
 const at = (name: string) => ({ 'x-time': '1700000000' })[name.toLowerCase()] ?? null
 
 const start = {
@@ -18,19 +19,27 @@ const start = {
 
 describe('what is signed', () => {
   test('is the body, or the body behind what the headers say', () => {
-    expect(text(signedBytes({ of: '{body}' }, at, body))).toBe('{"a":1}')
-    expect(text(signedBytes({ of: 'v0:{header:X-Time}:{body}' }, at, body))).toBe('v0:1700000000:{"a":1}')
-    expect(text(signedBytes({ of: '{body}' }, at, new Uint8Array()))).toBe('')
+    expect(text(signedBytes({ of: '{body}' }, at, body, OURS))).toBe('{"a":1}')
+    expect(text(signedBytes({ of: 'v0:{header:X-Time}:{body}' }, at, body, OURS))).toBe('v0:1700000000:{"a":1}')
+    expect(text(signedBytes({ of: '{body}' }, at, new Uint8Array(), OURS))).toBe('')
+    // a system that signs where it goes
+    expect(text(signedBytes({ of: 'POST{address}{body}{header:X-Time}' }, at, body, OURS))).toBe(`POST${OURS}{"a":1}1700000000`)
   })
   test('is nothing when a header is missing, and a body keeps its bytes', () => {
-    expect(signedBytes({ of: '{header:x-other}.{body}' }, at, body)).toBeNull()
+    expect(signedBytes({ of: '{header:x-other}.{body}' }, at, body, OURS)).toBeNull()
     // no text in UTF-8, and words that look like a place
     const odd = new Uint8Array([0xff, 0x00, ...new TextEncoder().encode('{header:x-time}')])
-    expect(signedBytes({ of: '{body}' }, at, odd)).toEqual(odd)
+    expect(signedBytes({ of: '{body}' }, at, odd, OURS)).toEqual(odd)
   })
 })
 
 describe('an event', () => {
+  test('is the body, or each one of a list that a system sends at once', () => {
+    expect(eventsIn({}, { a: 1 })).toEqual([{ a: 1 }])
+    expect(eventsIn({}, [{ a: 1 }])).toEqual([[{ a: 1 }]])
+    expect(eventsIn({ list: true }, [{ a: 1 }, 7])).toEqual([{ a: 1 }, 7])
+    for (const odd of [{ a: 1 }, null, 'text']) expect(eventsIn({ list: true }, odd)).toEqual([])
+  })
   test('means the start, whether its name is a text or a number', () => {
     expect(isMeant(start.event!, { event_name: 'item:completed' })).toBeTrue()
     expect(isMeant({ is: { at: 'kind', one_of: ['7'] } }, { kind: 7 })).toBeTrue()

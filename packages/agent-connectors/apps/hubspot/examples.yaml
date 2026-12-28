@@ -1,0 +1,4117 @@
+# What HubSpot gets and what it answers, from the examples of its documents. People, companies and numbers are made up.
+account:
+  request: {method: GET, path: /account-info/2026-09/details}
+  answer: {portalId: 1234567, timeZone: Europe/Berlin, accountType: STANDARD, companyCurrency: EUR, uiDomain: app-eu1.hubspot.com, dataHostingLocation: eu1}
+  name: app-eu1.hubspot.com
+  id: '1234567'
+fields_of:
+  kind: deals
+  asks:
+  - request: {method: GET, path: /crm/properties/2026-09/deals}
+    answer:
+      results:
+      - name: nexgile_attempt
+        label: Nexgile attempt
+        type: string
+        fieldType: text
+        groupName: g
+        options: []
+        hidden: false
+        calculated: false
+        externalOptions: false
+        hasUniqueValue: true
+        hubspotDefined: false
+        modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+      - name: Discount
+        label: Discount
+        type: number
+        fieldType: number
+        groupName: g
+        options: []
+        hidden: false
+        calculated: false
+        externalOptions: false
+        hasUniqueValue: false
+        hubspotDefined: false
+        modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+      - name: dealname
+        label: Deal Name
+        type: string
+        fieldType: text
+        groupName: g
+        options: []
+        hidden: false
+        calculated: false
+        externalOptions: false
+        hasUniqueValue: false
+        hubspotDefined: true
+        modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+      - name: amount
+        label: Amount
+        type: number
+        fieldType: number
+        groupName: g
+        options: []
+        hidden: false
+        calculated: false
+        externalOptions: false
+        hasUniqueValue: false
+        hubspotDefined: true
+        modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+      - name: dealstage
+        label: Deal Stage
+        type: enumeration
+        fieldType: radio
+        groupName: g
+        options:
+        - {label: Contract Sent, value: contractsent, displayOrder: 0, hidden: false}
+        - {label: Closed Won, value: closedwon, displayOrder: 1, hidden: false}
+        hidden: false
+        calculated: false
+        externalOptions: false
+        hasUniqueValue: false
+        hubspotDefined: true
+        modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+      - name: pipeline
+        label: Pipeline
+        type: enumeration
+        fieldType: select
+        groupName: g
+        options:
+        - {label: Sales Pipeline, value: default, displayOrder: 0, hidden: false}
+        hidden: false
+        calculated: false
+        externalOptions: false
+        hasUniqueValue: false
+        hubspotDefined: true
+        modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+      - name: closedate
+        label: Close Date
+        type: datetime
+        fieldType: date
+        groupName: g
+        options: []
+        hidden: false
+        calculated: false
+        externalOptions: false
+        hasUniqueValue: false
+        hubspotDefined: true
+        modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+      - name: description
+        label: Deal Description
+        type: string
+        fieldType: textarea
+        groupName: g
+        options: []
+        hidden: false
+        calculated: false
+        externalOptions: false
+        hasUniqueValue: false
+        hubspotDefined: true
+        modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+      - name: hubspot_owner_id
+        label: Deal owner
+        type: enumeration
+        fieldType: select
+        groupName: g
+        options: []
+        hidden: false
+        calculated: false
+        externalOptions: true
+        hasUniqueValue: false
+        hubspotDefined: true
+        modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+  gives:
+  - {name: nexgile_attempt, title: Nexgile attempt, type: text, most: 65536, isFixed: true}
+  - {name: Discount, title: Discount, type: decimal}
+  - {name: dealname, title: Deal Name, type: text, most: 65536}
+  - {name: amount, title: Amount, type: decimal}
+  - name: dealstage
+    title: Deal Stage
+    type: choice
+    choices:
+    - {value: contractsent, title: Contract Sent}
+    - {value: closedwon, title: Closed Won}
+  - name: pipeline
+    title: Pipeline
+    type: choice
+    choices:
+    - {value: default, title: Sales Pipeline}
+  - {name: closedate, title: Close Date, type: date-time}
+  - {name: description, title: Deal Description, type: text, most: 65536}
+  - {name: hubspot_owner_id, title: Deal owner, type: text}
+actions:
+  find-contacts:
+  - input: {words: O'Neill "100%" *, mail: una.o'neill@oneill.test, changedSince: '2027-03-01T00:00:00Z'}
+    own:
+      contract_level: {type: string}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/contacts}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: contract_level
+          label: Contract level
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Gold, value: gold, displayOrder: 0, hidden: false}
+          - {label: Ohne, value: none, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          description: What the customer pays for
+        - name: parts
+          label: Parts
+          type: enumeration
+          fieldType: checkbox
+          groupName: g
+          options:
+          - {label: Paper, value: paper, displayOrder: 0, hidden: false}
+          - {label: Ink, value: ink, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: on_site
+          label: On site
+          type: bool
+          fieldType: booleancheckbox
+          groupName: g
+          options:
+          - {label: 'Yes', value: 'true', displayOrder: 0, hidden: false}
+          - {label: 'No', value: 'false', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: visits
+          label: Visits
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: email
+          label: Email
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: firstname
+          label: First Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: lastname
+          label: Last Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: phone
+          label: Phone Number
+          type: string
+          fieldType: phonenumber
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: jobtitle
+          label: Job Title
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: lifecyclestage
+          label: Lifecycle Stage
+          type: enumeration
+          fieldType: radio
+          groupName: g
+          options:
+          - {label: Lead, value: lead, displayOrder: 0, hidden: false}
+          - {label: Customer, value: customer, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Contact owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          referencedObjectType: OWNER
+    request:
+      method: POST
+      path: /crm/objects/2026-09/contacts/search
+      body:
+        query: O'Neill "100%" *
+        filterGroups:
+        - filters:
+          - {propertyName: email, operator: EQ, value: una.o'neill@oneill.test}
+          - {propertyName: lastmodifieddate, operator: GTE, value: '1803859200000'}
+        properties: [email, firstname, lastname, phone, jobtitle, lifecyclestage, hubspot_owner_id, contract_level]
+        sorts:
+        - {propertyName: createdate, direction: DESCENDING}
+        limit: 200
+    answer:
+      total: 1
+      results:
+      - id: '100451'
+        properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '100451', lastmodifieddate: '2027-03-30T10:38:52.356Z', email: una.o'neill@oneill.test, firstname: Una, lastname: O'Neill, phone: +353 1 0000003, jobtitle: null, lifecyclestage: customer, hubspot_owner_id: '41629779', contract_level: gold}
+        createdAt: '2027-03-29T22:55:29.281Z'
+        updatedAt: '2027-03-30T10:38:52.356Z'
+        archived: false
+    output:
+    - contact: '100451'
+      mail: una.o'neill@oneill.test
+      firstName: Una
+      lastName: O'Neill
+      phone: +353 1 0000003
+      jobTitle: null
+      stage: customer
+      owner: '41629779'
+      madeAt: '2027-03-29T22:55:29.281Z'
+      changedAt: '2027-03-30T10:38:52.356Z'
+      more: {contract_level: gold}
+  - title: With words alone, and nothing found
+    input: {words: x}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/contacts/search
+      body:
+        query: x
+        properties: [email, firstname, lastname, phone, jobtitle, lifecyclestage, hubspot_owner_id]
+        sorts:
+        - {propertyName: createdate, direction: DESCENDING}
+        limit: 200
+    answer:
+      total: 0
+      results: []
+    output: []
+  read-contact:
+  - input: {contact: '100451'}
+    own:
+      contract_level: {type: string}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/contacts}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: contract_level
+          label: Contract level
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Gold, value: gold, displayOrder: 0, hidden: false}
+          - {label: Ohne, value: none, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          description: What the customer pays for
+        - name: parts
+          label: Parts
+          type: enumeration
+          fieldType: checkbox
+          groupName: g
+          options:
+          - {label: Paper, value: paper, displayOrder: 0, hidden: false}
+          - {label: Ink, value: ink, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: on_site
+          label: On site
+          type: bool
+          fieldType: booleancheckbox
+          groupName: g
+          options:
+          - {label: 'Yes', value: 'true', displayOrder: 0, hidden: false}
+          - {label: 'No', value: 'false', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: visits
+          label: Visits
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: email
+          label: Email
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: firstname
+          label: First Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: lastname
+          label: Last Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: phone
+          label: Phone Number
+          type: string
+          fieldType: phonenumber
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: jobtitle
+          label: Job Title
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: lifecyclestage
+          label: Lifecycle Stage
+          type: enumeration
+          fieldType: radio
+          groupName: g
+          options:
+          - {label: Lead, value: lead, displayOrder: 0, hidden: false}
+          - {label: Customer, value: customer, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Contact owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          referencedObjectType: OWNER
+    request:
+      method: GET
+      path: /crm/objects/2026-09/contacts/100451
+      query: {properties: 'email,firstname,lastname,phone,jobtitle,lifecyclestage,hubspot_owner_id,contract_level', associations: companies}
+    answer:
+      id: '100451'
+      properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '100451', lastmodifieddate: '2027-03-30T10:38:52.356Z', email: una.o'neill@oneill.test, firstname: Una, lastname: O'Neill, phone: +353 1 0000003, jobtitle: null, lifecyclestage: customer, hubspot_owner_id: '41629779', contract_level: gold}
+      createdAt: '2027-03-29T22:55:29.281Z'
+      updatedAt: '2027-03-30T10:38:52.356Z'
+      archived: false
+      associations:
+        companies:
+          results:
+          - {id: '2810868468', type: contact_to_company}
+          - {id: '2810868468', type: contact_to_company_unlabeled}
+    output:
+      contact: '100451'
+      mail: una.o'neill@oneill.test
+      firstName: Una
+      lastName: O'Neill
+      phone: +353 1 0000003
+      jobTitle: null
+      stage: customer
+      owner: '41629779'
+      madeAt: '2027-03-29T22:55:29.281Z'
+      changedAt: '2027-03-30T10:38:52.356Z'
+      more: {contract_level: gold}
+      companies:
+      - {company: '2810868468'}
+  make-contact:
+  - input:
+      mail: una.o'neill@oneill.test
+      firstName: Una
+      lastName: O'Neill
+      phone: +353 1 0000003
+      stage: customer
+      owner: '41629779'
+      company: '2810868468'
+      more: {contract_level: gold}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/contacts}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: contract_level
+          label: Contract level
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Gold, value: gold, displayOrder: 0, hidden: false}
+          - {label: Ohne, value: none, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          description: What the customer pays for
+        - name: parts
+          label: Parts
+          type: enumeration
+          fieldType: checkbox
+          groupName: g
+          options:
+          - {label: Paper, value: paper, displayOrder: 0, hidden: false}
+          - {label: Ink, value: ink, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: on_site
+          label: On site
+          type: bool
+          fieldType: booleancheckbox
+          groupName: g
+          options:
+          - {label: 'Yes', value: 'true', displayOrder: 0, hidden: false}
+          - {label: 'No', value: 'false', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: visits
+          label: Visits
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: email
+          label: Email
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: firstname
+          label: First Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: lastname
+          label: Last Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: phone
+          label: Phone Number
+          type: string
+          fieldType: phonenumber
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: jobtitle
+          label: Job Title
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: lifecyclestage
+          label: Lifecycle Stage
+          type: enumeration
+          fieldType: radio
+          groupName: g
+          options:
+          - {label: Lead, value: lead, displayOrder: 0, hidden: false}
+          - {label: Customer, value: customer, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Contact owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          referencedObjectType: OWNER
+    request:
+      method: POST
+      path: /crm/objects/2026-09/contacts
+      body:
+        properties: {email: una.o'neill@oneill.test, firstname: Una, lastname: O'Neill, phone: +353 1 0000003, lifecyclestage: customer, hubspot_owner_id: '41629779', contract_level: gold, nexgile_attempt: '${run.attempt}'}
+        associations:
+        - to: {id: '2810868468'}
+          types:
+          - {associationCategory: HUBSPOT_DEFINED, associationTypeId: 1}
+    status: 201
+    answer:
+      id: '100451'
+      properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '100451', lastmodifieddate: '2027-03-30T10:38:52.356Z', email: una.o'neill@oneill.test, firstname: Una, lastname: O'Neill, phone: +353 1 0000003, jobtitle: null, lifecyclestage: customer, hubspot_owner_id: '41629779', nexgile_attempt: '${run.attempt}'}
+      createdAt: '2027-03-29T22:55:29.281Z'
+      updatedAt: '2027-03-30T10:38:52.356Z'
+      archived: false
+    output: {contact: '100451'}
+    look:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/contacts/batch/read
+        body:
+          idProperty: nexgile_attempt
+          properties: [nexgile_attempt]
+          inputs:
+          - {id: '${run.attempt}'}
+      answer:
+        status: COMPLETE
+        results:
+        - id: '100451'
+          properties: {nexgile_attempt: '${run.attempt}', hs_object_id: '100451'}
+          createdAt: '2027-03-29T22:55:29.281Z'
+          updatedAt: '2027-03-30T10:38:52.356Z'
+          archived: false
+      output: {contact: '100451'}
+  change-contact:
+  - input:
+      contact: '100451'
+      phone: +353 1 0000009
+      more:
+        contract_level: none
+        parts: [paper, ink]
+        on_site: true
+        visits: '3'
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/contacts}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: contract_level
+          label: Contract level
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Gold, value: gold, displayOrder: 0, hidden: false}
+          - {label: Ohne, value: none, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          description: What the customer pays for
+        - name: parts
+          label: Parts
+          type: enumeration
+          fieldType: checkbox
+          groupName: g
+          options:
+          - {label: Paper, value: paper, displayOrder: 0, hidden: false}
+          - {label: Ink, value: ink, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: on_site
+          label: On site
+          type: bool
+          fieldType: booleancheckbox
+          groupName: g
+          options:
+          - {label: 'Yes', value: 'true', displayOrder: 0, hidden: false}
+          - {label: 'No', value: 'false', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: visits
+          label: Visits
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: email
+          label: Email
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: firstname
+          label: First Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: lastname
+          label: Last Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: phone
+          label: Phone Number
+          type: string
+          fieldType: phonenumber
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: jobtitle
+          label: Job Title
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: lifecyclestage
+          label: Lifecycle Stage
+          type: enumeration
+          fieldType: radio
+          groupName: g
+          options:
+          - {label: Lead, value: lead, displayOrder: 0, hidden: false}
+          - {label: Customer, value: customer, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Contact owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          referencedObjectType: OWNER
+    request:
+      method: PATCH
+      path: /crm/objects/2026-09/contacts/100451
+      body:
+        properties: {phone: +353 1 0000009, contract_level: none, parts: paper;ink, on_site: 'true', visits: '3'}
+    answer:
+      id: '100451'
+      properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '100451', lastmodifieddate: '2027-03-30T10:38:52.356Z', email: una.o'neill@oneill.test, firstname: Una, lastname: O'Neill, phone: +353 1 0000003, jobtitle: null, lifecyclestage: customer, hubspot_owner_id: '41629779'}
+      createdAt: '2027-03-29T22:55:29.281Z'
+      updatedAt: '2027-03-30T10:38:52.356Z'
+      archived: false
+    output: {}
+    look:
+      request:
+        method: GET
+        path: /crm/objects/2026-09/contacts/100451
+        query: {properties: 'phone,contract_level,parts,on_site,visits'}
+      answer:
+        id: '100451'
+        properties: {phone: +353 1 0000009, contract_level: none, parts: ink;paper, on_site: 'true', visits: '3'}
+      output: {}
+  delete-contact:
+  - input: {contact: '100451'}
+    request: {method: DELETE, path: /crm/objects/2026-09/contacts/100451}
+    status: 204
+    output: {}
+    look:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/contacts/batch/read
+        query: {archived: 'true'}
+        body:
+          properties: [hs_object_id]
+          inputs:
+          - {id: '100451'}
+      answer:
+        status: COMPLETE
+        results:
+        - id: '100451'
+          properties: {}
+          archived: true
+      output: {}
+  read-notes-of-contact:
+  - input: {contact: '100451'}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/notes/search
+      body:
+        filterGroups:
+        - filters:
+          - {propertyName: associations.contact, operator: EQ, value: '100451'}
+        properties: [hs_note_body, hs_timestamp, hubspot_owner_id]
+        sorts:
+        - {propertyName: hs_timestamp, direction: DESCENDING}
+        limit: 200
+    answer:
+      total: 1
+      results:
+      - id: '17591596434'
+        properties: {hs_note_body: <p>Ruft morgen an</p>, hs_timestamp: '2027-03-30T09:00:00Z', hubspot_owner_id: null}
+    output:
+    - {note: '17591596434', html: <p>Ruft morgen an</p>, owner: null, at: '2027-03-30T09:00:00Z'}
+  write-note-on-contact:
+  - input: {contact: '100451', text: 'Grüße & "Küsse"
+
+        <b>1 < 2</b>'}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/notes
+      body:
+        properties: {hs_timestamp: '2027-03-30T10:00:00.123Z', hs_note_body: Grüße &amp; "Küsse"<br>&lt;b&gt;1 &lt; 2&lt;/b&gt;}
+        associations:
+        - to: {id: '100451'}
+          types:
+          - {associationCategory: HUBSPOT_DEFINED, associationTypeId: 202}
+    status: 201
+    answer:
+      id: '17591596435'
+      properties: {hs_timestamp: '2027-03-30T10:00:00.123Z'}
+    output: {note: '17591596435'}
+    look:
+      request:
+        method: GET
+        path: /crm/objects/2026-09/contacts/100451
+        query: {associations: notes, properties: hs_object_id}
+      answer:
+        id: '100451'
+        properties: {}
+        associations:
+          notes:
+            results:
+            - {id: '17591596434', type: contact_to_note}
+            - {id: '17591596435', type: contact_to_note}
+      then:
+      - request:
+          method: POST
+          path: /crm/objects/2026-09/notes/batch/read
+          body:
+            properties: [hs_timestamp, hs_note_body]
+            inputs:
+            - {id: '17591596435'}
+            - {id: '17591596434'}
+        answer:
+          status: COMPLETE
+          results:
+          - id: '17591596434'
+            properties: {hs_timestamp: '2027-03-30T09:00:00Z', hs_note_body: x}
+          - id: '17591596435'
+            properties: {hs_timestamp: '2027-03-30T10:00:00.123Z', hs_note_body: Grüße}
+      output: {note: '17591596435'}
+  find-companies:
+  - input: {words: O'Neill & Söhne, domain: oneill.test, changedSince: '2027-03-01T00:00:00Z'}
+    own:
+      contract_level: {type: string}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/companies}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: contract_level
+          label: Contract level
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Gold, value: gold, displayOrder: 0, hidden: false}
+          - {label: Ohne, value: none, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          description: What the customer pays for
+        - name: parts
+          label: Parts
+          type: enumeration
+          fieldType: checkbox
+          groupName: g
+          options:
+          - {label: Paper, value: paper, displayOrder: 0, hidden: false}
+          - {label: Ink, value: ink, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: on_site
+          label: On site
+          type: bool
+          fieldType: booleancheckbox
+          groupName: g
+          options:
+          - {label: 'Yes', value: 'true', displayOrder: 0, hidden: false}
+          - {label: 'No', value: 'false', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: visits
+          label: Visits
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: name
+          label: Company name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: domain
+          label: Company Domain Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: phone
+          label: Phone Number
+          type: string
+          fieldType: phonenumber
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: city
+          label: City
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: country
+          label: Country/Region
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: description
+          label: Description
+          type: string
+          fieldType: textarea
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Company owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/companies/search
+      body:
+        query: O'Neill & Söhne
+        filterGroups:
+        - filters:
+          - {propertyName: domain, operator: EQ, value: oneill.test}
+          - {propertyName: hs_lastmodifieddate, operator: GTE, value: '1803859200000'}
+        properties: [name, domain, phone, city, country, description, hubspot_owner_id, contract_level]
+        sorts:
+        - {propertyName: createdate, direction: DESCENDING}
+        limit: 200
+    answer:
+      total: 1
+      results:
+      - id: '2810868468'
+        properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '2810868468', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', name: O'Neill & Söhne, domain: oneill.test, phone: null, city: Cork, country: Ireland, description: Räder und Reifen, hubspot_owner_id: '41629779', contract_level: gold}
+        createdAt: '2027-03-29T22:55:29.281Z'
+        updatedAt: '2027-03-30T10:38:52.356Z'
+        archived: false
+    output:
+    - company: '2810868468'
+      name: O'Neill & Söhne
+      domain: oneill.test
+      phone: null
+      city: Cork
+      country: Ireland
+      about: Räder und Reifen
+      owner: '41629779'
+      madeAt: '2027-03-29T22:55:29.281Z'
+      changedAt: '2027-03-30T10:38:52.356Z'
+      more: {contract_level: gold}
+  - title: With words alone, and nothing found
+    input: {words: x}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/companies/search
+      body:
+        query: x
+        properties: [name, domain, phone, city, country, description, hubspot_owner_id]
+        sorts:
+        - {propertyName: createdate, direction: DESCENDING}
+        limit: 200
+    answer:
+      total: 0
+      results: []
+    output: []
+  read-company:
+  - input: {company: '2810868468'}
+    own:
+      contract_level: {type: string}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/companies}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: contract_level
+          label: Contract level
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Gold, value: gold, displayOrder: 0, hidden: false}
+          - {label: Ohne, value: none, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          description: What the customer pays for
+        - name: parts
+          label: Parts
+          type: enumeration
+          fieldType: checkbox
+          groupName: g
+          options:
+          - {label: Paper, value: paper, displayOrder: 0, hidden: false}
+          - {label: Ink, value: ink, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: on_site
+          label: On site
+          type: bool
+          fieldType: booleancheckbox
+          groupName: g
+          options:
+          - {label: 'Yes', value: 'true', displayOrder: 0, hidden: false}
+          - {label: 'No', value: 'false', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: visits
+          label: Visits
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: name
+          label: Company name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: domain
+          label: Company Domain Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: phone
+          label: Phone Number
+          type: string
+          fieldType: phonenumber
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: city
+          label: City
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: country
+          label: Country/Region
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: description
+          label: Description
+          type: string
+          fieldType: textarea
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Company owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+    request:
+      method: GET
+      path: /crm/objects/2026-09/companies/2810868468
+      query: {properties: 'name,domain,phone,city,country,description,hubspot_owner_id,contract_level'}
+    answer:
+      id: '2810868468'
+      properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '2810868468', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', name: O'Neill & Söhne, domain: oneill.test, phone: null, city: Cork, country: Ireland, description: Räder und Reifen, hubspot_owner_id: '41629779', contract_level: gold}
+      createdAt: '2027-03-29T22:55:29.281Z'
+      updatedAt: '2027-03-30T10:38:52.356Z'
+      archived: false
+    output:
+      company: '2810868468'
+      name: O'Neill & Söhne
+      domain: oneill.test
+      phone: null
+      city: Cork
+      country: Ireland
+      about: Räder und Reifen
+      owner: '41629779'
+      madeAt: '2027-03-29T22:55:29.281Z'
+      changedAt: '2027-03-30T10:38:52.356Z'
+      more: {contract_level: gold}
+  make-company:
+  - input:
+      name: O'Neill & Söhne
+      domain: oneill.test
+      city: Cork
+      country: Ireland
+      about: Räder und Reifen
+      owner: '41629779'
+      more: {contract_level: gold}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/companies}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: contract_level
+          label: Contract level
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Gold, value: gold, displayOrder: 0, hidden: false}
+          - {label: Ohne, value: none, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          description: What the customer pays for
+        - name: parts
+          label: Parts
+          type: enumeration
+          fieldType: checkbox
+          groupName: g
+          options:
+          - {label: Paper, value: paper, displayOrder: 0, hidden: false}
+          - {label: Ink, value: ink, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: on_site
+          label: On site
+          type: bool
+          fieldType: booleancheckbox
+          groupName: g
+          options:
+          - {label: 'Yes', value: 'true', displayOrder: 0, hidden: false}
+          - {label: 'No', value: 'false', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: visits
+          label: Visits
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: name
+          label: Company name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: domain
+          label: Company Domain Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: phone
+          label: Phone Number
+          type: string
+          fieldType: phonenumber
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: city
+          label: City
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: country
+          label: Country/Region
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: description
+          label: Description
+          type: string
+          fieldType: textarea
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Company owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/companies
+      body:
+        properties: {name: O'Neill & Söhne, domain: oneill.test, city: Cork, country: Ireland, description: Räder und Reifen, hubspot_owner_id: '41629779', contract_level: gold, nexgile_attempt: '${run.attempt}'}
+    status: 201
+    answer:
+      id: '2810868468'
+      properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '2810868468', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', name: O'Neill & Söhne, domain: oneill.test, phone: null, city: Cork, country: Ireland, description: Räder und Reifen, hubspot_owner_id: '41629779', nexgile_attempt: '${run.attempt}'}
+      createdAt: '2027-03-29T22:55:29.281Z'
+      updatedAt: '2027-03-30T10:38:52.356Z'
+      archived: false
+    output: {company: '2810868468'}
+    look:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/companies/batch/read
+        body:
+          idProperty: nexgile_attempt
+          properties: [nexgile_attempt]
+          inputs:
+          - {id: '${run.attempt}'}
+      answer:
+        status: COMPLETE
+        results:
+        - id: '2810868468'
+          properties: {nexgile_attempt: '${run.attempt}', hs_object_id: '2810868468'}
+          createdAt: '2027-03-29T22:55:29.281Z'
+          updatedAt: '2027-03-30T10:38:52.356Z'
+          archived: false
+      output: {company: '2810868468'}
+  change-company:
+  - input: {company: '2810868468', city: Dublin}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/companies}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: contract_level
+          label: Contract level
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Gold, value: gold, displayOrder: 0, hidden: false}
+          - {label: Ohne, value: none, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          description: What the customer pays for
+        - name: parts
+          label: Parts
+          type: enumeration
+          fieldType: checkbox
+          groupName: g
+          options:
+          - {label: Paper, value: paper, displayOrder: 0, hidden: false}
+          - {label: Ink, value: ink, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: on_site
+          label: On site
+          type: bool
+          fieldType: booleancheckbox
+          groupName: g
+          options:
+          - {label: 'Yes', value: 'true', displayOrder: 0, hidden: false}
+          - {label: 'No', value: 'false', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: visits
+          label: Visits
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: name
+          label: Company name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: domain
+          label: Company Domain Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: phone
+          label: Phone Number
+          type: string
+          fieldType: phonenumber
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: city
+          label: City
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: country
+          label: Country/Region
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: description
+          label: Description
+          type: string
+          fieldType: textarea
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Company owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+    request:
+      method: PATCH
+      path: /crm/objects/2026-09/companies/2810868468
+      body:
+        properties: {city: Dublin}
+    answer:
+      id: '2810868468'
+      properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '2810868468', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', name: O'Neill & Söhne, domain: oneill.test, phone: null, city: Cork, country: Ireland, description: Räder und Reifen, hubspot_owner_id: '41629779'}
+      createdAt: '2027-03-29T22:55:29.281Z'
+      updatedAt: '2027-03-30T10:38:52.356Z'
+      archived: false
+    output: {}
+    look:
+      request:
+        method: GET
+        path: /crm/objects/2026-09/companies/2810868468
+        query: {properties: city}
+      answer:
+        id: '2810868468'
+        properties: {city: Dublin}
+      output: {}
+  delete-company:
+  - input: {company: '2810868468'}
+    request: {method: DELETE, path: /crm/objects/2026-09/companies/2810868468}
+    status: 204
+    output: {}
+    look:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/companies/batch/read
+        query: {archived: 'true'}
+        body:
+          properties: [hs_object_id]
+          inputs:
+          - {id: '2810868468'}
+      answer:
+        status: COMPLETE
+        results:
+        - id: '2810868468'
+          properties: {}
+          archived: true
+      output: {}
+  read-notes-of-company:
+  - input: {company: '2810868468'}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/notes/search
+      body:
+        filterGroups:
+        - filters:
+          - {propertyName: associations.company, operator: EQ, value: '2810868468'}
+        properties: [hs_note_body, hs_timestamp, hubspot_owner_id]
+        sorts:
+        - {propertyName: hs_timestamp, direction: DESCENDING}
+        limit: 200
+    answer:
+      total: 1
+      results:
+      - id: '17591596434'
+        properties: {hs_note_body: <p>Ruft morgen an</p>, hs_timestamp: '2027-03-30T09:00:00Z', hubspot_owner_id: null}
+    output:
+    - {note: '17591596434', html: <p>Ruft morgen an</p>, owner: null, at: '2027-03-30T09:00:00Z'}
+  write-note-on-company:
+  - input: {company: '2810868468', text: 'Grüße & "Küsse"
+
+        <b>1 < 2</b>'}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/notes
+      body:
+        properties: {hs_timestamp: '2027-03-30T10:00:00.123Z', hs_note_body: Grüße &amp; "Küsse"<br>&lt;b&gt;1 &lt; 2&lt;/b&gt;}
+        associations:
+        - to: {id: '2810868468'}
+          types:
+          - {associationCategory: HUBSPOT_DEFINED, associationTypeId: 190}
+    status: 201
+    answer:
+      id: '17591596435'
+      properties: {hs_timestamp: '2027-03-30T10:00:00.123Z'}
+    output: {note: '17591596435'}
+    look:
+      request:
+        method: GET
+        path: /crm/objects/2026-09/companies/2810868468
+        query: {associations: notes, properties: hs_object_id}
+      answer:
+        id: '2810868468'
+        properties: {}
+        associations:
+          notes:
+            results:
+            - {id: '17591596434', type: company_to_note}
+            - {id: '17591596435', type: company_to_note}
+      then:
+      - request:
+          method: POST
+          path: /crm/objects/2026-09/notes/batch/read
+          body:
+            properties: [hs_timestamp, hs_note_body]
+            inputs:
+            - {id: '17591596435'}
+            - {id: '17591596434'}
+        answer:
+          status: COMPLETE
+          results:
+          - id: '17591596434'
+            properties: {hs_timestamp: '2027-03-30T09:00:00Z', hs_note_body: x}
+          - id: '17591596435'
+            properties: {hs_timestamp: '2027-03-30T10:00:00.123Z', hs_note_body: Grüße}
+      output: {note: '17591596435'}
+  find-deals:
+  - input: {words: Drucker, stage: contractsent, contact: '100451', changedSince: '2027-03-01T00:00:00Z'}
+    own:
+      Discount: {type: string, format: decimal}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/deals}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: Discount
+          label: Discount
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: dealname
+          label: Deal Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: amount
+          label: Amount
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: dealstage
+          label: Deal Stage
+          type: enumeration
+          fieldType: radio
+          groupName: g
+          options:
+          - {label: Contract Sent, value: contractsent, displayOrder: 0, hidden: false}
+          - {label: Closed Won, value: closedwon, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: pipeline
+          label: Pipeline
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Sales Pipeline, value: default, displayOrder: 0, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: closedate
+          label: Close Date
+          type: datetime
+          fieldType: date
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: description
+          label: Deal Description
+          type: string
+          fieldType: textarea
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Deal owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/deals/search
+      body:
+        query: Drucker
+        filterGroups:
+        - filters:
+          - {propertyName: dealstage, operator: EQ, value: contractsent}
+          - {propertyName: associations.contact, operator: EQ, value: '100451'}
+          - {propertyName: hs_lastmodifieddate, operator: GTE, value: '1803859200000'}
+        properties: [dealname, amount, dealstage, pipeline, closedate, description, hubspot_owner_id, Discount]
+        sorts:
+        - {propertyName: createdate, direction: DESCENDING}
+        limit: 200
+    answer:
+      total: 1
+      results:
+      - id: '57156923994'
+        properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '57156923994', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', dealname: Zehn Drucker, amount: '1999.90', dealstage: contractsent, pipeline: default, closedate: '2027-04-30T00:00:00Z', description: null, hubspot_owner_id: '41629779', Discount: '10.5'}
+        createdAt: '2027-03-29T22:55:29.281Z'
+        updatedAt: '2027-03-30T10:38:52.356Z'
+        archived: false
+    output:
+    - deal: '57156923994'
+      name: Zehn Drucker
+      amount: '1999.90'
+      stage: contractsent
+      pipeline: default
+      closesAt: '2027-04-30T00:00:00Z'
+      about: null
+      owner: '41629779'
+      madeAt: '2027-03-29T22:55:29.281Z'
+      changedAt: '2027-03-30T10:38:52.356Z'
+      more: {Discount: '10.5'}
+  - title: With words alone, and nothing found
+    input: {words: x}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/deals/search
+      body:
+        query: x
+        properties: [dealname, amount, dealstage, pipeline, closedate, description, hubspot_owner_id]
+        sorts:
+        - {propertyName: createdate, direction: DESCENDING}
+        limit: 200
+    answer:
+      total: 0
+      results: []
+    output: []
+  read-deal:
+  - input: {deal: '57156923994'}
+    own:
+      Discount: {type: string, format: decimal}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/deals}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: Discount
+          label: Discount
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: dealname
+          label: Deal Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: amount
+          label: Amount
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: dealstage
+          label: Deal Stage
+          type: enumeration
+          fieldType: radio
+          groupName: g
+          options:
+          - {label: Contract Sent, value: contractsent, displayOrder: 0, hidden: false}
+          - {label: Closed Won, value: closedwon, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: pipeline
+          label: Pipeline
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Sales Pipeline, value: default, displayOrder: 0, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: closedate
+          label: Close Date
+          type: datetime
+          fieldType: date
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: description
+          label: Deal Description
+          type: string
+          fieldType: textarea
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Deal owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+    request:
+      method: GET
+      path: /crm/objects/2026-09/deals/57156923994
+      query: {properties: 'dealname,amount,dealstage,pipeline,closedate,description,hubspot_owner_id,Discount', associations: 'contacts,companies'}
+    answer:
+      id: '57156923994'
+      properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '57156923994', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', dealname: Zehn Drucker, amount: '1999.90', dealstage: contractsent, pipeline: default, closedate: '2027-04-30T00:00:00Z', description: null, hubspot_owner_id: '41629779', Discount: '10.5'}
+      createdAt: '2027-03-29T22:55:29.281Z'
+      updatedAt: '2027-03-30T10:38:52.356Z'
+      archived: false
+      associations:
+        contacts:
+          results:
+          - {id: '100451', type: deal_to_contact}
+          - {id: '100451', type: deal_to_contact_unlabeled}
+        companies:
+          results:
+          - {id: '2810868468', type: deal_to_company}
+          - {id: '2810868468', type: deal_to_company_unlabeled}
+    output:
+      deal: '57156923994'
+      name: Zehn Drucker
+      amount: '1999.90'
+      stage: contractsent
+      pipeline: default
+      closesAt: '2027-04-30T00:00:00Z'
+      about: null
+      owner: '41629779'
+      madeAt: '2027-03-29T22:55:29.281Z'
+      changedAt: '2027-03-30T10:38:52.356Z'
+      more: {Discount: '10.5'}
+      contacts:
+      - {contact: '100451'}
+      companies:
+      - {company: '2810868468'}
+  make-deal:
+  - input:
+      name: Zehn Drucker
+      amount: '1999.90'
+      stage: contractsent
+      pipeline: default
+      closesAt: '2027-04-30T00:00:00Z'
+      owner: '41629779'
+      contact: '100451'
+      company: '2810868468'
+      more: {Discount: '10.5'}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/deals}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: Discount
+          label: Discount
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: dealname
+          label: Deal Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: amount
+          label: Amount
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: dealstage
+          label: Deal Stage
+          type: enumeration
+          fieldType: radio
+          groupName: g
+          options:
+          - {label: Contract Sent, value: contractsent, displayOrder: 0, hidden: false}
+          - {label: Closed Won, value: closedwon, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: pipeline
+          label: Pipeline
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Sales Pipeline, value: default, displayOrder: 0, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: closedate
+          label: Close Date
+          type: datetime
+          fieldType: date
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: description
+          label: Deal Description
+          type: string
+          fieldType: textarea
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Deal owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/deals
+      body:
+        properties: {dealname: Zehn Drucker, amount: '1999.9', dealstage: contractsent, pipeline: default, closedate: '2027-04-30T00:00:00Z', hubspot_owner_id: '41629779', Discount: '10.5', nexgile_attempt: '${run.attempt}'}
+        associations:
+        - to: {id: '100451'}
+          types:
+          - {associationCategory: HUBSPOT_DEFINED, associationTypeId: 3}
+        - to: {id: '2810868468'}
+          types:
+          - {associationCategory: HUBSPOT_DEFINED, associationTypeId: 5}
+    status: 201
+    answer:
+      id: '57156923994'
+      properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '57156923994', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', dealname: Zehn Drucker, amount: '1999.90', dealstage: contractsent, pipeline: default, closedate: '2027-04-30T00:00:00Z', description: null, hubspot_owner_id: '41629779', nexgile_attempt: '${run.attempt}'}
+      createdAt: '2027-03-29T22:55:29.281Z'
+      updatedAt: '2027-03-30T10:38:52.356Z'
+      archived: false
+    output: {deal: '57156923994'}
+    look:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/deals/batch/read
+        body:
+          idProperty: nexgile_attempt
+          properties: [nexgile_attempt]
+          inputs:
+          - {id: '${run.attempt}'}
+      answer:
+        status: COMPLETE
+        results:
+        - id: '57156923994'
+          properties: {nexgile_attempt: '${run.attempt}', hs_object_id: '57156923994'}
+          createdAt: '2027-03-29T22:55:29.281Z'
+          updatedAt: '2027-03-30T10:38:52.356Z'
+          archived: false
+      output: {deal: '57156923994'}
+  change-deal:
+  - input: {deal: '57156923994', stage: closedwon, amount: '2000.00', closesAt: '2027-03-30T00:00:00Z'}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/deals}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: Discount
+          label: Discount
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: dealname
+          label: Deal Name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: amount
+          label: Amount
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: dealstage
+          label: Deal Stage
+          type: enumeration
+          fieldType: radio
+          groupName: g
+          options:
+          - {label: Contract Sent, value: contractsent, displayOrder: 0, hidden: false}
+          - {label: Closed Won, value: closedwon, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: pipeline
+          label: Pipeline
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Sales Pipeline, value: default, displayOrder: 0, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: closedate
+          label: Close Date
+          type: datetime
+          fieldType: date
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: description
+          label: Deal Description
+          type: string
+          fieldType: textarea
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Deal owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+    request:
+      method: PATCH
+      path: /crm/objects/2026-09/deals/57156923994
+      body:
+        properties: {amount: '2000', dealstage: closedwon, closedate: '2027-03-30T00:00:00Z'}
+    answer:
+      id: '57156923994'
+      properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '57156923994', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', dealname: Zehn Drucker, amount: '1999.90', dealstage: contractsent, pipeline: default, closedate: '2027-04-30T00:00:00Z', description: null, hubspot_owner_id: '41629779'}
+      createdAt: '2027-03-29T22:55:29.281Z'
+      updatedAt: '2027-03-30T10:38:52.356Z'
+      archived: false
+    output: {}
+    look:
+      request:
+        method: GET
+        path: /crm/objects/2026-09/deals/57156923994
+        query: {properties: 'amount,dealstage,closedate'}
+      answer:
+        id: '57156923994'
+        properties: {amount: '2000', dealstage: closedwon, closedate: '2027-03-30T00:00:00.000Z'}
+      output: {}
+  delete-deal:
+  - input: {deal: '57156923994'}
+    request: {method: DELETE, path: /crm/objects/2026-09/deals/57156923994}
+    status: 204
+    output: {}
+    look:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/deals/batch/read
+        query: {archived: 'true'}
+        body:
+          properties: [hs_object_id]
+          inputs:
+          - {id: '57156923994'}
+      answer:
+        status: COMPLETE
+        results:
+        - id: '57156923994'
+          properties: {}
+          archived: true
+      output: {}
+  read-notes-of-deal:
+  - input: {deal: '57156923994'}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/notes/search
+      body:
+        filterGroups:
+        - filters:
+          - {propertyName: associations.deal, operator: EQ, value: '57156923994'}
+        properties: [hs_note_body, hs_timestamp, hubspot_owner_id]
+        sorts:
+        - {propertyName: hs_timestamp, direction: DESCENDING}
+        limit: 200
+    answer:
+      total: 1
+      results:
+      - id: '17591596434'
+        properties: {hs_note_body: <p>Ruft morgen an</p>, hs_timestamp: '2027-03-30T09:00:00Z', hubspot_owner_id: null}
+    output:
+    - {note: '17591596434', html: <p>Ruft morgen an</p>, owner: null, at: '2027-03-30T09:00:00Z'}
+  write-note-on-deal:
+  - input: {deal: '57156923994', text: 'Grüße & "Küsse"
+
+        <b>1 < 2</b>'}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/notes
+      body:
+        properties: {hs_timestamp: '2027-03-30T10:00:00.123Z', hs_note_body: Grüße &amp; "Küsse"<br>&lt;b&gt;1 &lt; 2&lt;/b&gt;}
+        associations:
+        - to: {id: '57156923994'}
+          types:
+          - {associationCategory: HUBSPOT_DEFINED, associationTypeId: 214}
+    status: 201
+    answer:
+      id: '17591596435'
+      properties: {hs_timestamp: '2027-03-30T10:00:00.123Z'}
+    output: {note: '17591596435'}
+    look:
+      request:
+        method: GET
+        path: /crm/objects/2026-09/deals/57156923994
+        query: {associations: notes, properties: hs_object_id}
+      answer:
+        id: '57156923994'
+        properties: {}
+        associations:
+          notes:
+            results:
+            - {id: '17591596434', type: deal_to_note}
+            - {id: '17591596435', type: deal_to_note}
+      then:
+      - request:
+          method: POST
+          path: /crm/objects/2026-09/notes/batch/read
+          body:
+            properties: [hs_timestamp, hs_note_body]
+            inputs:
+            - {id: '17591596435'}
+            - {id: '17591596434'}
+        answer:
+          status: COMPLETE
+          results:
+          - id: '17591596434'
+            properties: {hs_timestamp: '2027-03-30T09:00:00Z', hs_note_body: x}
+          - id: '17591596435'
+            properties: {hs_timestamp: '2027-03-30T10:00:00.123Z', hs_note_body: Grüße}
+      output: {note: '17591596435'}
+  find-tickets:
+  - input: {words: Drucker brennt, stage: '1', contact: '100451', changedSince: '2027-03-01T00:00:00Z'}
+    own:
+      contract_level: {type: string}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/tickets}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: contract_level
+          label: Contract level
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Gold, value: gold, displayOrder: 0, hidden: false}
+          - {label: Ohne, value: none, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          description: What the customer pays for
+        - name: parts
+          label: Parts
+          type: enumeration
+          fieldType: checkbox
+          groupName: g
+          options:
+          - {label: Paper, value: paper, displayOrder: 0, hidden: false}
+          - {label: Ink, value: ink, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: on_site
+          label: On site
+          type: bool
+          fieldType: booleancheckbox
+          groupName: g
+          options:
+          - {label: 'Yes', value: 'true', displayOrder: 0, hidden: false}
+          - {label: 'No', value: 'false', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: visits
+          label: Visits
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: subject
+          label: Ticket name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: content
+          label: Ticket description
+          type: string
+          fieldType: textarea
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_pipeline_stage
+          label: Ticket status
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: New (Support Pipeline), value: '1', displayOrder: 0, hidden: false}
+          - {label: Closed (Support Pipeline), value: '4', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_pipeline
+          label: Pipeline
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Support Pipeline, value: '0', displayOrder: 0, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_ticket_priority
+          label: Priority
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Low, value: LOW, displayOrder: 0, hidden: false}
+          - {label: High, value: HIGH, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Ticket owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_secret_score
+          label: Hidden
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: true
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: time_to_close
+          label: Time to close
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: true
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_all_places
+          label: Places
+          type: object_coordinates
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/tickets/search
+      body:
+        query: Drucker brennt
+        filterGroups:
+        - filters:
+          - {propertyName: hs_pipeline_stage, operator: EQ, value: '1'}
+          - {propertyName: associations.contact, operator: EQ, value: '100451'}
+          - {propertyName: hs_lastmodifieddate, operator: GTE, value: '1803859200000'}
+        properties: [subject, content, hs_pipeline_stage, hs_pipeline, hs_ticket_priority, hubspot_owner_id, contract_level]
+        sorts:
+        - {propertyName: createdate, direction: DESCENDING}
+        limit: 200
+    answer:
+      total: 1
+      results:
+      - id: '4444888856'
+        properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '4444888856', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', subject: 'Hilfe, mein Drucker brennt! 🔥', content: 'Die Farben sind sehr schön.
+
+            Was tun?', hs_pipeline_stage: '1', hs_pipeline: '0', hs_ticket_priority: HIGH, hubspot_owner_id: '41629779', contract_level: gold}
+        createdAt: '2027-03-29T22:55:29.281Z'
+        updatedAt: '2027-03-30T10:38:52.356Z'
+        archived: false
+    output:
+    - ticket: '4444888856'
+      subject: Hilfe, mein Drucker brennt! 🔥
+      text: 'Die Farben sind sehr schön.
+
+        Was tun?'
+      stage: '1'
+      pipeline: '0'
+      priority: HIGH
+      owner: '41629779'
+      madeAt: '2027-03-29T22:55:29.281Z'
+      changedAt: '2027-03-30T10:38:52.356Z'
+      more: {contract_level: gold}
+  - title: With words alone, and nothing found
+    input: {words: x}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/tickets/search
+      body:
+        query: x
+        properties: [subject, content, hs_pipeline_stage, hs_pipeline, hs_ticket_priority, hubspot_owner_id]
+        sorts:
+        - {propertyName: createdate, direction: DESCENDING}
+        limit: 200
+    answer:
+      total: 0
+      results: []
+    output: []
+  read-ticket:
+  - input: {ticket: '4444888856'}
+    own:
+      contract_level: {type: string}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/tickets}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: contract_level
+          label: Contract level
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Gold, value: gold, displayOrder: 0, hidden: false}
+          - {label: Ohne, value: none, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          description: What the customer pays for
+        - name: parts
+          label: Parts
+          type: enumeration
+          fieldType: checkbox
+          groupName: g
+          options:
+          - {label: Paper, value: paper, displayOrder: 0, hidden: false}
+          - {label: Ink, value: ink, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: on_site
+          label: On site
+          type: bool
+          fieldType: booleancheckbox
+          groupName: g
+          options:
+          - {label: 'Yes', value: 'true', displayOrder: 0, hidden: false}
+          - {label: 'No', value: 'false', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: visits
+          label: Visits
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: subject
+          label: Ticket name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: content
+          label: Ticket description
+          type: string
+          fieldType: textarea
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_pipeline_stage
+          label: Ticket status
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: New (Support Pipeline), value: '1', displayOrder: 0, hidden: false}
+          - {label: Closed (Support Pipeline), value: '4', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_pipeline
+          label: Pipeline
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Support Pipeline, value: '0', displayOrder: 0, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_ticket_priority
+          label: Priority
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Low, value: LOW, displayOrder: 0, hidden: false}
+          - {label: High, value: HIGH, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Ticket owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_secret_score
+          label: Hidden
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: true
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: time_to_close
+          label: Time to close
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: true
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_all_places
+          label: Places
+          type: object_coordinates
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+    request:
+      method: GET
+      path: /crm/objects/2026-09/tickets/4444888856
+      query: {properties: 'subject,content,hs_pipeline_stage,hs_pipeline,hs_ticket_priority,hubspot_owner_id,contract_level', associations: 'contacts,companies'}
+    answer:
+      id: '4444888856'
+      properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '4444888856', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', subject: 'Hilfe, mein Drucker brennt! 🔥', content: 'Die Farben sind sehr schön.
+
+          Was tun?', hs_pipeline_stage: '1', hs_pipeline: '0', hs_ticket_priority: HIGH, hubspot_owner_id: '41629779', contract_level: gold}
+      createdAt: '2027-03-29T22:55:29.281Z'
+      updatedAt: '2027-03-30T10:38:52.356Z'
+      archived: false
+      associations:
+        contacts:
+          results:
+          - {id: '100451', type: ticket_to_contact}
+          - {id: '100451', type: ticket_to_contact_unlabeled}
+        companies:
+          results:
+          - {id: '2810868468', type: ticket_to_company}
+          - {id: '2810868468', type: ticket_to_company_unlabeled}
+    output:
+      ticket: '4444888856'
+      subject: Hilfe, mein Drucker brennt! 🔥
+      text: 'Die Farben sind sehr schön.
+
+        Was tun?'
+      stage: '1'
+      pipeline: '0'
+      priority: HIGH
+      owner: '41629779'
+      madeAt: '2027-03-29T22:55:29.281Z'
+      changedAt: '2027-03-30T10:38:52.356Z'
+      more: {contract_level: gold}
+      contacts:
+      - {contact: '100451'}
+      companies:
+      - {company: '2810868468'}
+  make-ticket:
+  - input:
+      subject: Hilfe, mein Drucker brennt! 🔥
+      text: 'Die Farben sind sehr schön.
+
+        Was tun?'
+      stage: '1'
+      pipeline: '0'
+      priority: HIGH
+      owner: '41629779'
+      contact: '100451'
+      company: '2810868468'
+      more: {contract_level: gold}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/tickets}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: contract_level
+          label: Contract level
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Gold, value: gold, displayOrder: 0, hidden: false}
+          - {label: Ohne, value: none, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          description: What the customer pays for
+        - name: parts
+          label: Parts
+          type: enumeration
+          fieldType: checkbox
+          groupName: g
+          options:
+          - {label: Paper, value: paper, displayOrder: 0, hidden: false}
+          - {label: Ink, value: ink, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: on_site
+          label: On site
+          type: bool
+          fieldType: booleancheckbox
+          groupName: g
+          options:
+          - {label: 'Yes', value: 'true', displayOrder: 0, hidden: false}
+          - {label: 'No', value: 'false', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: visits
+          label: Visits
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: subject
+          label: Ticket name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: content
+          label: Ticket description
+          type: string
+          fieldType: textarea
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_pipeline_stage
+          label: Ticket status
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: New (Support Pipeline), value: '1', displayOrder: 0, hidden: false}
+          - {label: Closed (Support Pipeline), value: '4', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_pipeline
+          label: Pipeline
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Support Pipeline, value: '0', displayOrder: 0, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_ticket_priority
+          label: Priority
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Low, value: LOW, displayOrder: 0, hidden: false}
+          - {label: High, value: HIGH, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Ticket owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_secret_score
+          label: Hidden
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: true
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: time_to_close
+          label: Time to close
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: true
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_all_places
+          label: Places
+          type: object_coordinates
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/tickets
+      body:
+        properties: {subject: 'Hilfe, mein Drucker brennt! 🔥', content: 'Die Farben sind sehr schön.
+
+            Was tun?', hs_pipeline_stage: '1', hs_pipeline: '0', hs_ticket_priority: HIGH, hubspot_owner_id: '41629779', contract_level: gold, nexgile_attempt: '${run.attempt}'}
+        associations:
+        - to: {id: '100451'}
+          types:
+          - {associationCategory: HUBSPOT_DEFINED, associationTypeId: 16}
+        - to: {id: '2810868468'}
+          types:
+          - {associationCategory: HUBSPOT_DEFINED, associationTypeId: 26}
+    status: 201
+    answer:
+      id: '4444888856'
+      properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '4444888856', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', subject: 'Hilfe, mein Drucker brennt! 🔥', content: 'Die Farben sind sehr schön.
+
+          Was tun?', hs_pipeline_stage: '1', hs_pipeline: '0', hs_ticket_priority: HIGH, hubspot_owner_id: '41629779', nexgile_attempt: '${run.attempt}'}
+      createdAt: '2027-03-29T22:55:29.281Z'
+      updatedAt: '2027-03-30T10:38:52.356Z'
+      archived: false
+    output: {ticket: '4444888856'}
+    look:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/tickets/batch/read
+        body:
+          idProperty: nexgile_attempt
+          properties: [nexgile_attempt]
+          inputs:
+          - {id: '${run.attempt}'}
+      answer:
+        status: COMPLETE
+        results:
+        - id: '4444888856'
+          properties: {nexgile_attempt: '${run.attempt}', hs_object_id: '4444888856'}
+          createdAt: '2027-03-29T22:55:29.281Z'
+          updatedAt: '2027-03-30T10:38:52.356Z'
+          archived: false
+      output: {ticket: '4444888856'}
+  change-ticket:
+  - input:
+      ticket: '4444888856'
+      stage: '4'
+      more: {contract_level: null}
+    before:
+    - request: {method: GET, path: /crm/properties/2026-09/tickets}
+      answer:
+        results:
+        - name: nexgile_attempt
+          label: Nexgile attempt
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: true
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: contract_level
+          label: Contract level
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Gold, value: gold, displayOrder: 0, hidden: false}
+          - {label: Ohne, value: none, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+          description: What the customer pays for
+        - name: parts
+          label: Parts
+          type: enumeration
+          fieldType: checkbox
+          groupName: g
+          options:
+          - {label: Paper, value: paper, displayOrder: 0, hidden: false}
+          - {label: Ink, value: ink, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: on_site
+          label: On site
+          type: bool
+          fieldType: booleancheckbox
+          groupName: g
+          options:
+          - {label: 'Yes', value: 'true', displayOrder: 0, hidden: false}
+          - {label: 'No', value: 'false', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: visits
+          label: Visits
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: false
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: subject
+          label: Ticket name
+          type: string
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: content
+          label: Ticket description
+          type: string
+          fieldType: textarea
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_pipeline_stage
+          label: Ticket status
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: New (Support Pipeline), value: '1', displayOrder: 0, hidden: false}
+          - {label: Closed (Support Pipeline), value: '4', displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_pipeline
+          label: Pipeline
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Support Pipeline, value: '0', displayOrder: 0, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_ticket_priority
+          label: Priority
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options:
+          - {label: Low, value: LOW, displayOrder: 0, hidden: false}
+          - {label: High, value: HIGH, displayOrder: 1, hidden: false}
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hubspot_owner_id
+          label: Ticket owner
+          type: enumeration
+          fieldType: select
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: true
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_secret_score
+          label: Hidden
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: true
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: time_to_close
+          label: Time to close
+          type: number
+          fieldType: number
+          groupName: g
+          options: []
+          hidden: false
+          calculated: true
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+        - name: hs_all_places
+          label: Places
+          type: object_coordinates
+          fieldType: text
+          groupName: g
+          options: []
+          hidden: false
+          calculated: false
+          externalOptions: false
+          hasUniqueValue: false
+          hubspotDefined: true
+          modificationMetadata: {archivable: false, readOnlyDefinition: true, readOnlyValue: false}
+    request:
+      method: PATCH
+      path: /crm/objects/2026-09/tickets/4444888856
+      body:
+        properties: {hs_pipeline_stage: '4', contract_level: ''}
+    answer:
+      id: '4444888856'
+      properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '4444888856', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', subject: 'Hilfe, mein Drucker brennt! 🔥', content: 'Die Farben sind sehr schön.
+
+          Was tun?', hs_pipeline_stage: '1', hs_pipeline: '0', hs_ticket_priority: HIGH, hubspot_owner_id: '41629779'}
+      createdAt: '2027-03-29T22:55:29.281Z'
+      updatedAt: '2027-03-30T10:38:52.356Z'
+      archived: false
+    output: {}
+    look:
+      request:
+        method: GET
+        path: /crm/objects/2026-09/tickets/4444888856
+        query: {properties: 'hs_pipeline_stage,contract_level'}
+      answer:
+        id: '4444888856'
+        properties: {hs_pipeline_stage: '4', contract_level: null}
+      output: {}
+  delete-ticket:
+  - input: {ticket: '4444888856'}
+    request: {method: DELETE, path: /crm/objects/2026-09/tickets/4444888856}
+    status: 204
+    output: {}
+    look:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/tickets/batch/read
+        query: {archived: 'true'}
+        body:
+          properties: [hs_object_id]
+          inputs:
+          - {id: '4444888856'}
+      answer:
+        status: COMPLETE
+        results:
+        - id: '4444888856'
+          properties: {}
+          archived: true
+      output: {}
+  read-notes-of-ticket:
+  - input: {ticket: '4444888856'}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/notes/search
+      body:
+        filterGroups:
+        - filters:
+          - {propertyName: associations.ticket, operator: EQ, value: '4444888856'}
+        properties: [hs_note_body, hs_timestamp, hubspot_owner_id]
+        sorts:
+        - {propertyName: hs_timestamp, direction: DESCENDING}
+        limit: 200
+    answer:
+      total: 1
+      results:
+      - id: '17591596434'
+        properties: {hs_note_body: <p>Ruft morgen an</p>, hs_timestamp: '2027-03-30T09:00:00Z', hubspot_owner_id: null}
+    output:
+    - {note: '17591596434', html: <p>Ruft morgen an</p>, owner: null, at: '2027-03-30T09:00:00Z'}
+  write-note-on-ticket:
+  - input: {ticket: '4444888856', text: 'Grüße & "Küsse"
+
+        <b>1 < 2</b>'}
+    request:
+      method: POST
+      path: /crm/objects/2026-09/notes
+      body:
+        properties: {hs_timestamp: '2027-03-30T10:00:00.123Z', hs_note_body: Grüße &amp; "Küsse"<br>&lt;b&gt;1 &lt; 2&lt;/b&gt;}
+        associations:
+        - to: {id: '4444888856'}
+          types:
+          - {associationCategory: HUBSPOT_DEFINED, associationTypeId: 228}
+    status: 201
+    answer:
+      id: '17591596435'
+      properties: {hs_timestamp: '2027-03-30T10:00:00.123Z'}
+    output: {note: '17591596435'}
+    look:
+      request:
+        method: GET
+        path: /crm/objects/2026-09/tickets/4444888856
+        query: {associations: notes, properties: hs_object_id}
+      answer:
+        id: '4444888856'
+        properties: {}
+        associations:
+          notes:
+            results:
+            - {id: '17591596434', type: ticket_to_note}
+            - {id: '17591596435', type: ticket_to_note}
+      then:
+      - request:
+          method: POST
+          path: /crm/objects/2026-09/notes/batch/read
+          body:
+            properties: [hs_timestamp, hs_note_body]
+            inputs:
+            - {id: '17591596435'}
+            - {id: '17591596434'}
+        answer:
+          status: COMPLETE
+          results:
+          - id: '17591596434'
+            properties: {hs_timestamp: '2027-03-30T09:00:00Z', hs_note_body: x}
+          - id: '17591596435'
+            properties: {hs_timestamp: '2027-03-30T10:00:00.123Z', hs_note_body: Grüße}
+      output: {note: '17591596435'}
+  delete-note:
+  - input: {note: '17591596435'}
+    request: {method: DELETE, path: /crm/objects/2026-09/notes/17591596435}
+    status: 204
+    output: {}
+    look:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/notes/batch/read
+        query: {archived: 'true'}
+        body:
+          properties: [hs_object_id]
+          inputs:
+          - {id: '17591596435'}
+      answer:
+        status: COMPLETE
+        results:
+        - id: '17591596435'
+          properties: {}
+          archived: true
+      output: {}
+  list-deal-stages:
+  - input: {}
+    request: {method: GET, path: /crm/pipelines/2026-09/deals}
+    answer:
+      results:
+      - id: default
+        label: Sales Pipeline
+        displayOrder: 0
+        archived: false
+        stages:
+        - id: closedwon
+          label: Closed Won
+          displayOrder: 1
+          archived: false
+          metadata: {isClosed: 'true', probability: '1.0'}
+        - id: contractsent
+          label: Contract Sent
+          displayOrder: 0
+          archived: false
+          metadata: {isClosed: 'false', probability: '0.9'}
+    output:
+    - {stage: contractsent, name: Contract Sent, pipeline: default, pipelineName: Sales Pipeline, isClosed: false}
+    - {stage: closedwon, name: Closed Won, pipeline: default, pipelineName: Sales Pipeline, isClosed: true}
+  list-ticket-stages:
+  - input: {}
+    request: {method: GET, path: /crm/pipelines/2026-09/tickets}
+    answer:
+      results:
+      - id: '0'
+        label: Support Pipeline
+        displayOrder: 0
+        archived: false
+        stages:
+        - id: '1'
+          label: New
+          displayOrder: 0
+          archived: false
+          metadata: {ticketState: OPEN}
+        - id: '4'
+          label: Closed
+          displayOrder: 1
+          archived: false
+          metadata: {ticketState: CLOSED, isClosed: 'true'}
+        - id: '9'
+          label: Old
+          displayOrder: 2
+          archived: true
+          metadata: {}
+    output:
+    - {stage: '1', name: New, pipeline: '0', pipelineName: Support Pipeline, isClosed: false}
+    - {stage: '4', name: Closed, pipeline: '0', pipelineName: Support Pipeline, isClosed: true}
+  find-colleagues:
+  - input: {mail: mia@acme.test}
+    request:
+      method: GET
+      path: /crm/owners/2026-09
+      query: {email: mia@acme.test, limit: '500'}
+    answer:
+      results:
+      - {id: '41629779', email: mia@acme.test, firstName: Mia, lastName: Member, userId: 9586504, archived: false}
+    output:
+    - {owner: '41629779', user: '9586504', mail: mia@acme.test, firstName: Mia, lastName: Member}
+  read-conversation:
+  - input: {ticket: '4444888856'}
+    request:
+      method: GET
+      path: /conversations/conversations/2026-09/threads
+      query: {associatedTicketId: '4444888856', limit: '100'}
+    answer:
+      results:
+      - {id: '176347008', createdAt: '2027-03-29T18:47:59.865Z', status: OPEN, originalChannelId: '1002', originalChannelAccountId: '148662', latestMessageTimestamp: '2027-03-30T09:59:00Z', assignedTo: A-9586504, spam: true, inboxId: '481939', associatedContactId: '100451', archived: false}
+      - {id: '176347007', createdAt: '2027-03-29T18:47:59.865Z', status: OPEN, originalChannelId: '1002', originalChannelAccountId: '148662', latestMessageTimestamp: '2027-03-30T09:50:00.279Z', assignedTo: A-9586504, spam: false, inboxId: '481939', associatedContactId: '100451', archived: false}
+    then:
+    - request:
+        method: GET
+        path: /conversations/conversations/2026-09/threads/176347007/messages
+        query: {limit: '100', sort: -createdAt}
+      answer:
+        results:
+        - id: m-2
+          conversationsThreadId: '176347007'
+          createdAt: '2027-03-29T19:00:00Z'
+          createdBy: x
+          senders:
+          - {actorId: A-9586504, name: Mia Member}
+          recipients: []
+          archived: false
+          text: Sie ruft morgen an
+          richText: Sie ruft morgen an
+          attachments: []
+          truncationStatus: NOT_TRUNCATED
+          channelId: '1002'
+          channelAccountId: '148662'
+          type: COMMENT
+        - id: m-1
+          conversationsThreadId: '176347007'
+          createdAt: '2027-03-29T18:47:59.949Z'
+          createdBy: x
+          senders:
+          - actorId: V-100451
+            name: Una O'Neill
+            deliveryIdentifier: {type: HS_EMAIL_ADDRESS, value: una.o'neill@oneill.test}
+          recipients: []
+          archived: false
+          text: 'Mein Drucker brennt.
+
+            Was tun?'
+          richText: 'Mein Drucker brennt.
+
+            Was tun?'
+          attachments: []
+          truncationStatus: NOT_TRUNCATED
+          channelId: '1002'
+          channelAccountId: '148662'
+          type: MESSAGE
+          direction: INCOMING
+          subject: Hilfe
+        - id: m-0
+          conversationsThreadId: '176347007'
+          createdAt: '2027-03-29T18:47:59.947Z'
+          createdBy: x
+          senders: []
+          recipients: []
+          archived: false
+          text: Hi there
+          richText: Hi there
+          attachments: []
+          truncationStatus: NOT_TRUNCATED
+          channelId: '1002'
+          channelAccountId: '148662'
+          type: WELCOME_MESSAGE
+    output:
+    - {message: m-1, thread: '176347007', from: Una O'Neill, isFromCustomer: true, isPublic: true, text: 'Mein Drucker brennt.
+
+        Was tun?', at: '2027-03-29T18:47:59.949Z'}
+    - {message: m-2, thread: '176347007', from: Mia Member, isFromCustomer: false, isPublic: false, text: Sie ruft morgen an, at: '2027-03-29T19:00:00Z'}
+  answer-customer:
+  - input: {ticket: '4444888856', text: 'Bitte ziehen Sie den Stecker.
+
+        Wir melden uns.'}
+    request:
+      method: GET
+      path: /conversations/conversations/2026-09/threads
+      query: {associatedTicketId: '4444888856', limit: '100'}
+    answer:
+      results:
+      - {id: '176347008', createdAt: '2027-03-29T18:47:59.865Z', status: OPEN, originalChannelId: '1002', originalChannelAccountId: '148662', latestMessageTimestamp: '2027-03-30T09:59:00Z', assignedTo: A-9586504, spam: true, inboxId: '481939', associatedContactId: '100451', archived: false}
+      - {id: '176347007', createdAt: '2027-03-29T18:47:59.865Z', status: OPEN, originalChannelId: '1002', originalChannelAccountId: '148662', latestMessageTimestamp: '2027-03-30T09:50:00.279Z', assignedTo: A-9586504, spam: false, inboxId: '481939', associatedContactId: '100451', archived: false}
+    then:
+    - request:
+        method: GET
+        path: /conversations/conversations/2026-09/threads/176347007/messages
+        query: {limit: '100', sort: -createdAt}
+      answer:
+        results:
+        - id: m-2
+          conversationsThreadId: '176347007'
+          createdAt: '2027-03-29T19:00:00Z'
+          createdBy: x
+          senders:
+          - {actorId: A-9586504, name: Mia Member}
+          recipients: []
+          archived: false
+          text: Sie ruft morgen an
+          richText: Sie ruft morgen an
+          attachments: []
+          truncationStatus: NOT_TRUNCATED
+          channelId: '1002'
+          channelAccountId: '148662'
+          type: COMMENT
+        - id: m-1
+          conversationsThreadId: '176347007'
+          createdAt: '2027-03-29T18:47:59.949Z'
+          createdBy: x
+          senders:
+          - actorId: V-100451
+            name: Una O'Neill
+            deliveryIdentifier: {type: HS_EMAIL_ADDRESS, value: una.o'neill@oneill.test}
+          recipients: []
+          archived: false
+          text: 'Mein Drucker brennt.
+
+            Was tun?'
+          richText: 'Mein Drucker brennt.
+
+            Was tun?'
+          attachments: []
+          truncationStatus: NOT_TRUNCATED
+          channelId: '1002'
+          channelAccountId: '148662'
+          type: MESSAGE
+          direction: INCOMING
+          subject: Hilfe
+        - id: m-0
+          conversationsThreadId: '176347007'
+          createdAt: '2027-03-29T18:47:59.947Z'
+          createdBy: x
+          senders: []
+          recipients: []
+          archived: false
+          text: Hi there
+          richText: Hi there
+          attachments: []
+          truncationStatus: NOT_TRUNCATED
+          channelId: '1002'
+          channelAccountId: '148662'
+          type: WELCOME_MESSAGE
+    - request:
+        method: POST
+        path: /conversations/conversations/2026-09/threads/176347007/messages
+        body:
+          type: MESSAGE
+          text: 'Bitte ziehen Sie den Stecker.
+
+            Wir melden uns.'
+          senderActorId: A-9586504
+          channelId: '1002'
+          channelAccountId: '148662'
+          subject: Hilfe
+          recipients:
+          - actorId: V-100451
+            name: Una O'Neill
+            recipientField: TO
+            deliveryIdentifiers:
+            - {type: HS_EMAIL_ADDRESS, value: una.o'neill@oneill.test}
+      status: 201
+      answer:
+        id: m-3
+        conversationsThreadId: '176347007'
+        createdAt: '2027-03-30T10:00:01.500Z'
+        createdBy: x
+        senders:
+        - {actorId: A-9586504, name: Mia Member}
+        recipients: []
+        archived: false
+        text: 'Bitte ziehen Sie den Stecker.
+
+          Wir melden uns.'
+        richText: 'Bitte ziehen Sie den Stecker.
+
+          Wir melden uns.'
+        attachments: []
+        truncationStatus: NOT_TRUNCATED
+        channelId: '1002'
+        channelAccountId: '148662'
+        type: MESSAGE
+        direction: OUTGOING
+        subject: Hilfe
+    output: {}
+    look:
+      request:
+        method: GET
+        path: /conversations/conversations/2026-09/threads
+        query: {associatedTicketId: '4444888856', limit: '100'}
+      answer:
+        results:
+        - {id: '176347008', createdAt: '2027-03-29T18:47:59.865Z', status: OPEN, originalChannelId: '1002', originalChannelAccountId: '148662', latestMessageTimestamp: '2027-03-30T09:59:00Z', assignedTo: A-9586504, spam: true, inboxId: '481939', associatedContactId: '100451', archived: false}
+        - {id: '176347007', createdAt: '2027-03-29T18:47:59.865Z', status: OPEN, originalChannelId: '1002', originalChannelAccountId: '148662', latestMessageTimestamp: '2027-03-30T09:50:00.279Z', assignedTo: A-9586504, spam: false, inboxId: '481939', associatedContactId: '100451', archived: false}
+      then:
+      - request:
+          method: GET
+          path: /conversations/conversations/2026-09/threads/176347007/messages
+          query: {limit: '100', sort: -createdAt}
+        answer:
+          results:
+          - id: m-3
+            conversationsThreadId: '176347007'
+            createdAt: '2027-03-30T10:00:01.500Z'
+            createdBy: x
+            senders:
+            - {actorId: A-9586504, name: Mia Member}
+            recipients: []
+            archived: false
+            text: 'Bitte ziehen Sie den Stecker.
+
+              Wir melden uns.'
+            richText: 'Bitte ziehen Sie den Stecker.
+
+              Wir melden uns.'
+            attachments: []
+            truncationStatus: NOT_TRUNCATED
+            channelId: '1002'
+            channelAccountId: '148662'
+            type: MESSAGE
+            direction: OUTGOING
+            subject: Hilfe
+          - id: m-2
+            conversationsThreadId: '176347007'
+            createdAt: '2027-03-29T19:00:00Z'
+            createdBy: x
+            senders:
+            - {actorId: A-9586504, name: Mia Member}
+            recipients: []
+            archived: false
+            text: Sie ruft morgen an
+            richText: Sie ruft morgen an
+            attachments: []
+            truncationStatus: NOT_TRUNCATED
+            channelId: '1002'
+            channelAccountId: '148662'
+            type: COMMENT
+          - id: m-1
+            conversationsThreadId: '176347007'
+            createdAt: '2027-03-29T18:47:59.949Z'
+            createdBy: x
+            senders:
+            - actorId: V-100451
+              name: Una O'Neill
+              deliveryIdentifier: {type: HS_EMAIL_ADDRESS, value: una.o'neill@oneill.test}
+            recipients: []
+            archived: false
+            text: 'Mein Drucker brennt.
+
+              Was tun?'
+            richText: 'Mein Drucker brennt.
+
+              Was tun?'
+            attachments: []
+            truncationStatus: NOT_TRUNCATED
+            channelId: '1002'
+            channelAccountId: '148662'
+            type: MESSAGE
+            direction: INCOMING
+            subject: Hilfe
+      output: {}
+starts:
+  ticket-made:
+  - input: {stage: '1'}
+    event:
+      headers: {X-HubSpot-Request-Timestamp: '1806401400000'}
+      body:
+      - {objectId: 4444888856, eventId: 3816279480, subscriptionId: 22, portalId: 1234567, appId: 1160452, occurredAt: 1806401400000, subscriptionType: ticket.creation, attemptNumber: 0}
+    ask:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/tickets/search
+        body:
+          filterGroups:
+          - filters:
+            - {propertyName: createdate, operator: GTE, value: '1806400680000'}
+            - {propertyName: hs_pipeline_stage, operator: EQ, value: '1'}
+          properties: [subject, content, hs_pipeline_stage, hs_pipeline, hs_ticket_priority, hubspot_owner_id]
+          sorts:
+          - {propertyName: createdate, direction: ASCENDING}
+          limit: 200
+      answer:
+        total: 1
+        results:
+        - id: '4444888856'
+          properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '4444888856', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', subject: 'Hilfe, mein Drucker brennt! 🔥', content: 'Die Farben sind sehr schön.
+
+              Was tun?', hs_pipeline_stage: '1', hs_pipeline: '0', hs_ticket_priority: HIGH, hubspot_owner_id: '41629779'}
+          createdAt: '2027-03-30T10:20:00.281Z'
+          updatedAt: '2027-03-30T10:38:52.356Z'
+          archived: false
+    output: {ticket: '4444888856', subject: 'Hilfe, mein Drucker brennt! 🔥', text: 'Die Farben sind sehr schön.
+
+        Was tun?', stage: '1', pipeline: '0', priority: HIGH, owner: '41629779', madeAt: '2027-03-30T10:20:00.281Z', changedAt: '2027-03-30T10:38:52.356Z'}
+  ticket-changed:
+  - input: {stage: '1'}
+    event:
+      headers: {X-HubSpot-Request-Timestamp: '1806401400000'}
+      body:
+      - {objectId: 4444888856, eventId: 3816279480, subscriptionId: 22, portalId: 1234567, appId: 1160452, occurredAt: 1806401400000, subscriptionType: ticket.propertyChange, attemptNumber: 0}
+    ask:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/tickets/search
+        body:
+          filterGroups:
+          - filters:
+            - {propertyName: hs_lastmodifieddate, operator: GTE, value: '1806400680000'}
+            - {propertyName: hs_pipeline_stage, operator: EQ, value: '1'}
+          properties: [subject, content, hs_pipeline_stage, hs_pipeline, hs_ticket_priority, hubspot_owner_id]
+          sorts:
+          - {propertyName: hs_lastmodifieddate, direction: ASCENDING}
+          limit: 200
+      answer:
+        total: 1
+        results:
+        - id: '4444888856'
+          properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '4444888856', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', subject: 'Hilfe, mein Drucker brennt! 🔥', content: 'Die Farben sind sehr schön.
+
+              Was tun?', hs_pipeline_stage: '1', hs_pipeline: '0', hs_ticket_priority: HIGH, hubspot_owner_id: '41629779'}
+          createdAt: '2027-03-29T22:55:29.281Z'
+          updatedAt: '2027-03-30T10:38:52.356Z'
+          archived: false
+    output: {ticket: '4444888856', subject: 'Hilfe, mein Drucker brennt! 🔥', text: 'Die Farben sind sehr schön.
+
+        Was tun?', stage: '1', pipeline: '0', priority: HIGH, owner: '41629779', madeAt: '2027-03-29T22:55:29.281Z', changedAt: '2027-03-30T10:38:52.356Z'}
+  deal-made:
+  - input: {stage: contractsent}
+    event:
+      headers: {X-HubSpot-Request-Timestamp: '1806401400000'}
+      body:
+      - {objectId: 57156923994, eventId: 3816279480, subscriptionId: 22, portalId: 1234567, appId: 1160452, occurredAt: 1806401400000, subscriptionType: deal.creation, attemptNumber: 0}
+    ask:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/deals/search
+        body:
+          filterGroups:
+          - filters:
+            - {propertyName: createdate, operator: GTE, value: '1806400680000'}
+            - {propertyName: dealstage, operator: EQ, value: contractsent}
+          properties: [dealname, amount, dealstage, pipeline, closedate, description, hubspot_owner_id]
+          sorts:
+          - {propertyName: createdate, direction: ASCENDING}
+          limit: 200
+      answer:
+        total: 1
+        results:
+        - id: '57156923994'
+          properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '57156923994', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', dealname: Zehn Drucker, amount: '1999.90', dealstage: contractsent, pipeline: default, closedate: '2027-04-30T00:00:00Z', description: null, hubspot_owner_id: '41629779'}
+          createdAt: '2027-03-30T10:20:00.281Z'
+          updatedAt: '2027-03-30T10:38:52.356Z'
+          archived: false
+    output: {deal: '57156923994', name: Zehn Drucker, amount: '1999.90', stage: contractsent, pipeline: default, closesAt: '2027-04-30T00:00:00Z', about: null, owner: '41629779', madeAt: '2027-03-30T10:20:00.281Z', changedAt: '2027-03-30T10:38:52.356Z'}
+  deal-changed:
+  - input: {stage: contractsent}
+    event:
+      headers: {X-HubSpot-Request-Timestamp: '1806401400000'}
+      body:
+      - {objectId: 57156923994, eventId: 3816279480, subscriptionId: 22, portalId: 1234567, appId: 1160452, occurredAt: 1806401400000, subscriptionType: deal.propertyChange, attemptNumber: 0}
+    ask:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/deals/search
+        body:
+          filterGroups:
+          - filters:
+            - {propertyName: hs_lastmodifieddate, operator: GTE, value: '1806400680000'}
+            - {propertyName: dealstage, operator: EQ, value: contractsent}
+          properties: [dealname, amount, dealstage, pipeline, closedate, description, hubspot_owner_id]
+          sorts:
+          - {propertyName: hs_lastmodifieddate, direction: ASCENDING}
+          limit: 200
+      answer:
+        total: 1
+        results:
+        - id: '57156923994'
+          properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '57156923994', hs_lastmodifieddate: '2027-03-30T10:38:52.356Z', dealname: Zehn Drucker, amount: '1999.90', dealstage: contractsent, pipeline: default, closedate: '2027-04-30T00:00:00Z', description: null, hubspot_owner_id: '41629779'}
+          createdAt: '2027-03-29T22:55:29.281Z'
+          updatedAt: '2027-03-30T10:38:52.356Z'
+          archived: false
+    output: {deal: '57156923994', name: Zehn Drucker, amount: '1999.90', stage: contractsent, pipeline: default, closesAt: '2027-04-30T00:00:00Z', about: null, owner: '41629779', madeAt: '2027-03-29T22:55:29.281Z', changedAt: '2027-03-30T10:38:52.356Z'}
+  contact-made:
+  - input: {stage: customer}
+    event:
+      headers: {X-HubSpot-Request-Timestamp: '1806401400000'}
+      body:
+      - {objectId: 100451, eventId: 3816279480, subscriptionId: 22, portalId: 1234567, appId: 1160452, occurredAt: 1806401400000, subscriptionType: contact.creation, attemptNumber: 0}
+    ask:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/contacts/search
+        body:
+          filterGroups:
+          - filters:
+            - {propertyName: createdate, operator: GTE, value: '1806400680000'}
+            - {propertyName: lifecyclestage, operator: EQ, value: customer}
+          properties: [email, firstname, lastname, phone, jobtitle, lifecyclestage, hubspot_owner_id]
+          sorts:
+          - {propertyName: createdate, direction: ASCENDING}
+          limit: 200
+      answer:
+        total: 1
+        results:
+        - id: '100451'
+          properties: {createdate: '2027-03-29T22:55:29.281Z', hs_object_id: '100451', lastmodifieddate: '2027-03-30T10:38:52.356Z', email: una.o'neill@oneill.test, firstname: Una, lastname: O'Neill, phone: +353 1 0000003, jobtitle: null, lifecyclestage: customer, hubspot_owner_id: '41629779'}
+          createdAt: '2027-03-30T10:20:00.281Z'
+          updatedAt: '2027-03-30T10:38:52.356Z'
+          archived: false
+    output: {contact: '100451', mail: una.o'neill@oneill.test, firstName: Una, lastName: O'Neill, phone: +353 1 0000003, jobTitle: null, stage: customer, owner: '41629779', madeAt: '2027-03-30T10:20:00.281Z', changedAt: '2027-03-30T10:38:52.356Z'}
+tasks:
+- {language: en, text: Look up the customer who has this mail address, finds: find-contacts}
+- {language: de, text: Suche den Kunden mit dieser Mailadresse, finds: find-contacts}
+- {language: en, text: Add the new lead with their phone number, finds: make-contact}
+- {language: de, text: Leg den neuen Lead mit Telefonnummer an, finds: make-contact}
+- {language: en, text: Correct the phone number of a contact, finds: change-contact}
+- {language: de, text: Berichtige die Adresse eines Kontakts, finds: change-contact}
+- {language: en, text: Which company has this domain, finds: find-companies}
+- {language: de, text: Lege eine neue Kundenfirma an, finds: make-company}
+- {language: en, text: Show me the open deals of a customer, finds: find-deals}
+- {language: de, text: Welche Verkaufschancen sind offen, finds: find-deals}
+- {language: en, text: Move the deal to the stage won, finds: change-deal}
+- {language: de, text: Setze den Betrag eines Deals, finds: change-deal}
+- {language: en, text: Open a new support case for the customer, finds: make-ticket}
+- {language: de, text: Erstelle ein Ticket für die Anfrage, finds: make-ticket}
+- {language: en, text: Close the ticket, finds: change-ticket}
+- {language: de, text: Weise das Ticket einem Kollegen zu, finds: change-ticket}
+- {language: en, text: Write an internal note on the ticket, finds: write-note-on-ticket}
+- {language: de, text: Halte am Ticket eine interne Notiz für Kollegen fest, finds: write-note-on-ticket}
+- {language: en, text: Reply to the customer in the ticket, finds: answer-customer}
+- {language: de, text: Antworte dem Kunden, finds: answer-customer}
+- {language: en, text: What has the customer written in this ticket, finds: read-conversation}
+- {language: de, text: Was hat der Kunde geschrieben, finds: read-conversation}
+- {language: en, text: Which stages are there for deals, finds: list-deal-stages}
+- {language: de, text: Welche Phasen gibt es für Tickets, finds: list-ticket-stages}
+- {language: en, text: What did colleagues write about this deal, finds: read-notes-of-deal}
+- {language: en, text: Do something when a customer writes a new request, finds: ticket-made}
+- {language: de, text: 'Starte, wenn ein neuer Lead angelegt wird', finds: contact-made}
+- {language: en, text: Begin when a deal is won, finds: deal-changed}
