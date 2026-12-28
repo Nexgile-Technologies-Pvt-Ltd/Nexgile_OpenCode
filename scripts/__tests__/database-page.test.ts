@@ -140,5 +140,5 @@ test('the limits stand together, and nothing that has to be filled in is hidden'
 test('a database has an address, with a name of any signs', () => {
   expect(databasePath('finance', null)).toBe('areas/finance/connections/new-database')
   expect(databasePath('finance', null, 'a&b')).toBe('areas/finance/connections/new-database?system=a%26b')
-  expect(databasePath('finance', 'sales')).toBe('areas/finance/connections/database/sales')
+  expect(databasePath('finance', 'sales')).toBe('areas/finance/connections/all/sales')
 })

@@ -1,0 +1,27 @@
+/** The form of a connection, a new one or one that a page has saved. Which form it is, the kind says, and of a database its system. */
+import type { ReactNode } from 'react'
+import { ConnectionForm } from '../../http-services/pages/ConnectionForm.tsx'
+import type { EditProps } from '../../http-services/pages/use-edit.tsx'
+import { OpenPage } from '../../shell/OpenPage.tsx'
+
+/** Most connections need neither of them. */
+const DATABASE = { path: 'connections/form/sql', load: async () => (await import('../../databases/pages/DatabaseForm.tsx')).DatabaseForm }
+const APP = { path: 'connections/form/app', load: async () => (await import('./AppForm.tsx')).AppForm }
+
+interface FormOfProps extends EditProps {
+  /** Of a ready system: which one of the catalogue. */
+  app: string | null
+  /** The name of a new one, until somebody types another. */
+  proposed?: string
+  /** The Runtime has asked a database that is saved, so there is more to hear about it. */
+  heard?(): Promise<void>
+  /** Below the secret, such as until when its certificate holds. */
+  children?: ReactNode
+}
+
+export function FormOf({ app, proposed, heard, ...props }: FormOfProps) {
+  const { form } = props
+  // another system is another database: the form and what somebody typed into it begin anew
+  if (form.system) return <OpenPage key={form.system.id} page={DATABASE} {...props} form={{ ...form, system: form.system }} {...(heard && { heard })} />
+  return app !== null ? <OpenPage page={APP} {...props} app={app} /> : <ConnectionForm {...props} kind={form.kind} {...(proposed !== undefined && { proposed })} />
+}

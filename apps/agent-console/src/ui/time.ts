@@ -44,3 +44,21 @@ function relativeIn(language: Language, ms: number, sign: 1 | -1): string {
   if (seconds < 3600) return format.format(sign * Math.floor(seconds / 60), 'minute')
   return seconds < 86_400 ? format.format(sign * Math.floor(seconds / 3600), 'hour') : format.format(sign * Math.floor(seconds / 86_400), 'day')
 }
+
+/** `2026-12-28`, the day of this moment in the time zone: what a field for a day takes. */
+export const dayOf = (at: number, timeZone?: string): string => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(at)
+
+/** The last minute of a day, as the clocks of this time zone show it. Null: that is no day. */
+export function endOfDay(day: string, timeZone?: string): number | null {
+  const wanted = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(`${day}T23:59:00Z`) : NaN
+  // the 30th of February is the 2nd of March for a computer
+  if (Number.isNaN(wanted) || new Date(wanted).toISOString().slice(0, 10) !== day) return null
+  const shown = (at: number): number => {
+    const part = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).formatToParts(at).map(({ type, value }) => [type, value]))
+    return Date.parse(`${part.year!.padStart(4, '0')}-${part.month}-${part.day}T${part.hour}:${part.minute}:00Z`)
+  }
+  // twice, because the clocks can change between the first guess and the moment itself
+  let at = wanted
+  for (let round = 0; round < 2; round++) at += wanted - shown(at)
+  return at
+}

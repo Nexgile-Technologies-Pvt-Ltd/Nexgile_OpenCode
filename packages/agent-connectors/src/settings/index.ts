@@ -2,6 +2,7 @@
 import { withSettings } from '../calls/fill.ts'
 import { referencesIn, USUAL_SETTING } from '../references.ts'
 import type { AppDescription } from '../schema/index.ts'
+import { partsFor, type SecretPart } from '../secrets/index.ts'
 
 export interface FieldProblem {
   field: string
@@ -32,6 +33,14 @@ export const waysOf = ({ sign_in: { key, program, certificate, consent, service_
   ...(consent ? (['area', 'person'] as const) : []), ...(program ? (['program'] as const) : []), ...(certificate ? (['certificate'] as const) : []), ...(key ? (['key'] as const) : []), ...(service_account ? (['service_account'] as const) : []),
 ]
 
+/** What somebody has to give as its secret: a key, a password, the secret of the program that is registered over there, or the key with which it signs. */
+export function secretsOfWay({ sign_in: { key, program, certificate, consent } }: Pick<AppDescription, 'sign_in'>, way: SignInWay): SecretPart[] {
+  if (way === 'key') return partsFor({ sign_in: key?.as === 'user' ? 'key_as_user' : key?.as })
+  if (way === 'certificate' || way === 'service_account') return partsFor({ sign_in: { oauth: { signed: { certificate_as: way === 'certificate' ? certificate?.certificate_as : undefined } } } })
+  const { client_in } = (way === 'program' ? program : consent) ?? {}
+  return partsFor({ sign_in: way === 'program' ? { oauth: { client_in } } : { [way]: { client_in } } })
+}
+
 export interface ExampleSettings {
   app: string
   sign_in: 'key' | Partial<Record<Exclude<SignInWay, 'key' | 'service_account'>, { client_id: string; user?: string }>> | { service_account: { acts_for: string[] } }
@@ -48,17 +57,18 @@ export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescript
  * The page of the system on which somebody makes a key, or registers a program and gives it its rights. At some systems it is one of the
  * company's own (`isExample`): before anybody has said the name of the site, its address can only be shown with an example.
  */
-export const setUpPage = (app: Pick<AppDescription, 'sign_in' | 'settings' | 'rights_page'>, way: SignInWay): PageThere =>
-  pageThere(app, (way === 'key' ? app.sign_in.key?.from : way === 'service_account' ? app.sign_in.service_account?.page : way === 'certificate' ? app.sign_in.certificate?.page : null) ?? app.rights_page)
+export const setUpPage = (app: Pick<AppDescription, 'sign_in' | 'settings' | 'rights_page'>, way: SignInWay, own?: Readonly<Record<string, string>>): PageThere =>
+  pageThere(app, (way === 'key' ? app.sign_in.key?.from : way === 'service_account' ? app.sign_in.service_account?.page : way === 'certificate' ? app.sign_in.certificate?.page : null) ?? app.rights_page, own)
 export interface PageThere {
   address: string
   isExample: boolean
 }
 
-/** A page that the description names, as somebody opens it. */
-export function pageThere({ settings = {} }: Pick<AppDescription, 'settings'>, page: string): PageThere {
+/** A page that the description names, as somebody opens it. `own`: what somebody has said already of the fields that stand in its address. */
+export function pageThere({ settings = {} }: Pick<AppDescription, 'settings'>, page: string, own: Readonly<Record<string, string>> = {}): PageThere {
   const examples = Object.fromEntries(Object.entries(settings).map(([field, { example }]) => [field, example]))
-  return { address: withSettings(page, examples).replaceAll('{client}', ''), isExample: referencesIn(page).length > 0 }
+  const isKnown = referencesIn(page).every(([, field]) => (own[field] ?? '') !== '')
+  return { address: withSettings(page, isKnown ? own : examples).replaceAll('{client}', ''), isExample: !isKnown }
 }
 
 /** The same as somebody writes it into the settings file of the Runtime, below `connections` of the area. The secret lies outside, and the file names the place. */

@@ -96,20 +96,21 @@ const AREA = 'echo'
 
 /** Sends a request of the person, as another window of theirs would. */
 type Send = (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', of: string, data?: object) => Promise<void>
+type Get = (path: string) => Promise<any>
 /** `first`: what they have done before this page opens. */
-async function at(bench: Bench, context: BrowserContext, area: string, path: string, roles: string[], { name = unique('Pia'), first }: { name?: string; first?: (send: Send) => Promise<unknown> } = {}): Promise<{ page: Page; id: string; name: string; get(path: string): Promise<any> }> {
+async function at(bench: Bench, context: BrowserContext, area: string, path: string, roles: string[], { name = unique('Pia'), first }: { name?: string; first?: (send: Send, get: Get) => Promise<unknown> } = {}): Promise<{ page: Page; id: string; name: string; get: Get }> {
   const { id } = await bench.signInAs(context, name, { [area]: roles })
-  await first?.(async (method, of, data) => {
-    const answer = await context.request.fetch(`${bench.address}/api/v1/areas/${area}/${of}`, { method, headers: { origin: new URL(bench.address).origin }, data })
-    if (!answer.ok()) throw new Error(`${of}: ${answer.status()} ${await answer.text()}`)
-  })
-  const page = await context.newPage()
-  await page.goto(`${bench.address}/areas/${area}/${path}`)
-  const get = async (of: string): Promise<any> => {
-    const answer = await page.request.get(`${bench.address}/api/v1/areas/${area}/${of}`)
+  const get: Get = async (of) => {
+    const answer = await context.request.get(`${bench.address}/api/v1/areas/${area}/${of}`)
     if (!answer.ok()) throw new Error(`${of}: ${answer.status()} ${await answer.text()}`)
     return answer.json()
   }
+  await first?.(async (method, of, data) => {
+    const answer = await context.request.fetch(`${bench.address}/api/v1/areas/${area}/${of}`, { method, headers: { origin: new URL(bench.address).origin }, data })
+    if (!answer.ok()) throw new Error(`${of}: ${answer.status()} ${await answer.text()}`)
+  }, get)
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/${area}/${path}`)
   return { page, id, name, get }
 }
 
@@ -420,13 +421,17 @@ async function otherAgent(bench: Bench, context: BrowserContext, { isThere = fal
   return { ...opened, connection, one, skill }
 }
 
-/** A service over HTTP with a password (#2021), with its page open. `isThere`: it is saved already. */
-async function httpService(bench: Bench, context: BrowserContext, { isThere = false } = {}) {
+/** A service over HTTP with a password (#2021), with its page open. `isThere`: it is saved already. `hasOld`: it has a key, and the one of before goes on beside it. */
+async function httpService(bench: Bench, context: BrowserContext, { isThere = false, hasOld = false } = {}) {
   const connection = unique('yard').toLowerCase()
   const { plain, signIns: { soap } } = await bench.tell('yardly')
-  const settings = { url: plain, sign_in: { soap_header: { user: soap.user } } }
+  const settings = { url: plain, sign_in: hasOld ? 'bearer' : { soap_header: { user: soap.user } } }
   const opened = await at(bench, context, 'hopyard', isThere ? `connections/http/${connection}` : 'connections/new-http', ['administrator'], {
-    first: async (send) => isThere && send('PUT', `connections/${connection}`, { kind: 'http', settings, secret: { password: soap.password }, test: false, replaces: null, reason: 'First' }),
+    first: async (send) => {
+      if (!isThere) return
+      await send('PUT', `connections/${connection}`, { kind: 'http', settings, secret: hasOld ? { token: 'yard-key-one' } : { password: soap.password }, test: false, replaces: null, reason: 'First' })
+      if (hasOld) await send('PUT', `connections/${connection}/secret`, { parts: { token: 'yard-key-two' }, oldUntil: new Date(Date.now() + 86_400_000).toISOString() })
+    },
   })
   const { page } = opened
   await settled(page)
@@ -459,7 +464,7 @@ async function database(bench: Bench, context: BrowserContext, { isTested = fals
   await field('Private key, never shown again').fill(secret.private_key)
   await field('Name of the connection').fill(connection)
   if (isTested) {
-    await main(page).getByRole('button', { name: 'Test it' }).click()
+    await main(page).getByRole('button', { name: 'Test now' }).click()
     await expect(main(page)).toContainText('You can keep it now.')
   }
   return { ...opened, field, connection, user: String(settings.user), isThere: async (): Promise<boolean> => (await opened.get('connections')).connections.some(({ name }: { name: string }) => name === connection) }
@@ -1026,7 +1031,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, field, connection, user } = await database(bench, context)
       const isTried = async (): Promise<number> => ((await bench.tell('tried', { connection })).isTried ? 1 : 0)
-      return { page, button: () => main(page).getByRole('button', { name: 'Test it' }), shows: () => expect(main(page).getByRole('button', { name: 'Keep it' })).toBeVisible(), written: () => field('User'), words: user, count: isTried }
+      return { page, button: () => main(page).getByRole('button', { name: 'Test now' }), shows: () => expect(main(page).getByRole('button', { name: 'Keep it' })).toBeVisible(), written: () => field('User'), words: user, count: isTried }
     },
   },
   'a database that is kept': {
@@ -1035,7 +1040,7 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, connection, isThere } = await database(bench, context, { isTested: true })
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Keep it' }), 'Reason, for the record', 'Save now')
-      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: connection })).toBeVisible(), count: async () => ((await isThere()) ? 1 : 0) }
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { name: connection, exact: true })).toBeVisible(), count: async () => ((await isThere()) ? 1 : 0) }
     },
   },
   'the test of a model': {
@@ -1165,7 +1170,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Connect it' }), 'Reason, for the record', 'Save now')
       // with its secret: an agent reads over it as soon as the page says that it is there
       const shows = async (): Promise<void> => {
-        await expect(page.getByRole('heading', { level: 1, name: connection })).toBeVisible()
+        await expect(page.getByRole('heading', { name: connection, exact: true })).toBeVisible()
         expect(await delivery()).toBe('W-77')
       }
       return { page, ...form, shows, count: async () => ((await one()).secret === 'kept' ? 1 : 0) }
@@ -1206,7 +1211,44 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, get, connection } = await httpService(bench, context, { isThere: true })
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Remove', exact: true }), 'Reason, for the record', 'Remove it now')
       const isThere = async (): Promise<boolean> => (await get('connections')).connections.some(({ name }: { name: string }) => name === connection)
-      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: 'Ready connections' })).toBeVisible(), count: async () => ((await isThere()) ? 0 : 1) }
+      return { page, ...form, shows: () => expect(page.getByRole('table', { name: 'Connections' }).getByRole('rowheader', { name: connection })).toHaveCount(0), count: async () => ((await isThere()) ? 0 : 1) }
+    },
+  },
+  'the day on which a secret ends': {
+    route: 'connections.set_secret_end',
+    hears: /^The day is kept\.$/,
+    async open(bench, context) {
+      const { page, one } = await httpService(bench, context, { isThere: true })
+      await main(page).getByRole('button', { name: 'Say when it ends' }).click()
+      const day = main(page).getByLabel('Ends on')
+      await day.fill('2090-12-24')
+      const shows = (): Promise<void> => expect(main(page).getByText('It ends on 24 Dec 2090.')).toBeVisible()
+      return { page, button: () => main(page).getByRole('button', { name: 'Keep this day' }), written: () => day, words: '2090-12-24', shows, count: async () => ((await one()).endsAt === null ? 0 : 1) }
+    },
+  },
+  'the secret of before that is ended': {
+    route: 'connections.end_old_secret',
+    hears: /^The secret of before has ended\.$/,
+    async open(bench, context) {
+      const { page, one } = await httpService(bench, context, { isThere: true, hasOld: true })
+      const goesOn = main(page).getByText('The one of before goes on until')
+      await expect(goesOn).toBeVisible()
+      return { page, button: () => main(page).getByRole('button', { name: 'End it now' }), shows: () => expect(goesOn).toHaveCount(0), count: async () => ((await one()).oldUntil === null ? 1 : 0) }
+    },
+  },
+  'a connection of the settings file that is taken over': {
+    route: 'connections.take_over',
+    hears: /^“ledgerly” is taken over\. This page changes it now\./,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'candlery', 'connections/all/ledgerly', ['administrator'], {
+        // the test before this one has taken it over
+        first: async (send, get) => {
+          const { from, change } = await get('connections/ledgerly')
+          if (from === 'page') await send('POST', 'settings/connections.ledgerly/back', { to: 0, replaces: change, reason: 'Back to the file' })
+        },
+      })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Take it over' }), 'Reason, for the record', 'Take it over')
+      return { page, ...form, shows: () => expect(main(page).getByRole('button', { name: 'Take it over' })).toHaveCount(0), count: async () => ((await get('connections/ledgerly')).from === 'page' ? 1 : 0) }
     },
   },
   'an agent of another platform that is added': {
