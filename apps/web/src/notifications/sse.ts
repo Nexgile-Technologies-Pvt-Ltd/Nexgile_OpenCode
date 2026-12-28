@@ -17,6 +17,8 @@ export interface SseHandlers {
   onEvent(event: SseEvent): void
   /** A `retry:` field: the reconnection delay the server asks for, in milliseconds. */
   onRetry?(ms: number): void
+  /** `readSse`: something came, also a comment that only shows that the stream is alive. */
+  onData?(): void
 }
 
 /** Feeds text chunks in; calls the handlers for every complete event. */
@@ -91,6 +93,7 @@ export async function readSse(body: ReadableStream<Uint8Array>, handlers: SseHan
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
+      handlers.onData?.()
       parser.push(decoder.decode(value, { stream: true }))
     }
     parser.push(decoder.decode())

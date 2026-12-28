@@ -54,8 +54,13 @@
  *   question is sent with `planOnly` (queued ones too; never a steer, never the answers to a card). It is remembered per
  *   chat: as set on this page, otherwise as the chat's last question was sent (so it survives a reload). A new chat
  *   starts with it off; set before the first question, it goes with the chat that question starts.
+ * - LIV-2: what an answer did (`steps`, by the answer's id) comes with the stream, `step` `{ messageId, seq, step }` when a
+ *   step starts and when it ends and `todo` `{ messageId, seq, todo }` with the agent's to-do list as it is now; of an answer
+ *   that this page did not follow from its start, `readSteps(messageId)` reads them (`specs.agentChats.steps`). While the
+ *   stream is broken for longer than a moment, or the browser is offline, `connectingAgain` says so; a stream that brings
+ *   nothing for a minute (the platform sends a sign of life every 25 s) is broken too, and is opened again.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatTask, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
@@ -68,6 +73,7 @@ import type { AgentProblem } from '../model'
 import { noteAgentRefusal } from '../readiness'
 import { announceAppliedProposal } from './applied'
 import { browserTimeZone, chatFileName } from './history'
+import { asWritten, NO_STEPS, withStep, withStepsRead, type AnswerSteps } from './progress'
 import { aboutChat, applyProblem, chatProblem, historyProblem, openProblem, sendProblem } from './model'
 import type { CardAnswers } from './questions'
 import { addReference, ATTACHMENT_MAX_MB, attachmentNameOf, fileRefusal, fileRefusalKey, referenceRefusalKey, type DraftReference, type FileRefusal, type ReferenceRefusal } from './references'
@@ -75,6 +81,9 @@ import type { ChatSkill } from './skill-menu'
 
 export const RECONNECT_MS = 1_000
 export const RECONNECT_MAX_MS = 15_000
+/** LIV-2: a break shorter than this is not said; and how long a stream may bring nothing before it counts as broken. */
+export const BREAK_SAID_AFTER_MS = 2_500
+export const STREAM_SILENCE_MS = 60_000
 /** AGT-4.3: how soon a file being converted is asked about again, at first and at most, and for how long in all. */
 export const FILE_POLL_MS = 1_000
 export const FILE_POLL_MAX_MS = 5_000
@@ -176,6 +185,10 @@ export interface ChatState {
   model?: AgentChatModelChoice | null
   /** GRN-7: the **Plan first** switch of the open chat (or of the new chat); absent: off. */
   planFirst?: boolean
+  /** LIV-2: what the open chat's answers did, by the answer's id, as far as this page read it. */
+  steps?: Readonly<Record<string, AnswerSteps>>
+  /** LIV-2: the stream of the answer being written is broken, and is opened again. */
+  connectingAgain?: boolean
 }
 
 /** AGT-5: `download` saves the chat as Markdown (absent: Download is not offered). */
@@ -203,6 +216,8 @@ export interface ChatStoreOptions {
   save?: (blob: Blob, fileName: string) => void
   /** AGT-5: whether the person can see the page now (tests); the browser tab's visibility by default. */
   visible?: () => boolean
+  /** LIV-2: where `online` and `offline` are said (tests); the window by default. */
+  network?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> | null
 }
 
 export interface ChatStore {
@@ -249,6 +264,8 @@ export interface ChatStore {
   download(chatId: string): Promise<HistoryOutcome>
   /** AGT-5: the person read the chat (its answers so far). */
   markRead(chatId: string): Promise<void>
+  /** LIV-2: reads what an answer of the open chat did, as far as this page does not have it. */
+  readSteps(messageId: string): Promise<void>
   /** AGT-5: a view shows the store (the drawer, the Agent page); answers that end then are read. Returns its release. */
   attach(): () => void
   stop(): void
@@ -324,6 +341,17 @@ function parse(data: string): unknown {
   }
 }
 
+/** LIV-2: a step that started or ended, or the to-do list as it is now. */
+function isStep(v: unknown): v is AgentChatStepEvent {
+  const d = v as AgentChatStepEvent | null
+  return !!d && typeof d.messageId === 'string' && typeof d.step?.position === 'number' && typeof d.step.name === 'string'
+}
+
+function isTodo(v: unknown): v is AgentChatTodoEvent {
+  const d = v as AgentChatTodoEvent | null
+  return !!d && typeof d.messageId === 'string' && Array.isArray(d.todo?.lines)
+}
+
 function isDelta(v: unknown): v is DeltaData {
   const d = v as DeltaData | null
   return !!d && typeof d.messageId === 'string' && typeof d.seq === 'number' && typeof d.offset === 'number' && d.offset >= 0 && typeof d.text === 'string'
@@ -381,6 +409,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     loadingMore: false,
     model: null,
     planFirst: false,
+    steps: {},
+    connectingAgain: false,
   }
   const hash = o.hash ?? ((file: UploadFile) => hashInWorker(file))
   const put = o.put ?? ((url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => xhrPut(url, headers, file, options))
@@ -398,6 +428,10 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   let lastEventId: string | null = null
   let retry: unknown = null
   let delay = RECONNECT_MS
+  // LIV-2: a break of the stream is said once it lasts; a stream that brings nothing for long counts as broken
+  let breakSaid: unknown = null
+  let silence: unknown = null
+  const network = o.network !== undefined ? o.network : typeof window === 'undefined' ? null : window
   // AGT-9: the chat is read again while a message waits and nothing streams
   let queueFollow: unknown = null
   // AGT-5: the views that show the store now, the list's own reads, and the chats this page marked read
@@ -465,11 +499,58 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     }
   }
 
-  const closeStream = () => {
+  const stopWaitingForStream = () => {
     if (retry !== null) clearTimer(retry)
     retry = null
+    if (silence !== null) clearTimer(silence)
+    silence = null
+  }
+  const closeStream = () => {
+    stopWaitingForStream()
     stream?.abort.abort()
     stream = null
+    connected()
+  }
+
+  /** LIV-2: the stream is open, or nothing needs it any more. */
+  const connected = () => {
+    if (breakSaid !== null) clearTimer(breakSaid)
+    breakSaid = null
+    if (state.connectingAgain) set({ connectingAgain: false })
+  }
+  /** LIV-2: the stream broke while an answer is written: said when it lasts, at once when the browser says that it is offline. */
+  const broken = (now = false) => {
+    if (state.connectingAgain || (breakSaid !== null && !now)) return
+    if (breakSaid !== null) clearTimer(breakSaid)
+    breakSaid = null
+    if (now) set({ connectingAgain: true })
+    else
+      breakSaid = setTimer(() => {
+        breakSaid = null
+        if (!stopped && streamingAnswer(state.messages)) set({ connectingAgain: true })
+      }, BREAK_SAID_AFTER_MS)
+  }
+
+  // ---- LIV-2: what an answer did ----
+
+  const stepsOf = (messageId: string): AnswerSteps => state.steps?.[messageId] ?? NO_STEPS
+  const setSteps = (messageId: string, steps: AnswerSteps) => set({ steps: { ...state.steps, [messageId]: steps } })
+  const readSteps = async (messageId: string) => {
+    const chatId = state.chatId
+    if (!chatId || stopped || stepsOf(messageId).reading) return
+    setSteps(messageId, { ...stepsOf(messageId), reading: true, failed: false })
+    try {
+      let cursor: string | null = null
+      do {
+        const page: { items: AgentChatStep[]; nextCursor: string | null } = await o.client.call('specs.agentChats.steps', { params: { orgId: o.orgId, chatId, messageId }, query: cursor ? { cursor } : {} })
+        if (stopped || state.chatId !== chatId) return
+        setSteps(messageId, withStepsRead(stepsOf(messageId), page.items, page.nextCursor === null))
+        cursor = page.nextCursor
+      } while (cursor)
+    } catch {
+      // the steps are an extra: the answer stands without them, and the list offers to read them again
+      if (!stopped && state.chatId === chatId) setSteps(messageId, { ...stepsOf(messageId), reading: false, failed: true })
+    }
   }
 
   const onEvent = (chatId: string, e: SseEvent) => {
@@ -495,10 +576,21 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       replaceMessage({ ...m, text, seq: data.seq, ...(data.codeRead && Array.isArray(data.codeRead.opened) ? { codeRead: data.codeRead } : {}) })
       return
     }
+    if ((e.event === 'step' && isStep(data)) || (e.event === 'todo' && isTodo(data))) {
+      const m = state.messages.find((x) => x.id === data.messageId)
+      if (!m) {
+        void open(chatId)
+        return
+      }
+      if (m.status !== 'streaming') return
+      if ('todo' in data) replaceMessage({ ...m, todo: data.todo })
+      else set({ steps: { ...state.steps, [m.id]: withStep(stepsOf(m.id), data.step) }, messages: state.messages.map((x) => (x.id === m.id ? { ...x, stepCount: Math.max(x.stepCount ?? 0, data.step.position) } : x)) })
+      return
+    }
     if (e.event === 'done') {
       const message = (data as { message?: AgentChatMessage } | null)?.message
       if (!message || typeof message.id !== 'string') return
-      replaceMessage(message)
+      endedAnswer(message)
       if (!streamingAnswer(state.messages)) {
         // GRN-2: an answer that ends with a card waits for the person
         touchChat({ id: chatId, streaming: false, needsInput: message.role === 'agent' && message.status === 'done' && (message.questions?.length ?? 0) > 0, ...(message.finishedAt ? { updatedAt: message.finishedAt } : {}) })
@@ -512,6 +604,13 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (waitingMessages(state.messages).length > 0) followQueue(chatId)
       }
     }
+  }
+
+  /** An answer ended, as the platform stored it; what still went on in it ended with it, and is read again when somebody looks. */
+  const endedAnswer = (message: AgentChatMessage) => {
+    replaceMessage(message)
+    const steps = state.steps?.[message.id]
+    if (steps && message.status !== 'streaming') setSteps(message.id, asWritten(steps))
   }
 
   /** AGT-9: reads the chat again (its next answer, or why a waiting message could not start), and again while one still waits. */
@@ -537,12 +636,29 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     if (stopped || stream || !answer) return
     const abort = new AbortController()
     stream = { chatId, abort }
+    /** LIV-2: the stream brought something: it is alive for the next minute. */
+    const alive = () => {
+      if (abort.signal.aborted) return
+      if (silence !== null) clearTimer(silence)
+      silence = setTimer(() => {
+        silence = null
+        if (stream?.abort === abort) openAgain(chatId)
+      }, STREAM_SILENCE_MS)
+    }
     void (async () => {
       let gone = false
       try {
+        alive()
         const res = await o.client.events('specs.agentChats.events', { params: { orgId: o.orgId, chatId } }, { signal: abort.signal, lastEventId: lastEventId ?? `${answer.id}:${answer.seq}` })
+        if (abort.signal.aborted) return
         delay = RECONNECT_MS
-        if (res.body) await readSse(res.body, { onEvent: (e) => onEvent(chatId, e) }, abort.signal)
+        connected()
+        const onData = () => {
+          alive()
+          // the browser may say that it is offline while the platform is reached all the same
+          connected()
+        }
+        if (res.body) await readSse(res.body, { onEvent: (e) => onEvent(chatId, e), onData }, abort.signal)
       } catch (error) {
         if (abort.signal.aborted) return
         const problem = openProblem(error)
@@ -552,7 +668,13 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       }
       if (stream?.abort !== abort) return
       stream = null
-      if (stopped || gone || abort.signal.aborted || state.chatId !== chatId || !streamingAnswer(state.messages)) return
+      if (silence !== null) clearTimer(silence)
+      silence = null
+      if (stopped || gone || abort.signal.aborted || state.chatId !== chatId || !streamingAnswer(state.messages)) {
+        connected()
+        return
+      }
+      broken()
       retry = setTimer(() => {
         retry = null
         connect(chatId)
@@ -560,6 +682,25 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       delay = Math.min(delay * 2, RECONNECT_MAX_MS)
     })()
   }
+
+  /** LIV-2: gives the stream up and opens it again at once. */
+  const openAgain = (chatId: string) => {
+    stopWaitingForStream()
+    stream?.abort.abort()
+    stream = null
+    delay = RECONNECT_MS
+    broken()
+    connect(chatId)
+  }
+  const onOffline = () => {
+    if (!stopped && streamingAnswer(state.messages)) broken(true)
+  }
+  // a stream that was open when the network went may never say that it ended
+  const onOnline = () => {
+    if (!stopped && state.chatId && state.connectingAgain && streamingAnswer(state.messages)) openAgain(state.chatId)
+  }
+  network?.addEventListener('offline', onOffline)
+  network?.addEventListener('online', onOnline)
 
   const scope = { orgId: o.orgId, projectId: o.projectId }
 
@@ -735,7 +876,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         // GRN-7: the switch set before the first question goes with the chat it starts; the next new chat starts off
         planByChat.set(made.chat.id, newChatPlan)
         newChatPlan = false
-        set({ chatId: made.chat.id, current: made.chat, messages: [], files: filesOf(made.chat.id), chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)], planFirst: planByChat.get(made.chat.id) ?? false })
+        set({ chatId: made.chat.id, current: made.chat, messages: [], steps: {}, files: filesOf(made.chat.id), chats: [made.chat, ...(state.chats ?? []).filter((c) => c.id !== made.chat.id)], planFirst: planByChat.get(made.chat.id) ?? false })
         return made.chat.id
       } finally {
         creating = null
@@ -839,7 +980,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     lastEventId = null
     delay = RECONNECT_MS
     if (chatId === null) {
-      set({ chatId: null, current: null, messages: [], opening: false, problem: null, files: [], notices: [], planFirst: newChatPlan })
+      set({ chatId: null, current: null, messages: [], steps: {}, opening: false, problem: null, files: [], notices: [], planFirst: newChatPlan })
       return
     }
     const listed = state.chats?.find((c) => c.id === chatId) ?? (state.current?.id === chatId ? state.current : null)
@@ -848,13 +989,14 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       current: listed,
       opening: state.chatId !== chatId || state.messages.length === 0,
       problem: null,
-      ...(state.chatId !== chatId ? { messages: [], files: filesOf(chatId), notices: [], planFirst: planByChat.get(chatId) ?? false } : {}),
+      ...(state.chatId !== chatId ? { messages: [], steps: {}, files: filesOf(chatId), notices: [], planFirst: planByChat.get(chatId) ?? false } : {}),
     })
     void loadFiles(chatId)
     try {
       const detail = await o.client.call('specs.agentChats.get', { params: { orgId: o.orgId, chatId } })
       if (stopped || gen !== generation) return
-      set({ messages: detail.messages, opening: false, current: detail.chat, planFirst: planFirstOf(chatId, detail.messages) })
+      const ended = Object.entries(state.steps ?? {}).map(([id, steps]) => [id, detail.messages.some((m) => m.id === id && m.status !== 'streaming') ? asWritten(steps) : steps] as const)
+      set({ messages: detail.messages, steps: Object.fromEntries(ended), opening: false, current: detail.chat, planFirst: planFirstOf(chatId, detail.messages) })
       touchChat(detail.chat)
       // AGT-5: opened on screen: its answers are read
       if (detail.chat.unread && viewing()) void markRead(chatId)
@@ -1026,7 +1168,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         const out = await o.client.call('specs.agentChats.cancel', { params: { orgId: o.orgId, chatId } })
         if (stopped) return
         set({ busy: false })
-        if (out.message && state.chatId === chatId) replaceMessage(out.message)
+        if (out.message && state.chatId === chatId) endedAnswer(out.message)
         if (!streamingAnswer(state.messages)) {
           touchChat({ id: chatId, streaming: false })
           closeStream()
@@ -1258,6 +1400,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     },
 
     markRead,
+    readSteps,
 
     attach() {
       viewers++
@@ -1284,6 +1427,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (queueFollow !== null) clearTimer(queueFollow)
       queueFollow = null
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
+      network?.removeEventListener('offline', onOffline)
+      network?.removeEventListener('online', onOnline)
       closeStream()
       for (const a of aborts.values()) a.abort()
       aborts.clear()

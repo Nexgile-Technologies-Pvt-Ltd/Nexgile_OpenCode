@@ -1,0 +1,140 @@
+/**
+ * A person's message in a chat with the agent: what they wrote, the items, files and skill that went with it, and for one that
+ * waits for the answer being written, or could not start, **Remove** (AGT-4.3, AGT-9).
+ */
+import type { AgentChatMessage } from '@nexgile/platform-client'
+import { useTranslation } from 'react-i18next'
+import { formatBytes } from '../../../format'
+import { SecondaryButton } from '../../../pages/page-parts'
+import { ShellLink } from '../../components/parts'
+import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
+import { plainClick } from './answer-changes'
+import type { AskAgentViewProps } from './AskAgentPanel'
+import { waitingProblemKey } from './model'
+import { attachmentFileHref, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey } from './references'
+import { skillTitles } from './skill-menu'
+
+type PersonMessageProps = Pick<AskAgentViewProps, 'state' | 'place' | 'locale' | 'orgId' | 'onFollow' | 'onRemoveQueued'>
+
+/** AGT-4.3: a sent question's chips: each item opens in the app, each file in a new tab. */
+function SentChips({ message, props }: { message: AgentChatMessage; props: PersonMessageProps }) {
+  const { t } = useTranslation()
+  const refs = message.references ?? []
+  const files = message.attachments ?? []
+  if (refs.length === 0 && files.length === 0) return null
+  const chip = 'inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-label-sm'
+  return (
+    <ul className="flex min-w-0 flex-wrap gap-1" aria-label={t('specs.agent.chat.refs.sentList')} data-chat-sent-chips="">
+      {refs.map((r, i) => {
+        const href = messageRefHref(r, props.place)
+        const label = messageRefLabel(r)
+        const kind = <span className="shrink-0 text-foreground/65">{t(referenceKindKey(messageRefKind(r)))}</span>
+        return (
+          <li key={`r${i}`} className={chip} data-chat-sent-ref={r.kind}>
+            {kind}
+            {href ? (
+              <ShellLink href={href} className="min-w-0 truncate text-accent underline-offset-2 hover:underline" title={label} onClick={(event) => plainClick(event) && props.onFollow?.()} data-chat-sent-ref-link="">
+                {label}
+              </ShellLink>
+            ) : (
+              <span className="min-w-0 truncate" title={label}>
+                {label}
+              </span>
+            )}
+          </li>
+        )
+      })}
+      {files.map((f) => (
+        <li key={f.id} className={`${chip} flex-wrap`} data-chat-sent-file="">
+          <span className="shrink-0 text-foreground/65">{t('specs.agent.chat.refs.kind.file')}</span>
+          {props.orgId ? (
+            <a href={attachmentFileHref(props.orgId, message.chatId, f)} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate text-accent underline-offset-2 hover:underline" title={f.name} data-chat-sent-file-link="">
+              {f.name}
+            </a>
+          ) : (
+            <span className="min-w-0 truncate" title={f.name}>
+              {f.name}
+            </span>
+          )}
+          <span className="shrink-0 text-foreground/65">{formatBytes(f.sizeBytes, { locale: props.locale })}</span>
+          <ReadingNoteLine name={f.name} report={f.readingReport} className="basis-full" />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** AGT-9: a message's text on one line, at most 60 characters (the Remove button's name). */
+function oneLineOf(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > 60 ? `${line.slice(0, 59)}…` : line
+}
+
+export function PersonMessage({ message, props }: { message: AgentChatMessage; props: PersonMessageProps }) {
+  const { t } = useTranslation()
+  // GRN-2: answers to a card show above, in the card; here only what was sent
+  const answers = message.answers
+  // AGT-9: a message that waits for the answer (greyed), one that could not start, and a steer the answer read
+  const waiting = message.status === 'queued'
+  const notAsked = waitingProblemKey(message)
+  return (
+    <li
+      className={`flex min-w-0 max-w-full flex-col gap-0.5 self-end rounded-md px-2 py-1.5 ${waiting ? 'border border-dashed border-border bg-muted/40 text-foreground/80' : 'bg-accent/10'}`}
+      data-chat-message="person"
+      {...(answers ? { 'data-chat-answers': answers.skipped ? 'skipped' : 'answered' } : {})}
+      {...(message.delivery ? { 'data-chat-delivery': message.delivery } : {})}
+      {...(waiting ? { 'data-chat-waiting': '' } : {})}
+    >
+      <span className="sr-only">{t('specs.agent.chat.you')}</span>
+      {message.steeredInto && (
+        <span className="text-label-sm text-foreground/70" data-chat-steered="">
+          {t('specs.agent.chat.queue.steered')}
+        </span>
+      )}
+      {message.planOnly && (
+        <span className="text-label-sm text-foreground/70" data-chat-plan-first="">
+          {t('specs.agent.chat.planFirst.sent')}
+        </span>
+      )}
+      <p className="whitespace-pre-wrap break-words text-label-sm">
+        {!answers
+          ? message.text
+          : answers.skipped
+            ? t('specs.agent.chat.questions.sentSkip')
+            : answers.answers.length > 0
+              ? t('specs.agent.chat.questions.sentAnswers', { count: answers.answers.length })
+              : t('specs.agent.chat.questions.sentNote')}
+      </p>
+      <SentChips message={message} props={props} />
+      {message.skills && message.skills.length > 0 && (
+        <p className="text-label-sm text-foreground/70" data-chat-message-skill="">
+          {t('specs.agent.chat.skills.chosen')} {skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ')}
+        </p>
+      )}
+      {(waiting || notAsked) && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {waiting ? (
+            <span className="text-label-sm text-foreground/80" data-chat-waiting-label="">
+              {t(message.delivery === 'steer' ? 'specs.agent.chat.queue.waitingSteer' : 'specs.agent.chat.queue.waiting')}
+            </span>
+          ) : (
+            <span className="text-label-sm text-destructive" data-chat-not-asked={message.errorCode ?? ''}>
+              {t(notAsked!)}
+            </span>
+          )}
+          {props.onRemoveQueued && (
+            <SecondaryButton
+              className="h-7 px-2 text-label-sm"
+              disabled={props.state.busy}
+              aria-label={t('specs.agent.chat.queue.removeLabel', { text: oneLineOf(message.text) })}
+              onClick={() => props.onRemoveQueued?.(message.id)}
+              data-chat-remove-queued=""
+            >
+              {t('specs.agent.chat.queue.remove')}
+            </SecondaryButton>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}

@@ -60,6 +60,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../p
 import { ShellLink } from '../../components/parts'
 import { STATUS_KEYS } from '../../items/model'
 import { automationRunPath, workItemPath } from '../../paths'
+import { useNewScreens } from '../../hooks/useNewScreens'
 import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import { driftCardAnswer, useDriftOffer } from '../../automations/drift-offer'
@@ -68,6 +69,7 @@ import type { SpecDocumentContext } from '../../editor/registries'
 import { HeldTexts } from '../../restricted/HeldTexts'
 import { AgentChangesBox } from './AgentChangesBox'
 import { AnswerMarkdown } from './AnswerMarkdown'
+import { AnswerProgress, useAnswerProgressWords, type ChatProgress } from './AnswerProgress'
 import { AnswerWaiting } from './AnswerWaiting'
 import { sentencesOf, visibleAnswerText, type ChatPlace } from './answer'
 import { moveToHeading } from './cited-heading'
@@ -85,7 +87,9 @@ import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, mess
 import { filesBusy, filesFailed, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import { codeReadKey, isGettingCode, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
+import { useKeepPlace } from './keep-place'
 import { KnowledgeRead } from './KnowledgeRead'
+import { PersonMessage } from './PersonMessage'
 import { QuotedCode } from './QuotedCode'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
 import { QuestionBox, type SkillOffer } from './SkillPicker'
@@ -99,6 +103,8 @@ import { modelsSourceFor, useModels, type ModelsClient, type ModelsState } from 
 import { ModelPicker } from './ModelPicker'
 
 export const CHAT_PANEL_ID = 'agent-chat'
+
+const NO_ANSWER_STEPS = {}
 
 export interface AskAgentViewProps {
   state: ChatState
@@ -189,6 +195,8 @@ export interface AskAgentViewProps {
   onAskAgain?(question: AgentChatMessage): void
   /** GRN-7: the **Plan first** switch; absent while `specs.agent_plan_first` is off. */
   onPlanFirst?(on: boolean): void
+  /** LIV-2: what each answer does and did, over it; absent on the screens of before. */
+  progress?: ChatProgress | undefined
 }
 
 /** AGT-7: what the Model picker needs. */
@@ -268,54 +276,6 @@ function BoxChips({ state, locale, onRemoveReference, onRemoveFile }: { state: C
       ))}
       {state.files.map((f) => (
         <FileChip key={f.key} file={f} locale={locale} {...(onRemoveFile ? { onRemove: onRemoveFile } : {})} />
-      ))}
-    </ul>
-  )
-}
-
-/** AGT-4.3: a sent question's chips: each item opens in the app, each file in a new tab. */
-function SentChips({ message, props }: { message: AgentChatMessage; props: AskAgentViewProps }) {
-  const { t } = useTranslation()
-  const refs = message.references ?? []
-  const files = message.attachments ?? []
-  if (refs.length === 0 && files.length === 0) return null
-  const chip = 'inline-flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-label-sm'
-  return (
-    <ul className="flex min-w-0 flex-wrap gap-1" aria-label={t('specs.agent.chat.refs.sentList')} data-chat-sent-chips="">
-      {refs.map((r, i) => {
-        const href = messageRefHref(r, props.place)
-        const label = messageRefLabel(r)
-        const kind = <span className="shrink-0 text-foreground/65">{t(referenceKindKey(messageRefKind(r)))}</span>
-        return (
-          <li key={`r${i}`} className={chip} data-chat-sent-ref={r.kind}>
-            {kind}
-            {href ? (
-              <ShellLink href={href} className="min-w-0 truncate text-accent underline-offset-2 hover:underline" title={label} onClick={(event) => plainClick(event) && props.onFollow?.()} data-chat-sent-ref-link="">
-                {label}
-              </ShellLink>
-            ) : (
-              <span className="min-w-0 truncate" title={label}>
-                {label}
-              </span>
-            )}
-          </li>
-        )
-      })}
-      {files.map((f) => (
-        <li key={f.id} className={`${chip} flex-wrap`} data-chat-sent-file="">
-          <span className="shrink-0 text-foreground/65">{t('specs.agent.chat.refs.kind.file')}</span>
-          {props.orgId ? (
-            <a href={attachmentFileHref(props.orgId, message.chatId, f)} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate text-accent underline-offset-2 hover:underline" title={f.name} data-chat-sent-file-link="">
-              {f.name}
-            </a>
-          ) : (
-            <span className="min-w-0 truncate" title={f.name}>
-              {f.name}
-            </span>
-          )}
-          <span className="shrink-0 text-foreground/65">{formatBytes(f.sizeBytes, { locale: props.locale })}</span>
-          <ReadingNoteLine name={f.name} report={f.readingReport} className="basis-full" />
-        </li>
       ))}
     </ul>
   )
@@ -843,78 +803,13 @@ export function inChatOrder(messages: readonly AgentChatMessage[]): AgentChatMes
 
 function Message({ message, props }: { message: AgentChatMessage; props: AskAgentViewProps }) {
   const { t } = useTranslation()
-  if (message.role === 'person') {
-    // GRN-2: answers to a card show above, in the card; here only what was sent
-    const answers = message.answers
-    // AGT-9: a message that waits for the answer (greyed), one that could not start, and a steer the answer read
-    const waiting = message.status === 'queued'
-    const notAsked = waitingProblemKey(message)
-    return (
-      <li
-        className={`flex min-w-0 max-w-full flex-col gap-0.5 self-end rounded-md px-2 py-1.5 ${waiting ? 'border border-dashed border-border bg-muted/40 text-foreground/80' : 'bg-accent/10'}`}
-        data-chat-message="person"
-        {...(answers ? { 'data-chat-answers': answers.skipped ? 'skipped' : 'answered' } : {})}
-        {...(message.delivery ? { 'data-chat-delivery': message.delivery } : {})}
-        {...(waiting ? { 'data-chat-waiting': '' } : {})}
-      >
-        <span className="sr-only">{t('specs.agent.chat.you')}</span>
-        {message.steeredInto && (
-          <span className="text-label-sm text-foreground/70" data-chat-steered="">
-            {t('specs.agent.chat.queue.steered')}
-          </span>
-        )}
-        {message.planOnly && (
-          <span className="text-label-sm text-foreground/70" data-chat-plan-first="">
-            {t('specs.agent.chat.planFirst.sent')}
-          </span>
-        )}
-        <p className="whitespace-pre-wrap break-words text-label-sm">
-          {!answers
-            ? message.text
-            : answers.skipped
-              ? t('specs.agent.chat.questions.sentSkip')
-              : answers.answers.length > 0
-                ? t('specs.agent.chat.questions.sentAnswers', { count: answers.answers.length })
-                : t('specs.agent.chat.questions.sentNote')}
-        </p>
-        <SentChips message={message} props={props} />
-        {message.skills && message.skills.length > 0 && (
-          <p className="text-label-sm text-foreground/70" data-chat-message-skill="">
-            {t('specs.agent.chat.skills.chosen')} {skillTitles(message.skills, (title) => t('specs.agent.chat.skills.deleted', { title })).join(', ')}
-          </p>
-        )}
-        {(waiting || notAsked) && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            {waiting ? (
-              <span className="text-label-sm text-foreground/80" data-chat-waiting-label="">
-                {t(message.delivery === 'steer' ? 'specs.agent.chat.queue.waitingSteer' : 'specs.agent.chat.queue.waiting')}
-              </span>
-            ) : (
-              <span className="text-label-sm text-destructive" data-chat-not-asked={message.errorCode ?? ''}>
-                {t(notAsked!)}
-              </span>
-            )}
-            {props.onRemoveQueued && (
-              <SecondaryButton
-                className="h-7 px-2 text-label-sm"
-                disabled={props.state.busy}
-                aria-label={t('specs.agent.chat.queue.removeLabel', { text: oneLineOf(message.text) })}
-                onClick={() => props.onRemoveQueued?.(message.id)}
-                data-chat-remove-queued=""
-              >
-                {t('specs.agent.chat.queue.remove')}
-              </SecondaryButton>
-            )}
-          </div>
-        )}
-      </li>
-    )
-  }
+  if (message.role === 'person') return <PersonMessage message={message} props={props} />
   const streaming = message.status === 'streaming'
   const problem = answerProblemKey(message)
   const note = toolsNoteKey(message)
   const again = props.onAskAgain && !props.setup ? questionToAskAgain(props.state.messages, message.id) : null
   const text = visibleAnswerText(message.text, streaming)
+  const gettingCode = streaming && isGettingCode(message)
   const together = createdTogether(message)
   const createAll = together.length > 0 && props.onApplyAll && (
     <PrimaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
@@ -924,9 +819,12 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   return (
     <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
       <span className="sr-only">{t('specs.agent.chat.agent')}</span>
+      {props.progress && !gettingCode && (
+        <AnswerProgress message={message} messages={props.state.messages} hasText={text.trim() !== ''} progress={props.setup ? { ...props.progress, onGoOn: undefined } : props.progress} place={props.place} busy={props.state.busy} locale={props.locale} onFollow={props.onFollow} />
+      )}
       {text.trim() ? (
         <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={props.place} diagrams={!streaming} {...(props.onCiteHere ? { onCiteHere: props.onCiteHere } : {})} />
-      ) : streaming && !isGettingCode(message) ? (
+      ) : streaming && !gettingCode && !props.progress ? (
         <AnswerWaiting since={message.createdAt} />
       ) : null}
       {message.status === 'canceled' && !problem && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
@@ -1048,12 +946,6 @@ function DeleteChat(props: { confirming: boolean; busy: boolean; onAsk(): void; 
       </SecondaryButton>
     </span>
   )
-}
-
-/** AGT-9: a message's text on one line, at most 60 characters (the Remove button's name). */
-function oneLineOf(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim()
-  return line.length > 60 ? `${line.slice(0, 59)}…` : line
 }
 
 /**
@@ -1213,6 +1105,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   const { t } = useTranslation()
   const { state } = props
   const { questionId, hintId } = ids
+  const keepsPlace = useKeepPlace(props.progress !== undefined)
+  const linesDone = useAnswerProgressWords(state.messages, props.progress !== undefined)
   const fileInput = useRef<HTMLInputElement>(null)
   const refsOn = !!props.onOpenPicker && props.referencesOn !== false
   const filesOn = !!props.onAddFiles && props.filesOn !== false
@@ -1288,7 +1182,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       {state.opening ? (
         <LoadingStatus>{t('specs.agent.chat.loading')}</LoadingStatus>
       ) : (
-        <ol className="flex flex-col gap-2" aria-label={t('specs.agent.chat.messages')} data-chat-messages="">
+        <ol ref={keepsPlace} className="flex flex-col gap-2" aria-label={t('specs.agent.chat.messages')} data-chat-messages="">
           {inChatOrder(state.messages).map((m) => (
             <Message key={m.id} message={m} props={props} />
           ))}
@@ -1315,12 +1209,17 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       <p className="sr-only" aria-live="polite" data-chat-queue-live="">
         {queueWords(state.messages, t)}
       </p>
+      <p className="sr-only" aria-live="polite" data-chat-todo-live="">
+        {linesDone}
+      </p>
       <p className="sr-only" aria-live="polite" data-chat-code-live="">
         {openingLiveWords(state.messages, t)}
       </p>
       {streaming && (
         <div className="flex items-center gap-2" data-chat-streaming="">
-          <span className="text-label-sm text-foreground/70">{t('specs.agent.chat.answering')}</span>
+          <span className="text-label-sm text-foreground/70" role={props.progress ? 'status' : undefined} data-chat-connecting-again={props.progress?.connectingAgain || undefined}>
+            {t(props.progress?.connectingAgain ? 'specs.agent.chat.progress.connectingAgain' : 'specs.agent.chat.answering')}
+          </span>
           <SecondaryButton className="h-7 px-2 text-label-sm" disabled={state.busy} onClick={props.onCancel} data-chat-cancel="">
             {t('specs.agent.chat.cancel')}
           </SecondaryButton>
@@ -1743,6 +1642,11 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     if (modelRefused) loadModels?.({ force: true })
   }, [modelRefused, loadModels])
   const { setup, setupDone } = useSetupCard(readiness)
+  // LIV-2: what an answer does while it is written, on the new screens
+  const newScreens = useNewScreens()
+  const progress: ChatProgress | undefined = newScreens
+    ? { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, onGoOn: (request) => void store.ask(request), connectingAgain: state.connectingAgain === true }
+    : undefined
   // RPO-5.1: which repositories the agent reads, read again when an answer starts, opens one or ends
   const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages), state.messages.some((m) => m.status === 'streaming'))
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
@@ -1898,6 +1802,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onAsk={(text) => void store.ask(text)}
         starters={starters}
         onAnswer={(answers) => void store.answer(answers)}
+        progress={progress}
         onAskConfirm={(messageId, proposal) => setConfirming({ messageId, proposal })}
         {...(onCiteHere ? { onCiteHere } : {})}
         setup={setup}

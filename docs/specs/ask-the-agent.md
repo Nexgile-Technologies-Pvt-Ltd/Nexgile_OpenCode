@@ -806,6 +806,31 @@ switch.
 
 ## What the agent did for an answer
 
+### While it answers
+
+This comes with the new screens of Specs (the switch `specs.new_screens`), and shows over the text of the answer:
+
+- **What the agent does now**, from the first second on: "Thinking about your question…", then "Reading Saved basket › Requirements" or
+  "Searching the code".
+- **To do**: the list the agent made, with "4 of 6 done". A line is finished (a tick), being worked on (a turning ring, in
+  bold), still open (a circle) or left out (struck through). Of a list with more than seven lines the finished ones are folded
+  into one ("5 done"), which opens at a press.
+- **One line for all steps**: "Read 6 documents, searched the code 3 times, 12 s". Press it for every step in order, with its time
+  and a link to the document, item or line of code it was about, if you may open it.
+
+The list is changed in place and does not move what you read: the panel follows the answer only when you were at its end, and
+while you write the next question the question box stays where it is. When the answer is finished, the list and the steps are folded into one
+line ("9 steps, 17 s"), which opens both again. What you open or fold stays so, also after a reload, on this device.
+
+- **The connection breaks**: "Connecting again…" in place of "The agent is answering…"; the agent goes on meanwhile. What happened is
+  fetched when the connection is back.
+- **The answer breaks off** (an error, a limit, or your Cancel): the list stays open and says where it stopped. **Go on from here** asks
+  the agent for the lines that are still open, once.
+
+Screen readers are told each line of the list when it is finished, and nothing of the single steps.
+
+### What is kept
+
 For each answer Nexgile keeps, while it is written:
 
 - **Steps**: one for each thing the agent did with a tool. A step has a kind (read, search, code, write, ask, other), what it was

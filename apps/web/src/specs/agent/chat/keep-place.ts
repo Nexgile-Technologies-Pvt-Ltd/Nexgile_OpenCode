@@ -1,0 +1,157 @@
+/**
+ * LIV-2: a chat that changes while somebody reads it does not move what they read. An answer grows, its to-do list changes and
+ * folds, its steps come: what stands at the top of the visible part stays where it is, and only a person who was at the end is
+ * taken along with it.
+ *
+ * - At the end is who scrolled there, who just asked something, and who opened a chat and sees its end without scrolling.
+ * - Taken along means: just as far as the end of the answer shows. The question box under it makes room, so that it does not push
+ *   the list out at the top.
+ * - While the person writes in the question box, the box is what stays.
+ * - The chat scrolls in the drawer, or with the whole page (the Agent page): the nearest ancestor that scrolls.
+ * - After a press on something in the chat (a fold that opens) the pressed thing stays, for a second: what opens may come late.
+ * - The browser's own way (`overflow-anchor`) is off there: it would do it a second time, and not every browser has it.
+ */
+import { useEffect, useState } from 'react'
+
+/** This near to it is at the end. */
+const END_PX = 24
+/** What stands right under the last answer while it is written, with its Cancel. */
+const UNDER_PX = 56
+/** For so long the thing that was pressed stays where it is. */
+const PRESSED_MS = 1_000
+
+/** What of a chat somebody reads: questions and the blocks of an answer, before the cards around them. */
+const TEXT = '[data-chat-message="person"], [data-answer-body] > *'
+const ANY = '[data-chat-message]'
+
+export interface Place {
+  /** The person was at the end: where the chat has to be scrolled at least to show the end of the last answer; null: they read elsewhere. */
+  follow: number | null
+  /** Where the thing that stays was, from the top of the visible part; null: there is none. */
+  was: number | null
+  /** Where it is now; null: it is gone. */
+  is: number | null
+}
+
+/** Where to scroll so that the person keeps their place; null: it is kept. */
+export function scrollFor(place: Place, box: { scrollTop: number; scrollHeight: number; clientHeight: number }): number | null {
+  const end = Math.max(0, box.scrollHeight - box.clientHeight)
+  const kept = place.was !== null && place.is !== null ? box.scrollTop + place.is - place.was : box.scrollTop
+  const to = Math.min(end, Math.max(0, kept, place.follow ?? 0))
+  return Math.abs(to - box.scrollTop) < 1 ? null : to
+}
+
+/** The nearest ancestor that scrolls its content, or the page. */
+export function scrollerOf(el: Element): HTMLElement {
+  for (let at = el.parentElement; at; at = at.parentElement) {
+    const { overflowY } = getComputedStyle(at)
+    if (overflowY === 'auto' || overflowY === 'scroll') return at
+  }
+  return (document.scrollingElement ?? document.documentElement) as HTMLElement
+}
+
+/** Keeps the place in the chat around `list` until the returned function is called. */
+export function keepPlace(list: HTMLElement): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => undefined
+  const chat = list.closest<HTMLElement>('[data-agent-chat]') ?? list
+  const scroller = scrollerOf(chat)
+  const isPage = scroller === document.scrollingElement || scroller === document.documentElement
+  const topOf = () => (isPage ? 0 : scroller.getBoundingClientRect().top)
+  let follows = false
+  let sawEnd = false
+  let asked = 0
+  let stays: { el: Element; top: number } | null = null
+  let pressedAt = -Infinity
+  let own: number | null = null
+
+  const firstVisible = (selector: string): Element | null => {
+    const top = topOf()
+    for (const el of list.querySelectorAll(selector)) {
+      const box = el.getBoundingClientRect()
+      if (box.height > 0 && box.bottom > top + 1) return box.top < top + scroller.clientHeight ? el : null
+    }
+    return null
+  }
+  /** How far the chat is scrolled at least when the end of the last answer shows. */
+  const endShown = () => list.getBoundingClientRect().bottom - topOf() + scroller.scrollTop + UNDER_PX - scroller.clientHeight
+  /** The question box, while something is being written there. */
+  const writtenIn = (): Element | null => {
+    const at = document.activeElement
+    if (!(at instanceof HTMLTextAreaElement) || !chat.contains(at) || at.value === '') return null
+    const box = at.getBoundingClientRect()
+    return box.bottom > topOf() && box.top < topOf() + scroller.clientHeight ? at : null
+  }
+  const questions = () => list.querySelectorAll('[data-chat-message="person"]').length
+  const seesEnd = () => scroller.scrollTop >= endShown() - END_PX
+  const isAtEnd = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= END_PX || Math.abs(scroller.scrollTop - endShown()) <= END_PX
+  const note = () => {
+    const written = writtenIn()
+    sawEnd = seesEnd()
+    if (stays && performance.now() - pressedAt < PRESSED_MS && stays.el.isConnected) {
+      stays.top = stays.el.getBoundingClientRect().top - topOf()
+      return
+    }
+    const el = written ?? firstVisible(TEXT) ?? firstVisible(ANY)
+    stays = el ? { el, top: el.getBoundingClientRect().top - topOf() } : null
+  }
+  const onScroll = () => {
+    // the scroll that was made here
+    if (own !== null && Math.abs(scroller.scrollTop - own) < 1) {
+      own = null
+      return
+    }
+    own = null
+    pressedAt = -Infinity
+    follows = isAtEnd()
+    note()
+  }
+  const onPress = (e: Event) => {
+    const el = e.target instanceof Element ? e.target.closest('button, summary') : null
+    if (!el || !list.contains(el)) return
+    pressedAt = performance.now()
+    stays = { el, top: el.getBoundingClientRect().top - topOf() }
+  }
+  const settle = () => {
+    const pressed = performance.now() - pressedAt < PRESSED_MS
+    const is = stays?.el.isConnected ? stays.el.getBoundingClientRect().top - topOf() : null
+    const now = questions()
+    if (now > asked) follows ||= sawEnd
+    asked = now
+    const follow = follows && !writtenIn() && !(pressed && is !== null) ? endShown() : null
+    const to = scrollFor({ follow, was: stays?.top ?? null, is }, scroller)
+    if (to !== null) {
+      scroller.scrollTop = to
+      own = scroller.scrollTop
+    }
+    note()
+  }
+
+  const before = scroller.style.overflowAnchor
+  scroller.style.overflowAnchor = 'none'
+  const target: HTMLElement | Window = isPage ? window : scroller
+  target.addEventListener('scroll', onScroll, { passive: true })
+  chat.addEventListener('click', onPress, true)
+  chat.addEventListener('input', note)
+  chat.addEventListener('focusin', note)
+  const sizes = new ResizeObserver(settle)
+  sizes.observe(chat)
+  sizes.observe(list)
+  asked = questions()
+  follows = seesEnd()
+  note()
+  return () => {
+    sizes.disconnect()
+    target.removeEventListener('scroll', onScroll)
+    chat.removeEventListener('click', onPress, true)
+    chat.removeEventListener('input', note)
+    chat.removeEventListener('focusin', note)
+    scroller.style.overflowAnchor = before
+  }
+}
+
+/** The ref of the chat's list of messages: its place is kept while `on`. */
+export function useKeepPlace(on: boolean): (list: HTMLElement | null) => void {
+  const [list, setList] = useState<HTMLElement | null>(null)
+  useEffect(() => (list && on ? keepPlace(list) : undefined), [list, on])
+  return setList
+}

@@ -1,0 +1,246 @@
+/**
+ * LIV-2 in Chromium: an answer that grows, ticks its list, opens and folds does not move what the person reads; only who was at its
+ * end is taken along; a screen reader is told each finished line once.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
+import type { Page } from '@playwright/test'
+import type { AgentChatMessage, AgentChatStep, AgentChatTodoState } from '@nexgile/platform-client'
+import { browserPage } from '../../../../shell/__tests__/fixtures/browser-page'
+import { scrollFor } from '../keep-place'
+import { answer, ANSWER, at, readDocument, todo } from './progress-fixtures'
+
+const fixture = await browserPage(join(import.meta.dir, 'fixtures/progress-entry.tsx'))
+
+const OLD = '01a2273d-97a2-7000-9e62-0000000000c1'
+const paragraphs = (name: string, n: number) => Array.from({ length: n }, (_, i) => `${name} ${i + 1}: a paragraph of some words so that it takes two lines or more in the narrow box of the chat.`).join('\n\n')
+const asked = (id: string, text: string) => answer({ id, role: 'person', status: 'done', text })
+const old = answer({ id: OLD, status: 'done', finishedAt: at(9), text: paragraphs('Old', 20) })
+const before = [asked('01a2273d-97a2-7000-9e62-0000000000c0', 'First question'), old, asked('01a2273d-97a2-7000-9e62-0000000000c2', 'Second question')]
+
+const put = async (page: Page, last: AgentChatMessage, steps: AgentChatStep[] = []) => {
+  await page.locator('#box').waitFor()
+  await page.evaluate(([messages, by]) => (window as unknown as { show(m: unknown, s: unknown): void }).show(messages, by), [[...before, last], { [ANSWER]: steps }] as const)
+}
+/** Drawn (the fixture's page is 120 ms late with what React does after it) and measured by the browser. */
+const drawn = (page: Page) => page.evaluate(() => new Promise((done) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => done(null))), 150)))
+const top = (page: Page, words: string) => page.getByText(words, { exact: false }).first().evaluate((el) => el.getBoundingClientRect().top)
+const scroll = (page: Page, to: number | 'end') =>
+  page.evaluate((y) => {
+    const box = document.getElementById('box')!
+    box.scrollTop = y === 'end' ? box.scrollHeight : (y as number)
+  }, to)
+/** How far the end of the last answer is under the visible part: 0 or less when it shows. */
+const endUnder = (page: Page) => page.evaluate(() => Math.round(document.querySelector('[data-chat-messages]')!.getBoundingClientRect().bottom - document.getElementById('box')!.getBoundingClientRect().bottom))
+
+const six = (done: number, more: AgentChatTodoState = 'doing') => todo(Array.from({ length: 6 }, (_, i) => (i < done ? 'done' : i === done ? more : 'open')))
+
+/** A long answer from its first step to its end: a list that ticks and grows, steps, and text; returns what the page shows after each. */
+async function wholeAnswer(page: Page, each: () => Promise<void>) {
+  const steps: AgentChatStep[] = []
+  let text = paragraphs('New', 6)
+  for (let i = 0; i <= 12; i++) {
+    steps.push(readDocument(i + 1, i % 10))
+    if (i % 3 === 0) text += `\n\n${paragraphs(`Later ${i}`, 2)}`
+    // the plan changes in the middle: it gets four lines more
+    const list = i < 6 ? six(i) : todo([...Array(6).fill('done'), ...(['doing', 'open', 'open', 'open'] as const)])
+    await put(page, answer({ text, todo: list, stepCount: steps.length }), steps)
+    await drawn(page)
+    await each()
+  }
+  await put(page, answer({ text, status: 'done', finishedAt: at(130), todo: todo(Array(10).fill('done')), stepCount: steps.length }), steps)
+  await drawn(page)
+  await each()
+}
+
+test('the place that is kept, in numbers', () => {
+  const box = { scrollTop: 300, scrollHeight: 1000, clientHeight: 400 }
+  expect(scrollFor({ follow: null, was: 10, is: 10 }, box)).toBeNull()
+  expect(scrollFor({ follow: null, was: 10, is: 60 }, box)).toBe(350)
+  expect(scrollFor({ follow: null, was: 10, is: -500 }, box)).toBe(0)
+  expect(scrollFor({ follow: null, was: 10, is: 900 }, box)).toBe(600)
+  expect(scrollFor({ follow: null, was: 10, is: null }, box)).toBeNull()
+  expect(scrollFor({ follow: 450, was: 10, is: 10 }, box)).toBe(450)
+  expect(scrollFor({ follow: 200, was: 10, is: 10 }, box)).toBeNull()
+  expect(scrollFor({ follow: 200, was: 10, is: -40 }, box)).toBe(250)
+  expect(scrollFor({ follow: 2000, was: null, is: null }, box)).toBe(600)
+  expect(scrollFor({ follow: 90, was: null, is: null }, { scrollTop: 0, scrollHeight: 400, clientHeight: 400 })).toBeNull()
+})
+
+describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it', () => {
+  beforeAll(fixture.start, 120_000)
+  afterAll(fixture.stop, 30_000)
+
+  test('reading an earlier answer: 0 pixels from the first step to the end', async () => {
+    await fixture.open(async (page) => {
+      await put(page, answer())
+      await drawn(page)
+      await scroll(page, 400)
+      await drawn(page)
+      const was = await top(page, 'Old 9:')
+      const seen: number[] = []
+      await wholeAnswer(page, async () => void seen.push((await top(page, 'Old 9:')) - was))
+      expect(Math.max(...seen.map(Math.abs))).toBe(0)
+    })
+  }, 60_000)
+
+  test('reading the answer itself under its list: 0 pixels, also when the list grows over it and when it folds at the end', async () => {
+    await fixture.open(async (page) => {
+      await put(page, answer({ text: paragraphs('New', 6), todo: six(0), stepCount: 1 }), [readDocument(1, 0)])
+      await drawn(page)
+      await page.evaluate(() => [...document.querySelectorAll('[data-answer-body] > *')].find((el) => el.textContent?.startsWith('New 3:'))!.scrollIntoView())
+      await drawn(page)
+      const was = await top(page, 'New 3:')
+      const seen: number[] = []
+      await wholeAnswer(page, async () => void seen.push((await top(page, 'New 3:')) - was))
+      expect(Math.max(...seen.map((n) => Math.round(Math.abs(n))))).toBe(0)
+    })
+  }, 60_000)
+
+  test('who was at the end is taken along with the answer, and stays there', async () => {
+    await fixture.open(async (page) => {
+      await put(page, answer())
+      await drawn(page)
+      await scroll(page, 'end')
+      await drawn(page)
+      const seen: number[] = []
+      await wholeAnswer(page, async () => void seen.push(await endUnder(page)))
+      expect(Math.max(...seen)).toBeLessThanOrEqual(0)
+      expect(await page.getByText('Later 12 2:').isVisible()).toBe(true)
+    })
+  }, 60_000)
+
+  test('a list that comes under the question: nothing over it moves, the question box makes room', async () => {
+    await fixture.open(async (page) => {
+      await put(page, answer())
+      await page.evaluate(() => (document.querySelector('textarea')!.style.height = '260px'))
+      await drawn(page)
+      await scroll(page, 'end')
+      await drawn(page)
+      const was = await top(page, 'Second question')
+      const boxWas = await page.locator('textarea').evaluate((el) => el.getBoundingClientRect().top)
+      expect(was).toBeGreaterThan(0)
+      await put(page, answer({ todo: todo(['doing', 'open', 'open']), stepCount: 1 }), [readDocument(1, 0)])
+      await drawn(page)
+      expect((await top(page, 'Second question')) - was).toBe(0)
+      expect(await page.locator('textarea').evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(boxWas)
+      expect(await endUnder(page)).toBeLessThanOrEqual(0)
+    })
+  }, 60_000)
+
+  test('a question that is sent from the middle of the chat: its answer is followed from there on', async () => {
+    await fixture.open(async (page) => {
+      await put(page, answer({ status: 'done', finishedAt: at(5), text: 'A short answer' }))
+      await drawn(page)
+      // the end of the chat shows, and the person is not at the end of the panel
+      await page.evaluate(() => (document.querySelector('[data-chat-messages]') as HTMLElement).scrollIntoView({ block: 'end' }))
+      await drawn(page)
+      await page.evaluate(() => (document.getElementById('box')!.scrollTop += 110))
+      await drawn(page)
+      const asking = asked('01a2273d-97a2-7000-9e62-0000000000d1', 'Third question')
+      const next = '01a2273d-97a2-7000-9e62-0000000000d2'
+      const show = (last: AgentChatMessage) => page.evaluate((messages) => (window as unknown as { show(m: unknown, s: unknown): void }).show(messages, {}), [...before, answer({ status: 'done', finishedAt: at(5), text: 'A short answer' }), asking, last])
+      await show(answer({ id: next }))
+      await drawn(page)
+      const seen: number[] = []
+      for (let i = 1; i <= 8; i++) {
+        await show(answer({ id: next, text: paragraphs('Next', i) }))
+        await drawn(page)
+        seen.push(await endUnder(page))
+      }
+      expect(Math.max(...seen)).toBeLessThanOrEqual(0)
+      // scrolled back to its beginning, it is left there
+      await page.evaluate(() => [...document.querySelectorAll('[data-chat-message="person"]')].at(-1)!.scrollIntoView())
+      await drawn(page)
+      const was = await top(page, 'Next 1:')
+      await show(answer({ id: next, text: paragraphs('Next', 14) }))
+      await drawn(page)
+      expect((await top(page, 'Next 1:')) - was).toBe(0)
+    })
+  }, 60_000)
+
+  test('while the person writes the next question, the question box stays where it is', async () => {
+    await fixture.open(async (page) => {
+      await put(page, answer())
+      await drawn(page)
+      const box = page.locator('textarea')
+      await scroll(page, 'end')
+      await drawn(page)
+      await box.focus()
+      // the fixture's box keeps no words of its own: they are put in as a browser does
+      await page.evaluate(() => {
+        const el = document.querySelector('textarea')!
+        Object.defineProperty(el, 'value', { configurable: true, get: () => 'And the next one', set: () => undefined })
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      const was = (await box.boundingBox())!.y
+      const seen: number[] = []
+      await wholeAnswer(page, async () => void seen.push(Math.round((await box.boundingBox())!.y - was)))
+      expect(Math.max(...seen.map(Math.abs))).toBe(0)
+      // read back above it: what is read there stays instead
+      await scroll(page, 400)
+      await drawn(page)
+      const read = await top(page, 'Old 9:')
+      await put(page, answer({ text: paragraphs('New', 30), todo: six(3), stepCount: 1 }), [readDocument(1, 0)])
+      await drawn(page)
+      expect((await top(page, 'Old 9:')) - read).toBe(0)
+    })
+  }, 60_000)
+
+  test('a fold that is opened stays under the pointer and keeps the keyboard; it is open after a reload too', async () => {
+    await fixture.open(async (page) => {
+      const steps = Array.from({ length: 9 }, (_, i) => readDocument(i + 1, i))
+      const whole = answer({ status: 'done', finishedAt: at(130), text: paragraphs('New', 9), todo: six(6), stepCount: 9 })
+      await put(page, whole, steps)
+      const fold = page.locator('[data-answer-fold="answer"]').last()
+      await fold.scrollIntoViewIfNeeded()
+      await drawn(page)
+      const was = (await fold.boundingBox())!.y
+      await fold.click()
+      await page.waitForTimeout(200)
+      expect(await page.locator('[data-answer-step]').count()).toBe(9)
+      expect(Math.round((await fold.boundingBox())!.y - was)).toBe(0)
+      expect(await fold.evaluate((el) => el === document.activeElement)).toBe(true)
+      await page.reload()
+      await put(page, whole, steps)
+      expect(await page.locator('[data-answer-step]').count()).toBe(9)
+      await page.locator('[data-answer-fold="answer"]').last().press('Enter')
+      expect(await page.locator('[data-answer-step]').count()).toBe(0)
+    })
+  }, 60_000)
+
+  test('a screen reader is told of a list of six: the six lines and the end, nothing of the steps', async () => {
+    await fixture.open(async (page) => {
+      await put(page, answer())
+      await drawn(page)
+      await page.evaluate(() => {
+        const said: string[] = []
+        Object.assign(window, { said })
+        for (const el of document.querySelectorAll('[aria-live="polite"]')) new MutationObserver(() => el.textContent && said.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true })
+      })
+      for (let i = 0; i <= 6; i++) {
+        const steps = Array.from({ length: i + 1 }, (_, n) => readDocument(n + 1, n))
+        await put(page, answer({ todo: six(i), stepCount: i + 1 }), steps)
+        // the same list again, with another step: nothing is said twice
+        await put(page, answer({ todo: six(i), stepCount: i + 2 }), [...steps, readDocument(i + 2, 9)])
+        await drawn(page)
+      }
+      await put(page, answer({ status: 'done', finishedAt: at(60), text: 'All done', todo: six(6), stepCount: 8 }))
+      await drawn(page)
+      const said = await page.evaluate(() => (window as unknown as { said: string[] }).said)
+      expect(said).toEqual(['Done: Line 1.', 'Done: Line 2.', 'Done: Line 3.', 'Done: Line 4.', 'Done: Line 5.', 'Done: Line 6.', 'The agent answered.'])
+    })
+  }, 60_000)
+
+  test('two lines done at once are both said; what was done when the chat was opened is not', async () => {
+    await fixture.open(async (page) => {
+      await put(page, answer({ todo: six(2) }))
+      await drawn(page)
+      const live = page.locator('[data-chat-todo-live]')
+      expect((await live.textContent())?.trim()).toBe('')
+      await put(page, answer({ todo: six(4) }))
+      await drawn(page)
+      expect((await live.textContent())?.trim()).toBe('Done: Line 3. Done: Line 4.')
+    })
+  }, 60_000)
+})
