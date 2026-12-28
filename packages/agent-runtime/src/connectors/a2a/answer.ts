@@ -18,6 +18,28 @@ export function partsOf(said: Said): Part[] {
   return parts.length > 0 ? parts : (history.findLast((one) => one.isTheirs)?.parts ?? [])
 }
 
+/**
+ * Many agents give a text as their model writes it, in pieces of some letters, and each piece is a part of its own. Nothing says that they belong
+ * together, only the blanks do: where one part begins or ends with a blank, or goes on in the middle of a sentence, they all are one text.
+ */
+export function inWholeTexts(said: Said): Said {
+  const inMessage = (message: Message): Message => ({ ...message, parts: wholeTexts(message.parts) })
+  if ('message' in said) return { message: inMessage(said.message) }
+  const { task } = said
+  return { task: { ...task, said: task.said && inMessage(task.said), history: task.history.map(inMessage), artifacts: task.artifacts.map((one) => ({ ...one, parts: wholeTexts(one.parts) })) } }
+}
+
+function wholeTexts(parts: readonly Part[]): Part[] {
+  const runs: Array<{ of: Part; texts: string[] }> = []
+  for (const part of parts) {
+    const last = runs.at(-1)
+    if (part.text !== undefined && last && last.texts.length > 0 && last.of.name === part.name && last.of.mediaType === part.mediaType) last.texts.push(part.text)
+    else runs.push({ of: part, texts: part.text === undefined ? [] : [part.text] })
+  }
+  return runs.flatMap(({ of, texts }) => (texts.some((text, at) => at > 0 && goesOn(texts[at - 1]!, text)) ? [{ ...of, text: texts.join('') }] : texts.length === 0 ? [of] : texts.map((text) => ({ ...of, text }))))
+}
+const goesOn = (before: string, next: string): boolean => /\s$/.test(before) || /^\s/.test(next) || (/[\p{L}\p{N}]$/u.test(before) && /^[\p{Ll},.;:!?%)\]}]/u.test(next))
+
 export const textIn = (parts: readonly Part[]): string => parts.flatMap(({ text }) => (text === undefined || text.trim() === '' ? [] : [text])).join('\n\n')
 export const dataIn = (parts: readonly Part[]): Json[] => parts.flatMap(({ data }) => (data === undefined ? [] : [data]))
 

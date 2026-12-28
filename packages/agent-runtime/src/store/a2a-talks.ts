@@ -33,6 +33,8 @@ export interface Talk {
   messageId: string
   taskId: string | null
   contextId: string | null
+  /** The mark of the last question that it has asked: `Task.mark` of the connector. */
+  question: string | null
   address: TalkAddress
   /** After this the task is given up. */
   endsAt: Date
@@ -57,7 +59,7 @@ export type TalkRow = Omit<Talk, 'address'> & { address: string }
 
 /** The names stand with their table, because one of the queries holds two that have an `id`. */
 export const talkColumns = (tx: AreaTx | AdminTx) => partOf(tx)`
-  t.id, t.connection, t.skill, t.agent, t.run_id as "runId", t.work, t.state, t.turn, t.message_id as "messageId", t.task_id as "taskId", t.context_id as "contextId", t.address::text as address, t.ends_at as "endsAt",
+  t.id, t.connection, t.skill, t.agent, t.run_id as "runId", t.work, t.state, t.turn, t.message_id as "messageId", t.task_id as "taskId", t.context_id as "contextId", t.question, t.address::text as address, t.ends_at as "endsAt",
   t.is_given_up as "isGivenUp"`
 export const toTalk = (row: TalkRow): Talk => ({ ...row, address: JSON.parse(row.address) as Talk['address'] })
 const first = (rows: readonly TalkRow[]): Talk | null => (rows[0] ? toTalk(rows[0]) : null)
@@ -96,14 +98,14 @@ export async function answerTalk(tx: AreaTx, { id, turn }: Named, by: { runId: s
 }
 
 /** What came of the last text. One that is over stays so. False: it has gone on meanwhile, and nothing was changed. */
-export async function talkBecame(tx: AreaTx, { id, turn }: Named, now: { state: Exclude<TalkState, 'sending'>; taskId: string | null; contextId: string | null; lookInMs?: number }, at: Date): Promise<boolean> {
-  const { state, taskId, contextId, lookInMs = 0 } = now
+export async function talkBecame(tx: AreaTx, { id, turn }: Named, now: { state: Exclude<TalkState, 'sending'>; taskId: string | null; contextId: string | null; lookInMs?: number; question?: string | null }, at: Date): Promise<boolean> {
+  const { state, taskId, contextId, lookInMs = 0, question = null } = now
   const sql = sqlOf(tx)
   // A statement sees only what was there when it began. So whoever begins to wait while this one waits for the row is seen by the next one
   await sql`select id from a2a_talks where area_id = ${tx.area} and id = ${id} for update`
   // whoever waits is told by the next look, also when this program ends before it can do so. An action in the ledger waits without a row here
   const [row] = await sql<{ id: string }>`
-    update a2a_talks t set state = ${state}, task_id = ${taskId}, context_id = ${contextId}, changed_at = ${at}, looks = 0, silences = 0,
+    update a2a_talks t set state = ${state}, task_id = ${taskId}, context_id = ${contextId}, question = coalesce(${question}, question), changed_at = ${at}, looks = 0, silences = 0,
       look_at = case when ${state} = 'at_work' then ${new Date(at.getTime() + lookInMs)}::timestamptz
         when is_write or exists (select 1 from a2a_waits w where w.area_id = t.area_id and w.talk_id = t.id) then ${at}::timestamptz
         when ${state} = 'asks' then ${new Date(at.getTime() + LOOK_AT_OPEN_MS)}::timestamptz end
