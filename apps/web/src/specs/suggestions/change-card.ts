@@ -126,6 +126,15 @@ function keepFocus(host: HTMLElement): { put(): void } {
   }
 }
 
+/** The card begins where its work item does: an item under another is indented by its level. */
+function indentWithItem(host: HTMLElement): void {
+  const above = host.previousElementSibling
+  const level = above instanceof HTMLElement && above.classList.contains('spec-change-framed') ? above.style.getPropertyValue('--spec-task-level') : ''
+  if (host.style.getPropertyValue('--spec-task-level') === level) return
+  if (level) host.style.setProperty('--spec-task-level', level)
+  else host.style.removeProperty('--spec-task-level')
+}
+
 export function installChangeCard(editor: CardEditor): ChangeCardView {
   const host = document.createElement('div')
   host.className = 'spec-change-card'
@@ -143,7 +152,12 @@ export function installChangeCard(editor: CardEditor): ChangeCardView {
       },
     },
     props: { decorations: (state) => changeCardKey.getState(state)?.decorations ?? DecorationSet.empty },
-    view: () => ({ update: (_view: EditorView) => focus.put() }),
+    view: () => ({
+      update: (_view: EditorView) => {
+        indentWithItem(host)
+        focus.put()
+      },
+    }),
   })
   editor.registerPlugin(plugin)
   return {

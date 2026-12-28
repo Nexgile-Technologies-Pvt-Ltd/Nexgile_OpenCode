@@ -829,3 +829,65 @@ test('LIV-5: 320 to 1440 pixels, a zoom of 200 %, light and dark, a finger: noth
   await expect(said(ana)).toHaveText(/^Rejected\. Change 1 of 1\. Agent, for Eddie Editor: /)
   await agent.close()
 })
+
+test('LIV-5: a requirement, a design and work items in one answer: the bar leads through the three parts of the spec, and the items are changed where they are planned', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const { team, shop, ana } = await setUp(browser, specsTeam, scriptedModel, consoleGuard, 'DI')
+  const part = (kind: 'design' | 'tasks') => shop.specs.merge.documents.find((d) => d.kind === kind)!.id
+  const [requirements, design, tasks] = [shop.documents.merge, part('design'), part('tasks')]
+  await seedDocuments(team, [
+    { document: design, markdown: ['# Design', '', '## Overview', '', 'The merge runs when the customer signs in.', '', '| Part | What it does |', '| --- | --- |', '| Merger | Puts the items together |', ''].join('\n') },
+    { document: tasks, markdown: ['# Implementation Plan', '', '- [ ] 1. Merge the baskets', '  - [ ] 1.1 Read both baskets', '  - _Requirements: 1.1_', '- [ ] 2. Show the merged basket', '  - _Requirements: 1.2_', ''].join('\n') },
+  ])
+  const agent = await agentAtWork(team, ANA, shop.project.id)
+  await agent.change([
+    { document: requirements, kind: 'replace', exact: 'the numbers are added', text: 'the higher number is kept' },
+    { document: design, kind: 'insert', exact: 'Puts the items together', text: ', the higher number counts' },
+    { document: tasks, kind: 'insert', exact: 'Read both baskets', text: ' in one go' },
+    { document: tasks, kind: 'replace', exact: 'Show the merged basket', text: 'Show the merged basket with what was left out' },
+  ])
+  await ana.setViewportSize({ width: 1440, height: 900 })
+  await open(ana, team, shop, 'merge', `?chat=${agent.chatId}`)
+  await openChat(ana, agent.chatId)
+  await expect(box(ana).locator('[data-changed-document]')).toHaveCount(3, { timeout: 20_000 })
+  await expect(box(ana).locator('[data-changed-sum]')).toHaveText('4 changes')
+  await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 30_000 })
+  await accept(ana).focus()
+  await ana.keyboard.press('Enter')
+
+  // inside a table of the design
+  await expect(dock(ana).locator('[data-dock-next-document]')).toBeFocused({ timeout: 10_000 })
+  await ana.keyboard.press('Enter')
+  await expect(ana).toHaveURL(new RegExp(`/${shop.specs.merge.slug}/design\\?chat=${agent.chatId}$`))
+  await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 30_000 })
+  await isSeen(ana, 'a change in a table')
+  expect(await cut(ana)).toEqual([])
+  await expect.poll(() => numbers(ana, design)).toEqual(same(1))
+  await expect(accept(ana)).toBeFocused()
+  await ana.keyboard.press('Enter')
+
+  // the work items, one of them under another
+  await expect(dock(ana).locator('[data-dock-next-document]')).toBeFocused({ timeout: 10_000 })
+  await ana.keyboard.press('Enter')
+  await expect(ana).toHaveURL(new RegExp(`/${shop.specs.merge.slug}/tasks\\?chat=${agent.chatId}$`))
+  await expect(counter(ana)).toHaveText('1 of 2 changes', { timeout: 30_000 })
+  await isSeen(ana, 'a change of an item under another')
+  const [item, card] = [ana.locator('.spec-change-framed'), ana.locator('.spec-change-card')]
+  await expect.poll(async () => Math.abs((await item.boundingBox())!.x - (await card.boundingBox())!.x), { message: 'one frame around the item and its card' }).toBeLessThan(1)
+  if (process.env.LIV_PICTURES) await ana.screenshot({ path: `${process.env.LIV_PICTURES}/work-items.png` })
+  expect(await cut(ana)).toEqual([])
+  await expect(accept(ana)).toBeFocused()
+  await ana.keyboard.press('Enter')
+  await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 10_000 })
+  await isSeen(ana, 'a change of an item')
+  await expect.poll(async () => Math.abs((await item.boundingBox())!.x - (await card.boundingBox())!.x)).toBeLessThan(1)
+  await ana.keyboard.press('Enter')
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('4 accepted', { timeout: 10_000 })
+  expect(await editorMarkdown(ana)).toContain('- [ ] 1.1 Read both baskets in one go')
+  expect(await editorMarkdown(ana)).toContain('- [ ] 2. Show the merged basket with what was left out')
+  await expectNoSeriousViolations(ana, 'all decided in the tasks')
+  await undo(ana).click()
+  await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 10_000 })
+  await expect.poll(async () => (await waitingIn(team, tasks)).length).toBe(1)
+  await agent.close()
+})

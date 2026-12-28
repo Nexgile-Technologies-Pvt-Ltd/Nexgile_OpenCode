@@ -608,6 +608,18 @@ the project's Agent page (EDT-1):
 
 The box reads the chat's two routes, described under [From an agent chat](suggestions.md#from-an-agent-chat).
 
+### The documents of an answer, while it works
+
+On the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`) the box looks different and fills while the agent works (LIV-5): "3 documents changed, 9 changes", and
+a line for each document with what is added and what is replaced or removed (**+3 −1**), a mark when the agent commented there, and its state: being
+written, waits for you, all decided. A change shows there within a second.
+
+- A press on a document opens it with its first change in view, and the
+  [bar over several documents](suggestions.md#the-bar-over-several-documents) leads from there through all of them.
+- **Accept all** and **Reject all** for every document are in the menu (⋯) of the box and of the bar. They ask once, with the numbers. Below the list the box says
+  what was decided, as above, with **Undo** for all of it.
+- The numbers in the box, in the bar and in the text are the same at every moment, also when somebody else decides at the same time.
+
 ### What an answer changed
 
 Under an answer that suggested or commented in documents, **What this answer changed** lists each document, the first

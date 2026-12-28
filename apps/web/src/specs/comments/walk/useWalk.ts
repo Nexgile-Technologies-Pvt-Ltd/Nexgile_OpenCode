@@ -46,7 +46,8 @@ export interface Walk {
 export function useWalk(client: Pick<PlatformClient, 'call'>, ctx: SpecDocumentContext, comments: CommentStore, hasFindings: boolean): Walk | null {
   const store = walkStoreFor(client, comments)
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
-  const isOn = useFlag('specs.suggestion_answers', ctx.orgId) && mayWalk(ctx)
+  // a guest is not of the organisation, whose switches are not theirs to read
+  const isOn = useFlag('specs.suggestion_answers', ctx.guest ? null : ctx.orgId) && mayWalk(ctx)
   const isRead = isOn && (hasFindings || state.isOpen)
   const isWriting = isOn && state.isOpen && state.walk?.writing.state === 'writing'
   useEffect(() => {

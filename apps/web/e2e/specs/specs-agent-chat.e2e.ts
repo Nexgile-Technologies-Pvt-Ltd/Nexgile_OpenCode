@@ -812,9 +812,9 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
         return { content: 'Going with the authenticator app, valid for ten minutes.' }
       }
       if (!JSON.stringify(body?.messages ?? []).includes(DESIGN_QUESTION)) return undefined
-      // the chat's own Specs tool; the app's own question tools are not offered to a session nobody watches
+      // the chat's own Specs tool; the app's own question tools are not offered to a session nobody watches (`ask_helpers` asks helpers of the agent, not a person)
       toolName ??= offeredToolName(body, /^mcp__specs-chat-[0-9a-f]+__ask_questions$/)
-      appAsks ??= offeredToolName(body, /^mcp__session__ask_/)
+      appAsks ??= offeredToolName(body, /^mcp__session__ask_(?!helpers$)/)
       // the turn ends with the call: a request after its result must not reach the answer
       if (lastMessageRole(body) === 'tool') {
         afterTool++

@@ -138,9 +138,34 @@ pending suggestions, or when the address names a filter, and stays at the top of
 - Each button's tooltip and `aria-keyshortcuts` name its key. The keys and the browsers that keep keys for
   themselves are in [supported-browsers.md](../cloud/supported-browsers.md#keyboard-shortcuts-the-browser-keeps).
 
+## The bar over several documents
+
+On the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`) one dark bar stands under the text in place of the review bar above
+it (LIV-5). It leads through the changes of a document and on to the next document, so an answer of the agent that changed three documents
+is decided in one go, also without the mouse.
+
+- **At the change.** The change that is decided has a frame, with a line below it: who suggested it and why ("Agent, for Olivia Owner. As
+  the meeting decided."), what it rests on ("Source: Weekly of 12 December, line 8", a link), and **Reject** and **Accept**. After a decision the next
+  change is shown with the focus on the same button. Whoever may not decide sees "Editors of this project accept or reject them." in place of the buttons.
+- **In the bar:** the previous change, **1** of 4 changes, the next change, **Reject all** and **Accept all** for this document, **Undo**, "Document
+  1 of 3", and **Next: Checkout service (design)**. The menu (⋯) has **Accept all** and **Reject all** for every document of the chat, which ask once with the
+  numbers, and shows the changes that a filter hides. After the last one the bar says "All decided", with what was accepted and rejected.
+- **Documents** go in the order of [Next document](#the-review-bar): with a chat's filter, the documents that the chat changed.
+- **Undo** takes back your last decision, also **Accept all**, then the one before it, up to 100 decisions of the last day. It knows what you decided in
+  this browser tab, also in the Suggestions panel and in another document, and also after a reload; it says in which document changes wait again and
+  leads there. What the server refuses is under [Undo a decision](#undo-a-decision).
+- **While you decide.** You can decide while the agent still writes. When a change goes without you, because somebody decided it, the agent took it back or
+  its text was deleted, the bar shows the next one and says why ("The agent took back its change “…”."). A press in the moment in which the change under your
+  finger was replaced does nothing.
+- **When it fails.** The change comes back, the bar stays at it, and **Retry** decides it again. In an approved document the owner is asked before **Accept** opens it again.
+- **Keys** are the ones [below the review bar](#keys). **Alt+\\** (⌥\\) leads from the text into the bar and back.
+- In a low window, such as a laptop at a zoom of 200 %, the bar is one line, so that the change and its buttons fit above it.
+
+Without the new screens the review bar stays as it is described above.
+
 ## Undo a decision
 
-Whoever accepted or rejected suggestions can undo that decision for a day (LIV-5). `POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/undo`
+Whoever accepted or rejected suggestions can undo that decision for a day (LIV-5): with **Undo** in [the bar](#the-bar-over-several-documents), or over the API. `POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/undo`
 with `{ "ids": [...] }` undoes the decisions that you made on these suggestions, each as a whole: of an **Accept all**, one id is
 enough.
 
