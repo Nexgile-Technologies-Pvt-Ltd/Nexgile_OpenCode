@@ -115,6 +115,7 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   const key = Bun.randomUUIDv7()
   await s`insert into studio_signing_keys (id, org_id, name, public_key, key_id, created_at, replaced_at) values (${key}, ${org}, 'Key', 'x', ${new Bun.CryptoHasher('sha256').update(id).digest('hex')}, ${at}, ${at})`
   await s`insert into studio_test_reports (id, org_id, project_id, digest, source, report, added_at) select gen_random_uuid(), ${org}, ${id}, ${sum}, 'file', 'xx', ${at} from generate_series(1, ${n('studio_test_reports')}::int)`
+  await s`insert into studio_test_numbers (org_id, id, project_id, project_version, digest, source, added_at, problem) select ${org}, gen_random_uuid(), ${id}, 1, ${sum}, 'file', ${at}, 'not_a_report' from generate_series(1, ${n('studio_test_numbers')}::int)`
   const reports = s`(select array_agg(id) as ids from studio_test_reports where project_id = ${id}) r`
   for (const state of ['refused', 'taken_back']) {
     const back = state === 'taken_back' ? at : null

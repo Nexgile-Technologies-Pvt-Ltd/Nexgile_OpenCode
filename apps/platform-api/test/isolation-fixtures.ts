@@ -4301,6 +4301,23 @@ function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Reco
   }
 }
 
+/** QUA-6: the numbers of a test report of a project of A. */
+function studioTrendFixture({ ofOne, query }: { ofOne?: true; query?: Record<string, string> } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const id = Bun.randomUUIDv7()
+      const title = `a-secret-test-${++n}`
+      const numbers = JSON.stringify({ tests: 1, right: 0, runs: 1, rightRuns: 0, costUsd: 0.01, ms: 100, judges: [] })
+      await ctx.world.t.admin`
+        insert into studio_test_numbers (org_id, id, project_id, project_version, digest, source, added_at, test_set, result, tested_at, numbers, outcomes)
+        values (${A(ctx)}, ${id}, ${p.projectId}, 1, ${'5e'.repeat(32)}, 'file', now(), ${'5f'.repeat(32)}, 'failed', now(), ${numbers}::text::jsonb, ${JSON.stringify({ right: [], wrong: [{ id: title, title }] })}::text::jsonb)`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(ofOne && { reportId: id }) }, ...(query && { query }) })
+      return { input: make(A(ctx)), ids: [...p.ids, id, title, '5e'.repeat(32), '5f'.repeat(32)], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** QUA-3: a test that a Runtime of A proposed for a project of A. */
 function studioCaseTestFixture({ ofOne = true }: { ofOne?: boolean } = {}): IsolationFixture {
   return {
@@ -7326,6 +7343,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.tests.cases': studioTestsFixture({ ofSet: true }),
   'studio.tests.decide': studioTestsFixture({ ofCase: true, body: { revision: 1, who: 'nobody' } }),
   'studio.tests.lock': studioTestsFixture({ ofSet: true, body: { share: 10 } }),
+  'studio.testReports.list': studioTrendFixture(),
+  'studio.testReports.get': studioTrendFixture({ ofOne: true }),
+  'studio.testReports.file': studioTrendFixture({ query: { format: 'json' } }),
   'studio.caseTests.list': studioCaseTestFixture({ ofOne: false }),
   'studio.caseTests.get': studioCaseTestFixture(),
   'studio.caseTests.take': studioCaseTestFixture(),

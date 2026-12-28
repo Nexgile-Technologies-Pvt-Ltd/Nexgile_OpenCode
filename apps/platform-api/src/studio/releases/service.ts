@@ -41,6 +41,7 @@ import {
   activeKey, approversByName, cameBack, changedBy, digestOf, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, nextReportId, numbersOf, openReleases, othersOf, publishedOf, readArchive, releaseJson, reportDays, setPublished,
   setReviewed, setTakenBack, setWithdrawn, statementOf, type NewReport, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
+import { insertNumbers } from '../trend/store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
 import { lastRun, placesOf, reportIdOf, workPlacesOf } from './test-runs-view.ts'
 import { runRelease } from './run.ts'
@@ -267,7 +268,8 @@ async function comparedWith(tx: OrgTx, projectId: string, row: ReleaseRow, edito
   return row.beforeId === null ? null : findRelease(tx, projectId, row.beforeId)
 }
 
-async function shownReport(env: ReleaseEnv, tx: OrgTx, projectId: string, id: string): Promise<StudioTestReport | null> {
+/** A report as it stands, without what it proves now. Null: Studio does not keep it any more, or cannot read it. */
+export async function shownReport(env: Pick<ReleaseEnv, 'now'>, tx: OrgTx, projectId: string, id: string): Promise<StudioTestReport | null> {
   const row = await findReport(tx, projectId, id)
   const shown = row && (await runRelease({ task: 'show', report: row.report, now: env.now() }))
   return row && shown && reportJson(row, shown, [], null)
@@ -494,6 +496,7 @@ export async function keepReport(
   if (testedAt < since) throw refuseReport('older_tests', `These tests ran on ${minute(testedAt)}, before those of the report that counts now (${minute(since)}). The newest tests count. Run them again, and add the new report.`)
   const row: NewReport = { id: await nextReportId(tx, projectId), projectVersion: project.version, digest, source, orderId: order?.id ?? null, addedBy: actor.userId, tokenId: order ? order.tokenId : tokenIdOf(actor), addedAt: new Date(env.now()), report: bytes }
   await insertReport(tx, projectId, row)
+  await insertNumbers(tx, projectId, { ...row, projectVersion: project.version }, looked.kept)
   await record(env, tx, actor, 'studio.test_report.added', projectId, { reportId: row.id, projectVersion: project.version, digest, source, result: shown.result })
   const days = await reportDays(tx)
   return reportJson((await findReport(tx, projectId, row.id))!, shown, reasonsWith(looked, days), days)
@@ -516,6 +519,7 @@ export async function allow(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pro
   if (!made.ok) throw new ApiError('validation_failed', made.message, { details: { field: 'rule' } })
   const id = await nextReportId(tx, projectId)
   await insertReport(tx, projectId, { ...found, id, report: made.report })
+  await insertNumbers(tx, projectId, { ...found, id, projectVersion: found.projectVersion ?? project.version }, await runRelease({ task: 'numbers', report: made.report }))
   await record(env, tx, actor, 'studio.test_report.exception_given', projectId, { reportId: id, insteadOf: reportId, rule: body.rule, until: body.until })
   const at = await lookAt(env, tx, project)
   return at.report!.shown!

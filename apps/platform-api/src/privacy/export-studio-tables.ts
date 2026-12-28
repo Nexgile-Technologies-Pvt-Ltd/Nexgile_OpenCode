@@ -281,6 +281,14 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_release_settings')<Row>`
       select org_id, report_days, owners_needed from studio_release_settings where org_id = ${tx.orgId} and ${after === null} limit ${limit}`,
   },
+  // QUA-6: the numbers of every report, also of those that Studio does not keep any more
+  studio_test_numbers: {
+    columns: ['org_id', 'id', 'project_id', 'project_version', 'digest', 'source', 'added_at', 'problem', 'test_set', 'result', 'tested_at', 'numbers', 'outcomes', 'changes'],
+    pageRows: 20,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_numbers')<Row>`
+      select org_id, id, project_id, project_version, digest, source, added_at, problem, test_set, result, tested_at, numbers, outcomes, changes from studio_test_numbers
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   studio_test_reports: {
     columns: ['id', 'org_id', 'project_id', 'project_version', 'digest', 'source', 'order_id', 'report', 'added_by', 'token_id', 'added_at'],
     // the statement of a release holds its digest

@@ -134,6 +134,12 @@ export const PARTS: readonly Part[] = [
         select ctid from studio_releases where org_id = ${tx.orgId} and project_id = ${id} and state = 'taken_back' limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_test_numbers', rows: 100,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_test_numbers')`
+      delete from studio_test_numbers where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_test_numbers where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_test_reports', rows: 20,
     go: (tx, id, rows) => tx.named('studio.projects.purge_reports')`
       delete from studio_test_reports where org_id = ${tx.orgId} and ctid = any(array(

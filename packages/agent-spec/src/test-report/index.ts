@@ -15,6 +15,7 @@ export { comparedWithOneAgent, decide, dollars, type PartResults, percent, secon
 export { rolesAtWork, testSetDigest, toolDigests, type SetCase } from './digests.ts'
 export { explainReport } from './explain.ts'
 export { judgesOf, type JudgeSum } from './judges.ts'
+export { changesOf, numbersOf, outcomesOf, type OutcomeChanges, type ReportNumbers, type TestName, type TestOutcomes } from './numbers.ts'
 export { makeReport, withException, type PartInput, type ReportInput, type TestedRun } from './make.ts'
 export {
   ExceptionSchema, GateRulesSchema, mainPart, readReport, REPORT_FORMAT, ReportSchema, RULES, START_RULES, WITHOUT_EXCEPTION, writeReport,

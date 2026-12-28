@@ -118,6 +118,7 @@ const HOLDS_NONE: Record<string, string> = {
   'answers of a try of a draft that a person keeps for the next tries, encrypted, and no knowledge file': `studio_try_pins`,
   'settled cases that a person takes out of a business system to test an agent with, without personal data, and no knowledge file': `studio_test_sets studio_test_cases`,
   'tests that a Runtime makes out of its own cases, with made-up data, and no knowledge file': `studio_case_tests`,
+  'numbers of tests, with their titles': `studio_test_numbers`,
   'the releases of agent packages, with the reports of their tests, what people wrote when they approved them, and the keys that sign them': `studio_releases studio_release_files studio_signing_keys studio_test_reports`,
   'code that is probably never used, by the names in the repositories, and names of what production called, from a file that a person sends to the project': `usage_lists unused_code_looks unused_code_kept`,
   'test data that a person makes, or that an owner brings into the tests as files of their own': `test_data_sets test_data_files test_data_tables`,

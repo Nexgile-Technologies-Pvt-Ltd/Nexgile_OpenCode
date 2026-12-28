@@ -9,7 +9,7 @@ import type { Action } from '../../../authz/actions.ts'
 export const NEEDS: Record<StudioProjectRight, string> = {
   look: `
     access.get locks.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.download versions.compare store.origin texts.ofProject git.get
-    map.list map.reviewers map.get map.history map.source tables.asked tables.places tables.work tests.get tests.files tests.cases caseTests.list caseTests.get judges.ofProject tries.list tries.look tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release`,
+    map.list map.reviewers map.get map.history map.source tables.asked tables.places tables.work tests.get tests.files tests.cases caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release`,
   change: `
     locks.ask projects.update versions.save versions.restore store.take texts.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop documents.read
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse

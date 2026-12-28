@@ -741,6 +741,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.tests.file.separators.*': 'apps/web/src/studio/tests/FilePage.tsx',
   'studio.tests.file.kept.*': 'apps/web/src/studio/tests/FilePage.tsx',
   'studio.tests.found.place.*': 'apps/web/src/studio/tests/FileCases.tsx',
+  'studio.trend.csv.*': 'apps/platform-api/src/studio/trend/csv.ts',
+  'studio.trend.about.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.measure.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.save.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.source.*': 'apps/platform-api/src/studio/trend/csv.ts',
+  'studio.trend.table.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.result.*': 'apps/web/src/studio/trend/Trend.tsx',
+  'studio.trend.fell.*': 'apps/web/src/studio/trend/words.ts',
+  'studio.trend.rose.*': 'apps/web/src/studio/trend/words.ts',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

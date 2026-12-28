@@ -1,0 +1,31 @@
+/* The lines of the trend (QUA-6). One line has the colour of the product. Judges have a colour, a mark and a dash of their own each, in this
+   order, which was checked with the validator for colours of charts against both surfaces: neighbours stay apart for people who see less colour. */
+.trend {
+  --trend-line: var(--accent-solid);
+  --trend-1: #257de0;
+  --trend-2: #f47230;
+  --trend-3: #00b894;
+  --trend-4: #f2a600;
+  --trend-5: #ee7fac;
+  --trend-6: #008a17;
+}
+.dark .trend {
+  --trend-line: var(--accent-raw);
+  --trend-1: #338ced;
+  --trend-2: #e76624;
+  --trend-3: #00a888;
+  --trend-4: #d28e05;
+  --trend-5: #e24d8b;
+  --trend-6: #0aac23;
+}
+@media (forced-colors: active) {
+  .trend {
+    --trend-line: CanvasText;
+    --trend-1: CanvasText;
+    --trend-2: CanvasText;
+    --trend-3: CanvasText;
+    --trend-4: CanvasText;
+    --trend-5: CanvasText;
+    --trend-6: CanvasText;
+  }
+}

@@ -1986,6 +1986,10 @@ The base tables:
 - `0509_document_summaries.sql` (PGE-7, [../specs/one-page-summary.md](../specs/one-page-summary.md)) adds `document_summaries` on the tenant
   convention, with `area_limit` and `private_area`: which product documents are one-page summaries, of what, the ids of what their statements rest
   on with a hash of each as it was, and who said that the page is right, of which text. It goes with its document. Expand only.
+- `0510_studio_test_numbers.sql` (QUA-6, [the trend over all versions](../agents/test-report.md#over-all-versions)) adds `studio_test_numbers` on the tenant
+  convention, with `project_access`: what every test report of a project comes down to, and which tests began to fail or to pass with it. The rows
+  stay when `studio_test_reports` lets go of the report, so nothing refers to it. Studio fills in the reports of before when somebody looks at the
+  trend. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

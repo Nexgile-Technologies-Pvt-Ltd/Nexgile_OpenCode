@@ -146,6 +146,7 @@ import {
   STUDIO_LOCK_PARTS,
   STUDIO_UNIT_RIGHTS, STUDIO_UNIT_RULE_FIELDS, STUDIO_UNIT_RULE_LAYERS,
   STUDIO_REPORT_SOURCES,
+  STUDIO_TREND_FORMATS,
   STUDIO_TEST_RULES,
   STUDIO_WHO_WAS_RIGHT,
   STUDIO_FILE_KINDS,
@@ -7040,6 +7041,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ reportId: Uuid, projectVersion: Count, digest: ReleaseDigest, source: z.enum(STUDIO_REPORT_SOURCES), result: z.enum(['passed', 'failed', 'passed_with_exception']) }),
     description: 'A test report about the newest version of a project was added: a file by a person (`file`), or the answer of a connected Runtime that ran the tests (`runtime`).',
     sample: { reportId: '01a2273d-97a2-7000-9e62-918f72541c98', projectVersion: 12, digest: SAMPLE_RELEASE_DIGEST, source: 'file', result: 'passed' },
+  },
+  'studio.test_reports.exported': {
+    targetType: 'studio_project',
+    details: z.strictObject({ reports: Count, format: z.enum(STUDIO_TREND_FORMATS) }),
+    description: 'A person, or a program with their API token, saved the numbers of all test reports of a project as a file. `reports`: how many are in it.',
+    sample: { reports: 12, format: 'csv' },
   },
   'studio.test_report.exception_given': {
     targetType: 'studio_project',

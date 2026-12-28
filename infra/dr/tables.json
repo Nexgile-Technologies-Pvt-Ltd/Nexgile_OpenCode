@@ -1422,6 +1422,9 @@
   "studio_test_cases": {
     "optional": true
   },
+  "studio_test_numbers": {
+    "optional": true
+  },
   "studio_test_reports": {
     "optional": true
   },
