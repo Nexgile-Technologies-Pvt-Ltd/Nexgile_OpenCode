@@ -82,6 +82,7 @@ describe('the events of a run', () => {
       case 'outside.ended':
       case 'content.checked':
       case 'file.given':
+      case 'file.read':
       case 'run.stopped':
       case 'run.continued':
       case 'run.finished':

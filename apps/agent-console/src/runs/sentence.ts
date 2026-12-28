@@ -69,6 +69,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const values = { kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
       return say('plain', lookedBy === null ? sentence('runs.story.fileNotLooked', values) : sentence('runs.story.fileGiven', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
     }
+    case 'file.read': {
+      const { words: count, unsure, unread } = event
+      const values = { words: count, unsure, unread }
+      return say('plain', count === 0 ? sentence(unread === 0 ? 'runs.story.fileEmpty' : 'runs.story.fileUnread') : unread === 0 ? sentence('runs.story.fileRead', values) : sentence('runs.story.fileReadPartly', values))
+    }
     case 'step.started':
       return say('plain', sentence('runs.story.stepStarted', { step: words.step(event.step) }))
     case 'step.finished': {

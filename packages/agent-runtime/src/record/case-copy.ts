@@ -8,9 +8,13 @@ import { signOf } from '../content-checks/signs.ts'
 import { openHiddenValue } from '../content-checks/stored-hidden-values.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { FileParts } from '../files/parts.ts'
-import { getCase, listFilesOfCase, listGivenFilesOfCase, listHiddenValues, listRunsByCase, loadFile, type QuestionFile, type Store } from '../store/index.ts'
+import { openPage } from '../recognition/kept.ts'
+import { linesOf } from '../recognition/text.ts'
+import { wordsOf } from '../recognition/words.ts'
+import { getCase, listFilesOfCase, listGivenFilesOfCase, listHiddenValues, listReadPages, listRunsByCase, loadFile, type QuestionFile, type Store } from '../store/index.ts'
 import type { RuntimeKeys } from './case-keys.ts'
 import { type ExportCount, exportRecords } from './export.ts'
+import { readCaseKey } from './run-record.ts'
 
 export interface CaseCopy extends ExportCount {
   hiddenValues: number
@@ -21,7 +25,7 @@ export interface CaseCopy extends ExportCount {
 
 /**
  * Writes one line for the case, one for each hidden value (`hidden-value`), then what `exportRecords` writes for its runs, with what was said in a conversation, and one for each file
- * (`file`). `saveFile` gets the bytes of each and answers the name under which it keeps them; without it, the lines alone say that there are files.
+ * (`file`) with one for each page of it that a program has read from a picture (`file-text`). `saveFile` gets the bytes of each and answers the name under which it keeps them; without it, the lines alone say that there are files.
  * A key or a password is named and never given out. Null: there is no such case.
  */
 export async function exportCase({ store, keys }: { store: Store; keys: RuntimeKeys }, { areaId, caseId }: { areaId: string; caseId: string }, write: (line: string) => Promise<void> | void, saveFile?: (file: Pick<QuestionFile, 'id' | 'name'>, bytes: Uint8Array) => Promise<string>): Promise<CaseCopy | null> {
@@ -56,13 +60,24 @@ export async function exportCase({ store, keys }: { store: Store; keys: RuntimeK
     return { savedAs, ...(isLost ? { lost: true } : {}) }
   }
   const parts = new FileParts({ objects: store.objects, keys })
+  const writePages = async (fileId: string): Promise<void> => {
+    const { pages, caseKey } = await store.inArea(areaId, async (tx) => ({ pages: await listReadPages(tx, fileId), caseKey: await readCaseKey(keys, tx, { areaId, caseId }) }), 'record.copy')
+    for (const row of pages) {
+      const { content } = openPage(areaId, row, caseKey)
+      if (content === null) continue
+      const corrected = wordsOf(content).flatMap(({ text, corrected: by }) => (by ? [{ word: text, ...by }] : []))
+      await writeLine({ kind: 'file-text', file: fileId, page: row.page, text: linesOf(content, { saysUnsure: false }).join('\n'), corrected })
+    }
+  }
   for (const file of found.given) {
     const { id, runId, field, name: fileName, type, digest, size, givenBy, lookedBy, addedAt } = file
     await writeLine({ kind: 'file', runId, id, field, name: fileName, type, digest, size, givenBy: { ...givenBy }, lookedBy, at: addedAt.toISOString(), ...(await save(file, () => parts.whole(areaId, file))) })
+    await writePages(id)
   }
   for (const { runId, ...file } of found.files) {
     const { id, questionId, personId, field, name: fileName, type, digest, size, addedAt } = file
     await writeLine({ kind: 'file', runId, questionId, id, field, name: fileName, type, digest, size, person: personId, at: addedAt.toISOString(), ...(await save(file, () => loadFile(store.objects, areaId, { runId, digest }))) })
+    await writePages(id)
   }
   return { ...count, hiddenValues: found.hidden.length, files: found.given.length + found.files.length, lostFiles }
 }

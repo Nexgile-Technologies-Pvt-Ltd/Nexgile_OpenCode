@@ -227,7 +227,7 @@ A reader of files that sees more than the text (white words in a PDF) hands its 
 
 The Console shows an area these limits on its first page, beside what is looked for (`CONTENT_CHECK_LIMITS`):
 
-- Text in pictures, scans, sound and video. A text that holds a picture is noted in the record.
+- Sound and video, and text in pictures. A text that holds a picture is noted in the record. The text that is [read from a scan or a photo](files.md#scans-and-photos) is looked at as every other one.
 - Names, postal addresses, dates of birth and the numbers of a person, until the area [asks for them](personal-data.md#switch-it-on). Then a few
   names in a hundred are still missed.
 - A password without a known shape.

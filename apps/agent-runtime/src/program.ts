@@ -364,7 +364,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const approvedPages = new StoredPages({ store, clock })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: approvedPages, ownersOf: (area) => areaSettings.of(area, 'pageOwners') })
     const live = createLiveTalks({ settings, areaSettings, store, content, log })
-    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, hashKeys: hashKeysOf(settings, secrets), live, clock, log, ...(tape ? { around: tape } : {}) })
+    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, hashKeys: hashKeysOf(settings, secrets), live, files, clock, log, ...(tape ? { around: tape } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const [secretsOf, secretsOfConnection] = [eventSecrets(settings, secrets), connectionEventSecrets(settings, secrets)]
     // the open door for agents of other kits (ADK-7): they act through the same gateway

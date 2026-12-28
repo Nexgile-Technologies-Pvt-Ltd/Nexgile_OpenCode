@@ -509,7 +509,7 @@ function schemas({ folder, env }: SettingsSource) {
       .refine((names) => new Set(names).size === names.length, 'has the same name twice')
       .nullish()
       .transform((v): AreaFeature[] => (v ?? []).toSorted()),
-    files: filesSchema,
+    files: filesSchema(at),
     locked: settingNames,
     twoPeople: settingNames,
     roles: z.record(z.string(), holders),

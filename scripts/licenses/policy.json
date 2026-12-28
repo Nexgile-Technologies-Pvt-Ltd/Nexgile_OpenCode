@@ -50,7 +50,7 @@
     {
       "package": "libheif-js",
       "licence": "LGPL-3.0",
-      "reason": "HEIC image decoding (heic-convert, server-core). In the desktop app it is its own file, dist/resources/libheif/libheif-bundle.js, copied unmodified with its licence and loaded by the main process's shim, never bundled into main.cjs (scripts/build/libheif.ts; the asset copy fails a build that bundles it), so a person can replace it as the LGPL requires. In the cloud images it is the installed package's own files.",
+      "reason": "HEIC image decoding (heic-convert in server-core, heic-decode in text-recognition). In the desktop app it is its own file, dist/resources/libheif/libheif-bundle.js, copied unmodified with its licence and loaded by the main process's shim, never bundled into main.cjs (scripts/build/libheif.ts; the asset copy fails a build that bundles it), so a person can replace it as the LGPL requires. In the cloud images it is the installed package's own files.",
       "approvedBy": "Aryan (owner), delegated to dev209 on #441: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/441#issuecomment-7363073411"
     },
     {

@@ -252,7 +252,9 @@ class AgentStep {
       const read = await ctx.step(
         `${key}/file-${index + 1}`,
         async (_attempt, signal): Promise<Json> => {
-          const found = textOfFile(file, await files.read(scope, file.id, signal), most)
+          const kept = await files.read(scope, file.id, signal)
+          if (kept?.recognised) await record.append({ scope, eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: { type: 'file.read', v: 1, file: file.id, ...kept.recognised } })
+          const found = textOfFile(file, kept, most)
           const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text } }, signal)
           if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(`${key}/file-${index + 1}`, 'from_outside', note) })
           return note.verdict === 'refuse' ? { refused: whyFileHeld(file, note) } : value

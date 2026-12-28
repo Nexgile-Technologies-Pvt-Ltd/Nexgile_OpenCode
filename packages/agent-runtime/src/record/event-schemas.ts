@@ -102,6 +102,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       lookedBy: name.nullable(),
     }),
   },
+  'file.read': { 1: z.strictObject({ type: z.literal('file.read'), v: v1, file: name, pages: count, words: count, unsure: count, unread: count }) },
   'step.started': { 1: z.strictObject({ type: z.literal('step.started'), v: v1, step: name, kind: name }) },
   'step.finished': {
     1: z.strictObject({

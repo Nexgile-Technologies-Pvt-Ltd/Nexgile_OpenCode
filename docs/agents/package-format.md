@@ -1743,7 +1743,7 @@ answers:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `name` | yes | text | Its name. The ending says what kind of file it is: "letter.pdf", "damage.jpg". |
-| `text` |  | text | Its text, as an agent reads it. Without this field the file has none, as a photo or a scan. |
+| `text` |  | text | Its text, as an agent reads it. Of a photo or a scan it is what a program recognises. Without this field nobody can read anything in it. |
 
 <!-- end -->
 

@@ -163,7 +163,7 @@ person that their name is never read.
 - Some names, as the numbers above say. More often one that stands alone in a short sentence, is a word too, or is written small.
 - Names in Arabic, Chinese, Japanese and other scripts.
 - Who somebody is without a name: "the mayor of Hallstatt", "my neighbour with the red boat".
-- Text in pictures and scans.
+- Text in pictures and scans that no program [has read](files.md#scans-and-photos), and a name in which a word was read wrongly.
 - A number of a country that the table does not name, and one without its word.
 - The reason that a colleague writes for a stop, a release or a setting, and their note beside a page: it is kept as written, because a stop has to work also while
   nothing can be looked at. A model that hears of a stop gets the reason through the checks like every text, but everybody who may see the stop reads it, so write

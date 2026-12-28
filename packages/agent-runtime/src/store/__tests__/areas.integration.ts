@@ -723,6 +723,17 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   takeFileKeys: { call: (tx) => store.takeFileKeys(tx, { ...OLD_KEY, after: '' }), answer: [] },
   putFileKey: { call: (tx) => store.putFileKey(tx, { id: FILE.ready, ...OTHER }), answer: undefined },
   forgetFile: { call: (tx) => store.forgetFile(tx, FILE.gone), answer: undefined },
+  // read-pages.ts
+  listReadPages: { call: (tx) => store.listReadPages(tx, FILE.given), answer: [] },
+  listReadPagesOfRun: { call: (tx, ids) => store.listReadPagesOfRun(tx, ids.runId), answer: [] },
+  getReadPage: { call: (tx) => store.getReadPage(tx, FILE.given, 1), answer: null },
+  countReadPages: { call: (tx) => store.countReadPages(tx, [FILE.given]), answer: new Map() },
+  takePage: { call: (tx, ids) => store.takePage(tx, { fileId: FILE.given, page: 1, runId: ids.runId, now: new Date('2030-01-01'), busyUntil: new Date('2031-01-01') }), answer: 'refused' },
+  keepPage: { call: (tx) => store.keepPage(tx, { fileId: FILE.given, page: 1, was: at, busyUntil: new Date('2031-01-01') }), answer: false },
+  letGoOfPage: { call: (tx) => store.letGoOfPage(tx, { fileId: FILE.given, page: 1, was: at }), answer: undefined },
+  putPage: { call: (tx) => store.putPage(tx, { fileId: FILE.given, page: 1 }, { state: 'blank', at }), answer: undefined },
+  correctPage: { call: (tx) => store.correctPage(tx, { fileId: FILE.given, page: 2, version: 1 }, { unsure: 0, content: new Uint8Array([9]) }), answer: false },
+  forgetReadPages: { call: (tx, ids) => store.forgetReadPages(tx, [ids.runId]), answer: undefined },
   listNamingFile: { call: (tx, ids) => store.listNamingFile(tx, { id: 'letter', caseId: ids.caseId, questionId: 'none' }), answer: { approvals: [], questions: [] } },
   listAskedWithFile: { call: (tx, ids) => store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at), answer: [] },
   addDecision: { call: (tx) => store.addDecision(tx, decisionOn('approval', 'new', 'no')), answer: 'refused' },
@@ -1038,6 +1049,8 @@ beforeAll(async () => {
       if (id !== FILE.coming && id !== FILE.waiting) await store.endLook(tx, id, { state: 'ready', ...LOOKED })
     }
     await store.giveFilesToRun(tx, [{ id: FILE.given, field: 'photo' }], { runId, caseId: 'c' })
+    for (const page of [1, 2]) await store.takePage(tx, { fileId: FILE.given, page, runId, now: at, busyUntil: at })
+    await store.putPage(tx, { fileId: FILE.given, page: 2 }, { state: 'read', words: 2, unsure: 1, certainty: 90, content: new Uint8Array([3]), at })
     await store.dropFile(tx, FILE.gone)
     // somebody who has no role any more, in every sense: what is theirs would be deleted, and only in their own area
     await store.putPersonAccess(tx, { connection: 'service-desk', personId: GONE, sealed: SEALED, at })
@@ -1257,6 +1270,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.getQuestionFile(tx, file!.id)).toMatchObject({ ...file, runId: ids.runId, caseId: ids.caseId })
       expect([(await store.getFile(tx, FILE.coming))?.state, (await store.getFiles(tx, [FILE.waiting, FILE.ready, FILE.gone])).size, await store.listGoneFiles(tx), (await store.takeFileKeys(tx, { ...OLD_KEY, after: '' })).length]).toEqual(['coming', 2, [FILE.gone], 4])
       expect([await store.listFilesOfRuns(tx, [ids.runId]), await store.listFilesBehind(tx, ids.runId), await store.listGivenFilesOfCase(tx, ids.caseId)].map((list) => list.map(({ id }) => id))).toEqual([[FILE.given], [FILE.given], [FILE.given]])
+      expect((await store.listReadPages(tx, FILE.given)).map(({ page, state, content, version }) => [page, state, content, version])).toEqual([[1, 'reading', null, 1], [2, 'read', new Uint8Array([3]), 1]])
       expect(await store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at)).toContainEqual({ role: 'operator', standIn: null, isStandInAsked: false })
       expect((await store.getPersonAccess(tx, 'service-desk', PERSON))?.sealed).toEqual(SEALED)
       expect(await store.listAreaAccess(tx)).toMatchObject([{ connection: ACCESS.connection, state: 'ready', agreedBy: PERSON }])

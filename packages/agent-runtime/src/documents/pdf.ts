@@ -3,8 +3,7 @@
  * picture of text is told and not read. How that is found (`picturesOn`) is taken over from `apps/platform-api/src/knowledge/convert/pdf-scans.ts`.
  */
 import { PDFiumLibrary } from '@hyzyla/pdfium'
-import { Blocks, unreadable, type Converted } from '@nexgile/agent-spec/documents'
-import { plainWords } from '@nexgile/agent-spec/documents'
+import { Blocks, type Converted, pagesOf, plainWords, unreadable } from '@nexgile/agent-spec/documents'
 
 /** Letters that a page with a scan on it may have of its own: a stamp, a page number. */
 const SCAN_MOST_LETTERS = 200
@@ -64,13 +63,13 @@ export async function convertPdf(bytes: Uint8Array, { now = () => performance.no
     }
   }
   document.destroy()
-  if (blocks.all.length === 0 && pictures.length > 0) return unreadable('scan')
+  const scans = pictures.length > 0 ? { pages: pictures, of: count } : undefined
+  if (blocks.all.length === 0 && scans) return { ...unreadable('scan'), scans }
   if (blocks.all.length === 0 && broken.length > 0) return unreadable('damaged')
   return blocks.result([
-    ...(pictures.length > 0 ? [`${pagesOf(pictures)} of ${count} ${pictures.length === 1 ? 'is a picture' : 'are pictures'} without a text. What stands there is not known.`] : []),
     ...(broken.length > 0 ? [`${pagesOf(broken)} of ${count} ${broken.length === 1 ? 'is damaged and was' : 'are damaged and were'} not read.`] : []),
     ...(read < count && !blocks.isFull ? [`The document has ${count} pages. Only the first ${read} were read.`] : []),
-  ])
+  ], scans)
 }
 
 /** PDFium writes a word that is cut at the end of a line with one of two marks. */
@@ -103,10 +102,4 @@ function areaOf(pdfium: Pdfium, object: number): number {
   } finally {
     pdfium.wasmExports.free(at)
   }
-}
-
-/** "The pages 1, 2 and 7", and not more than ten of them. */
-function pagesOf(numbers: readonly number[]): string {
-  const some = numbers.slice(0, 10).join(', ')
-  return numbers.length === 1 ? `Page ${some}` : `The pages ${some}${numbers.length > 10 ? ` and ${numbers.length - 10} more` : ''}`
 }

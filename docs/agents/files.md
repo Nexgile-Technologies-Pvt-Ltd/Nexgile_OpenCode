@@ -1,10 +1,10 @@
 # Files
 
-A run can begin with a file: an invoice as a PDF, a photo of a damaged parcel, a table. The file comes in first and gets a number. The Runtime looks into it, and then a start names the number in its input. An agent [reads its text](agent-step.md#a-file-in-the-input), and a person can open it wherever the case names it.
+A run can begin with a file: an invoice as a PDF, a photo of a damaged parcel, a table. The file comes in first and gets a number. The Runtime looks into it, and then a start names the number in its input. An agent [reads its text](agent-step.md#a-file-in-the-input), also when it is [a scan or a photo](#scans-and-photos), and a person can open it wherever the case names it.
 
 This is a [new part of an area](runtime.md#new-parts-of-an-area): it is there when the settings of the area have `features: [files]`. Without it, there is nothing at the addresses for handing in files, and a field with `format: file` takes any text, as before.
 
-The code is `packages/agent-runtime/src/files`, and the routes stand in `apps/agent-runtime/src/routes/files.ts`.
+The code is `packages/agent-runtime/src/files`, for scans and photos `packages/agent-runtime/src/recognition` with `packages/text-recognition`, and the routes stand in `apps/agent-runtime/src/routes/files.ts`.
 
 ## A field for a file
 
@@ -177,6 +177,37 @@ Without `viruses` nobody looks, and every page and every answer about a file say
 A file with a virus is refused, its bytes are deleted, and no agent and no person gets it. The [list of what has to be repaired](runtime.md#what-an-operator-has-to-repair) has it as `files.virus`, and the record of the area says who handed it in, its digest and what was found. While the program is away, the list has `files.scanner_away`.
 
 **What this cannot do.** Such a program finds what it knows. A new virus, and one inside a file with a password, passes. The Runtime opens no file on the machine of a person: it gives it to be saved, as bytes, and shows none of it in a page of its own.
+
+## Scans and photos
+
+Many papers come as a picture: a scan of a contract, a fax, a photo of a delivery note. In an area that has this part on, a program on your own machine recognises the text in them when an agent needs it. Nothing is sent to anybody for that.
+
+- **What is read:** PNG, JPEG, WebP, GIF, BMP, TIFF with all its pages (as fax machines and archives write it), photos of phones (HEIC), and every page of a PDF that is a picture. In a PDF of both kinds, the written pages stay as they are, and the recognised ones stand between them in their order.
+- **How it is put right first:** a page that lies on its side or stands on its head, one that is a few degrees askew, a shadow, a dark photo. Columns are read one after the other, and a table keeps its rows, with ` | ` between two cells.
+- **What is not sure is told.** The program reads every page twice in different ways. A word on which both agree is sure. Every other one is named behind its line as `[not sure: 640.00]`, and the agent hears that it must not rely on it. Of 40 made-up scans and photos, 119 of 120 fields (number, date, sum) were right and sure, and no wrong one was called sure.
+- **What nobody can read is no text.** Handwriting, a photo without words, or one that is too dark or blurred: the agent hears that a person has to look, and gets none of the guessed words.
+- **What is recognised goes through the same [content checks](content-checks.md)** as every text from outside. An IBAN in a photo gets a sign in its place, and an order to the model that somebody wrote on a paper makes the next action wait for a person.
+
+The record of the run has `file.read` once for each such file: how many pages and words, how many of them are not sure, and how many pages nobody could read. The words lie in the database, encrypted with the key of the case, and go with [its personal data](record.md#delete-the-personal-data-of-one-case). The [search for a person](record.md) looks into them too, and the copy of a case has them as `file-text`.
+
+```yaml
+areas:
+  finance:
+    features: [files]
+    files:
+      pictures:
+        languages: [eng, deu, fra]
+        languageFolder: ./languages
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `languages` | In what the papers are written, 1 to 10 of the [codes of the recognition program](https://github.com/tesseract-ocr/tessdata_best). Without it English and German (`eng`, `deu`), which come with the Runtime. Each more one makes a page slower |
+| `languageFolder` | Where `fra.traineddata` lies for every language that does not come with the Runtime. The start of the Runtime says when one is missing |
+
+**How long it takes.** 3 to 6 seconds for an A4 page at 300 dots an inch on one processor. Two pages are read at the same time, each in a process of its own that has no secret, and ends after 90 seconds or 1 GB of memory. Such a page counts as not read, and the others go on. A page is read once: a second agent, a step that is tried again and a second copy of the Runtime get what was kept. So change `languages` before the papers come: a page that was read stays as it is.
+
+**What it does not do.** Of one file, 30 such pages are read, and the agent hears which ones were left out. A TIFF that holds JPEG pictures is not opened, and neither is a picture with more than 80 million dots.
 
 ## Files in an answer
 

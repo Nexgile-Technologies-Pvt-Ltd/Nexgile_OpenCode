@@ -31,18 +31,20 @@ describe('in the answer to a question', () => {
   test('its name and its text, or the name alone', () => {
     expect(problems(answered('{ letter: { name: letter.pdf, text: The lamp arrived broken. } }'))).toEqual([])
     expect(problems(answered('{ letter: { name: damage.jpg }, note: a photo }'))).toEqual([])
+    // what a program recognises in it
+    expect(problems(answered('{ letter: { name: damage.jpg, text: Broken } }'))).toEqual([])
   })
 
   test('something else than a file: says what to write', () => {
     for (const value of ['letter.pdf', '7', '[letter.pdf]'])
       expect(problems(answered(`{ letter: ${value} }`))).toEqual([{
         code: 'wrong_type', severity: 'error', file: TEST, at: 'answers.0.value.letter', line: 5,
-        message: 'Here a person gives a file. Write the file itself: { name: letter.pdf, text: "What stands in it." }, or without "text" for a photo.', fix: expect.stringContaining('At "answers[0].value.letter" in tests/letter.yaml'),
+        message: 'Here a person gives a file. Write the file itself: { name: letter.pdf, text: "What stands in it." }, or without "text" for one that nobody can read.', fix: expect.stringContaining('At "answers[0].value.letter" in tests/letter.yaml'),
       }])
   })
 
-  test('a photo with a text, a name that is missing, and a field too many', () => {
-    expect(problems(answered('{ letter: { name: damage.jpg, text: Broken } }'))).toMatchObject([{ at: 'answers.0.value.letter.text', message: 'Nobody can read the text of such a file, so take "text" out, or give the name of one that can be read: "letter.pdf", "letter.docx", "letter.html", "letter.txt".' }])
+  test('a recording with a text, a name that is missing, and a field too many', () => {
+    expect(problems(answered('{ letter: { name: call.mp3, text: Broken } }'))).toMatchObject([{ at: 'answers.0.value.letter.text', message: 'Nobody can read the text of such a file, so take "text" out, or give the name of one that can be read: "letter.pdf", "letter.docx", "letter.txt", "letter.jpg".' }])
     expect(problems(answered('{ letter: { text: Broken } }'))).toMatchObject([{ code: 'missing', at: 'answers.0.value.letter.name' }])
     expect(problems(answered('{ letter: { name: letter.pdf, content: Broken } }'))).toMatchObject([{ code: 'unknown_field', at: 'answers.0.value.letter.content' }])
   })

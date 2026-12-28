@@ -16,6 +16,7 @@ export type RunEvent =
   | RunStarted
   | RunStartedWithHeaders
   | FileGiven
+  | FileRead
   | StepStarted
   | StepFinished
   | StepRetried
@@ -98,6 +99,20 @@ interface FileGiven {
   digest: string
   /** The program that found no virus in it. Null: the area names none, so nobody has looked for viruses. */
   lookedBy: string | null
+}
+
+/** The text of the pictures in a file was recognised, so that an agent can read it (FIL-2), once for each file. The words themselves lie with the file. */
+interface FileRead {
+  type: 'file.read'
+  v: 1
+  file: string
+  /** Pages of which an agent gets the text, and the words on them. */
+  pages: number
+  words: number
+  /** The words that are not sure. An agent hears which ones they are. */
+  unsure: number
+  /** Pages on which something stands that nobody could read. */
+  unread: number
 }
 
 interface StepStarted {
@@ -610,6 +625,7 @@ type RunFinished = RunFinished1 | RunFinished2
 export const RUN_EVENTS = {
   'run.started': [1, 2],
   'file.given': [1],
+  'file.read': [1],
   'step.started': [1],
   'step.finished': [1, 2],
   'step.retried': [1],

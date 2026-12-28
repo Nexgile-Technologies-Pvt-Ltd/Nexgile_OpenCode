@@ -259,7 +259,7 @@ expect:
 ```
 
 - **The file is given as on the page of the question.** The form holds its ending against `types` and its size against `max_bytes`, and what it refuses is a failed test. The size is that of the text here, because there is nothing else.
-- **For a photo or a scan, leave `text` out**: `{ name: damage.jpg }`. The agent then hears that the file has no text, as in production.
+- **A photo or a scan** has the text that a program [recognises in it](files.md#scans-and-photos): `{ name: delivery-note.jpg, text: … }`. For one that nobody can read, leave `text` out: `{ name: damage.jpg }`. The agent then hears so, as in production.
 - **An agent alone** gets the file in its input: `input: { letter: { name: letter.pdf, text: … } }`. So does a workflow whose input has a field with `format: file`.
 - **The text is what an agent reads.** For Markdown, HTML and tables write the file as it is. For PDF and Word write what stands in it, in a Word file with `#` before a heading: a test does not show whether our reader finds the text of your PDF. [Try that](dev.md) with the file itself.
 - **The number of a file is another one each time.** An action that gets it is compared without this field: leave it out of `with`.

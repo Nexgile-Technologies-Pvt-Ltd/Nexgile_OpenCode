@@ -1,11 +1,12 @@
-/** The files with which runs begin (FIL-1): the service that takes them in, and the part that deletes those that no run has begun with. */
+/** The files with which runs begin (FIL-1): the service that takes them in, the one that reads the pictures among them (FIL-2), and the part that deletes those that no run has begun with. */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
+import { ReadPages } from '@nexgile/agent-runtime/recognition'
 import { type FileGiver, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { hasFeature } from './features.ts'
-import { rulesOf } from './files-settings.ts'
+import { rulesOf, USUAL_FILES } from './files-settings.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -19,6 +20,8 @@ export type FileDesk = Files & {
   /** Who looks for viruses in the files of an area. Null: nobody does. */
   lookedBy(areaId: string): string | null
   broughtBy(areaId: string, by: FileGiver): BroughtFiles
+  /** The text of scans and photos, page by page. */
+  pages: ReadPages
 }
 
 /** `fetchFile`: that of the connectors. */
@@ -30,6 +33,7 @@ export function createFiles({ settings, store, clock, log, fetchFile }: { settin
     isOn: (areaId: string) => hasFeature(settings, areaId, 'files'),
     lookedBy: (areaId: string) => rulesIn(areaId).scanner?.name ?? null,
     broughtBy: (areaId: string, by: FileGiver) => new BroughtFiles(files, fetchForEvent, areaId, by),
+    pages: new ReadPages({ store, clock, keys: settings.encryptionKeys, languagesOf: (areaId) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures.languages }),
   })
   const stopped = new AbortController()
   const fetchForEvent: FetchFile = async ({ areaId, address }, take) => {

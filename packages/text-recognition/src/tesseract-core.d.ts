@@ -6,6 +6,8 @@ declare module 'tesseract.js-core/*.js' {
     SetPageSegMode(mode: number): void
     /** Takes `/input`; `exif` is the picture's EXIF orientation (1: upright). 1 when it cannot be read. */
     SetImageFile(exif: number, angle: number, upscale: boolean): number
+    /** The picture that was taken as `/image.png`, in its own colours with 0. */
+    WriteImage(colours: number): void
     SetSourceResolution(dotsPerInch: number): void
     /** Only this part of the picture is read. The places in the answer are still those in the whole picture. */
     SetRectangle(left: number, top: number, width: number, height: number): void
@@ -27,7 +29,7 @@ declare module 'tesseract.js-core/*.js' {
     __destroy__(): void
   }
   interface TesseractCore {
-    FS: { writeFile(path: string, data: Uint8Array): void }
+    FS: { writeFile(path: string, data: Uint8Array): void; readFile(path: string): Uint8Array }
     TessBaseAPI: new () => TessBaseAPI
     OSResults: new () => OsResults
   }

@@ -1,8 +1,10 @@
 /**
- * A picture as grey dots, and as a smaller one for a model that can see. What Bun decodes itself (JPEG, PNG, WebP, GIF, BMP) needs no package.
- * A file comes from people, so this runs only in a process of its own that has no secret.
+ * A picture as grey dots. Bun opens JPEG, PNG, WebP, GIF and BMP itself, and `tiff.ts` and `heic.ts` the others. A file comes from people, so this runs
+ * only in a process of its own that has no secret.
  */
 import { inflateSync } from 'node:zlib'
+import { greyOfHeic, isHeic } from './heic.ts'
+import { isTiff, pagesOfTiff, pngOfTiff } from './tiff.ts'
 
 /** One byte a dot, 0 is black. */
 export interface Grey {
@@ -14,9 +16,25 @@ export interface Grey {
 /** A larger one is not opened: as dots in four colours it would fill the memory of the process. */
 export const PICTURE_MAX_PIXELS = 80_000_000
 
-/** Bun takes no picture as dots out of its decoder, but it writes a PNG without packing it. */
-export async function greyOf(file: Uint8Array): Promise<Grey> {
-  return greyOfPng(await new Bun.Image(file, { maxPixels: PICTURE_MAX_PIXELS }).png({ compressionLevel: 0 }).bytes())
+/** A larger picture is made smaller at once, or its dots alone would take 1.4 GB. An A3 page at 350 dots an inch still stays as it is. */
+const MOST_DOTS = 25_000_000
+
+/** The kinds of pictures that are opened here, by their media types. */
+export const PICTURE_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/tiff', 'image/heic']
+
+/** Only a TIFF can have more than one. */
+export const pagesOfPicture = (file: Uint8Array): number => (isTiff(file) ? pagesOfTiff(file).length : 1)
+
+/** Bun takes no picture as dots out of its decoder, but it writes a PNG without packing it. A photo that says which way up it was taken comes that way. */
+export async function greyOf(file: Uint8Array, page = 1): Promise<Grey> {
+  if (isHeic(file)) return greyOfHeic(file, PICTURE_MAX_PIXELS)
+  const { png, higher } = isTiff(file) ? await pngOfTiff(file, page) : { png: file, higher: 1 }
+  const open = () => new Bun.Image(png, { maxPixels: PICTURE_MAX_PIXELS })
+  const { width, height } = await open().metadata()
+  const scale = Math.min(1, Math.sqrt(MOST_DOTS / (width * height * higher)))
+  const [w, h] = [Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale * higher))]
+  const picture = higher !== 1 ? open().resize(w, h, { fit: 'fill' }) : scale < 1 ? open().resize(Math.max(w, h), Math.max(w, h), { fit: 'inside' }) : open()
+  return greyOfPng(await picture.png({ compressionLevel: 0 }).bytes())
 }
 
 const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 4: 2, 6: 4 }

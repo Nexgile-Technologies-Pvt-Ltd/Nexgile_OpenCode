@@ -1,6 +1,6 @@
 /** A text is cut into parts, each with the place where it stands, and the parts that fit a question best are chosen from several documents. */
 import { Turns } from './turns.ts'
-import type { Converted, FileText, NotRead } from './blocks.ts'
+import type { Converted, FileText, NotRead, Scans } from './blocks.ts'
 import { eachStruck, written, writtenLength } from './struck.ts'
 import { Finder, wordsOf } from './words.ts'
 
@@ -18,13 +18,14 @@ export interface Part {
 }
 
 /** A file whose text is cut already: this is what leaves the process that reads it. */
-export type ReadFile = { kind: 'text'; parts: Part[]; notes: string[] } | NotRead
+export type ReadFile = { kind: 'text'; parts: Part[]; notes: string[]; scans?: Scans } | NotRead
 
 export function cut(read: Converted): ReadFile {
   if (read.kind === 'unreadable') return read
   const parts = partsOf(read, MOST_PARTS + 1)
-  if (parts.length <= MOST_PARTS) return { kind: 'text', parts, notes: read.notes }
-  return { kind: 'text', parts: parts.slice(0, MOST_PARTS), notes: [...read.notes, `The document has very many chapters or pages. Only its first ${MOST_PARTS.toLocaleString('en-US')} parts were read.`] }
+  const scans = read.scans && { scans: read.scans }
+  if (parts.length <= MOST_PARTS) return { kind: 'text', parts, ...scans, notes: read.notes }
+  return { kind: 'text', parts: parts.slice(0, MOST_PARTS), ...scans, notes: [...read.notes, `The document has very many chapters or pages. Only its first ${MOST_PARTS.toLocaleString('en-US')} parts were read.`] }
 }
 
 /** `most`: with more parts than this, the end of the text is not looked at. */

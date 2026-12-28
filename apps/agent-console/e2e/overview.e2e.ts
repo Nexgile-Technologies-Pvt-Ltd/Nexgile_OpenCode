@@ -4,7 +4,7 @@ import { expect, test } from './support/bench.ts'
 
 test('what is looked for in texts, and what not', async ({ browser, bench }) => {
   for (const { locale, title, nobody, limit, card } of [
-    { locale: 'en-GB', title: 'What is looked for in texts', nobody: 'Nobody looks for this', limit: 'Text in pictures, scans, sound and video.', card: 'Hidden everywhere' },
+    { locale: 'en-GB', title: 'What is looked for in texts', nobody: 'Nobody looks for this', limit: 'Sound and video, and the text of pictures that no program has read.', card: 'Hidden everywhere' },
     { locale: 'de-DE', title: 'Wonach in Texten gesucht wird', nobody: 'Danach sucht niemand', limit: 'Text in Bildern, Scans, Ton und Video.', card: 'Überall verborgen' },
   ]) {
     const context = await browser.newContext({ locale, viewport: { width: 320, height: 700 } })

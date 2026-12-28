@@ -10,7 +10,7 @@ import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
-import { StoredCaseFiles } from '@nexgile/agent-runtime/people'
+import { type PicturesOfCases, StoredCaseFiles } from '@nexgile/agent-runtime/people'
 import type { RuntimeKeys, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredSourceAnswers } from '@nexgile/agent-runtime/knowledge'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
@@ -38,6 +38,8 @@ export interface InterpreterBase {
   hashKeys: HashKeys
   /** The windows in which people read an answer while it is written, and stop it. */
   live: Pick<LiveTalks, 'onStop'>
+  /** Who reads the text of scans and photos. */
+  files: PicturesOfCases
   clock: Clock
   log: Log
   /** What stands around the calls of functions and the runs that a step starts, such as a recording. */
@@ -58,7 +60,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const events = new StoredEventWaits({ store, engine, clock, content: base.content, keys: base.settings.encryptionKeys })
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
-  const files = new StoredCaseFiles({ store, keys: base.settings.encryptionKeys })
+  const files = new StoredCaseFiles({ store, keys: base.settings.encryptionKeys, pictures: base.files })
   const cancel: Workflows['cancel'] = (request) => cancelRun({ engine, journal, approvals, runs }, request)
   const services: InterpreterServices = {
     ...base,

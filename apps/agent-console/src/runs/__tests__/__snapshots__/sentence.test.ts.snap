@@ -38,6 +38,22 @@ exports[`every event has a sentence in every language en 1`] = `
     File: letter Letter of Ada Example.pdf"
 ,
   
+"file.read: The text in a picture was recognised. Words: 245, not sure: 0.
+    (plain)"
+,
+  
+"file.read: The text in the pictures of a file was recognised. Words: 12,450, not sure: 3, pages that cannot be read: 2.
+    (plain)"
+,
+  
+"file.read: The text in a picture could not be recognised.
+    (plain)"
+,
+  
+"file.read: A picture came with the run, and there is no text in it.
+    (plain)"
+,
+  
 "run.started: The program “Mailbox” started “Refund a customer”.
     (plain)
     With: customer Ada Example
@@ -898,6 +914,22 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.given: Der Lauf hat mit einer Datei begonnen: PDF, 1,4 MB. Niemand hat darin nach Viren gesucht.
     (plain)
     Datei: letter Letter of Ada Example.pdf"
+,
+  
+"file.read: Der Text in einem Bild wurde erkannt. Wörter: 245, unsicher: 0.
+    (plain)"
+,
+  
+"file.read: Der Text in den Bildern einer Datei wurde erkannt. Wörter: 12.450, unsicher: 3, nicht lesbare Seiten: 2.
+    (plain)"
+,
+  
+"file.read: Der Text in einem Bild konnte nicht erkannt werden.
+    (plain)"
+,
+  
+"file.read: Zum Lauf gehört ein Bild, in dem kein Text steht.
+    (plain)"
 ,
   
 "run.started: Das Programm „Mailbox“ hat „Refund a customer“ gestartet.

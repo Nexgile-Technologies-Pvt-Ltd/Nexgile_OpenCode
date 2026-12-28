@@ -8,7 +8,7 @@ or later, numpy, and the fonts Liberation, DejaVu, Carlito, Caladea and FreeFont
 
 The files are committed, so the tests need none of this.
 """
-import json, math, os, random, sys
+import json, math, os, random, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -261,6 +261,15 @@ def pages():
     Image.fromarray(np.clip(big, 0, 255).astype(np.uint8)).rotate(-4, fillcolor=18).filter(ImageFilter.GaussianBlur(0.8)).save(f'{HERE}/receipt-dark.jpg', quality=60)
 
 
+def kinds():
+    """The first scans as a scanner, a fax machine and a phone would send them. The phone's kind needs heif-enc of libheif."""
+    first, second = [Image.open(f'{HERE}/scan-{n}.webp').convert('L') for n in ('06', '08')]
+    ink = lambda im: im.point(lambda v: 255 if v > 140 else 0).convert('1')
+    ink(first).save(f'{HERE}/two-pages.tif', save_all=True, append_images=[ink(second)], compression='group4', dpi=(200, 200))
+    ink(first.resize((1700, first.height * 1700 // first.width // 2))).save(f'{HERE}/fax.tif', compression='group4', dpi=(204, 98))
+    first.save(f'{HERE}/photo.png'); subprocess.run(['heif-enc', '-q', '20', f'{HERE}/photo.png', '-o', f'{HERE}/photo.heic'], check=True); os.remove(f'{HERE}/photo.png')
+
+
 os.makedirs(HERE, exist_ok=True)
 invoices(None if len(sys.argv) > 1 else KEPT)
-if len(sys.argv) == 1: pages()
+if len(sys.argv) == 1: pages(); kinds()

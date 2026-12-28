@@ -96,7 +96,7 @@ export function parseContentPolicy(stored: unknown): ContentPolicy {
 /**
  * What these checks do not do. An area reads it beside its settings, in its language (the Console has the sentences).
  *
- * - `pictures`: text in pictures, scans, sound and video. A text that holds a picture is noted in the record
+ * - `pictures`: sound and video, and text in pictures that nobody has read. A text that holds a picture is noted in the record
  * - `names`: a few names and addresses in a hundred that the small model misses, and names in letters that are neither Latin, Greek nor Cyrillic
  * - `passwords`: one without a known shape
  * - `spread`: a number that is spread over several fields of a system, or written in words

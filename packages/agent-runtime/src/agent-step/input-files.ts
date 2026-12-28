@@ -23,13 +23,23 @@ export interface InputFile {
 /** Where it stands, for the model and for a person who reads why it was held. */
 export const placeOf = ({ field }: Pick<InputFile, 'field'>): string => (typeof field === 'string' ? `in "${field}"` : field.message === 'this' ? 'with this message' : 'with an earlier message')
 
-export type FileOfCase = { name: string } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[] } | { kind: 'no_text'; why: Unreadable | 'lost' })
+/** What a program has recognised in the pictures of a file. */
+export interface Recognised {
+  /** Pages that an agent gets as a text, and their words. */
+  pages: number
+  words: number
+  unsure: number
+  /** Pages on which something stands that nobody could read. */
+  unread: number
+}
+
+export type FileOfCase = { name: string; recognised?: Recognised } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[] } | { kind: 'no_text'; why: Unreadable | 'lost' })
 
 export interface CaseFiles {
   /**
    * The text of a file that a person gave with an answer. Null: nobody gave this case such a file.
    *
-   * - Repeat: the same text. A file never changes.
+   * - Repeat: the same text. A file never changes; a word that was read from a picture does, when a person corrects it.
    * - Restart: it is read again.
    * - Cancel: rejects with the reason of `signal`.
    */

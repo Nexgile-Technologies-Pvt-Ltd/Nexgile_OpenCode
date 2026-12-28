@@ -227,6 +227,7 @@ const TABLES: Record<string, string> = {
   record_list_runs: 'x.run_id = $run',
   question_files: 'x.question_id in (select id from questions where run_id = $run)',
   files: 'x.run_id = $run',
+  read_pages: 'x.run_id = $run',
   outside_people: 'x.approval_id in (select id from approvals where run_id = $run) or x.question_id in (select id from questions where run_id = $run)',
   access_questions: 'x.question_id in (select id from questions where run_id = $run)',
   recovery_questions: 'x.question_id in (select id from questions where run_id = $run)',
@@ -412,7 +413,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'worker_calls', 'agent_memory_entries', 'run_tags', 'conversations', 'conversation_turns'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'read_pages', 'worker_calls', 'agent_memory_entries', 'run_tags', 'conversations', 'conversation_turns'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -664,11 +665,16 @@ describe('the time that records stay', () => {
     await talk(second, 2, 'And the other one?', 'Yes.')
     await end(second)
     const left = async () => [(await w.sql`select title is null as untitled from conversations`).map((row: { untitled: boolean }) => row.untitled), (await w.sql`select number from conversation_turns`).map((row: { number: number }) => row.number)]
+    // what was read from the scans that came with a run, too
+    const pages = async () => (await w.sql`select run_id as run from read_pages order by run_id = 'second'`).map(({ run }: { run: string }) => run)
+    for (const { runId } of [first, second]) await w.sql`insert into read_pages (area_id, file_id, page, run_id, state, content, read_at) values ('finance', ${`file of ${runId}`}, 1, ${runId}, 'read', '\\x01', now())`
     expect(await left()).toEqual([[false], [1, 2]])
+    expect(await pages()).toEqual([first.runId, 'second'])
     w.clock.at = Date.now()
     expect((await keep()).deletedRuns).toBe(1)
     // its title was the first message
     expect(await left()).toEqual([[true], [2]])
+    expect(await pages()).toEqual(['second'])
     await w.sql`update runs set ended_at = ended_at - interval '15 days'`
     await setDays(10)
     // a shorter time holds after a week
