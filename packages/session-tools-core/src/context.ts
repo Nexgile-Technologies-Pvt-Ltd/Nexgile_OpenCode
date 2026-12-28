@@ -1442,6 +1442,8 @@ export interface ThreadReportToolCallbacks {
   message?(input: MessageProjectToolInput): Promise<{ message: string }>;
   /** `done_when_progress`: where the thread is in its "Done when" lines, shown live as its checklist. */
   progress?(input: DoneWhenProgressToolInput): Promise<{ message: string }>;
+  /** CWK-2: `report_step`: a step of the thread's cloud run is over. Absent: its run has no steps. */
+  step?(input: ReportStepToolInput): Promise<{ message: string }>;
   /** THR-13: `request_folder`: the thread asks the person for another folder and waits on their answer. */
   requestFolder?(input: RequestFolderToolInput): Promise<{ message: string }>;
   /** THR-14: `run_app`: starts the project's run command where the thread works, on its own port. */
@@ -1468,6 +1470,15 @@ export interface DoneWhenProgressToolInput {
   met?: number[];
   /** Its "Done when" lines in full, when what it was asked changed: they replace its lines first. */
   lines?: string[];
+}
+
+/** CWK-2: what `report_step` is given. */
+export interface ReportStepToolInput {
+  step: 'plan' | 'build' | 'tests';
+  state: 'done' | 'not_possible';
+  summary: string;
+  /** Markdown, with step `plan`. */
+  plan?: string;
 }
 
 /** THR-10: what `message_project` is given. */

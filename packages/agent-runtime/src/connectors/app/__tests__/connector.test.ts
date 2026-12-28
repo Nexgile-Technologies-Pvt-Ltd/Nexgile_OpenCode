@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { connectorTests, type ConnectorRig } from '../../../testing/index.ts'
 import { closedPort } from '../../http/__tests__/world.ts'
-import { appSettingsProblem, openApp } from '../index.ts'
+import { appSettingsProblem, openApp, rightsLackingIn } from '../index.ts'
 import { ODD } from './odd-app.ts'
 import { callOf, connectorTo, OddSystem, settingsAt, text } from './system.ts'
 
@@ -132,6 +132,8 @@ describe('rights', () => {
     return { system, connector: connectorTo({ odd: { settings: settingsAt(system.url, { sign_in: { program: { client_id: 'c' } }, only: { 'send-mail': { to: ['acme.test'] } }, ...more }), secret: 's' } }) }
   }
 
+  const lackingOf = (granted: string | null, more: JsonObject = {}) => rightsLackingIn(openApp({ ...settingsAt('http://127.0.0.1:1'), ...more }, { odd: ODD })!, granted)
+
   test('one that the account does not have is named before anything leaves, with where to get it', async () => {
     const { system, connector } = await programme('Records.Read openid')
     expect((await connector.read(callOf('read-record', { id: 'r-1' }))).kind).toBe('done')
@@ -141,26 +143,29 @@ describe('rights', () => {
       message: 'The account of the connection "odd" may not do this in Odd Records. It needs the rights "Read and change records" (records.write) and "Send mail" (mail.send). An administrator of Odd Records gives it here: https://admin.odd.example.test/rights',
     })
     expect(system.calls.length).toBe(calls)
-    expect(await connector.account('office', 'odd', null)).toEqual({ ok: true, id: 'client_credentials', name: 'Account client_credentials', missing: ['records.write', 'mail.send'] })
+    expect(await connector.account('office', 'odd', null)).toEqual({ ok: true, id: 'client_credentials', name: 'Account client_credentials', granted: 'Records.Read openid' })
+    expect(lackingOf('Records.Read openid')).toEqual({ system: 'Odd Records', rights: [{ right: 'mail.send', title: ODD.rights['mail.send']!.title }, { right: 'records.write', title: ODD.rights['records.write']!.title }], page: 'https://admin.odd.example.test/rights' })
   })
 
   test('a larger right has the smaller ones in it, and a service that says nothing is asked', async () => {
     for (const scope of ['records.all', null]) {
       const { system, connector } = await programme(scope)
       expect((await connector.write(callOf('make-record', { id: 'r-2' }, { key: 'k' }))).kind).toBe('done')
-      expect(await connector.account('office', 'odd', null)).toMatchObject({ ok: true, missing: scope === null ? null : [] })
+      expect(await connector.account('office', 'odd', null)).toMatchObject({ ok: true, granted: scope })
+      expect(lackingOf(scope, { actions: ['make-record'] })).toBeNull()
       expect(system.records.size).toBe(2)
     }
   })
 
   test('only the rights of the allowed actions are missing, and only they are asked for', async () => {
-    const { connector } = await programme('records.read', { actions: ['read-record', 'make-record'], only: {} })
-    expect(await connector.account('office', 'odd', null)).toMatchObject({ missing: ['records.write'] })
-    const scopeOf = (actions?: string[]) => (openApp({ ...settingsAt('http://127.0.0.1:1'), sign_in: { person: { client_id: 'c' } }, ...(actions && { actions }) }, { odd: ODD })!.sign_in as { person: { scope: string } }).person.scope
+    expect(lackingOf('records.read', { actions: ['read-record', 'make-record'] })?.rights.map(({ right }) => right)).toEqual(['records.write'])
+    expect(lackingOf('records.read', { actions: ['read-record'] })).toBeNull()
+    const scopeOf = (actions?: string[], way = 'person') => (openApp({ ...settingsAt('http://127.0.0.1:1'), sign_in: { [way]: { client_id: 'c' } }, ...(actions && { actions }) }, { odd: ODD })!.sign_in as Record<string, { scope: string }>)[way]!.scope
     expect(scopeOf(['read-record'])).toBe('offline records.read')
     expect(scopeOf(['read-record', 'make-record'])).toBe('offline records.write')
     expect(scopeOf()).toBe('offline mail.send records.write')
     expect(scopeOf([])).toBe('offline')
+    expect(scopeOf(['read-record'], 'area')).toBe('offline records.read')
   })
 })
 

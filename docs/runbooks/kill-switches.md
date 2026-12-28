@@ -2134,7 +2134,7 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   only, no switch helps: tell the security contact at once.
 - **What stops**: nobody says who can open a list of demands, makes one for named people, says what a clause delivers, how
   it is accepted, whether a penalty stands on it or that the customer accepted it, and nobody marks what stands outside the
-  contract (403 `feature_disabled`). No clause stands under **Needs attention** on its owner's home.
+  contract (403 `feature_disabled`). No clause stands under **Waits for you** or **Needs attention** on its owner's home.
 - **What stays**: **a list for named people and its files stay closed to everybody else**; the database keeps to it, whatever a switch
   says. Clauses, how far they are, what stands outside the contract and its marks can be read. Lists of demands work as before;
   the day a demand is due is part of every list, so the day of a clause can still be changed.
@@ -2366,6 +2366,18 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   control loses its proof. Proposals wait.
 - **Command and back on**: `kill specs.test_case_rules`, then `set specs.test_case_rules --enabled true`. Guide:
   [../specs/tests.md](../specs/tests.md#cases-and-rules).
+
+### specs.test_data
+
+- **When**: test data (OLD-8) misbehaves: sets are made in great numbers, personal data comes through where it was made harmless, or the
+  reading of uploaded files loads the service.
+- **What stops**: no set is made, changed, kept or used by a test case (every such route answers 403 `feature_disabled`). An upload that
+  waits for its check fails, and its files are deleted. The agent's tool `propose_test_data` is not listed.
+- **What people see**: the page **Test data** says that it is turned off. What is there can still be read, downloaded and deleted.
+- **What stays**: every kept set and the link to its test case. What is over is still deleted: real data on its last day, drafts after
+  7 days, uploads after one day.
+- **Command and back on**: `kill specs.test_data`, then `set specs.test_data --enabled true`. Guide:
+  [../specs/test-data.md](../specs/test-data.md).
 
 ### specs.published_edits
 
@@ -2680,6 +2692,16 @@ platform's key (`PLATFORM_HOSTED_MODEL_API_KEY`); without the key the flag chang
   `set specs.cowork_connected --enabled true`. Calls are refused at the next flag read (10 seconds). What the access may do:
   [cowork-specs-access.md](../security/cowork-specs-access.md).
 
+### specs.run_steps
+
+Not a kill switch yet: the six steps of a cloud run and **Ask for a change** (CWK-2), off by default until the screens that show them
+are there.
+
+- **While it is off**: a new run works as before and has no steps, no run shows any, and a change is refused (403
+  `feature_disabled`). Runs that work go on, with their steps kept. Runbook of the runs: [handoff-cloud-runs.md](handoff-cloud-runs.md).
+- **To look at them**: for one organisation, `set specs.run_steps --enabled true --allow-org <slug>`; for everyone,
+  `set specs.run_steps --enabled true --percent 100`.
+
 ### specs.new_screens
 
 Not a kill switch: the rollout of the new screens of Specs (UIK-1, plan #1848), off by default until all of them are there
@@ -2748,10 +2770,12 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   the list is slow or wrong, or when an address that a customer wrote down is asked too often. The page Agents is then as it was
   before, without folders, tags, people who answer and agents of other platforms, and no release is refused because nobody
   answers for an agent. **Keeps working**: what people noted stays stored, and somebody who leaves is still taken out of it.
-- **`studio.gaps.org`** (epic ORG, #1972) gates every route whose id begins with `studio.access.` or `studio.groups.`
-  ([members of a project](../agents/project-members.md)), and making a project that only some people see. Take it away when
-  changing who sees a project goes wrong. **Keeps working**: a project that only some people see stays shut for everybody
-  else, with the same people and groups as before. The database keeps the rule, and no switch opens a project.
+- **`studio.gaps.org`** (epic ORG, #1972) gates every route whose id begins with `studio.access.`, `studio.groups.` or
+  `studio.locks.` ([members of a project](../agents/project-members.md), [locks](../agents/project-locks.md)), and making a project
+  that only some people see. Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
+  end them. **Keeps working**: a project that only some people see stays shut for everybody else, with the same people and groups
+  as before. The database keeps the rule, and no switch opens a project. **Rests**: locks hold nothing while it is off, because
+  nobody could unlock, and hold again when it is on and their time is not over.
 
 The flags expire on 2027-06-20: the issue that opens a group for everyone removes its flag, and the last one this section.
 

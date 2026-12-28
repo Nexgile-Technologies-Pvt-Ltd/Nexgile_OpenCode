@@ -234,6 +234,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   review: 'specs',
   // UIK-1: the one line at the top of a page (components/PageBar.tsx)
   pageBar: 'specs',
+  // Specs product: WRK-2 (#1882). A long text that is folded to its first lines
+  readOn: 'specs',
   // SHL-1: the side menu of a project and All tools.
   menu: 'specs',
   workItems: 'specs',
@@ -260,6 +262,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   automations: 'specs',
   codeIndex: 'specs',
   drift: 'specs',
+  differences: 'specs',
   feedback: 'specs',
   knowledge: 'specs',
   skillsLibrary: 'specs',
@@ -399,6 +402,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   connections: 'specs',
   // The page of a document: tree, text and panel (PGE-1).
   frame: 'specs',
+  // The one tree beside a document: its search, its filter and what is open (PGE-4)
+  tree: 'specs',
   // IMP-7: what looks wrong and somebody relies on.
   oddities: 'specs',
   // RUL-5: questions to a person who knows the work.
@@ -476,6 +481,13 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.agent.chat.progress.sum.*': 'apps/web/src/specs/agent/chat/progress.ts',
   // LIV-4: the cards of an answer's helpers, by their state and by why one did not simply finish.
   'specs.agent.chat.helpers.*': 'apps/web/src/specs/agent/chat/helpers.ts',
+  // DFT-3: the names of the sides of a difference in a sentence, what a side says when it says nothing, and why an answer was not kept.
+  'specs.differences.answers.change.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
+  'specs.differences.chip.from.*': 'apps/web/src/specs/differences/model.ts',
+  'specs.differences.lost.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
+  'specs.differences.side.*': 'apps/web/src/specs/differences/model.ts',
+  'specs.differences.sideAt.*': 'apps/web/src/specs/differences/model.ts',
+  'specs.differences.sides.silent.*': 'apps/web/src/specs/differences/SideCards.tsx',
   // DSI-7: what is open about a feature that uses AI, by the finding.
   'specs.ai.checks.*': 'packages/spec-model/src/checks.ts',
   // SCP-14: the buttons for one requirement, for those that are ticked and for all, by the action, and what was done.
@@ -563,6 +575,9 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.code.newFile.about.*': 'apps/web/src/studio/code/NewFile.tsx',
   'studio.code.newFile.kinds.*': 'apps/web/src/studio/code/NewFile.tsx',
   'studio.judges.check.*': 'apps/web/src/studio/changes/values.ts',
+  'studio.judges.lines.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
+  'studio.judges.sees.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
+  'studio.judges.texts.*': 'apps/web/src/studio/judges/AddAnswers.tsx',
   'studio.map.about.*': 'apps/web/src/studio/ontology/EntryView.tsx',
   'studio.map.check.*': 'apps/web/src/studio/ontology/EntryView.tsx',
   'studio.map.checked.*': 'apps/web/src/studio/ontology/entry-words.ts',

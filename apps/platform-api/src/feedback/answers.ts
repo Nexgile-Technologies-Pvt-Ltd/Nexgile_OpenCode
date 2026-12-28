@@ -261,7 +261,8 @@ async function raise(tx: OrgTx, env: GiveAnswerEnv, actor: SpecsChangeActor & Fe
   const behind = (await peopleBehind(tx, [theme.id], env.feedback.now())).get(theme.id)!
   await addComment(tx, env.workItems, actor, item.id, { body: raisedComment({ themeKey: themeKey(theme.number), themeTitle: theme.title, themeUrl: env.themeUrl, people: behind.people, thisWeek: behind.thisWeek, reason }) })
   await link(tx, env, actor, theme, item.id)
-  if (item.assigneeId && item.assigneeId !== actor.userId) {
+  if (item.assigneeId) {
+    // (a person who has it themselves is not told: the notifier leaves the actor out)
     await env.notifier.notify(tx, {
       type: 'specs.work_item.raised',
       orgId: tx.orgId,

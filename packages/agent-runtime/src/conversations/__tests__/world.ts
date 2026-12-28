@@ -40,9 +40,12 @@ export interface MoreOfMessage {
   person?: typeof MIA
   seenBy?: 'asker' | 'everyone'
   files?: string[]
+  headers?: Headers
 }
 
 export class TalkWorld {
+  /** What the connections of the area pass on from the headers of a message. */
+  passesOn: string[] = []
   private rules: ContentPolicy = DEFAULT_CONTENT_POLICY
   releaseDays = 30
   recordDays: number | null = null
@@ -83,7 +86,7 @@ export class TalkWorld {
       cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run), startSchedules: () => Promise.resolve(), pauseMs: 100,
     })
     const talks = new Conversations({
-      store, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args) }, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, shownToPeople: this.policy.shownToPeople }),
+      store, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args) }, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, shownToPeople: this.policy.shownToPeople }), passesOn: () => this.passesOn,
       files: { isOn: () => this.fileRules !== null, whenAllLookedAt: (...args) => this.files.whenAllLookedAt(...args) },
       onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run),
       goOn: async (_area, runId, { person, reason }) => {

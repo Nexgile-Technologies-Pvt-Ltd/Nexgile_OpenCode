@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaul
 import { endSignIn } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call } from './callers.ts'
-import { helpdeskIn, HelpdeskWorld, Talker, type Took, wordsOf } from './helpdesk.ts'
+import { helpdeskIn, HelpdeskWorld, type Says, Talker, type Took, wordsOf } from './helpdesk.ts'
 import { TalkWindow } from './talk-window.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -149,7 +149,7 @@ describe('stop', () => {
   })
 
   test('for one that waits for an approval, by its number, and an approval that comes later books nothing', async () => {
-    world.script = ({ answers }) => (answers.length === 0 ? { tool: 'get-invoice', input: { invoiceId: 'INV-2' } } : { tool: 'book-refund', input: { invoiceId: 'INV-2', amount: '10.00' } })
+    world.script = ({ answers }): Says => (answers.length === 0 ? { tool: 'get-invoice', input: { invoiceId: 'INV-2' } } : { tool: 'book-refund', input: { invoiceId: 'INV-2', amount: '10.00' } })
     const took = await mia.begin('Please pay INV-2 back.')
     const page = windowOn(took)
     await page.open()

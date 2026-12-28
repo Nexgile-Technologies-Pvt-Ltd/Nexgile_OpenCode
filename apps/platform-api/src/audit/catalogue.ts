@@ -40,6 +40,7 @@ import {
   AUTOMATION_ACTION_TYPES,
   AUTOMATION_EDIT_FIELDS,
   SKILL_PROPOSAL_KINDS,
+  SKILL_TRY_LIMITS,
   AUTOMATION_FINAL_RUN_STATUSES,
   AUTOMATION_LIMITS,
   AUTOMATION_PAUSED_REASONS,
@@ -136,6 +137,8 @@ import {
   STUDIO_CASE_BECAUSE,
   STUDIO_GIT_PROBLEMS,
   STUDIO_KEY_HOLDERS,
+  STUDIO_LOCK_LIMITS,
+  STUDIO_LOCK_PARTS,
   STUDIO_REPORT_SOURCES,
   STUDIO_TEST_RULES,
   STUDIO_WHO_WAS_RIGHT,
@@ -445,6 +448,8 @@ const CloudRunDetails = z.strictObject({
   items: Count.optional(),
   /** How many items outside the run it is queued behind. */
   waitsFor: Count.optional(),
+  /** CWK-2: the round that a change began. */
+  round: Count.optional(),
   errorCode: Code.optional(),
   spentUsd: z.number().min(0).max(1_000_000).optional(),
   durationMs: Count.optional(),
@@ -2859,6 +2864,12 @@ export const AUDIT_ACTIONS = {
     description: 'A product or steering document, a project skill or a feature document was deleted; it is purged after 30 days and its name stays taken until then.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'steering' },
   },
+  'specs.project_document.restored': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, kind: z.literal('skill') }),
+    description: 'A project skill that a proposal of **Improve our skills** had deleted is there again (LRN-5).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'skill' },
+  },
   'specs.steering.front_matter_changed': {
     targetType: 'spec_document',
     details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind, revision: z.number().int().min(1), fields: z.array(z.enum(FRONT_MATTER_FIELDS)).min(1).max(FRONT_MATTER_FIELDS.length) }),
@@ -4249,6 +4260,12 @@ export const AUDIT_ACTIONS = {
     description: 'Someone stopped a cloud run (the person who asked, the workspace owner or a project Admin); its thread is told to stop.',
     sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-12', status: 'stopped', source: 'person', errorCode: 'stopped_by_person', spentUsd: 0.42 },
   },
+  'work_item.cloud_run_change_requested': {
+    targetType: 'work_item',
+    details: CloudRunDetails,
+    description: 'Someone asked for a change of what a cloud run made: the same run goes on with another round (never the words).',
+    sample: { runId: '01a2273d-97a2-7000-9e62-918f72541cb1', item: 'NEX-12', status: 'queued', source: 'person', spentUsd: 1.2345, round: 2 },
+  },
   'work_item.cloud_run_taken_over': {
     targetType: 'work_item',
     details: z.strictObject({ runId: Uuid, item: WorkItemDetails.shape.item, previousAssigneeId: Uuid }),
@@ -4376,8 +4393,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.difference.decided': {
     targetType: 'drift_difference',
-    details: z.strictObject({ ...DIFFERENCE, was: z.enum(DIFFERENCE_STATES), answer: z.enum(DECIDED_DIFFERENCE_STATES) }),
-    description: 'A person said which side of a difference is wrong, or that it is none (DFT-1). Never the reason.',
+    details: z.strictObject({ ...DIFFERENCE, was: z.enum(DIFFERENCE_STATES), answer: z.enum(DECIDED_DIFFERENCE_STATES), right: z.number().int().min(1).max(5).optional() }),
+    description: 'A person said which side of a difference is wrong, or that it is none (DFT-1); `right` is the place that is right, when they named one (DFT-3). Never the reason.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, was: 'open', answer: 'code_wrong' },
   },
   'specs.difference.asked': {
@@ -6199,6 +6216,36 @@ export const AUDIT_ACTIONS = {
     description: 'A person rejected a proposal of **Improve our skills** (LRN-4), and whether they gave a reason, never its words.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill', with_reason: true },
   },
+  'specs.skill_proposal.accepted': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS), made_id: Uuid.nullable() }),
+    description: 'A person accepted a proposal of **Improve our skills** (LRN-5), and the skill or automation that this made. The change itself has rows of its own.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill', made_id: null },
+  },
+  'specs.skill_proposal.taken_back': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS) }),
+    description: 'A person took back in one press what an accepted proposal of **Improve our skills** had changed (LRN-5).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill' },
+  },
+  'specs.skill_proposal.recommended': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS), recommend: z.boolean() }),
+    description: 'A person who may not accept a proposal of **Improve our skills** recommended it, or took that back (LRN-5).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill', recommend: true },
+  },
+  'specs.skill_proposal.sent': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS) }),
+    description: 'A person told the one whom a proposed automation is for about it (LRN-5): only they can set it up.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'new_automation' },
+  },
+  'specs.skill_proposal.tried': {
+    targetType: 'skill_proposal',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(SKILL_PROPOSAL_KINDS), questions: z.number().int().min(1).max(SKILL_TRY_LIMITS.questions), max_cost_usd: z.number().min(0) }),
+    description: 'A person tried a proposal of **Improve our skills** on questions that people asked before (LRN-5): how many, and what it may cost. Never a question or an answer.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'change_skill', questions: 5, max_cost_usd: 2 },
+  },
   'automations.updated': {
     targetType: 'automation',
     details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(AUTOMATION_EDIT_FIELDS)).min(1).max(AUTOMATION_EDIT_FIELDS.length), awaiting_take_over: z.boolean() }),
@@ -6436,6 +6483,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ access: z.enum(STUDIO_PROJECT_ACCESS), was: z.enum(STUDIO_PROJECT_ACCESS) }),
     description: 'An owner or admin said whether everybody sees a new project, or its maker alone at first (`people`). The projects that are there stay as they are.',
     sample: { access: 'people', was: 'everyone' },
+  },
+  // ORG-4: what is locked in a project. The path of a file, and the reason; never what is in it, nor the words of whoever asks.
+  'studio.lock.set': {
+    targetType: 'studio_project',
+    details: z.strictObject({ lockId: Uuid, part: z.enum(STUDIO_LOCK_PARTS), path: z.string().max(200).optional(), version: Count, until: IsoTime.nullable(), reason: z.string().max(STUDIO_LOCK_LIMITS.reason) }),
+    description: 'A person locked a project of Studio, a folder or a file in it (`path`), and said why. From then on nobody changes it, whichever way: `version` was the newest one. `until`: when it ends by itself.',
+    sample: { lockId: '0192f0c1-1111-7000-8000-000000000005', part: 'file', path: 'rules/limits.yaml', version: 12, until: '2027-01-08T17:00:00.000Z', reason: 'The audit of December looks at this version.' },
+  },
+  'studio.lock.asked': {
+    targetType: 'studio_project',
+    details: z.strictObject({ lockId: Uuid }),
+    description: 'A person who may change the project asked that it is unlocked. Whoever locked it was told.',
+    sample: { lockId: '0192f0c1-1111-7000-8000-000000000005' },
+  },
+  'studio.lock.ended': {
+    targetType: 'studio_project',
+    details: z.strictObject({ lockId: Uuid, part: z.enum(STUDIO_LOCK_PARTS), path: z.string().max(200).optional(), asked: Count }),
+    description: 'A person unlocked a project of Studio, or a part of it. `asked`: how many had asked for that. A lock that ends by itself has no row: the row that set it says when.',
+    sample: { lockId: '0192f0c1-1111-7000-8000-000000000005', part: 'file', path: 'rules/limits.yaml', asked: 1 },
   },
   'studio.group.created': {
     targetType: 'org_group',
@@ -6705,14 +6771,14 @@ export const AUDIT_ACTIONS = {
   },
   'studio.runtime.ordered': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests']), orderId: Uuid, projectId: Uuid, version: Count }),
-    description: 'A person let a Runtime run a version of a project in a test area: one try of it, or its tests.',
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge']), orderId: Uuid, projectId: Uuid, version: Count }),
+    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, or a judge that looks at marked answers.',
     sample: { kind: 'try', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01', projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', version: 7 },
   },
   'studio.runtime.order_stopped': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests']), orderId: Uuid }),
-    description: 'A person stopped a try or a test run that a Runtime had not ended.',
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge']), orderId: Uuid }),
+    description: 'A person stopped a try, a test run or the measuring of a judge that a Runtime had not ended.',
     sample: { kind: 'tests', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01' },
   },
 
@@ -6766,6 +6832,49 @@ export const AUDIT_ACTIONS = {
     sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9 },
   },
 
+  // QUA-1: the library of judges (ids, numbers and which kind it is; never a word of a judge, an answer or a reason, and never a mark)
+  'studio.judge.written': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ version: Count, kind: z.enum(['yes_no', 'percent', 'points', 'levels', 'program']) }),
+    description: 'A person wrote a judge of the organisation, or a new version of it. No project has it before somebody takes it there. `kind`: how it counts, or that a program looks at the answer.',
+    sample: { version: 2, kind: 'points' },
+  },
+  'studio.judge.deleted': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ projects: Count }),
+    description: 'A person deleted a judge of the organisation for good, with the answers that people had marked for it. `projects`: those that have the judge, which keep it.',
+    sample: { projects: 3 },
+  },
+  'studio.judge.taken': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ projectId: Uuid, from: Count.nullable(), number: Count, version: Count, on: z.boolean() }),
+    description: 'A person took a judge into a project, or its newer version (`number`) in place of an older one (`from`). `version`: that of the project. `on`: it judges every test of the project from now on.',
+    sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9, on: true },
+  },
+  'studio.judge.answers_added': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ answers: Count }),
+    description: 'A person added answers that people mark, to see whether the judge finds the same. `answers`: how many.',
+    sample: { answers: 20 },
+  },
+  'studio.judge.answer_marked': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ answerId: Uuid, marked: z.boolean() }),
+    description: 'A person gave an answer another mark, or took the mark away (`marked` is false).',
+    sample: { answerId: '0192f0c1-1111-7000-8000-000000000003', marked: true },
+  },
+  'studio.judge.answer_deleted': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ answerId: Uuid }),
+    description: 'A person deleted an answer that people mark for a judge.',
+    sample: { answerId: '0192f0c1-1111-7000-8000-000000000003' },
+  },
+  'studio.judge.measured': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ measurementId: Uuid, projectId: Uuid, version: Count, answers: Count, times: Count }),
+    description: 'A person let a connected Runtime ask a judge about the answers that people have marked, to see whether it finds the same. `times`: how often it looks at each of them.',
+    sample: { measurementId: '0192f0c1-1111-7000-8000-000000000004', projectId: '0192f0c1-1111-7000-8000-000000000002', version: 2, answers: 20, times: 1 },
+  },
   // #1771: the shared texts (ids and numbers; never a title or a text).
   'studio.text.written': {
     targetType: 'studio_text',

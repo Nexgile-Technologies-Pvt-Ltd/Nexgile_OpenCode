@@ -7,39 +7,47 @@
  * - `specs.cloudRuns.create` (`specs.workItem.write` on the item; 20 an hour per person, the same number as
  *   `HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`; `Idempotency-Key` under PLT-13's rule; OPS-16's `specs.run_in_cloud` gates
  *   it): `createCloudRun` in the route's transaction, answered 202 `{ run }`.
- * - `specs.cloudRuns.list` and `.get` (`specs.project.view`; 120 a minute).
+ * - `specs.cloudRuns.list` and `.get` (`specs.project.view`; 240 a minute: a page that shows a run at work reads it every two seconds).
  * - `specs.cloudRuns.stop` (`specs.project.view` to see it; the person who asked, the workspace's owner or a project
  *   Admin may stop it; 60 a minute): the run ends `stopped` in its own transaction, then the runner stops the thread.
+ * - `specs.cloudRuns.askForChange` (`specs.workItem.write` on the run's project, and owner or editor of its workspace; 20 an hour;
+ *   `Idempotency-Key`; OPS-16's `specs.run_steps` gates it): `askForChange` of changes.ts, answered 202 `{ run }`.
+ * - What a run costs is told to who may change the project's work items; its steps while `specs.run_steps` is on (`runsFor`).
  * - `specs.cloudRuns.storyOptions` and `.createForStories`: the same for stories of a spec (stories.ts); a request makes a run
  *   for each story, all or none, and the person's hourly number counts each of them.
  * Audit rows are the module's own (`work_item.cloud_run_*`, written with the change), so the routes say `audit: { none }`.
  */
 import type { OrgTx } from '@nexgile/db'
-import { WORKSPACE_STATES, type CloudRunOptions, type HANDOFF_ROUTES, type WorkspaceState } from '@nexgile/platform-client'
+import { WORKSPACE_STATES, type CloudRun, type CloudRunOptions, type HANDOFF_ROUTES, type WorkspaceState } from '@nexgile/platform-client'
 import { handoffConfigOf } from '../agent-limits/limits.ts'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
+import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { openableWorkspaces } from '../modules/runners/store.ts'
-import { specsResolver } from '../specs/authz.ts'
+import { allowedSpecsActions, findAnyProject, heldActionsOn, specsResolver } from '../specs/authz.ts'
 import { actorOf, specResource, traceProject } from '../specs/http.ts'
 import { openRequestsOf } from '../specs/project-requests/links.ts'
 import { keyOfRequest } from '../specs/project-requests/store.ts'
 import { dependenciesOf, itemResource, readItem, requireItem } from '../specs/work-items/records.ts'
 import { workItemsContext } from '../specs/work-items/routes.ts'
 import { scopeOn } from '../specs/scope/flag.ts'
+import { askForChange, mayAskForChange } from './changes.ts'
 import { handoffEnvOf } from './env.ts'
 import { budgetBounds, configuredHandoffEnv, createCloudRun, observeFinished, stopCloudRun, stopRunnerThread, type HandoffEnv } from './service.ts'
 import { createStoryRuns, storyRunOptions } from './stories.ts'
-import { activeRunOfItem, listRunsOfItem, readRun, runJson } from './store.ts'
+import { activeRunOfItem, listRunsOfItem, readRun, runJson, type RunRow } from './store.ts'
 import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
 /** Step 14's route rules. */
 export const CLOUD_RUN_CREATES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
 export const CLOUD_RUN_STOPS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 export const CLOUD_RUN_READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+/** A run at work is read every two seconds by each page that shows it: a few tabs of one person stay well below. */
+export const CLOUD_RUN_LIVE_READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
+export const CLOUD_RUN_CHANGES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
 
 const OWN_AUDIT = 'the hand-off module writes its own audit rows (work_item.cloud_run_*) in the transaction of each change'
 
@@ -89,6 +97,24 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
   // main.ts configures the process's environment; an app built without it uses its own deps
   let own: HandoffEnv | null = null
   const envOf = (): HandoffEnv => configuredHandoffEnv() ?? (own ??= handoffEnvOf(deps))
+
+  /** Runs of one project as this person sees them. */
+  async function runsFor(ctx: RequestContext, tx: OrgTx, runs: readonly RunRow[]): Promise<CloudRun[]> {
+    if (runs.length === 0) return []
+    const env = envOf()
+    const { userId } = actorOf(ctx)
+    const project = await findAnyProject(tx, runs[0]!.projectId)
+    const mayChange = project !== null && (await allowedSpecsActions(tx, { userId }, project)).allowed.includes('workItem.write')
+    // an editor of a project that is read only now still sees what its runs cost
+    const seesCosts = mayChange || (project !== null && (await heldActionsOn(tx, { userId }, project)).includes('workItem.write'))
+    const steps = env.flagEnabled('specs.run_steps', { orgId: tx.orgId, userId })
+    const open = await openableWorkspaces(tx, runs.map((r) => r.workspaceId), userId, ctx.org!.role)
+    const out: CloudRun[] = []
+    for (const r of runs) out.push(runJson(r, { mayOpen: open.has(r.workspaceId), seesCosts, steps, mayAsk: steps && mayChange && (await mayAskForChange(tx, r, userId)), now: env.now() }))
+    return out
+  }
+  const runFor = async (ctx: RequestContext, tx: OrgTx, run: RunRow): Promise<{ run: CloudRun }> => ({ run: (await runsFor(ctx, tx, [run]))[0]! })
+
   return {
     'specs.cloudRuns.options': {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: itemResource },
@@ -108,7 +134,7 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
-        const { tx, role } = orgScope(ctx)
+        const { tx } = orgScope(ctx)
         const run = await createCloudRun(envOf(), tx, {
           key: params.key,
           workspaceId: body.workspaceId,
@@ -125,7 +151,7 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
           work: workItemsContext(deps, ctx),
         })
         traceProject(ctx, run.projectId)
-        return { run: runJson(run, (await openableWorkspaces(tx, [run.workspaceId], actor.userId, role)).has(run.workspaceId)) }
+        return runFor(ctx, tx, run)
       },
     },
 
@@ -146,7 +172,7 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
-        const { tx, role } = orgScope(ctx)
+        const { tx } = orgScope(ctx)
         const { baseBranch, budgetUsd, takeOver } = body
         const runs = await createStoryRuns(envOf(), tx, {
           specId: params.specId,
@@ -162,35 +188,45 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
           work: workItemsContext(deps, ctx),
         })
         traceProject(ctx, runs[0]!.projectId)
-        const open = await openableWorkspaces(tx, [body.workspaceId], actor.userId, role)
-        return { runs: runs.map((run) => runJson(run, open.has(run.workspaceId))) }
+        return { runs: await runsFor(ctx, tx, runs) }
       },
     },
 
     'specs.cloudRuns.list': {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: itemResource },
-      rateLimit: CLOUD_RUN_READS,
+      rateLimit: CLOUD_RUN_LIVE_READS,
       audit: null,
       async handle(ctx, { params, query }) {
         const tx = orgScope(ctx).tx
         const loc = await requireItem(tx, params.key)
         traceProject(ctx, loc.projectId)
-        const runs = await listRunsOfItem(tx, loc.id, query.limit)
-        const open = await openableWorkspaces(tx, runs.map((r) => r.workspaceId), actorOf(ctx).userId, orgScope(ctx).role)
-        return { runs: runs.map((r) => runJson(r, open.has(r.workspaceId))) }
+        return { runs: await runsFor(ctx, tx, await listRunsOfItem(tx, loc.id, query.limit)) }
       },
     },
 
     'specs.cloudRuns.get': {
       authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: runResource },
-      rateLimit: CLOUD_RUN_READS,
+      rateLimit: CLOUD_RUN_LIVE_READS,
       audit: null,
       async handle(ctx, { params }) {
-        const { tx, role } = orgScope(ctx)
+        const { tx } = orgScope(ctx)
         const run = await readRun(tx, params.runId)
         if (!run) throw new ApiError('not_found')
         traceProject(ctx, run.projectId)
-        return { run: runJson(run, (await openableWorkspaces(tx, [run.workspaceId], actorOf(ctx).userId, role)).has(run.workspaceId)) }
+        return runFor(ctx, tx, run)
+      },
+    },
+
+    'specs.cloudRuns.askForChange': {
+      authz: { action: 'specs.workItem.write', orgFrom: 'params.orgId', resource: runResource },
+      rateLimit: CLOUD_RUN_CHANGES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const actor = actorOf(ctx)
+        const { tx } = orgScope(ctx)
+        const run = await askForChange(envOf(), tx, { runId: params.runId, text: body.text, userId: actor.userId, ...(actor.meta ? { meta: actor.meta } : {}) })
+        traceProject(ctx, run.projectId)
+        return runFor(ctx, tx, run)
       },
     },
 
@@ -201,11 +237,11 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
       async handle(ctx, { params }) {
         const env = envOf()
         const actor = actorOf(ctx)
-        const { run, stopped, mayOpen } = await deps.db.withOrg(
+        const { run, stopped, answer } = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
             const end = await stopCloudRun(env, tx, params.runId, { userId: actor.userId, ...(actor.meta ? { meta: actor.meta } : {}) })
-            return { ...end, mayOpen: (await openableWorkspaces(tx, [end.run.workspaceId], actor.userId, ctx.org!.role)).has(end.run.workspaceId) }
+            return { ...end, answer: await runFor(ctx, tx, end.run) }
           },
           { userId: actor.userId, name: 'handoff.runs.stop' },
         )
@@ -215,7 +251,7 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
           // The thread stops now (its own `stopped` event follows); a run that had no thread yet has nothing to stop.
           await stopRunnerThread(env, run)
         }
-        return { run: runJson(run, mayOpen) }
+        return answer
       },
     },
   }

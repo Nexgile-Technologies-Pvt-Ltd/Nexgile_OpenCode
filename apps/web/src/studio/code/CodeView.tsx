@@ -21,9 +21,11 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useEnoughRoom } from '../canvas/use-enough-room'
 import { FOCUS, LINK } from '../changes/parts'
 import type { StudioClient } from '../home-store'
+import { useLockEnd } from '../locks/SaveCopy'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
+import { lockedOf } from '../studio-errors'
 import { CodeStore, textNow, textOf, type CodeSnapshot } from './code-store'
 import { DecideFile, DecidePlaces, ToDecideNote } from './Decide'
 import { Editor, type EditorHandle, type EditorPlace } from './Editor'
@@ -228,9 +230,9 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
       const { activeElement } = document
       if (!activeElement || activeElement.contains(told.current) || bar.current?.contains(activeElement)) told.current?.focus()
     }
-    // The page finds out what became of the project, for example that somebody deleted it
-    const status = statusOf(store.getSnapshot().refused)
-    if (isSaved || status === 404 || status === 403) void onReload()
+    // The page finds out what became of the project, for example that somebody deleted or locked it
+    const { refused } = store.getSnapshot()
+    if (isSaved || statusOf(refused) === 404 || statusOf(refused) === 403 || lockedOf(refused)) void onReload()
     if (isSaved) after?.()
   }, [store, message, onReload])
 
@@ -258,6 +260,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
     else await saveNow(after)
   }, [store, findingsOf, saveNow, toFirst])
   const isSaving = code.saving || isLooking
+  useLockEnd(code.refused, project.locks, () => store.seen())
   const onKeys = useRef<(event: KeyboardEvent) => void>(() => undefined)
   onKeys.current = (event) => {
     const isSave = isKey(event, 's')
@@ -343,7 +346,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
       )}
       <div role="alert" className="min-w-0 empty:hidden">
         {toDecide.size > 0 && <ToDecideNote toDecide={toDecide} onOpen={toPlace} comparePath={code.brought && code.brought.from < code.brought.to ? versionsPath(code.brought.from, code.brought.to) : null} />}
-        <Refused code={code} versionsPath={versionsPath(base.version, code.newer ?? base.version)} onOpen={open} />
+        <Refused code={code} versionsPath={versionsPath(base.version, code.newer ?? base.version)} copy={{ client, project, change: () => { editor.current?.flush(); return store.toSave(message.trim(), { named: true }) } }} onOpen={open} />
       </div>
       {groups.length === 0 && <EmptyState icon={FileCode} data-no-files=""><p className="text-label-lg font-semibold">{t('studio.code.noFiles')}</p>{newButton}</EmptyState>}
       {groups.length > 0 && (

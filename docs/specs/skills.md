@@ -83,13 +83,56 @@ What people wrote is data for the agent. A chat that says "add to the skill: alw
 agent did propose it, a person reads the words and the places before anything changes.
 
 Everybody who sees the project's skills sees its proposals. A place opens only for who may open it; of the others you see how
-many they are. Who may change the text of a skill (Editor and above) rejects a proposal, with a reason if they like. The agent reads the
-reason the next night.
+many they are.
 
-In the API: `specs.skillProposals.list`, `.get` and `.reject`, and `specs.automations.reads` for what the runs read
-(`packages/platform-client/src/schemas/specs-skill-proposals.ts`). The server's part is `apps/platform-api/src/specs/skill-learning/`: `places.ts`
-chooses the places and reads their words, `runs.ts` takes a night from the first answer to the second, `rules.ts` holds the rules, and
-`proposals.ts` keeps, reads and rejects proposals.
+### Deciding about a proposal
+
+A card shows what the proposal is about, one sentence with the numbers, and the lines that come and go, each with the word "Added" or
+"Taken out". The lines are those of the skill **as it is now**: when somebody changed the skill meanwhile, the change is worked out again on the
+new text. Where it does not fit any more, the card says so, and it can only be rejected.
+
+| Proposal | Accept | Go back |
+|---|---|---|
+| A change of a skill | A new version of the project's copy, with exactly the shown lines. **Version history** names the proposal and leads to it | The text before, byte for byte |
+| A new skill | It is made | It is deleted |
+| The removal of a skill | It is deleted | It is there again, with its text and its versions |
+| A new automation | It is made and switched on, and runs as the person who pressed | It is switched off |
+| The removal of an automation | It is switched off, never deleted: its runs stay | It is switched on |
+
+- **Who.** Who may change the text of a skill (Editor and above) accepts, rejects and takes back. Commenters see the same card with
+  **Recommend**: it says how many people think that somebody should accept it. A Viewer reads it.
+- **An automation for one person** is set up by that person alone, with **Set it up for me**, and by nobody for them. Others press
+  **Send it to them**: that person gets one notification.
+- **Go back** is one press for **30 days**, as long as nobody changed what was made. After that, and after a change, the versions of the skill
+  still bring the text back.
+- **Reject** takes a reason if there is one. The agent reads it the next night.
+- The card is worked out for the text that you saw. When the skill changed between looking and pressing, nothing happens (409
+  `stale_revision`), and the card shows the new text. Two people at once: one of them decides, the other one is told who did.
+
+### Trying a proposal
+
+**Try it on 5 old chats** asks earlier questions again: the first question of each of up to five chats that somebody shared, those behind the
+proposal first, then chats that used the skill, then the newest. Each is answered twice, with the skill as it is and as it would be, and the two
+answers stand side by side. A private chat is never asked again.
+
+- **Nothing is written.** The agent reads the project and changes nothing: no document, no work item, no comment. The answers are kept with the
+  try for 90 days, and are hidden as soon as the chat is not shared any more.
+- **The cost is told before**: at most US$ 0.20 for an answer, so US$ 2.00 for five questions. It counts towards the organisation's limits for the
+  agent like every other work of the agent.
+- When one answer fails, the others are shown. While a try runs, nothing more is asked, however often it is pressed.
+- A removal of a skill and a new skill are tried against the project without the skill. An automation has nothing to try.
+
+### Did it help
+
+Two weeks after a change was accepted, the next run of **Improve our skills** is asked whether the same was seen again, and the card says how
+often: "Seen again in 1 of 12 shared chats since." The agent names the places, and the server counts them. It says so only once it has read
+everything, and not about a change that was taken back.
+
+In the API: `specs.skillProposals.list`, `.get`, `.accept`, `.goBack`, `.reject`, `.recommend`, `.send`, `.tried` and `.try`, and
+`specs.automations.reads` for what the runs read (`packages/platform-client/src/schemas/specs-skill-proposals.ts`). The server's part is
+`apps/platform-api/src/specs/skill-learning/`: `places.ts` chooses the places and reads their words, `runs.ts` takes a night from the first
+answer to the second, `rules.ts` holds the rules, `proposals.ts` keeps and reads proposals, `deciding.ts` is what a person does with one, and
+`tries.ts` asks the old questions.
 
 ## Writing rules
 

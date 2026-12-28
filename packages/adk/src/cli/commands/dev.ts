@@ -121,6 +121,7 @@ class Development {
   private inUse: Source | null = null
   /** The test whose input the last run had. */
   private test: string | undefined
+  private takesFiles = false
   private wasReady = false
   private changes = 0
   private recorder: Recorder | null = null
@@ -204,6 +205,7 @@ class Development {
       for (;;) {
         try {
           running = await program.start(settings.text, settings.env, this.address, stop)
+          this.takesFiles = settings.takesFiles
           return
         } catch (err) {
           // another folder took it in the same moment
@@ -314,7 +316,7 @@ class Development {
     const possible = testsOfWorkflows(pkg)
     const name = test ?? (possible.length === 1 ? possible[0] : undefined)
     if (name === undefined) return this.tell(possible.length === 0 ? 'The package has no test that starts a workflow. Write one into tests/.' : `Which one? Type ${possible.map((one) => `run ${one}`).join(', or ')}.`)
-    await startWith(developer, pkg, name)
+    await startWith(developer, pkg, name, { takesFiles: this.takesFiles })
     this.test = name
   }
 

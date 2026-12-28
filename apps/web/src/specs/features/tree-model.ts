@@ -48,20 +48,18 @@ export function titleMatches(title: string, filter: string, locale?: string): bo
   return wanted === '' || fold(title, locale).includes(wanted)
 }
 
+/** What the moves need to know of a feature: also those of the tree beside a document (`contents/spec-tree.ts`). */
+export type PlacedFeature = Pick<FeatureTreeNode, 'id' | 'parentId' | 'level'>
+
 /** The parent of a node as the tree shows it: null when its stored parent is not in the list. */
-function treeParent(nodes: readonly FeatureTreeNode[], ids: ReadonlySet<string>, node: FeatureTreeNode): string | null {
+function treeParent(ids: ReadonlySet<string>, node: PlacedFeature): string | null {
   return node.parentId !== null && ids.has(node.parentId) ? node.parentId : null
 }
 
 /** Each feature's sub-features in the server's order (the top under null). */
-export function childrenOf(nodes: readonly FeatureTreeNode[]): Map<string | null, FeatureTreeNode[]> {
+export function childrenOf<N extends PlacedFeature>(nodes: readonly N[]): Map<string | null, N[]> {
   const ids = new Set(nodes.map((n) => n.id))
-  const out = new Map<string | null, FeatureTreeNode[]>()
-  for (const n of nodes) {
-    const p = treeParent(nodes, ids, n)
-    out.set(p, [...(out.get(p) ?? []), n])
-  }
-  return out
+  return Map.groupBy(nodes, (n) => treeParent(ids, n))
 }
 
 export interface RowOptions {
@@ -134,21 +132,21 @@ export type MoveRefusal = 'first' | 'last' | 'noPrevious' | 'top' | 'tooDeep' | 
 export type MovePlan = { ok: true; featureId: string; body: MoveFeatureBody } | { ok: false; featureId: string; reason: MoveRefusal }
 
 /** How many levels a feature and its sub-features take (1 for one without). */
-export function heightOf(nodes: readonly FeatureTreeNode[], id: string): number {
+export function heightOf(nodes: readonly PlacedFeature[], id: string): number {
   const children = childrenOf(nodes)
   const walk = (at: string, depth: number): number => (depth > 64 ? 1 : 1 + Math.max(0, ...(children.get(at) ?? []).map((c) => walk(c.id, depth + 1))))
   return walk(id, 0)
 }
 
 /** True when `candidate` is `id` or one of its sub-features. */
-export function isWithin(nodes: readonly FeatureTreeNode[], candidate: string, id: string): boolean {
+export function isWithin(nodes: readonly PlacedFeature[], candidate: string, id: string): boolean {
   const ids = new Set(nodes.map((n) => n.id))
   const byId = new Map(nodes.map((n) => [n.id, n]))
   let at: string | null = candidate
   for (let steps = 0; at !== null && steps <= nodes.length; steps++) {
     if (at === id) return true
     const node = byId.get(at)
-    at = node ? treeParent(nodes, ids, node) : null
+    at = node ? treeParent(ids, node) : null
   }
   return false
 }
@@ -156,11 +154,11 @@ export function isWithin(nodes: readonly FeatureTreeNode[], candidate: string, i
 const refuse = (featureId: string, reason: MoveRefusal): MovePlan => ({ ok: false, featureId, reason })
 
 /** The move Alt with an arrow asks for. */
-export function keyMove(nodes: readonly FeatureTreeNode[], id: string, arrow: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight', shown: ReadonlySet<string> | null = null): MovePlan {
+export function keyMove(nodes: readonly PlacedFeature[], id: string, arrow: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight', shown: ReadonlySet<string> | null = null): MovePlan {
   const me = nodes.find((n) => n.id === id)
   if (!me) return refuse(id, 'notInTree')
   const ids = new Set(nodes.map((n) => n.id))
-  const parentId = treeParent(nodes, ids, me)
+  const parentId = treeParent(ids, me)
   // with a filter the move is among the siblings the tree shows: Alt+Up passes the one shown above
   const siblings = (childrenOf(nodes).get(parentId) ?? []).filter((n) => shown === null || shown.has(n.id))
   const at = siblings.findIndex((n) => n.id === id)
@@ -178,7 +176,7 @@ export function keyMove(nodes: readonly FeatureTreeNode[], id: string, arrow: 'A
     case 'ArrowLeft': {
       if (parentId === null) return refuse(id, 'top')
       const parent = nodes.find((n) => n.id === parentId)!
-      return { ok: true, featureId: id, body: { parentId: treeParent(nodes, ids, parent), after: parent.id } }
+      return { ok: true, featureId: id, body: { parentId: treeParent(ids, parent), after: parent.id } }
     }
   }
 }
@@ -193,7 +191,7 @@ export function dropZoneAt(offset: number, height: number): DropZone {
 }
 
 /** The move a drop of `draggedId` on `targetId`'s row asks for. */
-export function dropMove(nodes: readonly FeatureTreeNode[], draggedId: string, targetId: string, zone: DropZone): MovePlan {
+export function dropMove(nodes: readonly PlacedFeature[], draggedId: string, targetId: string, zone: DropZone): MovePlan {
   const target = nodes.find((n) => n.id === targetId)
   if (!target || !nodes.some((n) => n.id === draggedId)) return refuse(draggedId, 'notInTree')
   if (draggedId === targetId) return refuse(draggedId, 'self')
@@ -205,12 +203,12 @@ export function dropMove(nodes: readonly FeatureTreeNode[], draggedId: string, t
     return { ok: true, featureId: draggedId, body: { parentId: target.id } }
   }
   if (target.level - 1 + height > FEATURE_TREE_MAX_DEPTH) return refuse(draggedId, 'tooDeep')
-  const parentId = treeParent(nodes, ids, target)
+  const parentId = treeParent(ids, target)
   return { ok: true, featureId: draggedId, body: zone === 'before' ? { parentId, before: target.id } : { parentId, after: target.id } }
 }
 
 /** The tree after `id` moved as `body` says, depth first with new levels (the keys stay until the server answers). */
-export function applyMove(nodes: readonly FeatureTreeNode[], id: string, body: MoveFeatureBody): FeatureTreeNode[] {
+export function applyMove<N extends PlacedFeature>(nodes: readonly N[], id: string, body: MoveFeatureBody): N[] {
   const me = nodes.find((n) => n.id === id)
   if (!me) return [...nodes]
   const children = childrenOf(nodes)
@@ -224,9 +222,9 @@ export function applyMove(nodes: readonly FeatureTreeNode[], id: string, body: M
   }
   into.splice(at, 0, { ...me, parentId: body.parentId })
   children.set(body.parentId, into)
-  const out: FeatureTreeNode[] = []
+  const out: N[] = []
   const seen = new Set<string>()
-  const walk = (n: FeatureTreeNode, parentId: string | null, level: number) => {
+  const walk = (n: N, parentId: string | null, level: number) => {
     if (seen.has(n.id)) return
     seen.add(n.id)
     out.push({ ...n, parentId, level: Math.min(level, FEATURE_TREE_MAX_DEPTH) })
@@ -239,11 +237,11 @@ export function applyMove(nodes: readonly FeatureTreeNode[], id: string, body: M
 }
 
 /** Where a feature is in a tree: its level, its parent and its position among its siblings. */
-export function placeOf(nodes: readonly FeatureTreeNode[], id: string): { level: number; parent: FeatureTreeNode | null; position: number; count: number } | null {
+export function placeOf<N extends PlacedFeature>(nodes: readonly N[], id: string): { level: number; parent: N | null; position: number; count: number } | null {
   const me = nodes.find((n) => n.id === id)
   if (!me) return null
   const ids = new Set(nodes.map((n) => n.id))
-  const parentId = treeParent(nodes, ids, me)
+  const parentId = treeParent(ids, me)
   const siblings = childrenOf(nodes).get(parentId) ?? []
   return { level: me.level, parent: parentId ? nodes.find((n) => n.id === parentId)! : null, position: siblings.findIndex((n) => n.id === id) + 1, count: siblings.length }
 }

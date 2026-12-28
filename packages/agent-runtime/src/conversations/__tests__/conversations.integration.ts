@@ -510,6 +510,23 @@ describe('its end', () => {
     expect(JSON.stringify(events)).not.toContain('Spekulatius')
   })
 
+  test('has with each message the headers that go on to a system, and none of them is left when it is deleted', async () => {
+    t.passesOn = ['x-acme-tenant']
+    await t.activate()
+    const [first, wrong] = [await t.begin('One', { headers: new Headers({ 'x-acme-tenant': 'Marmelade', 'x-other': 'no' }) }), new Headers({ 'x-acme-tenant': 'n\u00f6rth' })]
+    await t.answer(first)
+    const second = await t.send(first.conversation, 'Two')
+    await t.answer(second)
+    expect([(await t.w.row(first.runId)).passOn, (await t.w.row(second.runId)).passOn]).toEqual([{ 'x-acme-tenant': 'Marmelade' }, null])
+    expect([reasonOf(await t.talks.begin({ areaId: 'finance', person: MIA, package: 'refunds', agent: 'refunds', text: 'One', headers: wrong })), reasonOf(await t.talks.send({ areaId: 'finance', person: MIA, conversation: first.conversation, text: 'Three', headers: wrong }))]).toEqual(['header_wrong', 'header_wrong'])
+    t.policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, email: 'hide' } } }
+    expect(reasonOf(await t.talks.send({ areaId: 'finance', person: MIA, conversation: first.conversation, text: 'Three', headers: new Headers({ 'x-acme-tenant': 'ada@acme.test' }) }))).toBe('header_wrong')
+    t.passesOn = []
+    expect(await t.talks.remove('finance', MIA.id, first.conversation)).toBe(true)
+    await t.w.engine.forget(first.runId)
+    expect(await placesWith('Marmelade')).toEqual([])
+  })
+
   test('deleted in the middle of an answer: it ends, and the messages that wait with it', async () => {
     await t.activate()
     t.says([() => new Promise<string>(() => {})])

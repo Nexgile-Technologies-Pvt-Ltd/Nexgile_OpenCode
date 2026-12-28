@@ -64,6 +64,7 @@ export const ROLE_ACTION_NAMES = [
   'studio.git.manage',
   'studio.store.approve',
   'studio.project.share',
+  'studio.project.lock',
   'studio.people.manage',
 ] as const
 

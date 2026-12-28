@@ -12,6 +12,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { AREAS_FLAG, moveChange, readerLabel, specChange, together, type PartChange, type PartReader } from './model'
 
 type Call = Pick<SpecsClient, 'call'>
+type MovedFeature = Pick<FeatureTreeNode, 'id' | 'parentId' | 'title'>
 
 /** People, one a line, under a sentence. */
 function Readers({ text, people, name }: { text: string; people: readonly PartReader[]; name: string }) {
@@ -110,14 +111,14 @@ export function MoveQuestion({ title, change, onAnswer }: { title: string; chang
  * Asks before a move that changes who sees a feature: `ask` answers true at once for one that changes nothing (within the
  * same parent, or where nobody has a part of the project), and after the person's answer for the others.
  */
-export function useMoveQuestion(client: Call, orgId: string, project: Pick<SpecProjectDetail, 'id' | 'hasParts'>): { ask: ((node: FeatureTreeNode, body: MoveFeatureBody) => Promise<boolean>) | undefined; question: ReactNode } {
+export function useMoveQuestion(client: Call, orgId: string, project: Pick<SpecProjectDetail, 'id' | 'hasParts'>): { ask: ((node: MovedFeature, body: MoveFeatureBody) => Promise<boolean>) | undefined; question: ReactNode } {
   const on = useFlag(AREAS_FLAG, orgId) && project.hasParts === true
   const [open, setOpen] = useState<{ title: string; change: PartChange | null; answer(move: boolean): void } | null>(null)
   const waiting = useRef<((move: boolean) => void) | null>(null)
   // a page that goes away answers no, so that nothing moves behind it
   useEffect(() => () => waiting.current?.(false), [])
   const ask = useCallback(
-    async (node: FeatureTreeNode, body: MoveFeatureBody) => {
+    async (node: MovedFeature, body: MoveFeatureBody) => {
       if (body.parentId === node.parentId) return true
       const ids = [node.id, ...(body.parentId ? [body.parentId] : [])]
       let change: PartChange | null = null

@@ -21,7 +21,9 @@
  *   `handoff.resync`; a refusal ends it `refused` with the runner's code and a comment on the item. A wake refused by
  *   PLT-11's quotas ends it `refused` / `quota_exceeded`; a deleted workspace `failed` / `workspace_gone`. A runner that cannot be reached puts the run back to `queued` and fails the PLT-02
  *   job, which PLT-02 retries with its backoff; after the third attempt the run ends `failed` / `runner_unavailable`.
- *   A retry never makes a second thread: the runner answers the first thread of the same `runId`.
+ *   A retry never makes a second thread: the runner answers the first thread of the same `runId`. A round that began with a
+ *   change a person asked for (changes.ts) is dispatched the same way, with the change: the runner gives it to that thread.
+ *   A runner that says of no round that it reports its steps is one from before them: the run is then shown without (CWK-2).
  * - `handoff.watchdog` (`RUNNER_START_TIMEOUT_SECONDS + 60 s` after the request): a run still `queued` or `starting`
  *   then ends `failed` / `runner_unavailable`; a thread the dispatcher starts after that is stopped again.
  * - `handoff.resync` (every 10 minutes while the run is active): a run without an event for 10 minutes has its thread
@@ -33,6 +35,8 @@
  * Logs carry ids, keys, codes and durations: never the brief, the task or thread text.
  */
 import type { OrgTx } from '@nexgile/db'
+import { WorkItemThreadStepsData } from '@nexgile/platform-client/internal'
+import { threadRunStepsSchema, workItemThreadSteps } from '@nexgile/shared/threads/run-steps'
 import { workItemThreadChange, WORK_ITEM_THREAD_REFUSALS, type StartWorkItemThreadRequest, type StartWorkItemThreadResult } from '@nexgile/shared/threads/work-items'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
@@ -40,6 +44,7 @@ import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-
 import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
 import { workspaceRoleFor } from '../modules/runners/access.ts'
 import { runContracts } from './contracts.ts'
+import { runMeetings } from './meetings.ts'
 import { runProjectDocuments } from './project-documents.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { buildBrief } from '../specs/work-items/brief.ts'
@@ -56,10 +61,10 @@ import {
   observeFinished,
   RESYNC_EVERY_MS,
   RESYNC_JOB,
-  runActor,
   runAuditDetails,
   runRepository,
   ROOM_JOB,
+  roundKey,
   runTarget,
   stopRunnerThread,
   WAITING_JOB,
@@ -67,7 +72,8 @@ import {
   type FinishInput,
   type HandoffEnv,
 } from './service.ts'
-import { isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, readTaskPrompt, type RunRow } from './store.ts'
+import { applyRunSteps, dropSteps, type RunStepsInput } from './steps.ts'
+import { isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, readTaskPrompt, roundAskedAt, runActor, type RunRow } from './store.ts'
 import { roomJob, storyBriefOf, waitingJob } from './stories.ts'
 import { applyThreadChange, commentFinishedWithoutPr, type ThreadChangeInput } from './sync.ts'
 
@@ -159,11 +165,18 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
   const baseBranch = run.baseBranch ?? repository.defaultBranch
   const inBranch = spec ? await specInBranch(tx, run, spec.id, baseBranch) : 'none'
   const projectDocuments = await runProjectDocuments(tx, run, { specId: spec?.id ?? null, baseBranch, texts: [brief, ...(spec?.documents.map((d) => d.markdown) ?? [])] })
+  // CWK-2: read by the agents that make the plan of the first round
+  const meetings = run.steps.some((step) => step.step === 'plan') && env.flagEnabled('specs.knowledge', { orgId: tx.orgId, userId: run.requestedBy })
+    ? await runMeetings(tx, { projectId: run.projectId, requestedBy: run.requestedBy, itemIds: items.map((row) => row.id), specId: spec?.id ?? null })
+    : {}
   const base = env.publicUrl.replace(/\/+$/, '')
   const key = keyOf(item)
   const url = `${base}/o/${encodeURIComponent(org[0]?.slug ?? tx.orgId)}/specs/${encodeURIComponent(run.projectKey)}/items/${encodeURIComponent(key)}`
+  const change = run.round > 1 ? run.changes.find((c) => c.round === run.round) : undefined
   return {
     ...common,
+    ...(run.steps.length > 0 ? { steps: true } : {}),
+    ...(change ? { change: { round: change.round, text: change.text, askedBy: change.askedByName?.trim() || 'A person' } } : {}),
     input: {
       item: { id: item.id, key, url, runId: run.id },
       title: story?.title ?? item.title,
@@ -172,6 +185,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
       ...(spec && inBranch !== 'current' ? { specDocuments: spec.documents.map((d) => ({ kind: d.kind, markdown: d.markdown })) } : {}),
       ...(spec && inBranch === 'older' ? { specDocumentsNewer: true } : {}),
       ...projectDocuments,
+      ...meetings,
       repository: repository.fullName,
       ...(run.baseBranch ? { baseBranch: run.baseBranch } : {}),
       requestedBy,
@@ -179,6 +193,9 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
     },
   }
 }
+
+/** The round a job is for; a job from before CWK-2 names none. */
+const roundOf = (payload: Record<string, unknown>): number => (Number.isInteger(payload.round) ? Number(payload.round) : 1)
 
 async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
   const env = handoffEnv()
@@ -192,7 +209,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
     orgId,
     async (tx): Promise<PhaseOne> => {
       const run = await readRun(tx, runId, { lock: true })
-      if (!run || run.status !== 'queued' || run.waitsFor.length > 0 || run.heldBy) return { kind: 'skip' }
+      if (!run || run.status !== 'queued' || run.waitsFor.length > 0 || run.heldBy || roundOf(payload) !== run.round) return { kind: 'skip' }
       if (!env.flagEnabled('specs.run_in_cloud', { orgId, ...(run.requestedBy ? { userId: run.requestedBy } : {}) })) {
         return ended(env, tx, run, { status: 'refused', errorCode: 'feature_disabled', commentOnItem: true })
       }
@@ -290,6 +307,9 @@ async function callFailed(env: HandoffEnv, ctx: JobContext, run: RunRow, err: un
 
 const isRefusal = (code: unknown): code is (typeof WORK_ITEM_THREAD_REFUSALS)[number] => typeof code === 'string' && (WORK_ITEM_THREAD_REFUSALS as readonly string[]).includes(code)
 
+/** From the request of a run's round to its thread working on it. */
+const startMs = (row: RunRow, nowMs: number): number => Math.max(0, (row.round > 1 ? nowMs : (row.startedAt?.getTime() ?? nowMs)) - (row.releasedAt ?? roundAskedAt(row)).getTime())
+
 async function start(env: HandoffEnv, ctx: JobContext, go: Go): Promise<void> {
   const { run } = go
   const target: RunnerCallTarget = { orgId: run.orgId, workspaceId: run.workspaceId }
@@ -316,6 +336,12 @@ async function start(env: HandoffEnv, ctx: JobContext, go: Go): Promise<void> {
     ctx.log.info('Cloud run refused by the runner', { event: 'handoff.start_refused', run_id: run.id, org_id: run.orgId, code })
     return
   }
+  const reports = answer.round === run.round
+  if (run.round > 1 && !reports) {
+    await endRun(env, run.orgId, run.id, { status: 'failed', errorCode: 'start_failed', errorMessage: 'The workspace did not take the change.', commentOnItem: true })
+    ctx.log.warn('Cloud run: the runner took no change', { event: 'handoff.change_not_taken', run_id: run.id, org_id: run.orgId, round: run.round })
+    return
+  }
   const threadId = String(answer.threadId).slice(0, 200)
   const projectId = String(answer.projectId).slice(0, 200)
   const branch = typeof answer.branch === 'string' && answer.branch ? answer.branch.slice(0, 300) : null
@@ -333,9 +359,11 @@ async function start(env: HandoffEnv, ctx: JobContext, go: Go): Promise<void> {
           status = case when status in ('queued', 'starting') then 'running' else status end,
           task_prompt = null, started_at = coalesce(started_at, ${at}), updated_at = ${at}
         where id = ${run.id} and org_id = ${tx.orgId}`
+      if (current.steps.length > 0 && !reports) await dropSteps(tx, run.id)
       const row = (await readRun(tx, run.id)) as RunRow
       const actor = runActor(row)
-      for (const itemId of actor && row.threadId ? itemIdsOf(row) : []) {
+      // the thread of a later round is on its items since the first
+      for (const itemId of actor && row.threadId && row.round === 1 ? itemIdsOf(row) : []) {
         try {
           await addLink(tx, env.work, actor!, itemId, { kind: 'thread', workspaceId: row.workspaceId, threadId: row.threadId! }, 'thread')
         } catch (err) {
@@ -350,11 +378,11 @@ async function start(env: HandoffEnv, ctx: JobContext, go: Go): Promise<void> {
           actor: { type: 'system', id: HANDOFF_SERVICE },
           ...runTarget(row),
           outcome: 'success',
-          details: runAuditDetails(row, { workspaceId: row.workspaceId, durationMs: Math.max(0, (row.startedAt ?? at).getTime() - (row.releasedAt ?? row.createdAt).getTime()) }),
+          details: runAuditDetails(row, { workspaceId: row.workspaceId, durationMs: startMs(row, at.getTime()) }),
         },
         tx,
       )
-      await ctx.queue.enqueue({ kind: RESYNC_JOB, payload: { runId: row.id, n: 1 }, dedupeKey: `handoff-resync:${row.id}:1`, maxAttempts: 3, runAt: new Date(at.getTime() + RESYNC_EVERY_MS) }, tx)
+      await ctx.queue.enqueue({ kind: RESYNC_JOB, payload: { runId: row.id, n: 1, round: row.round }, dedupeKey: `handoff-resync:${roundKey(row.id, row.round)}:1`, maxAttempts: 3, runAt: new Date(at.getTime() + RESYNC_EVERY_MS) }, tx)
       return { late: false as const, row }
     },
     { name: 'handoff.runs.running' },
@@ -365,7 +393,7 @@ async function start(env: HandoffEnv, ctx: JobContext, go: Go): Promise<void> {
     ctx.log.info('Cloud run ended before its thread started: the thread was stopped', { event: 'handoff.late_thread_stopped', run_id: run.id, org_id: run.orgId, status: out.row.status })
     return
   }
-  const durationMs = Math.max(0, (out.row.startedAt?.getTime() ?? env.now()) - (out.row.releasedAt ?? out.row.createdAt).getTime())
+  const durationMs = startMs(out.row, env.now())
   env.metrics.startSeconds.observe({}, durationMs / 1000)
   ctx.log.info('Cloud run started', { event: 'handoff.run_started', run_id: run.id, org_id: run.orgId, item: itemKeyOf(run), workspace_id: run.workspaceId, thread_id: threadId, attempt: ctx.attempt, duration_ms: durationMs })
 }
@@ -377,7 +405,7 @@ async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Prom
   const runId = String(payload.runId ?? '')
   const orgId = ctx.orgId
   if (!orgId || !isUuid(runId)) return
-  const row = await endRun(env, orgId, runId, { status: 'failed', errorCode: 'runner_unavailable', commentOnItem: true }, { onlyIf: (r) => r.status === 'queued' || r.status === 'starting' })
+  const row = await endRun(env, orgId, runId, { status: 'failed', errorCode: 'runner_unavailable', commentOnItem: true }, { onlyIf: (r) => r.round === roundOf(payload) && (r.status === 'queued' || r.status === 'starting') })
   if (row) ctx.log.warn('Cloud run did not start in time', { event: 'handoff.run_unavailable', run_id: runId, org_id: orgId, item: itemKeyOf(row) })
 }
 
@@ -392,6 +420,16 @@ function changeOfProject(project: unknown, threadId: string, at: Date): ThreadCh
   return workItemThreadChange(thread as Parameters<typeof workItemThreadChange>[0], at)
 }
 
+/** The steps of the run in what `threads:getProject` answered, or null: a thread without any, or steps that cannot be read. */
+function stepsOfProject(project: unknown, threadId: string, at: Date): RunStepsInput | null {
+  const threads = (project as { threads?: unknown } | null)?.threads
+  const thread = Array.isArray(threads) ? threads.find((t) => (t as { id?: unknown })?.id === threadId) : undefined
+  const { success, data: runSteps } = threadRunStepsSchema.safeParse((thread as { runSteps?: unknown } | undefined)?.runSteps)
+  if (!success) return null
+  const read = WorkItemThreadStepsData.safeParse(workItemThreadSteps({ ...(thread as { id: string; workItem?: { runId: string } }), runSteps }, at))
+  return read.success ? read.data : null
+}
+
 async function resync(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
   const env = handoffEnv()
   const runId = String(payload.runId ?? '')
@@ -399,7 +437,7 @@ async function resync(payload: Record<string, unknown>, ctx: JobContext): Promis
   const n = Number.isInteger(payload.n) ? Number(payload.n) : 1
   if (!orgId || !isUuid(runId)) return
   if (payload.noPr === true) {
-    const commented = await env.db.withOrg(orgId, (tx) => commentFinishedWithoutPr(env, tx, runId), { name: 'handoff.no_pr' })
+    const commented = await env.db.withOrg(orgId, (tx) => commentFinishedWithoutPr(env, tx, runId, roundOf(payload)), { name: 'handoff.no_pr' })
     ctx.log.info('Cloud run: checked for a pull request after it finished', { event: 'handoff.no_pr_checked', run_id: runId, org_id: orgId, commented })
     return
   }
@@ -407,7 +445,8 @@ async function resync(payload: Record<string, unknown>, ctx: JobContext): Promis
     const r = await readRun(tx, runId)
     return r ? { run: r, gone: await workspaceGone(tx, r.workspaceId) } : null
   }, { name: 'handoff.resync_read' })
-  if (!read || isFinal(read.run.status)) return
+  // the checks of an earlier round end with it: the later one has its own
+  if (!read || isFinal(read.run.status) || roundOf(payload) !== read.run.round) return
   const run = read.run
   // a workspace deleted while its run was active runs no thread again: the run ends as a dispatch to it would
   if (read.gone) {
@@ -428,6 +467,8 @@ async function resync(payload: Record<string, unknown>, ctx: JobContext): Promis
         const applied = await env.db.withOrg(orgId, (tx) => applyThreadChange(env, tx, run.workspaceId, change), { name: 'handoff.resync_apply' })
         env.metrics.syncEvents.inc({ result: applied.result === 'applied' ? 'resynced' : applied.result })
         if (applied.ended) observeFinished(env, applied.ended)
+        const steps = stepsOfProject(project, run.threadId, new Date(nowMs))
+        if (steps) await env.db.withOrg(orgId, (tx) => applyRunSteps(env, tx, run.workspaceId, steps), { name: 'handoff.resync_steps' })
         ctx.log.info('Cloud run read again', { event: 'handoff.resynced', run_id: run.id, org_id: orgId, result: applied.result })
       }
     } catch (err) {
@@ -435,13 +476,13 @@ async function resync(payload: Record<string, unknown>, ctx: JobContext): Promis
       ctx.log.info('Cloud run: the thread could not be read again', { event: 'handoff.resync_failed', run_id: run.id, org_id: orgId, detail: detailOf(err) })
     }
   }
-  if (nowMs - run.createdAt.getTime() >= RESYNC_MAX_AGE_MS) return
+  if (nowMs - roundAskedAt(run).getTime() >= RESYNC_MAX_AGE_MS) return
   await env.db.withOrg(
     orgId,
     async (tx) => {
       const current = await readRun(tx, runId)
-      if (!current || isFinal(current.status)) return
-      await ctx.queue.enqueue({ kind: RESYNC_JOB, payload: { runId, n: n + 1 }, dedupeKey: `handoff-resync:${runId}:${n + 1}`, maxAttempts: 3, runAt: new Date(nowMs + RESYNC_EVERY_MS) }, tx)
+      if (!current || isFinal(current.status) || current.round !== run.round) return
+      await ctx.queue.enqueue({ kind: RESYNC_JOB, payload: { runId, n: n + 1, round: run.round }, dedupeKey: `handoff-resync:${roundKey(runId, run.round)}:${n + 1}`, maxAttempts: 3, runAt: new Date(nowMs + RESYNC_EVERY_MS) }, tx)
     },
     { name: 'handoff.resync_next' },
   )

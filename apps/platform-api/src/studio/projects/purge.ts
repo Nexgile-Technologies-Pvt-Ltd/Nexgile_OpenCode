@@ -200,6 +200,22 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_releases where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_releases where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
+    // each up to half a megabyte
+    table: 'studio_judge_answers', rows: 50,
+    go: (tx, rows) => tx.named('studio.org.purge_judge_answers')`
+      delete from studio_judge_answers where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_answers where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_judge_measurements', rows: 100,
+    go: (tx, rows) => tx.named('studio.org.purge_judge_measurements')`
+      delete from studio_judge_measurements where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_measurements where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_judge_versions', rows: 500,
+    go: (tx, rows) => tx.named('studio.org.purge_judges')`
+      delete from studio_judge_versions where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_versions where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_runtime_numbers', rows: 2_000,
     go: (tx, rows) => tx.named('studio.org.purge_runtime_numbers')`
       delete from studio_runtime_numbers where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_runtime_numbers where org_id = ${tx.orgId} limit ${rows})) returning 1`,

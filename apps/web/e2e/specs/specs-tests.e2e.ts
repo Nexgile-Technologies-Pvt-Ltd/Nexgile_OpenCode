@@ -458,7 +458,7 @@ test('two people at once: a 409 keeps the change and applies it again; a case de
     await expect(page.locator('[data-tests-retry]')).toHaveCount(0)
     // the platform says the flag is off by now (above): once the page has the answer, the tab goes
     await page.goto(specsPaths.project(team.orgSlug, target.project.key))
-    await expect(page.locator('[data-project-tab="items"]')).toBeVisible()
+    await expectProjectTab(page, 'items')
     await expectNoProjectTab(page, 'tests')
     // a kept address of its settings says that they are switched off, not that nobody has access
     await page.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/settings/test-accounts`)

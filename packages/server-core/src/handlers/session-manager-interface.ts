@@ -46,6 +46,30 @@ export interface SessionActivityEvent {
   message?: string
   /** Of a `typed_error`. */
   error?: { code?: string }
+  /** Of a call of a tool (`tool_start`, `tool_result`) and of a command that went on in the background (`shell_backgrounded`). */
+  toolUseId?: string
+  toolName?: string
+  input?: Record<string, unknown>
+  /** Set for a call inside a sub-agent of the engine's own. */
+  parentToolUseId?: string
+  result?: string
+  isError?: boolean
+  shellId?: string
+  command?: string
+  /** Of a `task_completed`: how the background command ended, and the file with all it wrote. */
+  taskId?: string
+  status?: string
+  outputFile?: string
+}
+
+/** A sub-task of a chat, for its thread's steps (CWK-2). */
+export interface SessionSubtask {
+  id: string
+  /** The slug of its mode. */
+  mode: string
+  status: 'running' | 'completed' | 'stopped' | 'failed'
+  /** The files it read with success, as it named them. */
+  read: string[]
 }
 
 /** An unanswered permission prompt (THR-22). */
@@ -288,6 +312,10 @@ export interface ISessionManager {
    * stalled turn (and THR-09: show the coordinator's "Retrying" line from its `retry` events).
    */
   onSessionActivity(sessionId: string, listener: (event?: SessionActivityEvent) => void): () => void
+  /** The sub-tasks that this chat started (`new_task`, `new_parallel_tasks`), oldest first. */
+  subtasksOf?(sessionId: string): SessionSubtask[]
+  /** What a chat and all its sub-tasks have cost, in USD; undefined when nothing is known of the chat. */
+  costWithSubtasks?(sessionId: string): number | undefined
   /** Whether the session waits for someone to answer a permission prompt. */
   isWaitingForPerson(sessionId: string): boolean
   /**

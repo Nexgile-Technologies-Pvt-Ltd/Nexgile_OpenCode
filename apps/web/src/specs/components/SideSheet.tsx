@@ -138,6 +138,8 @@ export interface SideSheetProps {
   sheet: SheetRef
   /** One line. Not shown while `is` says that there is nothing. */
   title: ReactNode
+  /** What stands right after the title, such as the state of what it shows. */
+  beside?: ReactNode
   /** Buttons and a menu, before the close button. */
   actions?: ReactNode
   /** The neighbours in the list, in the order in which it is shown. Null: there is none. Absent: no list. */
@@ -159,7 +161,11 @@ export interface SideSheetProps {
   children?: ReactNode
 }
 
-const BUTTON = 'inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent pointer-coarse:size-10'
+/** A button in the line of the sheet. */
+export const SHEET_BUTTON = 'inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent pointer-coarse:size-10'
+
+/** The list of a `select` is open. A browser without `:open` has lists of its own, whose keys never come here. */
+const isSelectOpen = (): boolean => CSS.supports('selector(select:open)') && document.querySelector('select:open') !== null
 
 const isTypedIn = (at: Element): boolean => at instanceof HTMLElement && (at.isContentEditable || at.matches('input, textarea, select'))
 
@@ -170,7 +176,7 @@ export function SideSheet(props: SideSheetProps) {
   return column && createPortal(<Sheet {...props} column={column.parentElement} />, column)
 }
 
-function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', isUnsaved = false, keepsText = false, focusNext, startWidth = 'half', makesRoom = false, onClose, children, column }: SideSheetProps & { column: HTMLElement | null }) {
+function Sheet({ sheet, title, beside, actions, before, after, openFull, is = 'ready', isUnsaved = false, keepsText = false, focusNext, startWidth = 'half', makesRoom = false, onClose, children, column }: SideSheetProps & { column: HTMLElement | null }) {
   const { t } = useTranslation()
   const id = useId()
   const name = sheetName(sheet)
@@ -260,7 +266,8 @@ function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', i
       if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
       const at = event.target
       if (!(at instanceof Element) || !(isFocusLost() || at.matches('main') || column.contains(at))) return
-      if (document.querySelector(':modal') || at.closest('[role="menu"], [role="listbox"]')) return
+      // An open list takes its keys itself: Escape closes it, and a letter goes to a choice
+      if (document.querySelector(':modal') || at.closest('[role="menu"], [role="listbox"]') || isSelectOpen()) return
       if (event.key === 'Escape') {
         // In a field of the list it belongs to the field
         if (isTypedIn(at) && !panel.current?.contains(at)) return
@@ -287,7 +294,7 @@ function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', i
 
   const Close = place === 'page' ? ArrowLeft : X
   const close = (
-    <button type="button" onClick={closeSheet} aria-label={t(place === 'page' ? 'specs.sheet.back' : 'specs.sheet.close')} title={t(place === 'page' ? 'specs.sheet.back' : 'specs.sheet.close')} className={BUTTON} data-sheet-close="" data-print-hide="">
+    <button type="button" onClick={closeSheet} aria-label={t(place === 'page' ? 'specs.sheet.back' : 'specs.sheet.close')} title={t(place === 'page' ? 'specs.sheet.back' : 'specs.sheet.close')} className={SHEET_BUTTON} data-sheet-close="" data-print-hide="">
       <Close aria-hidden="true" className="size-4 rtl:rotate-180" />
     </button>
   )
@@ -305,7 +312,7 @@ function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', i
         aria-label={words}
         aria-keyshortcuts={key}
         title={`${words} (${key})`}
-        className={BUTTON}
+        className={SHEET_BUTTON}
         data-sheet-neighbour={which}
       >
         <Icon aria-hidden="true" className="size-4" />
@@ -330,14 +337,16 @@ function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', i
       {place === 'beside' && <WidthEdge width={width} controls={id} page={column} onChoose={choose} />}
       <header className="flex min-h-12 shrink-0 items-center gap-1 border-b border-border ps-4 pe-2 max-sm:ps-2">
         {place === 'page' && close}
-        <h2 key={`${name} ${state}`} ref={heading} id={`${id}-title`} tabIndex={-1} className="min-w-0 flex-1 truncate text-label font-semibold outline-none" data-sheet-title="">
+        <h2 key={`${name} ${state}`} ref={heading} id={`${id}-title`} tabIndex={-1} className="min-w-0 truncate text-label font-semibold outline-none" data-sheet-title="">
           {is === 'missing' ? t('specs.sheet.missingTitle') : title}
         </h2>
-        <div className="flex shrink-0 items-center" data-print-hide="">
+        {isThere && beside}
+        <div className="ms-auto flex shrink-0 items-center" data-print-hide="">
           {neighbour(before, ChevronUp, t('specs.sheet.before'), 'K', 'before')}
           {neighbour(after, ChevronDown, t('specs.sheet.after'), 'J', 'after')}
+          {/* On the smallest phones there is no room for it beside a state, and there the sheet is a page already */}
           {openFull !== undefined && isThere && (
-            <ShellLink href={openFull} aria-label={t('specs.sheet.openFull')} title={t('specs.sheet.openFull')} className={BUTTON} data-sheet-open-full="">
+            <ShellLink href={openFull} aria-label={t('specs.sheet.openFull')} title={t('specs.sheet.openFull')} className={`${SHEET_BUTTON} ${place === 'page' && beside !== undefined ? 'max-[22.5rem]:hidden' : ''}`} data-sheet-open-full="">
               <Maximize2 aria-hidden="true" className="size-4" />
             </ShellLink>
           )}

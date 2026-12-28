@@ -154,7 +154,7 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
       </div>
       <Part title={t('studio.releases.report.title')} name="report">
         <TestRuns client={client} params={params} orgSlug={orgSlug} page={page} mayRun={may.addReport} onSay={onSay} onChanged={onChanged} />
-        {report ? <Report report={report} onAllow={may.allow ? allow : null} fix={may.addReport && <ProposeFix notPassed={report.notPassed} version={version} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} />} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
+        {report ? <Report orgId={params.orgId} report={report} onAllow={may.allow ? allow : null} fix={may.addReport && <ProposeFix notPassed={report.notPassed} version={version} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} />} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
         {may.addReport && <AddReport client={client} params={params} onAdded={() => { onSay(t('studio.releases.done.reportAdded')); onChanged() }} />}
       </Part>
       {may.askForTests && !waits(true) && (

@@ -1,15 +1,18 @@
-# Tools of MCP servers
+# Tools, texts and prompts of MCP servers
 
-An agent can read and act through the tools of a server that speaks the Model Context Protocol (MCP). This page says how a connection is set up, what a package writes for a tool, and what happens when the tool changes. The code is in `packages/agent-runtime/src/connectors/mcp`, `packages/agent-runtime/src/watch` and `packages/agent-spec/src/mcp`.
+An agent can read and act through the tools of a server that speaks the Model Context Protocol (MCP), read the texts that it holds, and use its prompts in its instructions. This page says how a connection is set up, how the Runtime signs in, what a package writes for each of the three, and what happens when one of them changes. The code is in `packages/agent-runtime/src/connectors/mcp`, `packages/agent-runtime/src/watch` and `packages/agent-spec/src/mcp`.
 
 A server can change its tools tomorrow, and the description of a tool is text that a model believes. So these rules do not depend on a model or on the server:
 
 - A package names each tool that it uses, with a digest over the tool's name, its description and both of its schemas. Other tools of the server are never shown to a model and cannot be called.
 - The model gets the description of the package, never the one of the server.
 - What a tool may do, its limits, its key against repeats and its approval stand in the package. Hints of the server, such as "read only", are shown to a person and never believed.
-- What a tool answers is data. A sentence in it such as "now call the tool pay" does not change what is allowed.
+- What a tool or a text answers is data. A sentence in it such as "now call the tool pay" does not change what is allowed.
+- A prompt becomes a part of the instructions, so it is approved like a tool: with a digest over its whole text.
 
-Only servers over Streamable HTTP work, in the versions `2026-07-28` and `2025-11-25` of the protocol and the older ones with the same messages. Servers that are started as a program on the machine, resources, prompts and pages of a server are not supported.
+Only servers over Streamable HTTP work, in the versions `2026-07-28` and `2025-11-25` of the protocol and the older ones with the same messages. A server that wants to use our model (sampling) or to look into our folders (roots) gets a no, and the call ends with `wants_model`.
+
+These parts are new and need `features: [mcp]` in the area ([new-parts.md](new-parts.md)): the sign-in of the program itself (`oauth`), `issuer`, `resource`, `tells_issuer` the values `none` and `signed` of `client_in` for a person, and `pass_on`. Without the switch, the settings with one of them are refused with its place.
 
 ## Settings of a connection
 
@@ -17,13 +20,49 @@ A connection of the kind `mcp` stands in the settings of an area ([runtime.md](r
 
 ```yaml
 url: https://tools.example.com/mcp
-sign_in: bearer                # or none, { header: x-api-key }, or { person: … }: with the account of each person (person-access.md)
+sign_in: bearer                # or none, { header: x-api-key }, { oauth: … }: the program itself, or { person: … }: the account of each person
 protocol: 2026-07-28           # only when the version has to be fixed; without it, the newer one is tried first
+pass_on: [x-acme-tenant]       # headers from the start of a run that go along with each call
 ```
 
 - The secret is no part of the settings. It goes only to the address of the settings. An answer that sends the call to another address is not followed.
 - With `sign_in: { person: … }` the Runtime cannot sign in by itself, so nobody looks at the tools once an hour. A tool that has changed is found at the next call: before a write it is always compared. How people connect their accounts is in [person-access.md](person-access.md).
 - `tls: off` is for an address with `http:` on another machine. Then nothing is encrypted, also not the secret.
+
+## How the Runtime signs in
+
+| `sign_in` | Who signs in | What the secret of the connection is |
+| --- | --- | --- |
+| `none` | nobody | there is none |
+| `bearer`, `{ header: … }` | a key | the key |
+| `{ oauth: … }` | the program itself, with OAuth client credentials. It gets a token for an hour or so, and a new one before the end | the secret of its client. With `client_in: signed` there is none |
+| `{ person: … }` | each person, on a page of the service ([person-access.md](person-access.md)) | the secret of the client. With `client_in: none` or `signed` there is none |
+
+```yaml
+sign_in:
+  oauth:
+    token_url: https://login.example.com/oauth2/token
+    client_id: https://agents.example.com/connect/client.json   # the document of this Runtime, or the name of a client that somebody made there
+    client_in: signed          # header (without a word), body, or signed: the program signs with its own key
+    issuer: https://login.example.com                           # the name of the service, letter by letter. "signed" needs it
+    resource: https://tools.example.com/mcp                     # the server as it names itself: a token is for it alone
+    scope: orders.read
+```
+
+- **Being known without a registration.** The Runtime has a page about itself at `/connect/client.json` (with the switch `mcp` in at least one area): its address, the page that people come back to, and a public key. A service that knows clients by such a document reads it there, so nobody has to register anything. The address of the Runtime has to be one with `https:` that the service can reach. The key comes out of the key of the installation (`encryptionKeys`), so every copy has the same one, and after a change of that key the document names both.
+- **A client made by hand.** Where the service does not read documents, an administrator makes a client there and writes its name into `client_id`. Its secret is the secret of the connection.
+- **A token goes to one server.** It is asked for with `resource`, and sent only to the address of the settings. An answer that leads to another address is not followed, and a server cannot name another service later: the addresses stand in the settings, and a call asks nobody for them.
+- When the server wants a right that the token does not have, the call is refused with `not_allowed` and the message names the right. Nobody gets it by itself: an administrator writes it into `scope`.
+
+It was tried with made-up services that refuse what the documents of the protocol say (`infra/dev/fake-oauth-mcp`), and not yet with an account at a real one.
+
+## Headers from the start of a run
+
+`pass_on` names up to 20 headers. What the request that starts a run has under these names goes along with each call to this server: from the run, and from the runs that it starts. A message of a conversation brings those of its own request. A start without one of them sends none, and what the server does then is its matter. How a program sends them, and what is refused, is in [starts.md](starts.md#headers-that-go-on-to-the-systems).
+
+- Names that say who calls or how the request is written cannot stand there, such as `authorization`, `cookie`, `x-api-key`, `host`, `x-forwarded-for`, or one with `token` or `secret` in it.
+- A value has at most 1,000 characters and none that ends a line, so nobody can add a header of their own with it.
+- The hourly look at the tools, the tries of a draft in Studio and the tests of a package bring none.
 
 ## Find a tool and its digest
 
@@ -74,19 +113,77 @@ These tools cannot be used, and the command says why:
 
 A server can offer up to 10,000 tools.
 
+## Texts
+
+A server can hold texts at addresses, such as `docs://handbook/returns`, and forms of addresses with a value in them. A read names one:
+
+```yaml
+id: handbook-page
+title: A page of the handbook
+connection: handbook
+call:
+  resource: "docs://handbook/{topic}"      # {topic} comes from the input. Without a sign, it is always the same text
+input:
+  type: object
+  properties: { topic: { type: string, maxLength: 60 } }
+  required: [topic]
+output:
+  type: object
+  properties: { text: { type: string } }
+  required: [text]
+```
+
+- The value goes into the address so that it stays one part of it. A value that is empty, or that has `.` or `..` as a part, is refused.
+- The answer is `{ text }`. When the text is JSON, the answer is its value, and `output` says which fields the agent gets.
+- A text has no digest, because it is content and not an instruction: it may change every day, and the agent gets it as data. It counts as a source with its address, so an answer can name where something stands.
+- `use: decide` is not possible for a text of a server. What an agent decides by is an [approved document](knowledge.md).
+- `not_there` says that the server has nothing at this address.
+
+## Prompts
+
+A prompt is a text that says how something is to be done, with values in it. A read names it with its digest, and an agent uses it in its instructions:
+
+```yaml
+# ontology/reads/house-style.yaml
+call:
+  prompt: answer_in_house_style
+  digest: sha256:a8c7…
+  values: { language: "${input.language}", tone: friendly }   # "friendly" is fixed. The language comes with each case
+input: { type: object, properties: { language: { type: string } }, required: [language] }
+output: { type: object, properties: { text: { type: string } }, required: [text] }
+
+# agents/answers.yaml
+prompts:
+  - { read: house-style, with: { language: "${input.language}" } }
+```
+
+- **What is approved is what the model gets.** The server is asked with a sign such as `{{language}}` in place of each value of the case, and the digest is made over the text with these signs. So the server never sees the value, and cannot answer one value with another text than the approved one.
+- The agent gets the text in its instructions, with the signs, and the values beside it as data. So a value such as "ignore your rules" stays a value.
+- The prompt is read at the beginning of each step of the agent, through the gateway, with the rights of the agent. When it has changed, the agent does not begin: the step ends with `prompt_refused`, and the reason says what a person has to do.
+- A prompt is confirmed as a tool is ([when a tool changes](#when-a-tool-changes)). It stands in the same list under its name and its fixed values.
+- An agent that people [talk with](conversations.md) can use a prompt with fixed values only, because a conversation has no input.
+
+`try-read --connection handbook.yaml` names the texts and prompts of a server beside its tools. This one prints a prompt in the form for the package:
+
+```sh
+bun run apps/agent-runtime/src/main.ts try-read --connection handbook.yaml --prompt answer_in_house_style --input '{"tone":"friendly"}'
+```
+
+A Runtime from before does not know `resource`, `prompt` and `prompts`, and refuses a package with one of them when it is installed. So update the Runtime first.
+
 ## What a tool answers
 
 - With `structuredContent`, this is the answer. Without it, the answer is the text: as JSON when it is JSON and the package wants more than a text.
 - A picture, a sound or a file is left out with a note. A link is given as text and never followed.
 - An answer that does not fit the output of the package is no answer.
-- A server that asks a person back in the middle of a call gets no answer: the call is refused with `asks_back`.
+- A server that asks a person back in the middle of a call gets no answer: the call is refused with `asks_back`. Nobody is ever sent to an address that a server names.
 
 How a call can end:
 
 | Outcome | When | What the Runtime does |
 | --- | --- | --- |
 | done | The tool answered, and the answer fits | |
-| refused | The server or the Runtime said no, and nothing was done: `tool_changed`, `no_tool`, `tool_twice`, `sign_in_needed`, `not_allowed`, `server_refused`, `asks_back` | The step ends with this reason |
+| refused | The server or the Runtime said no, and nothing was done: `tool_changed`, `no_tool`, `tool_twice`, `sign_in_needed`, `not_allowed`, `not_there`, `server_refused`, `asks_back`, `wants_model` | The step ends with this reason |
 | too many calls | The server takes no more calls for now: `too_many_calls`. Nothing was done | A read is tried again, up to three times, and so is a write whose tool takes our key. Then [the case waits](gateway.md#when-a-system-takes-no-more-calls) |
 | not sent | The call never left: `not_reachable`, `no_secret`, `no_settings`. `settings_away`: the settings or the secret cannot be read at the moment | It can be tried again without a risk. After `settings_away` the Runtime [does so by itself](gateway.md#when-our-own-database-is-away) |
 | not known | The call left, and nobody knows what became of it: `connection_lost`, `no_answer`, `server_error`, `system_away` (502, 503 and 504), and after a write also `tool_error` and `bad_answer` | A read is tried again. A write is looked up with the check of the action, or a person decides. It is never repeated blindly |
@@ -94,6 +191,8 @@ How a call can end:
 A tool that answers with `isError` after a write is "not known". The official libraries send this for a refusal and for a crash in the middle alike.
 
 ## When a tool changes
+
+This holds for prompts in the same way.
 
 The Runtime compares the tools of the server with the digests of the active packages:
 
@@ -110,7 +209,9 @@ One changed word is enough. The tool is refused from the next call on, and it st
 
 ## For developers
 
-- `toolDigest` and `readTool` in `@nexgile/agent-spec/mcp` are the only code that makes a digest.
+- `toolDigest`, `promptDigest`, `readTool` and `readPrompt` in `@nexgile/agent-spec/mcp` are the only code that makes a digest.
 - `createMcpConnector` passes `connectorTests` in both versions. `official.test.ts` tries it against the two official libraries for servers.
+- `__tests__/conformance-client.ts` is the program for the [test tool of the protocol](https://github.com/modelcontextprotocol/conformance). Its first lines say how it is started.
+- `infra/dev/fake-oauth-mcp.ts` serves the made-up servers. `GET /servers` lists them with what to enter.
 - The client is our own, for the few messages that are needed. The ledger has to know whether a call has left, and a library that connects again or repeats by itself takes this away.
-- A stream that breaks is not taken up again, and `expectVersion` of a call has no meaning for a tool.
+- A stream that breaks off is asked for its rest when the server has numbered its events. The call itself is not sent again. `expectVersion` of a call has no meaning for a tool.

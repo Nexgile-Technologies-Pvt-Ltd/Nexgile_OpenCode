@@ -5,9 +5,10 @@
 import { describe, expect, test } from 'bun:test'
 import { CloudRun, CreateCloudRunBody, CreateStoryRunsBody, HANDOFF_ROUTES, ROUTES } from '@nexgile/platform-client'
 import type { AppDeps } from '../../http/deps.ts'
-import { CLOUD_RUN_CREATES, CLOUD_RUN_READS, CLOUD_RUN_STOPS, handoffHandlers } from '../handlers.ts'
-import { actingForOf, metricErrorCode, runActor, runAuditDetails, runTarget, runText } from '../service.ts'
-import { isFinal, itemKeyOf, runJson, type RunRow } from '../store.ts'
+import { changeRefusal } from '../changes.ts'
+import { CLOUD_RUN_CHANGES, CLOUD_RUN_CREATES, CLOUD_RUN_LIVE_READS, CLOUD_RUN_READS, CLOUD_RUN_STOPS, handoffHandlers } from '../handlers.ts'
+import { actingForOf, metricErrorCode, runAuditDetails, runTarget, runText } from '../service.ts'
+import { isFinal, itemKeyOf, runActor, runJson, type RunRow, type RunView, type StepRow } from '../store.ts'
 
 const ID = '01a23af9-c841-7000-929c-3bdd113e12d2'
 const run = (o: Partial<RunRow> = {}): RunRow => ({
@@ -55,19 +56,28 @@ const run = (o: Partial<RunRow> = {}): RunRow => ({
   startedAt: new Date('2026-12-03T09:59:30Z'),
   finishedAt: null,
   updatedAt: new Date('2026-12-03T10:00:00Z'),
+  itemStatus: 'in_progress',
+  round: 1,
+  steps: [],
+  changes: [],
+  stepsAt: null,
   ...o,
 })
+const NOW = Date.parse('2026-12-03T10:05:00Z')
+const view = (o: Partial<RunView> = {}): RunView => ({ mayOpen: true, seesCosts: true, steps: true, mayAsk: false, now: NOW, ...o })
 
 describe('the routes', () => {
   test('the session routes of the organisation, in ROUTES; both ways to create answer 202, take Idempotency-Key and a small body', () => {
     const ids = Object.keys(HANDOFF_ROUTES)
-    expect(ids).toEqual(['specs.cloudRuns.options', 'specs.cloudRuns.create', 'specs.cloudRuns.list', 'specs.cloudRuns.storyOptions', 'specs.cloudRuns.createForStories', 'specs.cloudRuns.get', 'specs.cloudRuns.stop'])
+    expect(ids).toEqual(['specs.cloudRuns.options', 'specs.cloudRuns.create', 'specs.cloudRuns.list', 'specs.cloudRuns.storyOptions', 'specs.cloudRuns.createForStories', 'specs.cloudRuns.get', 'specs.cloudRuns.askForChange', 'specs.cloudRuns.stop'])
     for (const id of ids) expect((ROUTES as Record<string, unknown>)[id]).toBe((HANDOFF_ROUTES as Record<string, unknown>)[id])
     for (const r of Object.values(HANDOFF_ROUTES)) expect([r.id, r.auth, r.scope]).toEqual([r.id, 'session', 'org'])
     const create = HANDOFF_ROUTES['specs.cloudRuns.create']
     expect([create.method, create.path, create.status, create.idempotency, create.maxBodyBytes]).toEqual(['POST', '/api/v1/orgs/:orgId/work-items/:key/cloud-runs', 202, 'supported', 4096])
     const stories = HANDOFF_ROUTES['specs.cloudRuns.createForStories']
     expect([stories.method, stories.path, stories.status, stories.idempotency, stories.maxBodyBytes]).toEqual(['POST', '/api/v1/orgs/:orgId/specs/:specId/cloud-runs', 202, 'supported', 8192])
+    const change = HANDOFF_ROUTES['specs.cloudRuns.askForChange']
+    expect([change.method, change.path, change.status, change.idempotency, change.maxBodyBytes]).toEqual(['POST', '/api/v1/orgs/:orgId/cloud-runs/:runId/changes', 202, 'supported', 32768])
     expect(HANDOFF_ROUTES['specs.cloudRuns.stop'].path).toBe('/api/v1/orgs/:orgId/cloud-runs/:runId/stop')
   })
 
@@ -82,11 +92,17 @@ describe('the routes', () => {
     }
     for (const id of ['specs.cloudRuns.options', 'specs.cloudRuns.storyOptions', 'specs.cloudRuns.list', 'specs.cloudRuns.get'] as const) {
       expect(h[id].authz).toMatchObject({ action: 'specs.project.view' })
-      expect([id, h[id].rateLimit, h[id].audit]).toEqual([id, CLOUD_RUN_READS, null])
+      expect([id, h[id].audit]).toEqual([id, null])
     }
+    for (const id of ['specs.cloudRuns.options', 'specs.cloudRuns.storyOptions'] as const) expect(h[id].rateLimit).toBe(CLOUD_RUN_READS)
+    // a page that shows a run at work reads it every two seconds: two tabs stay below half of what one person may
+    for (const id of ['specs.cloudRuns.list', 'specs.cloudRuns.get'] as const) expect(h[id].rateLimit).toBe(CLOUD_RUN_LIVE_READS)
+    expect(CLOUD_RUN_LIVE_READS).toEqual({ key: 'user', limit: 240, windowSeconds: 60 })
+    expect(h['specs.cloudRuns.askForChange'].authz).toMatchObject({ action: 'specs.workItem.write', orgFrom: 'params.orgId' })
+    expect(h['specs.cloudRuns.askForChange'].rateLimit).toBe(CLOUD_RUN_CHANGES)
     expect(h['specs.cloudRuns.stop'].authz).toMatchObject({ action: 'specs.project.view', transaction: 'authz-only' })
     expect(h['specs.cloudRuns.stop'].rateLimit).toBe(CLOUD_RUN_STOPS)
-    for (const id of ['specs.cloudRuns.create', 'specs.cloudRuns.createForStories', 'specs.cloudRuns.stop'] as const) expect(h[id].audit).toEqual({ none: expect.stringContaining('work_item.cloud_run_') })
+    for (const id of ['specs.cloudRuns.create', 'specs.cloudRuns.createForStories', 'specs.cloudRuns.askForChange', 'specs.cloudRuns.stop'] as const) expect(h[id].audit).toEqual({ none: expect.stringContaining('work_item.cloud_run_') })
   })
 })
 
@@ -117,20 +133,20 @@ describe('the request for stories', () => {
 
 describe('a run', () => {
   test('as the API answers it: the schema holds, the key is the item key, dates are ISO', () => {
-    const json = runJson(run(), true)
+    const json = runJson(run(), view())
     expect(CloudRun.parse(json)).toEqual(json)
     expect(json).toMatchObject({ id: ID, itemKey: 'DM-12', status: 'running', startedAt: '2026-12-03T09:59:30.000Z', finishedAt: null })
   })
 
   test("a story's run names the story, all its tasks and what it waits for", () => {
-    const json = runJson(run({ status: 'queued', storyId: '2', storyTitle: 'The money goes back', moreItems: [{ id: ID, key: 'DM-14' }], waitsFor: ['DM-3'] }), true)
+    const json = runJson(run({ status: 'queued', storyId: '2', storyTitle: 'The money goes back', moreItems: [{ id: ID, key: 'DM-14' }], waitsFor: ['DM-3'] }), view())
     expect(CloudRun.parse(json)).toEqual(json)
     expect(json).toMatchObject({ itemKey: 'DM-12', itemKeys: ['DM-12', 'DM-14'], story: { id: '2', title: 'The money goes back' }, waitsFor: ['DM-3'] })
-    expect(runJson(run(), true)).toMatchObject({ story: null, itemKeys: ['DM-12'], waitsFor: [] })
+    expect(runJson(run(), view())).toMatchObject({ story: null, itemKeys: ['DM-12'], waitsFor: [] })
   })
 
   test('a deleted requester has no name; a final run is final', () => {
-    expect(runJson(run({ requestedBy: null, requestedByName: 'Dana' }), true).requestedByName).toBeNull()
+    expect(runJson(run({ requestedBy: null, requestedByName: 'Dana' }), view()).requestedByName).toBeNull()
     expect(['queued', 'starting', 'running', 'needs_you'].map((s) => isFinal(s as RunRow['status']))).toEqual([false, false, false, false])
     expect(['finished', 'failed', 'stopped', 'refused'].map((s) => isFinal(s as RunRow['status']))).toEqual([true, true, true, true])
   })
@@ -168,13 +184,52 @@ describe('a run', () => {
   test("a cloud task's run (startCloudTask, no item): no key, its title, no audit target or item key", () => {
     const task = run({ workItemId: null, itemNumber: null, taskTitle: 'Update the changelog', source: 'automation', automationRunId: '01a23af9-c841-7000-929c-3bdd113e12d9', enabledSourceSlugs: ['github'] })
     expect(itemKeyOf(task)).toBeNull()
-    const json = runJson(task, true)
+    const json = runJson(task, view())
     expect(CloudRun.parse(json)).toEqual(json)
     expect(json).toMatchObject({ workItemId: null, itemKey: null, taskTitle: 'Update the changelog' })
     expect(json).not.toHaveProperty('enabledSourceSlugs')
     expect(runAuditDetails(task)).toEqual({ runId: ID, status: 'running', source: 'automation', spentUsd: 0.1235 })
     expect(runTarget(task)).toEqual({})
     expect(runTarget(run())).toEqual({ target: { type: 'work_item', id: run().workItemId! } })
-    expect(runJson(run(), true).taskTitle).toBeNull()
+    expect(runJson(run(), view()).taskTitle).toBeNull()
+  })
+})
+
+describe('the steps of a run, as the API answers them', () => {
+  const step = (o: Partial<StepRow> = {}): StepRow => ({ round: 1, step: 'build', state: 'running', reason: null, startedAt: '2026-12-03T10:00:00.123+00:00', endedAt: null, activeSince: '2026-12-03T10:01:00+00:00', seconds: 60, summary: null, numbers: { files: 2 }, costUsd: 0.5, posted: false, ...o })
+  const only = (o: Partial<RunRow>, v: Partial<RunView> = {}) => runJson(run({ steps: [step()], ...o }), view(v)).steps[0]!
+
+  test('the schema holds; times are ISO in UTC; costs only for who may see them; nothing while the steps are off', () => {
+    const json = runJson(run({ steps: [step(), step({ step: 'tests', state: 'waits', startedAt: null, activeSince: null, seconds: 0 })], round: 2, changes: [{ round: 2, text: 'Blue', askedBy: ID, askedByName: 'Dana', at: '2026-12-03T10:03:00+00:00' }] }), view())
+    expect(CloudRun.parse(json)).toEqual(json)
+    expect(json.steps[0]).toMatchObject({ startedAt: '2026-12-03T10:00:00.123Z', costUsd: 0.5 })
+    expect(json.changes).toEqual([{ round: 2, text: 'Blue', askedBy: ID, askedByName: 'Dana', at: '2026-12-03T10:03:00.000Z' }])
+    const hidden = runJson(run({ steps: [step()] }), view({ seesCosts: false }))
+    expect([hidden.spentUsd, hidden.steps[0]!.costUsd, hidden.seesCosts]).toEqual([null, null, false])
+    const off = runJson(run({ steps: [step()], changes: json.changes }), view({ steps: false, mayAsk: true }))
+    expect([off.steps, off.changes, off.mayAskForChange]).toEqual([[], [], false])
+  })
+
+  test('at work in a run that works; a run that was stopped or failed, and a round that is over, have none at work', () => {
+    const finishedAt = new Date('2026-12-03T10:02:00Z')
+    expect(only({ status: 'running' })).toMatchObject({ state: 'running', activeSince: '2026-12-03T10:01:00.000Z', seconds: 60 })
+    for (const status of ['stopped', 'failed', 'refused'] as const) expect(only({ status, finishedAt })).toMatchObject({ state: 'stopped', activeSince: null, seconds: 120, endedAt: '2026-12-03T10:02:00.000Z' })
+    expect(only({ status: 'running', round: 2 })).toMatchObject({ state: 'stopped', activeSince: null })
+  })
+
+  test('a run that finished gives its workspace a minute and a half to say how the step ended', () => {
+    const finishedAt = new Date(NOW - 89_000)
+    expect(only({ status: 'finished', finishedAt }).state).toBe('running')
+    expect(only({ status: 'finished', finishedAt: new Date(NOW - 90_000) }).state).toBe('stopped')
+    expect(runJson(run({ status: 'finished', finishedAt: new Date(NOW - 90_000), steps: [step({ state: 'waits', activeSince: null })] }), view()).steps[0]!.state).toBe('waits')
+  })
+
+  test('a run takes a change when it has steps, a thread, a workspace, no merged pull request and rounds left', () => {
+    const ok = run({ steps: [step()], status: 'finished', syncKey: 'finished|https://github.com/a/b/pull/1|open||' })
+    expect(changeRefusal(ok)).toBeNull()
+    expect(changeRefusal(run({ steps: [] }))).toBe('no_steps')
+    for (const o of [{ threadId: null }, { runnerProjectId: null }, { workspaceName: null }, { requestedBy: null }, { errorCode: 'thread_gone' }] as Array<Partial<RunRow>>) expect(changeRefusal({ ...ok, ...o })).toBe('no_thread')
+    expect(changeRefusal({ ...ok, syncKey: 'resolved|https://github.com/a/b/pull/1|merged||' })).toBe('merged')
+    expect([changeRefusal({ ...ok, round: 19 }), changeRefusal({ ...ok, round: 20 })]).toEqual([null, 'rounds'])
   })
 })

@@ -269,6 +269,16 @@ describe('who gets what', () => {
     expect(after).toEqual(before)
   })
 
+  test('a guest of the project whom a difference waits for: that it is in the code, and not what the code says', async () => {
+    const p = await newProject()
+    const spec = await newSpec(p, 'Baskets')
+    const guest = await w.signIn(uniqueEmail('gail', 'partner.test'))
+    await guestRows(w.t.admin, { orgId: A, projectId: p, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+    const difference = await aDifference(w.t.admin, { ...forMia(p), person: guest.userId }, { requirement: spec.docs.requirements! })
+    const lists = [(await listOf(guest, p)).items, (await waitsOf(guest, p)).items]
+    for (const list of lists) expect(list).toMatchObject([{ id: `difference:${difference}`, sides: [{ kind: 'requirement', value: '30 days' }, { kind: 'code', value: null }] }])
+  })
+
   test('somebody with a part of the project: what is of that part, and no word of the rest', async () => {
     const p = await newProject()
     const feature = (title: string) => inA<string>(async (tx) => (await createProjectDoc(tx, sctx, by(), p, { kind: 'feature', name: title.toLowerCase().replaceAll(' ', '-'), title } as never)).id)

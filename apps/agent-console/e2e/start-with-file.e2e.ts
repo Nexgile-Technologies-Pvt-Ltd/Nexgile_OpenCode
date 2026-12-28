@@ -1,5 +1,6 @@
 /** A person starts a run with files (#2022): drops or chooses them, sees how far each is and what a look into it has found, and the run begins with all of them. */
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page, Request, Route } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test, TOO_LARGE_FOR_NGINX } from './support/bench.ts'
 import { heardOn, listen } from './support/heard.ts'
@@ -110,6 +111,62 @@ test('with an invoice and a photo: each says how far it is and what was found, a
   expect([content.headers()['content-type'], await content.text()]).toEqual(['application/octet-stream', 'Dear all'])
   // the page has let go of them and has deleted none
   expect((await page.request.get(`${bench.address}/api/v1/areas/silo/files/${given[0].file}`)).status()).toBe(200)
+})
+
+test('whoever decides about an action of the run opens the invoice and the photo from the approval, on a phone too, and nobody else does', async ({ context, browser, bench }) => {
+  const page = await open(bench, context, 'granary')
+  await page.getByLabel('order').fill('B-2')
+  await choose(page, 'Invoice', pdf())
+  await choose(page, 'Papers', { ...text('note.txt'), name: 'n\u00e4chste <b>Notiz mit einem sehr langen Namen ohne Ende und ohne Punkt.txt' })
+  await clean(page, 'invoice-88213.pdf')
+  await clean(page, 'Notiz')
+  await startButton(page).click()
+  const { given } = await begun(page, bench, 'granary')
+  const run = page.url().split('/').at(-1)!
+  // the run is over, so what still waits stands in two that it has started
+  const small = { area: 'granary', inside: { run, input: { invoice: given[0].file, papers: [given[1].file] } }, role: 'granary-lead', together: 'They are all small.' }
+  const { id } = await bench.tell('ask', small)
+  await bench.tell('ask', { ...small, title: 'Book the second refund' })
+  const { id: plain } = await bench.tell('ask', { area: 'granary', role: 'granary-lead' })
+
+  const other = await browser.newContext({ locale: 'en-GB', viewport: { width: 320, height: 800 } })
+  await bench.signInAs(other, 'Ada', { granary: ['granary-lead'] })
+  const theirs = await other.newPage()
+  await theirs.goto(`${bench.address}/areas/granary/inbox/${id}`)
+  await settled(theirs)
+  const files = theirs.getByRole('region', { name: 'The files it began with' })
+  await expect(files.getByRole('listitem')).toHaveCount(2)
+  await expect(files.getByRole('listitem').first()).toHaveText('invoice-88213.pdfPDF · 1 kB · given by Mia · ClamAV found no virus in it')
+  await fits(theirs)
+  await expectAccessible(theirs)
+  const [download] = await Promise.all([other.waitForEvent('download'), files.getByRole('link', { name: /Notiz/ }).click()])
+  expect(await readFile(await download.path(), 'utf8')).toBe('Dear all')
+  expect(theirs.url()).toBe(`${bench.address}/areas/granary/inbox/${id}`)
+  // the same with the keyboard, and in German
+  await theirs.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  const german = theirs.getByRole('region', { name: 'Die Dateien, mit denen es begann' })
+  await expect(german.getByRole('listitem').first()).toContainText('von Mia · ClamAV hat keinen Virus darin gefunden')
+  await german.getByRole('link').first().focus()
+  const [again] = await Promise.all([other.waitForEvent('download'), theirs.keyboard.press('Enter')])
+  expect(again.suggestedFilename()).toBe('invoice-88213.pdf')
+  await fits(theirs)
+  // the same stands where several are decided at once
+  const others = theirs.getByRole('listitem').filter({ hasText: 'Book the second refund' })
+  await others.locator('summary').click()
+  await expect(others.getByRole('link', { name: 'invoice-88213.pdf' })).toBeVisible()
+  await fits(theirs)
+  await expectAccessible(theirs)
+  // a run without a file says nothing about files
+  await theirs.goto(`${bench.address}/areas/granary/inbox/${plain}`)
+  await expect(theirs.getByRole('region', { name: 'Womit es geschieht' })).toBeVisible()
+  await expect(theirs.getByRole('region', { name: /Dateien/ })).toHaveCount(0)
+  await other.close()
+
+  // somebody with another role gets neither the approval nor the file
+  const third = await browser.newContext()
+  await bench.signInAs(third, 'Nora', { granary: ['granary-desk'] })
+  for (const what of [`approvals/${id}`, `files/${given[0].file}`, `files/${given[0].file}/content`]) expect((await third.request.get(`${bench.address}/api/v1/areas/granary/${what}`)).status()).toBe(404)
+  await third.close()
 })
 
 test('dropped on the field; what falls beside it or is a folder harms nothing', async ({ context, bench }) => {

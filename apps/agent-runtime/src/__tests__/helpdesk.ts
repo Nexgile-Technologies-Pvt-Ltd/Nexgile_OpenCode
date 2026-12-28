@@ -106,7 +106,15 @@ export class HelpdeskWorld {
       if (tool) yield delta({ tool_calls: [{ index: 0, id: `call_${number}`, type: 'function', function: { name: tool.tool, arguments: JSON.stringify(tool.input) } }] })
       yield `${piece({ choices: [{ index: 0, delta: {}, finish_reason: tool ? 'tool_calls' : 'stop' }] })}${piece({ choices: [], usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050 } })}data: [DONE]\n\n`
     }
-    return new Response(ReadableStream.from(written()).pipeThrough(new TextEncoderStream()), { headers: { 'content-type': 'text/event-stream' } })
+    const [words, encoder] = [written(), new TextEncoder()]
+    const body = new ReadableStream<Uint8Array>({
+      async pull(stream) {
+        const { done, value } = await words.next()
+        if (done) stream.close()
+        else stream.enqueue(encoder.encode(value))
+      },
+    })
+    return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
   }
 }
 

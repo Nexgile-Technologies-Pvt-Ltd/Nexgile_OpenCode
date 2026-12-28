@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { filledIn, innerName, isSameInput, lettersIn, named, ordered, outcomeOf, ownValues, RECORDING_FORMAT, RecordingSchema, stepName, tapeLines, type Recording } from '../index.ts'
+import { filledIn, innerName, inputFileName, isOfInput, isSameInput, lettersIn, named, nameOfFile, ordered, outcomeOf, ownValues, RECORDING_FORMAT, RecordingSchema, stepName, tapeLines, withNamesOfFiles, type Recording } from '../index.ts'
 
 const run = { id: '01a2ac71-8b4a-757f-8653-9896fd47fe26', caseId: '01a2ac71-8b4e-7778-8355-bc607b98332b', at: '2026-12-25T09:04:12.106Z' }
 const other = { id: '01a2ac72-0000-7000-8000-000000000001', caseId: '01a2ac72-0000-7000-8000-000000000002', at: '2027-03-01T08:00:00.000Z' }
@@ -49,6 +49,20 @@ test('the same input is the same in whatever order its fields come, and a list i
   expect(isSameInput({ workflow: 'w', input }, { workflow: 'v', input })).toBe(false)
   expect(isSameInput({ workflow: 'w', input: { a: [1, 2] } }, { workflow: 'w', input: { a: [2, 1] } })).toBe(false)
   expect(ordered({ b: undefined, a: 'ü"' })).toBe('{"a":"ü\\"","b":null}')
+})
+
+test('a file of the input stands there by its place and its digest, and a replay puts its own number there', () => {
+  const [one, two] = ['file-01a2ac71-8b4a-757f-8653-9896fd47fe26', 'file-01a2ac71-8b4a-757f-8653-9896fd47fe27']
+  const name = inputFileName('papers/0', '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08')
+  expect(name).toBe('input/papers/0@9f86d081884c7d65')
+  // a text that has the number in it is no file
+  const input = { papers: [one, two], note: `"${one}"`, more: { same: one } }
+  const text = withNamesOfFiles(input, new Map([[one, name]]))
+  expect(text).toEqual({ papers: [`\${${name}.file}`, two], note: `"${one}"`, more: { same: `\${${name}.file}` } })
+  expect(filledIn(text, { [nameOfFile(name)]: 'file-new' })).toEqual({ ...input, papers: ['file-new', two], more: { same: 'file-new' } })
+  expect(withNamesOfFiles(input, new Map())).toBe(input)
+  // a step can have the name "input", and none has an @
+  expect([isOfInput({ name }), isOfInput({ name: 'input/letter' }), isOfInput({ name: 'ask/letter' })]).toEqual([true, false, false])
 })
 
 test('lines that are cut off are left out, and the others are read', () => {

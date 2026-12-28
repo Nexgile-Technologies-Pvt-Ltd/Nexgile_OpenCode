@@ -215,6 +215,16 @@ export class CodeStore {
     this.changed(to, new Map([...next].filter(([path, text]) => (text ?? undefined) !== textOf(to.files, path))), asked)
   }
 
+  /** What a save sends: all changes, with the version that they were made on. */
+  toSave(message: string, { named = false }: { named?: boolean } = {}): StudioSave {
+    const { base, changes, files } = this.snapshot
+    return {
+      base: base.version, message, ...(named && message !== '' && { named }),
+      files: [...changes].flatMap(([path, text]) => (text === null ? [] : [{ path, content: decoder.decode(files.get(path)!) }])),
+      deleted: [...changes].flatMap(([path, text]) => (text === null ? [path] : [])),
+    }
+  }
+
   /** Makes a new version of all changes. `named`: a person wrote the message. False: nothing was saved, and the snapshot says why. */
   async save(message: string, { named = false }: { named?: boolean } = {}): Promise<boolean> {
     const { base, changes, files, saving, toDecide } = this.snapshot
@@ -222,11 +232,7 @@ export class CodeStore {
     const unreadable = [...changes].flatMap(([path, text]) => (text === null ? [] : unreadableBecause(path, files.get(path)!).slice(0, 1)))
     this.set({ unreadable, refused: null, saved: null })
     if (unreadable.length > 0) return false
-    const body: StudioSave = {
-      base: base.version, message, ...(named && message !== '' && { named }),
-      files: [...changes].flatMap(([path, text]) => (text === null ? [] : [{ path, content: decoder.decode(files.get(path)!) }])),
-      deleted: [...changes].flatMap(([path, text]) => (text === null ? [path] : [])),
-    }
+    const body = this.toSave(message, { named })
     const written = JSON.stringify(body)
     if (this.last.body !== written) this.last = { body: written, key: createIdempotencyKey() }
     this.set({ saving: true })

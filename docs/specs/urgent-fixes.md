@@ -100,7 +100,7 @@ page **Changes** lists it beside the requests.
 Each is sent once for a date, in the app and by email ([notifications](../cloud/notifications.md)). They name the work
 item and the date, never what was fixed. Another date starts them over.
 
-Overdue ones also show under **Needs attention** on the project's home, for everyone who may change work items.
+Overdue ones also show under **Waits for you** (**Needs attention** without the new screens) on the project's home, for everyone who may change work items.
 
 ## Settings
 

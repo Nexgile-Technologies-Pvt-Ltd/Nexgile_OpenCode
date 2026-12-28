@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { RUNNER_EVENT_TYPES } from '@nexgile/platform-client/internal'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { setLogWriters } from '../log.ts'
-import { WORK_ITEM_THREAD_EVENT, workItemThreadEvent, workItemThreadNotifier, type WorkItemThreadChangedInput } from '../work-item-events.ts'
+import { runnerEventDataBytes, RUNNER_EVENT_DATA_MAX_BYTES } from '@nexgile/platform-client/internal'
+import { WORK_ITEM_STEPS_EVENT, WORK_ITEM_THREAD_EVENT, workItemStepsEvent, workItemStepsNotifier, workItemThreadEvent, workItemThreadNotifier, type WorkItemThreadChangedInput, type WorkItemThreadStepsInput } from '../work-item-events.ts'
 
 let lines: string[]
 let restoreLog: () => void
@@ -83,5 +84,42 @@ describe('workItemThreadNotifier', () => {
     notify(change({ state: 'nonsense' }))
     notify(change())
     expect(batches.map(b => b.map(e => (e.data as { state: string }).state))).toEqual([['working'], ['finished']])
+  })
+})
+
+describe('workItemStepsEvent (CWK-2)', () => {
+  const steps = (over: Partial<WorkItemThreadStepsInput> = {}): WorkItemThreadStepsInput => ({
+    workspaceId: 'ws', projectId: 'proj', runId: 'run_1', threadId: 'thr_1', round: 1, spentUsd: 1.4, at: new Date(NOW).toISOString(),
+    steps: [
+      { step: 'plan', state: 'done', startedAt: new Date(NOW).toISOString(), endedAt: new Date(NOW).toISOString(), seconds: 240, summary: 'Two agents read.', numbers: { readers: 2, filesRead: 38 }, costUsd: 0.4 },
+      { step: 'tests', state: 'not_possible', reason: 'no_tests', seconds: 0, costUsd: 0 },
+    ],
+    ...over,
+  })
+
+  it('is what the platform takes, without the workspace and the project of the engine', () => {
+    const event = workItemStepsEvent(steps({ plan: '1. A form' }), () => NOW)!
+    expect(event).toMatchObject({ type: WORK_ITEM_STEPS_EVENT, threadId: 'thr_1' })
+    expect(event.data).toEqual((({ workspaceId: _w, projectId: _p, ...rest }) => rest)(steps({ plan: '1. A form' })) as never)
+  })
+
+  it('a plan that is too long for an event is cut, also one in letters of three bytes; the steps stay whole', () => {
+    const event = workItemStepsEvent(steps({ plan: '計'.repeat(3500) }), () => NOW)!
+    expect(runnerEventDataBytes(event.data)).toBeLessThanOrEqual(RUNNER_EVENT_DATA_MAX_BYTES)
+    expect((event.data as { plan: string }).plan).toMatch(/^計{2000,}\n\n\[The plan is longer\.\]$/)
+    expect((event.data as { steps: unknown[] }).steps).toEqual(steps().steps)
+  })
+
+  it('steps that the platform would refuse are not sent, and the next ones are', () => {
+    const batches: unknown[][] = []
+    const notify = workItemStepsNotifier({ emit: events => { batches.push(events) }, now: () => NOW })
+    notify(steps({ steps: [{ step: 'plan', state: 'nearly' as never, seconds: 0, costUsd: 0 }] }))
+    notify(steps({ round: 99 }))
+    notify(steps({ round: 2 }))
+    expect(batches).toHaveLength(1)
+  })
+
+  it('a later round is named in the change of the thread too', () => {
+    expect(workItemThreadEvent(change({ round: 2 }), () => NOW)!.data).toMatchObject({ round: 2 })
   })
 })

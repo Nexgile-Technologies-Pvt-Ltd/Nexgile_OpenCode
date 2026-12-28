@@ -1780,6 +1780,24 @@ The base tables:
   was decided for each), `test_data_files` (the uploads, for as long as they are there), `test_data_tables` (the finished tables: columns,
   how many rows, and where in the object storage they start) and `test_case_data` (which rows a test case uses). No row of a table is in
   the database, so none is in its backups. Expand only.
+- `0451_studio_judges.sql` (QUA-1, [Judges](../agents/judges.md#the-library-of-the-organisation)) adds, on the tenant convention, `studio_judges` and
+  `studio_judge_versions`: the judges that an organisation writes once for all its projects; `studio_judge_answers`: answers that people
+  mark, their texts encrypted with the organisation's key; and `studio_judge_measurements`: what a judge said to them in a connected
+  Runtime, with the reasons encrypted. `studio_runtime_orders` takes the kind `judge`. Expand only.
+- `0452_skill_proposals_decided.sql` (LRN-5, [skills.md](../specs/skills.md#deciding-about-a-proposal)) keeps with a proposal of **Improve our
+  skills** what became of it: the versions of the skill with and without the change, what accepting it made, whom it was sent to, and how
+  often the same was seen again (`helped`). `skill_learning_runs.checks` names the accepted proposals that a run looks at for that, and the
+  new table `skill_proposal_recommendations` (tenant convention, `area_limit`) says who recommended one. Expand only.
+- `0453_skill_try_jobs_index.sql` builds the partial index `agent_jobs_skill_try_idx` concurrently: the agent jobs that tried a proposal on old
+  questions. The questions and answers are in the report of each job.
+- `0455_work_item_run_steps.sql` ([run-in-cloud.md](../specs/run-in-cloud.md)) adds what everybody can follow of a cloud run:
+  `work_item_run_steps`, one row for each of its six steps in each round (how it stands, its times, counts and cost), and
+  `work_item_run_changes`, what a person asked to be changed, which begins a round. Both on the tenant convention with `area_limit`,
+  and gone with their run. `work_item_runs` gets `round` and `steps_at`. A run without rows has no steps. Expand only.
+- `0456_studio_project_locks.sql` (ORG-4, [locks](../agents/project-locks.md)) adds two tables on the tenant convention, with `project_access`:
+  `studio_project_locks`, a row for each time that somebody locked a project of Studio, a folder or a file of it, with the reason and the end, at
+  most one open row for a path; and `studio_unlock_asks`, who asked to unlock, once for each lock, which goes with the end of the lock and
+  with the membership. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

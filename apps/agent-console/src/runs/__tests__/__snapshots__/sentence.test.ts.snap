@@ -38,6 +38,12 @@ exports[`every event has a sentence in every language en 1`] = `
     File: letter Letter of Ada Example.pdf"
 ,
   
+"run.started: The program “Mailbox” started “Refund a customer”.
+    (plain)
+    With: customer Ada Example
+    For the systems that it calls: x-acme-tenant Ada Example"
+,
+  
 "step.started: “Read the letter” began.
     (plain)"
 ,
@@ -779,6 +785,12 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.given: Der Lauf hat mit einer Datei begonnen: PDF, 1,4 MB. Niemand hat darin nach Viren gesucht.
     (plain)
     Datei: letter Letter of Ada Example.pdf"
+,
+  
+"run.started: Das Programm „Mailbox“ hat „Refund a customer“ gestartet.
+    (plain)
+    Mit: customer Ada Example
+    Für die Systeme, die er aufruft: x-acme-tenant Ada Example"
 ,
   
 "step.started: „Read the letter“ hat begonnen.

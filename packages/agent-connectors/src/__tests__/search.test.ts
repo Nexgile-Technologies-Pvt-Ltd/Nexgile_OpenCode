@@ -1,7 +1,8 @@
 /** The search by the task, in English and in German, over the whole catalogue. */
 import { describe, expect, test } from 'bun:test'
 import { appIds, readApp, readExamples } from '../../scripts/read.ts'
-import { type AppSummary, CatalogueSearch, hasRight, likeness, plain, rightsFor, SUMMARIES, wordsIn } from '../index.ts'
+import { type AppSummary, CatalogueSearch, likeness, plain, SUMMARIES, wordsIn } from '../index.ts'
+import { missingRights, rightsNeeded } from '../rights/index.ts'
 
 const search = new CatalogueSearch(SUMMARIES)
 const best = (text: string, kinds: Array<'action' | 'start'>) => search.find(text, { kinds, most: 1 })[0]
@@ -77,21 +78,27 @@ describe('with 1,000 systems', () => {
 describe('rights', () => {
   const app = readApp('todoist')
   test('a larger right holds the smaller ones, and not the other way round', () => {
-    expect(hasRight(app, ['data:read_write'], 'data:read')).toBeTrue()
-    expect(hasRight(app, ['data:read'], 'data:read_write')).toBeFalse()
-    expect(hasRight(app, [], 'data:read')).toBeFalse()
-    expect(hasRight(app, ['unknown', 'constructor'], 'data:read')).toBeFalse()
+    expect(missingRights(app, ['data:read'], ['data:read_write'])).toEqual([])
+    expect(missingRights(app, ['data:read_write'], ['data:read'])).toEqual(['data:read_write'])
+    expect(missingRights(app, ['data:read'], [])).toEqual(['data:read'])
+    expect(missingRights(app, ['data:read'], ['unknown', 'constructor'])).toEqual(['data:read'])
+    // some services write them back in other letters
+    expect(missingRights(app, ['data:read'], ['Data:Read_Write'])).toEqual([])
   })
+  const needed = (from: Parameters<typeof rightsNeeded>[0], actions: string[], starts: string[] = []) => rightsNeeded(from, { actions: new Set(actions), starts: new Set(starts) })
   test('asks for as few as possible', () => {
-    expect(rightsFor(app, { actions: ['find-tasks'] })).toEqual(['data:read'])
-    expect(rightsFor(app, { actions: ['find-tasks', 'make-task'], starts: ['task-finished'] })).toEqual(['data:read_write'])
-    expect(rightsFor(app, { actions: ['make-task', 'delete-task'] })).toEqual(['data:delete', 'data:read_write'])
-    expect(rightsFor(app, { actions: [] })).toEqual([])
-    expect(rightsFor(app, { actions: ['no-such-action'] })).toEqual([])
+    expect(needed(app, ['find-tasks'])).toEqual(['data:read'])
+    expect(needed(app, ['find-tasks', 'make-task'], ['task-finished'])).toEqual(['data:read_write'])
+    expect(needed(app, ['make-task', 'delete-task'])).toEqual(['data:delete', 'data:read_write'])
+    expect(needed(app, [], ['task-finished'])).toEqual(['data:read'])
+    expect(needed(app, [])).toEqual([])
+    expect(needed(app, ['no-such-action'])).toEqual([])
+    expect(rightsNeeded(app)).toEqual(['data:delete', 'data:read_write'])
   })
   test('two rights that hold each other are one', () => {
     const both = { ...app, rights: { a: { title: { en: 'a', de: 'a' }, includes: ['b'] }, b: { title: { en: 'b', de: 'b' }, includes: ['a'] } }, actions: { one: { ...app.actions['find-tasks']!, right: ['a', 'b'] } } }
-    expect(rightsFor(both, { actions: ['one'] })).toEqual(['a'])
-    expect(hasRight(both, ['a'], 'c')).toBeFalse()
+    expect(needed(both, ['one'])).toEqual(['a'])
+    expect(missingRights(both, ['b'], ['a'])).toEqual([])
+    expect(missingRights(both, ['c'], ['a'])).toEqual(['c'])
   })
 })

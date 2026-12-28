@@ -8,6 +8,7 @@ import type { RunStart } from '../interpreter/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { FileGiver, Store, TriggerKind } from '../store/index.ts'
 import type { FieldCode } from './field-code.ts'
+import type { HeadersOfStart } from './passed-on.ts'
 
 /** The words are part of the API, so they never change. */
 export type StartRefusal =
@@ -29,6 +30,8 @@ export type StartRefusal =
   /** The key of a case is shown in lists, and this one holds what the area hides. */
   | 'case_key_hidden'
   | 'content_refused'
+  /** A header that a connection of the area passes on (`pass_on`) cannot go through, or holds what the area hides. */
+  | 'header_wrong'
   /** The body of an event is no JSON. */
   | 'no_json'
   /** The same `Idempotency-Key` came with another input before. */
@@ -79,6 +82,8 @@ export interface StartRequest {
   filesBeside?: readonly FileBeside[]
   /** The caller's own name for this request: the same name again gives the same run. */
   idempotencyKey?: string
+  /** Of the request. Only those are read that `StartsOptions.passesOn` names. */
+  headers?: HeadersOfStart
   /** A person, or an access key. */
   by: { kind: 'person' | 'api'; id: string }
   /** The run acts in the name and with the rights of the person who starts it. A key has no rights to give. */
@@ -103,6 +108,8 @@ export interface EventStart {
   /** The access key that the sender showed, or null when it signed. */
   accessKey: string | null
   input: unknown
+  /** `StartRequest.headers`. Not there when the sender signed the event: the signature says nothing about them. */
+  headers?: HeadersOfStart
 }
 
 /** The time of a schedule has come. */
@@ -126,6 +133,8 @@ export interface StartsOptions {
   /** The keys of the Runtime, for the digest of an input or of a name that holds something hidden. */
   keys: RuntimeKeys
   clock: Pick<Clock, 'now'>
+  /** The headers that the connections of an area pass on from the start of a run (`pass_on`). Left out: none. */
+  passesOn?(areaId: string): readonly string[]
   /** What people and programs hand in to begin a run with (FIL-1), and the areas that take it. Elsewhere a field for a file takes any text, as before. */
   files?: Pick<Files, 'whenAllLookedAt'> & {
     isOn(areaId: string): boolean
@@ -136,8 +145,8 @@ export interface StartsOptions {
   onReady(start: RunStart): void
   /** A start waits in line. */
   onWaits(): void
-  /** A new run is written down. `input` is what came, before the checks of the content hide something in it. */
-  onNew?(run: { areaId: string; runId: string; caseId: string; workflow: string; input: JsonObject; at: Date }): void
+  /** A new run is written down, and begins after this. `input` is what came, before the checks of the content hide something in it. */
+  onNew?(run: { areaId: string; runId: string; caseId: string; workflow: string; input: JsonObject; at: Date }): void | Promise<void>
   /** Every run that begins here counts as a test: a Runtime in development. */
   isTest?: boolean
 }

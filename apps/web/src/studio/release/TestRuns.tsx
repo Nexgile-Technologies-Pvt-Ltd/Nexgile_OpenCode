@@ -1,5 +1,5 @@
 /** The tests of the newest version in a connected Runtime (STU-8, #1470): start them, see how they are, stop them, and why no report came. */
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type StudioReleasePage, type StudioTestPlace, type StudioTestRun } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
@@ -7,6 +7,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
+import { JudgingCost } from '../judges/JudgingCost'
 import { useOnce } from '../once'
 import { studioRuntimesPath } from '../paths'
 import { FIELD, LABEL, Refused, useStep } from './parts'
@@ -58,7 +59,7 @@ export function TestRuns({ client, params, orgSlug, page: { version, tests, repo
       {isRunning(last)
         ? mayRun && <SecondaryButton onClick={() => void stop(last.id)} disabled={busy !== null} className="w-fit" data-stop-tests="">{t(busy ? 'studio.releases.run.busy' : 'studio.releases.run.stop')}</SecondaryButton>
         : mayRun && (places.length > 0
-          ? <Start places={places} last={last} version={version} isBusy={busy !== null} onStart={(place) => void start(place)} />
+          ? <Start cost={<JudgingCost client={client} params={params} />} places={places} last={last} version={version} isBusy={busy !== null} onStart={(place) => void start(place)} />
           : <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-sunken px-3 py-2 text-label-sm text-secondary" data-no-test-places="">{t('studio.releases.run.noPlaces')} <ShellLink href={studioRuntimesPath(orgSlug)} className={`${LINK} rounded-lg border border-border bg-raised px-3 py-1.5 hover:bg-accent-tint`}>{t('studio.releases.run.toRuntimes')}</ShellLink></p>)}
     </div>
   )
@@ -87,7 +88,8 @@ function LastRun({ last, version }: { last: StudioTestRun; version: number }) {
   )
 }
 
-function Start({ places, last, version, isBusy, onStart }: { places: readonly StudioTestPlace[]; last: StudioTestRun | null; version: number; isBusy: boolean; onStart(place: StudioTestPlace): void }) {
+/** `cost`: what the judges cost, said before the start. */
+function Start({ cost, places, last, version, isBusy, onStart }: { cost: ReactNode; places: readonly StudioTestPlace[]; last: StudioTestRun | null; version: number; isBusy: boolean; onStart(place: StudioTestPlace): void }) {
   const { t } = useTranslation()
   const id = useId()
   // where they ran last, else the first that is there
@@ -109,6 +111,7 @@ function Start({ places, last, version, isBusy, onStart }: { places: readonly St
         {places.map((one) => <option key={keyOf(one)} value={keyOf(one)}>{nameOf(one)}</option>)}
       </select>
       {!place.isThere && <p className="text-label-sm" data-test-place-away="">{t('studio.releases.run.away')}</p>}
+      {cost}
       <SecondaryButton type="submit" disabled={isBusy || !place.isThere} className="w-fit">{t(isBusy ? 'studio.releases.run.busy' : 'studio.releases.run.start')}</SecondaryButton>
     </form>
   )

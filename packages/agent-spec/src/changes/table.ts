@@ -167,7 +167,7 @@ const APP = { action: value(unclear), version: value(unclear), values: { as: 'va
 /** What a read gives at most, and how old it may be. */
 const rows = { limit: value(more(count)), behind: time(more(level((old) => (old === undefined ? 0 : durationMs(old as string)!))), optional) } satisfies Shape['fields']
 
-const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table')
+const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -191,6 +191,8 @@ const READ_CALL: Shape = {
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
       search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), limit: rows.limit } },
+      resource: { name: 'call', fields: { resource: value(unclear) } },
+      prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
       function: FUNCTION,
       app: { name: 'call', fields: { ...APP, limit: value(more(count), optional) } },
@@ -361,6 +363,7 @@ const AGENT: Shape = {
     tools: { as: 'set', one: more(writes) },
     knows: { as: 'set', one: neutral, optional: true },
     skills: { as: 'set', one: neutral, optional: true },
+    prompts: { as: 'items', covers: ['read', 'with'], like: (prompt) => prompt.read as string, one: neutral, optional: true },
     memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)) } } },
     input: { as: 'data', in: 'input', optional: true },
     output: { as: 'data', in: 'output' },

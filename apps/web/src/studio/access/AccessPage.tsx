@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import {
-  roleAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessSettings, type StudioGroup, type StudioGroupList, type StudioProjectAccessKind, type StudioProjectRight, type StudioShutProject, type StudioShutProjects,
+  roleAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessSettings, type StudioGroup, type StudioGroupList, type StudioProjectAccessKind, type StudioShutProject, type StudioShutProjects,
 } from '@nexgile/platform-client'
 import { formatDate, formatList, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
@@ -29,11 +29,12 @@ import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { useOnce } from '../once'
 import { studioGroupPath, studioPath, studioProjectPath } from '../paths'
 import { nameOf } from '../project/name'
-import { FIELD, useStep, WordsField } from '../release/parts'
+import { FIELD, useStep } from '../release/parts'
 import { studioProblem } from '../studio-errors'
 import { keepUnsent, useUnsentText } from '../unsent'
-import { ACCESS_FLAG, accessProblem, MAY, RIGHTS } from './access-words'
+import { ACCESS_FLAG, accessProblem } from './access-words'
 import { AccessStore } from './access-store'
+import { LetIn } from './LetIn'
 import { Avatar, Refused } from './parts'
 
 const REFRESH_MS = 15_000
@@ -153,46 +154,8 @@ function Shut({ client, orgId, orgSlug }: { client: StudioClient; orgId: string;
         </ul>
       )}
       {value && value.items.length < value.first.total && <MoreButton reading={reading} onMore={more} className="self-center">{t('studio.access.more', { number: formatNumber(value.first.total - value.items.length) })}</MoreButton>}
-      {wanted && <LetIn client={client} orgId={orgId} orgSlug={orgSlug} project={wanted} onClose={() => setWanted(null)} onRefused={() => void again()} />}
+      {wanted && <LetIn client={client} orgId={orgId} project={wanted} onClose={() => setWanted(null)} onRefused={() => void again()} onDone={() => navigateShell(studioProjectPath(orgSlug, wanted.id, 'members'))} />}
     </section>
-  )
-}
-
-function LetIn({ client, orgId, orgSlug, project, onClose, onRefused }: { client: StudioClient; orgId: string; orgSlug: string; project: StudioShutProject; onClose(): void; onRefused(): void }) {
-  const { t } = useTranslation()
-  const id = useId()
-  const [may, setMay] = useState<StudioProjectRight>('look')
-  const place = `let-in.${project.id}`
-  const [reason, setReason] = useUnsentText(place)
-  const [isMissing, setIsMissing] = useState(false)
-  const once = useOnce()
-  const { busy, error, run } = useStep(onRefused, accessProblem)
-  const send = () => {
-    const why = nameOf(reason.replace(/\s+/gu, ' '))
-    setIsMissing(why === '')
-    if (why === '') return
-    void run('letIn', async ({ isThere }) => {
-      const body = { may, reason: why }
-      await once(body, (idempotencyKey) => client.call('studio.access.letIn', { params: { orgId, projectId: project.id }, body }, { idempotencyKey }))
-      keepUnsent(place, null)
-      if (isThere()) navigateShell(studioProjectPath(orgSlug, project.id, 'members'))
-    })
-  }
-  const close = () => { keepUnsent(place, null); onClose() }
-  return (
-    <SettingsDialog
-      name="studio-let-in" title={t('studio.access.letIn.title', { name: project.title })} description={<p>{t('studio.access.letIn.text')}</p>} wide busy={busy !== null} onClose={close} onSubmit={send}
-      actions={<><SecondaryButton onClick={close} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null}>{t('studio.access.letIn.button')}</PrimaryButton></>}
-    >
-      <div className="flex min-w-0 flex-col gap-1">
-        <label htmlFor={`${id}-may`} className="text-label-sm font-medium">{t('studio.access.letIn.may')}</label>
-        <select id={`${id}-may`} value={may} disabled={busy !== null} onChange={(event) => setMay(event.target.value as StudioProjectRight)} className={`${FIELD} h-10`} data-let-in-may="">
-          {RIGHTS.map((right) => <option key={right} value={right}>{t(MAY[right])}</option>)}
-        </select>
-      </div>
-      <WordsField name="let-in" label={t('studio.access.letIn.reason')} hint={t('studio.access.letIn.reasonHint')} value={reason} maxLength={L.reason} isMissing={isMissing} disabled={busy !== null} onChange={(next) => { setReason(next); setIsMissing(false) }} />
-      <Refused error={error} />
-    </SettingsDialog>
   )
 }
 

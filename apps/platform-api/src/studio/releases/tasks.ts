@@ -8,7 +8,7 @@ import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
 import { readPackage, type PackageModel } from '@nexgile/agent-spec/files'
 import { packPackage, prepareRelease, sha256, verifyRelease } from '@nexgile/agent-spec/release'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
-import { checkReport, comparedWithOneAgent, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { checkReport, comparedWithOneAgent, judgesOf, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { STUDIO_ASSISTANT_LIMITS, STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReportRefusal, type StudioTestReport } from '@nexgile/platform-client'
 import { failuresOf, type Failures } from './failures.ts'
 
@@ -136,8 +136,18 @@ export function showReport(report: TestReportFile, now: number): ShownReport {
     more: inOrder.length > L.cases,
     comparedWith: main.before ? { version: main.before.version, digest: main.before.digest } : null,
     oneAgent: oneAgentJson(report),
+    judges: judgesOf(main.cases).slice(0, L.judges).map(({ judge: _, cost, average, ...one }) => ({ ...one, average: average === null ? null : Math.round(average * 100) / 100, costUsd: cost === null ? null : cost.toFixed(6) })),
+    notGood: notGoodOf(main.cases),
     ranIn: `${report.program.name} ${report.program.version}`,
   }
+}
+
+/** What the judges did not find good, with the reason. What nobody could judge comes last. A locked case has none of it in the report. */
+function notGoodOf(cases: readonly ReportCase[]): ShownReport['notGood'] {
+  const all = cases.flatMap(({ id: caseId, title, runs }) => runs.flatMap(({ judges = [] }) => judges.map((one) => ({ caseId, caseTitle: title ?? caseId, one }))))
+  const share = ({ one: { result, least, most } }: (typeof all)[number]): number => (result === null ? 2 : (result - least) / Math.max(1, most - least))
+  return all.filter(({ one: { result, good_from } }) => result === null || result < good_from).sort((a, b) => share(a) - share(b)).slice(0, L.notGood)
+    .map(({ one: { title: judge, result, least, most, reason }, ...of }) => ({ ...of, judge, result, least, most, reason }))
 }
 
 function oneAgentJson(report: TestReportFile): ShownReport['oneAgent'] {

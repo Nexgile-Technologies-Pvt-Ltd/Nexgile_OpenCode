@@ -3,9 +3,10 @@
  * what has to come of it again. What the business systems hold before it, no try can know: the person says it in `start`.
  */
 import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import { byPlace, filePath, walkSteps, withTextsAsFiles, type Json, type PackageTest } from '@nexgile/agent-spec/schema'
+import { byPlace, filePath, walkSteps, withTextsAsFiles, type Json, type PackageTest, type TestFile } from '@nexgile/agent-spec/schema'
 import type { TryStep } from '@nexgile/agent-spec/studio-link'
-import type { StudioTry } from '@nexgile/platform-client'
+import type { StudioTry, StudioTryFile } from '@nexgile/platform-client'
+import { asMadeUp, withGiven } from '../given/given'
 import { stepIdOf } from './standing'
 import { thingOf } from './start'
 import type { SeenTry } from './try-store'
@@ -29,11 +30,19 @@ export function idFrom(title: string, taken: (id: string) => boolean): string {
   }
 }
 
+/** What a test has in the place of a file that was handed in, by its id: Studio keeps that one for the try, and a package holds only texts. Null: nothing. */
+export type KeptAsMadeUp = (id: string) => TestFile | null
+/** The files of a try that were handed in, each once, as its input and its answers have them. */
+export function handedInOf({ said }: Pick<SeenTry, 'said'>, files: readonly StudioTryFile[]): Array<{ id: string; name: string }> {
+  const all = [...files, ...said.flatMap(({ what, problem }) => (problem === null && what.do === 'answer' ? (what.files ?? []) : []))]
+  return [...new Map(all.flatMap(({ file, name }) => (file === undefined ? [] : [[file, { id: file, name }] as const]))).values()]
+}
+
 type Answer = NonNullable<PackageTest['answers']>[number]
 interface Given { step: TryStep; answer: Answer }
 
 /** The answers of the try, by the step that asked, in the order in which a test gives them. */
-function answersOf(steps: readonly TryStep[], { said }: Pick<SeenTry, 'said'>, compare: (a: string, b: string) => number): { answers: Answer[]; isInner: boolean } {
+function answersOf(steps: readonly TryStep[], { said }: Pick<SeenTry, 'said'>, compare: (a: string, b: string) => number, kept: KeptAsMadeUp): { answers: Answer[]; isInner: boolean } {
   const given: Given[] = []
   let isInner = false
   for (const { what, problem } of said) {
@@ -43,12 +52,15 @@ function answersOf(steps: readonly TryStep[], { said }: Pick<SeenTry, 'said'>, c
     if (!step || !ask) continue
     if (step.key.includes(INSIDE)) isInner = true
     const by = `role:${ask.role.replace(/^role:/, '')}`
-    given.push({ step, answer: what.do === 'decide' ? { step: stepIdOf(step.key), by, answer: what.answer, ...(what.reason && { reason: what.reason }) } : { step: stepIdOf(step.key), by, value: what.answer as Record<string, never> } })
+    given.push({ step, answer: what.do === 'decide' ? { step: stepIdOf(step.key), by, answer: what.answer, ...(what.reason && { reason: what.reason }) } : { step: stepIdOf(step.key), by, value: { ...what.answer, ...filesOfAnswer(what.files ?? [], kept) } as Record<string, never> } })
   }
   // only the answers for one step change places among themselves
   const inOrder = new Map([...Map.groupBy(given, ({ answer }) => answer.step)].map(([id, ofStep]) => [id, asTestGives(ofStep, compare).values()]))
   return { answers: given.map(({ answer }) => inOrder.get(answer.step)!.next().value!.answer), isInner }
 }
+
+const filesOfAnswer = (files: readonly StudioTryFile[], kept: KeptAsMadeUp): Record<string, TestFile> =>
+  Object.fromEntries(asMadeUp(files, kept).map(({ path, name, text }) => [String(path[0]), { name, ...(text !== undefined && { text }) }]))
 
 /** A person answers items that wait side by side in any order. A test answers all that wait at one time, in the order of their list. */
 function asTestGives(given: readonly Given[], compare: (a: string, b: string) => number): Given[] {
@@ -81,13 +93,14 @@ const NOTE = `# Made from a try in Studio. Before it can pass, say in "start" wh
 
 export const canBeTest = ({ state }: Pick<StudioTry, 'state'>): boolean => Object.hasOwn(STATES, state)
 
-export function testOf({ model, files }: { model: PackageModel; files: PackageFiles }, seen: SeenTry, input: unknown, title: string): MadeTest {
+export function testOf({ model, files }: { model: PackageModel; files: PackageFiles }, seen: SeenTry, given: { input: unknown; files: readonly StudioTryFile[] }, title: string, kept: KeptAsMadeUp): MadeTest {
   const { try: one, steps } = seen
   const id = idFrom(title, (name) => files.has(filePath('tests', name)))
-  const { answers, isInner } = answersOf(steps, seen, byPlace(model.workflows, one.start.id))
+  const { answers, isInner } = answersOf(steps, seen, byPlace(model.workflows, one.start.id), kept)
   const shape = thingOf(model, one.start)?.input
+  const input = shape ? withTextsAsFiles(shape, withGiven(shape, given.input, asMadeUp(given.files, kept))) : given.input
   const test: PackageTest = {
-    id, title, [one.start.kind]: one.start.id, at: one.startedAt.replace(/\.\d+Z$/, 'Z'), input: (shape ? withTextsAsFiles(shape, input as Json) : input) as PackageTest['input'], ...(answers.length > 0 && { answers }), expect: expectOf(model, one, steps),
+    id, title, [one.start.kind]: one.start.id, at: one.startedAt.replace(/\.\d+Z$/, 'Z'), input: input as PackageTest['input'], ...(answers.length > 0 && { answers }), expect: expectOf(model, one, steps),
   }
   const written = writeFile('tests', id, test)
   return { path: filePath('tests', id), text: written.ok ? { ok: true, text: NOTE + written.text } : { ok: false, problem: written.problems[0]!.message }, hasInnerAnswers: isInner }

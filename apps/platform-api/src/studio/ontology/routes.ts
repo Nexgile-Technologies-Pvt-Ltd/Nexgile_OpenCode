@@ -2,14 +2,13 @@
  * The routes of a project's business map (ONT-6, `STUDIO_MAP_ROUTES`; docs/agents/map-review.md). Every member reads. Who may approve
  * (Owners, Admins and Studio approvers) decides, and whoever may edit the package may add drafts. A project of another organisation is 404.
  */
-import { createJobQueue } from '@nexgile/db'
 import type { STUDIO_MAP_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { studioEnv } from '../env.ts'
 import { actorOf, standingIn } from '../projects/routes.ts'
-import type { StudioEnv } from '../projects/service.ts'
 import { putChecks } from './checks.ts'
 import { compareWith, entriesOfService, putDrafts } from './drafts.ts'
 import { readServiceFile, type ServiceFileEnv } from './service-file.ts'
@@ -31,7 +30,7 @@ const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the decision (none when nothing changed)' } as const
 
 export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROUTES> {
-  const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
+  const env = studioEnv(deps)
   const files: ServiceFileEnv = { ...env, db: deps.db, rules: deps.serviceFiles }
   const caller = (ctx: RequestContext) => callerOf(orgScope(ctx).tx, actorOf(ctx).userId, standingIn(ctx))
 

@@ -12,7 +12,7 @@ import { memberQuestionsPath } from '../../guest/paths'
 import { documentPath } from '../agent/chat/answer-changes'
 import { toolWords } from '../automations/model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
-import { askedApprovalPath, automationRunPath, differencePath, placeHref, projectPath, ruleChecksPath, rulesFirstPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { askedApprovalPath, automationRunPath, differencePath, projectPath, ruleChecksPath, rulesFirstPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -99,11 +99,8 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
       return waitingTextsPath(orgSlug, projectKey)
     case 'contract_clause':
       return demandsHref(orgSlug, projectKey, { list: wait.listId, demand: wait.demandId })
-    case 'difference': {
-      if (!wait.document) return differencePath(orgSlug, projectKey, wait.number)
-      const document = pathOf(wait.document)
-      return wait.threadId ? threadHref(document, wait.threadId) : wait.anchor ? placeHref(document, wait.anchor) : document
-    }
+    case 'difference':
+      return differencePath(orgSlug, projectKey, wait.number)
     case 'suggestion':
       return suggestionHref(pathOf(wait.document), wait.suggestionId)
     case 'status_proposal':

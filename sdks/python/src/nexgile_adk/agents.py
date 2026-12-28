@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Literal
 
@@ -13,18 +13,21 @@ from nexgile_adk.part import (
     Duration,
     Money,
     Part,
+    Requested,
     Role,
     Used,
+    Value,
     checked_id,
     maybe_duration,
     money_fields,
     place_of_caller,
     title_from,
+    value_with,
     written,
 )
 from nexgile_adk.resources import Model, Skill
 
-__all__ = ["Agent", "Chat", "Helper", "Memory", "Team", "agent", "chat", "helper", "memory", "team"]
+__all__ = ["Agent", "Chat", "Helper", "Memory", "Prompt", "Team", "agent", "chat", "helper", "memory", "prompt", "team"]
 
 
 class Agent(Part):
@@ -106,6 +109,24 @@ def chat(
     )  # fmt: skip
 
 
+@dataclass(frozen=True, slots=True)
+class Prompt:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def prompt(read: Read | str, values: Callable[[Requested], Mapping[str, Value]] | Mapping[str, Value] | None = None) -> Prompt:
+    """A prompt of an MCP server for the instructions of an agent: ``prompt(house_style, lambda c: {"language": c.input.language})``.
+
+    ``read`` is a read with ``call.prompt``. The agent gets the values as data beside its instructions, and the server never sees them.
+    """
+    used = Used()
+    value: dict[str, Json] = {"read": used.id(read)}
+    if values is not None:
+        value["with"] = value_with(values, Requested())
+    return Prompt(value, tuple(used.parts))
+
+
 def agent(
     id: str,
     *,
@@ -113,6 +134,7 @@ def agent(
     description: str | None = None,
     role: str,
     instructions: str,
+    prompts: Sequence[Prompt | Read | str] | None = None,
     model: Model | str,
     mode: Literal["read", "act"],
     tools: Sequence[Read | Action | Rule | str] = (),
@@ -147,15 +169,23 @@ def agent(
     step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask,
     ``memory`` what it remembers from one case for the next one, and ``chat`` who may talk with it. ``sign_of_life`` is a question that changes
     nothing, such as "Which refunds do you take care of?": the agent is asked it from time to time, without a tool, to see that it answers.
+    ``prompts`` are prompts of MCP servers that belong to the instructions: a read with ``call.prompt``, or ``prompt(read, values)``.
     """
     used = Used()
+    asked = None if prompts is None else [one if isinstance(one, Prompt) else prompt(one) for one in prompts]
     value = written(
         id=checked_id(id, "an agent"), title=title_from(id, title), description=description, role=role, instructions=instructions, model=used.id(model),
-        mode=mode, tools=[used.ref(tool) for tool in tools], knows=None if knows is None else [used.ref(entry) for entry in knows],
+        mode=mode, tools=[used.ref(tool) for tool in tools], prompts=None if asked is None else [one.value for one in asked],
+        knows=None if knows is None else [used.ref(entry) for entry in knows],
         skills=None if skills is None else [used.id(one) for one in skills], memory=None if memory is None else memory.value,
         input=maybe_shape(input), output=shape_of(output), chat=None if chat is None else chat.value,
         team=None if team is None else team.value, budget=written(money=money_fields(budget), tokens=budget_tokens),
         sign_of_life=None if sign_of_life is None else written(question=sign_of_life), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
         max_tool_calls=max_tool_calls, timeout=maybe_duration(timeout),
     )  # fmt: skip
-    return Agent(id, value, place_of_caller(), (*used.parts, *(() if team is None else team.uses)))
+    return Agent(
+        id,
+        value,
+        place_of_caller(),
+        (*used.parts, *(part for one in asked or () for part in one.uses), *(() if team is None else team.uses)),
+    )

@@ -11,7 +11,7 @@ import { type ContentNote, noteEvent, saysSomething } from '../content-checks/no
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
-  addApproval, addDecision, addQuestion, getApproval, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, listDecisions, listQuestionsAbout,
+  addApproval, addDecision, addQuestion, getApproval, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, listDecisions, listFilesBehind, listQuestionsAbout,
   lockApprovalsLike, lockInboxOfRun, moveApproval, noteNothingDone, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn } from '../stops/index.ts'
@@ -121,7 +121,7 @@ export class PostgresApprovals implements Approvals {
         // Only the first yes of two can be here: every other decision ends the approval
         return answer === 'yes' ? { kind: 'taken', row } : refused('said_before', 'You said yes already. A decision cannot be taken back.')
       }
-      const saw = shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now))
+      const saw = shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), await listFilesBehind(tx, row.runId))
       await addDecision(tx, {
         id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer, reason, wanted, role: may.role, ownReason: may.ownReason, saw, seenDigest: sha256(saw),
         asStandIn: may.role !== row.role, at: now,

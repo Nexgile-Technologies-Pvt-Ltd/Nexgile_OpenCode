@@ -166,6 +166,7 @@ rehearsal_missing: 'The approval policy asks for a rehearsal in which every chec
   set_in_tracker: 'The ticket of this work item sets this field. Change it there.',
   rescan_too_soon: 'This repository was re-scanned less than 10 minutes ago. Try again later.',
   run_active: 'This item has a cloud run that has not ended: open it, or stop it first.',
+  run_takes_no_change: 'This run takes no more changes. Start a new run.',
   item_closed: 'This item is done or canceled: it cannot run in the cloud.',
   waits_for_open: 'Items this one waits for are not done yet. Start anyway to run it now.',
   budget_invalid: 'The budget must be above 0 and at most the largest budget a run may have.',

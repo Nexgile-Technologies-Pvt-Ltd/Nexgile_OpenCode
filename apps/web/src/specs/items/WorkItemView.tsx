@@ -21,33 +21,28 @@
  * - **Made from a security finding** (IMP-10), a link above the fields, only for the people who may see that finding:
  *   the API leaves it out for anyone else.
  */
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useId, useMemo, type ReactNode } from 'react'
 import { FileText, GitBranch, History, Link2, ListChecks, ListTree, MessageSquare } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { EXTERNAL_URL_MAX, ExternalUrl, externalUrlHost, type SpecProjectDetail, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemPhase, type WorkItemStatus, type WorkItemStatusList, type WorkItemTicketField } from '@nexgile/platform-client'
-import { relativeTime } from '../../cloud/agents/relative-time'
+import { EXTERNAL_URL_MAX, type SpecProjectDetail, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemPhase, type WorkItemStatusList, type WorkItemTicketField } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
-import { hostNameKey } from '../../shell/git-host-name'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink } from '../components/parts'
 import { SPECS_AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LABEL as label, SPECS_LIST, SPECS_PANEL, SPECS_SECTION } from '../components/specs-styles'
-import { pullRequestLinks, pullRequestSource } from '../prs/model'
+import { pullRequestLinks } from '../prs/model'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { PullRequestList } from '../prs/PullRequestList'
 import { securityFindingPath } from '../paths'
 import type { WorkItemProblem } from './errors'
 import { useKept } from './item-memory'
 import { ItemLink } from './ItemLink'
-import { DiagramArea } from '../design-docs/DiagramArea'
-import { statusChange, statusChoices, statusLabel, statusValue } from './statuses'
+import { BlockedForm, BlockedReason, CommentList, emptied, ExternalRow, HistoryList, ItemRef, ProblemNotice, StatusBadge, TextForm, ThreadRow, useStateChoice, useTextEdit, useWebLink, type EditedText } from './item-pieces'
 import { SetInJira, TicketNotice } from './ticket'
 import { TextSave } from '../components/TextSave'
 import {
   assigneeWords,
-  historyWords,
-  shownEvents,
   ITEM_TYPE_KEYS,
   itemRights,
   parseAcceptance,
@@ -55,8 +50,6 @@ import {
   PRIORITY_KEYS,
   setInJira,
   setInJiraWords,
-  SOURCE_KEYS,
-  sourceWords,
   taskOwned,
   type ItemChange,
   type ItemRights,
@@ -66,9 +59,6 @@ export interface Person {
   userId: string
   displayName: string | null
 }
-
-/** A field once what was sent from it is stored: empty, unless somebody has typed on in it meanwhile. */
-const emptied = (sent: string) => (now: string) => (now === sent ? '' : now)
 
 export interface WorkItemViewProps {
   orgSlug: string
@@ -142,125 +132,26 @@ function Row({ id, name, span, children }: { id: string; name: string; span?: 'w
   )
 }
 
-function StatusBadge({ status, name = null }: { status: WorkItemStatus; name?: string | null }) {
+/** One text of the item: drawn, with Edit for people who may change it. */
+function Section({ rights, note, ...text }: EditedText & { rights: ItemRights; note?: ReactNode }) {
   const { t } = useTranslation()
-  return (
-    <span className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-label-sm" data-item-status={status}>
-      <span {...nameProps(statusLabel(t, { status, statusName: name }), 40)} />
-    </span>
-  )
-}
-
-function ItemRef({ orgSlug, projectKey, item }: { orgSlug: string; projectKey: string; item: { key: string; title: string; status: WorkItemStatus; statusName?: string | null } }) {
-  return (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
-      <ItemLink orgSlug={orgSlug} projectKey={projectKey} itemKey={item.key} className="font-mono text-label-sm underline-offset-2 hover:underline" data-item-ref={item.key}>{item.key}</ItemLink>
-      <span className="min-w-0 break-words text-label-sm" {...nameProps(item.title, 120)} />
-      <StatusBadge status={item.status} name={item.statusName ?? null} />
-    </span>
-  )
-}
-
-/** A section that is being edited. */
-interface SectionEdit {
-  draft: string
-  /** The text that this edit began with, and its version. */
-  began: string
-  version: number
-}
-const isWritten = (edit: SectionEdit | null) => edit !== null && edit.draft !== edit.began
-
-/**
- * One description section: drawn, with Edit for people who may change it. The form stays open until its words are stored:
- * a text that is refused, or that somebody else changed meanwhile, is not lost, and the other person's words stand above it.
- */
-function Section({ id, title, value, version, rights, saving, onSave, lines = false, note }: { id: string; title: string; value: string; version: number; rights: ItemRights; saving: boolean; onSave(next: string, version: number, saved: () => void): void; lines?: boolean; note?: ReactNode }) {
-  const { t } = useTranslation()
-  // The version of a save is the one that the person's words began from (`useTextVersion` says why). It is kept with them.
-  const [edit, setEdit] = useKept<SectionEdit | null>(id, null, isWritten)
-  const isAsBefore = edit?.began === value
-  useEffect(() => {
-    if (isAsBefore) setEdit(now => now && { ...now, version })
-  }, [isAsBefore, version, setEdit])
-  const write = (draft: string) => setEdit(now => now && { ...now, draft })
+  const now = useTextEdit(text)
+  const { id, title, value } = text
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-2" data-item-section={id}>
       <div className="flex min-h-8 items-center justify-between gap-2">
         <h3 id={`${id}-heading`} className="text-label font-semibold">{title}</h3>
-        {rights.edit && !edit && <SecondaryButton className="!px-3 text-label-sm" onClick={() => setEdit({ draft: value, began: value, version })} aria-label={t('specs.workItems.page.editSection', { section: title })}>{t('specs.workItems.page.edit')}</SecondaryButton>}
+        {rights.edit && !now.edit && <SecondaryButton className="!px-3 text-label-sm" onClick={now.open} aria-label={t('specs.workItems.page.editSection', { section: title })}>{t('specs.workItems.page.edit')}</SecondaryButton>}
       </div>
       {note}
-      {edit && rights.edit ? (
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            // what is typed after this press is not stored by it
-            const { draft } = edit
-            onSave(draft, isAsBefore ? version : edit.version, () => setEdit(now => now && (now.draft === draft ? null : { ...now, began: draft })))
-          }}
-        >
-          {!isAsBefore && (
-            <div className="flex flex-col gap-1 rounded-md border border-border bg-foreground/[0.03] p-2 text-label-sm" role="status" data-item-section-now="">
-              <p className="font-medium">{t('specs.workItems.page.sectionChanged')}</p>
-              {value.trim() === '' ? <p className="text-foreground/70">{t('specs.workItems.page.empty')}</p> : <CommentMarkdown body={value} mentionLabel={name => name} />}
-            </div>
-          )}
-          <label htmlFor={`${id}-input`} className="sr-only">{title}</label>
-          {lines ? (
-            <>
-              <textarea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={edit.draft} onChange={event => write(event.target.value)} />
-              <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.acceptanceHint')}</p>
-            </>
-          ) : <DiagramArea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={edit.draft} onText={write} />}
-          <div className="flex gap-2">
-            <PrimaryButton type="submit" disabled={saving}>{t('specs.workItems.page.save')}</PrimaryButton>
-            <SecondaryButton onClick={() => setEdit(null)}>{t('specs.workItems.page.discard')}</SecondaryButton>
-          </div>
-        </form>
+      {now.edit && rights.edit ? (
+        <TextForm text={text} now={now} />
       ) : value.trim() === '' ? (
         <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.empty')}</p>
       ) : (
         <CommentMarkdown body={value} mentionLabel={name => name} />
       )}
     </section>
-  )
-}
-
-/** A linked cloud thread (pull requests are `PullRequestList`'s): since when. The way to it is in the panel of its run. */
-function ThreadRow({ link, now, locale }: { link: Extract<WorkItemLink, { kind: 'thread' }>; now: number; locale: string }) {
-  const { t } = useTranslation()
-  return (
-    <li className={`flex flex-wrap items-center gap-2 text-label-sm ${row}`} data-item-link="thread">
-      <span>{t('specs.workItems.page.thread')}</span>
-      <time dateTime={link.createdAt} className="text-foreground/70">{relativeTime(link.createdAt, now, locale) ?? ''}</time>
-    </li>
-  )
-}
-
-/**
- * WI-7: a linked address outside Nexgile, shown with its title (or the address) and its host, opened in a new tab
- * without the page as its referrer. An address the server would not have taken is shown as text, never as a link.
- */
-function ExternalRow({ link, canUnlink, busy, onUnlink }: { link: Extract<WorkItemLink, { kind: 'external' }>; canUnlink: boolean; busy: boolean; onUnlink(): void }) {
-  const { t } = useTranslation()
-  const host = externalUrlHost(link.ref.url)
-  const name = link.ref.title ?? link.ref.url
-  return (
-    <li className={`flex flex-wrap items-center gap-2 text-label-sm ${row}`} data-item-link="external">
-      <span>{t('specs.workItems.page.externalLink')}</span>
-      {host ? (
-        <a href={link.ref.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 line-clamp-2 break-all underline underline-offset-2" data-item-link-url="">{name}</a>
-      ) : (
-        <span className="min-w-0 break-all">{name}</span>
-      )}
-      {host && <span className="text-foreground/70" data-item-link-host="">{host}</span>}
-      {canUnlink && (
-        <SecondaryButton className="ms-auto !px-3 text-label-sm" onClick={onUnlink} disabled={busy} aria-label={t('specs.workItems.page.unlinkExternal', { name })} data-item-link-unlink="">
-          {t('specs.prs.unlink')}
-        </SecondaryButton>
-      )}
-    </li>
   )
 }
 
@@ -273,16 +164,11 @@ export function WorkItemView(props: WorkItemViewProps) {
   const owned = taskOwned(item)
   const canceled = item.status === 'canceled'
   const edit = rights.edit && !canceled
-  /** The reason is asked for. WI-4: `status` is the Blocked status of the project's own that was picked (null: the category's first, or a built-in one). */
-  const [blocking, setBlocking] = useKept<{ status: string | null; reason: string } | null>('blocked', null)
-  const statusInJira = setInJira(item, 'status')
-  const statusOptions = useMemo(() => statusChoices(props.statuses, t, { canceled: false }).filter(c => !statusInJira || c.category === item.status), [item.status, props.statuses, statusInJira, t])
+  const state = useStateChoice(item, props.statuses, change => props.onChange(change))
+  const statusInJira = state.isInJira
   const [dependency, setDependency] = useKept('dependency', '')
   const [prUrl, setPrUrl] = useKept('pullRequest', '')
-  const [linkUrl, setLinkUrl] = useKept('link', '')
-  /** Adding was tried with an address that is refused; the form says why from then on. */
-  const [linkTried, setLinkTried] = useState(false)
-  const [linkTitle, setLinkTitle] = useKept('linkTitle', '')
+  const web = useWebLink(props.onAddExternalLink)
   const [comment, setComment] = useKept('comment', '')
   const locale = i18n.language || 'en'
   const names = useMemo(() => new Map(people.map(p => [p.userId, p.displayName])), [people])
@@ -295,46 +181,10 @@ export function WorkItemView(props: WorkItemViewProps) {
   const inJira = (name: WorkItemTicketField) => <SetInJira item={item} field={name} id={id(`${name}-jira`)} />
   const threads = item.links.filter((l): l is Extract<WorkItemLink, { kind: 'thread' }> => l.kind === 'thread')
   const externals = item.links.filter((l): l is Extract<WorkItemLink, { kind: 'external' }> => l.kind === 'external')
-  const linkUrlOk = ExternalUrl.safeParse(linkUrl.trim()).success
-  const linkRefused = linkTried && !linkUrlOk && linkUrl.trim() !== ''
-
-  const setStatus = (value: string) => {
-    const choice = statusOptions.find(c => c.value === value)
-    if (!choice || value === statusValue(item, statusOptions)) return
-    if (choice.category === 'blocked' && item.status !== 'blocked') {
-      setBlocking({ status: choice.id, reason: item.blockedReason ?? '' })
-      return
-    }
-    setBlocking(null)
-    props.onChange(statusChange(choice).change)
-  }
-  const submitReason = (event: FormEvent) => {
-    event.preventDefault()
-    const why = blocking?.reason.trim()
-    if (!why) return
-    props.onChange({ ...(blocking?.status ? { statusId: blocking.status } : { status: 'blocked' as const }), blockedReason: why })
-    setBlocking(null)
-  }
 
   return (
     <article className="@container flex min-w-0 flex-col gap-4" data-work-item={item.key} data-item-version={item.version} aria-busy={saving}>
-      {problem && (
-        // it stays in sight on this long page: what was refused can be far below
-        <div className="sticky top-2 z-20 flex flex-col gap-2 rounded-md border border-border bg-background p-2 shadow-minimal" data-item-problem={problem.conflict ? 'conflict' : 'failed'}>
-          {/* open sub-tasks are a question with a button for it, not a failure */}
-          <Notice {...(problem.children?.length ? { tone: 'info' as const } : {})}>
-            {problem.conflict || problem.children?.length ? t(problem.key, problem.values) : `${t('specs.workItems.errors.notSaved')} ${t(problem.key, problem.values)}`}
-          </Notice>
-          <div className="flex flex-wrap gap-2">
-            {problem.conflict
-              ? <PrimaryButton onClick={props.onReloadAndApply} data-item-reload-apply="">{t('specs.workItems.page.reloadAndApply')}</PrimaryButton>
-              : problem.children && problem.children.length > 0
-                ? <PrimaryButton onClick={() => props.onCancel(true)} data-item-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>
-                : <SecondaryButton onClick={props.onRetry} data-item-retry="">{t('specs.workItems.page.retry')}</SecondaryButton>}
-            {props.onDiscard && <SecondaryButton onClick={props.onDiscard} data-item-discard="">{t('specs.workItems.page.discard')}</SecondaryButton>}
-          </div>
-        </div>
-      )}
+      <ProblemNotice {...props} />
       {item.detachedAt && !canceled && <Notice tone="info"><span data-item-detached="">{t('specs.workItems.page.detached')}</span></Notice>}
       {canceled && <Notice tone="info"><span data-item-canceled="">{statusInJira ? t('specs.workItems.page.canceledByTicket', setInJiraWords(item).values) : item.taskRef ? t('specs.workItems.page.canceledNotice') : t('specs.workItems.page.canceledPlainNotice')}</span></Notice>}
       {item.securityFinding && (
@@ -365,36 +215,19 @@ export function WorkItemView(props: WorkItemViewProps) {
             <select
               id={id('status')}
               className={field}
-              value={blocking ? (blocking.status ?? statusOptions.find(c => c.category === 'blocked')?.value ?? 'blocked') : statusValue(item, statusOptions)}
-              disabled={!edit || (statusInJira && statusOptions.length < 2)}
-              onChange={event => setStatus(event.target.value)}
+              value={state.value}
+              disabled={!edit || (statusInJira && state.options.length < 2)}
+              onChange={event => state.choose(event.target.value)}
               data-item-field="status"
               {...described('status')}
             >
-              {statusOptions.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+              {state.options.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
             </select>
           )}
           {inJira('status')}
         </Row>
-        {blocking && (
-          <form onSubmit={submitReason} className="col-span-full flex flex-col gap-2 rounded-lg bg-sunken p-4" data-item-blocked-form="">
-            <label htmlFor={id('reason')} className={label}>{t('specs.workItems.page.blockedReason')}</label>
-            <textarea id={id('reason')} className={`${SPECS_AREA} min-h-20`} value={blocking.reason} onChange={event => setBlocking({ ...blocking, reason: event.target.value })} required />
-            <div className="flex gap-2">
-              <PrimaryButton type="submit" disabled={!blocking.reason.trim() || saving}>{t('specs.workItems.page.setBlocked')}</PrimaryButton>
-              <SecondaryButton onClick={() => setBlocking(null)}>{t('specs.workItems.page.discard')}</SecondaryButton>
-            </div>
-          </form>
-        )}
-        {item.status === 'blocked' && item.blockedReason && (
-          <div className="col-span-full rounded-lg bg-sunken px-4 py-3 text-label-sm" data-item-blocked-reason="">
-            <p className="font-medium">
-              {t('specs.workItems.page.blockedBecause')}
-              {item.blockedBy && item.blockedBy.source !== 'person' && <span className="ml-2 rounded bg-accent/10 px-1" data-item-blocked-source={item.blockedBy.source}>{t(SOURCE_KEYS[item.blockedBy.source])}</span>}
-            </p>
-            <p className="whitespace-pre-line break-words">{item.blockedReason}</p>
-          </div>
-        )}
+        <BlockedForm state={state} saving={saving} className="col-span-full" />
+        <BlockedReason item={item} className="col-span-full" />
         <Row id={id('assignee')} name={t('specs.workItems.field.assignee')}>
           <div className="flex flex-wrap items-center gap-2">
             <select id={id('assignee')} className={`${field} flex-[1_1_9rem]`} value={item.assigneeId ?? ''} disabled={!edit || setInJira(item, 'assignee')} onChange={event => props.onChange({ assigneeId: event.target.value || null })} data-item-field="assignee" {...described('assignee')}>
@@ -494,10 +327,10 @@ export function WorkItemView(props: WorkItemViewProps) {
             {item.links.length === 0 ? <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.none')}</p> : (
               <>
                 <PullRequestList links={pullRequestLinks(item.links)} status={item.status} canUnlink={edit} busy={saving} now={now} onUnlink={link => props.onUnlink(link.id)} />
-                {threads.length > 0 && <ul className={SPECS_LIST}>{threads.map(link => <ThreadRow key={link.id} link={link} now={now} locale={locale} />)}</ul>}
+                {threads.length > 0 && <ul className={SPECS_LIST}>{threads.map(link => <ThreadRow className={row} key={link.id} link={link} now={now} locale={locale} />)}</ul>}
                 {externals.length > 0 && (
                   <ul className={SPECS_LIST} data-item-external-links="">
-                    {externals.map(link => <ExternalRow key={link.id} link={link} canUnlink={edit} busy={saving} onUnlink={() => props.onUnlink(link.id)} />)}
+                    {externals.map(link => <ExternalRow className={row} key={link.id} link={link} canUnlink={edit} busy={saving} onUnlink={() => props.onUnlink(link.id)} />)}
                   </ul>
                 )}
               </>
@@ -525,26 +358,18 @@ export function WorkItemView(props: WorkItemViewProps) {
                 aria-label={t('specs.workItems.page.addExternalLink')}
                 noValidate
                 data-item-external-add=""
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  setLinkTried(!linkUrlOk)
-                  if (!linkUrlOk) return
-                  props.onAddExternalLink(linkUrl.trim(), linkTitle.trim() || null, () => {
-                    setLinkUrl(emptied(linkUrl))
-                    setLinkTitle(emptied(linkTitle))
-                  })
-                }}
+                onSubmit={web.submit}
               >
                 <div className="flex min-w-0 flex-[2] basis-56 flex-col gap-1.5">
                   <label htmlFor={id('link-url')} className={label}>{t('specs.workItems.page.addExternalLink')}</label>
-                  <input id={id('link-url')} type="url" className={field} value={linkUrl} onChange={event => setLinkUrl(event.target.value)} placeholder={t('specs.workItems.page.externalLinkPlaceholder')} aria-invalid={linkRefused || undefined} aria-describedby={`${linkRefused ? `${id('link-refused')} ` : ''}${id('link-hint')}`} data-item-external-url="" />
+                  <input id={id('link-url')} type="url" className={field} value={web.url} onChange={event => web.setUrl(event.target.value)} placeholder={t('specs.workItems.page.externalLinkPlaceholder')} aria-invalid={web.isRefused || undefined} aria-describedby={`${web.isRefused ? `${id('link-refused')} ` : ''}${id('link-hint')}`} data-item-external-url="" />
                 </div>
                 <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5">
                   <label htmlFor={id('link-title')} className={label}>{t('specs.workItems.page.externalLinkTitle')}</label>
-                  <input id={id('link-title')} className={field} value={linkTitle} onChange={event => setLinkTitle(event.target.value)} maxLength={200} data-item-external-title="" />
+                  <input id={id('link-title')} className={field} value={web.title} onChange={event => web.setTitle(event.target.value)} maxLength={200} data-item-external-title="" />
                 </div>
-                <SecondaryButton type="submit" className={besideField} disabled={saving || !linkUrl.trim()}>{t('specs.workItems.page.add')}</SecondaryButton>
-                {linkRefused && <p id={id('link-refused')} role="alert" className="basis-full text-label-sm text-destructive">{t('specs.workItems.page.externalLinkRefused', { max: formatNumber(EXTERNAL_URL_MAX, { locale }) })}</p>}
+                <SecondaryButton type="submit" className={besideField} disabled={saving || !web.url.trim()}>{t('specs.workItems.page.add')}</SecondaryButton>
+                {web.isRefused && <p id={id('link-refused')} role="alert" className="basis-full text-label-sm text-destructive">{t('specs.workItems.page.externalLinkRefused', { max: formatNumber(EXTERNAL_URL_MAX, { locale }) })}</p>}
                 <p id={id('link-hint')} className="basis-full text-label-sm text-foreground/70">{t('specs.workItems.page.externalLinkHint')}</p>
               </form>
             )}
@@ -602,22 +427,7 @@ export function WorkItemView(props: WorkItemViewProps) {
         <div className={column}>
           <section aria-labelledby={id('talk-h')} className={SPECS_SECTION} data-item-discussion="">
             <h2 id={id('talk-h')} className={SPECS_HEADING}><MessageSquare aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.workItems.page.discussion')}</h2>
-            {comments.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.noComments')}</p>}
-            <ol className="flex flex-col gap-3 empty:hidden">
-              {comments.map((c) => {
-                const commentSource = sourceWords(c)
-                return (
-                  <li key={c.id} className="flex flex-col gap-1.5 rounded-lg bg-sunken px-4 py-3" data-item-comment={c.id}>
-                    <p className="flex flex-wrap items-center gap-2 text-label-sm text-foreground/70">
-                      <span className="font-medium text-foreground" {...nameProps(c.authorName ?? (c.authorUserId ? person(c.authorUserId) : null) ?? t('specs.workItems.formerMember'))} />
-                      {c.source !== 'person' && <span className="rounded bg-accent/10 px-1" data-item-comment-source={c.source}>{t(commentSource.key, commentSource.values)}</span>}
-                      <time dateTime={c.createdAt}>{relativeTime(c.createdAt, now, locale) ?? ''}</time>
-                    </p>
-                    <CommentMarkdown body={c.body} mentionLabel={name => name} />
-                  </li>
-                )
-              })}
-            </ol>
+            <CommentList comments={comments} person={person} now={now} locale={locale} />
             {rights.comment && (
               <form
                 className="flex flex-col gap-2"
@@ -637,22 +447,7 @@ export function WorkItemView(props: WorkItemViewProps) {
 
           <section aria-labelledby={id('history-h')} className={SPECS_SECTION} data-item-history="">
             <h2 id={id('history-h')} className={SPECS_HEADING}><History aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.workItems.page.history')}</h2>
-            <ol className="divide-y divide-border border-t border-border text-label-sm empty:hidden">
-              {shownEvents(events).map(event => {
-                const words = historyWords(event, t, person)
-                const pr = pullRequestSource(event)
-                const source = sourceWords(event)
-                const who = event.actorUserId ? event.actorName ?? person(event.actorUserId) ?? t('specs.workItems.formerMember') : pr ? t('specs.prs.historySource', { host: t(hostNameKey(pr.host)), pr: pr.pr }) : t(source.key, source.values)
-                return (
-                  <li key={event.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 py-2.5" data-item-event={event.field} data-item-event-source={event.source}>
-                    <span className="font-medium" {...nameProps(who)} />
-                    {event.actorUserId && event.source !== 'person' && <span className="rounded bg-accent/10 px-1" data-item-event-via={event.source}>{t(source.key, source.values)}</span>}
-                    <span className="min-w-0 break-words">{t(words.key, words.values)}</span>
-                    <time dateTime={event.at} className="ms-auto text-foreground/70">{relativeTime(event.at, now, locale) ?? ''}</time>
-                  </li>
-                )
-              })}
-            </ol>
+            <HistoryList events={events} person={person} now={now} locale={locale} />
           </section>
         </div>
       </div>

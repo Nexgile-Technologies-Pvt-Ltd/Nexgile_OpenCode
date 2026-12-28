@@ -11,7 +11,9 @@ import type { OrgTx } from '@nexgile/db'
 import type { Difference, DifferenceDocument, DifferencePlace, GitProvider } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { approvedTextChanged } from '../../specs/approvals.ts'
 import { repositoryUrlSql } from '../../specs/code-imports/address.ts'
+import { deciderName } from '../../specs/decider-names.ts'
 import { pointDocuments } from '../../specs/open-points/store.ts'
 import { commitPage, filePage, pullRequestPage } from '../../specs/repo-sync/host-pages.ts'
 import type { SpecsAction } from '../../specs/authz.ts'
@@ -60,6 +62,17 @@ async function itemsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, N
   return new Map(rows.map((r) => [r.id, r]))
 }
 
+/** Who approved the documents as they are now: the last approval of each, and how many others. None when the text changed since. */
+async function agreedOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, z.input<typeof DifferencePlace>['agreed']>> {
+  if (documentIds.length === 0) return new Map()
+  const rows = await tx.named('drift.differences.agreed')<{ documentId: string; userId: string | null; name: string | null; at: Date; others: number }>`
+    select distinct on (d.id) d.id as "documentId", a.user_id as "userId", ${deciderName(tx, tx.fragment`u.display_name`, tx.fragment`a.user_id`)} as name, a.created_at as at, (count(*) over (partition by d.id) - 1)::int as others
+    from spec_documents d join spec_phase_approvals a on a.org_id = d.org_id and a.spec_id = d.spec_id and a.phase = d.kind and a.withdrawn_at is null left join users u on u.id = a.user_id
+    where d.org_id = ${tx.orgId} and d.id = any(${uuidArray([...new Set(documentIds)])}::uuid[]) and not ${approvedTextChanged(tx)}
+    order by d.id, a.created_at desc, a.id desc`
+  return new Map(rows.map((r) => [r.documentId, { by: { userId: r.userId, name: r.name }, at: iso(r.at), others: r.others }]))
+}
+
 async function numbersOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, number>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('drift.differences.numbers')<{ id: string; number: number }>`select id, number from drift_differences where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(ids)])}::uuid[])`
@@ -67,7 +80,7 @@ async function numbersOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string,
 }
 
 const iso = (d: Date) => new Date(d).toISOString()
-const HIDDEN = { readable: false, says: null, value: null, gone: false, document: null, anchor: null, heading: null, code: null, since: null, by: null } as const
+const HIDDEN = { readable: false, says: null, value: null, gone: false, document: null, anchor: null, heading: null, code: null, since: null, by: null, agreed: null } as const
 
 /** These differences for the reader, in the order of `rows`. */
 export async function differencesFor(tx: OrgTx, projectId: string, rows: readonly DifferenceRow[], reader: DifferenceReader): Promise<z.input<typeof Difference>[]> {
@@ -76,6 +89,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
   const places = await placesOf(tx, ids)
   const all = [...places.values()].flat()
   const documents = await pointDocuments(tx, [...all.flatMap((p) => p.documentId ?? []), ...rows.flatMap((r) => r.endedDocumentId ?? [])])
+  const agreed = await agreedOf(tx, all.flatMap((p) => (p.documentId && documents.has(p.documentId) ? [p.documentId] : [])))
   const repositories = await repositoriesOf(tx, projectId, [...all.flatMap((p) => p.repositoryId ?? []), ...rows.flatMap((r) => [r.prRepositoryId, r.endedRepositoryId].flatMap((id) => id ?? []))])
   const names = await namesOf(tx, [...all.map((p) => p.byUserId), ...rows.flatMap((r) => [r.responsibleId, r.askedId, r.askedBy, r.decidedBy])])
   const findings = await findingsOf(tx, ids)
@@ -91,12 +105,12 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
   }
   const placeFor = (p: PlaceRow): z.input<typeof DifferencePlace> => {
     const by = p.byUserId ? person(p.byUserId) : p.byName ? { userId: null, name: p.byName } : null
-    const own = { kind: p.kind, readable: true, says: p.says, value: p.value, since: p.since ? iso(p.since) : null, by }
+    const own = { kind: p.kind, position: p.position, readable: true, says: p.says, value: p.value, since: p.since ? iso(p.since) : null, by }
     if (p.kind !== 'code') {
       const document = documentOf(p.documentId)
-      return { ...own, gone: p.goneAt !== null || document === null, document, anchor: p.anchor, heading: p.anchorText, code: null }
+      return { ...own, gone: p.goneAt !== null || document === null, document, anchor: p.anchor, heading: p.anchorText, code: null, agreed: (document && agreed.get(document.id)) ?? null }
     }
-    if (!mayOpen(p.repositoryId)) return { kind: p.kind, ...HIDDEN }
+    if (!mayOpen(p.repositoryId)) return { kind: p.kind, position: p.position, ...HIDDEN }
     const repo = p.repositoryId ? repositories.get(p.repositoryId) : undefined
     const at = { path: p.path!, commit: p.commit!, from: p.lineFrom!, to: p.lineTo! }
     return {
@@ -105,6 +119,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
       document: null,
       anchor: null,
       heading: null,
+      agreed: null,
       code: { repositoryId: p.repositoryId, repository: repo?.fullName ?? null, provider: repo?.provider ?? null, commit: at.commit, path: at.path, lineFrom: at.from, lineTo: at.to, url: repo ? filePage(repo, at) : null },
     }
   }
@@ -119,7 +134,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
       if (i >= 0) left.splice(i, 1)
       return i < 0
     })
-    const hidden = missing.map((kind) => ({ kind, ...HIDDEN, ...(reader.isForParts ? {} : { readable: true, gone: true }) }))
+    const hidden = missing.map((kind) => ({ kind, position: null, ...HIDDEN, ...(reader.isForParts ? {} : { readable: true, gone: true }) }))
     const isWhole = hidden.every((s) => s.readable) && sides.every((s) => s.readable)
     const pr = r.prRepositoryId ? repositories.get(r.prRepositoryId) : undefined
     const mayOpenPr = mayOpen(r.prRepositoryId)
@@ -141,7 +156,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
       responsible: r.responsibleId ? { ...person(r.responsibleId), why: r.responsibleWhy } : null,
       opinion: r.opinionSide ? { side: r.opinionSide, reason: isWhole ? r.opinionReason : null } : null,
       asked: r.askedAt ? { person: person(r.askedId), by: person(r.askedBy), at: iso(r.askedAt), words: r.askedWords } : null,
-      decision: r.decidedAt ? { by: person(r.decidedBy), at: iso(r.decidedAt), reason: r.decideReason } : null,
+      decision: r.decidedAt ? { by: person(r.decidedBy), at: iso(r.decidedAt), reason: r.decideReason, right: r.rightPosition } : null,
       item: r.workItemId ? (items.get(r.workItemId) ?? null) : null,
       suggestions: r.suggestionIds,
       ended: r.endedAt

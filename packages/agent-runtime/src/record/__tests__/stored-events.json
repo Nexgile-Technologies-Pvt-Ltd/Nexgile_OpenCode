@@ -921,6 +921,52 @@
       },
       "private": "AAHoi6gOBKmyIppL4isveKcxzAOERS33t7xnG7lD37JktATUEW3ItSMUgzFP+Q25Ijlq3dF/9xrI6Yf358Ge5AoUgLbadCuFKv//h80ZAgGbvBGFiAKy3C/mq9/QB/7jEbbTcInRehDuYpJEtCotrkOFhZp9a9hJDkZ7lEQ8MY3oczPtaTrCZyZDscFiMgitk2gyyS377+MBxM4eGwgcYxZER2CJbtYxPhtPT2sxFMJnU3i32oG74v9FwcHiebApxO6bgg2P74n2Pe0+zlRRYLzMjog=",
       "digest": "41b41e99bd8ca3fd18e5921da5543716f1bd80af234d0d311e16c215d1fbdddc"
+    },
+    {
+      "number": 37,
+      "key": "example-37",
+      "at": "2026-12-04T10:00:37.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.given",
+      "v": 1,
+      "previousDigest": "41b41e99bd8ca3fd18e5921da5543716f1bd80af234d0d311e16c215d1fbdddc",
+      "details": {
+        "type": "file.given",
+        "v": 1,
+        "file": "file-1",
+        "field": "papers.2",
+        "mediaType": "application/pdf",
+        "size": 1234,
+        "lookedBy": "ClamAV"
+      },
+      "private": "AAE0cjys/KYCK1fZxbRspU7E5ApYKhgCHfnBqIWgqWO7Yir59Yo581VoTToiAGRICNqa/XUeAXpQzZBXOcaIqxDVVMEFqn+4TnQeNBF3a0IOp+w/bGT7hXr5q6M=",
+      "digest": "874ed7b6cd6077c4593d98f1f168443dc459186c2b3cf2eb0cb8f6bd17da71bf"
+    },
+    {
+      "number": 38,
+      "key": "example-38",
+      "at": "2026-12-04T10:00:38.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "run.started",
+      "v": 2,
+      "previousDigest": "874ed7b6cd6077c4593d98f1f168443dc459186c2b3cf2eb0cb8f6bd17da71bf",
+      "details": {
+        "type": "run.started",
+        "v": 2,
+        "workflow": "refund",
+        "startedBy": {
+          "kind": "api",
+          "id": "key-1"
+        }
+      },
+      "private": "AAGybtGSQo4ZENroyXYdviWmE2VCSCXjiXWdohmfuABVZMMeMn9OM/Bm3lBPcQnfhGtFGXTBeun2jmPC7pffd94IVYtqk6K+ynOyZIYCZpD17fvSm6/RbYv8YvKWdy4H1nF9S6HhfN5TQkT2",
+      "digest": "6f14c4fefb0101983b428da3e596118a13a52585c1afb9c5e7aa5454c13826ef"
     }
   ]
 }

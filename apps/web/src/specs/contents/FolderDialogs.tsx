@@ -6,13 +6,13 @@ import { useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Folder, FolderPlus } from 'lucide-react'
 import { SPEC_CONTENTS_LIMITS, type ContentsEntry, type SpecFolder } from '@nexgile/platform-client'
-import { sameFolderName } from '@nexgile/spec-model/spec-contents'
+import { sameFolderName, type ContentsItem } from '@nexgile/spec-model/spec-contents'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ListSearch } from '../components/ListSearch'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_AREA, SPECS_FIELD, SPECS_LABEL } from '../components/specs-styles'
-import { checkedMove, contentsKey, folderChoices, pathNames, type PartItem } from './model'
+import { checkedMove, contentsKey, folderChoices, pathNames } from './model'
 import type { ContentsActions } from './useContents'
 import { useSending } from './useSending'
 
@@ -112,7 +112,7 @@ export function FolderDialog({ folders, actions, folder, parentId = null, entrie
 
 export interface MoveDialogProps {
   folders: readonly SpecFolder[]
-  items: readonly PartItem[]
+  items: readonly ContentsItem[]
   entries: readonly ContentsEntry[]
   partial: boolean
   actions: Pick<ContentsActions, 'move'>
@@ -186,7 +186,7 @@ export function MoveDialog({ folders, items, entries, partial, actions, onClose,
   )
 }
 
-export function DeleteFolderDialog({ folder, folders, items, actions, onClose, onDone }: { folder: SpecFolder; folders: readonly SpecFolder[]; items: readonly PartItem[]; actions: Pick<ContentsActions, 'deleteFolder'>; onClose(): void; onDone(): void }) {
+export function DeleteFolderDialog({ folder, folders, items, actions, onClose, onDone }: { folder: SpecFolder; folders: readonly SpecFolder[]; items: readonly ContentsItem[]; actions: Pick<ContentsActions, 'deleteFolder'>; onClose(): void; onDone(): void }) {
   const { t } = useTranslation()
   const { busy, problem, run } = useSending()
   const inside = folders.filter((f) => f.parentId === folder.id).length + items.filter((i) => i.folderId === folder.id).length

@@ -49,6 +49,8 @@ import { RELAY_FLAG, RelayService } from '../relay/service.ts'
 import type { ServiceFileRules } from '../studio/ontology/service-file.ts'
 import { createPackagePlaces, type PackagePlaces } from '../studio/reading/places.ts'
 import { RELEASES } from '../studio/releases/list.ts'
+import { measurementKeeper } from '../studio/judges/measure.ts'
+import { studioEnv } from '../studio/env.ts'
 import { reportKeeper } from '../studio/releases/test-runs.ts'
 import { STUDIO_FLAG, StudioLinkService } from '../studio/runtimes/link-service.ts'
 import { createStudioLinkMetrics } from '../studio/runtimes/metrics.ts'
@@ -369,7 +371,13 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       releases: RELEASES,
       places: packagePlaces,
       objects: () => objects,
-      keepers: { tests: reportKeeper({ audit: auditSink, now, queue: createJobQueue(ownDb) }) },
+      keepers: {
+        tests: reportKeeper(studioEnv({ auditSink, db: ownDb, flags, now })),
+        judge: measurementKeeper({
+          ...studioEnv({ auditSink, db: ownDb, flags, now }),
+          encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+        }),
+      },
       metrics: createStudioLinkMetrics(metrics.registry),
     })
   const knowledgeConnections: ConnectionDeps = overrides.knowledgeConnections ?? {

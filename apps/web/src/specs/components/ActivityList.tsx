@@ -180,6 +180,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project_document.created': 'specs.project.activity.projectDocCreated',
   'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',
   'specs.project_document.deleted': 'specs.project.activity.projectDocDeleted',
+  'specs.project_document.restored': 'specs.project.activity.projectDocRestored',
   // DOC-2.1: a feature moved in the feature tree
   'specs.project_document.moved': 'specs.project.activity.projectDocMoved',
   'specs.steering.front_matter_changed': 'specs.project.activity.frontMatterChanged',

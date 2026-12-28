@@ -317,6 +317,12 @@ export const CODES = codes({
     why: 'Who reads the file takes the team for more dangerous than it is, and the next helper gets the right without a decision.',
   },
 
+  PROMPT_DOES_NOT_FIT: {
+    group: 'names', severity: 'error',
+    says: 'A prompt of an MCP server is used in a way that does not fit: a read that gives no prompt, a value that is missing or that the prompt does not have, or an "output" without the field "text".',
+    why: 'The agent would start without a part of its instructions, so the Runtime would refuse each run.',
+  },
+
   MEMORY_WITHOUT_SUBJECT: {
     group: 'memory', severity: 'error',
     says: 'The memory of an agent is about a field that is not in every input as a text or a whole number.',
@@ -335,8 +341,8 @@ export const CODES = codes({
   },
   CHAT_WITHOUT_INPUT: {
     group: 'chats', severity: 'error',
-    says: 'People can talk with an agent whose memory, or that of a helper, is about a field of its input.',
-    why: 'Nobody gives an input in a conversation, so nobody could say whose memory it is. The agent could not answer one message.',
+    says: 'People can talk with an agent whose memory, or that of a helper, is about a field of its input, or whose prompt takes a value from there.',
+    why: 'Nobody gives an input in a conversation, so nobody could say whose memory it is or what the value is. The agent could not answer one message.',
   },
 
   NO_DOCUMENTS: {

@@ -96,7 +96,10 @@ const fileText = (max: number) =>
     .meta({ minLength: 1, maxLength: max })
 
 /** `policies/<id>.cedar`: who may do what, in the language Cedar (GTW-2 checks what is in it). */
-export const PolicySchema = fileText(PACKAGE_LIMITS.policyText).meta({ id: 'Policy', title: 'Policy' })
+export const PolicySchema = fileText(PACKAGE_LIMITS.policyText)
+  // whoever reads the file takes this mark for the sign of how it is written, and leaves it out
+  .refine((value) => !value.startsWith('\uFEFF'), { error: 'This text begins with the invisible mark U+FEFF. Take it out.' })
+  .meta({ id: 'Policy', title: 'Policy' })
 
 /** `skills/<name>/SKILL.md`: the head between two lines of `---`, and the text below it. */
 export const SkillSchema = z

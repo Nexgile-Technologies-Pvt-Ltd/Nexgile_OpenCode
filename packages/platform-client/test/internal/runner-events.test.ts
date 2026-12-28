@@ -43,6 +43,14 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
     pr: { url: 'https://github.com/acme/app/pull/7', number: 7, state: 'open' }, branch: 'nexgile/thread-abcd1234/nex-3-fix-login',
     summary: 'Fixed the login page and opened PR #7.', spentUsd: 0.4213, at: '2026-12-02T12:00:00.000Z',
   },
+  'work_item_thread.steps': {
+    runId: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10', threadId: 'thr_abc123', round: 1,
+    steps: [
+      { step: 'plan', state: 'done', startedAt: '2026-12-02T12:00:00.000Z', endedAt: '2026-12-02T12:04:00.000Z', seconds: 240, summary: 'The page needs a form.', numbers: { readers: 2, filesRead: 38 }, costUsd: 0.4 },
+      { step: 'build', state: 'running', startedAt: '2026-12-02T12:04:00.000Z', activeSince: '2026-12-02T12:04:00.000Z', seconds: 0, costUsd: 0.0213 },
+    ],
+    spentUsd: 0.4213, plan: '1. A form\n2. A mail', at: '2026-12-02T12:05:00.000Z',
+  },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({
@@ -152,6 +160,19 @@ describe('RUNNER_EVENT_TYPES', () => {
     expect(runnerEventRejection(event('work_item_thread.changed', { ...base, task: 'the whole task' }))).toBe('invalid_data')
     const { runId: _r, ...noRun } = base
     expect(runnerEventRejection(event('work_item_thread.changed', noRun))).toBe('invalid_data')
+  })
+
+  test('CWK-2: work_item_thread.steps takes the steps of a round with counts, a sentence each and the plan', () => {
+    const step = { step: 'build', state: 'running', seconds: 3, costUsd: 0.1 }
+    const base = { runId: 'run_1', threadId: 'thr_1', round: 1, steps: [step], spentUsd: 0.1, at: '2026-12-02T12:00:00.000Z' }
+    const rejection = (o: object) => runnerEventRejection(event('work_item_thread.steps', { ...base, ...o }))
+    expect(rejection({})).toBeNull()
+    expect(rejection({ round: 20, steps: [{ ...step, state: 'failed', reason: 'tests_failed', numbers: { passed: 1, failed: 1, total: 2 } }], plan: 'p'.repeat(3_500) })).toBeNull()
+    for (const bad of [
+      { round: 0 }, { round: 21 }, { steps: [] }, { steps: Array.from({ length: 7 }, () => step) }, { plan: 'p'.repeat(3_501) }, { plan: '' }, { spentUsd: -1 }, { task: 'the whole task' },
+      { steps: [{ ...step, step: 'deploy' }] }, { steps: [{ ...step, state: 'perfect' }] }, { steps: [{ ...step, reason: 'lunch' }] }, { steps: [{ ...step, numbers: { files: 1.5 } }] },
+      { steps: [{ ...step, numbers: { output: 'text' } }] }, { steps: [{ ...step, summary: 's'.repeat(301) }] }, { steps: [{ ...step, costUsd: undefined }] },
+    ]) expect([bad, rejection(bad)]).toEqual([bad, 'invalid_data'])
   })
 
   test('the thread, task and warning events take counts and codes only', () => {

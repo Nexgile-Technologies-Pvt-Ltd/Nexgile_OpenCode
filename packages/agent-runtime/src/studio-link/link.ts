@@ -279,7 +279,7 @@ export class StudioLink {
       const { order, run } = acceptedOrder(value, { takes, areas, runners })
       say({ event: 'studio_order_taken', order: id, kind: order.do, area: order.area })
       const ended = AbortSignal.any([stopped, leaving])
-      const archive = await this.untilThere((signal) => client.package(id, signal), ended)
+      const archive = order.do === 'judge' ? new Uint8Array() : await this.untilThere((signal) => client.package(id, signal), ended)
       const tell = (progress: TryProgress) => this.untilThere((signal) => client.progress(id, progress, signal), ended)
       const file = (fileId: string) => this.untilThere((signal) => client.file(id, fileId, signal), ended).catch((err: unknown) => {
         if (err instanceof StudioRefused && err.code === 'not_found') return null

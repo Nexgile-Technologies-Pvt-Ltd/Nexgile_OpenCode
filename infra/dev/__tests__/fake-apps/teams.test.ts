@@ -520,6 +520,7 @@ describe('what is wrong in a call', () => {
       ['an address of another company', () => ask(`${apps.at('smba.trafficmanager.net')}/emea/${DEV_ENTRA.otherTenantId}/v3${at(id)}/members`, 'GET', undefined, bearer(access)), 404, 'does not begin with the serviceUrl'],
       ['members in pages of nothing', () => call('GET', `${at(id)}/pagedmembers?pageSize=0`), 400, 'pageSize is a whole number'],
       ['members from a place that is none', () => call('GET', `${at(id)}/pagedmembers?continuationToken=x`), 400, 'Invalid continuation token'],
+      ['an address that is not there', () => call('GET', '/nothing'), 404, 'There is no GET'],
       ['a team that is not there', () => call('GET', '/teams/19%3Anone%40thread.tacv2'), 404, 'Team not found'],
       ['a team without the app', () => call('GET', `/teams/${encodeURIComponent(named('Everybody/General').id)}`), 403, 'BotNotInConversationRoster'],
       ['a picture that is not there', () => call('GET', '/attachments/none'), 404, 'The attachment was not found'],

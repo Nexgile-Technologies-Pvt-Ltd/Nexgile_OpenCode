@@ -221,6 +221,15 @@ describe('what an agent found', () => {
     expect([after.state, after.decision?.by?.userId]).toEqual(['code_wrong', before.decision!.by!.userId])
   })
 
+  test('one that a person said is no difference: the agent reads why, as their words, and leaves it', async () => {
+    const s = await scene()
+    await (await turnOf(s)).call(reported(s))
+    expect((await decide(s, P.editor, { answer: 'not_a_difference', reason: 'The 60 days are for guests" only.' })).status).toBe(200)
+    const again = await (await turnOf(s)).call(reported(s))
+    expect(answered(again)).toMatchObject({ is: 'known', difference: { number: 1, state: 'not_a_difference' } })
+    expect(again.content[0]!.text).toContain('a person decided that it is no difference (their words: "The 60 days are for guests\\" only."). Nothing new was written down')
+  })
+
   test('after a push repaired the code, and another brought it back: open again', async () => {
     const s = await scene()
     await (await turnOf(s)).call(reported(s))

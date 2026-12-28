@@ -200,6 +200,8 @@ export interface RuntimeSettings {
   env: Record<string, string>
   /** Roles of the package for which there is no model. */
   withoutModel: string[]
+  /** A run can begin with a file. */
+  takesFiles: boolean
 }
 
 /** `judges`: the roles that judge what the others wrote, so they get another model when there is one. */
@@ -247,5 +249,6 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
     text: `${JSON.stringify(settings, null, 2)}\n`,
     env: { NEXGILE_DEV_PROGRAM_URL: database.programUrl, NEXGILE_DEV_OWNER_URL: database.ownerUrl, NEXGILE_DEV_ENCRYPTION_KEY: keys.encryption, NEXGILE_DEV_KEY: keys.development, ...(workerKey !== null && { [WORKER_KEY]: workerKey }) },
     withoutModel: model ? [] : missing,
+    takesFiles: Array.isArray(own.features) && own.features.includes('files'),
   }
 }

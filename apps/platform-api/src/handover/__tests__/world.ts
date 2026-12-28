@@ -29,7 +29,7 @@ export async function aSpec(sql: Admin, o: { orgId: string; projectId: string; t
   const documentId = id()
   const policy = patchedPolicy(DEFAULT_APPROVAL_POLICY, o.policy ?? {})
   await sql`insert into specs (id, org_id, project_id, slug, title, type, workflow, approval_policy, approval_steps)
-    values (${specId}, ${o.orgId}, ${o.projectId}, ${`spec-${++n}`}, ${o.title ?? `Invoices ${n}`}, 'feature', ${newWorkflow('feature', {}, Date.now())}::jsonb, ${basePolicyOf(policy)}::jsonb, ${stepRulesOf(policy)}::jsonb)`
+    values (${specId}, ${o.orgId}, ${o.projectId}, ${`spec-${++n}-${specId.slice(-6)}`}, ${o.title ?? `Invoices ${n}`}, 'feature', ${newWorkflow('feature', {}, Date.now())}::jsonb, ${basePolicyOf(policy)}::jsonb, ${stepRulesOf(policy)}::jsonb)`
   await sql`insert into spec_documents (id, org_id, project_id, spec_id, kind, title, markdown, markdown_sha256, size_bytes)
     values (${documentId}, ${o.orgId}, ${o.projectId}, ${specId}, 'requirements', 'Requirements', '', ${SHA}, 0)`
   return { id: specId, documentId }

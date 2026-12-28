@@ -9,6 +9,7 @@ import type { Json } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { ToldFile } from './files.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { runFamily } from './run-family.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
@@ -447,6 +448,18 @@ export async function listNamingFile(tx: AreaTx, file: { id: string; caseId: str
     select kind, id from named order by created_at desc, id desc limit 100`
   const of = (kind: string) => rows.filter(row => row.kind === kind).map(({ id }) => id)
   return { approvals: of('approval'), questions: of('question') }
+}
+
+/**
+ * Who is asked for an approval that shows this file (`listFilesBehind`). `runId`: the run that began with it. `isStandInAsked`: the stand-in too,
+ * also when the clockwork is late.
+ */
+export async function listAskedWithFile(tx: AreaTx, { id, runId }: { id: string; runId: string }, now: Date): Promise<Array<{ role: string; standIn: string | null; isStandInAsked: boolean }>> {
+  return all(await sqlOf(tx)`
+    with recursive ${runFamily(tx, runId)}
+    select distinct a.role, a.stand_in_role as "standIn", a.stand_in_role is not null and (a.stand_in_asked_at is not null or (a.state = 'open' and a.due_at <= ${now})) as "isStandInAsked"
+    from family f join runs r on r.area_id = ${tx.area} and r.id = f.id join approvals a on a.area_id = ${tx.area} and a.run_id = r.id
+    where r.parent_run_id is null or strpos(r.input::text, ${id}) > 0`)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

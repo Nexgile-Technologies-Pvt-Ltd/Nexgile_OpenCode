@@ -14,7 +14,6 @@ import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
-import { createJobQueue } from '@nexgile/db'
 import { StudioRelease, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
@@ -27,10 +26,12 @@ import { objectsOf } from '../../../../../agent-runtime/src/objects-part.ts'
 import type { Program } from '../../../../../agent-runtime/src/program.ts'
 import type { OrgsWorld, Person, TwoOrgContext, WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
+import { studioEnv } from '../../env.ts'
 import { releasesWorld, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
 import { RELEASES } from '../../releases/list.ts'
+import { measurementKeeper } from '../../judges/measure.ts'
 import { reportKeeper } from '../../releases/test-runs.ts'
-import { StudioLinkService } from '../link-service.ts'
+import { StudioLinkService, type StudioLinkDeps } from '../link-service.ts'
 
 setDefaultTimeout(180_000)
 
@@ -322,10 +323,13 @@ beforeAll(async () => {
   ;({ w, c } = r.m)
   let moved = 0
   Object.defineProperty(w.clock, 'now', { get: () => Date.now() + moved, set: (at: number) => { moved = Math.round(at - Date.now()) } })
+  const keeping = studioEnv(w.deps)
+  const keys: Pick<StudioLinkDeps, 'encryptForOrg' | 'decryptForOrg'> = {
+    encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
+  }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    releases: RELEASES, keepers: { tests: reportKeeper({ audit: w.deps.auditSink, now: () => w.clock.now, queue: createJobQueue(w.t.db) }) },
-    encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
+    releases: RELEASES, keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }) }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -671,4 +675,79 @@ test.skipIf(!hasOpenssl)('the tests of a draft run in it beside the work, also w
   for (const word of ['Nordstern', 'nordstern.test', business.url, t.folder, 'nexgile_tests_', ...secrets]) expect([word, all.includes(word)]).toEqual([word, false])
   expect(await second.stop()).toBe(0)
   expect(await databases()).toEqual([])
+})
+
+test.skipIf(!hasOpenssl)('a judge looks at the answers that people marked, also when the program is killed, and no mark leaves Studio', async () => {
+  const model = startScriptedModel()
+  try {
+    // it hangs as long as nobody lets it go on
+    let isOpen = false
+    const prompts: string[] = []
+    model.script = async ({ asked }) => {
+      prompts.push(...asked)
+      while (!isOpen) await Bun.sleep(100)
+      const isLong = asked[0]!.includes('within 14 days')
+      return { says: { reason: isLong ? 'It names the sum and the time.' : 'The time is missing.', points: [true, isLong] } }
+    }
+    // the area of the tests before this one has a model already. The judge is another one, elsewhere
+    settings = settings
+      .replace('  connections: { own:', () => `  connections: { judges: { kind: openai-compatible, address: "${model.url}", key: none }, own:`)
+      .replace('    try-out: { main:', '    try-out: { judge: { connection: judges, model: careful-model-3, prices: { input: "1.00", output: "2.00" } }, main:')
+    writeFileSync(settingsFile, settings)
+    arrived.length = 0
+    const { A } = c.members
+    const editor = await r.fresh(A.editor)
+    const studio = async (method: string, rest: string, body?: unknown, status = 200) => {
+      const answer = await w.call(editor, method, `/api/v1/orgs/${c.orgA.id}/studio${rest}`, body)
+      expect([rest, answer.status, answer.text.slice(0, 400)]).toEqual([rest, status, expect.any(String)])
+      return answer.body
+    }
+    const file = { title: 'Refund letter is complete', question: 'Does the letter say what a customer has to know?', scale: { points: ['It names the sum.', 'It says by when.'] }, good_from: 2 }
+    const { judge } = await studio('POST', '/judges', { file }, 201)
+    const texts = ['You get 120.00 euros back within 14 days.', 'You get 120.00 euros back.', 'Your 80.00 euros come within 14 days.']
+    const { answers } = await studio('POST', `/judges/${judge.id}/answers`, { answers: texts.map((text, index) => ({ name: `letter-${index + 1}`, text, input: 'Where is my money?' })) }, 201)
+    for (const [index, mark] of [2, 2, 2].entries()) await studio('PATCH', `/judges/${judge.id}/answers/${answers[index].id}`, { mark, was: null, version: 1 })
+
+    const first = await startRuntime()
+    const draft = await r.approved(packageFiles())
+    const places = async () => (await studio('GET', `/judges/${judge.id}/answers`)).places
+    await untilShown('Studio hears of the model', async () => (await places()).some(({ area, isThere, roles }: Record<string, any>) => area === 'try-out' && isThere && roles?.includes('judge')))
+    expect((await places()).find(({ area }: { area: string }) => area === 'sandbox')).toMatchObject({ isTooOld: false, roles: ['main'] })
+    const place = (await places()).find(({ area }: { area: string }) => area === 'try-out')
+    const started = await studio('POST', `/projects/${draft}/judges/${judge.id}/measure`, { version: 1, runtimeId: place.runtimeId, area: 'try-out', times: 2 }, 201)
+    const now = async () => (await studio('GET', `/judges/${judge.id}/answers`)).measurement
+    await until('the judge is asked', async () => prompts.length > 0)
+    expect(await now()).toMatchObject({ id: started.id, state: 'running' })
+
+    // ── the program is killed in the middle, and the next one asks again
+    expect(await first.stop('SIGKILL')).not.toBe(0)
+    isOpen = true
+    const second = await startRuntime()
+    await pass(3 * MINUTE)
+    const isOver = async () => (await now()).state !== 'running' && (await now()).state !== 'waiting'
+    await untilShown('the result came', isOver, 60_000)
+    expect(await now()).toMatchObject({ id: started.id, state: 'done', message: null, model: 'careful-model-3', answers: 3, times: 2, compared: 3, agreed: 2, none: 0, steady: 3, costUsd: expect.stringMatching(/^0\.0*[1-9]/) })
+    expect((await studio('GET', `/judges/${judge.id}/answers/${answers[1].id}`)).said).toEqual(Array(2).fill({ result: 1, reason: expect.stringContaining('The time is missing.') }))
+    // the judge got the question, its points and the answer, and nothing of the marks
+    expect(prompts.every((prompt) => prompt.includes('It says by when.') && prompt.includes('euros'))).toBe(true)
+    expect(arrived.filter(({ text }) => text.includes('/package'))).toEqual([])
+    expect(second.log.filter(({ level }) => level === 'error')).toEqual([])
+
+    // ── killed at any moment, again and again: each measurement has one whole result. By hand with NEXGILE_KILLS=50
+    let running = second
+    for (let round = 0; round < Number(process.env.NEXGILE_KILLS ?? 2); round++) {
+      const { id } = await studio('POST', `/projects/${draft}/judges/${judge.id}/measure`, { version: 1, runtimeId: place.runtimeId, area: 'try-out', times: 1 + (round % 2) }, 201)
+      await Bun.sleep(Math.random() * 1_500)
+      expect(await running.stop('SIGKILL')).not.toBe(0)
+      running = await startRuntime()
+      if (!(await isOver())) await pass(3 * MINUTE)
+      await untilShown(`the result of round ${round + 1}`, isOver, 60_000)
+      expect(await now()).toMatchObject({ id, state: 'done', answers: 3, compared: 3, agreed: 2, none: 0 })
+      const orders: unknown = await w.t.admin`select state, count(*)::int as n from studio_runtime_orders where kind = 'judge' group by state`
+      expect(orders).toEqual([{ state: 'done', n: round + 2 }])
+    }
+    expect(await running.stop()).toBe(0)
+  } finally {
+    await model.stop()
+  }
 })

@@ -25,6 +25,8 @@ export interface RunFacts {
   isMarked: boolean
   /** It has its end. What it asked for may still be on its way. */
   isOver: boolean
+  /** Headers from its start, for the connections whose settings take them. */
+  passOn: Readonly<Record<string, string>> | null
   /** The database came back from a backup, so an action may be done already. `isOpened`: an operator has let actions leave again. */
   afterRestore: { id: string; isOpened: boolean } | null
 }

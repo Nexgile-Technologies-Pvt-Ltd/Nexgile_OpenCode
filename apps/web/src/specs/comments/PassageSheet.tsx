@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { Plugin } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { EditorContent, useEditor } from '@tiptap/react'
-import type { SpecCommentThread, SpecDocument } from '@nexgile/platform-client'
+import type { FindingKind, SpecDocument } from '@nexgile/platform-client'
 import { findQuoteInDoc, parseSpecMarkdown, specEditorExtensions, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
@@ -38,7 +38,7 @@ export function PassageSheet({ sheet, ctx, store }: { sheet: SheetRef; ctx: Spec
   const { t } = useTranslation()
   const thread = store.get(sheet.id) ?? null
   const other = thread?.other?.readable ? thread.other : null
-  const { is, document } = useOtherDocument(ctx.orgId, other)
+  const { is, document } = useDocumentToRead(ctx.orgId, other?.document?.id ?? null)
   // the passage of this page stands beside the sheet
   const wanted = thread?.id ?? null
   useEffect(() => {
@@ -64,7 +64,7 @@ export function PassageSheet({ sheet, ctx, store }: { sheet: SheetRef; ctx: Spec
           </Passage>
           <Passage title={other.name}>{other.code ? linesOf(other.code, t) : other.quote ? shownText(other.quote, t) : t('specs.comments.thread.wholeDocument')}</Passage>
         </div>
-        {document && <OtherText document={document} place={other} thread={thread} orgId={ctx.orgId} />}
+        {document && <PassageText document={document} name={other.name} quote={other.quote} anchor={other.anchor} mark={thread.kind ?? 'differs'} orgId={ctx.orgId} />}
         {other.fileId && href && (
           <ShellLink href={href} className="w-fit rounded-sm text-label-sm text-accent underline underline-offset-2" data-passage-file="">
             {t('specs.comments.kinds.openFile', { name: other.name })}
@@ -86,8 +86,7 @@ const Passage = ({ title, children }: { title: string; children: ReactNode }) =>
 )
 
 /** The document of the other place, read once for each that is opened. */
-function useOtherDocument(orgId: string, other: ReadablePlace | null): { is: SheetContent; document: SpecDocument | null } {
-  const documentId = other?.document?.id ?? null
+export function useDocumentToRead(orgId: string, documentId: string | null): { is: SheetContent; document: SpecDocument | null } {
   const [read, setRead] = useState<{ id: string; document: SpecDocument | null; problem: SpecsProblem | null; isReading: boolean } | null>(null)
   const wanted = useRef(documentId)
   wanted.current = documentId
@@ -108,8 +107,18 @@ function useOtherDocument(orgId: string, other: ReadablePlace | null): { is: She
   return { is: read.document ? 'ready' : 'loading', document: read.document }
 }
 
+export interface PassageTextProps {
+  document: SpecDocument
+  name: string
+  /** The words to mark, and where they stand when they cannot be found. */
+  quote: string | null
+  anchor: string | null
+  mark: FindingKind
+  orgId: string
+}
+
 /** The text of the other document, to read, at the passage. */
-function OtherText({ document, place, thread, orgId }: { document: SpecDocument; place: ReadablePlace; thread: SpecCommentThread; orgId: string }) {
+export function PassageText({ document, name, quote, anchor, mark: findingKind, orgId }: PassageTextProps) {
   const { t } = useTranslation()
   const kind = document.kind as SpecDocumentKind
   const content = useMemo(() => {
@@ -125,14 +134,12 @@ function OtherText({ document, place, thread, orgId }: { document: SpecDocument;
       extensions,
       content: content ?? undefined,
       editable: false,
-      editorProps: { attributes: { class: 'spec-editor-content', role: 'textbox', 'aria-multiline': 'true', 'aria-readonly': 'true', 'aria-label': t('specs.comments.kinds.otherText', { name: place.name }), 'data-passage-text': kind } },
+      editorProps: { attributes: { class: 'spec-editor-content', role: 'textbox', 'aria-multiline': 'true', 'aria-readonly': 'true', 'aria-label': t('specs.comments.kinds.otherText', { name }), 'data-passage-text': kind } },
       immediatelyRender: true,
       shouldRerenderOnTransaction: false,
     },
     [content, extensions],
   )
-  const { quote, anchor } = place
-  const findingKind = thread.kind
   useEffect(() => {
     if (!editor || editor.isDestroyed || content === null) return
     const found = quote ? findQuoteInDoc(editor.state.doc, { exact: quote, prefix: '', suffix: '' }) : null
@@ -144,7 +151,7 @@ function OtherText({ document, place, thread, orgId }: { document: SpecDocument;
     editor.registerPlugin(
       new Plugin({
         props: {
-          decorations: (state) => DecorationSet.create(state.doc, [Decoration.inline(from, to, { class: 'spec-finding-words spec-finding-active spec-finding-part', 'data-finding-kind': findingKind ?? 'differs', 'data-passage-there': '' })]),
+          decorations: (state) => DecorationSet.create(state.doc, [Decoration.inline(from, to, { class: 'spec-finding-words spec-finding-active spec-finding-part', 'data-finding-kind': findingKind, 'data-passage-there': '' })]),
         },
       }),
     )

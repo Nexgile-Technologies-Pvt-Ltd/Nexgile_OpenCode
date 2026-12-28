@@ -241,19 +241,34 @@ describe('the indexes of PostgreSQL', () => {
       return ofLengthOne(sum)!
     }
     const names = Array.from({ length: 200 }, (_, i) => `word${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`)
-    const large = await shelve('index of vectors', Array.from({ length: 200 }, (_, i) => document(`d${i}`, names[i]!, ...Array.from({ length: 10 }, (_, n) => `${names[(i + n) % 200]} and ${names[(i * n) % 200]}`))), { meaning })
+    // texts that are nearly the same, on this shelf and on another one: the index comes to such a group and finds no way out of it when it looks at too few
+    const nearlyTheSame = (thing: string) => Array.from({ length: 6 }, (_, i) => document(`${thing}${i}`, thing, ...Array.from({ length: 100 }, (_, n) => `${`${thing} `.repeat(12)}${names[(i * 100 + n) % 200]}`)))
+    await shelve('nearly the same texts', [...nearlyTheSame('confirmation'), ...nearlyTheSame('reminder')], { meaning })
+    const large = await shelve('index of vectors', [
+      ...nearlyTheSame('receipt'),
+      ...Array.from({ length: 200 }, (_, i) => document(`d${i}`, names[i]!, ...Array.from({ length: 10 }, (_, n) => `${names[(i + n) % 200]} and ${names[(i * n) % 200]}`))),
+    ], { meaning })
     const small = await shelve('small beside it', [document('a', 'Holiday', 'Everyone has 25 days.'), document('b', 'Leave', 'Ask your manager.')], { meaning })
     const near = async (shelf: SearchQuestion['shelf'], question: string, parts: number) =>
       t.store.inArea('finance', async (tx) => nearestParts(tx, { shelf: (await takeShelf(tx, shelf.kind, shelf.owner))!.id, edition: 1, model: model.name, vector: meaning(question), most: 10, parts }))
-    // the index is quick because it does not look at everything: now and then it takes the next one for the nearest
-    let found = 0
-    for (let i = 0; i < 20; i++) {
-      const question = `${names[i * 7]} ${names[i * 3 + 50]}`
-      const [quick, exact] = [await near(large, question, 100_000), await near(large, question, 1)]
-      expect([quick.length, exact.length]).toEqual([10, 10])
-      found += quick.filter(({ likeness }) => likeness >= exact.at(-1)!.likeness - 1e-6).length
+    // the index is quick because it does not look at everything: now and then it takes the next one for the nearest, and never one that is far away
+    // each index is another one, because chance decides who gets the long ways: six of them, and none may lead somewhere else
+    for (let index = 0; index < 6; index++) {
+      await owner`drop index search_vectors_near_384`
+      // one that ties each vector to fewer others is made again, as if it was missing
+      if (index === 0) await owner`create index search_vectors_near_384 on search_vectors using hnsw ((embedding::halfvec(384)) halfvec_cosine_ops) where cardinality(embedding) = 384`
+      expect((await makeSearchIndexes(t.ownerUrl)).made).toEqual(['search_vectors_near_384'])
+      expect((await makeSearchIndexes(t.ownerUrl)).made).toEqual([])
+      let found = 0
+      for (let i = 0; i < 20; i++) {
+        const question = `${names[i * 7]} ${names[i * 3 + 50]}`
+        const [quick, exact] = [await near(large, question, 100_000), await near(large, question, 1)]
+        expect([quick.length, exact.length]).toEqual([10, 10])
+        expect(quick.map(({ likeness }) => likeness)).toEqual(quick.map(({ likeness }) => likeness).sort((a, b) => b - a))
+        found += quick.filter(({ likeness }) => likeness >= exact.at(-1)!.likeness - 1e-6).length
+      }
+      expect(found).toBeGreaterThanOrEqual(190)
     }
-    expect(found).toBeGreaterThanOrEqual(180)
     expect(await near(small, 'holiday', 100_000)).toHaveLength(2)
   }, 60_000)
 })

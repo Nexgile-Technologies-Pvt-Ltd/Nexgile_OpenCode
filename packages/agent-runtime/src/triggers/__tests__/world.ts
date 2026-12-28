@@ -74,6 +74,8 @@ export class TestArea {
   policy: ContentPolicy = DEFAULT_CONTENT_POLICY
   /** It takes a release whose tests are older than 90 days: for a clock that shows another time of the year. */
   isForTests = false
+  /** What the connections of the area pass on from the headers of a start. */
+  passesOn: string[] = []
   /** Null: runs of this area begin without files, as before there were any. */
   fileRules: FileRules | null = null
   readonly files: Files
@@ -126,7 +128,7 @@ export class TestArea {
       openAnswers: () => program.openAnswers,
     })
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => this.policy })
-    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(() => this.policy), keys, clock, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), isTest, onNew })
+    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(() => this.policy), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), isTest, onNew })
     const schedules = new Schedules({ store, clock, starts, stops: new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } }), log })
     const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
     return Object.assign(program, { keeper, starts, eventDoor })

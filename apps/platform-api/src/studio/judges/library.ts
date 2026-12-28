@@ -1,0 +1,152 @@
+/**
+ * The library of judges (QUA-1, docs/agents/judges.md): written once by the organisation for all its projects, beside those that come with the
+ * program.
+ *
+ * - **A new version changes no project.** A person takes it into each of them (`project.ts`), so a release says what it said when it was signed.
+ * - **The file of a project says which version it has.** Nothing has to be kept up to date when somebody goes back to an old version of the
+ *   project, or gets its files from Git.
+ * - **The words keep their authors.** Whoever wrote something in a judge cannot approve the release of a project that took it (STU-8).
+ *
+ * Every change writes its audit row in its own transaction. No row and no log line holds a word of a judge or of an answer.
+ */
+import { idFrom } from '@nexgile/agent-spec/edit'
+import { READY } from '@nexgile/agent-spec/judges'
+import { READY_JUDGES, type PackageJudge } from '@nexgile/agent-spec/schema'
+import { forNobody, type OrgTx } from '@nexgile/db'
+import { STUDIO_JUDGE_LIMITS as L, type StudioJudge, type StudioJudgeAt, type StudioJudgeInfo, type StudioJudgeList, type StudioJudgeNew, type StudioJudgeWrite } from '@nexgile/platform-client'
+import type { z } from 'zod'
+import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { StudioActor, StudioEnv } from '../projects/service.ts'
+import { person } from '../projects/store.ts'
+import { stopOrder } from '../runtimes/orders.ts'
+import { countsOf, newVersionOf, readJudge, readyOf } from './file.ts'
+import * as db from './store.ts'
+
+export interface Writer extends StudioActor {
+  userId: string
+}
+
+export function record<A extends AuditAction>(env: Pick<StudioEnv, 'audit'>, tx: OrgTx, by: StudioActor, action: A, judge: string, details: AuditDetailsOf<A>): Promise<void> {
+  return env.audit.record({ orgId: tx.orgId, actor: by.audit, action, target: { type: 'studio_judge', id: judge }, outcome: 'success', ...by.meta, details }, tx)
+}
+
+export const noJudge = () => new ApiError('not_found', 'There is no such judge.')
+export const conflict = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
+
+export const isReady = (id: string): boolean => (READY_JUDGES as readonly string[]).includes(id)
+export const ofId = (id: string): db.Of => (isReady(id) ? { judgeId: null, ready: id } : { judgeId: id, ready: null })
+
+/** The newest version of a judge of either kind, with its file. */
+export async function openJudge(tx: OrgTx, id: string): Promise<{ row: db.JudgeRow | null; name: string; version: number; file: PackageJudge }> {
+  const ready = readyOf(id)
+  if (ready) return { row: null, name: ready.name, version: ready.version, file: ready.file }
+  const row = isReady(id) ? null : await db.findJudge(tx, id)
+  if (!row) throw noJudge()
+  return { row, name: row.name, version: row.version, file: readJudge(row.name, (await db.findVersion(tx, id, row.version))!.file)! }
+}
+
+/** So many projects have it in this version. */
+type Has = Awaited<ReturnType<typeof db.countsInProjects>>[number]
+interface Numbers {
+  agreements: Awaited<ReturnType<typeof db.agreements>>
+  marked: Map<string, number>
+  /** Of this judge, and perhaps of others with it. */
+  has: readonly Has[]
+}
+
+function infoOf(j: Omit<StudioJudgeInfo, 'agreement' | 'marked' | 'projects' | 'older'>, { agreements, marked, has }: Numbers): StudioJudgeInfo {
+  // a number that the library never gave comes from another library
+  const mine = has.filter(({ name, ready, version }) => version <= j.version && (j.isReady ? ready === j.id : ready === null && name === j.name))
+  const sum = (some: readonly Has[]) => some.reduce((all, { projects }) => all + projects, 0)
+  return {
+    ...j,
+    agreement: agreements.get(`${j.id}:${j.version}`) ?? null,
+    marked: marked.get(`${j.id} ${db.scaleKey(j.counts)}`) ?? 0,
+    projects: sum(mine),
+    older: sum(mine.filter(({ version }) => version < j.version)),
+  }
+}
+
+const rowInfo = ({ id, name, title, about, version, kind, least, most, goodFrom, writtenBy, writtenByName, writtenAt }: db.JudgeRow) => ({
+  id, name, isReady: false, title, about, version, counts: { kind, least, most, goodFrom }, writtenBy: person(writtenBy, writtenByName), writtenAt: writtenAt.toISOString(),
+})
+function readyInfo(id: string) {
+  const { name, title, about, version, judge } = readyOf(id)!
+  return { id: name as StudioJudgeInfo['id'], name, isReady: true, title, about, version, counts: countsOf(judge), writtenBy: null, writtenAt: null }
+}
+
+/** Those of the program first, in their own order, and then those of the organisation by their titles. */
+export async function listJudges(tx: OrgTx): Promise<StudioJudgeList> {
+  const [agreements, marked, has] = [await db.agreements(tx), await db.markedCounts(tx), await db.countsInProjects(tx)]
+  // each of 1,000 judges looks at its own numbers alone
+  const [byName, byReady] = [Map.groupBy(has, ({ name }) => name), Map.groupBy(has, ({ ready }) => ready)]
+  return {
+    judges: [
+      ...READY.map(({ id }) => infoOf(readyInfo(id), { agreements, marked, has: byReady.get(id) ?? [] })),
+      ...(await db.listJudges(tx)).map((row) => infoOf(rowInfo(row), { agreements, marked, has: byName.get(row.name) ?? [] })),
+    ],
+    limit: L.judges,
+  }
+}
+
+export async function getJudge(tx: OrgTx, id: string): Promise<StudioJudge> {
+  const { row, name, version, file } = await openJudge(tx, id)
+  // a project can have a ready one under another name, so all files are looked at
+  const uses = (row ? await db.inProjects(tx, name) : (await db.inProjects(tx, null)).filter(({ ready }) => ready === id)).filter((one) => (row ? one.ready === null : true) && one.version <= version)
+  const numbers = { agreements: await db.agreements(tx, row ? id : null), marked: await db.markedCounts(tx), has: uses.map((one) => ({ ...one, projects: 1 })) }
+  return {
+    judge: infoOf(row ? rowInfo(row) : readyInfo(id), numbers),
+    file,
+    versions: row ? await db.versionsOf(tx, id) : [],
+    uses: [...uses.filter((one) => one.version < version), ...uses.filter((one) => one.version === version)].map(db.useJson),
+  }
+}
+
+export async function getVersion(tx: OrgTx, id: string, version: number): Promise<StudioJudgeAt> {
+  const { row, name, file, version: newest } = await openJudge(tx, id)
+  const at = row ? await db.findVersion(tx, id, version) : version === newest ? { file: null, note: '' } : null
+  if (!at) throw new ApiError('not_found', 'This version of the judge is not kept.')
+  return { version, file: at.file === null ? file : readJudge(name, at.file)!, note: at.note }
+}
+
+// ── writing ──────────────────────────────────────────────────────────────────
+
+export async function createJudge(env: StudioEnv, tx: OrgTx, by: Writer, input: z.output<typeof StudioJudgeNew>): Promise<StudioJudge> {
+  const taken = await db.namesInUse(tx)
+  if (taken.size >= L.judges) throw new ApiError('limit_reached', `An organisation can have at most ${L.judges} judges. Delete one that nobody needs.`, { details: { limit: 'studio_judges', max: L.judges } })
+  if (input.name !== undefined && (taken.has(input.name) || isReady(input.name))) throw conflict('name_taken', `The library has a judge "${input.name}" already.`, { name: input.name })
+  // the title is looked at with the rest of the file
+  const title = typeof input.file.title === 'string' ? input.file.title.slice(0, 200) : ''
+  const name = input.name ?? idFrom(title, 'judge', new Set([...taken, ...READY_JUDGES]))
+  const { counts, file, title: said, about } = newVersionOf(name, 1, input.file)
+  const id = Bun.randomUUIDv7()
+  await db.insertJudge(tx, id, name, { ...counts, file, title: said, about, version: 1, note: input.note, userId: by.userId, at: new Date(env.now()) })
+  await record(env, tx, by, 'studio.judge.written', id, { version: 1, kind: counts.kind })
+  return getJudge(tx, id)
+}
+
+export async function writeJudge(env: StudioEnv, tx: OrgTx, by: Writer, id: string, { base, file: sent, note }: z.output<typeof StudioJudgeWrite>): Promise<StudioJudge> {
+  const held = await db.lockJudge(tx, id, 'change')
+  if (!held) throw noJudge()
+  const version = held.version + 1
+  const { counts, file, title, about } = newVersionOf(held.name, Math.min(version, L.versionNumber), sent)
+  const newest = await openJudge(tx, id)
+  // also a second click, or what somebody else wrote meanwhile in the same words
+  if (Bun.deepEquals({ ...readJudge(held.name, file)!, version: held.version }, newest.file, true)) return getJudge(tx, id)
+  if (base !== held.version) throw conflict('newer_version', 'Somebody wrote a newer version of this judge.', { base, currentVersion: held.version })
+  if (held.version >= L.versionNumber) throw new ApiError('limit_reached', 'This judge was changed too often. Make a new one.', { details: { limit: 'studio_judge_versions', max: L.versionNumber } })
+  await db.addVersion(tx, id, held.name, { ...counts, file, title, about, version, note, userId: by.userId, at: new Date(env.now()) }, L.versions)
+  await record(env, tx, by, 'studio.judge.written', id, { version, kind: counts.kind })
+  return getJudge(tx, id)
+}
+
+/** For good, with its answers and their marks. The projects that have it keep it. */
+export async function deleteJudge(env: StudioEnv, tx: OrgTx, by: Writer, id: string): Promise<void> {
+  if (!(await db.lockJudge(tx, id, 'change'))) throw noJudge()
+  const { judge } = await getJudge(tx, id)
+  // nobody waits for what a Runtime asks it now
+  for (const open of await db.openMeasurements(tx, ofId(id))) await forNobody(tx, () => stopOrder(env, tx, by, open))
+  await db.deleteJudge(tx, id)
+  await record(env, tx, by, 'studio.judge.deleted', id, { projects: judge.projects })
+}

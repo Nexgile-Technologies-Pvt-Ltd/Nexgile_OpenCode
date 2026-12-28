@@ -50,12 +50,12 @@ export function ticketProblemWords(ticket: Pick<WorkItemTicket, 'key'> & Partial
 const LINK = 'inline-flex min-h-6 max-w-full items-center gap-1 rounded underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** A link to the ticket in its tracker; words alone for an address that the server would not have taken. */
-export function TicketLink({ ticket, children, id, className = '' }: { ticket: Pick<WorkItemTicket, 'key' | 'url'>; children: ReactNode; id?: string; className?: string }) {
+export function TicketLink({ ticket, children, id, className = '', icon = true }: { ticket: Pick<WorkItemTicket, 'key' | 'url'>; children: ReactNode; id?: string; className?: string; /** The sign for another site after the words. */ icon?: boolean }) {
   if (externalUrlHost(ticket.url) === null) return <span id={id} className={className}>{children}</span>
   return (
     <a id={id} href={ticket.url} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" className={`${LINK} ${className}`} data-ticket-link={ticket.key}>
       <span className="min-w-0 break-words">{children}</span>
-      <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+      {icon && <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />}
     </a>
   )
 }

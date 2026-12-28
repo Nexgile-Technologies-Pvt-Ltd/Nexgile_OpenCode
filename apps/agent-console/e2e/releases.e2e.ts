@@ -103,6 +103,45 @@ test('a release whose agents may not use a system yet says so before and after i
   await expect(main(operator)).not.toContainText('may not use yet')
 })
 
+test('a release that needs an account at a business system names what is missing and where somebody gives it, in both languages', async ({ context, bench }) => {
+  const { releaseId } = await bench.tell('bookings', { area: 'harbour' })
+  const right = { right: 'data:read_write', title: { en: 'Read and change tasks', de: 'Aufgaben lesen und ändern' } }
+  const needs = [
+    { connection: 'to-dos', system: 'Todoist', state: 'none', rights: [], page: 'https://app.todoist.com/' },
+    { connection: 'shop-tasks', system: 'Todoist', state: 'ready', rights: [right, { right: 'data:delete', title: { en: 'Delete tasks', de: 'Aufgaben löschen' } }], page: 'https://app.todoist.com/app/settings/integrations' },
+    { connection: 'old', system: 'Todoist', state: 'over', rights: [], page: 'https://app.todoist.com/' },
+    { connection: 'gone', system: 'Todoist', state: 'taken_back', rights: [], page: 'https://app.todoist.com/' },
+  ]
+  let missingAccounts = needs
+  // what the Runtime finds out about the accounts is tested there
+  await context.route(`**/api/v1/areas/harbour/releases/${releaseId}`, async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...((await answer.json()) as object), missingAccounts } })
+  })
+  const page = await open(bench, context, 'harbour', `/${releaseId}`)
+  await expect(main(page).getByText('It is active, and its steps with these systems fail')).toBeVisible()
+  const list = main(page).getByRole('listitem')
+  await expect(list.filter({ hasText: '“to-dos”' })).toHaveText('“to-dos”: no account of Todoist is connected yet. An administrator of this area connects one.')
+  await expect(list.filter({ hasText: '“shop-tasks”' })).toHaveText('“shop-tasks”: its account lacks Read and change tasks (data:read_write) and Delete tasks (data:delete). An administrator of Todoist gives it. Open the page of Todoist')
+  await expect(list.filter({ hasText: '“old”' })).toContainText('the access to Todoist has ended')
+  await expect(list.filter({ hasText: '“gone”' })).toContainText('has taken back the account of Todoist')
+  const link = main(page).getByRole('link', { name: 'Open the page of Todoist' })
+  await expect(link).toHaveCount(1)
+  await expect(link).toHaveAttribute('href', 'https://app.todoist.com/app/settings/integrations')
+  await expectAccessible(page)
+
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(list.filter({ hasText: '„shop-tasks“' })).toContainText('Dem Konto fehlt: Aufgaben lesen und ändern (data:read_write) und Aufgaben löschen (data:delete).')
+  await fits(page)
+  await expectAccessible(page)
+
+  missingAccounts = []
+  await page.reload()
+  await expect(h1(page)).toBeVisible()
+  await expect(main(page)).not.toContainText('Todoist')
+})
+
 test('the page of a release asks for its comparison once, whether it is the active one or not', async ({ context, bench }) => {
   const { releaseId: first } = await bench.tell('bookings', { area: 'dale', limit: LIMIT('5000.00') })
   const { releaseId: second } = await bench.tell('bookingRelease', { area: 'dale', limit: LIMIT('8000.00') })

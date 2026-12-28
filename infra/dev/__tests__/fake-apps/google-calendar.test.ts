@@ -332,6 +332,7 @@ describe('rights and limits', () => {
     expect((await call(mia, 'POST', `${EVENTS}/${id}/move?destination=${own.id}`)).body.organizer.email).toBe(own.id)
     expect((await get()).body.items).toEqual([])
     expect((await call(mia, 'GET', `${API}/users/me/settings/timezone`)).body.value).toBe('Europe/Berlin')
+    expect((await call(mia, 'GET', `${API}/users/me/settings/colour`)).status).toBe(404)
   })
 
   it('allow 600 calls a minute for one person', async () => {

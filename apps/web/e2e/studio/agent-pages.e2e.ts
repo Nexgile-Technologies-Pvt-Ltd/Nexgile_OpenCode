@@ -10,13 +10,13 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { MadeUpRuntime } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, test } from '../support/fixtures.ts'
+import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { makeProject } from './support/projects.ts'
-import { agentFile, dialog, names, openRegistry, registryOf, rowOf, rows } from './support/registry.ts'
+import { agentFile, dialog, filterBy, names, note, openRegistry, registryOf, rowOf, rows } from './support/registry.ts'
 import { as, EDITOR, publishedRelease, releasesPath } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
@@ -245,4 +245,51 @@ test('an agent of another platform: from its card and by hand, changed by two pe
   await dialog(page, 'registry-outside-delete').getByRole('button', { name: en('studio.registry.outside.delete') }).click()
   await expect(page.locator('[data-studio-registry][data-ready]')).toBeVisible()
   await expect(names(page)).toHaveText(['Order finder'])
+})
+
+test('Back and Forward, a second tab, and a sign-in that ends while a form is filled in', async ({ page, org, browser }) => {
+  await makeProject(page.request, org, 'Orders', ['reader', 'writer', 'clerk'].map((id) => agentFile(id, `The ${id}`, id === 'clerk' ? { mode: 'act', tools: ['action:book'] } : {})))
+  await openRegistry(page, org)
+  await expect(rows(page)).toHaveCount(3)
+  await filterBy(page, 'does', 'acts')
+  await expect(names(page)).toHaveText(['The clerk'])
+  await names(page).first().click()
+  await expect(page.locator('[data-studio-agent="clerk"][data-ready]')).toBeVisible()
+  await page.goBack()
+  await expect(names(page)).toHaveText(['The clerk'])
+  await page.goForward()
+  await expect(page.locator('[data-studio-agent="clerk"][data-ready]')).toBeVisible()
+  await page.goBack()
+  await page.locator('[data-registry-clear]').click()
+  await expect(rows(page)).toHaveCount(3)
+
+  // What is noted in one tab stands in the other one when the person comes back to it
+  const tab = await page.context().newPage()
+  await openRegistry(tab, org)
+  await note(page.request, org, ['The reader'], { addTags: ['from the other tab'] })
+  await tab.close()
+  await page.bringToFront()
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(rowOf(page, 'The reader')).toContainText('from the other tab', { timeout: 15_000 })
+
+  const form = `/o/${org.slug}/studio/agents/outside/new`
+  // A sign-in of its own, so that its end is not the end of the one that the other tests use
+  const theirs = await (await browser.newContext()).newPage()
+  await signInAs(theirs, org.owner.email, form, { fresh: true })
+  await theirs.goto(form)
+  await field(theirs, 'name').fill('Freight agent')
+  await field(theirs, 'platform').fill('Partner Freight')
+  await field(theirs, 'address').fill('https://partner.test/freight')
+  await words(theirs, 'purpose').fill('Says where a parcel is.')
+  await words(theirs, 'sees').fill('Numbers of parcels')
+  await theirs.locator('[data-outside-does="looks"]').check()
+  await theirs.context().clearCookies()
+  await theirs.locator('[data-outside-form] button[type="submit"]').click()
+  await expect(theirs).toHaveURL(/\/sign-in/)
+  await signInAs(theirs, org.owner.email, form, { fresh: true })
+  await theirs.goto(form)
+  await expect(field(theirs, 'name')).toHaveValue('Freight agent')
+  await expect(words(theirs, 'purpose')).toHaveValue('Says where a parcel is.')
+  await expect(theirs.locator('[data-outside-does="looks"]')).toBeChecked()
+  await theirs.context().close()
 })

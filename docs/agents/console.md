@@ -186,7 +186,7 @@ An email links to `inbox/<id>`, an approval or a question.
 | In this order | From |
 | --- | --- |
 | What happens after a yes, whether it can be undone, the amount, and what the limits have left now and after a yes | The action in the package, and the ledger |
-| The values of the action, and the data behind them with their source and time | What the run asked for, and its receipts |
+| The values of the action, [the files with which the run began](files.md#who-can-open-a-file), and the data behind them with their source and time | What the run asked for, and its receipts |
 | What is different in that data now | The business system, which is asked while the page is open: [observations.md](observations.md#while-an-approval-waits) |
 | What is different from the last request for the same step, with the old value beside the new one. At most 50 values, and the page says when there are more | The request before |
 | The rule that asked for a person, and its condition | The package |
@@ -279,6 +279,12 @@ The page **Channels** (`areas/<area>/channels`) is there when the area has the p
 ## Sealed box
 
 The page **Sealed box** (`areas/<area>/sealed-box`) is there when the area has the part [`sealed_box`](sealed-box.md). Administrators, operators and auditors see what code in a box can do, what a program of the Runtime tried from the inside on this server and was refused, which walls are in use, how many boxes are at work, and what was broken off today in the area. When the service does not work or does not answer, the page says why, and something that was *not* refused stands there in red. Administrators allow code in the area, and forbid it again, each time with a reason for the record.
+
+## Changes
+
+The page **Changes** (`areas/<area>/changes`) is there when the area has the part [`settings`](area-settings.md). Administrators and auditors see each setting that a page can change, whether its value comes from the settings file, from here or from both, and every change with who, when and why, the newest first. A long list has a search by setting, person and words of the reason. `changes/<number>` is one change: what it made different, compared with what held before it or with what holds now.
+
+An administrator changes a setting with a reason and goes back to any older value, which makes a new change. When another administrator has to agree, the change stands on top of the page until somebody agrees, refuses it or takes it back. Whoever is slower than another administrator reads that change first and keeps what they have written. A setting that the settings file fixes has no button.
 
 ## People and keys
 

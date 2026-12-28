@@ -65,7 +65,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The eight proposal tools (`propose_document`, DOC-7's `propose_structure`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, SCP-1's
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, OLD-8's `propose_test_data`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, SCP-1's
   `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, IMP-9's `check_platform_upgrade`, RPL-8's `propose_merge`, SCP-6's `propose_question_sets`, SCP-14's `propose_goal_links` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
@@ -699,9 +699,13 @@ Write (LRN-4), in the first answer of such a run only: what stands in several pl
 `places` (their numbers); or `pattern`, the number of one that is there, and more `places`. Output: `patterns`, each with its number and how many `places`, `people` and
 `days` the server counted (`enough` false: it is not kept), and `kept`.
 
-- `not_found`: a place that was not read, or a pattern that is not there. Nothing was kept.
+Where the last page of `read_learning_places` names changes that people accepted two weeks ago or longer (LRN-5), `again` says for each whether the
+same was seen since: 1 to 5 of `change` (its number) and `places` (none: it was not seen again). `patterns` may be left out then. Output:
+`again`, each with `places` and `of`, how many places of those kinds there were since. It is kept with the proposal.
+
+- `not_found`: a place that was not read, a pattern or a change that is not there, or a place from before that change. Nothing was kept.
 - `limit_reached`: a run keeps ten patterns. `invalid_input`: the sentence holds a count or an e-mail address. `secret_found`: it looks
-  like a credential.
+  like a credential. With `reason: not_read`: `again` before every page was read.
 
 ### `propose_improvement`
 
@@ -2016,6 +2020,18 @@ Each case names a rule of the feature as it is now, and a limit that the rule ha
 answer says what is wrong. The answer also says what still lacks a case. Refused with `feature_disabled` while
 `specs.rule_tests` or `specs.test_case_rules` is off.
 
+### `propose_test_data`
+
+Write, in Ask the agent turns only (OLD-8, [test-data.md](test-data.md#with-the-agent)). Made-up rows that test the rules a person names. The
+agent writes a plan (the tables, their columns and the rules); the service makes the rows, for each rule one that meets it, one just
+beside each limit and one exactly at it. A call without `plan` makes nothing and answers how a plan is written. With `plan` and a
+`name` (at most 100 characters) the answer has the new draft (`set`: its `id`, `name`, `seed` and the `url` of its page), the `tables`
+with their numbers of rows and the `rules` with theirs; the text names what each of the first 60 rows is there for. With `set` a draft
+gets another plan. A person looks at a draft and keeps it on its page; until then no test uses it, and it is deleted after 7 days.
+The person must be able to write test cases. Errors: `invalid_input` (what is wrong with the plan, with its place; also a value that
+looks like the data of a person), `forbidden`, `not_found`, `version_conflict` (a person kept the draft), `limit_reached`,
+`feature_disabled` (`specs.test_data` or `specs.tests` is off; the tool is not listed then).
+
 ### `propose_work_item_changes`
 
 Write, Ask the agent turns only (WI-2, [skills.md](skills.md#phase-planning)). Proposes changes of 1 to 100 work items
@@ -2668,7 +2684,7 @@ its own words. Two wishes of one call never name the same theme (`invalid_input`
   `feedback.theme_created`, `feedback.quote_added`, `feedback.link_added`). A proposal applied once someone triaged the
   item otherwise, or archived the theme, answers 409 `stale` and changes nothing; a second Apply answers 409.
 - **In an automation's run** the call is made as the run-as person, by default once a person approved it (Confirm,
-  AUTO-1.2: it waits under the project's Needs attention with the `reason`); the calls a team sets to Allow are made at
+  AUTO-1.2: it waits on the project's home with the `reason`); the calls a team sets to Allow are made at
   once. An approved call is made on the item and themes as they are then. An automation triages only an item that is
   New and in no theme, or adds to the theme it is in: an item a person triaged (another theme, a duplicate, a status),
   also while the call waited, answers `version_conflict` (`details.reason` `already_triaged`) and stays as it is.
@@ -2808,6 +2824,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (OLD-8):** `propose_test_data`, a write tool of the Ask the agent chat only: made-up rows that test the rules a person names,
+  as a draft for them to keep. A call without a plan answers how a plan is written.
 - **2026-12 (SHL-3):** `read_what_waits` (new, read): the next thing that waits for the person of an Ask the agent chat, one at a time. The
   list of such a chat's tools does not say any more in each tool that it takes no other argument; one that a tool does not have is
   refused by its name, as before.

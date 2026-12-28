@@ -14,7 +14,7 @@ export function textToSave(draft: string, value: string, required: boolean): str
  * What the person is typing stays when somebody else changes the same field. `onSave` names the `version` that they
  * began from, so that the API refuses it and the page asks.
  */
-export function TextSave({ id, type = 'text', className, value, disabled = false, required = false, version, onSave, ...rest }: { id: string; type?: 'text' | 'date'; className: string; value: string; /** The version of what the page shows. */ version?: number; /** A field that can't be empty: emptied, it goes back to its text. */ required?: boolean; /** Nobody may change it. A save that is on its way is no reason: the person would lose the focus (`SaveTurns`). */ disabled?: boolean; onSave(next: string, version: number): void; 'aria-describedby'?: string | undefined } & Record<`data-${string}`, string>) {
+export function TextSave({ id, type = 'text', className, value, disabled = false, required = false, version, onSave, onLeave, ...rest }: { id: string; type?: 'text' | 'date'; className: string; value: string; /** The version of what the page shows. */ version?: number; /** A field that can't be empty: emptied, it goes back to its text. */ required?: boolean; /** Nobody may change it. A save that is on its way is no reason: the person would lose the focus (`SaveTurns`). */ disabled?: boolean; onSave(next: string, version: number): void; /** The person is done with it: with a key (Enter, Escape), or by going elsewhere. For a field that is there only while somebody writes in it. */ onLeave?: (how: 'key' | 'away') => void; autoFocus?: boolean; placeholder?: string; list?: string; 'aria-describedby'?: string | undefined; 'aria-label'?: string } & Record<`data-${string}`, string>) {
   const field = useFieldDraft(value, version)
   const commit = () => {
     const next = textToSave(field.draft, value, required)
@@ -32,13 +32,23 @@ export function TextSave({ id, type = 'text', className, value, disabled = false
       disabled={disabled}
       onChange={event => field.type(event.target.value)}
       onFocus={field.mayResend}
-      onBlur={commit}
+      onBlur={() => {
+        commit()
+        onLeave?.('away')
+      }}
       onKeyDown={event => {
         if (event.key === 'Enter') {
           event.preventDefault()
           commit()
+          onLeave?.('key')
         }
-        if (event.key === 'Escape') field.back()
+        if (event.key === 'Escape') {
+          field.back()
+          if (!onLeave) return
+          // This key is for the field: the sheet around it stays
+          event.stopPropagation()
+          onLeave('key')
+        }
       }}
       {...rest}
     />

@@ -484,3 +484,45 @@ describe("a sub-task's prompts reach the chat waiting for it", () => {
     stopDelegationsOf(h.sm, 'parent')
   })
 })
+
+describe('what a chat\'s sub-tasks did and cost (CWK-2)', () => {
+  const read = (path: string, over: Record<string, unknown> = {}) => ({ id: path, role: 'tool', toolName: 'Read', toolInput: { file_path: path }, toolStatus: 'completed', content: '', timestamp: 1, ...over }) as never
+
+  it('names each with its mode, how it ended and the files it read, once and only those that it could', async () => {
+    const h = harness()
+    const answer = delegateNewParallelTasks.call(h.sm, 'parent', { tasks: [{ mode: 'explore', message: 'What is wanted?' }, { mode: 'explore', message: 'Where is it?' }] } as never)
+    await until(() => h.sent.length === 2)
+    const [one, two] = h.created.map(child => child.id)
+    expect(h.sm.subtasksOf('parent').map(task => task.status)).toEqual(['running', 'running'])
+    h.internals.sessions.get(one!)!.messages.push(read('/w/a.md'), read('/w/a.md'), read('/w/gone.md', { isError: true, toolStatus: 'error' }), read('/w/b.md', { toolName: 'read', toolInput: { path: '/w/b.md' } }), read('x', { toolName: 'Grep' }))
+    await getDelegatedCompletionCallbacks(one!)!.complete('A form.')
+    h.complete(one!)
+    h.complete(two!, 'interrupted')
+    await answer
+    expect(h.sm.subtasksOf('parent')).toEqual([
+      { id: one!, mode: 'explore', status: 'completed', read: ['/w/a.md', '/w/b.md'] },
+      { id: two!, mode: 'explore', status: 'stopped', read: [] },
+    ])
+    expect(h.sm.subtasksOf('somebody')).toEqual([])
+  })
+
+  it('one from before the program started again did not answer', () => {
+    const h = harness()
+    h.internals.sessions.set('old', createManagedSession({ id: 'old', parentSessionId: 'parent', modeSlug: 'explore' }, workspace as never))
+    expect(h.sm.subtasksOf('parent')).toEqual([{ id: 'old', mode: 'explore', status: 'stopped', read: [] }])
+  })
+
+  it('a chat costs what it and all under it cost', () => {
+    const h = harness()
+    const usage = (costUsd: number) => ({ inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd })
+    expect(h.sm.costWithSubtasks('parent')).toBeUndefined()
+    for (const [id, parentSessionId, cost] of [['a', 'parent', 0.2], ['b', 'a', 0.1], ['c', 'other', 5]] as const) {
+      const child = createManagedSession({ id, parentSessionId, modeSlug: 'code' }, workspace as never)
+      child.tokenUsage = usage(cost)
+      h.internals.sessions.set(id, child)
+    }
+    h.internals.sessions.get('parent')!.tokenUsage = usage(1)
+    expect(h.sm.costWithSubtasks('parent')).toBeCloseTo(1.3, 9)
+    expect(h.sm.costWithSubtasks('nobody')).toBeUndefined()
+  })
+})

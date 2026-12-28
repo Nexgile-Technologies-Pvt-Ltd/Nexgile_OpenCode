@@ -3,13 +3,13 @@
  * Admins connect and disconnect, because it gives everybody who can read the repository the package; whoever may edit the package decides
  * what happens when both sides changed.
  */
-import { createJobQueue } from '@nexgile/db'
 import type { STUDIO_GIT_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { githubNotConfigured } from '../../modules/git/index.ts'
 import { assertHostOn, repoSyncHost } from '../../specs/repo-sync/hosts.ts'
+import { studioEnv } from '../env.ts'
 import { actorOf } from '../projects/routes.ts'
 import { connectGit, decideGit, disconnectGit, gitOf, lookAtGit, type GitServiceEnv } from './service.ts'
 import type { StudioGitEnv } from './sync.ts'
@@ -27,10 +27,8 @@ const OWN_ROWS = { none: 'writes its own studio.git.* audit row in the transacti
 /** What the job needs (main.ts). */
 export function studioGitEnv(deps: AppDeps): StudioGitEnv {
   return {
+    ...studioEnv(deps),
     db: deps.db,
-    audit: deps.auditSink,
-    now: deps.now,
-    queue: createJobQueue(deps.db),
     places: deps.packagePlaces,
     host: repoSyncHost(deps, 'spec_export'),
     enabled: (orgId) => deps.flags.isEnabled('studio.enabled', { orgId }),
@@ -41,9 +39,7 @@ export function studioGitEnv(deps: AppDeps): StudioGitEnv {
 
 export function studioGitHandlers(deps: AppDeps): Handlers<typeof STUDIO_GIT_ROUTES> {
   const env: GitServiceEnv = {
-    audit: deps.auditSink,
-    now: deps.now,
-    queue: createJobQueue(deps.db),
+    ...studioEnv(deps),
     assertHost(who, provider) {
       if (provider === 'github' && !deps.git.app) throw githubNotConfigured()
       if (provider === 'azure_devops' || provider === 'bitbucket') assertHostOn(deps, who, provider)

@@ -122,7 +122,7 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   blocked_item: { title: 'Send the receipt', asked: 'say how it goes on', fact: /Why it is blocked: "The bank has not answered\."/, link: /\/items\/WK\w+-\d+$/ },
   comment: { title: 'How long does the basket stay?', asked: 'answer', fact: /About the words "the basket"/, link: /\/s\/[^/]+\/requirements\?thread=[0-9a-f-]{36}$/ },
   approval: { title: 'Pay by card', asked: 'review it and say yes or no', fact: /Comments on it: 0 open, 0 settled/, link: /\/s\/[^/]+\/requirements\?panel=approvals$/ },
-  difference: { title: 'How long is a basket kept?', asked: 'decide', fact: /The code says "90 days"/, link: /\/s\/[^/]+\/requirements\?place=1\.1$/ },
+  difference: { title: 'How long is a basket kept?', asked: 'decide', fact: /The code says "90 days"/, link: /\/differences\/\d+$/ },
   status_proposal: { title: 'Keep the basket', asked: 'review it and say yes or no', fact: /the check says that the code does it/i, link: /\/items\?check=[0-9a-f-]{36}&proposal=[0-9a-f-]{36}$/ },
   suggestion: { title: 'The basket', asked: 'review it and say yes or no', fact: /- 1 suggestion$/m, link: /\/s\/[^/]+\/design\?suggestion=[0-9a-f-]{36}$/ },
 }

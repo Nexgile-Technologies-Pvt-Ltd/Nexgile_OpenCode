@@ -52,6 +52,7 @@ export function areaSettingKinds({ areas, models }: Pick<Settings, 'areas' | 'mo
       isInFile: isInFile('content'),
       read: (_id, value) => readValue(contentSchema, value),
       write: writeContentPolicy,
+      isNoSecret: (path) => path.length === 3 && path[0] === 'places' && path[2] === 'secret',
       needs: (_id, would, now) => (would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
     }),
     doorRequestsPerMinute: most('doorRequestsPerMinute'),

@@ -55,6 +55,7 @@ export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: strin
 const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = {
   // its reads compare what the question means, and not only its words
   knowledge: ({ reads }) => Object.values(reads).some(isByMeaning),
+  connections: ({ connections }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app'),
 }
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))
 

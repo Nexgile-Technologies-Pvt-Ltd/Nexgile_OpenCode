@@ -2,25 +2,59 @@
  * Reads XML as strictly as a rule deserves: a file that is not well formed is refused, and nothing in it is guessed. It knows no document
  * types and no entities beside the five of XML itself, so a file can neither grow while it is read nor ask for another file.
  */
+export interface XmlAttribute {
+  /** Without its prefix. */
+  name: string
+  /** The namespace of its prefix. Empty when it has none: then it belongs to its element. */
+  space: string
+  value: string
+}
 export interface XmlElement {
   /** Without its prefix. */
   name: string
+  /** Empty when it has none. */
+  prefix: string
   /** The namespace that its prefix stands for. */
   space: string
-  attributes: ReadonlyMap<string, string>
+  /** Without those that name a namespace. */
+  attributes: readonly XmlAttribute[]
   children: XmlElement[]
   /** The text directly in it, as it stands there. */
   text: string
 }
 export type XmlRead = { ok: true; root: XmlElement } | { ok: false; why: 'doctype' | 'not_xml' | 'too_large'; line: number }
 
+/** The value of an attribute without a prefix. */
+export const attributeOf = ({ attributes }: XmlElement, name: string): string | undefined => attributes.find((one) => one.name === name && one.space === '')?.value
+export const childrenOf = ({ children }: XmlElement, name: string, space?: string): XmlElement[] => children.filter((one) => one.name === name && (space === undefined || one.space === space))
+
 const MOST_DEPTH = 100
 const MOST_ELEMENTS = 300_000
+const AT_ONCE = 2_000
 const NAME = String.raw`[\p{L}_][\p{L}\p{N}_.\-\u00b7]*(?::[\p{L}_][\p{L}\p{N}_.\-\u00b7]*)?`
 const TAG = new RegExp(String.raw`<(${NAME})((?:\s+${NAME}\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(/?)>`, 'uy')
 const END = new RegExp(String.raw`</(${NAME})\s*>`, 'uy')
 const ATTRIBUTE = new RegExp(String.raw`(${NAME})\s*=\s*(?:"([^"]*)"|'([^']*)')`, 'gu')
 const BUILT_IN: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+/** The prefixes that hold in an element: its own, then those around it. A copy for each element would let a small file take minutes. */
+interface Spaces {
+  own: ReadonlyMap<string, string>
+  around: Spaces | null
+}
+const XML_SPACE: Spaces = { own: new Map([['xml', 'http://www.w3.org/XML/1998/namespace']]), around: null }
+function spaceOf(prefix: string, spaces: Spaces): string | undefined {
+  for (let at: Spaces | null = spaces; at !== null; at = at.around) {
+    const space = at.own.get(prefix)
+    if (space !== undefined) return space
+  }
+  return undefined
+}
+const NONE: XmlAttribute[] = []
+const isOfSpace = (name: string): boolean => name === 'xmlns' || name.startsWith('xmlns:')
+const partsOf = (name: string): [prefix: string, local: string] => {
+  const colon = name.indexOf(':')
+  return colon < 0 ? ['', name] : [name.slice(0, colon), name.slice(colon + 1)]
+}
 /** What XML 1.0 lets into a file. */
 const isAllowed = (code: number): boolean => code === 9 || code === 10 || code === 13 || (code >= 0x20 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0xfffd) || (code >= 0x10000 && code <= 0x10ffff)
 
@@ -45,20 +79,30 @@ function plain(text: string, at: number): string {
 }
 
 export function readXml(whole: string): XmlRead {
+  const work = readingXml(whole)
+  for (;;) {
+    const { done, value } = work.next()
+    if (done) return value
+  }
+}
+
+/** The same in pieces, for a text that can have 10 MB: it hands over now and then, so that whoever reads it can let others go on. */
+export function* readingXml(whole: string): Generator<undefined, XmlRead> {
   const source = whole.replace(/^\ufeff/, '').replaceAll(/\r\n?/g, '\n')
   try {
-    return { ok: true, root: read(source) }
+    return { ok: true, root: yield* read(source) }
   } catch (error) {
     if (!(error instanceof NotXml)) throw error
     return { ok: false, why: error.why, line: source.slice(0, error.at).split('\n').length }
   }
 }
 
-function read(source: string): XmlElement {
+function* read(source: string): Generator<undefined, XmlElement> {
   for (const { index, 0: sign } of source.matchAll(/[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g)) if (sign) throw new NotXml(index)
+  yield
   let root: XmlElement | null = null
   let count = 0
-  const open: Array<{ element: XmlElement; tag: string; spaces: ReadonlyMap<string, string> }> = []
+  const open: Array<{ element: XmlElement; tag: string; spaces: Spaces }> = []
   const text = (from: number, to: number) => {
     const piece = plain(source.slice(from, to), from)
     const inside = open.at(-1)
@@ -96,19 +140,31 @@ function read(source: string): XmlElement {
       const found = TAG.exec(source)
       if (!found || (root && open.length === 0)) throw new NotXml(next)
       if (++count > MOST_ELEMENTS || open.length >= MOST_DEPTH) throw new NotXml(next, 'too_large')
+      if (count % AT_ONCE === 0) yield
       const [, tag = '', said = '', closed] = found
-      const attributes = new Map<string, string>()
-      for (const [, name = '', double, single] of said.matchAll(ATTRIBUTE)) {
-        if (attributes.has(name)) throw new NotXml(next)
-        attributes.set(name, plain(double ?? single ?? '', next).replaceAll(/[\t\n]/g, ' '))
+      const before = open.at(-1)?.spaces ?? XML_SPACE
+      let spaces = before
+      let attributes: XmlAttribute[] = NONE
+      if (said !== '') {
+        const written = new Map<string, string>()
+        for (const [, name = '', double, single] of said.matchAll(ATTRIBUTE)) {
+          if (written.has(name)) throw new NotXml(next)
+          written.set(name, plain((double ?? single ?? '').replaceAll(/[\t\n]/g, ' '), next))
+        }
+        const own = [...written].filter(([name]) => isOfSpace(name)).map(([name, value]) => [name.slice(6), value] as const)
+        if (own.length > 0) spaces = { own: new Map(own), around: before }
+        attributes = [...written].filter(([name]) => !isOfSpace(name)).map(([name, value]) => {
+          const [prefix, local] = partsOf(name)
+          // without a prefix it is in no namespace, whatever the one of the element is
+          const space = prefix === '' ? '' : spaceOf(prefix, spaces)
+          if (space === undefined) throw new NotXml(next)
+          return { name: local, space, value }
+        })
       }
-      const before = open.at(-1)?.spaces ?? new Map([['xml', 'http://www.w3.org/XML/1998/namespace']])
-      const own = [...attributes].filter(([name]) => name === 'xmlns' || name.startsWith('xmlns:')).map(([name, value]) => [name.slice(6), value] as const)
-      const spaces = own.length === 0 ? before : new Map([...before, ...own])
-      const [prefix, local] = tag.includes(':') ? (tag.split(':') as [string, string]) : ['', tag]
-      const space = spaces.get(prefix)
+      const [prefix, local] = partsOf(tag)
+      const space = spaceOf(prefix, spaces)
       if (prefix !== '' && space === undefined) throw new NotXml(next)
-      const element: XmlElement = { name: local, space: space ?? '', attributes, children: [], text: '' }
+      const element: XmlElement = { name: local, prefix, space: space ?? '', attributes, children: [], text: '' }
       open.at(-1)?.element.children.push(element)
       root ??= element
       if (closed === '') open.push({ element, tag, spaces })

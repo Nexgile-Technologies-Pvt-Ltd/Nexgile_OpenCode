@@ -37,7 +37,7 @@ The address of a try can be sent to a colleague. Both see the same steps while t
 
 ### Files
 
-A field with [`format: file`](files.md#a-field-for-a-file) takes a file, in the input, in the input of one step and in the answer to a question.
+A field with [`format: file`](files.md#a-field-for-a-file) takes a file, in the input, in the input of one step, in the answer to a question and in an event for which a step waits.
 There are two kinds:
 
 - **A made-up one** has a name and a text, as in [a test](tests.md#files). Take one that another test of the project has, take
@@ -142,7 +142,8 @@ It is the same setting as for the [tests of a package](tests.md#business-systems
   the Runtime. Two tries never see what the other one did, also when two models are compared.
 - **A try never goes to the `url` of such a connection**, which may be a real system. When no system can be made, the step fails with
   `no_test_system`, and the log of the Runtime says why. The secret of the connection goes to the system for tests as well: take one that is for
-  tests, or let the program at this address accept any.
+  tests, or let the program at this address accept any. For a [ready connection with one account for the area](ready-connections.md#one-account-for-the-area), `account`
+  beside `system` says whose account the try gets there, because nobody agrees on a page for a try.
 - A try that goes on from an earlier one is in the same system, because its next steps look for what was done there. So are several models that
   go on from the same try.
 - A day after the last try in it, the system is taken away. After that, nobody can go on from a try that was in it.

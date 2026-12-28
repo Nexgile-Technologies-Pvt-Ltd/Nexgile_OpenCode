@@ -602,6 +602,7 @@ describe('what is wrong in a call', () => {
     expect(await notRefused([
       more('views.publish', 'a page of more than 250 kB', home({ private_metadata: 'x'.repeat(250_000) }), 'view_too_large'),
       more('views.publish', 'a page with a wrong block', home({ blocks: [{ type: 'marquee' }] }), 'invalid_blocks'),
+      ['a sign-in of another kind', () => ask(`${apps.at('slack.com')}/api/oauth.v2.access`, 'POST', form({ client_id: DEV_SLACK_APP.clientId, client_secret: DEV_SLACK_APP.clientSecret, grant_type: 'password' })), 200, '"error":"invalid_grant_type"'],
       ['a sign-in without its code', () => ask(`${apps.at('slack.com')}/api/oauth.v2.access`, 'POST', form({ client_id: DEV_SLACK_APP.clientId, client_secret: DEV_SLACK_APP.clientSecret })), 200, '"error":"missing_argument"'],
       ['a call with PUT', () => ask(`${apps.at('slack.com')}/api/auth.test`, 'PUT', {}, BOT), 200, '"error":"invalid_post_type"'],
       ['a socket while the app has none', () => post('apps.connections.open', {}, bearer(DEV_SLACK_APP.appToken)), 200, '"error":"forbidden_team"'],

@@ -4,15 +4,16 @@
  */
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { innerName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, type AskedOfModel, type GivenFile, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
+import { innerName, inputFileName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, withNamesOfFiles, type AskedOfModel, type GivenFile, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
 import type { JsonObject, ModelClient, ModelRequest, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { stepAtWork } from '@nexgile/agent-runtime/engine'
+import { type Files, filesStandingIn } from '@nexgile/agent-runtime/files'
 import type { AroundCalls, PeopleAccess } from '@nexgile/agent-runtime/gateway'
 import type { Functions, InnerRuns } from '@nexgile/agent-runtime/interpreter'
 import { inputDigest } from '@nexgile/agent-runtime/ledger'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { getQuestion, getQuestionFile, getRun, loadFile, NO_WORKER, type Store } from '@nexgile/agent-runtime/store'
+import { type FileRow, getFiles, getQuestion, getQuestionFile, getRun, loadFile, NO_WORKER, type Store } from '@nexgile/agent-runtime/store'
 import { HELD_BACK } from '@nexgile/agent-runtime/workers'
 import { errorWords, type Log } from '../log.ts'
 import { SettingsError } from '../settings.ts'
@@ -28,6 +29,8 @@ export interface CallPlace {
 
 export interface TapeOptions {
   store: Store
+  /** For those with which a run begins. */
+  files: Pick<Files, 'whole'>
   log: Log
   /** Where the lines go. */
   path: string
@@ -62,6 +65,13 @@ const askedOf = ({ role, instructions, messages, tools }: ModelRequest, own: Own
   return { role, instructions: digest(instructions), tools: digest(tools), messages: messages.map((message) => ({ role: message.role, ...(message.role === 'tool' ? { by: message.name } : {}), digest: digest(message) })) }
 }
 
+/** `name`: as `GivenFile` has it. */
+interface FileOfInput {
+  name: string
+  file: FileRow
+}
+const withNamed = (input: JsonObject, files: readonly FileOfInput[]): RecordedRun['input'] => withNamesOfFiles(input, new Map(files.map(({ name, file }) => [file.id, name])))
+
 interface PlaceOfRun {
   root: string
   /** Nothing for a run that no other run started. */
@@ -76,7 +86,7 @@ export class Tape {
   private readonly places = new Map<string, Promise<PlaceOfRun>>()
   /** By their id: the runs that a step of another one started, with the run that nobody else started. */
   private readonly inner = new Map<string, { root: string; name: string }>()
-  /** What people gave with their answers, by the run that nobody else started. */
+  /** What people gave with their answers and what runs began with, by the run that nobody else started. */
   private readonly files = new Map<string, GivenFile[]>()
 
   constructor(private readonly options: TapeOptions) {
@@ -106,10 +116,33 @@ export class Tape {
     }
   }
 
-  started({ runId, caseId, workflow, input, at }: { runId: string; caseId: string; workflow: string; input: JsonObject; at: Date }): void {
-    const line = { kind: 'start' as const, run: runId, case: caseId, workflow, input, at: at.toISOString() }
+  /** Knows of each file of the input before the run begins, for the names in its first call. */
+  async started({ areaId, runId, caseId, workflow, input, at }: { areaId: string; runId: string; caseId: string; workflow: string; input: JsonObject; at: Date }): Promise<void> {
+    const files = await this.filesIn(areaId, input)
+    for (const { name, file } of files) {
+      const bytes = await this.options.files.whole(areaId, file)
+      // the run fails for it by itself, and so does its replay
+      if (bytes) this.keepFile(runId, name, file, bytes)
+    }
+    const line = { kind: 'start' as const, run: runId, case: caseId, workflow, input: withNamed(input, files), at: at.toISOString() }
     this.write(line)
     this.player?.begins(line)
+  }
+
+  /** The files that an input names and that are here, with their names in a recording. In an area without them there are none. */
+  private async filesIn(areaId: string, input: JsonObject): Promise<FileOfInput[]> {
+    const places = filesStandingIn(input)
+    if (places.size === 0) return []
+    const found = await this.options.store.inArea(areaId, (tx) => getFiles(tx, [...places.keys()]), 'recording.files')
+    return [...places].flatMap(([id, place]) => {
+      const file = found.get(id)
+      return file?.digest ? [{ name: inputFileName(place, file.digest), file }] : []
+    })
+  }
+
+  private keepFile(root: string, name: string, { id, name: file, type }: Pick<FileRow, 'id' | 'name' | 'type'>, bytes: Uint8Array): void {
+    this.write({ kind: 'file', run: root, id, name, file, type, base64: Buffer.from(bytes).toString('base64') })
+    this.gave(root, { name, id })
   }
 
   told(event: RecordedRun['events'][number], at: Date): void {
@@ -117,8 +150,11 @@ export class Tape {
   }
 
   /** When the run of the recording with this input began. */
-  timeOf(run: Pick<RecordedRun, 'workflow' | 'input'>): Date | null {
-    const found = this.options.play?.runs.find((one) => isSameInput(one, run))
+  async timeOf(areaId: string, { workflow, input }: { workflow: string; input: JsonObject }): Promise<Date | null> {
+    const { play } = this.options
+    if (!play) return null
+    const run = { workflow, input: withNamed(input, await this.filesIn(areaId, input)) }
+    const found = play.runs.find((one) => isSameInput(one, run))
     return found ? new Date(found.at) : null
   }
 
@@ -243,9 +279,7 @@ export class Tape {
       if (!file || !bytes) continue
       const { requestKey } = (await store.inArea(areaId, (tx) => getQuestion(tx, { id: questionId }), 'recording.question'))!
       const { root, name } = await this.placeOf(areaId, file.runId)
-      const line = { kind: 'file' as const, run: root, id: file.id, name: `${stepName(name, stepOf(requestKey))}/${file.field}`, file: file.name, type: file.type, base64: Buffer.from(bytes).toString('base64') }
-      this.write(line)
-      this.gave(root, line)
+      this.keepFile(root, `${stepName(name, stepOf(requestKey))}/${file.field}`, file, bytes)
     }
   }
 

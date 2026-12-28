@@ -48,12 +48,14 @@ import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { STUDIO_ROUTES } from './schemas/studio.ts'
 import { STUDIO_ACCESS_ROUTES } from './schemas/studio-access.ts'
+import { STUDIO_LOCK_ROUTES } from './schemas/studio-locks.ts'
 import { STUDIO_ASSISTANT_ROUTES } from './schemas/studio-assistant.ts'
 import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
 import { STUDIO_AGENT_ROUTES } from './schemas/studio-agents.ts'
 import { STUDIO_REGISTRY_ROUTES } from './schemas/studio-registry.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
+import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
 import { STUDIO_GIT_ROUTES } from './schemas/studio-git.ts'
 import { STUDIO_MAP_ROUTES } from './schemas/studio-map.ts'
@@ -366,6 +368,7 @@ export const ROUTES = {
   ...DIRECTORY_ROUTES,
   ...STUDIO_ROUTES,
   ...STUDIO_ACCESS_ROUTES,
+  ...STUDIO_LOCK_ROUTES,
   ...STUDIO_ASSISTANT_ROUTES,
   ...STUDIO_DOCUMENT_ROUTES,
   ...STUDIO_STORE_ROUTES,
@@ -374,6 +377,7 @@ export const ROUTES = {
   ...STUDIO_REGISTRY_ROUTES,
   ...STUDIO_PROGRESS_ROUTES,
   ...STUDIO_GIT_ROUTES,
+  ...STUDIO_JUDGE_ROUTES,
   ...STUDIO_MAP_ROUTES,
   ...STUDIO_PROJECT_ROUTES,
   ...STUDIO_RUNTIME_ROUTES,

@@ -3,7 +3,8 @@
  *
  * - `read_learning_places` (both answers of the run): the places that the server chose when the run began, page by page, each as data in
  *   an `<untrusted_place>` tag. It takes no search and no address, so there is no way to ask it for a private chat.
- * - `note_learning_patterns` (the first answer): what stands in several places, for the second answer.
+ * - `note_learning_patterns` (the first answer): what stands in several places, for the second answer; and whether a change that was accepted
+ *   two weeks ago helped (LRN-5), by the places since that show the same again.
  * - `propose_improvement` (the second answer): one proposal for a person to decide; it writes nothing but that. Refused with what is
  *   missing (`invalid_input`, `not_found`, `version_conflict` when the skill's words are others now, `limit_reached`), a credential
  *   (`secret_found`) and an address of a person.
@@ -17,7 +18,7 @@ import { holdsAddress } from '../../automations/note-rules.ts'
 import { lockRun } from '../../automations/store.ts'
 import { secretInTyped } from '../../knowledge/hide-secrets.ts'
 import { NotProposed, propose, type AskedChange } from '../../specs/skill-learning/proposals.ts'
-import { lockLearning, notePatterns, readPage, type LearningRun } from '../../specs/skill-learning/runs.ts'
+import { checksInWords, lockLearning, noteAgain, notePatterns, readPage, type LearningRun, type NotedAgain } from '../../specs/skill-learning/runs.ts'
 import { saysACount } from '../../specs/skill-learning/rules.ts'
 import { isLetThrough, NOT_LEARNING, type AgentTurnRef } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -44,7 +45,8 @@ export const readLearningPlacesTool = defineSpecsTool('read_learning_places', as
   const page = await inOrg(deps, ctx, org, 'read_learning_places', async (tx) => {
     const { learning } = await learningOf(tx, turn)
     if (from > learning.places.length) throw new McpToolFailure('not_found', `There are ${learning.places.length} places, and no number ${from}.`)
-    return readPage(tx, learning, from)
+    const read = await readPage(tx, learning, from)
+    return { ...read, checks: read.next === null ? await checksInWords(tx, learning) : [] }
   })
   const lines = [
     ...(from === 1 ? [`Of the last ${L.days} days: ${page.counts}. No private chat is among them.`] : []),
@@ -53,6 +55,7 @@ export const readLearningPlacesTool = defineSpecsTool('read_learning_places', as
     ...page.words,
     '',
     page.next === null ? 'These were the last ones.' : `Go on with from: ${page.next}. Keep what you see with note_learning_patterns before that.`,
+    ...page.checks,
   ]
   return { result: { from: page.from, to: page.to, total: page.total, next: page.next }, text: lines.join('\n') }
 })
@@ -67,22 +70,43 @@ function checkedWords(field: string, text: string, isSentence = false): void {
 
 export const noteLearningPatternsTool = defineSpecsTool('note_learning_patterns', async (deps, input, ctx) => {
   const { turn, org } = await turnPlace(deps, ctx, 'note_learning_patterns')
-  for (const [i, p] of input.patterns.entries()) if (p.saw) checkedWords(`patterns[${i}].saw`, p.saw, true)
-  const noted = await inOrg(deps, ctx, org, 'note_learning_patterns', async (tx) => notePatterns(tx, (await learningOf(tx, turn)).learning, input.patterns))
-  switch (noted.kind) {
-    case 'no_place':
-      throw new McpToolFailure('not_found', `patterns[${noted.at}].places names ${noted.no}, which is no place that you read. Nothing was kept.`)
-    case 'no_pattern':
-      throw new McpToolFailure('not_found', `patterns[${noted.at}].pattern: there is no pattern ${noted.no}. Nothing was kept.`)
-    case 'too_many':
-      throw new McpToolFailure('limit_reached', `One run keeps ${L.patterns} patterns, so nothing more was kept: add places to those that are there, with their number.`, { limit: 'learning_patterns', max: L.patterns })
-  }
+  const patterns = input.patterns ?? []
+  for (const [i, p] of patterns.entries()) if (p.saw) checkedWords(`patterns[${i}].saw`, p.saw, true)
+  const { noted, again } = await inOrg(deps, ctx, org, 'note_learning_patterns', async (tx) => {
+    const { learning, test } = await learningOf(tx, turn)
+    // refused calls keep nothing: what is asked about accepted changes is checked first
+    const again = input.again ? againOf(await noteAgain(tx, learning, input.again, test)) : []
+    const noted = await notePatterns(tx, learning, patterns)
+    switch (noted.kind) {
+      case 'no_place':
+        throw new McpToolFailure('not_found', `patterns[${noted.at}].places names ${noted.no}, which is no place that you read. Nothing was kept.`)
+      case 'no_pattern':
+        throw new McpToolFailure('not_found', `patterns[${noted.at}].pattern: there is no pattern ${noted.no}. Nothing was kept.`)
+      case 'too_many':
+        throw new McpToolFailure('limit_reached', `One run keeps ${L.patterns} patterns, so nothing more was kept: add places to those that are there, with their number.`, { limit: 'learning_patterns', max: L.patterns })
+    }
+    return { noted, again }
+  })
   const lines = noted.patterns.map((p, i) => {
     const sum = `${p.places} places, ${p.people} people, ${p.days} days`
     return p.enough ? `patterns[${i}] is kept as number ${p.no}: ${sum}.` : `patterns[${i}] is not kept: ${sum}, and it takes ${L.minPlaces} places of ${L.minPeople} people or ${L.minDays} days.`
   })
-  return { result: { patterns: noted.patterns, kept: noted.kept }, text: lines.join('\n') }
+  for (const a of again) lines.push(a.of === 0 ? `Change ${a.change}: nothing of its kind came since, so nobody can tell yet.` : `Change ${a.change}: seen again in ${a.places} of ${a.of} places.`)
+  return { result: { patterns: noted.patterns, kept: noted.kept, again }, text: lines.join('\n') }
 })
+
+function againOf(noted: Awaited<ReturnType<typeof noteAgain>>): NotedAgain[] {
+  switch (noted.kind) {
+    case 'noted':
+      return noted.again
+    case 'not_read':
+      throw new McpToolFailure('invalid_input', 'again: read every page of read_learning_places first, for nobody can say before that what was not seen again. Nothing was kept.', { reason: 'not_read' })
+    case 'no_change':
+      throw new McpToolFailure('not_found', `again[${noted.at}].change: there is no accepted change ${noted.no}. Nothing was kept.`)
+    case 'no_place':
+      throw new McpToolFailure('not_found', `again[${noted.at}].places names ${noted.no}, which is no place after that change. Nothing was kept.`)
+  }
+}
 
 function changeOf(input: SpecsMcpToolInput<'propose_improvement'>): AskedChange {
   // the schema holds each kind to its own fields

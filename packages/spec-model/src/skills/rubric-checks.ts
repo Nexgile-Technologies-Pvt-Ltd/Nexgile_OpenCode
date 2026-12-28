@@ -457,6 +457,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_delete',
   'propose_test_cases',
   'propose_test_links',
+  'propose_test_data',
   'propose_work_item_changes',
   'propose_wireframe',
   'propose_contract',

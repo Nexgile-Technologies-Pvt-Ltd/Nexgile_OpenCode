@@ -198,6 +198,56 @@
         {
           "type": "object",
           "properties": {
+            "resource": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:",
+              "maxLength": 1000,
+              "description": "The address of one text of the MCP server. A field of the input stands in braces: \"invoices://{invoiceId}\"."
+            }
+          },
+          "required": [
+            "resource"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "The name of one prompt of the MCP server."
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "description": "The digest of the prompt: its description, its values and its text with a sign in place of each value that comes later. When the server changes one of them, the prompt is refused."
+            },
+            "values": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000
+              },
+              "description": "For each value of the prompt a fixed text, which the server gets, or a field of the input: \"${input.customer}\". The server never sees a field of the input. Without \"values\", each field of the input is the value of the same name."
+            }
+          },
+          "required": [
+            "prompt",
+            "digest"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
             "table": {
               "type": "string",
               "minLength": 1,

@@ -42,6 +42,8 @@ export class MadeUpRuntime {
   readonly publicKey = (this.keys.publicKey.export({ format: 'jwk' }) as { x: string }).x
   id = ''
   version = '1.2.0'
+  /** The version of the protocol that it speaks. */
+  link = 1
   takes: string[] = ['releases', 'try', 'tests']
   areas: object[] = [REAL_AREA, TEST_AREA]
 
@@ -77,7 +79,7 @@ export class MadeUpRuntime {
   }
 
   askBody(over: object = {}): string {
-    return JSON.stringify({ link: 1, version: this.version, takes: this.takes, health: { ready: true, parts: [], troubles: [] }, areas: this.areas, releases: null, clockBehindMs: 0, busy: [], free: 4, wait: false, ...over })
+    return JSON.stringify({ link: this.link, version: this.version, takes: this.takes, health: { ready: true, parts: [], troubles: [] }, areas: this.areas, releases: null, clockBehindMs: 0, busy: [], free: 4, wait: false, ...over })
   }
   ask(over: object = {}, wrong: Wrong = {}, signal?: AbortSignal): Promise<Sent> {
     return this.send('POST', '/ask', this.askBody(over), wrong, signal)

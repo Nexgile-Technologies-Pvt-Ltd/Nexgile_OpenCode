@@ -2,7 +2,6 @@
  * The routes of Studio's projects (STU-2, `STUDIO_PROJECT_ROUTES`; docs/agents/projects.md). Every member may read; Owners, Admins and
  * Editors create, change, delete and bring back. A project of another organisation is 404.
  */
-import { createJobQueue } from '@nexgile/db'
 import type { STUDIO_PROJECT_ROUTES } from '@nexgile/platform-client'
 import { STUDIO_PROJECT_LIMITS as L } from '@nexgile/platform-client'
 import { auditActor } from '../../audit/route-hook.ts'
@@ -13,8 +12,11 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { compareProject } from '../comparison/service.ts'
+import { studioEnv } from '../env.ts'
+import { locksNow } from '../locks/check.ts'
+import { lockJson } from '../locks/store.ts'
 import { copyProject } from './copy.ts'
-import { bringBackProject, createProject, deleteProject, knownVersion, openProject, restoreVersion, saveVersion, updateProject, type StudioActor, type StudioEnv } from './service.ts'
+import { bringBackProject, createProject, deleteProject, knownVersion, openProject, restoreVersion, saveVersion, updateProject, type StudioActor } from './service.ts'
 import { keepVersions, listSittings } from './sittings.ts'
 import { changesOf, filesOf, goneBefore, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
 
@@ -49,7 +51,7 @@ export function standingIn(ctx: RequestContext): ProjectStanding {
 }
 
 export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PROJECT_ROUTES> {
-  const env: StudioEnv = { audit: deps.auditSink, now: deps.now, queue: createJobQueue(deps.db) }
+  const env = studioEnv(deps)
   /** A version of a project that is not deleted. */
   const readable = async (ctx: RequestContext, projectId: string, version: number) => {
     const { tx } = orgScope(ctx)
@@ -81,7 +83,12 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       authz: VIEW,
       rateLimit: READS,
       audit: null,
-      handle: async (ctx, { params }) => projectJson(await openProject(orgScope(ctx).tx, params.projectId)),
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const project = projectJson(await openProject(tx, params.projectId))
+        const locks = await locksNow(env, tx, params.projectId)
+        return { ...project, ...(locks.length > 0 && { locks: locks.map((lock) => lockJson(lock, new Date(env.now()))) }) }
+      },
     },
     'studio.projects.update': {
       authz: EDIT,

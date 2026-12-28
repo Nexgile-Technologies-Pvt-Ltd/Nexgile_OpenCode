@@ -18,6 +18,7 @@ import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectOpenTab } from './support/project-tabs.ts'
 
 const VIEWER = 'viewer@acme.test'
 const KEY = 'REL'
@@ -64,7 +65,7 @@ test('SCP-4: freeze, read, compare, download and delete a baseline by keyboard; 
 
   // ---- the Owner freezes the whole project, by keyboard ----
   await openShown(owner, team, releasesUrl(team), owner.locator('[data-releases-empty]'))
-  await expect(owner.locator('[data-project-tab="releases"]')).toHaveAttribute('aria-current', 'page')
+  await expectOpenTab(owner, 'releases')
   await expectNoSeriousViolations(owner, { include: '[data-releases]' })
   await press(owner, '[data-release-new]')
   const dialog = owner.getByRole('dialog')

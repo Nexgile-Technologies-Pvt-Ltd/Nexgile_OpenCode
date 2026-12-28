@@ -825,6 +825,8 @@ export interface AgentChatPromptInput {
    * `specs.test_case_rules` and `specs.tests` on). Only with `writesAvailable`.
    */
   testLinksAvailable?: boolean;
+  /** OLD-8: the turn may make up test data (`propose_test_data`: `specs.test_data` and `specs.tests` on). Only with `writesAvailable`. */
+  testDataAvailable?: boolean;
   /**
    * DFT-2: the turn may report what the code and the documents, or two documents, say differently (`report_difference`:
    * `specs.drift_differences` on, for a person who sees the whole project). Only with `writesAvailable`.
@@ -1099,6 +1101,10 @@ export const AGENT_CHAT_CONTRACTS_TOOL_LINE =
 /** DBR-7: the line of the instructions on the rules that test cases check, where the project has cases without one. */
 export const AGENT_CHAT_TEST_LINKS_TOOL_LINE =
   "- propose_test_links: which rule of a feature document each test case checks, when the person asks for it. Go through list_test_cases with noRule, a page at a time; the folder and the requirements a case had in its old tool (origin) say where to look. Read the feature documents they could belong to, and a case's steps when its title does not decide it. Propose a rule only when a step would fail if the rule were broken, and say which step; several rules for one case are fine. Leave a case without one out, and end with how many you left out and why. Each link waits on the page Tests until a person accepts it.";
+
+/** OLD-8: the line of the instructions on made-up test data. */
+export const AGENT_CHAT_TEST_DATA_TOOL_LINE =
+  "- propose_test_data: made-up rows that test rules, when the person asks for test data. Read the rules in their document first and the tables where the project has them (read_config_tables, the code of its database), then call it without a plan to read how one is written. You write the plan, the service makes the rows. Never copy a row or a value out of a file with the data of real people. Say in your answer which rows stand beside which limit, and what the rules left open. The rows are a draft until the person keeps them.";
 
 /** DFT-2: the line of the instructions on what the code and the documents say differently. */
 export const AGENT_CHAT_DIFFERENCES_TOOL_LINE =
@@ -1665,6 +1671,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '- propose_delete: a spec, a product, steering or system design document, a work item, or a comment you made. The person confirms before anything is deleted.',
       ...(input.testCasesAvailable === true ? [AGENT_CHAT_TEST_CASES_TOOL_LINE] : []),
       ...(input.testLinksAvailable === true ? [AGENT_CHAT_TEST_LINKS_TOOL_LINE] : []),
+      ...(input.testDataAvailable === true ? [AGENT_CHAT_TEST_DATA_TOOL_LINE] : []),
       ...(input.itemChangesAvailable === true ? [AGENT_CHAT_ITEM_CHANGES_TOOL_LINE] : []),
       ...(input.wireframesAvailable === true ? [AGENT_CHAT_WIREFRAMES_TOOL_LINE] : []),
       ...(input.contractsAvailable === true ? [AGENT_CHAT_CONTRACTS_TOOL_LINE] : []),

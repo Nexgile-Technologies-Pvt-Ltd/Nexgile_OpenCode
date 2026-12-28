@@ -17,7 +17,7 @@ import type { SpecsChangeActor } from '../../specs/store.ts'
 import type { DifferencesEnv } from './env.ts'
 import { askToTell } from './queue.ts'
 import { changed, openAgain, recordOf, type Who } from './states.ts'
-import { readDifference, type DifferenceRow } from './store.ts'
+import { placesOf, readDifference, type DifferenceRow } from './store.ts'
 import { tellPerson } from './tell.ts'
 
 type Answer = z.output<typeof DecideDifferenceBody>
@@ -67,13 +67,21 @@ async function refuseUnlessMayDecide(tx: OrgTx, projectId: string, userId: strin
   }
 }
 
+/** The side that somebody named is one of its places, and one that the answer can be about. */
+async function refuseUnlessASide(tx: OrgTx, row: DifferenceRow, answer: 'code_wrong' | 'text_wrong', right: number): Promise<void> {
+  const place = ((await placesOf(tx, [row.id])).get(row.id) ?? []).find((p) => p.position === right)
+  if (!place || (answer === 'code_wrong' && place.kind === 'code')) {
+    throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.right', message: place ? 'is the code, which is wrong by this answer' : 'is no side of this difference' }] })
+  }
+}
+
 /** Keeps an answer. The state is as it was when the same answer is there already. */
 export async function decide(tx: OrgTx, env: DifferencesEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number, body: Answer): Promise<void> {
   const row = await lockFor(tx, actions, projectId, number, RIGHT_FOR[body.answer])
   const at = new Date(env.now())
   if (body.answer === 'asked') {
     if (row.state === 'asked' && row.askedId === body.userId.toLowerCase() && row.askedWords === kept(body.words)) return
-  } else if (row.state === body.answer) return
+  } else if (row.state === body.answer && (!('right' in body) || body.right === undefined || body.right === row.rightPosition)) return
   refuseGone(row)
   if (row.state !== 'open' && row.state !== 'asked') {
     const [person] = await tx.named('drift.differences.decided_by')<{ name: string | null }>`select left(display_name, 200) as name from users where id = ${row.decidedBy}::uuid`
@@ -89,10 +97,12 @@ export async function decide(tx: OrgTx, env: DifferencesEnv, actor: SpecsChangeA
     await tellPerson(env, tx, row, { userId: body.userId.toLowerCase(), actorId: actor.userId, version: row.version + 1 })
     return
   }
+  const right = body.answer === 'not_a_difference' ? null : (body.right ?? null)
+  if (right !== null && body.answer !== 'not_a_difference') await refuseUnlessASide(tx, row, body.answer, right)
   await tx.named('drift.differences.decide')`
-    update drift_differences set state = ${body.answer}, decided_by = ${actor.userId}, decided_at = ${at}, decide_reason = ${kept(body.reason)}, ${changed(tx, at)}
+    update drift_differences set state = ${body.answer}, decided_by = ${actor.userId}, decided_at = ${at}, decide_reason = ${kept(body.reason)}, right_position = ${right}, ${changed(tx, at)}
     where org_id = ${tx.orgId} and id = ${row.id}`
-  await recordOf(tx, env.events, whoOf(actor), row, 'specs.difference.decided', { was: row.state, answer: body.answer })
+  await recordOf(tx, env.events, whoOf(actor), row, 'specs.difference.decided', { was: row.state, answer: body.answer, ...(right === null ? {} : { right }) })
 }
 
 /** Somebody else looks after it from now on, or nobody. */

@@ -10,6 +10,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { pictureOf } from '../../canvas/picture'
 import { example } from '../../edit/__tests__/examples'
 import { FieldForm } from '../FieldForm'
+import { FileDeskContext, type FileDesk } from '../../given/kept-files'
 import { takenText, withLastBreak } from '../inputs'
 
 setupI18n()
@@ -97,4 +98,25 @@ test('a copy from Word or a PDF leaves the signs behind that nobody sees', () =>
 
 test('several lines end with a line break, and one line keeps the end that it had', () => {
   expect([withLastBreak('', 'a\n'), withLastBreak('b', ''), withLastBreak('b', 'a'), withLastBreak('b', 'a\n'), withLastBreak('a\nb', '')]).toEqual(['', 'b', 'b', 'b\n', 'a\nb\n'])
+})
+
+test('a file in a test has its own field where files can be given, and shows as any other value where not', () => {
+  const FILE = 'tests/a-photo.yaml'
+  const files = new Map(example('everything')).set(FILE, new TextEncoder().encode('id: a-photo\ntitle: A photo\nagent: helper\ninput: { orderId: o-1, photo: { name: scan.pdf, text: Two lamps. } }\nexpect: { state: done }\n'))
+  const desk: FileDesk = { kept: null, ofProject: () => [{ key: 'a', from: 'tests', title: 'Another one', file: { name: 'lamp.jpg' } }] }
+  const show = (given: FileDesk | null, all: typeof files = files) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><FileDeskContext.Provider value={given}><FieldForm field={formAt(all, FILE, ['input'])!} title="Input" files={all} file={FILE} part="tests" disabled={false} onSet={() => {}} /></FileDeskContext.Provider></I18nextProvider>)
+  const page = show(desk)
+  expect(page).toMatch(/data-field="photo"[\s\S]*data-files-field="photo"[\s\S]*data-given-kind="made-up"/)
+  expect(page).toContain('scan.pdf')
+  // a package holds only texts
+  expect(page).not.toContain('data-send-file')
+  const label = /role="group" aria-labelledby="([^"]+)"[^>]*data-field="photo"/.exec(page)![1]
+  expect(page).toContain(`id="${label}"`)
+  const off = show(null)
+  expect(off).not.toContain('data-files-field')
+  expect(off).toContain('name: scan.pdf')
+  // something that is no file stays as it is written, so that nobody loses it
+  const odd = new Map(files).set(FILE, new TextEncoder().encode('id: a-photo\ntitle: A photo\nagent: helper\ninput: { orderId: o-1, photo: scan.pdf }\nexpect: { state: done }\n'))
+  expect(show(desk, odd)).not.toContain('data-files-field')
+  expect(show(desk, odd)).toContain('scan.pdf')
 })

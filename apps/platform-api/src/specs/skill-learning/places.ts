@@ -23,7 +23,7 @@ import { LEARNING_PLACE_KINDS, SKILL_LEARNING_LIMITS, type LearningCounts, type 
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { marksOf } from '../restricted/marks.ts'
-import { numbered, short, type FoundPlace, type Place } from './rules.ts'
+import { numbered, short, within, type FoundPlace, type Place } from './rules.ts'
 
 const L = SKILL_LEARNING_LIMITS
 const DAY_MS = 86_400_000
@@ -234,11 +234,17 @@ interface Words {
   lines: string[]
 }
 
-interface CopiedMessage {
+export interface CopiedMessage {
   role: 'person' | 'agent'
   text: string
   skills?: string[]
   answers?: { items?: Array<{ question: string; answer: string }>; note?: string | null }
+}
+
+/** The first question of a shared chat, as it was asked; null when it holds none in words. */
+export function questionOf(messages: readonly CopiedMessage[], max: number): string | null {
+  const first = messages.find((m) => m.role === 'person' && m.text.trim() !== '')
+  return first ? within(first.text.trim(), max) : null
 }
 
 /** A shared chat: what the person wrote, whole as far as it goes, and how each answer began. */

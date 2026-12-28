@@ -238,6 +238,40 @@ export interface ApiRoutes {
             hasOldKey: boolean
           } | null
         } | null
+        ready?: {
+          app: string
+          system: string
+          way: "key" | "program" | "area" | "person"
+          account: {
+            state: "none" | "ready" | "over" | "taken_back"
+            agreedBy: {
+              id: string
+              name: string | null
+            } | null
+            connectedAt: string | null
+          } | null
+          look: {
+            at: string
+            account: {
+              id: string
+              name: string
+            } | null
+            problem: {
+              code: string
+              message: string
+            } | null
+          } | null
+          lacks: {
+            rights: Array<{
+              right: string
+              title: {
+                en: string
+                de: string
+              }
+            }>
+            page: string
+          } | null
+        }
       }>
       unused: Array<{
         changedBy: {
@@ -250,7 +284,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse. */
+  /** Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse. Asks a system of the catalogue whose account this is and what it may do, which changes nothing there. */
   'connections.test': {
     params: {
       area: string
@@ -270,6 +304,40 @@ export interface ApiRoutes {
       warnings: Array<string>
       code?: string
       message?: string
+      ready?: {
+        app: string
+        system: string
+        way: "key" | "program" | "area" | "person"
+        account: {
+          state: "none" | "ready" | "over" | "taken_back"
+          agreedBy: {
+            id: string
+            name: string | null
+          } | null
+          connectedAt: string | null
+        } | null
+        look: {
+          at: string
+          account: {
+            id: string
+            name: string
+          } | null
+          problem: {
+            code: string
+            message: string
+          } | null
+        } | null
+        lacks: {
+          rights: Array<{
+            right: string
+            title: {
+              en: string
+              de: string
+            }
+          }>
+          page: string
+        } | null
+      }
     }
   }
   /** Gives the Runtime the secret of a connection with `secret: stored`, or another one in its place. The next call signs in with it. Nobody can read it back. */
@@ -333,12 +401,62 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
-  /** The page on which a person begins to connect their account of a business system. Questions of runs lead here. */
+  /** What this program is to the sign-in service of an MCP server: a client with this address as its name, the page that people come back to, and the public key with which it signs. */
+  'oauth_client.document': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: {
+      client_id: string
+      client_name: string
+      client_uri: string
+      redirect_uris: Array<string>
+      grant_types: Array<string>
+      response_types: Array<string>
+      token_endpoint_auth_method: string
+      token_endpoint_auth_signing_alg: string
+      jwks: {
+        keys: Array<{
+          kty: string
+          crv: string
+          x: string
+          y: string
+          kid: string
+          alg: string
+          use: string
+        }>
+      }
+    }
+  }
+  /** Sends the browser to the sign-in service of the business system, where an administrator agrees for the area. It is the target of a form, not of a script. `to` is the page to come back to, a path below this Runtime. */
+  'connections.connect': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: {
+      to?: string
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** Takes the account of the area back. It is deleted here, and the next call with it is refused. What the business system keeps about it, you end there. */
+  'connections.take_back_account': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** The page on which a person begins to connect their account of a business system, and with `for=area` an administrator the account of the area. Questions of runs lead here. */
   'my_connections.page': {
     params: undefined
     query: {
       area: string
       connection: string
+      for?: "area"
       to?: string
     }
     body: undefined
@@ -351,6 +469,7 @@ export interface ApiRoutes {
       state?: string
       code?: string
       error?: string
+      iss?: string
     }
     body: undefined
     answer: unknown
@@ -1126,6 +1245,19 @@ export interface ApiRoutes {
         connections: Array<string>
       }>
       missingFeatures?: Array<string>
+      missingAccounts?: Array<{
+        connection: string
+        system: string
+        state: "ready" | "none" | "over" | "taken_back"
+        rights: Array<{
+          right: string
+          title: {
+            en: string
+            de: string
+          }
+        }>
+        page: string
+      }>
     }
   }
   /** One release, with what the area does not have for it now, and what its tests say here. */
@@ -1178,6 +1310,19 @@ export interface ApiRoutes {
         connections: Array<string>
       }>
       missingFeatures?: Array<string>
+      missingAccounts?: Array<{
+        connection: string
+        system: string
+        state: "ready" | "none" | "over" | "taken_back"
+        rights: Array<{
+          right: string
+          title: {
+            en: string
+            de: string
+          }
+        }>
+        page: string
+      }>
       canBeOpened: boolean
       tests: {
         result: "passed" | "failed" | "passed_with_exception" | null
@@ -1324,6 +1469,19 @@ export interface ApiRoutes {
         id: string
         title: string
         connections: Array<string>
+      }>
+      missingAccounts?: Array<{
+        connection: string
+        system: string
+        state: "ready" | "none" | "over" | "taken_back"
+        rights: Array<{
+          right: string
+          title: {
+            en: string
+            de: string
+          }
+        }>
+        page: string
       }>
       warnings: Array<{
         code: string
@@ -1721,6 +1879,19 @@ export interface ApiRoutes {
         connections: Array<string>
       }>
       missingFeatures?: Array<string>
+      missingAccounts?: Array<{
+        connection: string
+        system: string
+        state: "ready" | "none" | "over" | "taken_back"
+        rights: Array<{
+          right: string
+          title: {
+            en: string
+            de: string
+          }
+        }>
+        page: string
+      }>
     }
   }
   /** The entries of the business map whose source is not as it was: those of the caller first, then the newest, 500 at most. And the sources that could not be read at the last look. */
@@ -2182,7 +2353,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** The settings of the area that a page can change: what holds, whether it comes from the settings file or from here, and the newest change of each. Never a secret. */
+  /** The settings of the area that a page can change: what holds, whether it comes from the settings file or from here, the newest change of each, and what waits for another administrator. Never a secret. */
   'settings.list': {
     params: {
       area: string
@@ -2190,6 +2361,7 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
+      timeZone: string
       settings: Array<{
         name: string
         value: unknown
@@ -2222,6 +2394,25 @@ export interface ApiRoutes {
           }>
         } | null
       }>
+      proposals: Array<{
+        id: string
+        name: string
+        value: unknown
+        digest: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        reason: string
+        backTo: number | null
+        differences: Array<{
+          path: Array<string>
+          before?: unknown
+          after?: unknown
+        }>
+        more: boolean
+      }>
       onlyInFile: Array<string>
     }
   }
@@ -2238,6 +2429,7 @@ export interface ApiRoutes {
     }
     body: undefined
     answer: {
+      timeZone: string
       changes: Array<{
         number: number
         name: string
@@ -2283,6 +2475,7 @@ export interface ApiRoutes {
       replaces: number | null
       backTo: number | null
       value: unknown
+      timeZone: string
       isNow: boolean
       differences: Array<{
         path: Array<string>
@@ -4297,6 +4490,14 @@ export interface ApiRoutes {
           }>
         }
       }>
+      files: Array<{
+        id: string
+        name: string
+        type: string
+        size: number
+        givenBy: string | null
+        lookedBy: string | null
+      }>
       seenLeftOut: number
       askedBy: string
       hasOpenDocuments: boolean
@@ -4515,6 +4716,14 @@ export interface ApiRoutes {
             }>
           }
         }>
+        files: Array<{
+          id: string
+          name: string
+          type: string
+          size: number
+          givenBy: string | null
+          lookedBy: string | null
+        }>
         seenLeftOut: number
         askedBy: string
         hasOpenDocuments: boolean
@@ -4708,6 +4917,14 @@ export interface ApiRoutes {
             }>
           }
         }>
+        files: Array<{
+          id: string
+          name: string
+          type: string
+          size: number
+          givenBy: string | null
+          lookedBy: string | null
+        }>
         seenLeftOut: number
         askedBy: string
         hasOpenDocuments: boolean
@@ -4899,6 +5116,14 @@ export interface ApiRoutes {
             }>
           }
         }>
+        files: Array<{
+          id: string
+          name: string
+          type: string
+          size: number
+          givenBy: string | null
+          lookedBy: string | null
+        }>
         seenLeftOut: number
         askedBy: string
         hasOpenDocuments: boolean
@@ -5068,6 +5293,14 @@ export interface ApiRoutes {
             currencyField: string | null
           }>
         }
+        files: Array<{
+          id: string
+          name: string
+          type: string
+          size: number
+          givenBy: string | null
+          lookedBy: string | null
+        }>
         until: string
         run: string
         caseKey: string
@@ -5751,6 +5984,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },
   'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },
   'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },
+  'oauth_client.document': { method: 'GET', path: '/connect/client.json', roles: null },
+  'connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/connect', roles: ['administrator'] },
+  'connections.take_back_account': { method: 'DELETE', path: '/api/v1/areas/{area}/connections/{connection}/account', roles: ['administrator'] },
   'my_connections.page': { method: 'GET', path: '/connect', roles: null },
   'my_connections.complete': { method: 'GET', path: '/connect/callback', roles: null },
   'channels.take': { method: 'POST', path: '/api/v1/channels/{channel}/{place}', roles: null, file: 'application/json' },

@@ -13,7 +13,7 @@
  * - or `exempt: '<reason>'` when the route holds no organisation data (public routes, the caller's own session).
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
-import { createJobQueue, type OrgTx } from '@nexgile/db'
+import type { OrgTx } from '@nexgile/db'
 import { createHash } from 'node:crypto'
 import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
@@ -76,7 +76,8 @@ import { retirementTelling } from '../src/specs/retirement/routes.ts'
 import { approversOf, dayOf, decideRetirement, planRetirement } from '../src/specs/retirement/service.ts'
 import { currentPlan } from '../src/specs/retirement/store.ts'
 import { packEncrypted } from '../src/notifications/email-data.ts'
-import { createProject as createStudioProject, saveVersion as saveStudioVersion, type StudioActor, type StudioEnv } from '../src/studio/projects/service.ts'
+import { studioEnv } from '../src/studio/env.ts'
+import { createProject as createStudioProject, saveVersion as saveStudioVersion, type StudioActor } from '../src/studio/projects/service.ts'
 import { addKnowledgeFile } from './helpers/knowledge-file.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
@@ -2635,6 +2636,7 @@ function proposalFixture(make: (a: Awaited<ReturnType<typeof anAutomation>> & { 
       await ctx.world.t.admin`
         insert into skill_proposals (id, org_id, project_id, kind, run_id, name, saw, seen, change, evidence, places, people, days, created_at)
         values (${proposalId}, ${ctx.orgA.id}, ${a.projectId}, 'new_skill', ${a.runId}, 'A secret skill', 'A secret sentence.', '{}'::jsonb, '{"name":"secret","title":"A secret skill","markdown":"# A secret skill"}'::jsonb, '[]'::jsonb, 3, 2, 2, ${at})`
+      await ctx.world.t.admin`insert into skill_proposal_recommendations (org_id, proposal_id, user_id, project_id) values (${ctx.orgA.id}, ${proposalId}, ${ctx.members.A.editor.userId}, ${a.projectId})`
       const input = make({ ...a, proposalId }, ctx)
       return { input, ids: [...a.ids, proposalId, 'A secret skill', 'A secret sentence.'], mixed: underB(ctx, input) }
     },
@@ -2875,7 +2877,13 @@ async function aCloudRun(ctx: TwoOrgContext): Promise<{ id: string; key: string;
   await ctx.world.t.admin`
     insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, requested_by, budget_usd, status, thread_id, runner_project_id, created_at, started_at, updated_at)
     values (${id}, ${ctx.orgA.id}, ${item.projectId}, ${item.id}, ${ws.id}, ${ws.repoId}, ${ctx.members.A.owner.userId}, 5, 'running', ${threadId}, 'a-secret-runner-project', ${now}, ${now}, ${now})`
-  return { id, key: i.key, workspaceId: ws.id, repoId: ws.repoId, ids: [...i.ids, id, ws.id, ws.name, ws.fullName, threadId] }
+  // CWK-2: a second round, so that its steps and what was asked for are read too
+  const asked = `a-secret-change-${n}`
+  const did = `a-secret-summary-${n}`
+  await ctx.world.t.admin`update work_item_runs set round = 2 where id = ${id}`
+  await ctx.world.t.admin`insert into work_item_run_steps (org_id, run_id, round, step, state, summary) values (${ctx.orgA.id}, ${id}, 1, 'build', 'done', ${did}), (${ctx.orgA.id}, ${id}, 2, 'build', 'running', null)`
+  await ctx.world.t.admin`insert into work_item_run_changes (org_id, run_id, round, text, asked_by, created_at) values (${ctx.orgA.id}, ${id}, 2, ${asked}, ${ctx.members.A.owner.userId}, ${now})`
+  return { id, key: i.key, workspaceId: ws.id, repoId: ws.repoId, ids: [...i.ids, id, ws.id, ws.name, ws.fullName, threadId, asked, did] }
 }
 
 /** A fixture of a route that names A's cloud run (or its item) in its path. */
@@ -3748,7 +3756,7 @@ function librarySkillFixture(make: (skillId: string, orgId: string) => { params:
 async function aStudioProject(ctx: TwoOrgContext): Promise<{ projectId: string; ids: string[] }> {
   const title = `a-secret-studio-project-${++n}`
   const { userId } = ctx.members.A.editor
-  const env: StudioEnv = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now, queue: createJobQueue(ctx.world.t.db) }
+  const env = studioEnv(ctx.world.deps)
   const actor: StudioActor = { userId, audit: { type: 'user', id: userId }, meta: { requestId: 'isolation', ip: null, userAgent: null } }
   const file = (content: string) => [{ path: 'agents/secret-of-a.yaml', content }]
   // Every route makes one for each role and pass, which is more than an organisation may have: those of long ago go
@@ -3807,6 +3815,21 @@ function studioAccessFixture(request: { of: 'project' | 'entry' | 'group' | 'per
       const ofOne: Record<string, string> = request.of === 'org' ? {} : request.of === 'project' ? { projectId } : request.of === 'entry' ? { projectId, entryId } : request.of === 'group' ? { groupId } : { groupId, userId }
       const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...ofOne }, ...(request.query && { query: request.query }), ...(request.body && { body: request.body(shut) }) })
       return { input: make(A(ctx)), ids: shut.ids, ...(request.of !== 'org' && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
+/** ORG-4: a fixture of a route about the locks of a project. A's project has one, whose reason and file only A knows, and somebody asks to unlock it. */
+function studioLockFixture(request: { of: 'project' | 'lock'; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [lockId, reason, path, words] = [Bun.randomUUIDv7(), `a-secret-reason-${++n}`, `docs/a-secret-file-${n}.md`, 'what A needs it for']
+      const { admin } = ctx.world.t
+      await admin`insert into studio_project_locks (id, org_id, project_id, path, reason, version, locked_by) values (${lockId}, ${A(ctx)}, ${p.projectId}, ${path}, ${reason}, 1, ${ctx.members.A.admin.userId})`
+      await admin`insert into studio_unlock_asks (org_id, project_id, lock_id, user_id, words) values (${A(ctx)}, ${p.projectId}, ${lockId}, ${ctx.members.A.editor.userId}, ${words})`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(request.of === 'lock' && { lockId }) }, ...(request.body !== undefined && { body: request.body }) })
+      return { input: make(A(ctx)), ids: [...p.ids, lockId, reason, path, words], mixed: make(B(ctx)) }
     },
   }
 }
@@ -3904,6 +3927,40 @@ function studioRegistryFixture(request: (ids: { folderId: string; outsideId: str
   }
 }
 const OUTSIDE_BY_B = { name: 'By B', platform: 'p', purpose: 'x', does: 'answers', sees: 'nothing' }
+
+/** QUA-1: a fixture of a route of a judge of A, which a project of A has, with an answer that somebody of A marked and a measurement that runs. */
+function studioJudgeFixture(request: { of?: 'version' | 'answer' | 'project' | 'measure' | 'measurement'; body?: (name: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [judgeId, answerId, measurementId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [name, title, words] = [`a-secret-judge-${++n}`, `A secret judge ${n}`, 'a secret question of A']
+      const { userId } = ctx.members.A.editor
+      const db = ctx.world.t.admin
+      // Every route makes one for each role and pass: those of long ago go
+      await db`delete from studio_judges where org_id = ${A(ctx)} and id not in (select id from studio_judges where org_id = ${A(ctx)} order by id desc limit 20)`
+      await db`insert into studio_judges (id, org_id, name, version, created_by) values (${judgeId}, ${A(ctx)}, ${name}, 1, ${userId})`
+      await db`
+        insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_by, written_at)
+        values (${A(ctx)}, ${judgeId}, 1, ${title}, ${words}, ${`id: ${name}\ntitle: ${title}\ndescription: ${words}\nversion: 1\nquestion: ${words}\nscale: yes_no\n`}, 'yes_no', 0, 1, 1, ${words}, ${userId}, now())`
+      const seal = (label: string, id: string, value: unknown) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, JSON.stringify(value))))
+      await db`
+        insert into studio_judge_answers (org_id, id, judge_id, about_encrypted, content_encrypted, bytes, mark, marked_on, marked_by, marked_at, added_by)
+        values (${A(ctx)}, ${answerId}, ${judgeId}, ${await seal('studio-judge-answer-about', answerId, { name: 'a secret letter', excerpt: 'a secret answer', characters: 15 })}, ${await seal('studio-judge-answer', answerId, { text: 'a secret answer' })}, 15, 1, 'yes_no', ${userId}, now(), ${userId})`
+      await db`
+        insert into studio_judge_measurements (org_id, id, judge_id, version, project_id, runtime, area, times, answers, created_by, created_at)
+        values (${A(ctx)}, ${measurementId}, ${judgeId}, 1, ${p.projectId}, 'a-secret-runtime', 'secret-area', 1, 1, ${userId}, now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: {
+          orgId, ...(request.of === 'project' || request.of?.startsWith('measure') ? { projectId: p.projectId } : {}), ...(request.of !== 'project' && { judgeId }),
+          ...(request.of === 'version' && { version: '1' }), ...(request.of === 'answer' && { answerId }), ...(request.of === 'measurement' && { id: measurementId }),
+        },
+        ...(request.body && { body: request.body(name) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, judgeId, answerId, measurementId, name, title, words, 'a secret letter', 'a secret answer', 'a-secret-runtime', 'secret-area'], mixed: make(B(ctx)) }
+    },
+  }
+}
 
 /** EVL-4: a fixture of a route of a set of settled cases in a project of A. The one case in it is locked. */
 function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Record<string, string>; body?: unknown } = {}): IsolationFixture {
@@ -6203,6 +6260,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.skillProposals.list': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId }, query: { limit: '20' } })),
   'specs.skillProposals.get': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId } })),
   'specs.skillProposals.reject': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: { reason: 'B was here' } })),
+  'specs.skillProposals.accept': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: { revision: 1 } })),
+  'specs.skillProposals.goBack': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: {} })),
+  'specs.skillProposals.recommend': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: { recommend: true } })),
+  'specs.skillProposals.send': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: {} })),
+  'specs.skillProposals.tried': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId } })),
+  'specs.skillProposals.try': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId, proposalId: a.proposalId }, body: {} })),
   'specs.automations.reads': proposalFixture((a, ctx) => ({ params: { orgId: A(ctx), automationId: a.automationId }, query: { limit: '20' } })),
   // AUTO-2.1: A's project's Recommended list, Add and the update of A's automation; B's owner gets 404 and nothing is made
   'specs.automations.recommended': automationFixture((a, ctx) => ({ params: { orgId: A(ctx), projectId: a.projectId } })),
@@ -6233,6 +6296,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   } },
   'specs.cloudRuns.list': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), key: r.key }, query: { limit: '20' } })),
   'specs.cloudRuns.get': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id } })),
+  'specs.cloudRuns.askForChange': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id }, body: { text: 'B was here' } })),
   'specs.cloudRuns.stop': cloudRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.id } })),
   // SPC-06: the versions of A's document and of A's project; B's owner gets 404, no name or text of A, and nothing is named
   'specs.versions.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string }, query: { limit: '20' } })),
@@ -6541,6 +6605,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.access.updateSettings': studioAccessFixture({ of: 'org', body: () => ({ newProjects: 'people' }) }),
   'studio.access.shut': studioAccessFixture({ of: 'org' }),
   'studio.access.letIn': studioAccessFixture({ of: 'project', body: () => ({ may: 'manage', reason: 'By B' }) }),
+  'studio.locks.list': studioLockFixture({ of: 'project' }),
+  'studio.locks.lock': studioLockFixture({ of: 'project', body: { reason: 'Locked by B' } }),
+  'studio.locks.unlock': studioLockFixture({ of: 'lock' }),
+  'studio.locks.ask': studioLockFixture({ of: 'lock', body: { words: 'Asked by B' } }),
   'studio.groups.list': studioAccessFixture({ of: 'org' }),
   'studio.groups.create': studioAccessFixture({ of: 'org', body: () => ({ name: 'Made by B' }) }),
   'studio.groups.get': studioAccessFixture({ of: 'group' }),
@@ -6602,6 +6670,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   // #1771: the shared texts
+  'studio.judges.list': {
+    setup: async (ctx) => {
+      const { ids } = await studioJudgeFixture().setup!(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids }
+    },
+  },
+  'studio.judges.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { file: { title: 'Written by B', question: 'By B?', scale: 'yes_no' } } }, ids: [A(ctx)] }) },
+  'studio.judges.get': studioJudgeFixture(),
+  'studio.judges.write': studioJudgeFixture({ body: () => ({ base: 1, file: { title: 'Written by B', question: 'By B?', scale: 'yes_no' } }) }),
+  'studio.judges.version': studioJudgeFixture({ of: 'version' }),
+  'studio.judges.delete': studioJudgeFixture(),
+  'studio.judges.answers': studioJudgeFixture(),
+  'studio.judges.addAnswers': studioJudgeFixture({ body: () => ({ answers: [{ name: 'by-b', text: 'By B.' }] }) }),
+  'studio.judges.answer': studioJudgeFixture({ of: 'answer' }),
+  'studio.judges.mark': studioJudgeFixture({ of: 'answer', body: () => ({ mark: 0, was: 1, version: 1 }) }),
+  'studio.judges.deleteAnswer': studioJudgeFixture({ of: 'answer' }),
+  'studio.judges.ofProject': studioJudgeFixture({ of: 'project' }),
+  'studio.judges.use': studioJudgeFixture({ of: 'project', body: (name) => ({ name, on: true, base: 1 }) }),
+  'studio.judges.measure': studioJudgeFixture({ of: 'measure', body: () => ({ version: 1, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
+  'studio.judges.stop': studioJudgeFixture({ of: 'measurement' }),
   'studio.texts.list': {
     setup: async (ctx) => {
       const { ids } = await studioTextFixture().setup!(ctx)

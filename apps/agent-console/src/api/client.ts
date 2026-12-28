@@ -70,7 +70,8 @@ export type Client = <Id extends RouteId>(id: Id, ...rest: CallArguments<Id>) =>
 /** The address of a route, below the address of the Runtime. */
 export function addressOf(id: RouteId, params: Record<string, unknown> = {}, query: Record<string, unknown> = {}): string {
   const path = API_ROUTES[id].path.slice(1).replace(/\{(\w+)\}/g, (_, name: string) => {
-    const value = params[name]
+    const given = params[name]
+    const value = Number.isSafeInteger(given) ? String(given) : given
     if (typeof value !== 'string' || value === '') throw new TypeError(`${id} needs ${name}`)
     // A browser takes `.` and `..` for a way through the folders, also when they are written as %2E
     if (/^\.{1,2}$/.test(value)) throw new TypeError(`${name} is no name`)

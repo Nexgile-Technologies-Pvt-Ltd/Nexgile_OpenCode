@@ -11,11 +11,12 @@ import { join } from 'node:path'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
+import { sealSetting } from '@nexgile/agent-runtime/area-settings'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
-import { activateRelease, addApproval, addTrouble, deleteConnection, getRun, giveRole, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getRun, giveRole, holdSettings, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
@@ -91,26 +92,37 @@ const BOX_AREAS = ['canyon', 'grotto', 'cavern']
 BOOKING_AREAS.push(...BOX_AREAS)
 const boxes = await madeUpBoxes()
 // and those of the files with which runs begin (#2022): nobody looks for viruses in the last one
-const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'loft']
+const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', 'loft']
 BOOKING_AREAS.push(...FILE_AREAS)
 const scanner = await testClamd()
-/** What the settings of an area say about its files. */
+/** What the settings of an area say about its files. In the last one, nobody looks for viruses. */
 const filesIn = (area: string): string => (FILE_AREAS.slice(0, -1).includes(area) ? `    files: { viruses: { clamd: '${scanner.address}' } }\n` : '')
+// and those of the settings that change in the Console (#1981). The buttons are pressed in `echo`
+const SETTING_AREAS: Record<string, string> = {
+  atelier: '',
+  bureau: '    observationDays: 90\n    twoPeople: [models.main]\n    content: { places: { to_model: { email: hide } } }\n',
+  chancery: '    doorRequestsPerMinute: 50\n    locked: [doorRequestsPerMinute]\n',
+  foyer: '',
+  gallery: '',
+  registry: '',
+  salon: '',
+}
+BOOKING_AREAS.push(...Object.keys(SETTING_AREAS))
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : [])]
+const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) ? ['settings'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${SETTING_AREAS[id] ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
     name: Clinic
     timeZone: Europe/Berlin
     roles:
-      administrator: { people: [owner@acme.test] }
+      administrator: { people: [admin@acme.test] }
     content:
       places:
         input: { passport: hide, tax_id: hide, national_id: hide, health_id: hide, email: note, phone: note, ip_address: note }
@@ -281,11 +293,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /**
    * An approval as a run asks for it: `AskOptions` of inbox-things.ts. `reads`: what the run read before, `{ output, tool, input, forPerson }`.
    * Without `run`, it opens one with `caseKey` and `startedBy`; `isOfRefund`: one of the example "refund", whose names a page shows,
-   * or of that example with the changes of `installedRelease`.
+   * or of that example with the changes of `installedRelease`. `inside`: `{ run, input }`, a run that this one has started, with this input.
    */
-  async ask({ reads = [], run, caseKey, startedBy, isTest, isOfRefund, ...options }) {
+  async ask({ reads = [], run, inside, caseKey, startedBy, isTest, isOfRefund, ...options }) {
     const release = isOfRefund ? { id: await installedRelease(program!, isOfRefund === true ? {} : isOfRefund), package: 'refund' } : undefined
-    const id = run ?? (await openRun(program!, { ...(caseKey && { caseKey }), ...(startedBy && { startedBy }), ...(isTest && { isTest }), ...(release && { release }) }))
+    const id = run ?? (await openRun(program!, { ...(caseKey && { caseKey }), ...(startedBy && { startedBy }), ...(isTest && { isTest }), ...(release && { release }), ...(options.area && { area: options.area }), ...(inside && { parentRunId: inside.run, subject: 'the invoice', input: inside.input }) }))
     const observationIds: string[] = []
     for (const { output, ...more } of reads) observationIds.push(await readBefore(program!, id, output, more))
     return { run: id, id: await askApproval(program!, { observationIds, ...options, run: id }) }
@@ -685,6 +697,28 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async brokenOff({ area, limits }) {
     const ended = (limit: BoxLimit, n: number): RunEvent => ({ type: 'code.ended', v: 1, step: 'sum', requestKey: `sum/${n}`, result: 'broke_off', limit, refusal: null, way: 'gvisor', limits: null, times: null, exit: null, output: '', errors: '', files: [] })
     return { id: await recordedRun(program!, { area, events: (limits as BoxLimit[]).map(ended) }) }
+  },
+  /** What `by` has changed in an area, one after the other: `{ area, by, changes: [{ name, value, reason }] }`. The answers of the Runtime. */
+  async settings({ area, by, changes }) {
+    const { settingsDesk, areaSettings } = program!.runtime
+    const answers = []
+    for (const change of changes) {
+      const answer = await settingsDesk.change(area, { ...change, replaces: settingsDesk.one(area, change.name).change?.row.number ?? null, by })
+      if (answer.kind === 'refused') throw new Error(answer.message)
+      answers.push(answer)
+    }
+    await areaSettings.look()
+    return answers
+  },
+  /** A version of the Runtime that comes later has stored a setting that this one does not know. */
+  async newerSetting({ area, by }) {
+    const { store, clock, areaSettings, settings } = program!.runtime
+    await store.inArea(area, async (tx) => {
+      const { next: number } = (await holdSettings(tx))!
+      const row = { number, name: 'colours.main', value: { a: 1 }, replaces: null, backTo: null, by, approvedBy: null, at: clock.now(), reason: 'From a newer version' }
+      await addSetting(tx, { ...row, ...sealSetting(settings.encryptionKeys, area, row) })
+    })
+    await areaSettings.look()
   },
   async letAnswer() {
     letAnswer()

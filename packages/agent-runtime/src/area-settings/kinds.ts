@@ -30,6 +30,11 @@ interface Common<Value> {
   read(areaId: string, value: Json, key: string | null): SettingReading<Value>
   /** The value as the settings file writes it, so that `read` gives the same. It never has a secret. */
   write(value: Value): Json
+  /**
+   * Fields with the name of a secret that hold none, because `read` takes only words of its own there: `places.to_model.secret` says what happens
+   * with keys. What has the shape of a key is refused there too.
+   */
+  isNoSecret?(path: SettingProblem['path']): boolean
 }
 
 /** One setting, such as `content`. */

@@ -66,7 +66,7 @@ export class ProjectStore {
 
   /**
    * Asks without a word whether there is something newer. Nothing is drawn again when there is not. `withFiles` false: for a view in which a
-   * newer version waits until the person comes back to it. What they may do in the project changes at once all the same.
+   * newer version waits until the person comes back to it. What they may do in the project, and what is locked, changes at once all the same.
    */
   look(withFiles = true): Promise<void> {
     if (this.reading) return this.reading
@@ -80,7 +80,7 @@ export class ProjectStore {
     try {
       const said = await this.client.call('studio.projects.get', { params })
       let { open } = this.snapshot
-      const project = !withFiles && open && open.version !== said.version ? { ...open.project, access: said.access, may: said.may } : said
+      const project = !withFiles && open && open.version !== said.version ? { ...open.project, access: said.access, may: said.may, locks: said.locks } : said
       if (open?.version !== project.version) {
         const { version, files } = await this.client.call('studio.versions.package', { params: { ...params, version: project.version } })
         const encoder = new TextEncoder()

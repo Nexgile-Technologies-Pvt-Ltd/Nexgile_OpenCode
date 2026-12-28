@@ -194,7 +194,7 @@ not be shown and taken back a moment later, so the end of the text waits until n
 | The model has written | The person reads |
 | --- | --- |
 | `Pay to DE89 37` | `Pay to` |
-| `Pay to DE89 3704 0044 0532 0130 00 today` | `Pay to [account 1 kfzqt]` |
+| `Pay to DE89 3704 0044 0532 0130 00 today` | `Pay to [iban 1 kfzqt]` |
 | `Order 4711 has` | `Order 4711` |
 
 - **Every rule of the area counts,** its own words and patterns too, and every shape of the table above that it hides from people. The last word

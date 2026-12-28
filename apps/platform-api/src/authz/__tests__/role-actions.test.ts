@@ -28,7 +28,7 @@ describe('ROLE_ACTIONS (client) and POLICY (server)', () => {
 })
 
 const EXTRA_RIGHTS: { right: 'studioApprover' | 'auditor'; actions: readonly string[]; are: Action[] }[] = [
-  { right: 'studioApprover', actions: STUDIO_APPROVER_ACTIONS, are: ['studio.entry.approve', 'studio.release.approve', 'studio.store.approve'] },
+  { right: 'studioApprover', actions: STUDIO_APPROVER_ACTIONS, are: ['studio.entry.approve', 'studio.project.lock', 'studio.release.approve', 'studio.store.approve'] },
   { right: 'auditor', actions: AUDITOR_ACTIONS, are: ['audit.read'] },
 ]
 
@@ -48,8 +48,8 @@ describe.each(EXTRA_RIGHTS)('the extra right $right', ({ right, actions, are }) 
     }
   })
 
-  test('Owners and Admins have them by their role; Editors and Viewers do not', () => {
-    for (const action of ACTIONS.filter(a => actions.includes(a))) expect(ORG_ROLES.filter(role => roleAllows(role, action))).toEqual(ORG_ROLES.filter(role => role === 'owner' || role === 'admin'))
+  test('Owners and Admins have them by their role; Editors and Viewers do not, but Editors lock what they manage (ORG-4)', () => {
+    for (const action of ACTIONS.filter(a => actions.includes(a))) expect([action, ORG_ROLES.filter(role => roleAllows(role, action))]).toEqual([action, ORG_ROLES.filter(role => role === 'owner' || role === 'admin' || (role === 'editor' && action === 'studio.project.lock'))])
   })
 })
 
@@ -61,7 +61,7 @@ describe('PERSONAL_SPACE_BLOCKED_ACTIONS (ADR 0014)', () => {
   })
 
   test('what needs a second person, hands the space over or ends it by itself is blocked; the rest is not', () => {
-    expect([...PERSONAL_SPACE_BLOCKED_ACTIONS]).toEqual(['directory.sync', 'guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'studio.people.manage', 'studio.project.share', 'studio.release.approve'])
+    expect([...PERSONAL_SPACE_BLOCKED_ACTIONS]).toEqual(['directory.sync', 'guest.manage', 'member.invite', 'member.remove', 'member.role.update', 'org.delete', 'org.sso.manage', 'org.transfer', 'studio.people.manage', 'studio.project.lock', 'studio.project.share', 'studio.release.approve'])
     for (const action of ACTIONS) expect([action, personalSpaceAllows(action)]).toEqual([action, !PERSONAL_SPACE_BLOCKED_ACTIONS.includes(action)])
     // A deleted account's space is restored with it, and its one member stays (the last-owner rule, not this list)
     for (const allowed of ['org.read', 'org.update', 'org.restore', 'member.list', 'member.leave', 'workspace.create', 'billing.manage', 'secret.org.manage']) expect([allowed, personalSpaceAllows(allowed)]).toEqual([allowed, true])

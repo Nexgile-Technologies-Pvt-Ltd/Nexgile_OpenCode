@@ -3,6 +3,7 @@
  * (`../files`). Here are the rows: who gave a file, how much of it has arrived, what a look into it found, and the run that began with it.
  */
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { runFamily } from './run-family.ts'
 
 /** `coming`: parts of it are here. `waiting`: all of it is, and nobody has looked at it yet. `gone`: only its bytes are left, and they go next. */
 export type FileState = 'coming' | 'waiting' | 'ready' | 'refused' | 'gone'
@@ -165,6 +166,18 @@ export async function giveFilesToRun(tx: AreaTx, files: ReadonlyArray<{ id: stri
 export async function listFilesOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<FileRow[]> {
   return all(await sqlOf(tx)<Row>`
     select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)) and state <> 'gone' order by added_at, id`).map(fromRow)
+}
+
+/**
+ * What a person who decides something in this run may look at: the files with which it began, the oldest first. Of one that another run has started,
+ * those of that run which its own input names, so a package can keep a file from an approver. An input so large that it lies in the object store names none.
+ */
+export async function listFilesBehind(tx: AreaTx, runId: string): Promise<FileRow[]> {
+  return all(await sqlOf(tx)<Row>`
+    with recursive ${runFamily(tx, runId)}
+    select ${columnsOf(tx)} from files where area_id = ${tx.area} and run_id in (select id from family) and state <> 'gone'
+      and exists (select 1 from runs r where r.area_id = ${tx.area} and r.id = ${runId} and (r.parent_run_id is null or strpos(r.input::text, files.id) > 0))
+    order by added_at, id`).map(fromRow)
 }
 
 /** The files with which the runs of a case began, the oldest first. */

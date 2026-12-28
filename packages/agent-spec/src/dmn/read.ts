@@ -12,7 +12,7 @@ import type { TableColumn } from '../tables/columns.ts'
 import type { DraftRow, TableDraft } from '../tables/draft.ts'
 import { cellOf, type FeelKind, readLiteral, readTests, resultOf, valueIn } from './feel.ts'
 import { OWN, OWN_CELLS } from './own.ts'
-import { readXml, type XmlElement } from './xml.ts'
+import { attributeOf, readXml, type XmlElement } from '../xml/read.ts'
 
 /** Something that a person has to know before the table counts. */
 export type DmnNote =
@@ -85,7 +85,7 @@ export function readDmn(file: Uint8Array | string): DmnRead {
   return { ok: true, tables, left }
 }
 
-const attribute = (of: XmlElement | undefined, name: string): string => of?.attributes.get(name)?.trim() ?? ''
+const attribute = (of: XmlElement | undefined, name: string): string => (of && attributeOf(of, name)?.trim()) ?? ''
 const oneLine = (text: string): string => text.replaceAll(/\s+/g, ' ').trim()
 const cut = (text: string, most: number): string => (characterCount(text) <= most ? text : `${[...text].slice(0, most - 1).join('').trimEnd()}…`)
 

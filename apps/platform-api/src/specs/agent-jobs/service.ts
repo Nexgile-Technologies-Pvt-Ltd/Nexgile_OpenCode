@@ -49,6 +49,7 @@ import type { StoredReference } from '../agent-chat/references.ts'
 import type { CommentsEnv } from '../comments.ts'
 import type { OpenPointsEnv } from '../open-points/service.ts'
 import { agentDayLimit, agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, refusePastHostedPlanCap, type AgentLimit } from './limits.ts'
+import type { SkillTryInput } from '../skill-learning/tries.ts'
 import { refuseWhenNotReady } from './readiness.ts'
 import { checkedJobSources } from './sources.ts'
 import { activeJobOfDocument, readJob, type AgentJobBaseVersion, type AgentJobRow } from './store.ts'
@@ -195,6 +196,8 @@ export interface CreateAgentJobInput {
   expertInterviewId?: string
   /** FDB-1's `theme_verdict`: the feedback theme the agent looks at (never taken from a request body). */
   themeId?: string
+  /** LRN-5's `skill_try`: which answer of which try of a proposal for a skill (never taken from a request body). */
+  skillTry?: SkillTryInput
   /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
   sources?: readonly AgentJobSource[]
   /** TRC-9: the same work again without some files: the sources as the first job had them, and the files that its person left out (held-reply.ts). */

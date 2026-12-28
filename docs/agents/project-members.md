@@ -63,6 +63,10 @@ a right with a reason. Then:
 - everybody who manages it gets a [notification](../cloud/notifications.md) (`studio.access.let_in`), up to 50 people;
 - the audit log has `studio.access.let_in` with the reason.
 
+## Locks
+
+Whoever manages a project, or may approve its releases, can lock it, a folder or a file for a while: [locks](project-locks.md).
+
 ## Every place
 
 The rule holds in the database: a restrictive policy (`project_access`) on `studio_projects` and on each table that belongs to a project hides the rows from whoever does not see the
@@ -114,7 +118,7 @@ Audit: `studio.access.set`, `.given`, `.changed`, `.taken_away`, `.let_in`, `.ne
 ## A new route, table or page that belongs to a project
 
 - **Route:** put it below `/studio/projects/:projectId` and give it an action of `apps/platform-api/src/authz/actions.ts`: `authorize()` then answers 404 or 403 by itself. Name it in
-  `every-route.integration.ts`, with its right. A route of the whole organisation that takes a project in its body asks `requireInProjects` (`apps/platform-api/src/studio/rights.ts`).
+  `every-route.integration.ts`, with its right, and in `every-way.integration.ts` with what a [lock](project-locks.md#a-new-way-to-change-a-project) does with it. A route of the whole organisation that takes a project in its body asks `requireInProjects` (`apps/platform-api/src/studio/rights.ts`).
 - **Table:** its migration adds the policy `project_access`, as the loop in `packages/db/migrations/0445_studio_project_access.sql` does.
 - **Notification:** `reaches` and `managersOf` say who hears of a project.
 - **Page:** `mayInProject` hides what the person may not do there. The service refuses it too.

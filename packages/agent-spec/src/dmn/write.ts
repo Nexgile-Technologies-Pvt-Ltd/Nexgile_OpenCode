@@ -6,7 +6,7 @@ import { writeCondition, writeResult } from '../tables/cell-text.ts'
 import { columnsOf } from '../tables/columns.ts'
 import { feelValue, testsOf } from './feel.ts'
 import { OWN, OWN_CELLS } from './own.ts'
-import { asXml } from './xml.ts'
+import { asXml } from '../xml/read.ts'
 
 export interface DmnWritten {
   text: string

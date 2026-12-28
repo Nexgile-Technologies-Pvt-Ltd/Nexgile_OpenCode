@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, STUDIO_LOCK_PARTS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -202,6 +202,8 @@ export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
 /** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
 export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
+/** LRN-5: a proposed automation for the recipient, for the link `/o/:orgSlug/specs/:projectKey/automations?proposal=:proposalId`. Never what it says. */
+export const SkillProposalForYouPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), proposalId: Id, actorName: z.string().max(200).nullable() })
 /** SCP-6: how many questions of a set wait for the recipient, for the link `/answer/:orgSlug/:setId`. Never their words, nor the project they belong to. */
 export const QuestionSetPayload = z.strictObject({ setId: Id, count: z.number().int().min(1).max(1_000), dueOn: z.iso.date(), actorName: z.string().max(200).nullable() })
 /** SCP-6: a set the recipient sent is answered or closed, for the link `/o/:orgSlug/specs/:projectKey/question-sets/answers?set=:setId`. */
@@ -983,6 +985,14 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // LRN-5: somebody passed on an automation that an agent proposed for the recipient, who alone can set it up. To people who may see the project.
+  'specs.skill_proposal.for_you': {
+    category: 'specs',
+    owner: 'LRN-5',
+    payload: SkillProposalForYouPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // TRC-5: questions about a source that the recipient was asked and has not answered after 5 and after 10 working days; the
   // question itself is a comment that mentions them (`specs.comment.mentioned`). Never its words. To people who may see the project.
   'specs.source_questions.reminder': {
@@ -1436,6 +1446,23 @@ export const NOTIFICATION_TYPES = {
     category: 'agents',
     owner: 'ORG-1',
     payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), may: z.enum(STUDIO_PROJECT_RIGHTS) }),
+    defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
+  },
+  // ORG-4: somebody asks that a project of Studio, or a part of it, is unlocked: to whoever locked it. Their words are read on the project's
+  // members page.
+  'studio.lock.asked': {
+    category: 'agents',
+    owner: 'ORG-4',
+    payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), part: z.enum(STUDIO_LOCK_PARTS) }),
+    defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
+  },
+  // ORG-4: it was unlocked: to those who asked for that, and to whoever had locked it.
+  'studio.lock.ended': {
+    category: 'agents',
+    owner: 'ORG-4',
+    payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), part: z.enum(STUDIO_LOCK_PARTS) }),
     defaults: { inApp: true, email: true },
     resource: ofStudioProject,
   },

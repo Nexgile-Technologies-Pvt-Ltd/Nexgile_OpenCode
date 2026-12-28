@@ -238,6 +238,11 @@ export function isThreadSession(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.has(sessionId);
 }
 
+/** Whether the session runs a thread whose cloud run has steps (CWK-2: it is offered `report_step`). */
+export function threadHasRunSteps(sessionId: string | undefined): boolean {
+  return !!sessionId && threadReportCallbacks.get(sessionId)?.step !== undefined;
+}
+
 // GRN-2: sessions whose turns nobody watches mid-turn besides threads (Ask the agent's chat turns, which ask the
 // person with the Specs tool `ask_questions` and end): the app's own question tools are not offered to them, or a call
 // would wait for nobody and name-clash with the Specs tool.

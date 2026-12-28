@@ -119,6 +119,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // RUL-3: one rule to check, from somebody whose account is gone
   one('specs.controls.went_back', { ...SAMPLE_PAYLOADS['specs.controls.went_back'], count: 1 }, ctx)
   one('specs.rule_checks.sent', { ...SAMPLE_PAYLOADS['specs.rule_checks.sent'], count: 1, actorName: null }, ctx)
+  // LRN-5: whoever sent the proposal has no name any more
+  one('specs.skill_proposal.for_you', { ...SAMPLE_PAYLOADS['specs.skill_proposal.for_you'], actorName: null }, ctx)
   one('specs.rule_checks.reminder', { ...SAMPLE_PAYLOADS['specs.rule_checks.reminder'], count: 1 }, ctx)
   // RUL-5: one question, from somebody whose account is gone; answers that came to nothing
   one('specs.expert_interview.sent', { ...SAMPLE_PAYLOADS['specs.expert_interview.sent'], count: 1, actorName: null }, ctx)
@@ -187,6 +189,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     one('studio.release.waits', { ...SAMPLE_PAYLOADS['studio.release.waits'], actorName: null }, { ...ctx, detail })
     for (const what of ['approved', 'refused', 'signed', 'taken_back'] as const) one('studio.release.decided', { ...SAMPLE_PAYLOADS['studio.release.decided'], what }, { ...ctx, detail })
     one('studio.agents.nobody', SAMPLE_PAYLOADS['studio.agents.nobody'], { ...ctx, detail })
+    for (const part of ['project', 'folder', 'file'] as const) {
+      for (const type of ['studio.lock.asked', 'studio.lock.ended'] as const) one(type, { ...SAMPLE_PAYLOADS[type], part, actorName: part === 'folder' ? null : 'Ada Admin' }, { ...ctx, detail })
+    }
     for (const may of ['look', 'change', 'release', 'manage'] as const) one('studio.access.let_in', { ...SAMPLE_PAYLOADS['studio.access.let_in'], may, actorName: may === 'look' ? null : 'Ada Admin' }, { ...ctx, detail })
   }
   for (const standsInFor of ['Kim Example', null]) {

@@ -113,7 +113,7 @@ describe('where a button leads', () => {
     expert_question: '/o/acme/specs/NEX/checks',
     restricted_text: '/o/acme/specs/NEX/waiting-texts',
     contract_clause: `/o/acme/specs/NEX/demands?list=${ID(8)}&demand=${ID(9)}`,
-    difference: `/o/acme/specs/NEX/s/saved-baskets/requirements?thread=${ID(9)}`,
+    difference: '/o/acme/specs/NEX/differences/41',
     suggestion: `/o/acme/specs/NEX/s/saved-baskets/design?suggestion=${ID(9)}`,
     status_proposal: `/o/acme/specs/NEX/items?check=${ID(7)}&proposal=${ID(9)}`,
   }
@@ -126,11 +126,9 @@ describe('where a button leads', () => {
     })
   }
 
-  test('a difference without a mark goes to its place, without a place to its document, and without a document to its own address', () => {
+  test('a difference goes to its question, wherever its passages stand', () => {
     const { difference } = WAITS
-    expect(waitHref({ ...difference, threadId: null }, PLACE)).toBe('/o/acme/specs/NEX/s/saved-baskets/requirements?place=1.1')
-    expect(waitHref({ ...difference, threadId: null, anchor: null }, PLACE)).toBe('/o/acme/specs/NEX/s/saved-baskets/requirements')
-    expect(waitHref({ ...difference, document: null, anchor: null, threadId: null }, PLACE)).toBe('/o/acme/specs/NEX/differences/41')
+    expect(waitHref({ ...difference, threadId: null, anchor: null, document: null }, PLACE)).toBe('/o/acme/specs/NEX/differences/41')
   })
 
   test('a comment on a document of the project itself opens there', () => {

@@ -574,6 +574,21 @@ describe('a ready connection of an area', () => {
       read(withThem((text) => (index === 0 ? text.replace('app: todoist,', 'app: todoist, made_up: "http://127.0.0.1:4154",') : text).replace('{ env: TASKS_KEY }\n', `{ env: TASKS_KEY }\n        ${line}\n`))).areas[0]!.connections[0]!)
     expect([marked!.forTests, marked!.settings.made_up, made!.forTests, made!.test]).toEqual([true, 'http://127.0.0.1:4154', false, { worlds: 'http://127.0.0.1:4154/_dev/worlds', system: 'todoist', leaveOut: [] }])
   })
+
+  test('says for its tests whose account the one of the area is, because nobody can agree there', () => {
+    const WORLDS = 'worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist'
+    const at = (signIn: string, line: string, more = '') => withThem((text) => text.replace('sign_in: key', `sign_in: ${signIn}${more}`).replace('{ env: TASKS_KEY }\n', `{ env: TASKS_KEY }\n        test: ${line}\n`))
+    const byConsent = '{ area: { client_id: nexgile } }'
+    // a made-up copy for every day, and one of its own for each test
+    const [both] = read(at(byConsent, `{ ${WORLDS}, account: mia }`, ', made_up: "http://127.0.0.1:4154"')).areas[0]!.connections
+    expect([both!.forTests, both!.test]).toEqual([true, { worlds: 'http://127.0.0.1:4154/_dev/worlds', system: 'todoist', leaveOut: [], account: 'mia' }])
+    for (const [signIn, line, says] of [
+      [byConsent, `{ ${WORLDS} }`, 'is missing: whose account over there is the one of the area'],
+      ['key', `{ ${WORLDS}, account: mia }`, 'is only for a connection with "sign_in: { area: … }"'],
+      ['{ person: { client_id: nexgile } }', `{ ${WORLDS}, account: mia }`, 'is only for a connection with "sign_in: { area: … }"'],
+    ] as const)
+      expect(problems(at(signIn, line))).toMatchObject([{ field: `${field}.test.account`, line: expect.any(Number), message: expect.stringContaining(says) }])
+  })
 })
 
 describe('the action workers of an area', () => {

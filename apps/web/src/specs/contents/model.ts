@@ -13,6 +13,7 @@ import {
   foldersWithin,
   planContentsMove,
   type ContentsChanges,
+  type ContentsItem,
   type ContentsMoveRefusal,
   type ContentsTotals,
   type CountedItem,
@@ -146,12 +147,10 @@ export function partHref(orgSlug: string, projectKey: string, item: PartItem): s
   return kind === 'system_design' ? designDocPath(orgSlug, projectKey, name) : projectDocPath(orgSlug, projectKey, name)
 }
 
-export const entryOf = (row: PartRow): ContentsEntry => (row.folder ? { kind: 'folder', id: row.folder.id } : { kind: row.item!.kind, id: row.item!.id })
+/** What a move needs to know of a row: also those of the tree beside a document (`spec-tree.ts`). */
+export type PlacedRow = Pick<PartRow, 'key' | 'number' | 'parentId' | 'folder'> & { item?: ContentsItem }
 
-export function entryOfKey(key: string): ContentsEntry {
-  const at = key.indexOf(':')
-  return { kind: key.slice(0, at) as ContentsEntry['kind'], id: key.slice(at + 1) }
-}
+export const entryOf = (row: PlacedRow): ContentsEntry => (row.folder ? { kind: 'folder', id: row.folder.id } : { kind: row.item!.kind, id: row.item!.id })
 
 // ---- moves ----
 
@@ -175,13 +174,13 @@ const REFUSAL_KEYS: Record<PartRefusal, string> = {
 export const refusalKey = (reason: PartRefusal): string => REFUSAL_KEYS[reason]
 
 /** The move, or why the rules refuse it. */
-export function checkedMove(folders: readonly SpecFolder[], items: readonly PartItem[], body: MoveContentsBody): PartMove {
+export function checkedMove(folders: readonly SpecFolder[], items: readonly ContentsItem[], body: MoveContentsBody): PartMove {
   const plan = planContentsMove(folders, items, body)
   return plan.ok ? { ok: true, body } : { ok: false, reason: plan.reason, key: plan.ref ? contentsKey(plan.ref) : null }
 }
 
 /** The move of Alt and an arrow: past the one before or after it, into the folder before it, or out of its folder. */
-export function arrowMove(folders: readonly SpecFolder[], items: readonly PartItem[], rows: readonly PartRow[], key: string, arrow: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'): PartMove {
+export function arrowMove(folders: readonly SpecFolder[], items: readonly ContentsItem[], rows: readonly PlacedRow[], key: string, arrow: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'): PartMove {
   const row = rows.find((r) => r.key === key)
   const no = (reason: PartRefusal): PartMove => ({ ok: false, reason, key })
   if (!row) return no('not_found')
@@ -209,7 +208,7 @@ export function arrowMove(folders: readonly SpecFolder[], items: readonly PartIt
 export type PartZone = 'before' | 'inside' | 'after'
 
 /** Where a drop at `offset` pixels from the top of a row goes. A row that is no folder has no inside. */
-export function zoneAt(row: PartRow, dragged: readonly ContentsEntry[], offset: number, height: number): PartZone {
+export function zoneAt(row: PlacedRow, dragged: readonly ContentsEntry[], offset: number, height: number): PartZone {
   const share = height > 0 ? offset / height : 0.5
   if (!row.folder) return share < 0.5 ? 'before' : 'after'
   // beside a folder of the top there is no place for a spec
@@ -218,7 +217,7 @@ export function zoneAt(row: PartRow, dragged: readonly ContentsEntry[], offset: 
 }
 
 /** The move of a drop on a row; `null` for a row that moves itself. */
-export function dropOn(folders: readonly SpecFolder[], items: readonly PartItem[], dragged: readonly ContentsEntry[], row: PartRow, zone: PartZone): PartMove | null {
+export function dropOn(folders: readonly SpecFolder[], items: readonly ContentsItem[], dragged: readonly ContentsEntry[], row: PlacedRow, zone: PartZone): PartMove | null {
   if (dragged.some((e) => contentsKey(e) === row.key)) return null
   const entries = [...dragged]
   if (row.number === '') return checkedMove(folders, items, { entries, to: null })
@@ -228,12 +227,12 @@ export function dropOn(folders: readonly SpecFolder[], items: readonly PartItem[
 }
 
 /** The tree after a move, or null when the rules refuse it. */
-export function treeAfter(tree: ContentsTree, items: readonly PartItem[], body: MoveContentsBody): ContentsTree | null {
+export function treeAfter(tree: ContentsTree, items: readonly ContentsItem[], body: MoveContentsBody): ContentsTree | null {
   const plan = planContentsMove(tree.folders, items, body)
   return plan.ok ? withChanges(tree, items, plan) : null
 }
 
-function withChanges(tree: ContentsTree, items: readonly PartItem[], changes: ContentsChanges): ContentsTree {
+function withChanges(tree: ContentsTree, items: readonly ContentsItem[], changes: ContentsChanges): ContentsTree {
   const next = applyContentsChanges(tree.folders, items, changes)
   return {
     folders: next.folders,
@@ -283,6 +282,6 @@ export function neighbours(folders: readonly SpecFolder[], items: readonly PartI
 }
 
 /** The folders as choices, in the order of the index: `2.1 Checkout`, with their level. */
-export function folderChoices(folders: readonly SpecFolder[], items: readonly PartItem[]): { id: string; name: string; number: string; level: number }[] {
+export function folderChoices(folders: readonly SpecFolder[], items: readonly ContentsItem[]): { id: string; name: string; number: string; level: number }[] {
   return arrangeContents(folders, items).flatMap((r) => (r.folder ? [{ id: r.folder.id, name: r.folder.name, number: r.number, level: r.level }] : []))
 }

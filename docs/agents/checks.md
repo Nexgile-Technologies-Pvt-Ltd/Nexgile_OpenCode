@@ -709,6 +709,22 @@ An action calls something of a ready connection that only reads. A person would 
 - **The check says:** Only a model decides whether this test has passed.
 - **Repair:** Add to "expect" in tests/answered.yaml what a business system shows at the end ("systems"), or which actions happened ("actions").
 
+### PROMPT_DOES_NOT_FIT
+
+A prompt of an MCP server is used in a way that does not fit: a read that gives no prompt, a value that is missing or that the prompt does not have, or an "output" without the field "text". The agent would start without a part of its instructions, so the Runtime would refuse each run.
+
+`agents/answers.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ prompts:                 # what the server says about the way to answer. It is the text that somebody has approved, or the step stops
+-  - { read: house-style }
++  - { read: house-style, with: { language: "${input.language}" } }
+ model: main
+```
+
+- **The check says:** The prompt "house-style" needs a value for ""language"", and there is none.
+- **Repair:** Write in line 8 of agents/answers.yaml: with: { language: "${input.language}" }.
+
 <!-- end -->
 
 ## What a call sends
@@ -1217,7 +1233,7 @@ People can talk with an agent, and it or a helper of it can use an action that h
 
 ### CHAT_WITHOUT_INPUT
 
-People can talk with an agent whose memory, or that of a helper, is about a field of its input. Nobody gives an input in a conversation, so nobody could say whose memory it is. The agent could not answer one message.
+People can talk with an agent whose memory, or that of a helper, is about a field of its input, or whose prompt takes a value from there. Nobody gives an input in a conversation, so nobody could say whose memory it is or what the value is. The agent could not answer one message.
 
 `agents/orders.yaml`, where `-` is wrong and `+` is right:
 

@@ -3,6 +3,7 @@
  * table that moves the item (one test per row).
  */
 import { describe, expect, it } from 'bun:test'
+import { beginRunRound } from '../run-steps.ts'
 import { threadRecordSchema, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, THREADS_TITLE_MAX } from '../types.ts'
 import { buildThreadFirstMessage } from '../thread-prompt.ts'
 import {
@@ -402,6 +403,14 @@ describe('workItemThreadChange (step 3: what the runner tells the platform)', ()
 
   it('a queued thread: run, thread, state, no cost yet', () => {
     expect(workItemThreadChange(base, at)).toEqual({ runId: 'run_1', threadId: 'thr_1', state: 'queued', spentUsd: 0, at: '2026-12-02T10:00:00.000Z' })
+  })
+
+  it('CWK-2: from the second round of a run on it names the round, and a new round is a change by itself', () => {
+    const round = (n: number) => workItemThreadChange({ ...base, runSteps: beginRunRound({ round: n, at: at.toISOString(), opensPullRequest: true }) }, at)!
+    expect(round(1)).not.toHaveProperty('round')
+    expect(round(2).round).toBe(2)
+    expect(workItemThreadChangeKey(round(1))).toBe(workItemThreadChangeKey(workItemThreadChange(base, at)!))
+    expect(workItemThreadChangeKey(round(3))).not.toBe(workItemThreadChangeKey(round(2)))
   })
 
   it('a working thread with its branch and cost, rounded to 4 places', () => {

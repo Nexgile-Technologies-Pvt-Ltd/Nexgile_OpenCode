@@ -10,6 +10,7 @@
 import { checkExpression, checkTemplate, checkValue, fieldOfData, typeOfData } from '../expr/index.ts'
 import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
+import type { Agent } from '../schema/agents.ts'
 import type { AppCall } from '../schema/calls.ts'
 import { limitsOf } from '../schema/actions.ts'
 import { withoutLimits } from '../schema/data.ts'
@@ -27,6 +28,7 @@ import type { PackageJudge } from '../schema/judges.ts'
 import { finishedBefore, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
 import type { Step, StepPath, Workflow } from '../schema/workflows.ts'
 import { checkRule } from '../tables/index.ts'
+import { checkAddress } from './address.ts'
 import { checkHttpCall } from './http.ts'
 import { checkDatabaseRead } from './reads.ts'
 
@@ -402,6 +404,16 @@ function placesOfHttp(call: Extract<Action['call'] | Read['call'], { method: str
 /** What each field takes, only the catalogue knows: the check of the package looks at it (`../check/apps.ts`). */
 const placesOfApp = ({ values }: AppCall, types: ExprTypes): Place[] => (values === undefined ? [] : [{ form: 'value', path: ['call', 'values'], value: values, types }])
 
+/** Each text of a list of values. One that may be empty leaves its place empty. */
+const textsIn = (values: Readonly<Record<string, string>>, path: PlacePath, types: ExprTypes): Place[] =>
+  Object.entries(values).map(([name, text]) => ({ form: 'template', path: [...path, name], text, types, result: ONE_VALUE, mayLack: true }))
+
+/** What an agent gives to the prompts in its instructions. */
+export function placesOfAgent({ prompts = [], input }: Pick<Agent, 'prompts' | 'input'>): Place[] {
+  const types: ExprTypes = { input: input ? typeOfData(input) : { kind: 'object', fields: {} }, hasNoRun: true }
+  return prompts.flatMap(({ with: given = {} }, index) => textsIn(given, ['prompts', index, 'with'], types))
+}
+
 export function placesOfRead(read: Read): Place[] {
   const { call } = read
   const types: ExprTypes = { input: typeOfData(read.input), hasNoRun: true }
@@ -412,6 +424,7 @@ export function placesOfRead(read: Read): Place[] {
     const one = (name: 'facts' | 'to', text: string): Place => ({ form: 'template', path: ['call', name], text, types, result: ONE_VALUE, ...(name === 'to' && { mayLack: true }) })
     return [one('facts', call.facts), ...(call.to === undefined ? [] : [one('to', call.to)])]
   }
+  if ('prompt' in call) return textsIn(call.values ?? {}, ['call', 'values'], types)
   if (!('columns' in call)) return []
   return (call.where ?? []).flatMap((condition, index): Place[] => (condition.value === undefined ? [] : [{ form: 'value', path: ['call', 'where', index, 'value'], value: condition.value, types }]))
 }
@@ -535,6 +548,7 @@ export function placesOf(pkg: AgentPackage): Array<Place & { file: string }> {
     for (const [id, item] of Object.entries(items)) all.push(...find(item).map((place) => ({ ...place, file: filePath(part, id) })))
   }
   add('workflows', pkg.workflows, (workflow) => placesOfWorkflow(workflow, pkg))
+  add('agents', pkg.agents, placesOfAgent)
   add('reads', pkg.reads, placesOfRead)
   add('actions', pkg.actions, (action) => placesOfAction(action, pkg))
   add('tests', pkg.tests, (test) => placesOfTest(test, pkg))
@@ -607,6 +621,7 @@ export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { fil
   for (const [id, read] of Object.entries(pkg.reads)) {
     add(filePath('reads', id), checkDatabaseRead(read, pkg.connections))
     add(filePath('reads', id), checkHttpCall(read))
+    add(filePath('reads', id), checkAddress(read))
   }
   for (const [id, action] of Object.entries(pkg.actions)) add(filePath('actions', id), checkHttpCall(action))
   for (const place of placesOf(pkg)) {

@@ -6,8 +6,7 @@ import { z } from 'zod'
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import { sentAs } from '@nexgile/agent-spec/places'
 import { HttpActionCallSchema, HttpReadCallSchema, KeyPlaceSchema, pathFields } from '@nexgile/agent-spec/schema'
-import type { Json, JsonObject, ToolCall } from '../../contracts/index.ts'
-import { isHeaderValue } from '../access.ts'
+import { isHeaderValue, type Json, type JsonObject, type ToolCall } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 
 const WriteOperationSchema = z.strictObject({ ...HttpActionCallSchema.shape, key_sent_as: KeyPlaceSchema.optional() })

@@ -103,7 +103,7 @@
   align-items: center;
   gap: .375rem;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: .75rem;
 
   & > svg { width: 14px; height: 14px; flex: none; }
   & > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -111,7 +111,7 @@
 
 .connections-box-title {
   overflow: hidden;
-  font-size: 13px;
+  font-size: .8125rem;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;

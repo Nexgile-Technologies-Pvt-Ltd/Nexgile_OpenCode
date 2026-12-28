@@ -22,6 +22,7 @@ import { documentProblems, fileProblems, readingOf, repairOf } from './reading.t
 import { checkPeople } from './people.ts'
 import { checkRights } from './rights.ts'
 import { checkMemory } from './memory.ts'
+import { checkPrompts } from './prompts.ts'
 import { checkSecrets } from './secrets.ts'
 import { checkSigns } from './signs.ts'
 import { checkTables } from './tables.ts'
@@ -121,6 +122,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   between()
   checkTeams(known, add)
   checkMemory(known, add)
+  checkPrompts(known, add)
   checkChats(known, add)
   checkDocuments(known, add)
   between()

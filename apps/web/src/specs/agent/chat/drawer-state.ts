@@ -85,6 +85,8 @@ export interface AgentDrawerState {
   focusRequest: number
   /** AGT-6: raised each time the drawer should start a new chat (**Start agent chat** on a work item). */
   newChatRequest: number
+  /** WRK-2: what the person means to ask in that new chat: it stands in the question box, and they send it. */
+  newChatQuestion: string
 }
 
 export const DRAWER_WIDTH = { min: 320, max: 720, initial: 400 } as const
@@ -152,7 +154,7 @@ export function contextKey(context: AgentChatMessageContext | null | undefined):
 }
 
 const kept = readKept()
-let state: AgentDrawerState = { project: null, frame: null, target: null, removed: null, open: kept.open, folded: false, seat: null, width: kept.width, focusRequest: 0, newChatRequest: 0 }
+let state: AgentDrawerState = { project: null, frame: null, target: null, removed: null, open: kept.open, folded: false, seat: null, width: kept.width, focusRequest: 0, newChatRequest: 0, newChatQuestion: '' }
 const listeners = new Set<() => void>()
 /** Where the focus was when the drawer opened (given back when it closes). */
 let returnFocus: HTMLElement | null = null
@@ -318,8 +320,8 @@ export function agentLinkFollowed(): void {
  * AGT-6: **Start agent chat** (a work item's page): the drawer opens on a new chat whose first question carries what
  * the page shows (its chip comes back if it was removed), with the focus in the question box.
  */
-export function startAgentChat(opts: { from?: Element | null } = {}): void {
-  set({ removed: null, newChatRequest: state.newChatRequest + 1 })
+export function startAgentChat({ question = '', ...opts }: { from?: Element | null; question?: string } = {}): void {
+  set({ removed: null, newChatRequest: state.newChatRequest + 1, newChatQuestion: question })
   openAgentDrawer(opts)
 }
 
@@ -381,6 +383,6 @@ export function resetAgentDrawer(): void {
   returnFocus = null
   isOpenForPage = false
   // the drawer remembers the last new-chat request it answered: the count goes on
-  state = { project: null, frame: null, target: null, removed: null, open: k.open, folded: false, seat: null, width: k.width, focusRequest: 0, newChatRequest: state.newChatRequest }
+  state = { project: null, frame: null, target: null, removed: null, open: k.open, folded: false, seat: null, width: k.width, focusRequest: 0, newChatRequest: state.newChatRequest, newChatQuestion: '' }
   for (const listener of [...listeners]) listener()
 }

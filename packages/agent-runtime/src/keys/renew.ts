@@ -13,8 +13,8 @@ import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../
 import { openSecret, sealSecret, type SealedPlace, type SealedSecret } from '../secrets/stored.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import {
-  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelText, getStudioLink, type KeyUse, listAreas, putAccount, putCaseKeys, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putSettingSeal, putStoredSecret, renewStudioKey, type Store,
-  takeAccounts, takeCaseKeys, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeSealedSettings, takeStoredSecrets,
+  type AdminTx, type AreaTx, type CallPart, type EncryptedChannelText, getStudioLink, type KeyUse, listAreas, putAccount, putAreaAccount, putCaseKeys, putChannelText, putEncryptedCall, putEncryptedSessions, putFileKey, putHiddenValues, putSettingSeal, putStoredSecret, renewStudioKey, type Store,
+  takeAccounts, takeAreaAccounts, takeCaseKeys, takeChannelTexts, takeEncryptedCalls, takeEncryptedSessions, takeFileKeys, takeHiddenValues, takeSealedSettings, takeStoredSecrets,
 } from '../store/index.ts'
 
 export interface RenewOptions {
@@ -101,6 +101,10 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
     await inArea(areaId, 'account', (tx, after: { connection: string; personId: string } | null) => takeAccounts(tx, { ...from, after }), {
       cursor: ({ connection, personId }) => ({ connection, personId }), id: ({ connection, personId }) => `${personId} at ${connection}`, put: each(putAccount),
       anew: (row) => ({ ...row, ...anew(['access', areaId, row.connection, row.personId], row) }),
+    })
+    await inArea(areaId, 'account', (tx, after: string | null) => takeAreaAccounts(tx, { ...from, after: after ?? '' }), {
+      cursor: ({ connection }) => connection, id: ({ connection }) => `the area at ${connection}`, put: each(putAreaAccount),
+      anew: (row) => ({ ...row, ...anew(['area_access', areaId, row.connection], row) }),
     })
     await inArea(areaId, 'worker_call', (tx, after: string | null) => takeEncryptedCalls(tx, { ...from, after: after ?? '' }), {
       cursor: ({ id }) => id, id: ({ id }) => id, put: each(putEncryptedCall),

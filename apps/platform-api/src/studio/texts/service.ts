@@ -18,6 +18,7 @@ import { STUDIO_TEXT_LIMITS as L, type StudioProjectTexts, type StudioSaved, typ
 import type { z } from 'zod'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
+import { refuseLocked } from '../locks/check.ts'
 import { packageFile } from '../projects/files.ts'
 import { holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { filesOf, readFiles } from '../projects/store.ts'
@@ -130,6 +131,7 @@ export async function textsOfProject(tx: OrgTx, projectId: string): Promise<Stud
 /** Takes a text into a project, or its newer version, and lets agents read it. What the project changed in it stays, unless the person says otherwise. */
 export async function takeText(env: StudioEnv, tx: OrgTx, by: Writer, projectId: string, input: Taking): Promise<StudioSaved> {
   const project = await holdProject(tx, projectId)
+  await refuseLocked(env, tx, projectId, 'project')
   if (input.base !== project.version) throw conflict('newer_version', 'Somebody saved a newer version.', { base: input.base, currentVersion: project.version, conflicts: [], total: 0 })
   const text = await db.lockText(tx, input.textId, 'use')
   if (!text) throw noText()

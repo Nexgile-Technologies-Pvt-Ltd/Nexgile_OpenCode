@@ -30,9 +30,9 @@ export const waitsOn = (deps: Pick<AppDeps, 'flags'>, orgId: string, userId: str
 export async function waitsAccess(tx: OrgTx, deps: Pick<AppDeps, 'flags' | 'now'>, actor: SpecsActor, projectId: string): Promise<{ project: SpecsProjectRef; reader: WaitReader }> {
   const project = await findLiveProject(tx, projectId)
   if (!project) throw new ApiError('not_found')
-  const { role, allowed, areas } = await allowedSpecsActions(tx, actor, project)
+  const { role, allowed, areas, guest } = await allowedSpecsActions(tx, actor, project)
   if (!role) throw new ApiError('not_found')
-  return { project, reader: waitReader(deps, tx.orgId, { userId: actor.userId, role, allowed: new Set(allowed), isForParts: areas === true }) }
+  return { project, reader: waitReader(deps, tx.orgId, { userId: actor.userId, role, allowed: new Set(allowed), seesNoCode: areas === true || guest === true }) }
 }
 
 /** The first of the list and how long it is, in the transaction of the caller. */

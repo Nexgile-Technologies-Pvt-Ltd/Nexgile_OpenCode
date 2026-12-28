@@ -2,7 +2,9 @@
  * The words for a failed call of Studio (STU-1): by the code and the status, never the English `message` (PLT-01), with the
  * request's id for what nobody expected.
  */
-import { codeOf, detailNumber, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import type { StudioLocked } from '@nexgile/platform-client'
+import { written } from '@nexgile/agent-spec/signs'
+import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 
 export interface StudioProblem {
   key: string
@@ -22,6 +24,7 @@ const LIMITS: Readonly<Record<string, string>> = {
   studio_files_per_package: 'studio.errors.fileLimit',
   studio_package_bytes: 'studio.errors.packageSize',
   comparison: 'studio.changes.note.tooLarge',
+  studio_locks: 'studio.locks.refused.limit',
 }
 
 /** The service was not there or had too much to do. The same can work a moment later. */
@@ -29,6 +32,9 @@ export const isPassing = (error: unknown): boolean => {
   const [code, status] = [codeOf(error), statusOf(error)]
   return code === 'network' || code === 'timeout' || status === 429 || (status !== undefined && status !== null && status >= 500)
 }
+
+/** The lock that keeps a project, or a file of it, as it is (ORG-4). Null: something else was refused. */
+export const lockedOf = (error: unknown): StudioLocked | null => (reasonOf(error) === 'locked' ? (detailsOf(error) as unknown as StudioLocked) : null)
 
 /** For what deletes: when it is not there any more, because the answer to an earlier press got lost or somebody else was faster, it is done. */
 export const untilGone = (deleting: Promise<unknown>): Promise<void> =>
@@ -45,6 +51,9 @@ export function studioProblem(error: unknown): StudioProblem {
   if (reasonOf(error) === 'project_right') return { key: 'studio.errors.projectRight' }
   if (code === 'forbidden' || status === 403) return { key: 'studio.errors.notAllowed' }
   if (reasonOf(error) === 'put_together') return { key: 'studio.errors.putTogether', values: { version: detailNumber(error, 'into') ?? '' } }
+  const locked = lockedOf(error)?.lock
+  if (locked) return { key: locked.path === '' ? 'studio.locks.refused.project' : 'studio.locks.refused.part', values: { part: locked.path, reason: written(locked.reason) } }
+  if (reasonOf(error) === 'locked_already') return { key: 'studio.locks.refused.already' }
   if (reasonOf(error) === 'has_releases') return { key: 'studio.errors.hasReleases' }
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }
   const limit = code === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined

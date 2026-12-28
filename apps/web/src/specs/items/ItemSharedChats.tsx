@@ -16,6 +16,7 @@
 import { LoadingStatus } from '../../shell/LoadingState'
 import { MessagesSquare } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { PlatformClient, SharedAgentChat, SharedAgentChatMessage, SharedAgentChatSummary } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
@@ -28,6 +29,7 @@ import { useNewScreens } from '../hooks/useNewScreens'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { HelperCards } from '../agent/chat/HelperCard'
 import { sharedChatAnchor } from '../paths'
+import { ItemFold } from './ItemFold'
 import { SHARED_CHATS_CHANGED, sharedChatsProblem, type ShareProblem } from '../agent/chat/share'
 
 export interface ItemSharedChatsProps {
@@ -40,6 +42,8 @@ export interface ItemSharedChatsProps {
   locale: string
   /** Raised when the item is read again (project events): the list is read again. */
   reload?: number
+  /** On the new screens (WRK-2): a folded section with its number, not there while no chat is shared. */
+  fold?: boolean
 }
 
 export type SharedChatsState = { status: 'loading' } | { status: 'ready'; items: SharedAgentChatSummary[] } | { status: 'error'; problem: ShareProblem }
@@ -112,9 +116,18 @@ function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSumm
       row.current?.scrollIntoView({ block: 'start' })
       row.current?.focus({ preventScroll: true })
     }
+    // after the page is drawn again: a folded section opens for the same address
+    let soon: ReturnType<typeof setTimeout>
+    const onHash = () => {
+      clearTimeout(soon)
+      soon = setTimeout(goThere)
+    }
     goThere()
-    window.addEventListener('hashchange', goThere)
-    return () => window.removeEventListener('hashchange', goThere)
+    window.addEventListener('hashchange', onHash)
+    return () => {
+      clearTimeout(soon)
+      window.removeEventListener('hashchange', onHash)
+    }
   }, [anchor])
   const [copy, setCopy] = useState<CopyState | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -222,6 +235,7 @@ export function ItemSharedChats(props: ItemSharedChatsProps) {
   const [asking, setAsking] = useState<SharedAgentChatSummary | null>(null)
   const [said, setSaid] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
+  const section = useRef<HTMLParagraphElement>(null)
 
   useEffect(() => {
     let live = true
@@ -245,17 +259,20 @@ export function ItemSharedChats(props: ItemSharedChatsProps) {
     return () => window.removeEventListener(SHARED_CHATS_CHANGED, onChanged)
   }, [itemKey])
 
+  // the chat that the address names: its section stands open
+  const [named, setNamed] = useState(() => (typeof window === 'undefined' ? '' : window.location.hash))
+  useEffect(() => {
+    // drawn at once: the row goes to itself right after
+    const onHash = () => flushSync(() => setNamed(window.location.hash))
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
   const drop = (share: SharedAgentChatSummary) => setList((s) => (s.status === 'ready' ? { status: 'ready', items: s.items.filter((x) => x.id !== share.id) } : s))
 
-  return (
-    <section aria-labelledby={`${id}-h`} className={SPECS_SECTION} data-item-shared-chats="">
-      <h2 id={`${id}-h`} ref={heading} tabIndex={-1} className={`${SPECS_HEADING} outline-none`}>
-        <MessagesSquare aria-hidden="true" className={SPECS_HEADING_ICON} />
-        {t('specs.workItems.sharedChats.title')}
-      </h2>
-      <p className="text-label-sm text-foreground/70">{t('specs.workItems.sharedChats.intro')}</p>
-      <SharedChatsList list={list} props={props} onRetry={() => setAttempt((n) => n + 1)} onUnshare={setAsking} />
-      <p className="sr-only" aria-live="polite" data-item-shared-chats-live="">
+  const rest = (
+    <>
+      <p ref={section} className="sr-only" aria-live="polite" data-item-shared-chats-live="">
         {said}
       </p>
       {asking && (
@@ -279,10 +296,35 @@ export function ItemSharedChats(props: ItemSharedChatsProps) {
             setSaid(t('specs.workItems.sharedChats.unshared'))
             setAsking(null)
             // its row (and the button that opened the dialog) is gone: the keyboard goes to the section's heading
-            focusSoon(() => heading.current)
+            focusSoon(() => heading.current ?? section.current?.parentElement?.querySelector<HTMLElement>('[data-item-fold="chats"] button') ?? document.querySelector<HTMLElement>('[data-item-comment-input]'))
           }}
         />
       )}
+    </>
+  )
+  if (props.fold) {
+    const failed = list.status === 'error'
+    const isNamed = list.status === 'ready' && list.items.some((share) => named === `#${sharedChatAnchor(share.id)}`)
+    return (
+      <>
+        {(failed || (list.status === 'ready' && list.items.length > 0)) && (
+          <ItemFold name="chats" key={list.status} isOpen={failed || (isNamed && named)} title={t('specs.workItems.sharedChats.title')} count={failed ? null : list.items.length}>
+            <div data-item-shared-chats=""><SharedChatsList list={list} props={props} onRetry={() => setAttempt((n) => n + 1)} onUnshare={setAsking} /></div>
+          </ItemFold>
+        )}
+        {rest}
+      </>
+    )
+  }
+  return (
+    <section aria-labelledby={`${id}-h`} className={SPECS_SECTION} data-item-shared-chats="">
+      <h2 id={`${id}-h`} ref={heading} tabIndex={-1} className={`${SPECS_HEADING} outline-none`}>
+        <MessagesSquare aria-hidden="true" className={SPECS_HEADING_ICON} />
+        {t('specs.workItems.sharedChats.title')}
+      </h2>
+      <p className="text-label-sm text-foreground/70">{t('specs.workItems.sharedChats.intro')}</p>
+      <SharedChatsList list={list} props={props} onRetry={() => setAttempt((n) => n + 1)} onUnshare={setAsking} />
+      {rest}
     </section>
   )
 }

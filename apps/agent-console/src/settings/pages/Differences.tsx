@@ -1,0 +1,73 @@
+/** What a change makes different, field by field. */
+import { useTexts } from '../../state/console.tsx'
+import { visible } from '../../ui/outside.ts'
+import { type Difference, listChanges, shortValue, writtenValue } from '../words.ts'
+
+const MOST_IN_A_LIST = 30
+
+/** `isCut`: the Runtime left some out. `now`: nothing is behind it yet, so it says what would be. */
+export function Differences({ differences, isCut, isAhead = false }: { differences: readonly Difference[]; isCut: boolean; isAhead?: boolean }) {
+  const { t } = useTexts()
+  if (differences.length === 0) return <p className="text-label text-secondary">{t('changes.differences.none')}</p>
+  return (
+    <>
+      <ul className="space-y-2">
+        {differences.map((one) => (
+          <li key={one.path.join('\n')} className="min-w-0 rounded-md border border-subtle px-3 py-2 text-label">
+            {one.path.length > 0 && <p className="font-mono text-mono-ui wrap-anywhere text-secondary">{one.path.map(visible).join(' › ')}</p>}
+            <Sides difference={one} isAhead={isAhead} />
+          </li>
+        ))}
+      </ul>
+      {isCut && <p className="mt-2 text-label text-secondary">{t('changes.differences.more')}</p>}
+    </>
+  )
+}
+
+function Sides({ difference, isAhead }: { difference: Difference; isAhead: boolean }) {
+  const { t } = useTexts()
+  const list = listChanges(difference)
+  const sides = list
+    ? ([['changes.differences.removed', list.removed], ['changes.differences.added', list.added]] as const).filter(([, values]) => values.length > 0)
+    : ([[isAhead ? 'changes.differences.now' : 'changes.differences.before', difference.before], [isAhead ? 'changes.differences.then' : 'changes.differences.after', difference.after]] as const)
+  return (
+    <dl className="grid gap-x-3 sm:grid-cols-[max-content_minmax(0,1fr)]">
+      {sides.map(([side, value]) => (
+        <div key={side} className="contents">
+          <dt className="text-secondary">{t(side)}</dt>
+          <dd className="min-w-0 wrap-anywhere">{list ? <Several values={value as readonly string[]} /> : <Value value={value} />}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Several({ values }: { values: readonly string[] }) {
+  const { t } = useTexts()
+  return (
+    <>
+      <bdi>{values.slice(0, MOST_IN_A_LIST).map((one) => visible(one)).join(', ')}</bdi>
+      {values.length > MOST_IN_A_LIST && ` ${t('changes.differences.others', { count: values.length - MOST_IN_A_LIST })}`}
+    </>
+  )
+}
+
+/** A value of a setting. What does not fit into one line can be opened. */
+export function Value({ value, name = '' }: { value: unknown; name?: string }) {
+  const texts = useTexts()
+  const short = shortValue(texts, name, value)
+  const isWhole = short !== null && (typeof value !== 'object' || value === null || (Array.isArray(value) && value.length <= 5))
+  return (
+    <>
+      {short !== null && <bdi className="wrap-anywhere">{short}</bdi>}
+      {!isWhole && (
+        <details>
+          <summary className="cursor-pointer text-label underline underline-offset-2">{texts.t('changes.value.show')}</summary>
+          <pre tabIndex={0} aria-label={texts.t('changes.value.label')} role="region" className="mt-1 max-h-96 overflow-auto rounded-md border border-subtle bg-fill-hover p-2 font-mono text-mono-ui">
+            {writtenValue(value).split('\n').map(visible).join('\n')}
+          </pre>
+        </details>
+      )}
+    </>
+  )
+}

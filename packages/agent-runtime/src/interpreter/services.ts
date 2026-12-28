@@ -42,6 +42,8 @@ export interface RunStart {
   rests?: RestsAbove
   /** The budgets of the runs above this one. Its agents take from them too. */
   budgets?: readonly HeldBudget[]
+  /** Headers from the start of the run above all others, which its calls bring to the systems that take them (`NewRun.passOn`). Left out: none. */
+  passOn?: Readonly<Record<string, string>>
   /** Somebody tries a draft (`../tries`). Left out: it is no try. */
   trial?: Trial
   /**

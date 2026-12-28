@@ -38,6 +38,8 @@ export interface Asking {
   accounts: Accounts
   /** For the try of a draft: a connection that is not for tests is not called. */
   onlyForTests: boolean
+  /** `RunFacts.passOn` */
+  passOn?: ToolCall['passOn'] | null
   signal: AbortSignal
   note(answer: ContentAnswer): Promise<void>
 }
@@ -235,7 +237,7 @@ export class Systems {
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
-  private async wayTo({ scope: { areaId, caseId, runId }, requestKey, accounts, onlyForTests }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
+  private async wayTo({ scope: { areaId, caseId, runId }, requestKey, accounts, onlyForTests, passOn }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
     const { name, kind } = tool.connection
     const own = tool.kind === 'read' ? tool.own : null
     const account = accounts.get(name)
@@ -250,7 +252,7 @@ export class Systems {
     if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: otherKind(name, connector.kind, kind) }
     const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
-    return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, from: { runId, requestKey }, outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
+    return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, from: { runId, requestKey }, ...(passOn && kind === 'mcp' && { passOn }), outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
   }
 
   /** No connector holds a run up, and none brings it down. */

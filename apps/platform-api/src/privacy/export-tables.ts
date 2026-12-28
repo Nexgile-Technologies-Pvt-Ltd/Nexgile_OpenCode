@@ -394,6 +394,13 @@ export const TABLE_FILES: Record<string, TableFile> = {
   ...STUDIO_TABLE_FILES,
 }
 
+/** Encrypted columns beside those of a table file: a part of the archive opens them with the organisation's key and writes what they hold. */
+export const OPENED_COLUMNS: Record<string, readonly string[]> = {
+  // studio-judge-answers.jsonl (QUA-1, studio/judges/privacy.ts)
+  studio_judge_answers: ['about_encrypted', 'content_encrypted'],
+  studio_judge_measurements: ['reasons_encrypted'],
+}
+
 /**
  * Every table column each kind of export carries: the named parts of export-job.ts, then `TABLE_FILES`. A column of a
  * named part is listed under the table it comes from, whatever key the part writes it as (`created_at` → `joinedAt`).
@@ -460,7 +467,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ],
     // LRN-3: in the same file, each automation's notes as they are now
     automation_notes: ['org_id', 'automation_id', 'keeps', 'notes'],
-    ...Object.fromEntries(Object.entries(TABLE_FILES).map(([table, f]) => [table, f.columns])),
+    ...Object.fromEntries(Object.entries(TABLE_FILES).map(([table, f]) => [table, [...f.columns, ...(OPENED_COLUMNS[table] ?? [])]])),
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
@@ -538,14 +545,24 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     studio_store_versions: ['org_id', 'entry_id', 'number', 'title', 'state', 'put_in_by', 'put_in_at', 'note', 'decided_by', 'decided_at', 'reason'],
     // studio-texts.json (#1771): the versions of shared texts that the person wrote
     studio_text_versions: ['org_id', 'text_id', 'version', 'title', 'note', 'written_by', 'written_at'],
+    // studio-judges.json (QUA-1): the versions of judges that the person wrote, and the answers that they marked
+    studio_judge_versions: ['org_id', 'judge_id', 'version', 'title', 'note', 'written_by', 'written_at'],
+    studio_judge_answers: ['org_id', 'id', 'judge_id', 'ready', 'mark', 'marked_by', 'marked_at'],
     // studio-agents.json (LIB-1): the agents that the person answers for, and the lists of agents that they keep
     studio_registry_notes: ['org_id', 'project_id', 'agent', 'owner_id'],
     studio_registry_outside: ['id', 'org_id', 'name', 'owner_id'],
     studio_registry_views: ['id', 'org_id', 'user_id', 'name', 'query', 'created_at'],
+    // studio-locks.json (ORG-4): what the person locked in projects, unlocked and asked to unlock
+    studio_project_locks: ['org_id', 'project_id', 'path', 'reason', 'locked_by', 'locked_at', 'ended_by', 'ended_at'],
+    studio_unlock_asks: ['org_id', 'project_id', 'lock_id', 'user_id', 'words', 'asked_at'],
     // differences.json (DFT-1's part, drift/differences/privacy.ts): whom the person asked which side is right, and what they decided
     drift_differences: ['org_id', 'project_id', 'number', 'state', 'asked_by', 'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason'],
     // skill-proposals.json (LRN-4's part, specs/skill-learning/privacy.ts): what the person decided about proposals for skills
     skill_proposals: ['org_id', 'project_id', 'kind', 'name', 'state', 'reason', 'decided_by', 'decided_at'],
+    // skill-proposals-recommended.json (LRN-5, the same part): the proposals that they recommended
+    skill_proposal_recommendations: ['org_id', 'proposal_id', 'user_id', 'project_id', 'created_at'],
+    // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
+    work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // AGT-4.2: the files of the person's chats (agent-chat-files.json, and each file itself)
     spec_agent_chat_attachments: ['id', 'org_id', 'chat_id', 'user_id', 'message_id', 'name', 'content_type', 'size_bytes', 'sha256', 'status', 'width', 'height', 'created_at', 'ready_at'],
   },

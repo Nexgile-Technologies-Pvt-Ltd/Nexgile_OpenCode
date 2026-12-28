@@ -504,7 +504,7 @@ describe('it refuses', () => {
     expect((await raw('{}', 'text/plain')).status).toBe(415)
     expect((await ask(address('/a2a/v1'), 'GET', undefined, { ...VERSION, ...bearer(await token()) })).status).toBe(405)
     for (const method of ['getTask', 'message/send', 'constructor', 'toString']) expect(no(await rpc(method, {}))[0]).toBe(-32601)
-    expect((await rest('POST', '/message:send', '{"message":')).status).toBe(400)
+    expect((await rest('POST', '/message:send', '{"message":')).body.error).toMatchObject({ code: 400, message: expect.stringContaining('JSON') })
     expect((await rest('POST', '/message:send', '[1]')).body.error).toMatchObject({ code: 400, message: expect.stringContaining('is an object') })
     expect((await rest('POST', '/message:send', {}, { 'content-type': 'text/plain' })).status).toBe(415)
     expect((await rest('GET', '/nothing')).status).toBe(404)

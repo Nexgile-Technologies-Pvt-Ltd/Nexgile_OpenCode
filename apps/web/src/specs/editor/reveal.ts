@@ -15,14 +15,18 @@ const EDGE = 8
 /** The room left above a heading that is brought to the top of what scrolls. */
 const HEADING_ROOM = 24
 
-/**
- * Selects `range`, moves the focus into the text and brings its start into sight. With `toTop` the place comes to the
- * top even when it is in sight already: a heading is chosen to read what is below it.
- */
-export function revealRange(editor: RevealEditor, range: { from: number; to: number }, options: { toTop?: boolean } = {}): void {
+export interface RevealOptions {
+  /** The place comes to the top even when it is in sight already: a heading is chosen to read what is below it. */
+  toTop?: boolean
+  /** The focus stays where it is: nobody asked for the place, or a keyboard on the screen would cover it. */
+  keepsFocus?: boolean
+}
+
+/** Selects `range`, moves the focus into the text and brings its start into sight. */
+export function revealRange(editor: RevealEditor, range: { from: number; to: number }, options: RevealOptions = {}): void {
   const { view } = editor
   uncoverText()
-  view.focus()
+  if (!options.keepsFocus) view.focus()
   // read after the focus, which the editor answers with a transaction of its own
   const { state } = editor
   const size = state.doc.content.size
@@ -30,7 +34,7 @@ export function revealRange(editor: RevealEditor, range: { from: number; to: num
   const to = Math.max(from, Math.min(range.to, size))
   view.dispatch(state.tr.setSelection(TextSelection.between(state.doc.resolve(from), state.doc.resolve(to))))
   // the editor leaves the page's own selection alone for someone who only reads: they see the place marked too
-  if (!view.editable) selectOnPage(view, from, to)
+  if (!view.editable && !options.keepsFocus) selectOnPage(view, from, to)
   bringIntoSight(view, from, options.toTop)
 }
 
@@ -45,10 +49,10 @@ export const ACTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
  * toolbar) moves the place away, and the text takes the focus only once it can be edited. Ends as soon as the person does
  * something.
  */
-export function keepInSight(editor: RevealEditor & Pick<Editor, 'isDestroyed'>, ms = OPENING_MS): void {
+export function keepInSight(editor: RevealEditor & Pick<Editor, 'isDestroyed'>, ms = OPENING_MS, options: RevealOptions = {}): void {
   const { view } = editor
   const page = view.dom.ownerDocument
-  let focused = view.editable
+  let focused = view.editable || options.keepsFocus === true
   const stop = () => {
     clearInterval(timer)
     clearTimeout(end)
@@ -59,8 +63,8 @@ export function keepInSight(editor: RevealEditor & Pick<Editor, 'isDestroyed'>, 
     const { from } = editor.state.selection
     if (!focused && view.editable) {
       focused = true
-      revealRange(editor, { from, to: from })
-    } else bringIntoSight(view, from)
+      revealRange(editor, { from, to: from }, options)
+    } else bringIntoSight(view, from, options.toTop)
   }, LOOK_MS)
   const end = setTimeout(stop, ms)
   for (const act of ACTS) page.addEventListener(act, stop, true)

@@ -12,6 +12,7 @@ import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { FoldFailed, ItemFold } from '../items/ItemFold'
 import { ownDocPath, specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { LINKS_REBUILD_MS, useProjectEventsOf } from './links-store'
@@ -49,7 +50,8 @@ export function MentionedInList({ items, orgSlug, projectKey, kind }: { items: r
   )
 }
 
-export function MentionedIn({ orgId, projectId, orgSlug, projectKey, kind, itemRef, client = platform }: { orgId: string; projectId: string; orgSlug: string; projectKey: string; kind: MentionedInKind; itemRef: string; client?: Pick<SpecsClient, 'call'> }) {
+/** `fold`: on the new screens (WRK-2) it is a folded section with its number, and not there while nothing mentions the item. */
+export function MentionedIn({ orgId, projectId, orgSlug, projectKey, kind, itemRef, client = platform, fold = false }: { orgId: string; projectId: string; orgSlug: string; projectKey: string; kind: MentionedInKind; itemRef: string; client?: Pick<SpecsClient, 'call'>; fold?: boolean }) {
   const { t } = useTranslation()
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; items: Backlink[] } | { status: 'error'; error: unknown }>({ status: 'loading' })
   const load = useCallback(async () => {
@@ -68,6 +70,17 @@ export function MentionedIn({ orgId, projectId, orgSlug, projectKey, kind, itemR
     setTimeout(() => void load(), LINKS_REBUILD_MS)
   })
   const id = `mentioned-in-${kind}`
+  if (fold) {
+    const failed = state.status === 'error'
+    if (state.status === 'loading' || (state.status === 'ready' && state.items.length === 0)) return null
+    return (
+      <ItemFold name="mentions" key={state.status} isOpen={failed} title={t('specs.mentions.mentionedIn.title')} count={failed ? null : state.items.length}>
+        <div className="flex min-w-0 flex-col items-start gap-2" data-mentioned-in-section={kind}>
+          {failed ? <FoldFailed problem={t(specsProblem(state.error).key)} onRetry={() => void load()} /> : <MentionedInList items={state.items} orgSlug={orgSlug} projectKey={projectKey} kind={kind} />}
+        </div>
+      </ItemFold>
+    )
+  }
   return (
     <section aria-labelledby={id} className={SPECS_SECTION} data-mentioned-in-section={kind}>
       <h3 id={id} className={SPECS_HEADING}>

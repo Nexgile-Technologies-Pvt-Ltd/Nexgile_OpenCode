@@ -5,7 +5,7 @@
  */
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { packPackage } from '@nexgile/agent-spec/release'
-import type { StudioLinkAgent, StudioLinkAgentDay, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkDay, StudioLinkOrder, StudioLinkReleases, TryProgress, TrySaid } from '@nexgile/agent-spec/studio-link'
+import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkDay, type StudioLinkOrder, type StudioLinkReleases, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -171,7 +171,8 @@ export class MadeUpStudio {
     const order = this.waiting.get(name ?? '')
     const handedIn = /\/files\/([^/]+)$/.exec(path)?.[1]
     if (handedIn !== undefined) return order?.takenUntil && this.handedIn.has(handedIn) ? new Response(this.handedIn.get(handedIn)) : refuse(404, 'not_found')
-    if (what === 'package') return order?.takenUntil ? new Response(this.drafts.get(name!) ?? (DRAFT.ok ? DRAFT.archive : null)) : refuse(404, 'not_found')
+    // an order for a judge is about no draft
+    if (what === 'package') return order?.takenUntil && order.order.do !== 'judge' ? new Response(this.drafts.get(name!) ?? (DRAFT.ok ? DRAFT.archive : null)) : refuse(404, 'not_found')
     if (what === 'progress') {
       if (order?.takenUntil) this.progress.set(name!, [...(this.progress.get(name!) ?? []), JSON.parse(body) as TryProgress])
       return new Response(null, { status: 204 })
@@ -213,7 +214,7 @@ export class MadeUpStudio {
         const stopped = ask.busy.filter((id) => !this.waiting.get(id)?.takenUntil)
         const orders: StudioLinkOrder[] = []
         for (const one of this.waiting.values()) {
-          if (orders.length >= ask.free || ask.busy.includes(one.order.id) || !ask.takes.includes(one.order.do)) continue
+          if (orders.length >= ask.free || ask.busy.includes(one.order.id) || !takesOrder(ask.takes, one.order.do)) continue
           if (one.takenUntil !== null && one.takenUntil >= now) continue
           Object.assign(one, { takenUntil: now + LEASE_MS, tries: one.tries + 1 })
           orders.push(one.order)

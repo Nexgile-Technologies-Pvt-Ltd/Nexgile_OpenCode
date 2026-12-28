@@ -43,10 +43,10 @@ beforeAll(() => {
 /** What a person must never read: a name of a key, a place of a value, a reference as the file has it, or a value that is none. */
 const RAW = /studio\.(changes|words|canvas)|\{\{|\}\}|undefined|\[object|NaN|[\uE000\uE001]/
 /** Changes of who somebody is. Elsewhere `role:a` is a value that somebody wrote. */
-const PEOPLE = /^(approval|entry\.owner|entry\.approved|manifest\.owner|rule\.|step\.(to|stand_in|kind)|agent|action)\b/
+const PEOPLE = /^(approval|entry\.owner|entry\.approved|manifest\.owner|rule\.|step\.(to|stand_in|kind)|agent(?!\.prompts)|action)\b/
 
 /** Only a digest is another one, and both of them say nothing to a person. */
-const DIGESTS = ['call.digest.changed', 'test.made_from.changed']
+const DIGESTS = ['call.digest.changed', 'prompt.digest.changed', 'test.made_from.changed']
 
 describe('a sign that nobody sees (#1625)', () => {
   /** The same value with such a sign in each of its texts. */

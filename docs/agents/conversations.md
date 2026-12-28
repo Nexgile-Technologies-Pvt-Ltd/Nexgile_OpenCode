@@ -140,6 +140,7 @@ A message that is refused is not written down. The error has a sentence for the 
 | --- | --- |
 | `empty`, `too_long` | There is no letter and no file in it, or it has more than 100,000 characters |
 | `content_refused` | The content checks of the area do not let it in |
+| `header_wrong` | A header of the request that [goes on to a system](starts.md#headers-that-go-on-to-the-systems) cannot go through. Each message brings its own |
 | `files_wrong` | A file cannot come with it. `fields` names each of them, such as `files.0`, with a sentence and one of [these codes](files.md#what-a-start-says-about-its-files) |
 | `files_wait` | 503: the program that looks for viruses is not done yet. Send it again after the seconds in `Retry-After` |
 | `ended` | The conversation has ended |
@@ -169,7 +170,7 @@ A message that is refused is not written down. The error has a sentence for the 
 
 1. Read `GET /conversations/<id>/messages`. Its `events` is the number up to which these messages say everything.
 2. Open `/events?after=<events>`. After a cut, send the number of the last event in `Last-Event-ID`, as `EventSource` of a browser does by itself, or in `after`.
-3. The Runtime ends each stream after 10 minutes at most, and when it is told to stop. The person is asked for again with the next one. A stream also ends within a minute after the sign-in of the person has.
+3. The Runtime ends each stream after 10 minutes at most, and when it is told to stop. Each new one looks again who asks. A stream also ends within a minute after the person has signed out.
 
 **Where a proxy holds streams back or cuts them,** ask `/events?as=list&after=<number>` once a second. The answer is JSON at once: `{ events, last }`, and `last` goes into the next request. The Console finds out by itself: when nothing comes within 3 seconds, or three streams in a row are cut, it asks instead, and tries a stream again after five minutes. [Behind a proxy](runtime.md#behind-a-proxy) says what a proxy needs.
 

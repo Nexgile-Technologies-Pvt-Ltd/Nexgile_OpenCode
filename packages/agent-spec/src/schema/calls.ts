@@ -4,7 +4,7 @@
  * | Connection | Read | Action |
  * | --- | --- | --- |
  * | `http` | method and path | method and path |
- * | `mcp` | tool and its digest | tool and its digest |
+ * | `mcp` | tool and its digest, the address of a text, or a prompt and its digest | tool and its digest |
  * | `sql` | table and columns, or a query that a person wrote | not possible |
  * | `servicenow` | table and columns | record to make or change |
  * | `sharepoint` | search | not possible |
@@ -15,6 +15,7 @@
  * No address and no secret stands here: they are in the settings of the area.
  */
 import { z } from 'zod'
+import { addressProblem, MAX_ADDRESS } from '../mcp/resource.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { PERSON_PARAMETER, readQuery } from './query.ts'
 import { FieldNameSchema, IdSchema, text } from './text.ts'
@@ -81,6 +82,25 @@ export const HttpActionCallSchema = z.strictObject({ method: z.enum(['POST', 'PU
 export const ToolCallSchema = z.strictObject({
   tool: name.describe('The name of one tool of the MCP server.'),
   digest: Sha256Schema.describe('The digest of the name, the description and both schemas of the tool. When the server changes one of them, the tool is refused.'),
+})
+
+/** A text of an MCP server, by its address. What stands in it can change each day, as in every system that is read. */
+export const ResourceReadCallSchema = z.strictObject({
+  resource: z
+    .string()
+    .superRefine((value, ctx) => {
+      const problem = addressProblem(value)
+      if (problem !== null) ctx.addIssue({ code: 'custom', message: problem })
+    })
+    .meta({ pattern: '^[A-Za-z][A-Za-z0-9+.-]*:', maxLength: MAX_ADDRESS })
+    .describe('The address of one text of the MCP server. A field of the input stands in braces: "invoices://{invoiceId}".'),
+})
+
+/** A prompt of an MCP server. It can tell an agent what to do, so it is pinned as a tool is. */
+export const PromptReadCallSchema = z.strictObject({
+  prompt: name.describe('The name of one prompt of the MCP server.'),
+  digest: Sha256Schema.describe('The digest of the prompt: its description, its values and its text with a sign in place of each value that comes later. When the server changes one of them, the prompt is refused.'),
+  values: z.record(name, TemplateSchema).describe('For each value of the prompt a fixed text, which the server gets, or a field of the input: "${input.customer}". The server never sees a field of the input. Without "values", each field of the input is the value of the same name.').optional(),
 })
 
 export const FunctionCallSchema = z.strictObject({
@@ -195,8 +215,8 @@ export const AppReadCallSchema = z.strictObject({
 export const AppActionCallSchema = z.strictObject(appCall)
 
 export const ReadCallSchema = z
-  .union([HttpReadCallSchema, ToolCallSchema, TableReadCallSchema, QueryReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema, AppReadCallSchema], {
-    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "table" with "columns", "query", "search", "facts", "function" and "version", or "action" and "version" of a ready connection.',
+  .union([HttpReadCallSchema, ToolCallSchema, ResourceReadCallSchema, PromptReadCallSchema, TableReadCallSchema, QueryReadCallSchema, SearchReadCallSchema, FactsReadCallSchema, FunctionCallSchema, AppReadCallSchema], {
+    error: 'Say how the system is read: "method" and "path", "tool" and "digest", "resource", "prompt" and "digest", "table" with "columns", "query", "search", "facts", "function" and "version", or "action" and "version" of a ready connection.',
   })
   .meta({ id: 'ReadCall' })
 export type ReadCall = z.infer<typeof ReadCallSchema>

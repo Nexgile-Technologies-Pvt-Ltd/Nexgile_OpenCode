@@ -300,7 +300,9 @@ The Features tab and the left side of a feature's or a spec's page show the same
   and Enter opens the feature or spec. A screen reader announces each row's level and position ("level 2, 1 of 3").
 - **Beside a feature or a spec.** From 1280 pixels wide, the tree stands on the left of a feature's page and of a
   spec's page, with that feature or spec marked. Narrower, and while the agent's drawer takes the room, it is a **Features**
-  section above the page, closed until you open it. A project without features shows neither.
+  section above the page, closed until you open it. A project without features shows neither. With the
+  [new screens](screen-pieces.md#the-switch) there is one tree beside a spec, which has the folders, the specs and the features with
+  their rules ([The tree beside a document](spec-folders.md#the-tree-beside-a-document)); a feature moves there in the same ways.
 
 ## Renaming and deleting
 

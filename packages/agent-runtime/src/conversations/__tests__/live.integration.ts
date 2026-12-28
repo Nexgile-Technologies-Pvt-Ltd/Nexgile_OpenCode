@@ -365,6 +365,8 @@ describe('a window that was cut off', () => {
 })
 
 describe('when something fails', () => {
+  const invoices = () => new MemoryGateway({ reads: { 'get-invoice': { run: () => ({ invoiceId: 'A-17', amount: '20.00', status: 'paid' }) } } })
+
   test('the vendor cuts it before a word was shown: it is tried again', async () => {
     let count = 0
     t.says(() => (count++ === 0 ? { pieces: ['Hal'], breaks: 'broken_answer' } : { pieces: words('Now it is whole.') }))
@@ -411,6 +413,49 @@ describe('when something fails', () => {
     await until(() => screen.types().includes('turn.ended answered'))
     expect(screen.text()).toBe('Done 😀 and good.')
     for (const text of screen.seen) expect(text.isWellFormed()).toBe(true)
+  })
+
+  test('one that is longer than it may be is written again, and the shorter one takes its place', async () => {
+    const model = t.says(() => (model.requests.length === 1 ? { pieces: words(LONG), everyMs: 20, cut: true } : { pieces: words('The invoice A-17 is paid.'), everyMs: 20 }))
+    const taken = await t.begin('Is A-17 paid?')
+    const screen = await new Screen().open(taken.conversation)
+    await until(() => screen.types().includes('turn.ended answered'))
+    expect([screen.text(), textOf(await t.answer(taken)), screen.types()]).toEqual(['The invoice A-17 is paid.', 'The invoice A-17 is paid.', ['turn.began', 'turn.ended answered']])
+    expect(screen.seen.some((text) => text.startsWith('The invoice A-17 was paid on 4 January'))).toBe(true)
+  })
+
+  test('the vendor takes no more calls behind the first words: they stay, and every call that was made counts', async () => {
+    t.gateway = invoices()
+    const model = t.says(() => (model.requests.length === 1 ? { pieces: words('I will look. '), everyMs: 45, calls: [{ name: 'get-invoice', input: { invoiceId: 'A-17' } }] } : { fails: 'bad_request' }))
+    const taken = await t.begin('Is A-17 paid?')
+    const screen = await new Screen().open(taken.conversation)
+    const failed = await t.answer(taken)
+    expect([failed.state, textOf(failed), model.requests.length]).toEqual(['failed', 'I will look.', 2])
+    await until(() => screen.types().includes('turn.failed'))
+    expect([screen.text(), screen.types()]).toEqual(['I will look.', ['turn.began', 'tool.began', 'tool.ended done', 'turn.failed']])
+    expect(failed.tokens).toBeGreaterThan(0)
+  })
+
+  test('the money of the conversation is used up in the middle: it says so, what was shown stays, and what was spent is right', async () => {
+    t.gateway = invoices()
+    await t.activate((agent) => agent.replace('tokens: 400000 }', 'tokens: 17000 }').replace('max_model_calls: 12', 'max_model_calls: 12\nmax_answer_tokens: 1000'))
+    try {
+      const model = t.says(() => ({ pieces: words('I will look. '), everyMs: 45, calls: [{ name: 'get-invoice', input: { invoiceId: `A-${model.requests.length}` } }] }))
+      const taken = await t.begin('Is it paid?')
+      const screen = await new Screen().open(taken.conversation)
+      const failed = await t.answer(taken)
+      expect(failed).toMatchObject({ state: 'failed', problem: { code: 'costs_too_much' }, canTryAgain: true })
+      const calls = model.requests.length
+      expect(calls).toBeGreaterThan(2)
+      expect(textOf(failed)).toBe(Array.from({ length: calls }, () => 'I will look.').join('\n\n'))
+      await until(() => screen.types().includes('turn.failed'))
+      expect(screen.text()).toBe(textOf(failed)!)
+      // the call that would have gone over it was not made
+      expect(failed.tokens).toBeLessThanOrEqual(17_000)
+      expect(failed.tokens).toBeGreaterThan(17_000 - 4_000)
+    } finally {
+      await t.activate()
+    }
   })
 
   test('an answer that the area refuses is written again, and the window shows the new one', async () => {

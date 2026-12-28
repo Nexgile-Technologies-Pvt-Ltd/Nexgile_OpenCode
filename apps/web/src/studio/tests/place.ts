@@ -4,8 +4,10 @@
 export const CASE_LISTS = ['open', 'ready', 'locked', 'left_out'] as const
 export type CaseList = (typeof CASE_LISTS)[number]
 
-/** `new`: a new set. `edit`: its title and its owner. `file`: a file with cases. */
-const PAGES = ['new', 'edit', 'file'] as const
+/** `new`: a new set. `edit`: its title and its owner. `file`: a file with cases. `judges`: who says whether an answer is good (QUA-1). */
+const PAGES = ['new', 'edit', 'file', 'judges'] as const
+/** They belong to no set. */
+const WITHOUT_SET: readonly TestsPage[] = ['new', 'judges']
 export type TestsPage = (typeof PAGES)[number]
 
 export interface TestsPlace {
@@ -14,9 +16,17 @@ export interface TestsPlace {
   list: CaseList | null
   /** The words that are searched among the cases of the set. */
   search: string
+  /** The judge of the library that is open: its id, the name of one that comes with the program, `new`, or `program` for a new check. */
+  judge: string | null
+  /** The file of a judge that only this project has. */
+  file: string | null
+  /** The judges of the project, and not those of the library. */
+  isProject: boolean
 }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+/** The name of a judge that comes with the program, and that of a file. */
+const NAME = /^[a-z0-9][a-z0-9-]{0,99}$/
 const among = <T extends string>(value: string | null, all: readonly T[]): T | null => all.find((one) => one === value) ?? null
 
 /** An address that somebody typed or that is old: what it cannot say is left out. */
@@ -24,11 +34,17 @@ export function placeOf(search: string): TestsPlace {
   const query = new URLSearchParams(search)
   const set = UUID.test(query.get('set') ?? '') ? query.get('set')!.toLowerCase() : null
   const page = among(query.get('page'), PAGES)
-  return { set, page: (page === 'new') === (set === null) ? page : null, list: set === null ? null : among(query.get('cases'), CASE_LISTS), search: set === null ? '' : (query.get('search')?.slice(0, 200) ?? '') }
+  const isJudges = page === 'judges' && set === null
+  const named = (key: string): string | null => (isJudges && NAME.test(query.get(key) ?? '') ? query.get(key) : null)
+  const judge = named('judge')
+  return {
+    set, page: page !== null && WITHOUT_SET.includes(page) === (set === null) ? page : null, list: set === null ? null : among(query.get('cases'), CASE_LISTS), search: set === null ? '' : (query.get('search')?.slice(0, 200) ?? ''),
+    judge, file: judge === null ? named('file') : null, isProject: isJudges && query.get('of') === 'project',
+  }
 }
 
 /** The query of the address, for `studioProjectPath`. */
-export const queryOf = ({ set = null, page = null, list = null, search = '' }: Partial<TestsPlace>): Record<string, string | null> => ({ set, page, cases: list, search: search.trim() || null })
+export const queryOf = ({ set = null, page = null, list = null, search = '', judge = null, file = null, isProject = false }: Partial<TestsPlace>): Record<string, string | null> => ({ set, page, cases: list, search: search.trim() || null, of: isProject ? 'project' : null, judge, file })
 
 /** What the service is asked for. */
 export const LIST_QUERY: Readonly<Record<CaseList, { state?: 'open' | 'ready' | 'left_out'; locked?: 'true' | 'false' }>> = {

@@ -954,6 +954,9 @@
   "skill_learning_runs": {
     "optional": true
   },
+  "skill_proposal_recommendations": {
+    "optional": true
+  },
   "skill_proposals": {
     "optional": true
   },
@@ -1235,6 +1238,9 @@
   "studio_project_origins": {
     "optional": true
   },
+  "studio_project_locks": {
+    "optional": true
+  },
   "studio_project_people": {
     "optional": true
   },
@@ -1314,6 +1320,9 @@
     "optional": true
   },
   "studio_try_steps": {
+    "optional": true
+  },
+  "studio_unlock_asks": {
     "optional": true
   },
   "studio_versions": {
@@ -1503,7 +1512,13 @@
   "work_item_links": {
     "optional": true
   },
+  "work_item_run_changes": {
+    "optional": true
+  },
   "work_item_run_items": {
+    "optional": true
+  },
+  "work_item_run_steps": {
     "optional": true
   },
   "work_item_runs": {
@@ -1573,6 +1588,18 @@
     "optional": true
   },
   "usage_lists": {
+    "optional": true
+  },
+  "studio_judges": {
+    "optional": true
+  },
+  "studio_judge_versions": {
+    "optional": true
+  },
+  "studio_judge_answers": {
+    "optional": true
+  },
+  "studio_judge_measurements": {
     "optional": true
   }
 }

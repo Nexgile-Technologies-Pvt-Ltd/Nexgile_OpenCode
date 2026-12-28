@@ -1,7 +1,7 @@
 import type { Command, Result } from '../command.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { MOST_RELEASE_BYTES, readNamed } from '../named-file.ts'
-import { accessNote, listed, nameOf, reserveNote, type MissingAccess, type Release } from '../releases.ts'
+import { accessNote, accountNote, listed, nameOf, reserveNote, type MissingAccess, type MissingAccount, type Release } from '../releases.ts'
 import { connect, RUNTIME_EXITS, RUNTIME_OPTIONS } from '../runtime.ts'
 
 interface Installed {
@@ -13,6 +13,8 @@ interface Installed {
   missingAccess?: MissingAccess[]
   /** Only there when the release uses a part that is switched off in the area. */
   missingFeatures?: string[]
+  /** Only there when an account at a business system is missing, or may not do enough. */
+  missingAccounts?: MissingAccount[]
 }
 
 /** A package that is signed and cannot run there: every place in it, and not only the first. */
@@ -44,7 +46,7 @@ export const install: Command = {
       if (err instanceof CommandError && err.more.reason === 'package_invalid') return mistakes(err)
       throw err
     }
-    const { release, missingConnections, missingModels, missingReserves, missingAccess, missingFeatures = [] } = installed
+    const { release, missingConnections, missingModels, missingReserves, missingAccess, missingAccounts, missingFeatures = [] } = installed
     const { name } = runtime.area
     const is = `${release.package} ${release.version} is installed in ${name}`
     const lacks = [
@@ -62,6 +64,7 @@ export const install: Command = {
         ...reserveNote(missingReserves, name),
         ...(release.isActive || lacks.length > 0 ? [] : [`So that they do: nexgile-agents activate ${nameOf(release)} --reason <why>`]),
         ...accessNote(missingAccess, name),
+        ...accountNote(missingAccounts, name),
       ],
     }
   },

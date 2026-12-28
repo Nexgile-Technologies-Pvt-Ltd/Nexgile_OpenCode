@@ -224,6 +224,9 @@ timeout: 5m
 | `tools` | yes | list: text | Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible. |
 | `knows` |  | list: text | Objects and rules that the agent is told about: "object:invoice". |
 | `skills` |  | list: text | Names of folders in skills/. |
+| `prompts` |  | list: fields | Prompts of MCP servers that belong to the instructions. Each is the one that its read pins, so a server cannot change what the agent has to do. |
+| `prompts[].read` | yes | text | A read whose "call" names a "prompt". |
+| `prompts[].with` |  | by name: text | A text for each value of the prompt: "${input.customer}". The agent gets it as data beside its instructions, and the server never sees it. |
 | `memory` |  | fields | What the agent remembers from one case for the next one. It gets the tools "recall" and "remember" for it. |
 | `memory.about` |  | text | The field of the input that says whom or what the memory is about, such as "customer_id". Each customer then has a memory of their own, and the model cannot ask for that of another one. Without it, all cases of the area share one memory. |
 | `memory.what` | yes | text | What the agent keeps, and what it does not: "How the customer wants to get invoices. No amounts and no complaints." |

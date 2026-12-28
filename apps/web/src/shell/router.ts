@@ -120,10 +120,11 @@ export function currentPath(): string {
  * Moves to `path` (a path with an optional query and fragment) without reloading the page. Moving to the address already
  * shown, such as with the second click of a double click, adds no entry: Back would otherwise seem to do nothing. A page
  * with words that are not stored yet is asked first (`guardLeaving`). `state` is what the new entry of the history keeps.
+ * `asked`: the person has said already what becomes of these words, so the page does not ask again.
  */
-export function navigateShell(path: string, opts: { replace?: boolean; state?: Record<string, unknown> } = {}): void {
+export function navigateShell(path: string, opts: { replace?: boolean; state?: Record<string, unknown>; asked?: boolean } = {}): void {
   path = canonicalChatUrl(path)
-  if (pageAt(path) === currentPage()) move(path, opts)
+  if (opts.asked || pageAt(path) === currentPage()) move(path, opts)
   else leaving(() => move(path, opts), { to: path })
 }
 

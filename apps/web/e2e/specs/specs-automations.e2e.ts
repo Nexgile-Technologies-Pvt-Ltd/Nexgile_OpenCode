@@ -59,6 +59,10 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { en } from '../support/session-checks.ts'
 import { editorSpec, seedDocument, writeFromOutside } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectOpenTab } from './support/project-tabs.ts'
+
+/** The empty list says one or the other: the new screens name the button that makes the first one. */
+const NONE_YET = new RegExp(`^(?:${[en('specs.automations.empty'), en('specs.automations.home.othersEmpty')].join('|')})$`)
 
 /** A connection key the scripted model accepts; nothing secret about it. */
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
@@ -122,8 +126,8 @@ test.describe('automations with runner containers', () => {
 
     // the empty list
     await page.goto(automationsPath(team.orgSlug, project.key))
-    await expect(page.locator('[data-project-tab="automations"]')).toHaveAttribute('aria-current', 'page')
-    await expect(page.locator('[data-automations-empty]')).toHaveText(en('specs.automations.empty'))
+    await expectOpenTab(page, 'automations')
+    await expect(page.locator('[data-automations-empty]')).toHaveText(NONE_YET)
     await expectNoSeriousViolations(page)
 
     // the editor, with each trigger and each action type
@@ -663,7 +667,7 @@ test('AUTO-2.2: the owner adds a design review and a code push entry from Recomm
 
     // the section: both entries, not the one whose skill does not ship; a code push entry asks for a repository first
     await page.goto(list)
-    await expect(page.locator('[data-automations-empty]')).toHaveText(en('specs.automations.empty'))
+    await expect(page.locator('[data-automations-empty]')).toHaveText(NONE_YET)
     await expect(section.getByRole('heading', { name: en('specs.automations.recommended.title') })).toBeVisible()
     await expect(section).toContainText(en('specs.automations.recommended.intro'))
     await expect(reviewCard).toHaveAttribute('data-recommended-version', '1')
@@ -751,11 +755,13 @@ test('AUTO-2.2: the owner adds a design review and a code push entry from Recomm
     await notice.locator('[data-automation-update-review-open]').click()
     const reviewing = notice.locator('[data-automation-update-review]')
     await expect(reviewing).toHaveAttribute('data-automation-update-review', '2')
-    await expect(reviewing.locator('[data-update-change]')).toHaveCount(2)
+    // the tool that reports differences follows the comments, as long as the entry does not name it (DFT-2)
+    await expect(reviewing.locator('[data-update-change]')).toHaveCount(3)
     await expect(reviewing.locator('[data-update-change="instructions"]')).toContainText(en('specs.automations.recommended.changeInstructions'))
     await reviewing.getByText(en('specs.automations.recommended.readInstructions')).click()
     await expect(reviewing.locator('[data-update-instructions]')).toHaveText(V2)
-    await expect(reviewing.locator('[data-update-tool="comment_on_document"]')).toContainText(`${en('specs.automations.toolPolicy.allow')} → ${en('specs.automations.toolPolicy.confirm')}`)
+    for (const tool of ['comment_on_document', 'report_difference'])
+      await expect(reviewing.locator(`[data-update-tool="${tool}"]`)).toContainText(`${en('specs.automations.toolPolicy.allow')} → ${en('specs.automations.toolPolicy.confirm')}`)
     await expect(reviewing.locator('[data-update-tool="suggest_spec_change"]')).toHaveCount(0)
     await expectNoSeriousViolations(page)
     // a change in the form not saved: the review says the update replaces it
@@ -776,7 +782,7 @@ test('AUTO-2.2: the owner adds a design review and a code push entry from Recomm
     await expect(notice.locator('[data-automation-update-problem]')).toHaveText(en('specs.automations.recommended.errors.versionChanged', { version: 3 }))
     await expect(reviewing).toHaveAttribute('data-automation-update-review', '3')
     await expect(reviewing.locator('[data-update-change="skill"]')).toContainText(`design-writing-rules → ${en('specs.automations.recommended.noSkill')}`)
-    await expect(reviewing.locator('[data-update-tool]')).toHaveCount(1)
+    await expect(reviewing.locator('[data-update-tool]')).toHaveCount(2)
     await expect(reviewing.locator('[data-automation-update-confirm]')).toHaveText(en('specs.automations.recommended.updateTo', { version: 3 }))
     await reviewing.locator('[data-automation-update-confirm]').click()
     await expect(page.locator('[data-automation-saved]')).toHaveText(en('specs.automations.recommended.updated'))

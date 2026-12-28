@@ -21,6 +21,7 @@ import {
 } from '../store/index.ts'
 import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
 import { fieldCode, type FieldCode } from './field-code.ts'
+import { headersOfStart, hiddenHeader, isEmpty, type PassedOn, type WrongHeader } from './passed-on.ts'
 import { hasLimit, isOpenToOne, nameInFile } from './rows.ts'
 import type { EventStart, ScheduleStart, StartForm, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
 
@@ -59,6 +60,9 @@ interface Asked {
   takesWordsForFiles?: true
   /** `StartRequest.openTo` */
   openTo?: readonly string[]
+  /** Of `StartRequest.headers`, those that a connection of the area passes on. */
+  passOn?: PassedOn
+  wrongHeader?: WrongHeader
   name: Name | null
 }
 
@@ -100,7 +104,7 @@ export class Starts {
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
-    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false } = request
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false, openTo, seesOnlyOwn = false, filesBeside, takesWordsForFiles = false, headers } = request
     // It undoes what protects a company from doing the same thing twice
     if (isTrial && !this.options.isTest) return refused('not_started_this_way', 'A trial is only possible in development, where every run is a test.')
     const asked: Asked = {
@@ -108,6 +112,7 @@ export class Starts {
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
       ...(isTrial && { isTrial }), ...(openTo && { openTo }), ...(filesBeside && { filesBeside }), ...(takesWordsForFiles && { takesWordsForFiles }),
+      ...this.passedOn(areaId, headers),
       name: idempotencyKey === undefined ? null : this.nameOf(`${by.id} ${idempotencyKey}`, idempotencyKey, true),
     }
     const result = await this.untilDone(asked)
@@ -117,10 +122,10 @@ export class Starts {
   }
 
   /** For an event whose sender has shown who it is: `EventDoor` asks for that. */
-  async startByEvent({ areaId, trigger, id, accessKey, input }: EventStart): Promise<StartResult> {
+  async startByEvent({ areaId, trigger, id, accessKey, input, headers }: EventStart): Promise<StartResult> {
     const sender = accessKey === null ? '' : `${accessKey} `
     const name = id === null ? null : this.nameOf(`${sender}${id}`, id)
-    const asked: Asked = { areaId, find: { id: trigger }, kind: 'event', by: { kind: 'event', id: trigger }, forPerson: null, accessKey, input, leavesOut: true, name }
+    const asked: Asked = { areaId, find: { id: trigger }, kind: 'event', by: { kind: 'event', id: trigger }, forPerson: null, accessKey, input, leavesOut: true, ...this.passedOn(areaId, headers), name }
     const { files } = this.options
     const brought = files?.isOn(areaId) ? files.broughtBy(areaId, giverOf(asked)) : null
     let isUsed = false
@@ -165,6 +170,12 @@ export class Starts {
     return this.refuse({ areaId, by: { kind: 'event', id: trigger } }, trigger, reason, message)
   }
 
+  private passedOn(areaId: string, headers: StartRequest['headers']): Pick<Asked, 'passOn' | 'wrongHeader'> {
+    if (!headers) return {}
+    const found = headersOfStart(this.options.passesOn?.(areaId) ?? [], headers)
+    return 'wrong' in found ? { wrongHeader: found.wrong } : isEmpty(found.passOn) ? {} : { passOn: found.passOn }
+  }
+
   private nameOf(name: string, text: string | null = null, holdsInput = false): Name {
     const [first, ...others] = this.nameDigests(sha256(name)).map((one) => `hidden:${one.digest}`)
     return { kept: [shortened(name), first!, ...others], text, holdsInput }
@@ -173,12 +184,13 @@ export class Starts {
   /**
    * The plain digest of the input, to see whether a name came with the same one before. The same file, sent a second time, has another number and is
    * the same input. Null: nobody can say it, because a file of it is not here any more, such as one that was sent a second time and that no run has
-   * begun with. Then the name counts alone. `wait`: nobody has looked into one of the files yet, so nobody knows which one it is.
+   * begun with. Then the name counts alone. A header that goes on to a system belongs to it. `wait`: nobody has looked into one of the files yet, so nobody knows which one it is.
    */
   private async digestOfInput(asked: Asked): Promise<string | null | 'wait'> {
     if (!asked.name?.holdsInput) return null
-    const { areaId, filesBeside } = asked
-    const input = filesBeside ? { input: asked.input, files: filesBeside } : asked.input
+    const { areaId, filesBeside, passOn } = asked
+    const given = filesBeside ? { input: asked.input, files: filesBeside } : asked.input
+    const input = passOn ? { given, headers: passOn } : given
     const { files } = this.options
     const ids = files?.isOn(areaId) ? fileIdsIn(input) : []
     if (ids.length === 0) return digestOf(input, new Map())
@@ -209,6 +221,7 @@ export class Starts {
     const opened = await this.open(asked)
     if ('kind' in opened) return opened
     const { row, start, trigger } = opened
+    if (asked.wrongHeader) return this.refuse(asked, row.id, 'header_wrong', asked.wrongHeader.message)
     const at = this.options.clock.now()
     const run: ExprValues['run'] = { id: Bun.randomUUIDv7(), caseId: null, startedAt: (asked.schedule?.plannedAt ?? at).toISOString(), timeZone: start.workflow.time_zone }
     let { input } = asked
@@ -313,17 +326,17 @@ export class Starts {
       if (kept && !('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
       return result
     }
-    this.options.onNew?.({ areaId, runId, caseId, workflow: row.workflow, input, at })
+    await this.options.onNew?.({ areaId, runId, caseId, workflow: row.workflow, input, at })
     if (waits) this.options.onWaits()
-    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at }))
+    else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at, passOn: asked.passOn }))
     return result
   }
 
   private async write(
-    tx: AreaTx, { by, forPerson, accessKey }: Asked,
+    tx: AreaTx, { by, forPerson, accessKey, passOn }: Asked,
     { row, start, runId, caseId, at, input, content, waits }: { row: ReadyTrigger; start: CheckedStart; runId: string; caseId: string; at: Date; input: Kept; content: ContentNote | null; waits: boolean },
   ): Promise<void> {
-    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
+    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, passOn, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
     await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits })
   }
 
@@ -398,6 +411,8 @@ export class Starts {
     if ((await content.check({ areaId, caseId, place: 'input', value: key })).value !== key) {
       return { hides: true, refusal: await this.refuse(asked, row.id, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
     }
+    const hidden = asked.passOn ? await hiddenHeader(content, { areaId, caseId }, asked.passOn) : null
+    if (hidden) return { hides: true, refusal: await this.refuse(asked, row.id, 'header_wrong', hidden.message) }
     // Where a number was, there may be a sign now, and a sign is a text
     const problems = checkData(workflow.input, value)
     if (problems.length > 0) return { hides, refusal: await this.refuse(asked, row.id, 'input_wrong', 'The area hides values of this input, and what is left does not fit the workflow any more.', problems.map((one) => ({ ...one, word: 'hidden' }))) }
@@ -497,8 +512,8 @@ function withNumbers(shape: ObjectData, value: JsonObject, { places }: GivenFile
 
 /** What the program of a run begins with. */
 export function runStart(from: {
-  areaId: string; runId: string; caseId: string; workflow: string; releaseDigest: string; startedBy: RunStart['startedBy']; forPerson: string | null; input: JsonObject; content: ContentNote | null; createdAt: Date
+  areaId: string; runId: string; caseId: string; workflow: string; releaseDigest: string; startedBy: RunStart['startedBy']; forPerson: string | null; input: JsonObject; content: ContentNote | null; createdAt: Date; passOn?: PassedOn | null
 }): RunStart {
-  const { areaId, runId, caseId, releaseDigest, createdAt, ...rest } = from
-  return { ...rest, scope: { areaId, runId, caseId, releaseDigest }, startedAt: createdAt.toISOString(), level: 1, parentRunId: null }
+  const { areaId, runId, caseId, releaseDigest, createdAt, passOn, ...rest } = from
+  return { ...rest, ...(passOn && { passOn }), scope: { areaId, runId, caseId, releaseDigest }, startedAt: createdAt.toISOString(), level: 1, parentRunId: null }
 }

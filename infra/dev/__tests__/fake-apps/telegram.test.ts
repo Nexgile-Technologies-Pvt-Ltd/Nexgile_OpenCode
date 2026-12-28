@@ -319,6 +319,7 @@ it('says what is wrong in a call', async () => {
     row('a change into nothing', 'editMessageText', { ...mia(), message_id: text, text: ' ' }, 'message text is empty'),
     row('a new text for a file', 'editMessageText', { ...mia(), message_id: file, text: 'x' }, 'there is no text in the message to edit'),
     row('the same buttons again', 'editMessageReplyMarkup', { ...mia(), message_id: text, reply_markup: keyboard }, 'message is not modified'),
+    row('an answer to a message that is not there', 'sendMessage', { ...mia(), text: 'x', reply_parameters: { message_id: 999_999 } }, 'message to be replied not found'),
     row('a sign of dancing', 'sendChatAction', { ...mia(), action: 'dancing' }, 'wrong parameter action'),
     row('a file that is not there', 'getFile', { file_id: 'none' }, 'invalid file_id'),
     row('201 characters after a press', 'answerCallbackQuery', { callback_query_id: press, text: 'x'.repeat(201) }, 'MESSAGE_TOO_LONG'),

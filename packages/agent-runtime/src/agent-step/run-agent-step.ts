@@ -46,12 +46,12 @@ import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
 import { callModel, type ModelStepResult, type Watch } from './model-step.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
 import { askRule, readSkill, type StepRule } from './own-tools.ts'
-import { buildFirstMessage, buildInstructions, chatMessage, type SourceText } from './prompt.ts'
+import { buildFirstMessage, buildInstructions, chatMessage, type PromptParts, type ServerPrompt, type SourceText } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { SameQuestions } from './same-questions.ts'
 import { signOf, Sources } from './sources.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
-import { callTool, type ToolOutcome } from './tool-step.ts'
+import { callTool, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, StepTool } from './types.ts'
 
 /** How often the model may repair an answer that does not fit the output schema. */
@@ -112,11 +112,11 @@ class AgentStep {
   private readonly decision: Decision | null
   /** Not null in a conversation: what its answer can name. */
   private readonly sources: Sources | null
+  /** What the instructions and the first message are made of, apart from what is read when the step begins. */
+  private readonly parts: PromptParts
+  private system = ''
   /** In a conversation: what it has said before it used its tools. It belongs to the answer, because the person has read it. */
   private said = ''
-  private readonly system: string
-  /** The first messages, with the text of the files that the input names. */
-  private readonly first: (files: readonly SourceText[]) => ModelMessage[]
   /** Stops Pi's loop, not a call that is running: those are stopped by the engine or by their time limit. */
   private readonly loop = new AbortController()
 
@@ -180,20 +180,24 @@ class AgentStep {
     let skillTool = SKILL_TOOL
     while (this.tools.has(skillTool)) skillTool += '-text'
     if (agent.skills.length > 0) this.offer(this.skillTool(skillTool))
-    const parts = { ...agent, ...request, skillTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
-    this.system = buildInstructions(parts)
-    this.first = (files) => {
-      if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] }) }]
-      const { timeZone } = request.time
-      const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
-      return [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, files }) }]
-    }
+    this.parts = { ...agent, ...request, skillTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
+  }
+
+  /** The first messages, with the text of the files that the input names. */
+  private first(parts: PromptParts, files: readonly SourceText[]): ModelMessage[] {
+    const { chat, time: { timeZone } } = this.request
+    if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] }) }]
+    const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
+    return [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, files }) }]
   }
 
   async run(): Promise<AgentStepResult> {
-    const files = await this.readFiles()
-    if (files !== null) {
-      this.messages.push(...this.first(files))
+    const serverPrompts = await this.readPrompts()
+    const files = serverPrompts && (await this.readFiles())
+    if (serverPrompts && files) {
+      const parts = { ...this.parts, serverPrompts }
+      this.system = buildInstructions(parts)
+      this.messages.push(...this.first(parts, files))
       await this.work()
     }
     if (this.escaped) throw this.escaped.error
@@ -207,6 +211,30 @@ class AgentStep {
       observationIds: [...this.seen],
       receipts: this.receipts,
     }
+  }
+
+  /**
+   * The prompts of servers that belong to the instructions. They go through the gateway as every read, with signs in place of the values. Null:
+   * one of them cannot be used, and `ending` says why. Without a part of its instructions, an agent does not begin.
+   */
+  private async readPrompts(): Promise<ServerPrompt[] | null> {
+    const prompts: ServerPrompt[] = []
+    for (const [index, { ref, title, signs, values }] of (this.request.agent.prompts ?? []).entries()) {
+      const fail = (why: string, code: AgentStepFailure = 'prompt_refused'): null => {
+        this.ending = { kind: 'failed', code, message: `The prompt "${title}" belongs to the instructions of this agent, and it cannot be used. ${why}`, attemptId: null }
+        return null
+      }
+      if (typeof values === 'string') return fail(values)
+      const told = await this.callGateway(ref, `${this.request.key}/prompt-${index + 1}`, signs, [], { keepsOutput: true })
+      this.use.activeMs += told.ms
+      if (told.kind === 'unknown') return fail('Nobody knows what its server said.')
+      const { until } = this.request
+      if (told.isError) return fail(told.problem ?? told.text, until && this.services.ctx.now() >= until ? 'overdue' : undefined)
+      const text = (told.output as { text?: Json } | null)?.text
+      if (typeof text !== 'string') return fail('Its server gave no text.')
+      prompts.push({ id: ref.id, title, text, values })
+    }
+    return prompts
   }
 
   /** The text of the files that the input names. Null: the rules of the area do not let one of them in, and `ending` says so. */
@@ -430,8 +458,7 @@ class AgentStep {
   }
 
   private gatewayTool({ ref, name, description, input, documents, title }: StepTool): Omit<Offered, 'check'> {
-    const { ctx, gateway, stops } = this.services
-    const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy, reader } = this.request
+    const { reader } = this.request
     return {
       ref,
       name,
@@ -447,15 +474,20 @@ class AgentStep {
           this.ending ??= NOT_WANTED
           return { kind: 'told', text: 'The person who asked has stopped the answer. Nothing happened.', isError: true, receipt: null, ms: 0 }
         }
-        const outcome = await callTool({
-          ctx, gateway, stops, workflowId, until, keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null),
-          request: { scope, requestKey, tool: ref, input: given, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }) },
+        const outcome = await this.callGateway(ref, requestKey, given, observationIds, {
+          keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null),
           ...(reader && { onApproval: (id, state) => reader.tell({ type: 'approval', ...which, id, state }) }),
         })
         await reader?.tell({ type: 'tool.ended', ...which, ...(outcome.kind === 'unknown' ? { state: 'unknown', id: outcome.attemptId } : { state: outcome.isError ? 'not_done' : 'done', id: outcome.receipt }) })
         return outcome
       },
     }
+  }
+
+  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], more: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'onApproval'>): Promise<ToolOutcome> {
+    const { ctx, gateway, stops } = this.services
+    const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy } = this.request
+    return callTool({ ctx, gateway, stops, workflowId, until, ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }) } })
   }
 
   private ruleTool(rule: StepRule): Omit<Offered, 'check'> {

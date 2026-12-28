@@ -49,6 +49,8 @@ export const STUDIO_RELEASE_LIMITS = {
   findings: 20,
   entries: 100,
   cases: 200,
+  judges: 100,
+  notGood: 100,
   editors: 100,
   /** Owners and Admins that the page names, those who may approve first. */
   approvers: 50,
@@ -106,6 +108,24 @@ const StudioTestSide = z.strictObject({
   ms: Count.nullable(),
 })
 
+/** What one judge said in all runs together. `average` is on its scale from `least` to `most`, 0 to 1 is no and yes. */
+export const StudioReportJudge = z.strictObject({
+  title: z.string(),
+  version: Count.nullable(),
+  least: Count,
+  most: Count,
+  /** Answers with a result, how many of them were good, and those without a result. */
+  judged: Count,
+  good: Count,
+  none: Count,
+  average: z.number().nullable(),
+  /** False: a program judges, which costs nothing. */
+  asksModel: z.boolean(),
+  /** Null: nobody knows a price. */
+  costUsd: z.string().nullable(),
+})
+export type StudioReportJudge = z.infer<typeof StudioReportJudge>
+
 export const StudioTestReport = z.strictObject({
   id: Id,
   source: z.enum(STUDIO_REPORT_SOURCES),
@@ -137,6 +157,10 @@ export const StudioTestReport = z.strictObject({
     message: z.string().nullable(),
     numbers: z.strictObject({ cases: Count, runs: Count, team: StudioTestSide, alone: StudioTestSide }).nullable(),
   }).nullable(),
+  /** What the judges say about the answers (QUA-1): how good they are, and not only that they are good enough. Those with the most bad answers first. The locked cases are not in it. */
+  judges: z.array(StudioReportJudge).max(L.judges),
+  /** What they did not find good, the lowest results first. `most`: the best result on the scale. Null: there is no result. */
+  notGood: z.array(z.strictObject({ caseId: z.string(), caseTitle: z.string(), judge: z.string(), result: Count.nullable(), least: Count, most: Count, reason: z.string() })).max(L.notGood),
   /** The program that ran them. */
   ranIn: z.string(),
 })

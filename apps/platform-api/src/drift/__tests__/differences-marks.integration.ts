@@ -200,6 +200,48 @@ describe('it goes with the difference', () => {
     for (const t of await both(s)) expect([t.status, says(t)[1], t.comments[1]!.source, t.resolvedBy]).toEqual(['resolved', 'Both sides say the same now.', 'automation', P.owner.userId])
   })
 
+  test('a person says which document is right: its mark is resolved with that, by them, and the other one stays until its text is changed', async () => {
+    const s = await live({ markdown: { requirements: REQUIREMENTS('60 days'), design: DESIGN() } })
+    await record(s, byAutomation(s), { ...basket(s), code: [], passages: [requirement(s, '2.2', { value: '60 days' }), design(s)] })
+    await marked()
+    expect((await decide(s, P.editor, { answer: 'text_wrong', right: 1 })).status).toBe(200)
+    await marked()
+    const [r] = await threads(s, 'requirements')
+    expect([r!.status, says(r!)[1], r!.comments[1]!.source, r!.resolvedBy]).toEqual(['resolved', 'This document is right, and another one has to change.', 'person', P.editor.userId])
+    expect((await threads(s, 'design')).map((t) => [t.status, t.comments.length])).toEqual([['open', 1]])
+    expect(await findings(s)).toBe(1)
+    // taken back: both may have to change again
+    expect((await reopen(s, P.editor)).status).toBe(200)
+    await marked()
+    expect((await both(s)).map((t) => t.status)).toEqual(['open', 'open'])
+    expect((await decide(s, P.editor, { answer: 'text_wrong', right: 1 })).status).toBe(200)
+    await marked()
+    await type(s.design, (md) => md.replace('90 days', '60 days'))
+    expect((await one(s)).state).toBe('gone')
+    await marked()
+    expect((await both(s)).map((t) => t.status)).toEqual(['resolved', 'resolved'])
+  })
+
+  test('three things are said and the code is wrong: only the document that says what the right side says is settled', async () => {
+    const s = await live({ markdown: { requirements: REQUIREMENTS(), design: DESIGN('30 days') } })
+    await record(s, byAutomation(s), basket(s, { passages: [requirement(s), design(s, { says: 'It deletes baskets that nobody opened for 30 days.', value: '30 days' })] }))
+    await marked()
+    expect((await decide(s, P.admin, { answer: 'code_wrong', right: 1 })).status).toBe(200)
+    await marked()
+    expect((await threads(s, 'requirements')).map((t) => [t.status, says(t)[1]])).toEqual([['resolved', 'This document is right, and the code has to change.']])
+    expect((await threads(s, 'design')).map((t) => [t.status, t.comments.length])).toEqual([['open', 1]])
+  })
+
+  test('the code is right and one document says the same: only the other one stays', async () => {
+    const s = await live({ markdown: { requirements: REQUIREMENTS(), design: DESIGN('60 days') } })
+    await record(s, byAutomation(s), basket(s, { passages: [requirement(s), design(s, { says: 'It deletes baskets that nobody opened for 60 days.', value: '60 days' })] }))
+    await marked()
+    expect((await decide(s, P.admin, { answer: 'text_wrong', right: 3 })).status).toBe(200)
+    await marked()
+    expect((await threads(s, 'requirements')).map((t) => t.status)).toEqual(['open'])
+    expect((await threads(s, 'design')).map((t) => [t.status, says(t)[1]])).toEqual([['resolved', 'This document is right, and another one has to change.']])
+  })
+
   test('the code is put right by a push: resolved; the change is taken back: open again', async () => {
     const s = await withMarks()
     await push(s, { [s.file]: CODE(90) })

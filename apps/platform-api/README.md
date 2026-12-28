@@ -610,6 +610,11 @@ exports each one to `.nexgile/skills/<name>/SKILL.md` and imports it back
 | `GET /spec-projects/:projectId/skill-proposals?state=waits\|decided&cursor` | `specs.skillProposals.list` (LRN-4) | `specs.document.read` |
 | `GET /spec-projects/:projectId/skill-proposals/:proposalId` | `specs.skillProposals.get` (LRN-4: the change against the skill as it is now, and the places the reader may open) | `specs.document.read` |
 | `POST /spec-projects/:projectId/skill-proposals/:proposalId/reject` `{ reason? }` | `specs.skillProposals.reject` (LRN-4, `Idempotency-Key`) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/accept` `{ revision? }` | `specs.skillProposals.accept` (LRN-5, `Idempotency-Key`, as the four below; `revision`: the skill as it was shown, needed for a change of one; 409 `stale_revision`, `already_decided`, or `conflict` with `details.reason`) | `specs.document.edit`, and for a new automation the person it is for |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/go-back` | `specs.skillProposals.goBack` (LRN-5: 30 days, while what was made is as it was made) | `specs.document.edit` |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/recommend` `{ recommend }` | `specs.skillProposals.recommend` (LRN-5) | `specs.document.comment` |
+| `POST /spec-projects/:projectId/skill-proposals/:proposalId/send` | `specs.skillProposals.send` (LRN-5: one notification to the person a new automation is for) | `specs.document.edit` |
+| `GET`, `POST /spec-projects/:projectId/skill-proposals/:proposalId/try` | `specs.skillProposals.tried`, `.try` (LRN-5: what a try asks and costs, and the newest one; POST starts up to ten `skill_try` agent jobs) | `specs.document.edit` |
 
 - **The list** answers each live skill's name, title, front matter fields (`description` cut to 4,096 characters, a
   category it does not know as `general`), `issues` (`description_required`, `description_too_long`,
@@ -3332,6 +3337,11 @@ per run. How it works for people: [docs/specs/run-in-cloud.md](../../docs/specs/
   is the move to In review, and "finished without a pull request" is commented only by `handoff.resync` with `noPr`,
   `NO_PR_GRACE_MS` (a minute) later, when the run still has none. A pull request whose address names the run's
   repository is linked by its github.com address (`prLinkUrl`).
+- `steps.ts`, `steps-shown.ts`, `changes.ts` (CWK-2, behind `specs.run_steps`): the six steps of a run that builds, round by
+  round. `makeSteps` writes a round's rows when it is asked for; `applyRunSteps` takes the runner's `work_item_thread.steps` and
+  believes them only where the platform cannot look itself (`believed`: a pull request is done when the run's is known);
+  `closeSteps` settles them when the run ends; `shownSteps` is what the API answers. `askForChange` queues the run again
+  with the next round, under the same locks and limits as a new run.
 - `start-cloud-task.ts`: `startCloudTask` for SAG-04's automations, as the person the automation runs as (`runAs`):
   with `workItemId`, `createCloudRun` with `source: 'automation'`; without, `createCloudTaskRun`, a run with no item
   whose thread's task is the prompt (title: its first line; `task_prompt` is set to null once the run is running or

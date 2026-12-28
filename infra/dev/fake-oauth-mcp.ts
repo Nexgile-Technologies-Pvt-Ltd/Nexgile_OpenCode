@@ -25,7 +25,10 @@
  *   `state`, which only the test that started the sign-in knows): `GET /_dev/sign-in?state=…` answers that sign-in's
  *   counts (exchanges, refreshes, revocations, MCP tool calls, API calls, refused calls) and never a token, code or
  *   state; `POST /_dev/sign-in?state=…` with `{ "tokenLifetimeSeconds": n }` (1 to 86400) gives that sign-in's tokens
- *   that lifetime, before Approve is pressed.
+ *   that lifetime, before Approve is pressed;
+ * - `/servers/<name>/mcp`: more servers, each with a sign-in of its own, in both versions of the protocol (CNX-11, #2019;
+ *   `fake-oauth-mcp/servers.ts`). `GET /servers` lists them with what to enter. These refuse what the documents of the
+ *   protocol say that a server has to refuse; the one above takes more than a real one does.
  *
  * Tokens are per sign-in, so one test revoking its grant never signs another out of the same shared server.
  *
@@ -41,7 +44,10 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { MadeUpServers } from './fake-oauth-mcp/servers.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
+
+export { BY_HAND, KEY, type KnownBy, type MadeUpKind, MadeUpServers, type OneServer, partsShop, type ProofWay, roomsDesk, type SignInKind } from './fake-oauth-mcp/servers.ts'
 
 export const FAKE_OAUTH_MCP_PORT = 4130
 /** The prefix of every access token the server issues (`fake-access-token-<random>`). */
@@ -62,6 +68,8 @@ export interface FakeOAuthMcpOptions {
   /** Seconds an access token lives (default 3600); a sign-in may ask for less through `/_dev/sign-in`. */
   tokenLifetimeSeconds?: number
   log?: (line: string) => void
+  /** The time of the servers below `/servers/`, in milliseconds. */
+  now?: () => number
 }
 
 /** What a test sees of one sign-in (keyed by its `state`). The HTTP view (`/_dev/sign-in`) leaves `tokens` out. */
@@ -85,6 +93,8 @@ export interface FakeSignIn {
 export interface FakeOAuthMcp {
   /** The server's own address (`http://<host>:<port>`); the MCP endpoint is `${url}/mcp`, the API `${url}/api/`. */
   url: string
+  /** The servers below `/servers/`. */
+  servers: MadeUpServers
   /** Authorization headers the MCP endpoint received. */
   authorizations: string[]
   /** Authorization codes the token endpoint exchanged. */
@@ -346,12 +356,14 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
     json(res, 200, counts)
   }
 
+  const servers = new MadeUpServers(options.now)
   const server: Server = createServer(async (req, res) => {
     const host = req.headers.host ?? '127.0.0.1'
     const base = `http://${host}`
     const url = new URL(req.url ?? '/', base)
     log(`[fake-oauth-mcp] ${req.method} ${url.pathname}`)
     try {
+      if (await servers.answer(req, res, url)) return
       if (url.pathname === '/mcp') return await mcp(req, res)
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return api(req, res, url)
       if (url.pathname.startsWith('/_dev/')) return await dev(req, res, url)
@@ -420,8 +432,10 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
   const listenHost = options.host ?? '127.0.0.1'
   const url = `http://${listenHost === '0.0.0.0' ? '127.0.0.1' : listenHost}:${port}`
   if (!browserUrl) browserUrl = `http://localhost:${port}`
+  servers.at = url
   return {
     url,
+    servers,
     authorizations,
     exchangedCodes,
     toolCalls,
@@ -474,8 +488,10 @@ async function main(): Promise<void> {
     await server.close()
     process.exit(0)
   }
-  process.on('SIGINT', stop)
-  process.on('SIGTERM', stop)
+  // the types of the Runtime's packages know no signals of a process
+  const signals = process as unknown as { on(event: 'SIGINT' | 'SIGTERM', listener: () => void): void }
+  signals.on('SIGINT', () => void stop())
+  signals.on('SIGTERM', () => void stop())
 }
 
 if (import.meta.main) {

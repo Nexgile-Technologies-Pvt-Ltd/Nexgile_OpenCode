@@ -88,6 +88,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'model') return models(here)
       if (/^(?:tools|knows|team\.tools)\.\*$/.test(where)) return tools(here)
       if (where === 'skills.*') return things(here, 'skills')
+      if (where === 'prompts.*.read') return things(here, 'reads').filter(({ name }) => textAt(here.value('reads', name), ['call', 'prompt']) !== '')
       if (where === 'memory.about') return fieldsOf(at(file, ['input']))
       if (where === 'team.helpers.*.agent') return things(here, 'agents').filter(({ name }) => name !== here.id)
       return where === 'team.helpers.*.hands_over.*' ? things(here, 'objects') : null
@@ -155,6 +156,7 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
   const where = patternOf(path)
   const last = path.at(-1)
   switch (here.part) {
+    case 'agents': return where === 'prompts.*.with' ? inputOf(here, 'reads', textAt(file, [...path.slice(0, -1), 'read'])) : null
     case 'workflows': {
       if (where === 'triggers.*.input') return fieldsOf(at(file, ['input']))
       if (last !== 'with') return null
@@ -174,7 +176,7 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
         if (rule !== '') return fieldsOf(here.value('rules', rule).output)
         const step = askingSteps(here, textAt(file, ['workflow'])).find(({ id }) => id === textAt(file, [...path.slice(0, -1), 'step']))
         if (step?.kind === 'rule') return fieldsOf(here.value('rules', String(step.rule)).output)
-        return listAt(step, ['form']).filter(isFields).flatMap(({ id, label, help, required }) => (typeof id === 'string' ? [{ name: id, ...about({ title: label, description: help }), isRequired: required === true }] : []))
+        return listAt(step, ['form']).filter(isFields).flatMap(({ id, label, help, required, kind, types }) => (typeof id === 'string' ? [{ name: id, ...about({ title: label, description: help }), isRequired: required === true, ...(kind === 'file' && { shape: { type: 'string', format: 'file', ...(Array.isArray(types) && { types }) } }) }] : []))
       }
       const what = tested(here)
       return where === 'input' && what ? inputOf(here, what.part, what.id) : null

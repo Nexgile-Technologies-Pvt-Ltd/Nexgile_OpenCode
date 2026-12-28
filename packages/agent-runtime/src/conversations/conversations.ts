@@ -22,6 +22,7 @@ import {
   renameConversation, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, type TalkEventRow, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
+import { headersOfStart, hiddenHeader, isEmpty, type PassedOn } from '../triggers/passed-on.ts'
 import { runStart } from '../triggers/starts.ts'
 import { digestOf, type Handed, handedIn, placesOf, saidFiles } from './handed.ts'
 import { Eyes, wordsOf } from './eyes.ts'
@@ -112,12 +113,15 @@ export class Conversations {
     if (active.releaseState !== 'installed') return RELEASE_REVOKED
     const wrong = wrongText(text, handed)
     if (wrong) return wrong
+    const brought = headersOfStart(this.options.passesOn?.(areaId) ?? [], request.headers)
+    if ('wrong' in brought) return refused('header_wrong', brought.wrong.message)
+    const passOn = isEmpty(brought.passOn) ? undefined : brought.passOn
     const answering = read(await releases.load(areaId, active.releaseDigest), agent, active.releaseId, active.releaseDigest)
     if (!answering) return RELEASE_UNUSABLE
 
     const at = clock.now()
     const [conversation, caseId, runId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-    const checked = await this.check(areaId, caseId, text, saidFiles(handed))
+    const checked = await this.check(areaId, caseId, text, saidFiles(handed), passOn)
     // of a conversation that did not come into being, nothing stays
     const forget = async (...parts: Uint8Array[]): Promise<void> => {
       if ('hides' in checked ? checked.hides : checked.found) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'conversations.forget')
@@ -140,7 +144,7 @@ export class Conversations {
       if (release.kind === 'none' || release.release.id !== answering.releaseId || release.kind === 'revoked') throw new Again()
       await takeCase(tx, { package: name, workflow, key: conversation, caseId, runId, until: at, at })
       await setCaseKey(tx, caseId, wrapCaseKey(keys, { areaId, caseId }, caseKey))
-      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: kept, note: checked.note, at, waits: false })
+      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: kept, passOn, note: checked.note, at, waits: false })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
       if (!(await addConversation(tx, { id: conversation, personId: person.id, package: name, agent, caseId, firstRunId: runId, releaseId: answering.releaseId, title, beginKey: names[0]!, keepMs: answering.keepMs, at }))) throw new Again()
       await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false })
@@ -148,7 +152,7 @@ export class Conversations {
       await forget(said, title)
       throw error
     })
-    this.options.onReady(runStart({ areaId, runId, caseId, workflow, releaseDigest: answering.digest, startedBy: { kind: 'person', id: person.id }, forPerson, input, content: checked.note, createdAt: at }))
+    this.options.onReady(runStart({ areaId, runId, caseId, workflow, releaseDigest: answering.digest, startedBy: { kind: 'person', id: person.id }, forPerson, input, content: checked.note, createdAt: at, passOn }))
     return { kind: 'taken', conversation, turn: 1, runId, isNew: true }
   }
 
@@ -168,6 +172,9 @@ export class Conversations {
     if (!active || !isOpenTo(active, person)) return NO_MORE_TALKS
     const wrong = wrongText(text, handed)
     if (wrong) return wrong
+    const brought = headersOfStart(this.options.passesOn?.(areaId) ?? [], request.headers)
+    if ('wrong' in brought) return refused('header_wrong', brought.wrong.message)
+    const passOn = isEmpty(brought.passOn) ? undefined : brought.passOn
     // its data is deleted, or nobody has the key any more
     if (caseKey === null) return UNREADABLE
     const at = clock.now()
@@ -177,7 +184,7 @@ export class Conversations {
     if (row.turns >= most) return tooMany(most)
 
     const { caseId } = row
-    const checked = await this.check(areaId, caseId, text, saidFiles(handed))
+    const checked = await this.check(areaId, caseId, text, saidFiles(handed), passOn)
     if ('refusal' in checked) return checked.refusal
     const runId = Bun.randomUUIDv7()
     const said = await this.texts.closeSaid({ areaId, runId }, caseKey, saidOf(checked))
@@ -193,7 +200,7 @@ export class Conversations {
       const turn = held.turns + 1
       const input = inputOfTurn({ conversation, turn, first: row.firstRunId, said: sha256(said), ...filesOf(handed) })
       const waits = await isAnswering(tx, conversation)
-      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: await store.keep(areaId, `runs/${runId}`, input), note: checked.note, at, waits })
+      await this.addRunOf(tx, { runId, caseId, answering, workflow, person: person.id, forPerson, input: await store.keep(areaId, `runs/${runId}`, input), passOn, note: checked.note, at, waits })
       if (!(await giveFilesToRun(tx, placesOf(handed), { runId, caseId }))) throw new Again()
       await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer }, isNewer ? { id: answering.releaseId, keepMs: answering.keepMs } : undefined)
       return { turn, input, waits }
@@ -204,15 +211,15 @@ export class Conversations {
     if (!written) return tooMany(most)
     const { turn, input, waits } = written
     if (waits) this.options.onWaits()
-    else this.options.onReady(runStart({ areaId, runId, caseId, workflow, releaseDigest: answering.digest, startedBy: { kind: 'person', id: person.id }, forPerson, input, content: checked.note, createdAt: at }))
+    else this.options.onReady(runStart({ areaId, runId, caseId, workflow, releaseDigest: answering.digest, startedBy: { kind: 'person', id: person.id }, forPerson, input, content: checked.note, createdAt: at, passOn }))
     return { kind: 'taken', conversation, turn, runId, isNew: true }
   }
 
   private async addRunOf(
-    tx: AreaTx, { runId, caseId, answering: { releaseId, pkg, deadlineMs }, workflow, person, forPerson, input, note, at, waits }:
-    { runId: string; caseId: string; answering: Answering; workflow: string; person: string; forPerson: string | null; input: Parameters<typeof addRun>[1]['input']; note: ContentNote | null; at: Date; waits: boolean },
+    tx: AreaTx, { runId, caseId, answering: { releaseId, pkg, deadlineMs }, workflow, person, forPerson, input, passOn, note, at, waits }:
+    { runId: string; caseId: string; answering: Answering; workflow: string; person: string; forPerson: string | null; input: Parameters<typeof addRun>[1]['input']; passOn?: PassedOn; note: ContentNote | null; at: Date; waits: boolean },
   ): Promise<void> {
-    await addRun(tx, { id: runId, caseId, releaseId, package: pkg.manifest.name, workflow, state: 'queued', startedBy: { kind: 'person', id: person }, isTest: this.options.isTest ?? false, input, at, deadlineAt: new Date(at.getTime() + deadlineMs) })
+    await addRun(tx, { id: runId, caseId, releaseId, package: pkg.manifest.name, workflow, state: 'queued', startedBy: { kind: 'person', id: person }, isTest: this.options.isTest ?? false, input, passOn, at, deadlineAt: new Date(at.getTime() + deadlineMs) })
     await addStart(tx, { runId, triggerId: null, forPerson, accessKey: null, content: note as unknown as Json, at, waits })
   }
 
@@ -229,12 +236,14 @@ export class Conversations {
   }
 
   /** The names of files are words of the person too. What stands in a file is checked when the agent reads it. */
-  private async check(areaId: string, caseId: string, said: string, files: readonly SaidFile[] = []): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
+  private async check(areaId: string, caseId: string, said: string, files: readonly SaidFile[] = [], passOn: PassedOn = {}): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
     const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: files.length === 0 ? said : { text: said, files: files.map(({ name }) => name) } })
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
       return { found: hides, refusal: refused('content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this message in: ${note.refusedBy.reason}` : 'The rules of this area do not let this message in. It holds something that must not be written here.') }
     }
+    const hidden = await hiddenHeader(this.options.content, { areaId, caseId }, passOn)
+    if (hidden) return { found: true, refusal: refused('header_wrong', hidden.message) }
     const { text, files: names } = typeof value === 'string' ? { text: value, files: [] } : (value as { text: string; files: string[] })
     return { text, files: files.map((file, index) => ({ ...file, name: names[index]! })), hides, note: saysSomething(note) ? note : null }
   }

@@ -21,10 +21,11 @@ import { FOCUS, LINK, Reading } from '../changes/parts'
 import { draftKeeper, type DraftKeeper } from '../code/kept-drafts'
 import { isKey } from '../code/keys'
 import type { StudioClient } from '../home-store'
+import { LockedSave, useLockEnd } from '../locks/SaveCopy'
 import { notNow } from '../not-now'
 import { studioProjectPath } from '../paths'
 import { saveAs } from '../save-as'
-import { studioProblem } from '../studio-errors'
+import { lockedOf, studioProblem } from '../studio-errors'
 import type { TableQuestion } from './checking'
 import { ColumnDialog } from './ColumnDialog'
 import { anyWhereEmpty, clear, fillDown, insertRow, newRowOf, otherwiseRowOf, removeRows, rowsIn, shiftRows, textAt, write } from './edits'
@@ -309,8 +310,8 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
       const { activeElement } = document
       if (!activeElement || activeElement.contains(news.current) || bar.current?.contains(activeElement)) news.current?.focus()
     } else if (both.length > 0) decide.current?.focus()
-    const status = refused && typeof refused === 'object' ? statusOf(refused.error) : null
-    if (isSaved || refused === 'gone' || status === 404 || status === 403) void onReload()
+    const why = refused && typeof refused === 'object' ? refused.error : null
+    if (isSaved || refused === 'gone' || statusOf(why) === 404 || statusOf(why) === 403 || lockedOf(why)) void onReload()
     if (isSaved) after?.()
   }
   const onKeyDown = (event: KeyboardEvent) => {
@@ -331,7 +332,10 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   // --- The page ----------------------------------------------------------------------------------------------------------------------------
 
   const { rule } = base
-  const problem = table.refused && typeof table.refused === 'object' ? studioProblem(table.refused.error) : null
+  const refusedBy = table.refused && typeof table.refused === 'object' ? table.refused.error : null
+  const isLocked = lockedOf(refusedBy) !== null
+  const problem = refusedBy === null || isLocked ? null : studioProblem(refusedBy)
+  useLockEnd(refusedBy, project.locks, () => store.seen())
   const isNewTable = isNew(base)
   const next = otherId(rule.id, files)
   const mapPath = studioProjectPath(org.slug, project.id, 'map', { entry: `rule/${rule.id}` })
@@ -367,6 +371,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
             <PrimaryButton onClick={() => { grid.current?.flush(); setMoving(store.handOver(next)) }}>{t('studio.tables.new.otherId', { id: next })}</PrimaryButton>
           </div>
         )}
+        {isLocked && isChanged && <LockedSave refused={refusedBy} copy={{ client, project, change: () => { grid.current?.flush(); return store.toSave(message.trim()) } }} />}
         {problem && !problem.silent && <div className={LINE} data-studio-problem={problem.key}><RequestError problem={problem} /></div>}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-3 bg-sunken p-3 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto min-[64rem]:flex-row">

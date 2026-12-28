@@ -470,6 +470,7 @@ describe('what is wrong in a call', () => {
     expect((await get(`/me/messages?${new URLSearchParams({ $filter: "categories/any(x:x eq 'y') or (contains(subject,'n') eq true and not (isRead eq true))" })}`)).body.value).toHaveLength(1)
     expect(await notRefused([
       filter('a sign that is not there', "subject ~ 'x'", 'Syntax error at position'),
+      filter('a word where a value stands', 'isRead eq perhaps'),
       filter('a bracket that stays open', '(isRead eq true true'),
       filter('nothing to compare with', 'isRead eq'),
       filter('a value first', "'x' eq 'y'"),

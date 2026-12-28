@@ -5,7 +5,7 @@ import { addRun, addTryCase, endTryWorld, getTryWorld, moveRun, shareTryWorlds }
 import { addTestRelease, createTestStore, type TestStore } from '@nexgile/agent-runtime/store/testing'
 import { ManualClock } from '@nexgile/agent-runtime/testing'
 import { type FakeBusiness, startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
-import type { ConnectionSettings } from '../connectors-part.ts'
+import type { ConnectionSettings, WaysIntoWorld } from '../connectors-part.ts'
 import type { LogFields } from '../log.ts'
 import { TrySystems } from '../try-systems.ts'
 
@@ -31,7 +31,7 @@ const connection = (name: string, system: string, worlds = `${business.url}/_dev
 /** A program of the Runtime. The address to which a connection leads stands in the kind of its connector. */
 function program(connections = [connection('ledgerly', 'ledgerly'), connection('desk', 'servicely')], areas = ['finance', 'sales']): TrySystems {
   const log = { info() {}, error() {}, warn: (event: string, fields?: LogFields) => void warned.push([event, fields]) }
-  const connect = (urlOf: (name: string) => string | null): Connectors =>
+  const connect = ({ urlOf }: Pick<WaysIntoWorld, 'urlOf'>): Connectors =>
     ({ of: async (_area: string, name: string) => (urlOf(name) === null ? null : { kind: urlOf(name)! }), close: async () => void closed.push(urlOf('ledgerly')!) }) as unknown as Connectors
   return new TrySystems({ settings: { areas: areas.map((id) => ({ id, connections })) }, store: t.store, clock, fetch: globalThis.fetch, log, connect })
 }
@@ -129,4 +129,44 @@ test('a place that does not answer is asked again later; one that has lost them,
   expect(await program().takeAway()).toBe(1)
   expect(warned.length).toBe(calls)
   await other.stop()
+})
+
+test('an account of the area: its place gives one for the try, once for all steps, and a new one when it is over', async () => {
+  const asked: unknown[] = []
+  let away = false
+  const place = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      const { origin, pathname } = new URL(request.url)
+      if (pathname === '/worlds') return Response.json({ id: 'w-1', url: `${origin}/w-1`, urls: { todoist: `${origin}/w-1/todoist` } })
+      asked.push(await request.json())
+      return away ? new Response('', { status: 503 }) : Response.json({ access_token: `token-${asked.length}` })
+    },
+  })
+  try {
+    let accounts!: WaysIntoWorld['accounts']
+    const made = (name: string, account?: string): ConnectionSettings => ({ ...connection(name, 'todoist'), kind: 'app', test: { worlds: `${place.url.origin}/worlds`, system: 'todoist', leaveOut: [], ...(account && { account }) } })
+    const log = { info() {}, error() {}, warn() {} }
+    const connect = (ways: WaysIntoWorld): Connectors => {
+      accounts = ways.accounts
+      return { of: async () => ({ kind: 'app' }), close: async () => {} } as unknown as Connectors
+    }
+    const systems = new TrySystems({ settings: { areas: [{ id: 'finance', connections: [made('to-dos', 'mia'), made('with-key')] }] }, store: t.store, clock, fetch: globalThis.fetch, log, connect })
+    await systems.of(await newTry(), 'to-dos')
+    const token = async (refused?: string) => (await accounts.accessOf('finance', 'to-dos', refused)).token
+    expect(await Promise.all([token(), token()])).toEqual(['token-1', 'token-1'])
+    // two steps hear at the same time that it is over
+    expect(await Promise.all([token('token-1'), token('token-1')])).toEqual(['token-2', 'token-2'])
+    expect([await token('token-1'), await token()]).toEqual(['token-2', 'token-2'])
+    expect(asked).toEqual([{ system: 'todoist', account: 'mia' }, { system: 'todoist', account: 'mia' }])
+    // the place is away for a moment: the step hears it as one that can try again, and the next one asks again
+    away = true
+    expect(await token('token-2').catch((error) => error)).toMatchObject({ kind: 'not_sent', code: 'sign_in_not_possible', mayPass: true })
+    away = false
+    expect(await token()).toBe('token-4')
+    expect(await accounts.accessOf('finance', 'with-key').catch((error) => error)).toMatchObject({ kind: 'not_sent', code: 'no_secret', mayPass: false })
+  } finally {
+    await place.stop(true)
+  }
 })

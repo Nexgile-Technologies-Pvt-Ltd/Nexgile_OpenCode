@@ -1,6 +1,6 @@
 /** What a connector needs to sign in, and how it keeps that to itself. */
 import { inTurns, Turns } from '../clock/index.ts'
-import type { FoundDocument, Json, ToolOutcome } from '../contracts/index.ts'
+import { type FoundDocument, isHeaderValue, type Json, type ToolOutcome } from '../contracts/index.ts'
 import { secretCleaner, valueCleaned } from '../secrets/without.ts'
 import { CallFailure, whyNoSettings } from './failure.ts'
 
@@ -14,9 +14,6 @@ export async function readable<T>(connection: string, asked: Promise<T>): Promis
     throw new CallFailure('not_sent', code, `The settings or the secret of the connection "${connection}" cannot be read at the moment.`, mayPass)
   }
 }
-
-/** Whether this can be the value of a header. One with a line break would be two headers. */
-export const isHeaderValue = (text: string): boolean => /^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(text)
 
 /** The secret, when there is one and it can be sent. */
 export function usableSecret(secret: string | null, system: string): string {

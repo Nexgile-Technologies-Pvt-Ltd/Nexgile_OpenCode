@@ -1,0 +1,30 @@
+{
+  "order": {
+    "do": "judge",
+    "id": "0194b6a2-0000-7000-8000-0000000000d1",
+    "link": 2,
+    "area": "finance-tests",
+    "times": 1,
+    "judge": {
+      "id": "refund-letter-complete",
+      "title": "Refund letter is complete",
+      "version": 3,
+      "question": "Does the letter say how much money comes back, and by when?",
+      "scale": { "points": ["It says how much money comes back.", "It says by when."] },
+      "good_from": 2,
+      "judges": 2
+    },
+    "answers": [
+      { "id": "letter-101", "answer": "You get 120.00 euros back within 14 days.", "input": "The sofa came late.", "told": "Say the sum and the day.", "read": "120.00 euros, 14 days.", "known": "120 euros in two weeks." },
+      { "id": "letter-104", "answer": "You get your money back." }
+    ]
+  },
+  "judged": {
+    "model": "claude-sonnet-5-6",
+    "cost_usd": "0.0042",
+    "answers": [
+      { "id": "letter-101", "said": [{ "result": 2, "reason": "It names both." }] },
+      { "id": "letter-104", "said": [{ "result": null, "reason": "The model that judges did not answer." }] }
+    ]
+  }
+}

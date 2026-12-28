@@ -207,20 +207,26 @@ test('two programs are killed while people stop their answers: each one ends, no
   await end(program, 'SIGTERM')
 })
 
-test('the database is away for 20 seconds in the middle of an answer: it goes on by itself, and is there once', async () => {
+test('the database is away for 30 seconds in the middle of an answer: it goes on by itself, is there once, and the page that reads it has no hole', async () => {
+  const text = Array.from({ length: 30 }, (_, n) => `word${n}`).join(' ')
   let asked = 0
-  world.script = async () => (asked++, await Bun.sleep(1_500), 'It is paid.')
+  world.script = () => (asked++ === 0 ? { pieces: text.match(/\S+ ?/g)!, everyMs: 100 } : 'It is paid.')
   const program = await start()
   const conversation = await begin(people[0]!, 'Is INV-1 paid?')
-  while (asked === 0) await Bun.sleep(10)
+  const page = new TalkWindow(() => program, people[0]!, `/api/v1/areas/finance/conversations/${conversation}/events`)
+  void page.stay()
+  while (!page.text().includes('word5')) await Bun.sleep(10)
   await line.fault('not_reachable')
   // who writes in the meantime is told so, and the same request gets through later
   const answer = await call({ url: program.url } as Program, people[0]!, 'POST', `/api/v1/areas/finance/conversations/${conversation}/messages`, { text: 'Are you there?' })
   expect(answer.status).toBe(503)
   const later = ask(people[0]!, 'POST', `/conversations/${conversation}/messages`, { text: 'And INV-2?' })
-  await Bun.sleep(20_000)
+  await Bun.sleep(30_000)
   await line.fault('none')
   await later
-  expect((await answered(people[0]!, conversation)).map(wordsOf)).toEqual(['Is INV-1 paid?', 'It is paid.', 'And INV-2?', 'It is paid.'])
+  expect((await answered(people[0]!, conversation)).map(wordsOf)).toEqual(['Is INV-1 paid?', text, 'And INV-2?', 'It is paid.'])
+  while (!page.isOver(2)) await Bun.sleep(20)
+  expect([page.text(), page.text(2), page.types().at(-1)]).toEqual([text, 'It is paid.', 'turn.ended answered'])
+  page.close()
   await end(program, 'SIGTERM')
 })

@@ -28,6 +28,7 @@ export class StoredFacts implements GatewayFacts {
         isTry: run.isTry,
         isMarked,
         isOver: (FINAL_RUN_STATES as readonly RunState[]).includes(run.state),
+        passOn: run.passOn,
         afterRestore,
       }
     }, 'gateway.run')
