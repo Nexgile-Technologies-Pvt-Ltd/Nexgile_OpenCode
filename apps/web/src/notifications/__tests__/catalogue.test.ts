@@ -214,6 +214,7 @@ describe('detailOf (SGN-8)', () => {
   test('why a request came: the person is its deputy', () => {
     expect(said('specs.review.requested', { title: 'Payments', standsInFor: ' Kim ' })).toEqual({ key: 'web.notifications.inbox.standsInFor', values: { name: 'Kim' } })
     expect(said('specs.open_point.due', { standsInFor: null })!.values).toEqual({ name: 'somebody' })
+    expect(said('specs.open_point.look_again', { standsInFor: 'Kim' })!.values).toEqual({ name: 'Kim' })
     for (const payload of [null, 'x', {}, { title: 'Payments' }]) expect(said('specs.review.requested', payload)).toBeNull()
   })
 

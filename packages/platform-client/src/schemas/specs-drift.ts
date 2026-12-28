@@ -87,6 +87,8 @@ export const DriftCounts = z.strictObject({
    * that only writes such tests, and tests of rules the spec does not change. Absent when no such test is about it.
    */
   heldChanges: z.number().int().min(0).optional(),
+  /** MAP-5: what is not to be touched in the files that the pull request changes (information only); absent without one. */
+  doNotTouch: z.number().int().min(0).optional(),
   /**
    * DFT-2: the differences between code and documents that the check found (specs-differences.ts), and how many more than it writes
    * down. Absent on checks made before, and while differences are switched off.

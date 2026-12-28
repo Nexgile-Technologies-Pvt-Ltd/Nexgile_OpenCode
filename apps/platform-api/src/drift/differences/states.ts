@@ -78,7 +78,7 @@ export async function endDifference(tx: OrgTx, events: SpecsEventContext, who: W
 export async function openAgain(tx: OrgTx, events: SpecsEventContext, who: Who, difference: DifferenceRow, by: DifferenceReopener, at: Date, knows: string | null = null): Promise<void> {
   await tx.named('drift.differences.open_again')`
     update drift_differences set state = 'open', asked_user_id = null, asked_by = null, asked_at = null, asked_words = null, decided_by = null, decided_at = null, decide_reason = null, right_position = null,
-      work_item_id = null, suggestion_ids = '{}', changes_job_id = null, changes_problem = null, ended_at = null, ended_why = null, ended_repository_id = null, ended_commit = null, ended_document_id = null, ended_revision = null, same_as = null,
+      work_item_id = null, open_point_id = null, suggestion_ids = '{}', changes_job_id = null, changes_problem = null, ended_at = null, ended_why = null, ended_repository_id = null, ended_commit = null, ended_document_id = null, ended_revision = null, same_as = null,
       reopened_by = ${by}, reopened_at = ${at}, ${changed(tx, at)}
     where org_id = ${tx.orgId} and id = ${difference.id}`
   await assign(tx, difference.projectId, [difference.id], at, knows)

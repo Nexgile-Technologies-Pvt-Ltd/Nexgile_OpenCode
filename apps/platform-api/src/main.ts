@@ -68,7 +68,11 @@ import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerApprovalReminderJob } from './specs/approval-reminders.ts'
 import { caseRemindersEnv, registerThemeCasesJob } from './feedback/case-reminders.ts'
 import { openPointsEnv } from './specs/open-points/routes.ts'
+import { followOddityPushes, registerOddityPushJob } from './specs/open-points/oddity-follow.ts'
 import { openPointRemindersEnv, registerOpenPointsJob } from './specs/open-points/reminders.ts'
+import { deputiesNow } from './specs/deputies/store.ts'
+import { ODDITIES_FLAG } from './specs/open-points/oddities.ts'
+import { OPEN_POINTS_FLAG } from './specs/open-points/service.ts'
 import { closingRemindersEnv, registerClosingJob } from './specs/parity/closing/reminders.ts'
 import { registerRetirementJob, retirementJobEnv } from './specs/retirement/job.ts'
 import { registerStandardsJobs, standardsSweepEnv, startStandards } from './standards/sweep.ts'
@@ -1191,6 +1195,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerEvidencePushJobs(registry, { env: () => codeCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
     const removeEvidencePushes = registerEvidencePushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
     deps.lifecycle.onShutdown('specs.rule_evidence.pushes', async () => removeEvidencePushes())
+    // MAP-5: the lines that must not be touched are followed by the same pushes; who looks after them hears when they are not what they were
+    const odditiesOn = (orgId: string) => deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId }) && deps.flags.isEnabled(ODDITIES_FLAG, { orgId })
+    registerOddityPushJob(registry, { env: () => ({ ...codeCheckEnv(deps), notifier: createSpecsNotifier(deps.notifier), deputies: (orgId) => deputiesNow(deps, orgId) }), enabled: odditiesOn })
+    const removeOddityPushes = followOddityPushes({ bus: deps.git.bus, db, enabled: odditiesOn })
+    deps.lifecycle.onShutdown('specs.oddities.pushes', async () => removeOddityPushes())
     // SGN-6: a new version of a shared requirement is told of and suggested where it is used
     registerSharedRequirementJobs(registry, () => {
       const { notifier, ...suggestions } = suggestionsEnv(deps)

@@ -233,7 +233,7 @@ describe('specsNotificationLink', () => {
 
   test("REG-1: an open point's notice opens the point by its key, or the project's open points without a usable one; never a URL of the payload", () => {
     const payload = { projectId: 'p', projectKey: 'NEX', pointKey: 'OP-12' }
-    for (const type of ['specs.open_point.assigned', 'specs.open_point.decided', 'specs.open_point.due']) {
+    for (const type of ['specs.open_point.assigned', 'specs.open_point.decided', 'specs.open_point.due', 'specs.open_point.look_again']) {
       expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/open-points/OP-12')
       for (const pointKey of ['12', 'OP-0', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...payload, pointKey })).toBe('/o/acme-dev/specs/NEX/open-points')
       expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')

@@ -85,6 +85,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.open_point.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.assigned.title' },
   { type: 'specs.open_point.due', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.due.title' },
   { type: 'specs.open_point.overdue', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.overdue.title' },
+  { type: 'specs.open_point.look_again', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.look_again.title' },
   { type: 'specs.open_point.decided', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.decided.title' },
   { type: 'specs.rule_checks.sent', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.rule_checks.sent.title' },
   { type: 'specs.rule_checks.reminder', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.rule_checks.reminder.title' },

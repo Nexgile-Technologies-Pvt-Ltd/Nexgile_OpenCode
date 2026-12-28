@@ -73,6 +73,13 @@ async function agreedOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<
   return new Map(rows.map((r) => [r.documentId, { by: { userId: r.userId, name: r.name }, at: iso(r.at), others: r.others }]))
 }
 
+/** The oddities that keep the code of these differences as it is. */
+async function odditiesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, NonNullable<Difference['mustStay']>>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('drift.differences.oddities')<{ id: string; number: number; title: string }>`select id, number, title from open_points where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(ids)])}::uuid[])`
+  return new Map(rows.map(({ id, ...p }) => [id, p]))
+}
+
 async function numbersOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, number>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('drift.differences.numbers')<{ id: string; number: number }>`select id, number from drift_differences where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(ids)])}::uuid[])`
@@ -115,6 +122,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
   const items = await itemsOf(tx, rows.flatMap((r) => r.workItemId ?? []))
   const drafts = await draftsOf(tx, rows.flatMap((r) => r.workItemId ?? []))
   const others = await numbersOf(tx, rows.flatMap((r) => r.sameAs ?? []))
+  const oddities = reader.isForParts || reader.isGuest ? new Map<string, never>() : await odditiesOf(tx, rows.flatMap((r) => r.openPointId ?? []))
   const waiting = await waitingOf(tx, projectId, ids, reader.me)
 
   const person = (userId: string | null) => ({ userId, name: userId ? (names.get(userId) ?? null) : null })
@@ -196,6 +204,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
       asked: r.askedAt ? { person: person(r.askedId), by: person(r.askedBy), at: iso(r.askedAt), words: r.askedWords } : null,
       decision: r.decidedAt ? { by: person(r.decidedBy), at: iso(r.decidedAt), reason: r.decideReason, right: r.rightPosition } : null,
       item: r.workItemId ? (items.get(r.workItemId) ?? null) : null,
+      mustStay: r.openPointId ? (oddities.get(r.openPointId) ?? null) : null,
       test: r.workItemId ? (drafts.get(r.workItemId) ?? null) : null,
       suggestions: r.suggestionIds,
       changes,

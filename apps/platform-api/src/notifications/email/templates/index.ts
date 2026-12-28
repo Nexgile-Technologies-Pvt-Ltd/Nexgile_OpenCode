@@ -627,6 +627,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
   'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
   'specs.open_point.overdue': (data, ctx) => openPointEmail(data.ownerName ? 'overdue' : 'overdue_nobody', data, ctx, { dueOn: data.dueOn, ownerName: data.ownerName }),
+  'specs.open_point.look_again': (data, ctx) => openPointEmail(data.why, data, ctx, data.dueOn ? { dueOn: data.dueOn } : {}),
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
@@ -887,8 +888,8 @@ function featureRetirementEmail(data: NotificationPayload<'specs.feature_retirem
   }
 }
 
-/** REG-1: an open point given to the recipient, due soon, long over its date (REG-4), settled or dismissed. Never its title or the decision. */
-function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' | 'decided' | 'confirmed' | 'wrong' | 'dismissed', data: { projectKey: string; pointKey: string; standsInFor?: string | null }, ctx: RenderContext, about: { actorName?: string | null; ownerName?: string | null; dueOn?: string }): EmailBody {
+/** REG-1: an open point given to the recipient, due soon, long over its date (REG-4), to be looked at again (MAP-5), settled or dismissed. Never its title or the decision. */
+function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' | 'date_over' | 'code_changed' | 'code_gone' | 'decided' | 'confirmed' | 'wrong' | 'dismissed', data: { projectKey: string; pointKey: string; standsInFor?: string | null }, ctx: RenderContext, about: { actorName?: string | null; ownerName?: string | null; dueOn?: string }): EmailBody {
   const params = {
     pointKey: data.pointKey,
     projectKey: data.projectKey,

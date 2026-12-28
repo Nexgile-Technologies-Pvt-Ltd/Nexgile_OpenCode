@@ -13674,6 +13674,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "wording",
                       "test",
                       "side",
+                      "code_changed",
+                      "code_gone",
                     ],
                     "type": "string",
                   },

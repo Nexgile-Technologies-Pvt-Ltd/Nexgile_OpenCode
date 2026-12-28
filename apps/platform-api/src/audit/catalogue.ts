@@ -4419,8 +4419,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.difference.decided': {
     targetType: 'drift_difference',
-    details: z.strictObject({ ...DIFFERENCE, was: z.enum(DIFFERENCE_STATES), answer: z.enum(DECIDED_DIFFERENCE_STATES), right: z.number().int().min(1).max(5).optional() }),
-    description: 'A person said which side of a difference is wrong, or that it is none (DFT-1); `right` is the place that is right, when they named one (DFT-3). Never the reason.',
+    details: z.strictObject({ ...DIFFERENCE, was: z.enum(DIFFERENCE_STATES), answer: z.enum(DECIDED_DIFFERENCE_STATES), right: z.number().int().min(1).max(5).optional(), must_stay: z.literal(true).optional() }),
+    description: 'A person said which side of a difference is wrong, or that it is none (DFT-1); `right` is the place that is right, when they named one (DFT-3), and `must_stay` that the code must stay as it is, which is written down as a "do not touch" (MAP-5). Never the reason.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', difference_id: '01a2273d-97a2-7000-9e62-918f72541c91', number: 214, was: 'open', answer: 'code_wrong' },
   },
   'specs.difference.asked': {

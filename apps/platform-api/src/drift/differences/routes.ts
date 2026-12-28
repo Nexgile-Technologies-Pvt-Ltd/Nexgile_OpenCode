@@ -17,6 +17,7 @@ import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import { deputiesNow, standsInFor } from '../../specs/deputies/store.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../../specs/http.ts'
+import { openPointsEnv } from '../../specs/open-points/routes.ts'
 import { readerOf } from '../../specs/requirement-sources.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { decide, handOver, reopen, takeOverTest, workAgain } from './decide.ts'
@@ -95,7 +96,7 @@ export function differenceHandlers(deps: AppDeps): Handlers<typeof SPECS_DIFFERE
     'specs.differences.decide': {
       ...write,
       handle: (ctx, { params, body }) =>
-        change(ctx, params, 'specs.differences.decide', (tx, reader) => decide(tx, differenceWorkEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number, body)),
+        change(ctx, params, 'specs.differences.decide', (tx, reader) => decide(tx, differenceWorkEnv(deps), actorOf(ctx), reader.actions, params.projectId, params.number, body, { points: openPointsEnv(deps), reader: readerOf(ctx.principal) })),
     },
 
     'specs.differences.handOver': {

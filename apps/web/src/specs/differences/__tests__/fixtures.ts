@@ -70,6 +70,7 @@ export const difference = (o: Partial<Difference> = {}): Difference => ({
   opinion: { side: 'text', reason: '60 days stands in no document.' },
   asked: null,
   decision: null,
+  mustStay: null,
   item: null,
   test: null,
   suggestions: [],

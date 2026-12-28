@@ -157,8 +157,7 @@ are not. `not_checked`: nobody looked yet, or it links none. `not_written`: it h
 pieces have.
 
 **What is beside it.** The decisions of the project's log, each at the parts that it links or that link to it; the designs
-of features, at the parts they link; and what must not be touched, at the parts whose code it is in: an
-[oddity](oddities.md) that is open or decided to stay or to be put right, with why.
+of features, at the parts they link; and [what must not be touched](oddities.md#do-not-touch), at the smallest piece whose code it is in, with why.
 
 **The places are stable.** The service works out where each box stands: people at the top, what runs in the middle from
 the left to the right as the arrows go, stores and systems of others at the bottom. The same documents give the same

@@ -7,7 +7,8 @@
  *   are now. When only the file or the name is another one, the Git host says whether the old code still stands in its
  *   file: then there are two. It is asked outside the transaction, which starts again with the answer.
  * - **A pull request that is not merged** has differences of its own (`before_merge`), which nobody waits for. What the default
- *   branch has already gets another finding only. `settlePullRequest` counts them from the merge on, joins what turns out to be
+ *   branch has already gets another finding only, and what somebody said there is no difference is not found again while its sides say
+ *   what they said (MAP-5). `settlePullRequest` counts them from the merge on, joins what turns out to be
  *   one that is known, and ends them when the pull request is closed without a merge.
  * - **Found again** after somebody decided: the answer stays. One that is gone opens again; so does "not a difference" when one
  *   of its sides says something else since the answer.
@@ -91,8 +92,11 @@ export type FoundBy =
   | { by: 'person'; key: string; userId: string }
 
 export type RecordProblem = 'no_place' | 'too_many_places' | 'no_question' | 'document_not_found' | 'place_not_found' | 'agrees_by_now' | 'repository_not_connected' | 'no_code' | 'too_many_waiting' | 'too_many_found'
-/** `reason`: why a person said that a known one is no difference, for the agent that found it again. */
-export type RecordedDifference = { is: 'new' | 'known' | 'opened_again'; id: string; number: number; state: DifferenceState; reason?: string } | { is: 'refused'; problem: RecordProblem }
+/**
+ * `reason`: why a person said that a known one is no difference, for the agent that found it again. `isSettled`: that was said of the default
+ * branch, so the pull request in which it was found again has nothing to say of it.
+ */
+export type RecordedDifference = { is: 'new' | 'known' | 'opened_again'; id: string; number: number; state: DifferenceState; reason?: string; isSettled?: true } | { is: 'refused'; problem: RecordProblem }
 
 type NewPlace = Omit<PlaceRow, 'differenceId' | 'position'>
 interface Checked {
@@ -263,6 +267,12 @@ function joined(was: readonly PlaceRow[], found: readonly NewPlace[], at: Date):
   return { places: [...places, ...more], isOther: isOther || more.length > 0 }
 }
 
+/** Whether every side that was found and is known says what it said. */
+const saysTheSame = (was: readonly NewPlace[], found: readonly NewPlace[]): boolean => found.every((f) => {
+  const known = was.find((p) => isSamePlace(p, f))
+  return known === undefined || (f.kind === 'code' && f.says === null) || !saysOther(known, f)
+})
+
 const sidesOf = (places: readonly NewPlace[]): string[] => places.map((p) => p.kind)
 
 async function writeFinding(tx: OrgTx, difference: { id: string; projectId: string }, source: FoundBy, at: Date): Promise<boolean> {
@@ -359,7 +369,7 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
 
     const all = await candidates(tx, projectId, checked.flatMap((c) => (typeof c === 'string' ? [] : c.places.map(keyOf))))
     // of another pull request that is not merged: a difference there, not here. What the default branch has is known; what it had once is not
-    const mayBe = (k: Known) => (counts ? true : k.row.beforeMerge ? isPullRequestOf(k.row, pr!) : k.row.state !== 'gone' && k.row.state !== 'not_a_difference')
+    const mayBe = (k: Known, now: readonly NewPlace[]) => (counts ? true : k.row.beforeMerge ? isPullRequestOf(k.row, pr!) : k.row.state !== 'gone' && (k.row.state !== 'not_a_difference' || saysTheSame(k.places, now)))
     const plan: Array<{ checked: Checked; known: Known | null; first: number | null } | RecordProblem> = []
     const ask: Proof[] = []
     for (const c of checked) {
@@ -368,7 +378,7 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
         continue
       }
       const keys = c.places.map(keyOf)
-      const known = sameAs(all.filter(mayBe), keys, c.places.find((p) => p.kind === 'code')?.commit ?? null, moved, ask)
+      const known = sameAs(all.filter((k) => mayBe(k, c.places)), keys, c.places.find((p) => p.kind === 'code')?.commit ?? null, moved, ask)
       // found twice in one call
       const first = known ? -1 : plan.findIndex((p) => typeof p !== 'string' && p.known === null && p.first === null && likeness(p.checked.places.map(keyOf), keys).is === 'same')
       plan.push({ checked: c, known, first: first < 0 ? null : first })
@@ -392,7 +402,8 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
       }
       if (p.known) {
         const { row } = p.known
-        const isFirst = await writeFinding(tx, row, source, at)
+        const isSettled = !counts && !row.beforeMerge && row.state === 'not_a_difference'
+        const isFirst = !isSettled && (await writeFinding(tx, row, source, at))
         let isOpenedAgain = false
         // the same check again, or a second time in one call: it said so already
         if (isFirst && !seen.has(row.id) && (counts || row.beforeMerge)) {
@@ -409,7 +420,7 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
           if (pr && (row.prNumber === null || isOpenedAgain)) await tx.named('drift.differences.pull_request')`update drift_differences set ${pullRequestSql(tx, pr)} where org_id = ${tx.orgId} and id = ${row.id}`
         }
         seen.add(row.id)
-        results.push({ is: isOpenedAgain ? 'opened_again' : 'known', id: row.id, number: row.number, state: row.state, ...(row.state === 'not_a_difference' && row.decideReason ? { reason: row.decideReason } : {}) })
+        results.push({ is: isOpenedAgain ? 'opened_again' : 'known', id: row.id, number: row.number, state: row.state, ...(row.state === 'not_a_difference' && row.decideReason ? { reason: row.decideReason } : {}), ...(isSettled ? { isSettled } : {}) })
         continue
       }
       if (waiting >= L.waiting) {

@@ -1007,6 +1007,7 @@ describe('the specs module sources', () => {
         'specs.featureDesigns.list specs.document.read spec_project',
         'specs.featureDesigns.write specs.document.edit spec_project',
         'specs.designMap.get specs.document.read spec_project',
+        'specs.designMap.marks specs.document.read spec_project',
         'specs.designMap.fromCode specs.document.suggest spec_project',
         'specs.designMap.change specs.document.suggest spec_project',
         // SCP-12: the topics of a project, and the organisation's own

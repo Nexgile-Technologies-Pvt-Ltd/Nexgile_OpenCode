@@ -1913,6 +1913,10 @@ The base tables:
   file belongs that is `deleted` meanwhile, and what its row said before. Both are null for every other file; their constraints are
   added `not valid`, then validated. Expand only.
 - `0489_knowledge_deletions_index.sql` is the partial index of `deletion_id`, built concurrently.
+- `0490_do_not_touch.sql` (MAP-5, [../specs/oddities.md](../specs/oddities.md#do-not-touch)) adds `open_point_code.gone_at`, since when a push
+  left nothing of the lines of an oddity, and `drift_differences.open_point_id`, the oddity that somebody made of a difference with "it must
+  stay". The history of an open point takes the words `code_changed` and `code_gone`. Expand only.
+- `0491_do_not_touch_index.sql` builds the index of that foreign key and the one of what stays until a date, `concurrently`.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

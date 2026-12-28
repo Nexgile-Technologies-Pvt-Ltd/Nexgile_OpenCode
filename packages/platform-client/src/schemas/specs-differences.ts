@@ -35,6 +35,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { GIT_PROVIDERS } from './git.ts'
+import { OPEN_POINT_TITLE_CHARS, OpenPointTitle, ReliedOnBy } from './specs-open-point-words.ts'
 
 export const DIFFERENCE_LIMITS = {
   places: 5,
@@ -259,6 +260,8 @@ export const Difference = z.strictObject({
     .nullable(),
   /** What came of it. */
   item: Item.nullable(),
+  /** MAP-5: the oddity that says that the code must stay as it is, by its number among the open points. Null for who sees no open points. */
+  mustStay: z.strictObject({ number: z.number().int().min(1), title: z.string().max(OPEN_POINT_TITLE_CHARS * 4) }).nullable(),
   /** The test that was drafted with the bug, while it is there. */
   test: z.strictObject({ id: Id, key: z.string().max(32), title: z.string().max(1200), status: z.string().max(32) }).nullable(),
   suggestions: z.array(Id).max(20),
@@ -356,7 +359,16 @@ export const DecideDifferenceBody = z.discriminatedUnion('answer', [
   }),
   /** The code is right, or between documents the one that `right` names: a text has to change. */
   z.strictObject({ answer: z.literal('text_wrong'), reason: Reason.optional(), right: Right, version: Seen }),
-  z.strictObject({ answer: z.literal('not_a_difference'), reason: Reason, version: Seen }),
+  z.strictObject({
+    answer: z.literal('not_a_difference'),
+    reason: Reason,
+    version: Seen,
+    /**
+     * MAP-5: what the code does looks wrong, and must stay as it is, for `reason`. It becomes an oddity that is kept on purpose, at the
+     * places of the difference in the code (docs/specs/oddities.md#do-not-touch); one that is there for the same lines is taken.
+     */
+    mustStay: z.strictObject({ title: OpenPointTitle, reliedOnBy: ReliedOnBy.optional(), until: z.iso.date().nullable().optional() }).optional(),
+  }),
   /** Somebody else must say. */
   z.strictObject({ answer: z.literal('asked'), userId: Id, words: Reason.optional(), version: Seen }),
 ])

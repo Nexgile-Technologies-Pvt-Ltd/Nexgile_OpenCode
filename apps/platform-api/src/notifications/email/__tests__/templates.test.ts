@@ -211,6 +211,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const standsInFor of ['Kim Example', null]) {
     one('specs.review.requested', { ...SAMPLE_PAYLOADS['specs.review.requested'], standsInFor }, ctx)
     one('specs.open_point.due', { ...SAMPLE_PAYLOADS['specs.open_point.due'], standsInFor }, ctx)
+    for (const why of ['date_over', 'code_changed', 'code_gone'] as const) one('specs.open_point.look_again', { ...SAMPLE_PAYLOADS['specs.open_point.look_again'], why, dueOn: why === 'date_over' ? '2027-01-31' : null, standsInFor }, ctx)
   }
   if (!ctx.personal) for (const type of FOR_GUESTS) one(type, SAMPLE_PAYLOADS[type], { ...ctx, guest: true, detail: 'minimal' })
   // SAG-04: both requests, with and without the requester's name and the automation's name (minimal email detail),

@@ -17,6 +17,7 @@ import type { SpecsChangeActor } from '../../specs/store.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import type { DifferencesEnv } from './env.ts'
 import { askToTell, askToWithdraw } from './queue.ts'
+import { keepAsItIs, type MustStayEnv } from './must-stay.ts'
 import { EITHER, refuseUnlessMayDecide, RIGHT_FOR, type Answer } from './rights.ts'
 import { changed, openAgain, recordOf, type Who } from './states.ts'
 import { placesOf, readDifference, type DifferenceRow } from './store.ts'
@@ -52,8 +53,8 @@ async function refuseUnlessASide(tx: OrgTx, row: DifferenceRow, answer: 'code_wr
   }
 }
 
-/** Keeps an answer. The state is as it was when the same answer is there already. */
-export async function decide(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number, body: Answer): Promise<void> {
+/** Keeps an answer. The state is as it was when the same answer is there already. `stay`: what "it must stay" (MAP-5) needs. */
+export async function decide(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, actions: ReadonlySet<SpecsAction>, projectId: string, number: number, body: Answer, stay: MustStayEnv | null = null): Promise<void> {
   const row = await lockFor(tx, actions, projectId, number, RIGHT_FOR[body.answer])
   const at = new Date(env.now())
   if (body.answer === 'asked') {
@@ -77,10 +78,11 @@ export async function decide(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChan
   }
   const right = body.answer === 'not_a_difference' ? null : (body.right ?? null)
   if (right !== null && body.answer !== 'not_a_difference') await refuseUnlessASide(tx, row, body.answer, right)
+  const openPointId = body.answer === 'not_a_difference' && body.mustStay && stay ? await keepAsItIs(tx, stay, actor, row, body.mustStay, body.reason) : null
   await tx.named('drift.differences.decide')`
-    update drift_differences set state = ${body.answer}, decided_by = ${actor.userId}, decided_at = ${at}, decide_reason = ${kept(body.reason)}, right_position = ${right}, ${changed(tx, at)}
+    update drift_differences set state = ${body.answer}, decided_by = ${actor.userId}, decided_at = ${at}, decide_reason = ${kept(body.reason)}, right_position = ${right}, open_point_id = ${openPointId}::uuid, ${changed(tx, at)}
     where org_id = ${tx.orgId} and id = ${row.id}`
-  await recordOf(tx, env.events, whoOf(actor), row, 'specs.difference.decided', { was: row.state, answer: body.answer, ...(right === null ? {} : { right }) })
+  await recordOf(tx, env.events, whoOf(actor), row, 'specs.difference.decided', { was: row.state, answer: body.answer, ...(right === null ? {} : { right }), ...(openPointId ? { must_stay: true } : {}) })
   if (body.answer === 'not_a_difference') return
   await startWork(tx, env, actor, row)
   if (body.answer === 'code_wrong' && body.askToStart) {

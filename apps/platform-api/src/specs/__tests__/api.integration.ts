@@ -895,6 +895,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.featureDesigns.write': { action: 'document.edit', ok: 409, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-designs`, { featureIds: [s.featureId] }) },
   // MAP-1: the map of the project's designs, and the parts that the code shows (the rest of its cases: specs/design-map/__tests__/design-map.integration.ts)
   'specs.designMap.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map`) },
+  'specs.designMap.marks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/marks?component=Checkout`) },
   'specs.designMap.fromCode': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/design-map/from-code`) },
   // MAP-2: a new part, by the form of the map (the rest of its cases: specs/design-map/__tests__/change.integration.ts)
   'specs.designMap.change': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/design-map/changes`, { what: 'box', kind: 'service', name: `Part ${crypto.randomUUID()}` }) },

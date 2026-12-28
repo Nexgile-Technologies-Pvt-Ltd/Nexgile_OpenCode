@@ -218,6 +218,9 @@ const OpenPointRef = z.strictObject({
 export const OpenPointAssignedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), ...StandsInFor })
 export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), outcome: z.enum(['decided', 'confirmed', 'wrong', 'dismissed']) })
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
+/** MAP-5: why somebody is asked whether an oddity still stays as it is: its date is over, or a push changed its lines or took them away. */
+export const OPEN_POINT_LOOK_AGAIN = ['date_over', 'code_changed', 'code_gone'] as const
+export const OpenPointLookAgainPayload = OpenPointRef.extend({ why: z.enum(OPEN_POINT_LOOK_AGAIN), dueOn: z.iso.date().nullable(), ...StandsInFor })
 /** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
 export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
 /** LRN-5: a proposed automation for the recipient, for the link `/o/:orgSlug/specs/:projectKey/automations?sheet=proposal::proposalId`. Never what it says. */
@@ -987,6 +990,15 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'REG-4',
     payload: OpenPointOverduePayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // MAP-5: something not to be touched whose date is over, or whose code a push changed or took away, to who looks after it,
+  // else who added it: once for a date and for a push. Never its title, a path or a line of code.
+  'specs.open_point.look_again': {
+    category: 'specs',
+    owner: 'MAP-5',
+    payload: OpenPointLookAgainPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

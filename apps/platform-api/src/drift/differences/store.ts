@@ -59,6 +59,8 @@ export interface DifferenceRow {
   /** The position of the place that is right, when somebody named one. */
   rightPosition: number | null
   workItemId: string | null
+  /** The oddity that says that the code must stay as it is (must-stay.ts). */
+  openPointId: string | null
   /** The bug that was made of it last, also after it was opened again. */
   madeItemId: string | null
   suggestionIds: string[]
@@ -85,7 +87,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   d.responsible_user_id as "responsibleId", d.responsible_why as "responsibleWhy", d.responsible_document_id as "responsibleDocumentId", d.responsible_at as "responsibleAt",
   d.responsible_by as "responsibleBy", d.responsible_words as "responsibleWords", d.waits_since as "waitsSince", d.opinion_side as "opinionSide", d.opinion_reason as "opinionReason",
   d.asked_user_id as "askedId", d.asked_by as "askedBy", d.asked_at as "askedAt", d.asked_words as "askedWords",
-  d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.decide_reason as "decideReason", d.right_position as "rightPosition", d.work_item_id as "workItemId", d.made_item_id as "madeItemId", d.suggestion_ids::text[] as "suggestionIds",
+  d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.decide_reason as "decideReason", d.right_position as "rightPosition", d.work_item_id as "workItemId", d.open_point_id as "openPointId", d.made_item_id as "madeItemId", d.suggestion_ids::text[] as "suggestionIds",
   d.changes_job_id as "changesJobId", d.changes_problem as "changesProblem", d.reopened_by as "reopenedBy", d.reopened_at as "reopenedAt",
   d.ended_at as "endedAt", d.ended_why as "endedWhy", d.ended_repository_id as "endedRepositoryId", d.ended_commit as "endedCommit", d.ended_document_id as "endedDocumentId",
   d.ended_revision::int as "endedRevision", d.same_as as "sameAs", d.version, d.updated_at as "updatedAt"`

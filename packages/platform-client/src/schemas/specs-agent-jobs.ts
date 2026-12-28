@@ -356,6 +356,8 @@ export const DRIFT_CONTRACT_CHANGES_MAX = 10
 /** IMP-2: the files, and the rules held by tests, that a drift check lists. */
 export const DRIFT_HELD_FILES_MAX = 20
 export const DRIFT_HELD_RULES_MAX = 50
+/** MAP-5: what is not to be touched, in the files that a pull request changes. */
+export const DRIFT_MARKS_MAX = 20
 const heldFiles = z.array(z.string().max(1000)).max(DRIFT_HELD_FILES_MAX)
 
 /** SAG-06: a drift check's verdict on one work item. */
@@ -429,6 +431,16 @@ export const DriftReport = z.object({
           product: z.object({ files: heldFiles, total: z.number().int().min(0), others: heldFiles }).nullable(),
           kept: z.object({ files: heldFiles, total: z.number().int().min(0) }),
           rules: z.array(z.object({ rule: z.string().max(80).nullable(), isChanged: z.boolean(), isTouched: z.boolean(), tests: heldFiles })).max(DRIFT_HELD_RULES_MAX),
+          total: z.number().int().min(0),
+        })
+        .optional(),
+      /**
+       * MAP-5: the oddities that are not to be touched (docs/specs/oddities.md) in files that the pull request changes: the very `lines`,
+       * other lines of the `file`, or `unknown` when the host shows no difference. Never part of the conclusion. Absent without one.
+       */
+      doNotTouch: z
+        .object({
+          items: z.array(z.object({ pointId: Id, path: z.string().max(1024), lineFrom: z.number().int().min(1).nullable(), lineTo: z.number().int().min(1).nullable(), touch: z.enum(['lines', 'file', 'unknown']) })).max(DRIFT_MARKS_MAX),
           total: z.number().int().min(0),
         })
         .optional(),

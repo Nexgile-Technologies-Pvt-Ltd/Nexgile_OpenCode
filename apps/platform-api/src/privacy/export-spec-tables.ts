@@ -374,7 +374,7 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
       'pr_title', 'pr_author', 'pr_merged_at', 'responsible_user_id', 'responsible_why', 'opinion_side', 'opinion_reason', 'asked_user_id', 'asked_by',
       'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason', 'right_position', 'work_item_id', 'suggestion_ids', 'ended_at', 'ended_why', 'same_as',
       'ended_repository_id', 'ended_commit', 'ended_document_id', 'ended_revision', 'told_at', 'version', 'created_at', 'updated_at', 'made_item_id',
-      'changes_job_id', 'changes_problem', 'reopened_by', 'reopened_at', 'responsible_document_id', 'responsible_at', 'responsible_by', 'responsible_words', 'waits_since',
+      'changes_job_id', 'changes_problem', 'reopened_by', 'reopened_at', 'responsible_document_id', 'responsible_at', 'responsible_by', 'responsible_words', 'waits_since', 'open_point_id',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_drift_differences')<Row>`
         select t.id, t.org_id, t.project_id, t.number, t.question, t.state, t.before_merge, to_json(t.sides) as sides, t.since, t.pr_repository_id,
@@ -382,7 +382,7 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           t.asked_by, t.asked_at, t.asked_words, t.decided_by, t.decided_at, t.decide_reason, t.right_position, t.work_item_id, to_json(t.suggestion_ids) as suggestion_ids,
           t.ended_at, t.ended_why, t.same_as, t.ended_repository_id, t.ended_commit, t.ended_document_id, t.ended_revision::int as ended_revision, t.told_at,
           t.version, t.created_at, t.updated_at, t.made_item_id, t.changes_job_id, t.changes_problem, t.reopened_by, t.reopened_at,
-          t.responsible_document_id, t.responsible_at, t.responsible_by, t.responsible_words, t.waits_since
+          t.responsible_document_id, t.responsible_at, t.responsible_by, t.responsible_words, t.waits_since, t.open_point_id
         from drift_differences t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -459,10 +459,10 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
   },
   open_point_code: {
     columns: [
-      'org_id', 'project_id', 'point_id', 'position', 'repository_id', 'repository', 'path', 'line_from', 'line_to', 'commit_sha', 'lines', 'created_at',
+      'org_id', 'project_id', 'point_id', 'position', 'repository_id', 'repository', 'path', 'line_from', 'line_to', 'commit_sha', 'lines', 'created_at', 'gone_at',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_open_point_code')<Row>`
-        select t.org_id, t.project_id, t.point_id, t.position, t.repository_id, t.repository, t.path, t.line_from, t.line_to, t.commit_sha, t.lines, t.created_at
+        select t.org_id, t.project_id, t.point_id, t.position, t.repository_id, t.repository, t.path, t.line_from, t.line_to, t.commit_sha, t.lines, t.created_at, t.gone_at
         from open_point_code t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after, 'point_id')}::uuid is null or (t.point_id, t.position) > (${afterKey(after, 'point_id')}::uuid, ${afterKey(after, 'position')}::smallint))

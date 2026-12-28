@@ -183,6 +183,11 @@ Nexgile compares the changed files with that, under **Tests of today's behaviour
 pull request that is for such tests only, and a changed test whose rules all have to stay as they are. The check names the
 ids of the rules, never their words.
 
+When the pull request changes a file with something that [must stay as it is](oddities.md#do-not-touch), Nexgile names it under **Do not
+touch** (MAP-5): its key with the link, what the product does in the team's words, the file and the lines, and whether these lines change or
+others. Never why it stays or who relies on it. At most 20 are named, those whose lines change first. It is **information only**. When the Git
+host cannot list the files, the check completes without it; on a public repository the check says how many there are, and not which.
+
 The check also looks for **differences**: a value or a rule that the changed code and a document state differently, such as
 "60 days" in the code and "90 days" in the requirement. Each is written down as a [difference](#differences), which waits for a
 person from the merge on, and stands in the check with its link: see [What a pull request
@@ -451,7 +456,7 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
   **Send it to Cowork**, which asks up to five people who may.
 - **Somebody else must say** asks a person. Nexgile proposes the next one of [those who can be asked](#who-is-asked) and writes the
   question; change both as you like. Whoever asked can take the question back. **It is not a difference** wants a reason, which the
-  agent is told when it finds the same again. **Give it to somebody else** asks another person instead of you, with a line for them that
+  agent is told when it finds the same again; through the API it can also say that the code [must stay](oddities.md#do-not-touch). **Give it to somebody else** asks another person instead of you, with a line for them that
   stands above the answers, and **Not today** takes it off your home until tomorrow.
 - **What the agent thinks** stands under the answers, with its reason. It never fills in an answer. **Ask about it** opens a chat with
   the question and what each side says; nothing is sent before you press Send.
