@@ -203,6 +203,25 @@ describe('a run', () => {
     }
   })
 
+  test('that has waited for a repair goes on with what holds now, on every copy and after a restart, and the others keep what they began with', async () => {
+    const [one, two] = [await start(), await start()]
+    await change(one, 'colours.wall', 'green')
+    const [repaired, other] = [await addTestRun(t.store, 'finance'), await addTestRun(t.store, 'finance')]
+    await change(one, 'colours.wall', 'blue', 1)
+    const wallOf = async (program: typeof one, run: string) => (await program.live.ofRun('finance', run, 'colours')).wall
+    expect([await wallOf(one, repaired), await wallOf(one, other)]).toEqual(['green', 'green'])
+    // twice at once, as after a program that was killed
+    await Promise.all([one.live.renewRun('finance', repaired), one.live.renewRun('finance', repaired)])
+    await two.live.look()
+    for (const program of [one, two, await start()]) expect([await wallOf(program, repaired), await wallOf(program, other)]).toEqual(['blue', 'green'])
+    // and from then on it keeps this one
+    await change(one, 'colours.wall', 'white', 2)
+    expect(await wallOf(one, repaired)).toBe('blue')
+    // of another area, nothing is changed
+    await one.live.renewRun('support', other)
+    expect(await wallOf(await start(), other)).toBe('green')
+  })
+
   test('that another copy began with a newer change: this copy looks before it answers', async () => {
     const [one, two] = [await start(), await start()]
     await change(one, 'colours.wall', 'green')

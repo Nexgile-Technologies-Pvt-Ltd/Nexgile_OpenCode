@@ -46445,6 +46445,12 @@
                                 "model": {
                                   "type": "string"
                                 },
+                                "knownAs": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
                                 "when": {
                                   "anyOf": [
                                     {
@@ -46754,6 +46760,7 @@
                               "required": [
                                 "connection",
                                 "model",
+                                "knownAs",
                                 "when",
                                 "price",
                                 "contextTokens",

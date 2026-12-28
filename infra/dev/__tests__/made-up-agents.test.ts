@@ -13,6 +13,12 @@ const GOODS = { found: true, reason: 'damaged', invoiceId: 'inv-1', sentence: 'W
 const NONE = { found: false, reason: '', invoiceId: '', sentence: 'There is no such return.' }
 const BOOKS = { found: true, sentence: 'The invoice inv-1 is "paid".' }
 
+test('the test of a model gets the call that it asks for', () => {
+  const asked = (text: string) => playMadeUpAgents({ messages: [{ role: 'user', content: text }], tools: tools('note') })
+  expect(asked('Call the tool "note" with the word "copper".')).toEqual({ toolCalls: [{ name: 'note', arguments: { word: 'copper' } }] })
+  expect(asked('What is a note?')).toBeUndefined()
+})
+
 describe('the return desk', () => {
   test('asks for the goods, then for the invoice that they name', () => {
     const input = { returnId: 12, letter: 'It is broken.' }

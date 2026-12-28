@@ -225,6 +225,16 @@ export interface ModelClient {
   takesPictures?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<number | null>
 
   /**
+   * This run has waited for somebody to repair what the settings say of its models. It began with others than those that hold now, and from
+   * here on it works with the ones that hold now. Without this method, the run has them already.
+   *
+   * - Repeat: it takes what holds then.
+   * - Restart: the run keeps it.
+   * - Cancel: does not concern it.
+   */
+  takeRepair?(run: Pick<ModelRequest, 'areaId' | 'runId'>): Promise<void>
+
+  /**
    * One call. A failure is an answer, not an exception; it rejects only for a cancel. It repeats what may pass (429, 5xx, no connection) by
    * itself for a short time, and takes another model of the list, or the reserve, only when the settings and the release allow it.
    *

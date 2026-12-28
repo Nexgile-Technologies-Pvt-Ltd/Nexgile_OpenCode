@@ -123,12 +123,19 @@ export type ModelStepResult =
   | { kind: 'not_wanted' }
   | { kind: 'failed'; answer: Failed; triedOften: boolean }
 
+/** Since when a step waits, and for what: a vendor that is away, or a repair. */
+interface Waiting {
+  for: 'vendor' | 'repair' | null
+  since: Date
+  /** How often it has waited. */
+  times: number
+}
+
 export async function callModel(input: ModelStepInput): Promise<ModelStepResult> {
   const { ctx, use, report, until } = input
   const latest = (time: Date) => (until !== null && until < time ? until : time)
   let retries = 0
-  /** Since when it waits, and for what: a vendor that is away, or a repair. */
-  const waiting: { for: 'vendor' | 'repair' | null; since: Date; times: number } = { for: null, since: ctx.now(), times: 0 }
+  const waiting: Waiting = { for: null, since: ctx.now(), times: 0 }
   const waitsFor = (code: string): typeof waiting.for =>
     until === null ? null : input.waitsForModel && AWAY.has(code) ? 'vendor' : input.waitsForRepair.some((one) => one === code) ? 'repair' : null
   const pauseFor = (what: 'vendor' | 'repair'): number => {
@@ -142,7 +149,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
   for (let round = 1; ; round++) {
     if (until !== null && ctx.now() >= until) return { kind: 'overdue' }
     const key = round === 1 ? input.key : `${input.key}/again-${round}`
-    const saved = await oneCall(input, key, stopped, hasWaited, waiting.for === 'vendor' ? waiting.since : null)
+    const saved = await oneCall(input, key, stopped, hasWaited, waiting)
     addUse(use, saved, input.waitsForModel)
     if (saved.taken.length > 0) await settle(input, key, saved.taken)
     if (saved.kind === 'limit') {
@@ -189,7 +196,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
   }
 }
 
-async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQuestion, 'model' | 'connection'>, again: boolean, awaySince: Date | null): Promise<SavedCall> {
+async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQuestion, 'model' | 'connection'>, again: boolean, waiting: Waiting): Promise<SavedCall> {
   const { ctx, models, stops, limits, budgets, shared, use, scope, who } = input
   const leftMs = Math.max(0, limits.activeMs - use.activeMs)
   const lost = { calls: 0, interrupted: 0, cost: 0, tokens: 0 }
@@ -197,6 +204,8 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
   const saved = await ctx.step(
     key,
     async (_attempt, stepSignal, interrupted): Promise<Json> => {
+      // the run would go on with what it began with, while somebody has repaired it or has given the area another model for one that stays away
+      if (waiting.for === 'repair' || waiting.times > RETRY_AFTER_MS.length) await models.takeRepair?.(input.request)
       const mostOf = async (request: ModelRequest, pictureTokens: number) => {
         const price = await models.highestCost(request)
         const tokens = highestTokens(request, input.counted, pictureTokens)
@@ -270,7 +279,7 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         lost.tokens += most.tokens
       }
       try {
-        const answer = await models.call({ ...request, ...(awaySince && { awaySince }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
+        const answer = await models.call({ ...request, ...(waiting.for === 'vendor' && { awaySince: waiting.since }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
         await watch?.ends(answer)
         if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
         const kept = { answer, note, ...(answer.hadPictures && { shown: checked.shown }) } as unknown as { [key: string]: Json }

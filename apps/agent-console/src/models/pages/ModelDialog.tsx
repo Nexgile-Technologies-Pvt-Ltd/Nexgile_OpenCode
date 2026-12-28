@@ -15,6 +15,7 @@ const asPrice = (text: string): string => text.trim().replace(',', '.')
 
 interface Written {
   when: readonly StepInReason[]
+  knownAs: string
   input: string
   output: string
 }
@@ -32,7 +33,8 @@ function useWritten(first: Written) {
     }
   }
   const pricesOf = (): OneModel['prices'] | undefined => (asPrice(written.input) === '' ? undefined : { input: asPrice(written.input), output: asPrice(written.output) })
-  return { written, change: (part: Partial<Written>) => setWritten({ ...written, ...part }), wrongOf, pricesOf }
+  const knownAsOf = (): string | undefined => written.knownAs.trim() || undefined
+  return { written, change: (part: Partial<Written>) => setWritten({ ...written, ...part }), wrongOf, pricesOf, knownAsOf }
 }
 
 /** `listed`: what the list that comes with the Runtime says about this model. */
@@ -67,6 +69,18 @@ function PriceAndWhen({ written, change, wrong, listed, isFirst }: { written: Wr
   )
 }
 
+/** Who gives a deployment a name of their own: without the vendor's name, the Runtime does not know what the model costs and can. */
+const hasOwnNames = (connection: Connection | undefined, one?: OneModel): boolean => connection?.kind === 'azure-openai' || one?.knownAs !== undefined
+
+function KnownAs({ written, change }: { written: Written; change(part: Partial<Written>): void }) {
+  const { t } = useTexts()
+  return (
+    <Field field="known-as" label={t('models.knownAs')} hint={t('models.knownAs.hint')} error={null}>
+      {(shared) => <input {...shared} value={written.knownAs} maxLength={200} autoComplete="off" spellCheck={false} dir="ltr" onChange={(event) => change({ knownAs: event.target.value })} />}
+    </Field>
+  )
+}
+
 interface EditProps {
   draft: Draft
   at: number
@@ -81,18 +95,19 @@ interface EditProps {
 export function EditModel({ draft, at, line: { one, known }, connection, hasList, change, close }: EditProps) {
   const { t } = useTexts()
   const { voice } = useConsole()
-  const { written, change: write, wrongOf, pricesOf } = useWritten({ when: one.when, input: one.prices?.input ?? '', output: one.prices?.output ?? '' })
+  const { written, change: write, wrongOf, pricesOf, knownAsOf } = useWritten({ when: one.when, knownAs: one.knownAs ?? '', input: one.prices?.input ?? '', output: one.prices?.output ?? '' })
   const [place, setPlace] = useState(at)
   const [wrong, setWrong] = useState<Wrong>({})
   const goesTo = useRef<number | null>(null)
   const count = draft.models.length
   const done = (): void => {
-    const { prices: before, ...rest } = one
+    const { prices: before, knownAs: _, ...rest } = one
     const prices = pricesOf()
+    const knownAs = knownAsOf()
     // steps of the price for long texts stay, as long as nobody writes another price
     const isSamePrice = before?.input === prices?.input && before?.output === prices?.output
     goesTo.current = place
-    change(moved(withModel(draft, at, { ...rest, connection: one.connection, model: one.model, when: written.when, ...(isSamePrice ? before && { prices: before } : prices && { prices }) }), at, place))
+    change(moved(withModel(draft, at, { ...rest, connection: one.connection, model: one.model, ...(knownAs !== undefined && { knownAs }), when: written.when, ...(isSamePrice ? before && { prices: before } : prices && { prices }) }), at, place))
   }
   return (
     <Asking
@@ -129,6 +144,7 @@ export function EditModel({ draft, at, line: { one, known }, connection, hasList
           )}
         </Field>
       )}
+      {hasList && hasOwnNames(connection, one) && <KnownAs written={written} change={write} />}
       {hasList ? <PriceAndWhen written={written} change={write} wrong={wrong} listed={known?.price?.from === 'list' ? known.price : null} isFirst={place === 0} /> : null}
       {hasList && count > 1 && (
         <Button
@@ -149,12 +165,13 @@ export function EditModel({ draft, at, line: { one, known }, connection, hasList
 
 export function AddModel({ draft, connections, models, canAdd, change }: { draft: Draft; connections: readonly Connection[]; models: ReadonlyMap<string, readonly string[]>; canAdd: boolean; change(draft: Draft): void }) {
   const { t } = useTexts()
-  const nothing = { when: REASONS, input: '', output: '' }
-  const { written, change: write, wrongOf, pricesOf } = useWritten(nothing)
+  const nothing = { when: REASONS, knownAs: '', input: '', output: '' }
+  const { written, change: write, wrongOf, pricesOf, knownAsOf } = useWritten(nothing)
   const [connection, setConnection] = useState(connections[0]?.name ?? '')
   const [model, setModel] = useState('')
   const [wrong, setWrong] = useState<Wrong>({})
   const isFull = draft.models.length >= MOST_MODELS
+  const hasNames = hasOwnNames(connections.find(({ name }) => name === connection))
   const isReady = (): boolean => {
     const name = model.trim()
     const isThere = draft.models.some((one) => keyOf(one) === keyOf({ connection, model: name }))
@@ -180,7 +197,8 @@ export function AddModel({ draft, connections, models, canAdd, change }: { draft
         isReady={isReady}
         send={async () => {
           const prices = pricesOf()
-          change(withModel(draft, draft.models.length, { connection, model: model.trim(), when: written.when, ...(prices && { prices }) }))
+          const knownAs = hasNames ? knownAsOf() : undefined
+          change(withModel(draft, draft.models.length, { connection, model: model.trim(), ...(knownAs !== undefined && { knownAs }), when: written.when, ...(prices && { prices }) }))
         }}
         failed={() => null}
         refresh={() => {}}
@@ -212,6 +230,7 @@ export function AddModel({ draft, connections, models, canAdd, change }: { draft
             </>
           )}
         </Field>
+        {hasNames && <KnownAs written={written} change={write} />}
         <PriceAndWhen written={written} change={write} wrong={wrong} listed={null} isFirst={draft.models.length === 0} />
       </ReasonDialog>
       {isFull && (

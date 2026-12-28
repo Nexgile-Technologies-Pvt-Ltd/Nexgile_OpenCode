@@ -7,7 +7,7 @@
  */
 import type { Clock } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { type AreaTx, getSettingsNumberOfRun, listNewestSettings, listOlderSettings, listSettingNumbers, type SettingRow, type Store } from '../store/index.ts'
+import { type AreaTx, getSettingsNumberOfRun, listNewestSettings, listOlderSettings, listSettingNumbers, renewSettingsOfRun, type SettingRow, type Store } from '../store/index.ts'
 import { isOfFileAlone, kindOf, type NamedKind, type SettingKind, type SettingKinds, type SettingProblem, type SettingReading, type ValueOf, withChange, withoutChange } from './kinds.ts'
 import { checkSeal } from './seal.ts'
 
@@ -103,6 +103,12 @@ export class LiveSettings<Kinds extends SettingKinds> {
     if (this.older.has(key)) return this.below(name, this.older.get(key) as ValueOf<Kinds[Name]>)
     const { stored } = await this.options.store.inArea(areaId, (tx) => this.read(tx, areaId, began), 'settings.older')
     return this.below(name, put(this.older, key, valueOf(this.options.kinds, name, areaId, stored), MOST_OLD) as ValueOf<Kinds[Name]>)
+  }
+
+  /** What this run began with was no good, and it has waited for somebody to repair it. From now on it goes on with what holds now, in every copy of the program. */
+  async renewRun(areaId: string, runId: string): Promise<void> {
+    await this.options.store.inArea(areaId, (tx) => renewSettingsOfRun(tx, runId), 'settings.renew_run')
+    this.runs.delete(JSON.stringify([areaId, runId]))
   }
 
   /** The newest changes from the Console, also those that do not hold, by their names. */

@@ -166,6 +166,60 @@ test('the details of a model: its place, when it steps in, its price, and out of
   await expect(role(page).getByRole('heading', { level: 2 })).toBeFocused()
 })
 
+test('the first model of a role has no price: the page says that no agent works with it, and a deployment that says which model it is has one', async ({ context, bench }) => {
+  const { page, saved } = await open(bench, context, 'tinder')
+  // each agent has a limit for its money
+  await expect(row(page, 1)).toContainText('Has no price: no agent works with it')
+  await expectAccessible(page)
+  await role(page).getByRole('button', { name: 'Add a model' }).click()
+  await dialog(page).getByRole('combobox', { name: 'Connection' }).selectOption({ label: await dialog(page).getByRole('option', { name: /^in-our-network:/ }).innerText() })
+  // only a deployment has a name that the customer gives it
+  await expect(dialog(page).getByLabel('Which model this deployment is')).toHaveCount(0)
+  await dialog(page).getByLabel('Name of the model').fill('new-one')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await dialog(page).waitFor({ state: 'detached' })
+
+  // the new one becomes the first: nobody can say yet whether the Runtime knows its price
+  await handle(page, 2).press('ArrowUp')
+  await expect(order(page)).toHaveText([/^new-one/, /^house-large/])
+  await expect(row(page, 1)).not.toContainText('Has no price')
+  await role(page).getByRole('button', { name: 'Save' }).click()
+  await expect(dialog(page)).toContainText('Whether the Runtime knows the price of “new-one” is seen by a test.')
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  // the test shows it
+  await role(page).getByRole('button', { name: 'Test all' }).click()
+  await expect(row(page, 1)).toContainText('Has no price: no agent works with it')
+  await role(page).getByRole('button', { name: 'Save' }).click()
+  await expect(dialog(page)).toContainText('No agent works with “new-one” as long as its price is not known')
+  await page.keyboard.press('Escape')
+  await handle(page, 1).click()
+  await dialog(page).getByRole('button', { name: 'Take it out of the list' }).click()
+
+  // the deployment gets the name that its vendor uses, and with it the price of the list
+  await handle(page, 1).click()
+  await dialog(page).getByLabel('Which model this deployment is').fill(' gpt-4o-mini ')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await expect(row(page, 1)).not.toContainText('Has no price')
+  await save(page, 'Its name at the vendor')
+  await expect(row(page, 1)).toContainText(/USD \d[\d.]* in, \d[\d.]* out/)
+  await expect(row(page, 1)).not.toContainText('Has no price')
+  expect(await saved()).toMatchObject({ models: [{ model: 'house-large', knownAs: 'gpt-4o-mini', staysOut: null, price: { from: 'list' } }], setting: { value: { connection: 'azure', model: 'house-large', knownAs: 'gpt-4o-mini' } } })
+  // it is taken away as well, and a price that is written wins
+  await handle(page, 1).click()
+  await expect(dialog(page)).toContainText('Empty: the list that comes with the Runtime says')
+  await dialog(page).getByLabel('Which model this deployment is').fill('')
+  await dialog(page).getByRole('textbox', { name: 'What it reads' }).fill('0')
+  await dialog(page).getByRole('textbox', { name: 'What it writes' }).fill('0')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await role(page).getByRole('button', { name: 'Save' }).click()
+  await expect(dialog(page)).not.toContainText('price is')
+  await dialog(page).getByLabel(REASON).fill('It costs nothing')
+  await dialog(page).getByRole('button', { name: 'Save now' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await saved()).toMatchObject({ models: [{ knownAs: null, staysOut: null, price: { input: '0', output: '0', from: 'settings' } }] })
+})
+
 test('a model is drawn to another place, and Escape puts it back', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'bellows')
   const middle = async (at: Locator) => {

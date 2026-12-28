@@ -27,6 +27,7 @@ export interface NotFor {
 export interface ModelOfRole {
   connection: string
   model: string
+  knownAs: string | null
   when: StepInReason[] | null
   price: { input: string; output: string; from: 'settings' | 'list' } | null
   contextTokens: number | null
@@ -156,6 +157,7 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
     const lacking = users.flatMap(({ pkg }) => labelsMissing(pkg, (asks, labels) => (asks === role ? lacksLabels(connection, labels) : [])).map(({ agent, labels }) => ({ package: pkg.manifest.name, agent, why: 'labels' as const, labels })))
     return {
       connection: name, model,
+      knownAs: one.knownAs ?? null,
       when: index === 0 ? null : [...next[index - 1]!.when],
       price: prices && { input: prices.input, output: prices.output, from: prices.from },
       contextTokens: one.contextTokens ?? listed?.contextTokens ?? null,
@@ -164,7 +166,8 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       isTesting: state !== null && modelTests.isTesting(state),
       away: away && { reason: away.reason, since: away.since, nextTryAt: away.nextTryAt, message: away.message },
       stopped: stop ? { by: stop.byName, reason: stop.reason, allowsReserve: stop.allowsReserve } : null,
-      staysOut: index === 0 ? null : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,
+      // each agent has a limit for its money, so a first one without a price does the work of nobody
+      staysOut: index === 0 ? (prices || role === EMBEDDING_ROLE ? null : 'no_price') : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,
       notAllowed: notAllowed(allowed, model, promised(name, connection)),
       notFor: [...lacking, ...tested.flatMap((release) => (index === 0 || release.with[index - 1] ? [] : [{ package: release.package, agent: null, why: 'tests' as const, labels: [] }]))],
     }

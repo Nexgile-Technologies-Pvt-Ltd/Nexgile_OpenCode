@@ -66,7 +66,7 @@ export type AzureTokens = (name: string, connection: AzureConnection & { access:
 export function azureTokens(parts: AzureParts): AzureTokens {
   const known = new Map<string, AzureToken>()
   return (name, connection) => {
-    const identity = { access: connection.access, ...azureCloud(connection), setting: `models.connections.${name}.access` }
+    const identity = { access: connection.access, ...azureCloud(connection), setting: `models.connections.${name}.access`, orOnPage: 'how it signs in, on the page Models of the Console' }
     const id = JSON.stringify(identity)
     let one = known.get(id)
     if (!one) known.set(id, (one = tokenOf(azureLogin(identity, parts), parts.now)))

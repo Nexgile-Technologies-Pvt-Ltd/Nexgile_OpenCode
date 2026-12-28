@@ -5801,6 +5801,7 @@ export interface ApiRoutes {
         models: Array<{
           connection: string
           model: string
+          knownAs: string | null
           when: Array<"away" | "slow" | "limit"> | null
           price: {
             input: string

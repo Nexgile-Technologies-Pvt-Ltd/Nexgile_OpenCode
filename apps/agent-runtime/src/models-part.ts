@@ -88,6 +88,7 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
   await warnOfMissing(settings, secrets, log)
   return createModelClient({
     settings: async ({ areaId, runId }) => ({ ...settings.models, connections: areaSettings.of(areaId, 'modelConnections'), areas: { [areaId]: await areaSettings.ofRun(areaId, runId, 'models') } }),
+    takeRepair: async ({ areaId, runId }) => (runId === undefined ? undefined : areaSettings.renewRun(areaId, runId)),
     secrets,
     network,
     azure,

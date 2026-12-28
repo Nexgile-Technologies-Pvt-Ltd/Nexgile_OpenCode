@@ -98,6 +98,13 @@ export async function getSettingsNumberOfRun(tx: AreaTx, runId: string): Promise
   return one(await sqlOf(tx)<{ number: number | null }>`select settings_number as number from runs where area_id = ${tx.area} and id = ${runId}`)?.number ?? null
 }
 
+/** From now on this run goes on with what holds now, and no more with what it began with. */
+export async function renewSettingsOfRun(tx: AreaTx, runId: string): Promise<void> {
+  await sqlOf(tx)`
+    update runs r set settings_number = a.settings_number from areas a
+    where r.area_id = ${tx.area} and r.id = ${runId} and a.id = r.area_id and r.settings_number < a.settings_number`
+}
+
 export type ProposalState = 'waits' | 'approved' | 'refused' | 'withdrawn' | 'outdated'
 
 export interface SettingProposal extends Pick<SettingRow, 'name' | 'value' | 'replaces' | 'backTo' | 'by' | 'at' | 'reason'> {

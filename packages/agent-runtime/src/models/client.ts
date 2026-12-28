@@ -59,6 +59,8 @@ export interface ModelClientParts {
   settings(request: Pick<ModelRequest, 'areaId' | 'runId'>): ModelSettings | Promise<ModelSettings>
   secrets: SecretSource
   network: Network
+  /** As in `ModelClient`. Without it, a run always has what `settings` say now. */
+  takeRepair?: ModelClient['takeRepair']
   /** Why this release may not use this model, whatever the settings say, or null. `names`: what the settings call it, and the model that it is. */
   refuses?(request: Pick<ModelRequest, 'areaId' | 'releaseDigest'>, names: readonly string[]): Promise<string | null>
   /** Has this release passed its tests with this model in the place of the one that the role has (EVL-3)? */
@@ -141,7 +143,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   /** The requests that went out with their pictures. */
   const shown = new WeakSet<ModelRequest>()
 
-  return { highestCost, takesPictures, call }
+  return { highestCost, takesPictures, call, ...(parts.takeRepair && { takeRepair: parts.takeRepair }) }
 
   /** Why this model gets no word of this request, or null. */
   function whyNever({ connectionId, connection, choice }: Chosen, { areaId, labels }: Pick<ModelRequest, 'areaId' | 'labels'>): string | null {
