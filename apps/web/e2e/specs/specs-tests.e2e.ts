@@ -1333,7 +1333,7 @@ test('TST-2.2: Draft from requirements in a project with no spec to draft from s
   if (HAS_NEW_SCREENS) {
     // there the page itself says what comes first, and offers no drafting
     await expect(editor.locator('[data-place-empty]').getByRole('link', { name: en('specs.help.empty.first') })).toBeVisible()
-    await expect(editor.locator('[data-draft-cases-open]')).toHaveCount(0)
+    expect(await hasTool(editor, DRAFT)).toBe(false)
     return
   }
   await pressTool(editor, DRAFT)

@@ -25,6 +25,7 @@ import { showTab } from './support/side-panel.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { ARCHIVE_WORDS, specDownload } from './support/spec-download.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
+import { pressTool } from './support/own-bar.ts'
 
 const FIXTURE = join(import.meta.dirname, '..', '..', '..', '..', 'infra', 'dev', 'fixtures', 'specs-demo', '.nexgile', 'specs', 'demo')
 
@@ -163,7 +164,7 @@ test('the export forgets the refusal of one repository, and its offer to overwri
   await clientOf(team).call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: other.id } })
   // the page of the requirements: the first page of a project of before, a place of its own on the new screens
   await page.goto(`${specsPaths.project(team.orgSlug, 'RF')}${HAS_NEW_SCREENS ? '/requirements' : ''}`)
-  await page.locator('[data-project-export]').click()
+  await pressTool(page, '[data-project-export]')
   const exporting = dialog(page, 'spec-export')
   const problem = exporting.locator('[data-repo-problem="export"]')
   const overwrite = exporting.locator('[data-export-overwrite]')

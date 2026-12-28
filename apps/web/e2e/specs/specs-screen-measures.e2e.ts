@@ -46,6 +46,9 @@ const spec = (tab: string) => (shop: BigProject) => `/s/${shop.specs[0]!.slug}/$
 const PAGES: Record<string, Row> = {
   // The 22 places of a project
   'specs': { path: '', content: '[data-spec-list-section]', today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] }, presses: { today: 0, target: 1, to: '/requirements' } },
+  // The page Requirements of the new screens: the four lists, the two views and the filters are one line above the table, and its headings are what
+  // is measured. Before: 200 and 13 on a computer to the line, on a phone 450 to the table
+  'list of requirements': { path: '/requirements', content: '[data-spec-list]', reached: ['first', 'controls'], target: { wide: [180, 18], laptop: [206, 18], phone: [370, 15] }, today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] } },
   // WRK-4 reached two of the four. Not yet: `first` on a phone (236 pixels, two lines of controls; 161 on a computer), and `shown`
   // (34: 15 above the list, 14 items, the headings of 3 phases, New item under 2)
   'work items': { path: '/items', content: '[data-work-list]', reached: ['controls', 'rows'], today: { wide: [409, 36], laptop: [449, 36], phone: [847, 29] }, presses: { today: 1, target: 1 }, list: { row: '[data-work-item-row]', today: { rows: 11, shown: 140 }, target: { shown: 29 } } },

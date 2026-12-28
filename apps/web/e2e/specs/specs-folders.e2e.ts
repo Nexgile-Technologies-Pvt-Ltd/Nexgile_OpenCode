@@ -15,6 +15,7 @@ import { en } from '../support/session-checks.ts'
 import { closeDocumentMenu, inDocumentMenu } from './support/document-actions.ts'
 import { addProjectMember, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
+import { hasTool, tool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@folders.test'
 const VIEWER = 'viewer@folders.test'
@@ -77,7 +78,8 @@ test('a folder is made, a spec moves into it, and the index and the page of the 
   await test.step('a Viewer reads the same and changes nothing', async () => {
     await viewer.goto(specs)
     await expect(row(viewer, 'Refunds')).toHaveAttribute('data-part-number', '1.1')
-    for (const what of ['[data-new-folder]', '[data-set-up-folders]', '[data-part-select]']) await expect(viewer.locator(what)).toHaveCount(0)
+    await expect(viewer.locator('[data-part-select]')).toHaveCount(0)
+    for (const what of ['[data-new-folder]', '[data-set-up-folders]']) expect(await hasTool(viewer, what), what).toBe(false)
   })
 })
 
@@ -87,7 +89,7 @@ test('Set up folders makes a whole structure at once, and what is there stays', 
   await createSpec(team, project.id, { name: 'refunds', type: 'feature' })
   const page = team.owner.page
   await page.goto(listOf(team, 'NEW'))
-  await page.locator('[data-set-up-folders]').first().click()
+  await (await tool(page, '[data-set-up-folders]')).first().click()
   await page.getByRole('dialog').locator('[data-structure-choice]').first().click()
   await page.locator('[data-set-up-create]').click()
   await expect(page.locator('[data-folder-row]').nth(1)).toBeVisible()
