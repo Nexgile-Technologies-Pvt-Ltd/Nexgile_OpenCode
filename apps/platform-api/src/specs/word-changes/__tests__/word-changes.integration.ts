@@ -851,6 +851,33 @@ describe('the budget and the agents', () => {
     }
   })
 
+  test('the connection is gone when the agent is about to begin, or a person cancels its job: no text has a try less, and it goes on later', async () => {
+    const s = await scene()
+    await feature(s, some(2))
+    const { id } = ok(await create(s, exchange(PREMIUM, { grammar: true })), WordChange, 201)
+    const untried = async () => [...(await w.t.admin`select state, tries from word_change_texts where change_id = ${id}`)].map((t) => ({ ...(t as object) }))
+    await run(WORD_CHANGES_WORK_JOB)
+    await setDefaultAiConnection(app, P.owner, A, null)
+    try {
+      await settle()
+      expect(await get(s, id)).toMatchObject({ state: 'trial', pause: 'agent_unavailable', error: 'no_ai_connection', spentUsd: 0, allowed: ['make', 'stop'] })
+      expect(await untried()).toEqual([{ state: 'waiting', tries: 0 }, { state: 'waiting', tries: 0 }])
+    } finally {
+      await setDefaultAiConnection(app, P.owner, A, connection)
+    }
+    ok(await act(s, id, 'make', { budgetUsd: 5 }), WordChange)
+    await run(WORD_CHANGES_WORK_JOB)
+    const [job] = (await w.t.admin`select id from agent_jobs where project_id = ${s.projectId} and status = 'queued'`) as Array<{ id: string }>
+    expect((await app.call(P.editor, 'POST', `${org()}/agent-jobs/${job!.id}/cancel`)).status).toBeLessThan(300)
+    await settle()
+    expect(await get(s, id)).toMatchObject({ state: 'stopped', pause: null, error: null, spentUsd: 0, allowed: ['make'] })
+    expect(await untried()).toEqual([{ state: 'waiting', tries: 0 }, { state: 'waiting', tries: 0 }])
+    expect(requests).toEqual([])
+    ok(await act(s, id, 'make', { budgetUsd: 5 }), WordChange)
+    await settle()
+    expect((await get(s, id)).rules).toEqual(count({ all: 2, made: 2 }))
+  })
+
   test('a runner that went away with the work: its limit counts as its cost; the news of an end that comes twice counts once', async () => {
     const s = await scene()
     await feature(s, some(2))
@@ -863,10 +890,13 @@ describe('the budget and the agents', () => {
     await settle()
     expect([...(await w.t.admin`select status, error_code as error, cost_usd as cost from agent_jobs where project_id = ${s.projectId}`)]).toEqual([{ status: 'failed', error: 'lost', cost: null }])
     expect(await get(s, id)).toMatchObject({ state: 'trial', spentUsd: 0.4, rules: { waiting: 2 } })
+    const failures = async () => ((await w.t.admin`select failures from word_changes where id = ${id}`) as Array<{ failures: number }>)[0]!.failures
+    // the agent had no chance to answer: that is no try of the texts
+    expect([await failures(), [...(await w.t.admin`select tries from word_change_texts where change_id = ${id}`)].map((t) => (t as { tries: number }).tries)]).toEqual([1, [0, 0]])
     script = () => undefined
     await settleLater(2)
     const done = await get(s, id)
-    expect([done.state, done.spentUsd, done.rules]).toEqual(['trial', 0.65, count({ all: 2, made: 2 })])
+    expect([done.state, done.spentUsd, done.rules, await failures()]).toEqual(['trial', 0.65, count({ all: 2, made: 2 }), 0])
     failed.length = 0
     await w.t.admin`update jobs set status = 'queued', attempts = 0, run_at = now(), finished_at = null where id in (select id from jobs where kind = ${FINISHED} order by created_at desc limit 2)`
     expect(await run(FINISHED)).toBe(2)
