@@ -1,0 +1,21 @@
+/** The parts of the Console on the pages for employees speak of the Runtime, which nobody there knows by name. They say the same without it. */
+import type { TextKey, Texts } from '../i18n/index.ts'
+
+const HERE: Partial<Record<TextKey, TextKey>> = {
+  'files.problem.other': 'work.files.problem.other',
+  'files.problem.way': 'work.files.problem.way',
+  'runs.story.newer': 'work.runs.story.newer',
+  'shell.again.same': 'work.shell.again.same',
+  'shell.away': 'work.shell.away',
+  'shell.away.more': 'work.shell.away.more',
+  'shell.back': 'work.shell.back',
+  'shell.error.badAddress': 'work.shell.error.badAddress',
+  'shell.error.other': 'work.shell.error.other',
+  'shell.error.tooLarge': 'work.shell.error.tooLarge',
+  'shell.error.tooLargeOnTheWay': 'work.shell.error.tooLargeOnTheWay',
+  'shell.nothingYet': 'work.shell.nothingYet',
+  'shell.pageNotLoaded.away': 'work.shell.pageNotLoaded.away',
+  'shell.signOut.unsure': 'work.shell.signOut.unsure',
+}
+
+export const textsAtWork = ({ language, t }: Texts): Texts => ({ language, t: (key, values) => t(HERE[key] ?? key, values) })

@@ -8,11 +8,12 @@ import { hasWork, type AreaOfMe } from '../pages/index.ts'
 import { NoSuchPage } from '../shell/NoSuchPage.tsx'
 import { OpenPage, PageGuard } from '../shell/OpenPage.tsx'
 import { type Place, workPath } from '../state/address.ts'
-import { useAnswer, useConsole } from '../state/console.tsx'
+import { InOtherWords, useAnswer, useConsole } from '../state/console.tsx'
 import { WhosePages } from '../ui/Page.tsx'
 import { visible } from '../ui/outside.ts'
 import { giveColour } from './look.ts'
 import { type WorkPage, WORK_PAGES } from './work-pages.ts'
+import { textsAtWork } from './words.ts'
 import { Main, WorkFrame } from './WorkFrame.tsx'
 
 const [CHAT] = WORK_PAGES as [WorkPage]
@@ -33,7 +34,11 @@ export function WorkApp({ me, place }: { me: Answer<'me.get'>; place: Extract<Pl
     if (area) memory.set('area', area.id)
   }, [area?.id, memory])
 
-  return area ? <InArea key={area.id} me={me} areas={areas} area={area} page={page} rest={place.rest} isGoing={goTo !== null} /> : <WorkFrame me={me} areas={areas} area={null} page="" look={null}>{goTo === null && <Main><NoSuchPage /></Main>}</WorkFrame>
+  return (
+    <InOtherWords words={textsAtWork}>
+      {area ? <InArea key={area.id} me={me} areas={areas} area={area} page={page} rest={place.rest} isGoing={goTo !== null} /> : <WorkFrame me={me} areas={areas} area={null} page="" look={null}>{goTo === null && <Main><NoSuchPage /></Main>}</WorkFrame>}
+    </InOtherWords>
+  )
 }
 
 interface InAreaProps {

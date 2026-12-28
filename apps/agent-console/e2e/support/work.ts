@@ -41,8 +41,9 @@ export async function atWork(bench: Bench, context: BrowserContext, { area = 'de
 
 export const fits = async (page: Page): Promise<void> => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
-/** Where the page leads, by its links. A page for employees leads to the others, to files of its own, and nowhere into the Console. */
+/** Where the page leads, by its links. A page for employees leads to the others, to files of its own, and nowhere into the Console, of which it does not speak either. */
 export async function leadsOnlyToWork(page: Page, bench: Bench): Promise<string[]> {
+  expect(await page.locator('body').innerText()).not.toMatch(/Runtime|Console/)
   const base = new URL(`${bench.address}/`).pathname
   const paths = await page.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map(({ href }) => new URL(href).pathname))
   const inside = paths.map((path) => path.slice(base.length))

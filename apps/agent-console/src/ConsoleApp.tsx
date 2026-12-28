@@ -13,7 +13,7 @@ import { ButtonLink } from './ui/Button.tsx'
 import { ErrorNotice } from './ui/ErrorNotice.tsx'
 import { Link } from './ui/Link.tsx'
 import { Page, Waiting } from './ui/Page.tsx'
-import { PRODUCT } from './ui/product.ts'
+import { MAKER, PRODUCT } from './ui/product.ts'
 import { VoiceBox } from './ui/Voice.tsx'
 
 type Me = Answer<'me.get'>
@@ -88,7 +88,8 @@ function Alone({ children }: { children: ReactNode }) {
 function Starting() {
   const { t } = useTexts()
   const { awaySince } = useConnection()
-  return <Page title={PRODUCT}>{awaySince === null ? <Waiting /> : <p>{t('shell.startsWhenBack')}</p>}</Page>
+  // whoever works on the pages for employees has never heard of a Console
+  return <Page title={usePlace().kind === 'work' ? MAKER : PRODUCT}>{awaySince === null ? <Waiting /> : <p>{t('shell.startsWhenBack')}</p>}</Page>
 }
 
 function SignIn() {

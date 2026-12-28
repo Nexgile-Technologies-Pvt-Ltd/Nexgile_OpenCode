@@ -97,6 +97,7 @@ A page of your own can do the same with the same routes ([runtime-openapi.json](
 
 - `apps/agent-console/src/work` has the frame, the addresses (`work-pages.ts`) and the pages. What a conversation looks like is in `src/chat/pages`, and the page of a conversation in the Console draws the same.
 - **Parts of both fronts.** The inbox, the forms and the story of a run are the ones of the Console. Their links and `address.go` lead to the pages for employees by themselves there: `pathAtWork` in `src/state/address.ts` says which page is which, and where there is none, a link is its words. A new page of the Console that employees need too gets a line there.
+- **Words.** Nobody here has heard of a Runtime or a Console. `src/work/words.ts` names the texts of the Console that speak of them, with the ones that stand here instead.
 - `src/work/look.ts` makes the roles of the design tokens from the one colour of the company, and changes it only as far as the contrast needs.
 - `apps/agent-runtime/src/work-look.ts` has the setting, `routes/work.ts` the route.
 - `e2e/work-chat.e2e.ts` and `e2e/work-cases.e2e.ts` walk through all of it at 1440 and 390 pixels. `e2e/support/work.ts` opens the pages, and says where they may lead.
