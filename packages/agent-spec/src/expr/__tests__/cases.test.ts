@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { FUNCTION_NAMES } from '../functions.ts'
 import list from './cases.json'
 import { differences, outcomesOf } from './run-cases.ts'
 import type { CaseList } from './run-cases.ts'
@@ -32,7 +33,7 @@ describe('the shared list of cases', () => {
     expect(new Set(cases.cases.map((one) => one.id)).size).toBe(cases.cases.length)
     expect(new Set(cases.cases.map((one) => one.text)).size).toBeGreaterThanOrEqual(200)
     const text = cases.cases.map((one) => one.text).join('\n')
-    for (const name of ['contains', 'starts_with', 'ends_with', 'matches', 'lower', 'trim', 'len', 'number', 'decimal', 'round', 'min', 'max', 'days_between', 'today', 'one_of', 'is_missing']) {
+    for (const name of FUNCTION_NAMES) {
       expect(text).toContain(`${name}(`)
     }
   })

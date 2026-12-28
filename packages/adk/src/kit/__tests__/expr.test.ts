@@ -270,6 +270,27 @@ describe('a value without a schema', () => {
     expect(templateText(free().name, 'x')).toBe('${steps.look.output.name}')
     expect(templateText(free(), 'x')).toBe('${steps.look.output}')
   })
+
+  test('a field with the name of a method that reshapes is still a field, and called it is the method', () => {
+    const names = ['asCsv', 'asDate', 'asJson', 'asMoment', 'asNumberIn', 'asRows', 'base64Decoded', 'base64Encoded', 'first', 'flattened', 'groupedBy', 'hashed', 'inChunks', 'joined', 'mergedWith', 'monthEnd', 'monthStart', 'pick', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenIn']
+    for (const name of names) {
+      expect(templateText(free()[name], 'x')).toBe(`\${steps.look.output.${name}}`)
+      expect(describing(() => free()[name]!.is!('open'), (value) => conditionText(value, 'x'))).toBeDefined()
+      expect(conditionText(free()[name]!.is!('open'), 'x')).toBe(`\${steps.look.output.${name}} == "open"`)
+      expect(isExpr(free()[name])).toBe(true)
+      expect(passedOn({ [name]: free()[name] }, 'x')).toEqual({ [name]: `\${steps.look.output.${name}}` })
+    }
+    const call = (name: string, ...args: unknown[]) => {
+      const text = (value: unknown) => expressionText(value, 'x')
+      return text(describing(() => (free()[name] as never as (...args: unknown[]) => unknown)(...args), text as never) as never)
+    }
+    expect(call('sum', 'price')).toBe('sum(${steps.look.output}, "price")')
+    expect(call('first', 3)).toBe('first(${steps.look.output}, 3)')
+    expect(call('written', 'dd.MM.yyyy')).toBe('format_date(${steps.look.output}, "dd.MM.yyyy")')
+    // and the methods that were always there stay methods
+    expect(typeof free().above).toBe('function')
+    expect(isExpr(free().above)).toBe(false)
+  })
 })
 
 describe('texts and values that are passed on', () => {

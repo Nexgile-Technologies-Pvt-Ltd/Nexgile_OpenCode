@@ -227,6 +227,7 @@ class Checker {
       this.complain('wrong_arguments', `Write ${known.usage}. ${args.length === 0 ? 'Nothing stands' : args.length === 1 ? 'One value stands' : `${args.length} values stand`} between its brackets.`, expr)
       return this.plain(null)
     }
+    if (expr.name === 'hash' && args.length > 1 && !this.types.hasHashKeys) this.complain('wrong_arguments', 'Only a step of the kind "data" can use a hash key of the area. Hash the text there, and use its result here.', expr.args[1]!)
     const before = this.errors.length
     const type = known.check(args, (code, message, arg) => this.complain(code, message, arg?.expr ?? expr))
     if (expr.name === 'min' || expr.name === 'max') this.extreme(expr.name, args, there)
@@ -357,7 +358,7 @@ const fieldIn = (type: ExprType, name: string): ExprField | null => (type.kind =
 
 /** The list from which this one is made and which is empty exactly when this one is: the order, one field, or the first ones change nothing about that. */
 function sameLength(list: Expr): Expr {
-  while (list.kind === 'call' && list.args[0] && (list.name === 'sort' || list.name === 'unique' || list.name === 'pick' || (list.name === 'first' && list.args[1]?.kind === 'literal'))) list = list.args[0]
+  while (list.kind === 'call' && list.args[0] && (list.name === 'sort' || list.name === 'unique' || list.name === 'pick' || list.name === 'group' || list.name === 'group_sum' || list.name === 'chunk' || (list.name === 'first' && list.args[1]?.kind === 'literal'))) list = list.args[0]
   return list
 }
 

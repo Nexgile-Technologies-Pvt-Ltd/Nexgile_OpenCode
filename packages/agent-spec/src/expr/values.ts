@@ -16,7 +16,8 @@ export type Value =
   | { kind: 'time'; at: bigint; text: string }
   /** The items stay JSON until they are looked at. */
   | { kind: 'list'; items: readonly unknown[]; of: ExprType }
-  | { kind: 'other'; json: unknown }
+  /** `type`: what the package says about an object. */
+  | { kind: 'other'; json: unknown; type?: ExprType }
 
 export type Read = { ok: true; value: Value } | { ok: false; message: string }
 
@@ -66,7 +67,7 @@ export function readValue(json: unknown, type: ExprType, beside: (field: string)
       return at === null ? wrong(typeof json === 'string' ? ' that is not a time with its zone, like 2027-03-31T09:30:00Z' : '') : good({ kind: 'time', at, text: json as string })
     }
     case 'list': return Array.isArray(json) ? good({ kind: 'list', items: json, of: type.of }) : wrong()
-    case 'object': return typeof json === 'object' && json !== null && !Array.isArray(json) ? good({ kind: 'other', json }) : wrong()
+    case 'object': return typeof json === 'object' && json !== null && !Array.isArray(json) ? good({ kind: 'other', json, type }) : wrong()
     case 'unknown': return good({ kind: 'other', json })
   }
 }

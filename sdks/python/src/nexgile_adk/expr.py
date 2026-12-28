@@ -16,19 +16,32 @@ import unicodedata
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
-from typing import ClassVar, Final, NoReturn, TypeAlias
+from typing import ClassVar, Final, Literal, NoReturn, TypeAlias
 
 from nexgile_adk.errors import WrongExpression
 
 __all__ = [
-    "Expr", "Operand", "Reference", "RunReference", "StepReference", "WrongExpression", "all_of", "any_of", "contains", "days_between",
-    "decimal", "ends_with", "first", "is_missing", "join", "length", "literal", "lower", "matches", "max_of", "min_of", "none_of", "number",
-    "one_of", "pick", "round_to", "sort", "starts_with", "sum_of", "today", "trim", "unique", "where",
+    "DateUnit", "Expr", "Language", "Operand", "Reference", "RunReference", "Separator", "StepReference", "WrongExpression", "all_of", "any_of",
+    "base64_decode", "base64_encode", "chunk", "contains", "date_add", "days_between", "decimal", "ends_with", "first", "flatten", "format_date",
+    "format_number", "group", "group_sum", "hash_of", "is_missing", "join", "keys", "length", "literal", "lower", "matches", "max_of", "merge",
+    "min_of", "month_end", "month_start", "none_of", "number", "one_of", "parse_csv", "parse_date", "parse_json", "parse_number", "pick", "round_to",
+    "sort", "starts_with", "sum_of", "to_csv", "today", "trim", "unique", "url_decode", "url_encode", "values", "where", "working_days_between",
 ]  # fmt: skip
 
 
 Operand: TypeAlias = "Expr | str | int | Decimal | date"
 """What can stand in an expression. ``bool`` is an ``int`` and ``datetime`` is a ``date``, for the type check."""
+
+DateUnit: TypeAlias = Literal["years", "months", "weeks", "days", "working_days", "hours", "minutes"]
+"""What can be added to a date or a time."""
+
+Language: TypeAlias = Literal[
+    "en", "de", "de-AT", "de-CH", "fr", "es", "it", "nl", "pl", "pt", "cs", "hu", "ro", "da", "sv", "nb", "fi", "tr"
+]
+"""The languages whose numbers, months and days are known."""
+
+Separator: TypeAlias = Literal[",", ";", "|", "\t"]
+"""What stands between the cells of a table."""
 
 # How strongly the parts of an expression hold together, from the weakest to the strongest.
 _OR, _AND, _NOT, _COMPARE, _SUM, _PRODUCT, _MINUS, _SINGLE = range(8)
@@ -527,3 +540,163 @@ def join(items: Operand, between: str) -> Expr:
     """The texts of a list as one text, with this between them."""
     _named("join", between)
     return _call("join", items, between)
+
+
+# --- The functions that give a list another shape -----------------------------------------------------------------------------------------------
+
+
+def merge(items: Operand, other: Operand, key: str, keep: Literal["all", "both", "left"] | None = None) -> Expr:
+    """Two lists as one: items with the same key become one item with the fields of both.
+
+    ``"all"`` keeps every item, also without a partner, and holds when nothing is written. ``"both"`` keeps only pairs, ``"left"`` every item
+    of the first list. The key is a field, ``"part = number"`` where the second list names it otherwise, or several with a comma between them.
+    """
+    _named("merge", key, keep)
+    return _call("merge", items, other, key) if keep is None else _call("merge", items, other, key, keep)
+
+
+def group(items: Operand, key: str) -> Expr:
+    """The items with the same value in a field together: one item for each value, with this field and with the list ``items``."""
+    _named("group", key)
+    return _call("group", items, key)
+
+
+def group_sum(items: Operand, key: str, field: str) -> Expr:
+    """The sum of a field for each value of another one, exactly: ``group_sum(c.input.lines, "plant", "amount")``."""
+    _named("group_sum", key, field)
+    return _call("group_sum", items, key, field)
+
+
+def chunk(items: Operand, count: Operand) -> Expr:
+    """The list cut into lists with at most so many items, for a system that takes 100 at a time."""
+    return _call("chunk", items, count)
+
+
+def flatten(items: Operand, field: str | None = None) -> Expr:
+    """A list of lists as one list, or all items of the lists that stand in a field: ``flatten(c.input.orders, "lines")``."""
+    _named("flatten", field)
+    return _call("flatten", items) if field is None else _call("flatten", items, field)
+
+
+def keys(value: Operand) -> Expr:
+    """The names of the fields of an object that have a value, in the order of the alphabet."""
+    return _call("keys", value)
+
+
+def values(value: Operand) -> Expr:
+    """What stands in the fields of an object, in the same order as ``keys`` has their names."""
+    return _call("values", value)
+
+
+# --- The functions of dates and times -----------------------------------------------------------------------------------------------------------
+
+
+def date_add(value: Operand, count: Operand, unit: DateUnit, holidays: Operand | None = None) -> Expr:
+    """The date or time so much later, or earlier with a count below zero: ``date_add(c.input.due, 1, "months")``.
+
+    Where a month is shorter, it is its last day. Working days are Monday to Friday without the dates of the list of holidays.
+    """
+    return _call("date_add", value, count, unit) if holidays is None else _call("date_add", value, count, unit, holidays)
+
+
+def working_days_between(start: Operand, end: Operand, holidays: Operand | None = None) -> Expr:
+    """How many working days the end is after the start: from Friday to Monday it is 1. Below zero when the end is before."""
+    return _call("working_days_between", start, end) if holidays is None else _call("working_days_between", start, end, holidays)
+
+
+def month_start(value: Operand) -> Expr:
+    """The first day of the month in which this date is."""
+    return _call("month_start", value)
+
+
+def month_end(value: Operand) -> Expr:
+    """The last day of the month in which this date is."""
+    return _call("month_end", value)
+
+
+def _with_place(function: str, value: Operand, pattern: str, zone: Operand | None, language: Operand | None) -> Expr:
+    if not isinstance(pattern, str):
+        raise WrongExpression(f'A pattern is written in the package, and never taken from a value: {function}(value, "dd.MM.yyyy").')
+    return _call(function, value, pattern, *(place for place in (zone, language) if place is not None))
+
+
+def format_date(value: Operand, pattern: str, zone: Operand | None = None, language: Language | Expr | None = None) -> Expr:
+    """The date or time as a text: ``format_date(c.input.sentAt, "dd.MM.yyyy HH:mm", "Europe/Berlin")``.
+
+    Without a zone it is the one of the workflow, and without a language the names of months and days are English.
+    """
+    return _with_place("format_date", value, pattern, zone, language)
+
+
+def parse_date(value: Operand, pattern: str, zone: Operand | None = None, language: Language | Expr | None = None) -> Expr:
+    """The date that the text holds, written with this pattern. With hours in the pattern it is a time. Everything else is an error."""
+    return _with_place("parse_date", value, pattern, zone, language)
+
+
+# --- The functions that read and write the texts of other programs ------------------------------------------------------------------------------
+
+
+def hash_of(value: Operand, key: str | None = None, form: Literal["hex", "base64"] | None = None) -> Expr:
+    """``hash`` of the language: the SHA-256 of the text, or its HMAC with a hash key of the area. Only a step ``data`` can use a key."""
+    if key is not None and not isinstance(key, str):
+        raise WrongExpression('The name of a hash key is written in the package, and never taken from a value: hash_of(value, "partner").')
+    if form is not None and key is None:
+        raise WrongExpression('Only the hash with a key can be written as base64: hash_of(value, "partner", "base64").')
+    return _call("hash", value, *(part for part in (key, form) if part is not None))
+
+
+def base64_encode(value: Operand) -> Expr:
+    """The text in base64."""
+    return _call("base64_encode", value)
+
+
+def base64_decode(value: Operand) -> Expr:
+    """The text that stands in base64. Something that is no base64 or no text is an error."""
+    return _call("base64_decode", value)
+
+
+def url_encode(value: Operand) -> Expr:
+    """The text as it can stand in an address."""
+    return _call("url_encode", value)
+
+
+def url_decode(value: Operand) -> Expr:
+    """The text that stands in a part of an address."""
+    return _call("url_decode", value)
+
+
+def parse_json(value: Operand) -> Expr:
+    """The value that stands in a text of JSON. A number with digits after the point becomes a text such as ``"12.50"``, as amounts are."""
+    return _call("parse_json", value)
+
+
+def _table(function: str, value: Operand, columns: str, separator: Separator | None, language: Language | Expr | None) -> Expr:
+    if not isinstance(columns, str):
+        raise WrongExpression(f'The columns are written in the package, and never taken from a value: {function}(value, "part, price").')
+    if separator is None and language is None:
+        return _call(function, value, columns)
+    more = () if language is None else (language,)
+    return _call(function, value, columns, separator or ",", *more)
+
+
+def parse_csv(value: Operand, columns: str, separator: Separator | None = None, language: Language | Expr | None = None) -> Expr:
+    """The rows of a table that is written as CSV: ``parse_csv(c.input.file, "part, price = Unit price: decimal", ";", "de")``.
+
+    A type is text, whole, decimal, date, time or boolean, with ``?`` where a cell may be empty.
+    """
+    return _table("parse_csv", value, columns, separator, language)
+
+
+def to_csv(items: Operand, columns: str, separator: Separator | None = None, language: Language | Expr | None = None) -> Expr:
+    """The items of a list as a table in CSV, with these fields as columns: ``to_csv(c.input.lines, "part = Part number, price", ";", "de")``."""
+    return _table("to_csv", items, columns, separator, language)
+
+
+def format_number(value: Operand, language: Language | Expr, digits: Literal[0, 1, 2, 3, 4, 5, 6] | None = None) -> Expr:
+    """The number or amount as people write it in this language: ``format_number(c.input.total, "de", 2)``."""
+    return _call("format_number", value, language) if digits is None else _call("format_number", value, language, digits)
+
+
+def parse_number(value: Operand, language: Language | Expr) -> Expr:
+    """The exact number that people wrote in this language. Everything else is an error, and never another number."""
+    return _call("parse_number", value, language)

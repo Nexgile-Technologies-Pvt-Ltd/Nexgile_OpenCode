@@ -7,9 +7,11 @@
  * write down what is done with them. So only the methods of these objects mean something. A sign of JavaScript (`>`, `+`, `==`) fails with
  * a sentence that says so, and `if`, `&&`, `||` and `!` are found afterwards: what they looked at is not part of the result.
  */
+import { dataOfType, functionOf, parseExpression, typeOfData, type CheckedArg } from '@nexgile/agent-spec/expr'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { placeIn, type CodePlace } from './place.ts'
-import { dataOf, objectOf, type Day, type DecimalText, type Fields, type FieldSpec, type Holds, type HoldsOf, type Shape } from './data.ts'
+import { dataOf, objectOf, type Day, type DecimalText, type Field, type Fields, type FieldSpec, type Holds, type HoldsOf, type Shape } from './data.ts'
+import type { FieldAt, FieldPath, FieldsOf, Grouped, Inside, Merged, Row, Summed } from './list-types.ts'
 
 // --- What the types say -------------------------------------------------------------------------------------------------------------------
 
@@ -22,6 +24,24 @@ interface Any<Kind extends string> {
    * @example input.letter.isMissing() // is_missing(${input.letter})
    */
   isMissing(): BooleanExpr
+}
+
+/** The languages whose numbers, months and days are known. */
+export type Language = 'en' | 'de' | 'de-AT' | 'de-CH' | 'fr' | 'es' | 'it' | 'nl' | 'pl' | 'pt' | 'cs' | 'hu' | 'ro' | 'da' | 'sv' | 'nb' | 'fi' | 'tr'
+/** What can be added to a day. To a moment, hours and minutes too. */
+export type DayUnit = 'years' | 'months' | 'weeks' | 'days' | 'working_days'
+export type TimeUnit = DayUnit | 'hours' | 'minutes'
+
+/** How a day or a moment is written: the time zone is the one of the workflow when none is named, and the names of months and days are English. */
+export interface DateWriting {
+  /** The place whose clock is meant: `'Europe/Berlin'`. */
+  zone?: string | TextExpr
+  language?: Language | TextExpr
+}
+/** How a table is written: a comma between the cells and numbers such as 1234.50, when nothing else is said. */
+export interface TableWriting {
+  separator?: ',' | ';' | '|' | '\t'
+  language?: Language | TextExpr
 }
 
 /** A text of the case. */
@@ -86,6 +106,56 @@ export interface TextExpr<Of extends string = string> extends Any<'text'> {
    * @example input.quoted.asDecimal().above('9.99') // decimal(${input.quoted}) > 9.99
    */
   asDecimal(): DecimalExpr
+  /**
+   * The day that the text holds, written with this pattern: dd, MM, yyyy, and MMMM for the name of a month. Everything else is an error in the run.
+   * @example input.writtenDay.asDate('dd.MM.yyyy').below(input.due) // parse_date(${input.writtenDay}, "dd.MM.yyyy") < ${input.due}
+   */
+  asDate(pattern: string, writing?: Pick<DateWriting, 'language'>): DateExpr
+  /**
+   * The moment that the text holds, by the clock of a place: HH, mm and ss are its time.
+   * @example input.writtenTime.asMoment('dd.MM.yyyy HH:mm', { zone: 'Europe/Berlin' }).below(input.sentAt) // parse_date(${input.writtenTime}, "dd.MM.yyyy HH:mm", "Europe/Berlin") < ${input.sentAt}
+   */
+  asMoment(pattern: string, writing?: DateWriting): TimeExpr
+  /**
+   * The exact number that people wrote in a language. Everything else is an error in the run, and never another number.
+   * @example input.writtenAmount.asNumberIn('de').above('500') // parse_number(${input.writtenAmount}, "de") > 500
+   */
+  asNumberIn(language: Language | TextExpr): DecimalExpr
+  /**
+   * The value that stands in a text of JSON. Say its shape in a step `data`, so that later steps can use its fields.
+   * @example input.answer.asJson() // parse_json(${input.answer})
+   */
+  asJson(): UnknownExpr
+  /**
+   * The rows of a table that is written as CSV: each column with its name, its heading when that is another one, and its type.
+   * @example input.table.asRows('part, price = Unit price: decimal', { separator: ';' }).length().above(0) // len(parse_csv(${input.table}, "part, price = Unit price: decimal", ";")) > 0
+   */
+  asRows<const Columns extends string>(columns: Columns, writing?: TableWriting): ListExpr<Row<Columns>>
+  /**
+   * The text in base64.
+   * @example input.letter.base64Encoded() // base64_encode(${input.letter})
+   */
+  base64Encoded(): TextExpr
+  /**
+   * The text that stands in base64. Everything else is an error in the run.
+   * @example input.encoded.base64Decoded().contains('refund') // contains(base64_decode(${input.encoded}), "refund")
+   */
+  base64Decoded(): TextExpr
+  /**
+   * The text as it can stand in an address.
+   * @example input.letter.urlEncoded() // url_encode(${input.letter})
+   */
+  urlEncoded(): TextExpr
+  /**
+   * The text that stands in a part of an address.
+   * @example input.invoiceId.urlDecoded().is('INV-7') // url_decode(${input.invoiceId}) == "INV-7"
+   */
+  urlDecoded(): TextExpr
+  /**
+   * The SHA-256 of the text. With the name of a hash key of the area it is the HMAC, for a signature: only a step `data` can use one.
+   * @example input.letter.hashed() // hash(${input.letter})
+   */
+  hashed(key?: string, as?: 'hex' | 'base64'): TextExpr
 }
 
 type NumberLike = IntegerExpr | DecimalExpr
@@ -162,6 +232,11 @@ export interface IntegerExpr extends Any<'integer'> {
    * @example input.count.dividedBy(4).above('0.5') // ${input.count} / 4 > 0.5
    */
   dividedBy(value: number | DecimalText | NumberLike): DecimalExpr
+  /**
+   * The number as people write it in a language, rounded to so many digits when they are named.
+   * @example input.count.writtenIn('de', 2) // format_number(${input.count}, "de", 2)
+   */
+  writtenIn(language: Language | TextExpr, digits?: 0 | 1 | 2 | 3 | 4 | 5 | 6): TextExpr
 }
 
 /** An exact number of the case, such as an amount of money. A fixed amount beside it is a text in quotes: `'500.00'`. */
@@ -231,6 +306,11 @@ export interface DecimalExpr extends Any<'decimal'> {
    * @example input.amount.asDecimal().above('500') // decimal(${input.amount}) > 500
    */
   asDecimal(): DecimalExpr
+  /**
+   * The number as people write it in a language, rounded to so many digits when they are named.
+   * @example input.amount.writtenIn('de', 2) // format_number(${input.amount}, "de", 2)
+   */
+  writtenIn(language: Language | TextExpr, digits?: 0 | 1 | 2 | 3 | 4 | 5 | 6): TextExpr
 }
 
 /** True or false, from a field or from a comparison. */
@@ -289,6 +369,26 @@ export interface DateExpr extends Any<'date'> {
    * @example input.due.atMost('2027-12-31') // ${input.due} <= 2027-12-31
    */
   atMost(value: Day | DateExpr): BooleanExpr
+  /**
+   * So much later, or earlier with a number below zero. Where a month is shorter, it is its last day. Working days are Monday to Friday, without the holidays.
+   * @example input.due.plus(1, 'months').above(input.bought) // date_add(${input.due}, 1, "months") > ${input.bought}
+   */
+  plus(count: number | IntegerExpr, unit: DayUnit, holidays?: ListExpr<any>): DateExpr
+  /**
+   * The first day of its month.
+   * @example input.due.monthStart().is('2027-03-01') // month_start(${input.due}) == 2027-03-01
+   */
+  monthStart(): DateExpr
+  /**
+   * The last day of its month.
+   * @example input.due.monthEnd().is('2027-03-31') // month_end(${input.due}) == 2027-03-31
+   */
+  monthEnd(): DateExpr
+  /**
+   * The day as a text: dd, MM and yyyy, and MMMM and EEEE for the names of months and days.
+   * @example input.due.written('d. MMMM yyyy', { language: 'de' }) // format_date(${input.due}, "d. MMMM yyyy", "de")
+   */
+  written(pattern: string, writing?: Pick<DateWriting, 'language'>): TextExpr
 }
 
 /** A moment of the case. A fixed moment beside it is written with its zone: `'2027-01-31T14:30:00Z'`. */
@@ -323,7 +423,30 @@ export interface TimeExpr extends Any<'time'> {
    * @example input.paidAt.atMost(input.sentAt) // ${input.paidAt} <= ${input.sentAt}
    */
   atMost(value: string | TimeExpr): BooleanExpr
+  /**
+   * So much later, or earlier with a number below zero. Where a month is shorter, it is its last day. Working days are Monday to Friday, without the holidays.
+   * @example input.paidAt.plus(1, 'months').above(input.sentAt) // date_add(${input.paidAt}, 1, "months") > ${input.sentAt}
+   */
+  plus(count: number | IntegerExpr, unit: TimeUnit, holidays?: ListExpr<any>): TimeExpr
+  /**
+   * The first day of its month.
+   * @example input.paidAt.monthStart().is('2027-03-01') // month_start(${input.paidAt}) == 2027-03-01
+   */
+  monthStart(): DateExpr
+  /**
+   * The last day of its month.
+   * @example input.paidAt.monthEnd().is('2027-03-31') // month_end(${input.paidAt}) == 2027-03-31
+   */
+  monthEnd(): DateExpr
+  /**
+   * The moment as a text, by the clock of a place.
+   * @example input.paidAt.written('dd.MM.yyyy HH:mm', { zone: 'Europe/Berlin' }) // format_date(${input.paidAt}, "dd.MM.yyyy HH:mm", "Europe/Berlin")
+   */
+  written(pattern: string, writing?: DateWriting): TextExpr
 }
+
+/** How a value is compared, in quotes. */
+export type Sign = '==' | '!=' | '<' | '<=' | '>' | '>='
 
 /** A list of the case. Look at its items with the step `each`. */
 export interface ListExpr<Item extends FieldSpec = FieldSpec> extends Any<'list'> {
@@ -347,6 +470,87 @@ export interface ListExpr<Item extends FieldSpec = FieldSpec> extends Any<'list'
    * @example input.prices.largest().atMost('100.00') // max(${input.prices}) <= 100.00
    */
   largest(): ExprOf<Item>
+  /**
+   * The items whose field has a value.
+   * @example input.lines.where('note').length().is(0) // len(where(${input.lines}, "note")) == 0
+   */
+  where(field: FieldPath<Item>): ListExpr<Item>
+  /**
+   * The items whose field fits. An item without the field never fits.
+   * @example input.lines.where('price', '>', '100').length().above(0) // len(where(${input.lines}, "price", ">", 100)) > 0
+   */
+  where<const Path extends FieldPath<Item>>(field: Path, sign: Sign, value: FixedOf<HoldsOf<FieldAt<FieldsOf<Item>, Path>>> | AnyExpr): ListExpr<Item>
+  /**
+   * The items that fit, in a list of simple values.
+   * @example input.tags.where('!=', 'new').length().above(0) // len(where(${input.tags}, "!=", "new")) > 0
+   */
+  where(sign: Sign, value: FixedOf<HoldsOf<Item>> | AnyExpr): ListExpr<Item>
+  /**
+   * In the order of their values, the smallest first. With `'down'` the largest comes first.
+   * @example input.prices.sorted('down').first(3) // first(sort(${input.prices}, "down"), 3)
+   */
+  sorted(way?: 'up' | 'down'): ListExpr<Item>
+  /**
+   * In the order of a field, the smallest first. With `'down'` the largest comes first.
+   * @example input.lines.sortedBy('price', 'down').first(10) // first(sort(${input.lines}, "price", "down"), 10)
+   */
+  sortedBy(field: FieldPath<Item>, way?: 'up' | 'down'): ListExpr<Item>
+  /**
+   * The first items, at most so many.
+   * @example input.tags.first(2).contains('urgent') // contains(first(${input.tags}, 2), "urgent")
+   */
+  first(count: number | IntegerExpr): ListExpr<Item>
+  /**
+   * Each value only once, or of the items with the same value in a field only the first one.
+   * @example input.lines.unique('part').length().above(1) // len(unique(${input.lines}, "part")) > 1
+   */
+  unique(field?: FieldPath<Item>): ListExpr<Item>
+  /**
+   * What stands in this field of each item, as a list.
+   * @example input.lines.pick('price').largest().above('100') // max(pick(${input.lines}, "price")) > 100
+   */
+  pick<const Path extends FieldPath<Item>>(field: Path): ListExpr<FieldAt<FieldsOf<Item>, Path>>
+  /**
+   * All its numbers or amounts together, exactly.
+   * @example input.lines.sum('price').above('500') // sum(${input.lines}, "price") > 500
+   */
+  sum(field?: FieldPath<Item>): DecimalExpr
+  /**
+   * Its texts as one text, with this between them.
+   * @example input.tags.joined(', ') // join(${input.tags}, ", ")
+   */
+  joined(between: string): TextExpr
+  /**
+   * With another list as one: items with the same key become one item with the fields of both. `'all'` keeps every item and holds when nothing is
+   * said, `'both'` only pairs, `'left'` every item of this list. A name that both have gets `_2` behind it in the other one.
+   * @example input.lines.mergedWith(input.stock, 'part = number', 'left') // merge(${input.lines}, ${input.stock}, "part = number", "left")
+   */
+  mergedWith<Other extends FieldSpec, const Key extends string>(other: ListExpr<Other>, key: Key, keep?: 'all' | 'both' | 'left'): ListExpr<Merged<Item, Other, Key>>
+  /**
+   * The items with the same value in a field together: one item for each value, with this field and the list `items`.
+   * @example input.lines.groupedBy('plant').length().atMost(5) // len(group(${input.lines}, "plant")) <= 5
+   */
+  groupedBy<const Key extends string>(key: Key): ListExpr<Grouped<Item, Key>>
+  /**
+   * The sum of a field for each value of another one, exactly.
+   * @example input.lines.sumsBy('plant', 'price').pick('price').largest().above('500') // max(pick(group_sum(${input.lines}, "plant", "price"), "price")) > 500
+   */
+  sumsBy<const Key extends string, const What extends string>(key: Key, field: What): ListExpr<Summed<Item, Key, What>>
+  /**
+   * Cut into lists with at most so many items, for a system that takes only so many at a time.
+   * @example input.lines.inChunks(100).length().atMost(50) // len(chunk(${input.lines}, 100)) <= 50
+   */
+  inChunks(count: number | IntegerExpr): ListExpr<Field<{ kind: 'list'; of: Item }, false>>
+  /**
+   * A list of lists as one list, or all items of the lists that stand in a field.
+   * @example input.lines.groupedBy('plant').flattened('items') // flatten(group(${input.lines}, "plant"), "items")
+   */
+  flattened<const Path extends string = ''>(field?: Path): ListExpr<Inside<Item, Path>>
+  /**
+   * A table in CSV with these fields as columns, and a first line with their headings.
+   * @example input.lines.asCsv('part = Part number, price', { separator: ';', language: 'de' }) // to_csv(${input.lines}, "part = Part number, price", ";", "de")
+   */
+  asCsv(columns: string, writing?: TableWriting): TextExpr
 }
 
 /** An object of the case: each field by its name. Ask with `isMissing(value)` whether it is there. */
@@ -555,18 +759,32 @@ function toPrimitive(inner: Inner): (hint: string) => string {
 
 const QUIET = new Set(['then', 'toJSON', 'constructor', 'inspect', 'nodeType', 'asymmetricMatch', '$$typeof', 'length'])
 
-function term(inner: Inner): unknown {
+/**
+ * The methods that reshape a list, a day or a text. A value without a schema can also have a field of that name, and a project may use it
+ * since before the method was there: `look.output.first.is('x')` stays the field, and `look.output.first(…)` is the method.
+ */
+const OR_A_FIELD = new Set([
+  'asCsv', 'asDate', 'asJson', 'asMoment', 'asNumberIn', 'asRows', 'base64Decoded', 'base64Encoded', 'first', 'flattened', 'groupedBy', 'hashed', 'inChunks', 'joined', 'mergedWith',
+  'monthEnd', 'monthStart', 'pick', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenIn',
+])
+
+/** `method`: what happens when the value is called, for a field that has the name of a method. */
+function term(inner: Inner, method?: (...args: unknown[]) => unknown): unknown {
   if (inner.kind !== 'object' && inner.kind !== 'unknown') return new Value(inner)
   const known = inner.schema?.type === 'object' ? inner.schema : undefined
   const children = new Map<string, unknown>()
   const methods = new Value(inner) as unknown as Record<string, unknown>
-  return new Proxy(Object.create(null) as object, {
+  return new Proxy(method ? () => undefined : (Object.create(null) as object), {
+    apply(_, __, args: unknown[]) {
+      inner.used = true
+      return method!(...args)
+    },
     get(_, name) {
       if (name === TERM) return inner
       if (name === Symbol.toPrimitive) return toPrimitive(inner)
       if (name === 'toString') return () => asText(inner)
       if (typeof name === 'symbol') return undefined
-      if (known ? !Object.hasOwn(known.properties, name) : QUIET.has(name) || typeof methods[name] === 'function') {
+      if (known ? !Object.hasOwn(known.properties, name) : QUIET.has(name) || (typeof methods[name] === 'function' && !OR_A_FIELD.has(name))) {
         if (!known && typeof methods[name] === 'function') return (methods[name] as (...args: unknown[]) => unknown).bind(methods)
         if (QUIET.has(name)) return undefined
         const names = Object.keys(known!.properties)
@@ -575,7 +793,7 @@ function term(inner: Inner): unknown {
       inner.used = true
       if (!children.has(name)) {
         const path = inner.node.kind === 'ref' ? `${inner.node.path}.${name}` : name
-        children.set(name, term(made({ node: { kind: 'ref', path }, kind: kindOf(known?.properties[name]), schema: known?.properties[name], of: `"${name}" of ${inner.of}` })))
+        children.set(name, term(made({ node: { kind: 'ref', path }, kind: kindOf(known?.properties[name]), schema: known?.properties[name], of: `"${name}" of ${inner.of}` }), !known && OR_A_FIELD.has(name) ? (methods[name] as () => unknown).bind(methods) : undefined))
       } else {
         const child = innerOf(children.get(name))!
         child.used = false
@@ -651,7 +869,36 @@ function nodeOf(value: unknown, beside: Kind): Node {
   return inner.node
 }
 
-const result = (node: Node, kind: Kind, of = 'an expression'): never => term(made({ node, kind, of })) as never
+const result = (node: Node, kind: Kind, of = 'an expression', schema?: DataSchema): never => term(made({ node, kind, of, schema })) as never
+
+const SIGNS: readonly string[] = ['==', '!=', '<', '<=', '>', '>='] satisfies readonly Sign[]
+const isDigits = (digits: unknown): boolean => typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 6
+
+/** What stands in quotes because it belongs to the package and not to the case: a field, a pattern, a key. */
+function named(method: string, value: unknown): Node {
+  if (typeof value !== 'string') throw new ExpressionError(`.${method}() takes a text that is written here, such as the name of a field. It is never taken from a value of the case.`)
+  return { kind: 'lit', text: quoted(value) }
+}
+const names = (method: string, value: unknown): Node[] => (value === undefined ? [] : [named(method, value)])
+const texts = (...values: unknown[]): Node[] => values.filter((value) => value !== undefined).map((value) => nodeOf(value, 'text'))
+const table = ({ separator, language }: TableWriting = {}): Node[] => (separator === undefined && language === undefined ? [] : texts(separator ?? ',', language))
+
+/** The schema of a field of an item, by its path. */
+const fieldIn = (item: DataSchema | undefined, path: unknown): DataSchema | undefined =>
+  String(path).split('.').reduce<DataSchema | undefined>((schema, name) => (schema?.type === 'object' && Object.hasOwn(schema.properties, name) ? schema.properties[name] : undefined), item)
+
+/** The shape of the list that a function gives, as the check of the format sees it. `lists`: the shapes of its first arguments. */
+function schemaOfCall(name: string, node: Node, lists: readonly (DataSchema | undefined)[]): DataSchema | undefined {
+  const parsed = parseExpression(write(node))
+  if (!parsed.ok || parsed.expr.kind !== 'call' || lists.includes(undefined)) return undefined
+  const args = parsed.expr.args.map((expr, place): CheckedArg => ({ expr, type: place < lists.length ? typeOfData(lists[place]!) : expr.kind === 'literal' ? { kind: expr.type } : null }))
+  let isRight = true
+  const type = functionOf(name)!.check(args, () => (isRight = false))
+  return isRight ? (dataOfType(type) ?? undefined) : undefined
+}
+
+/** A value beside a field. Its schema says whether a text such as `'100'` is a number or a text. */
+const fixedIn = (value: unknown, schema: DataSchema | undefined): Node => nodeOf(value, kindOf(schema))
 
 /** Every method of every kind. The types show for each kind only those that mean something. */
 class Value {
@@ -683,7 +930,9 @@ class Value {
   }
 
   private call(method: string, name: string, kinds: Kind[], gives: Kind, ...more: Node[]) {
-    return result({ kind: 'call', name, args: [this.need(method, ...kinds).node, ...more] }, gives)
+    const inner = this.need(method, ...kinds)
+    const node: Node = { kind: 'call', name, args: [inner.node, ...more] }
+    return result(node, gives, 'an expression', gives === 'list' ? schemaOfCall(name, node, [inner.schema]) : undefined)
   }
 
   is(value: unknown) { return this.compare('is', '==', value, ['text', 'integer', 'decimal', 'boolean', 'date', 'time']) }
@@ -692,7 +941,12 @@ class Value {
   below(value: unknown) { return this.compare('below', '<', value, ['integer', 'decimal', 'date', 'time']) }
   atLeast(value: unknown) { return this.compare('atLeast', '>=', value, ['integer', 'decimal', 'date', 'time']) }
   atMost(value: unknown) { return this.compare('atMost', '<=', value, ['integer', 'decimal', 'date', 'time']) }
-  plus(value: unknown) { return this.math('plus', '+', LEVEL.add, value) }
+  plus(value: unknown, unit?: unknown, holidays?: unknown) {
+    const { kind } = this[TERM]
+    if (unit === undefined && kind !== 'date' && kind !== 'time') return this.math('plus', '+', LEVEL.add, value)
+    if (typeof unit !== 'string') throw new ExpressionError(".plus() of a day needs a number and a unit: .plus(2, 'weeks').")
+    return this.call('plus', 'date_add', ['date', 'time'], kind, nodeOf(value, 'integer'), named('plus', unit), ...(holidays === undefined ? [] : [nodeOf(holidays, 'list')]))
+  }
   minus(value: unknown) { return this.math('minus', '-', LEVEL.add, value) }
   times(value: unknown) { return this.math('times', '*', LEVEL.multiply, value) }
   dividedBy(value: unknown) { return this.math('dividedBy', '/', LEVEL.multiply, value) }
@@ -727,11 +981,66 @@ class Value {
   asInteger() { return this.call('asInteger', 'number', ['text'], 'integer') }
   asDecimal() { return this.call('asDecimal', 'decimal', ['text', 'decimal', 'integer'], 'decimal') }
   rounded(digits?: unknown) {
-    if (digits !== undefined && !(typeof digits === 'number' && Number.isInteger(digits) && digits >= 0 && digits <= 6)) throw new ExpressionError('.rounded() takes the digits after the point, from 0 to 6.')
+    if (digits !== undefined && !isDigits(digits)) throw new ExpressionError('.rounded() takes the digits after the point, from 0 to 6.')
     return this.call('rounded', 'round', ['decimal', 'integer'], 'decimal', ...(digits === undefined ? [] : [{ kind: 'lit' as const, text: String(digits) }]))
   }
   smallest() { return this.call('smallest', 'min', ['list'], this.itemKind()) }
   largest() { return this.call('largest', 'max', ['list'], this.itemKind()) }
+
+  where(first: unknown, second?: unknown, third?: unknown) {
+    const inner = this.need('where', 'list')
+    const given = [first, second, third].filter((one) => one !== undefined)
+    const isSign = typeof first === 'string' && SIGNS.includes(first)
+    const [sign, value] = isSign ? [first, second] : [second, third]
+    if (given.length !== (isSign ? 2 : sign === undefined ? 1 : 3) || (sign !== undefined && !(typeof sign === 'string' && SIGNS.includes(sign)))) throw new ExpressionError(".where() takes a field, a sign and a value: .where('price', '>', '100'). In a list of simple values it takes the sign and the value, and with a field alone it gives the items that have it.")
+    const item = inner.schema?.type === 'array' ? inner.schema.items : undefined
+    const beside = isSign ? item : fieldIn(item, first)
+    return this.call('where', 'where', ['list'], 'list', ...(isSign ? [] : [named('where', first)]), ...(sign === undefined ? [] : [named('where', sign), fixedIn(value, beside)]))
+  }
+  sorted(way?: unknown) { return this.call('sorted', 'sort', ['list'], 'list', ...names('sorted', way)) }
+  sortedBy(field: unknown, way?: unknown) { return this.call('sortedBy', 'sort', ['list'], 'list', named('sortedBy', field), ...names('sortedBy', way)) }
+  first(count: unknown) { return this.call('first', 'first', ['list'], 'list', nodeOf(count, 'integer')) }
+  unique(field?: unknown) { return this.call('unique', 'unique', ['list'], 'list', ...names('unique', field)) }
+  pick(field: unknown) { return this.call('pick', 'pick', ['list'], 'list', named('pick', field)) }
+  sum(field?: unknown) { return this.call('sum', 'sum', ['list'], 'decimal', ...names('sum', field)) }
+  joined(between: unknown) { return this.call('joined', 'join', ['list'], 'text', named('joined', between)) }
+  mergedWith(other: unknown, key: unknown, keep?: unknown) {
+    const list = innerOf(other)
+    if (!list || (list.kind !== 'list' && list.kind !== 'unknown')) throw new ExpressionError(".mergedWith() takes another list of the case: input.lines.mergedWith(input.prices, 'part').")
+    list.used = true
+    const inner = this.need('mergedWith', 'list')
+    const node: Node = { kind: 'call', name: 'merge', args: [inner.node, list.node, named('mergedWith', key), ...names('mergedWith', keep)] }
+    return result(node, 'list', 'an expression', schemaOfCall('merge', node, [inner.schema, list.schema]))
+  }
+  groupedBy(key: unknown) { return this.call('groupedBy', 'group', ['list'], 'list', named('groupedBy', key)) }
+  sumsBy(key: unknown, field: unknown) { return this.call('sumsBy', 'group_sum', ['list'], 'list', named('sumsBy', key), named('sumsBy', field)) }
+  inChunks(count: unknown) { return this.call('inChunks', 'chunk', ['list'], 'list', nodeOf(count, 'integer')) }
+  flattened(field?: unknown) { return this.call('flattened', 'flatten', ['list'], 'list', ...names('flattened', field)) }
+  asCsv(columns: unknown, writing?: TableWriting) { return this.call('asCsv', 'to_csv', ['list'], 'text', named('asCsv', columns), ...table(writing)) }
+  asRows(columns: unknown, writing?: TableWriting) { return this.call('asRows', 'parse_csv', ['text'], 'list', named('asRows', columns), ...table(writing)) }
+
+  asDate(pattern: unknown, writing: DateWriting = {}) { return this.day('asDate', pattern, writing, 'date') }
+  asMoment(pattern: unknown, writing: DateWriting = {}) { return this.day('asMoment', pattern, writing, 'time') }
+  private day(method: string, pattern: unknown, { zone, language }: DateWriting, gives: 'date' | 'time') {
+    if (typeof pattern === 'string' && /H/.test(pattern.replace(/'[^']*'/g, '')) !== (gives === 'time')) throw new ExpressionError(gives === 'date' ? '.asDate() reads a day, and this pattern has hours. Write .asMoment(…) for a day with its time.' : '.asMoment() reads a day with its time, and this pattern has no hour (HH). Write .asDate(…) for a day.')
+    return this.call(method, 'parse_date', ['text'], gives, named(method, pattern), ...texts(zone, language))
+  }
+  written(pattern: unknown, { zone, language }: DateWriting = {}) { return this.call('written', 'format_date', ['date', 'time'], 'text', named('written', pattern), ...texts(zone, language)) }
+  monthStart() { return this.call('monthStart', 'month_start', ['date', 'time'], 'date') }
+  monthEnd() { return this.call('monthEnd', 'month_end', ['date', 'time'], 'date') }
+
+  asNumberIn(language: unknown) { return this.call('asNumberIn', 'parse_number', ['text'], 'decimal', nodeOf(language, 'text')) }
+  writtenIn(language: unknown, digits?: unknown) {
+    if (digits !== undefined && !isDigits(digits)) throw new ExpressionError('.writtenIn() takes the digits after the point, from 0 to 6.')
+    return this.call('writtenIn', 'format_number', ['decimal', 'integer'], 'text', nodeOf(language, 'text'), ...(digits === undefined ? [] : [{ kind: 'lit' as const, text: String(digits) }]))
+  }
+  asJson() { return this.call('asJson', 'parse_json', ['text'], 'unknown') }
+  base64Encoded() { return this.call('base64Encoded', 'base64_encode', ['text'], 'text') }
+  base64Decoded() { return this.call('base64Decoded', 'base64_decode', ['text'], 'text') }
+  urlEncoded() { return this.call('urlEncoded', 'url_encode', ['text'], 'text') }
+  urlDecoded() { return this.call('urlDecoded', 'url_decode', ['text'], 'text') }
+  hashed(key?: unknown, as?: unknown) { return this.call('hashed', 'hash', ['text'], 'text', ...names('hashed', key), ...names('hashed', as)) }
+
   private itemKind(): Kind {
     const { schema } = this[TERM]
     return schema?.type === 'array' ? kindOf(schema.items) : 'unknown'
@@ -836,6 +1145,44 @@ export function today(): DateExpr {
 export function daysBetween(start: Day | DateExpr | TimeExpr, end: Day | DateExpr | TimeExpr): IntegerExpr {
   const side = (value: unknown) => nodeOf(value, innerOf(value)?.kind === 'time' ? 'time' : 'date')
   return result({ kind: 'call', name: 'days_between', args: [side(start), side(end)] }, 'integer')
+}
+
+/**
+ * How many working days the end is after the start: Monday to Friday, without the holidays. Below zero when it is before.
+ *
+ * @example
+ * when: ({ input }) => workingDaysBetween(input.invoiceDate, input.due).atLeast(5)
+ */
+export function workingDaysBetween(start: Day | DateExpr | TimeExpr, end: Day | DateExpr | TimeExpr, holidays?: ListExpr<any>): IntegerExpr {
+  const side = (value: unknown) => nodeOf(value, innerOf(value)?.kind === 'time' ? 'time' : 'date')
+  return result({ kind: 'call', name: 'working_days_between', args: [side(start), side(end), ...(holidays === undefined ? [] : [nodeOf(holidays, 'list')])] }, 'integer')
+}
+
+function ofObject(name: 'keys' | 'values', method: string, value: unknown): never {
+  const inner = innerOf(value)
+  if (!inner || (inner.kind !== 'object' && inner.kind !== 'unknown')) throw new ExpressionError(`${method}() takes an object of the case, such as input.customer.`)
+  inner.used = true
+  return result({ kind: 'call', name, args: [inner.node] }, 'list')
+}
+
+/**
+ * The names of the fields of an object that have a value, in the order of the alphabet.
+ *
+ * @example
+ * when: ({ input }) => fieldNames(input.customer).contains('country')
+ */
+export function fieldNames(value: { readonly [HOLDS]: 'object' } | UnknownExpr): ListExpr<'text'> {
+  return ofObject('keys', 'fieldNames', value)
+}
+
+/**
+ * What stands in the fields of an object, in the same order as `fieldNames` has their names.
+ *
+ * @example
+ * when: ({ input }) => fieldValues(input.customer).length().above(1)
+ */
+export function fieldValues(value: { readonly [HOLDS]: 'object' } | UnknownExpr): ListExpr {
+  return ofObject('values', 'fieldValues', value)
 }
 
 function extreme(name: 'min' | 'max', values: unknown[]): never {

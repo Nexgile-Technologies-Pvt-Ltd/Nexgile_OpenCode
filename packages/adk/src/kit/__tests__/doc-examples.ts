@@ -7,7 +7,7 @@
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fields, file, integer, isMissing, judge, largest, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, smallest, testCase, text, time, today, uri, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, largest, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, smallest, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -212,6 +212,21 @@ export const conditions: About<'when', Condition>[] = [
   {
     // @example expr.ts daysBetween
     when: ({ input }) => daysBetween(input.invoiceDate, today()).atMost(30),
+    // @end
+  },
+  {
+    // @example expr.ts workingDaysBetween
+    when: ({ input }) => workingDaysBetween(input.invoiceDate, input.due).atLeast(5),
+    // @end
+  },
+  {
+    // @example expr.ts fieldNames
+    when: ({ input }) => fieldNames(input.customer).contains('country'),
+    // @end
+  },
+  {
+    // @example expr.ts fieldValues
+    when: ({ input }) => fieldValues(input.customer).length().above(1),
     // @end
   },
 ]
