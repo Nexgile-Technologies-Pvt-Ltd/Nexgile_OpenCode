@@ -278,6 +278,22 @@ describe('what is in the files', () => {
     expect(d.sample).toMatchObject({ graded: 2, endedAt: null, grades: [], figure: null })
   })
 
+  test('a sample that was ended early has the rules that were graded, and of a grade that somebody changed the last one', async () => {
+    const s = await system()
+    const url = `${org()}/spec-projects/${s.projectId}/rule-samples`
+    const sample = await graded(s, 1, false)
+    const next = (await called(P.expert, 'POST', `${url}/${sample.id}/next`, undefined, RuleSampleNext)).next!
+    for (const answer of ['unknown', 'right']) {
+      w.clock.now += 1_000
+      expect((await app.call(P.expert, 'POST', `${url}/${sample.id}/rules/${next.id}/grade`, { answer })).status).toBe(200)
+    }
+    const ended = await called(P.editor, 'PATCH', `${url}/${sample.id}`, { end: true }, RuleSample)
+    const d = (await dataOf((await published(s, { forms: ['json'] })).id)).sample!
+    expect([d.graded, d.size > 3, d.endedAt !== null]).toEqual([ended.graded, true, true])
+    expect(d.grades.map((g) => g.answers.map((a) => a.answer))).toEqual([['right'], ['wrong'], ['right']])
+    expect(d.grades.at(-1)!.text).toBe(next.text)
+  })
+
   test('a part that is switched off is in no file', async () => {
     const s = await system()
     await graded(s, 9)
