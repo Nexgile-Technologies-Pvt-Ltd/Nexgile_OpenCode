@@ -361,6 +361,20 @@ test.describe('a work item beside its list', () => {
     // And the press after it opens it again
     await card(page, 'SHOP-2').click()
     await expect(ready(page, 'SHOP-2')).toBeVisible()
+    await closeButton(page).click()
+    await expect(sheet(page)).toHaveCount(0)
+    // However soon it comes: it is not taken for the end of the drag, and the page is not left for the item's own
+    const pressed = page.evaluate(() => new Promise<void>((done) => {
+      const press = () => {
+        document.querySelector<HTMLElement>('[data-board-card="SHOP-2"] a')!.click()
+        done()
+      }
+      addEventListener('pointerup', () => setTimeout(press, 10), { capture: true, once: true })
+    }))
+    await drag(card(page, 'SHOP-2'), column(page, 'in_progress'), true)
+    await pressed
+    await expect(ready(page, 'SHOP-2')).toBeVisible()
+    await expect(page).toHaveURL((url) => url.pathname === `${list}/board`)
 
     // Somebody else drags it while it is open here
     const owner = team.owner.page
@@ -388,6 +402,7 @@ test.describe('a work item beside its list', () => {
 
     // With swimlanes and a filter: the next one is still the next that is shown
     await openShown(page, team, `${list}/board?lanes=assignee&status=in_progress&status=in_review&sheet=item:SHOP-5`, ready(page, 'SHOP-5'))
+    await expect(card(page, 'SHOP-5')).toBeVisible()
     const shown = await page.locator('[data-board-card]').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.boardCard!))
     await sheet(page).locator('[data-sheet-title]').focus()
     for (const key of shown.slice(shown.indexOf('SHOP-5') + 1)) {
