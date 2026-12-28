@@ -33,7 +33,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { FileCode2, FileSearch, FileText, Palette, Plus, Table2 } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { DatabasePanel } from '../database/DatabaseComparison'
-import { PlaceEmpty } from '../help/PlaceEmpty'
+import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { useAskAgent } from '../help/useAskAgent'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -332,8 +332,11 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
     <>
       {hasDocuments && drift.store && <DriftOfferLine state={drift.state} store={drift.store} orgSlug={org.slug} projectKey={project.key} />}
       {isBare ? (
-        <PlaceEmpty
+        <PlaceAfterRequirement
           place="design"
+          org={org}
+          project={project}
+          client={client}
           ways={[
             mayCreate && ask && { label: t('specs.help.empty.designs.draft'), onPress: () => ask('design') },
             mayCreate && ask && { label: t('specs.help.empty.designs.fromCode'), onPress: () => ask('designFromCode') },

@@ -72,6 +72,8 @@ opens it. With a mouse the (i) is drawn while the pointer or the focus is there,
 
 - **The first way is the one for most people.** With the agent it is usually to begin with it: `useAskAgent` opens a new chat with the
   request filled in, and nothing is sent before the person sends it. It gives `null` where the agent is switched off; leave the way out then.
+- **What rests on a requirement** uses `PlaceAfterRequirement`: while the project has no requirement page, "Begin with a requirement" stands
+  in the place of the first way, which would have nothing to draft from.
 - **Only what this person can do.** Leave out (`false`) what would be refused. Without a way of their own they read who can do it, and get a
   good example. `mayMake={false}` says so where the ways that are left make nothing, such as "See all files".
 - **The page around it is quiet.** No search, no filters and no second main button while there is nothing to search: hide them while

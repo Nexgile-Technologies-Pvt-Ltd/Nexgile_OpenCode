@@ -290,7 +290,7 @@
   box-shadow: var(--lift-1);
 }
 
-[data-project-page] :is(.spec-list-panel, [data-spec-list-section], [data-work-item-views], [data-features-list]) > :first-child:not([data-views-filters=quiet]) {
+[data-project-page] :is(.spec-list-panel, [data-spec-list-section], [data-work-item-views], [data-features-list]) > :first-child:not([data-views-filters=quiet], [data-place-empty]) {
   padding-block-end: 1rem;
   border-block-end: 1px solid var(--border);
 }
@@ -455,7 +455,7 @@
   background-color: var(--fill-hover);
 }
 
-[data-project-page] [data-work-item-views] > div:first-child a:not([data-view-kind]) {
+[data-project-page] [data-work-item-views] > div:first-child:not([data-place-empty]) a:not([data-view-kind]) {
   display: inline-flex;
   align-items: center;
   min-height: 2.25rem;
@@ -467,7 +467,7 @@
   text-decoration: none;
 }
 
-[data-project-page] [data-work-item-views] > div:first-child a:not([data-view-kind]):hover {
+[data-project-page] [data-work-item-views] > div:first-child:not([data-place-empty]) a:not([data-view-kind]):hover {
   background: var(--accent-tint-strong);
 }
 

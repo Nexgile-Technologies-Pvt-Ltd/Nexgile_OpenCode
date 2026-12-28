@@ -1,5 +1,5 @@
 /** What each place of a project says while nothing is in it (HLP-3): what it is for, in one sentence of 20 words at most. */
-import { BookOpen, FileText, FlaskConical, FolderOpen, MessageSquareText, Palette, Sparkles, SquareKanban, Zap, type LucideIcon } from 'lucide-react'
+import { BookOpen, FileText, FlaskConical, FolderOpen, MessageSquareText, Network, Sparkles, SquareKanban, Zap, type LucideIcon } from 'lucide-react'
 import type { WordId } from './words'
 
 interface PlaceWords {
@@ -12,7 +12,7 @@ interface PlaceWords {
 
 export const EMPTY_PLACES = {
   specs: { icon: FileText, heading: 'specs.help.empty.requirements.heading', sentence: 'specs.help.empty.requirements.sentence', word: 'requirement-page' },
-  design: { icon: Palette, heading: 'specs.help.empty.designs.heading', sentence: 'specs.help.empty.designs.sentence', word: 'design' },
+  design: { icon: Network, heading: 'specs.help.empty.designs.heading', sentence: 'specs.help.empty.designs.sentence', word: 'design' },
   items: { icon: SquareKanban, heading: 'specs.help.empty.work.heading', sentence: 'specs.help.empty.work.sentence', word: 'work-item' },
   tests: { icon: FlaskConical, heading: 'specs.help.empty.tests.heading', sentence: 'specs.help.empty.tests.sentence', word: 'test' },
   feedback: { icon: MessageSquareText, heading: 'specs.help.empty.feedback.heading', sentence: 'specs.help.empty.feedback.sentence', word: 'feedback-theme' },

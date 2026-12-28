@@ -60,7 +60,7 @@ export function ProposalsBox({ org, project, client, learns, onDecided, classNam
     <>
       <section aria-labelledby={id} className={`flex min-w-0 flex-col gap-3 rounded-xl border border-accent/40 bg-raised px-4 py-4 shadow-lift-1 sm:px-5 ${className}`} data-proposals={list.status} data-proposals-waiting={waiting}>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <h2 id={id} className="text-label-lg font-semibold">{t('specs.automations.learned.heading')}</h2>
+          <h2 id={id} className="text-label-lg font-semibold">{t(items.length > 0 ? 'specs.automations.learned.heading' : 'specs.automations.learned.headingNone')}</h2>
           {waiting > 0 && <span className="inline-flex shrink-0 items-center rounded-md border border-transparent bg-kind-unclear-tint px-2 py-0.5 text-label-sm font-medium text-kind-unclear" data-proposals-count={waiting}>{t('specs.automations.learned.count', { count: waiting })}</span>}
         </div>
         <p className="text-label-sm text-foreground/75">{t(list.status === 'ready' && !canDecide ? 'specs.automations.learned.aboutRead' : 'specs.automations.learned.about')}</p>

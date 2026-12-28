@@ -5,20 +5,24 @@
 import { useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Camera, Map as MapIcon, Plus, Sparkles, type LucideIcon } from 'lucide-react'
+import type { SpecProjectDetail } from '@nexgile/platform-client'
+import type { CurrentOrg } from '../../shell/OrgRoute'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { chatStoreFor, type PickedFile } from '../agent/chat/store'
 import { openChatWithSkill } from '../tests/draft-with-agent'
-import { PlaceEmpty } from '../help/PlaceEmpty'
+import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { PlaceTip } from '../help/PlaceTip'
+import type { SpecsClient } from '../hooks/useSpecsProject'
 
 const PAPER_FLAGS = ['specs.agent_chat', 'specs.agent_writes', 'specs.agent_chat_attachments'] as const
 /** What the agent can look at. */
 const PHOTO_TYPES = 'image/png,image/jpeg,image/webp,image/gif'
 
 export interface EmptyMapProps {
-  orgId: string
-  projectId: string
+  org: CurrentOrg
+  project: SpecProjectDetail
+  client: SpecsClient
   /** The agent drafts a design from a requirement; null where it may not. */
   onDraft: (() => unknown) | null
   /** Null for somebody who may only read. */
@@ -31,8 +35,10 @@ export interface EmptyMapProps {
   onText: (() => void) | null
 }
 
-export function EmptyMap({ orgId, projectId, onDraft, onFromCode, isReading, onNewPart, hasAgent, onText }: EmptyMapProps) {
+export function EmptyMap({ org, project, client, onDraft, onFromCode, isReading, onNewPart, hasAgent, onText }: EmptyMapProps) {
   const { t } = useTranslation()
+  const { orgId } = org
+  const projectId = project.id
   const chooser = useRef<HTMLInputElement>(null)
   useFlag(PAPER_FLAGS[0], orgId)
   const withPaper = onFromCode !== null && hasAgent && PAPER_FLAGS.every((flag) => flagsStore.isOn(orgId, flag))
@@ -68,8 +74,11 @@ export function EmptyMap({ orgId, projectId, onDraft, onFromCode, isReading, onN
   const takePhoto = () => chooser.current?.click()
   if (!onText) return (
     <div data-map-empty="">
-      <PlaceEmpty
+      <PlaceAfterRequirement
         place="design"
+        org={org}
+        project={project}
+        client={client}
         ways={[
           onDraft && { label: t('specs.help.empty.designs.draft'), onPress: onDraft, data: { 'data-map-start': 'draft' } },
           onFromCode && { label: t('specs.designMap.empty.fromCode'), onPress: onFromCode, data: { 'data-map-start': 'code' } },

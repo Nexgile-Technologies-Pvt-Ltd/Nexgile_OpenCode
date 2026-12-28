@@ -24,5 +24,5 @@ export function MapFacts({ at, level }: { at: { orgSlug: string; projectKey: str
     group('decisions', t('specs.designMap.tree.decisions'), level.decisions.map((d) => documentRow(d.document, d.status))),
     group('features', t('specs.designMap.tree.features'), level.features.map((f) => documentRow({ ...f.document, title: f.feature }, null))),
   ].filter(Boolean)
-  return groups.length > 0 ? <>{groups}</> : <p className="text-muted-foreground">{t('specs.designMap.facts.none')}</p>
+  return groups.length > 0 ? <>{groups}</> : <p className="text-muted-foreground">{t(level.boxes.length > 0 ? 'specs.designMap.facts.none' : 'specs.designMap.facts.empty')}</p>
 }
