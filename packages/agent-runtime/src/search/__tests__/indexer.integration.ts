@@ -8,7 +8,7 @@ import { systemClock } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
 import { listTroubles } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
-import { madeUpModels, madeUpVectorModel, type MadeUpVectorsOptions } from '../../testing/index.ts'
+import { madeUpModels, madeUpVectorModel, type MadeUpVectorsOptions, ManualClock } from '../../testing/index.ts'
 import { DocumentSearch, SearchIndexer, type SearchIndexerParts, type ShelvedDocument, VectorProblem } from '../index.ts'
 
 let t: TestStore
@@ -162,6 +162,28 @@ describe('several programs, and one that is stopped', () => {
     now += 61_000
     await once(indexer)
     expect(await counts()).toMatchObject({ vectors: 4, work: 0 })
+  })
+
+  test('leave a document to the one that still reads it, however long its model takes', async () => {
+    releases.set('one', documents(1, 4))
+    const clock = new ManualClock()
+    const answers = Promise.withResolvers<void>()
+    const slow = model({ before: () => answers.promise })
+    const reading = once(programOf(madeUpModels(slow), { clock }))
+    await until(() => slow.calls.length === 1, 'the model is asked')
+    const other = model()
+    const indexer = programOf(madeUpModels(other), { clock })
+    // five times as long as a program that was killed holds it
+    for (let i = 0; i < 20; i++) {
+      await clock.advance(15_000)
+      await until(async () => (await owner`select 1 from search_work where held_until > ${new Date(clock.now().getTime() + 50_000)}`).length === 1, 'it is held for another minute')
+      await once(indexer)
+    }
+    expect(other.calls).toEqual([])
+    answers.resolve()
+    await reading
+    expect(await counts()).toMatchObject({ vectors: 4, work: 0 })
+    expect(slow.calls).toHaveLength(1)
   })
 
   test('nothing is written for a document that is gone meanwhile', async () => {

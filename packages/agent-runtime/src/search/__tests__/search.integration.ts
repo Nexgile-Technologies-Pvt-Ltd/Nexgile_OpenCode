@@ -54,6 +54,11 @@ const HANDBOOK = [
   document('parts', 'Spare parts', ['P-20', 'The pump P-20 has a warranty of two years.'], ['P-200', 'The pump P-200 has a warranty of five years.'], ['P-21', 'The pump P-21 has a warranty of one year.']),
 ]
 
+const withPgvector = async (): Promise<void> => {
+  await owner`create extension if not exists vector`
+  expect((await makeSearchIndexes(t.ownerUrl)).problem).toBeNull()
+}
+
 beforeAll(async () => {
   t = await createTestStore()
   owner = new SQL(t.ownerUrl, { max: 1 })
@@ -109,10 +114,7 @@ describe.each([['with pgvector', false], ['without pgvector', true]] as const)('
 
   beforeAll(async () => {
     if (skips) return
-    if (!neverPgvector) {
-      await owner`create extension if not exists vector`
-      expect((await makeSearchIndexes(t.ownerUrl)).problem).toBeNull()
-    }
+    if (!neverPgvector) await withPgvector()
   })
 
   test.skipIf(skips)('the meaning finds what the words do not, in another language, too', async () => {
@@ -149,6 +151,11 @@ describe.each([['with pgvector', false], ['without pgvector', true]] as const)('
     model.questions.length = 0
     expect((await ask(shelf, 'P-20', 'both'))!.without).toBe('only_codes')
     expect(model.questions).toEqual([])
+
+    // also where both lists have another part above it: that one says more of the question, and is about another pump
+    const above = await shelve(own('codes below'), [document('all', 'Warranty of a pump', 'The warranty period of a pump, and how long the warranty is.'), document('box', 'Boxes', 'P-20 comes in a box.')])
+    const question = 'How long is the warranty period of the pump P-20?'
+    expect((await ask(above, question, 'both'))!.parts.map(({ of, inWords, inMeaning }) => [of.title, inWords, inMeaning === null])).toEqual([['Boxes', 2, true], ['Warranty of a pump', 1, false]])
   })
 
   test.skipIf(skips)('one source under two names is one answer, which names the other one', async () => {
@@ -219,6 +226,7 @@ describe('the indexes of PostgreSQL', () => {
   }, 20_000)
 
   test.skipIf(!hasVector)('give the nearest vectors of a large shelf, and still as many as were asked for on a small one beside it', async () => {
+    await withPgvector()
     // as a real model does it: every number says something, and what shares a word is nearer than what shares none
     const ofWord = new Map<string, Float32Array>()
     const meaning = (text: string): Float32Array => {
@@ -247,7 +255,7 @@ describe('the indexes of PostgreSQL', () => {
     }
     expect(found).toBeGreaterThanOrEqual(180)
     expect(await near(small, 'holiday', 100_000)).toHaveLength(2)
-  }, 20_000)
+  }, 60_000)
 })
 
 describe('without the meaning, the words answer', () => {
