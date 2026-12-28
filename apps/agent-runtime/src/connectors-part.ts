@@ -15,7 +15,7 @@ import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
 import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
-import { AreaSecrets, keyServices, localSecrets, outerPlace, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
+import { AreaSecrets, keyServices, localSecrets, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecretRow, holdSettings, listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type SetPlace, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -59,7 +59,7 @@ export const connectionsSchema = z
           z.strictObject({ kind: z.literal('sharepoint'), settings: SharePointSettingsSchema, secret, test }),
           z.strictObject({ kind: z.literal('sql'), settings: SqlSettingsSchema, secret, test }),
           // a program of the customer: it comes to the Runtime with an access key, and gets for each function the secrets that stand here
-          z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), outerPlace).default({}), test: testOrWorlds }),
+          z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), secretPlace).default({}), test: testOrWorlds }),
         ],
         { error: 'is not a kind of connection that this version knows: app, http, mcp, servicenow, sharepoint, sql or worker' },
       )
@@ -178,8 +178,11 @@ export interface ConnectionSettings {
   /** Of a ready connection: the secrets with which its system signs its events, when they have one of their own. */
   events?: ConnectionEvents
   /** Of a worker: its secrets by the names that they have in the database, and `field` as its functions get them. */
-  functionSecrets?: Array<{ name: string; field: string; place: Exclude<SecretPlace, 'stored'> }>
+  functionSecrets?: Array<{ name: string; field: string; place: SecretPlace }>
 }
+
+/** The names that the secrets of a connection have in the database: its own one is called like it, and a worker has one for each that its functions need. */
+export const secretNames = ({ name, secret, functionSecrets = [] }: Pick<ConnectionSettings, 'name' | 'secret' | 'functionSecrets'>): string[] => [...(secret ? [name] : []), ...functionSecrets.map((one) => one.name)]
 
 /** Whoever changed a row in another way keeps it: only what came from the settings file goes with it. */
 const BY = 'settings'
@@ -236,14 +239,15 @@ export class ConnectionsNow {
       all,
       connections: new Map(all.map((one) => [one.name, setConnection(one)])),
       places: new Map(all.flatMap(({ name, secret, functionSecrets = [] }) => [
-        ...(secret ? [[name, secret === 'stored' ? { source: secret } : referenceOf(secret, folder)] as const] : []),
-        ...functionSecrets.map((one) => [one.name, referenceOf(one.place, folder)] as const),
+        ...(secret ? [[name, placeOf(secret, folder)] as const] : []),
+        ...functionSecrets.map((one) => [one.name, placeOf(one.place, folder)] as const),
       ])),
       passOn: [...new Set(all.flatMap(({ kind, settings }) => (kind === 'mcp' ? ((settings.pass_on as string[] | undefined) ?? []) : [])).map((name) => name.toLowerCase()))],
     }
   }
 }
 const NONE: Readonly<Record<string, ConnectionSettings>> = {}
+const placeOf = (place: SecretPlace, folder: string): SetPlace => (place === 'stored' ? { source: place } : referenceOf(place, folder))
 
 /** The headers that the MCP servers of an area get from the start of a run: `pass_on` of their settings. */
 export const headersPassedOn = (now: ConnectionsNow) => (areaId: string): readonly string[] => now.of(areaId).passOn
@@ -292,7 +296,11 @@ async function putAll(tx: AreaTx, now: ConnectionsNow, { area, folder, at, isLas
   const rows = await listSecrets(tx)
   for (const { name, kind, settings, forTests, secret: where, functionSecrets = [] } of connections) {
     const by = now.savedBy(area, name) ?? BY
-    for (const one of functionSecrets) await keepPlace(tx, one.name, one.place, folder, at)
+    for (const one of functionSecrets) {
+      if (one.place !== 'stored') await keepPlace(tx, one.name, one.place, folder, at)
+      // an administrator gives it, and until then the place of before holds no more
+      else if (rows.some((row) => row.name === one.name && row.changedBy === BY)) await deleteSecret(tx, one.name)
+    }
     const row = known.find((one) => one.name === name)
     const wanted = setConnection({ name, kind, settings, forTests, secret: where })
     if (where && where !== 'stored') await keepPlace(tx, name, where, folder, at)
@@ -307,7 +315,7 @@ async function putAll(tx: AreaTx, now: ConnectionsNow, { area, folder, at, isLas
   }
   const old = known.filter(({ name, changedBy }) => changedBy === BY && !connections.some((one) => one.name === name))
   for (const { name } of old) await deleteConnection(tx, name)
-  const used = new Set(connections.flatMap(({ name, secret: where, functionSecrets = [] }) => [...(where ? [name] : []), ...functionSecrets.map((one) => one.name)]))
+  const used = new Set(connections.flatMap(secretNames))
   for (const { name, changedBy } of await listSecrets(tx)) if (changedBy === BY && !used.has(name)) await deleteSecret(tx, name)
   return old.map(({ name }) => name)
 }

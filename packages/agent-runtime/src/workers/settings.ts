@@ -15,6 +15,11 @@ export type WorkerSettings = z.infer<typeof WorkerSettingsSchema>
 /** Its row among the secrets of the area. */
 export const workerSecretName = (connection: string, secret: string): string => `${connection}-${secret}`
 
+/** Every secret that a function of this worker needs, by the names that the functions have for them. */
+export function secretsOfWorker({ functions }: { [name: string]: unknown }): string[] {
+  return [...new Set(Object.values((functions ?? {}) as WorkerSettings['functions']).flatMap(({ secrets }) => secrets))]
+}
+
 /** The names of the secrets that this function gets, and no other one. */
 export function secretsOf(settings: { [name: string]: unknown }, name: string): string[] {
   const functions = settings.functions as WorkerSettings['functions'] | undefined
