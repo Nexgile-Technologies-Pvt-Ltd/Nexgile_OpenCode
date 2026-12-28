@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { wordFor } from '@nexgile/agent-runtime/channels/telegram'
+import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { DEV_TELEGRAM_BOT, type FakeApps, PEOPLE, startFakeApps, telegramUser, type World } from '../../../../infra/dev/fake-apps.ts'
 import type { PartsBase, Program } from '../program.ts'
 import { SavedChannels } from '../saved-channels.ts'
@@ -310,3 +311,31 @@ test('in the settings file, a mistake says what to do instead', async () => {
   expect(await problems("agents: [helpdesk.refunds], madeUp: 'http://127.0.0.1:4154'")).toMatch(/channels\.telegram\.madeUp[^]*forTests/)
   expect(await problems('agents: [helpdesk.refunds]')).toBe('it started')
 })
+
+/** So long the database is away in the next test. 30 seconds were tried by hand. */
+const AWAY_MS = Number(process.env.NEXGILE_TEST_AWAY_MS ?? 3000)
+test('the database is away while somebody writes: Telegram brings it again, and the answer is there once', async () => {
+  await setUp()
+  await link('mia', mia)
+  await program.stop()
+  const target = new URL(t.env.DB_URL!)
+  const proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })
+  const url = Object.assign(new URL(t.env.DB_URL!), { host: `127.0.0.1:${proxy.port}` }).toString()
+  program = await t.start({ fetch: desk.fetch, channels: { madeUp: telegram.url } }, { ...t.settings(), database: { url, ownerUrl: null, connections: 10 } })
+  desk.script = ({ asked: all }) => `About ${all.at(-1)!}`
+  await say('the first')
+  await hears('About the first')
+  proxy.stop()
+  expect((await say('the second')).answer).toMatchObject({ status: 503 })
+  await Bun.sleep(AWAY_MS)
+  expect(ofBot().map(({ text }) => text).join()).not.toContain('the second')
+  const again = startTcpProxy({ host: target.hostname, port: Number(target.port) }, proxy.port)
+  try {
+    await until('the second has its answer', () => ofBot().some(({ text }) => text.includes('About the second')), 90_000)
+    await Bun.sleep(1_000)
+    expect(ofBot().filter(({ text }) => text.includes('About the second'))).toHaveLength(1)
+    await program.stop()
+  } finally {
+    again.stop()
+  }
+}, 180_000)

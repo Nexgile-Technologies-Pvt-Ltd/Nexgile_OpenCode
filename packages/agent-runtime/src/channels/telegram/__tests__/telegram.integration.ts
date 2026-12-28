@@ -245,6 +245,15 @@ describe('what people send', () => {
     expect(await reasons()).toEqual([{ code: 'channel.file_not_read', about: { channel: 'telegram', code: 'http_400' } }])
   })
 
+  test('a path that leads somewhere else than to a file is never asked for', async () => {
+    for (const path of ['../getMe', 'documents/../../getMe', '/etc/passwd', 'https://acme.test/a.pdf', 'a?b', 'a#b', '']) {
+      w.asked.length = 0
+      w.instead = (method) => (method === 'getFile' ? Response.json({ ok: true, result: { file_id: 'x', file_path: path } }) : null)
+      await expect(w.channel.file('x')).rejects.toMatchObject({ code: 'refused', word: 'file_elsewhere' })
+      expect(w.asked.map(({ method }) => method)).toEqual(['getFile'])
+    }
+  })
+
   test('a changed question is asked anew while its answer is on its way, and nothing happens after it', async () => {
     w.talks.answer = null
     const { message_id } = await say('Was inv-1001 paid?')

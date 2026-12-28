@@ -271,6 +271,12 @@ describe('an answer there', () => {
       await questions.answer({ areaId: 'finance', questionId: question, person: max.id, answer: { address: 'old' } })
       expect((await cardAt(mia, (one) => named('Book a refund')(one) && one.text.includes('any more'))).text.replaceAll('\\', '')).toBe('Book a refund\n\nThis does not wait for an answer any more.')
       expect((await cardAt(max, (one) => named('Book a refund')(one) && one.text.includes('nicht mehr'))).text.replaceAll('\\', '')).toBe('Book a refund\n\nDas wartet nicht mehr auf eine Antwort.')
+      // two people have to say yes: it waits no longer for the one who has said it
+      const both = await askApproval(program, { role, title: 'Pay the supplier', twoPeople: true })
+      for (const person of [mia, max]) await cardAt(person, (one) => named('Pay the supplier')(one) && one.buttons?.length === 1)
+      await approvals.decide({ areaId: 'finance', approvalId: both, person: mia.id, answer: 'yes', reason: null })
+      await until('it says so', () => second.sent.some(({ place, message }) => place === mia.at && message.text === 'This does not wait for you any more.'))
+      expect((await cardAt(max, named('Pay the supplier'))).text).toContain('Gefragt ist')
       expect(JSON.stringify(second.sent)).not.toMatch(/1.?800|INV-1|letter-of-nobody|Bill-7|Ada Example|Mia said|Max said/)
     } finally {
       second.takesCards = true
