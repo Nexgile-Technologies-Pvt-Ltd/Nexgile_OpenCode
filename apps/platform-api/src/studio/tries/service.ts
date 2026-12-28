@@ -127,16 +127,16 @@ export async function lookAtTry(env: TryEnv, tx: OrgTx, projectId: string, tryId
 
 const readSaid = async (env: Pick<TryEnv, 'decryptForOrg'>, tx: OrgTx, tryId: string, { number, said }: Pick<SaidRow, 'number' | 'said'>): Promise<TrySaid> =>
   JSON.parse(textOf(await env.decryptForOrg(tx, { label: SAID_LABEL, id: `${tryId}:${number}` }, unpackEncrypted(new Uint8Array(said))))) as TrySaid
-const saidForPage = (what: TrySaid): Record<string, unknown> => (what.do === 'answer' && what.files ? { ...what, files: filesForPage(what.files) } : what)
+const saidForPage = (what: TrySaid): Record<string, unknown> => (what.do !== 'decide' && what.files ? { ...what, files: filesForPage(what.files) } : what)
 
-/** Whether a try that a Runtime works on has this file: in its input, in that of the step at which it began, or in an answer to it. */
+/** Whether a try that a Runtime works on has this file: in its input, in that of the step at which it began, in an answer to it, or in an event. */
 export async function isFileOfTry(env: Pick<TryEnv, 'decryptForOrg'>, tx: OrgTx, tryId: string, fileId: string): Promise<boolean> {
   const has = (files: readonly StudioLinkFile[] | undefined) => files?.some(({ kept }) => kept?.id === fileId) ?? false
   const order = await readTry(env, tx, tryId)
   if (order && (has(order.files) || has(order.from?.files))) return true
   for (const one of await listSaid(tx, tryId)) {
     const what = await readSaid(env, tx, tryId, one)
-    if (what.do === 'answer' && has(what.files)) return true
+    if (what.do !== 'decide' && has(what.files)) return true
   }
   return false
 }
@@ -162,7 +162,7 @@ export async function sayToTry(env: TryEnv, tx: OrgTx, actor: StudioActor, proje
   if (state !== 'running') refuse(state === 'waiting' ? 'try_not_running' : 'try_over', state === 'waiting' ? 'The try has not begun yet.' : 'This try is over.')
   const [last] = await tx.named('studio.tries.last_said')<{ number: number }>`select coalesce(max(number), 0)::int as number from studio_try_said where org_id = ${tx.orgId} and try_id = ${tryId}`
   if (last!.number >= TRY_LIMITS.said) throw new ApiError('limit_reached', `A try takes at most ${TRY_LIMITS.said} answers.`, { details: { limit: 'studio_try_answers', max: TRY_LIMITS.said } })
-  const given = what.data.do === 'answer' ? await filesForOrder(tx, projectId, chosen.data, row) : undefined
+  const given = what.data.do === 'decide' ? undefined : await filesForOrder(tx, projectId, chosen.data, row)
   const text = JSON.stringify({ ...what.data, ...(given && { files: given }) })
   if (Buffer.byteLength(text) > L.sayBytes) throw new ApiError('limit_reached', 'The answer is too large: it can have at most 1 MB.', { details: { limit: 'studio_try_answer_bytes', max: L.sayBytes } })
   const number = last!.number + 1

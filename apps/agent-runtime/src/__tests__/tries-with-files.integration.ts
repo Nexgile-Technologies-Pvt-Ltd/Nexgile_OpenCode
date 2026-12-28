@@ -58,9 +58,27 @@ steps:
 output: { first: "\${steps.read.output.sum}", second: "\${steps.again.output.sum}" }
 deadline: 2d
 `
+const DELIVERY = `id: delivery
+title: Delivery
+time_zone: UTC
+case: { key: "\${input.order}" }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { order: { type: string } }, required: [order] }
+steps:
+  - id: slip
+    title: Wait for the delivery slip
+    kind: wait
+    event: slip-came
+    key: "\${input.order}"
+    deadline: 1d
+    output: { type: object, properties: { slip: { type: string, format: file, types: [application/pdf] }, pieces: { type: integer } }, required: [slip] }
+  - { id: read, title: Read, kind: agent, agent: claim-reader, with: { invoice: "\${steps.slip.output.slip}" } }
+output: { first: "\${steps.read.output.sum}" }
+deadline: 2d
+`
 const drafted = (change: (files: Map<string, string>) => void = () => {}): Uint8Array => {
   const files = new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\\\', '/'), readFileSync(join(EXAMPLE, file), 'utf8')]))
-  files.set('agents/claim-reader.yaml', READER).set('workflows/claim.yaml', CLAIM)
+  files.set('agents/claim-reader.yaml', READER).set('workflows/claim.yaml', CLAIM).set('workflows/delivery.yaml', DELIVERY)
   change(files)
   const packed = packPackage(new Map([...files].map(([path, text]) => [path, new TextEncoder().encode(text)])))
   if (!packed.ok) throw new Error(JSON.stringify(packed.problems))
@@ -227,6 +245,39 @@ describe('a file that somebody handed in to Studio', () => {
     studio.handedIn.set(other.kept!.id, pdfFile([{ lines: ['y'] }]))
     expect(await refusal(order({ files: [other] }))).toContain('its digest is another one')
     expect(vendors.seen).toEqual([])
+  }, 60_000)
+})
+
+describe('an event that the person tells', () => {
+  const waitsFor = async (more: object = {}): Promise<string> => {
+    const id = order({ start: { workflow: 'delivery' }, input: { order: 'O-1' }, files: undefined, ...more })
+    await comesTo(id, 'it waits', () => stepsOf(id).get('slip')?.waits != null)
+    return id
+  }
+  const slip = (more: object = {}): TrySaid => ({ do: 'go_on', step: 'slip', brings: { pieces: 2 }, files: [{ path: ['slip'], name: 'slip.pdf', text: 'Two lamps came' }], ...more })
+
+  test('brings a file: a made-up one, and one that was handed in', async () => {
+    for (const files of [undefined, [kept(['slip'], 'slip.pdf', pdfFile([{ lines: ['Two lamps came'] }]))]]) {
+      vendors.plan(says('2'))
+      const id = await waitsFor()
+      expect(await say(id, slip(files && { files }))).toBeNull()
+      expect(await resultOf(id)).toMatchObject({ state: 'done', output: { value: { first: '2' } } })
+      expect(read()).toContain('Two lamps came')
+      const step = stepsOf(id).get('slip')!
+      expect(Object.values(step.files ?? {})).toEqual(['slip.pdf'])
+    }
+  }, 60_000)
+
+  test('one of another kind, one that is missing, and an area that takes none: a sentence, and the try still waits', async () => {
+    const id = await waitsFor()
+    expect(await say(id, slip({ files: [{ path: ['slip'], name: 'slip.jpg' }] }))).toContain('"slip": By its')
+    expect(await say(id, slip({ files: [] }))).toContain('The event does not bring what the step takes from it')
+    expect(await say(id, slip({ files: [{ path: ['pieces'], name: 'slip.pdf' }] }))).toBe('"pieces" takes no file.')
+    expect(stepsOf(id).get('slip')!.waits).toMatchObject({ for: 'event' })
+    studio.stopOrder(id)
+    const without = await waitsFor({ area: 'without' })
+    expect(await say(without, slip())).toBe('The settings of this area do not take files yet.')
+    studio.stopOrder(without)
   }, 60_000)
 })
 

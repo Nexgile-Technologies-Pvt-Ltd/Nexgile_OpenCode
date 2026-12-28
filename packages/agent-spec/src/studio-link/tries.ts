@@ -174,7 +174,7 @@ export const TrySaid = z.discriminatedUnion('do', [
   z.object({ do: z.literal('decide'), ask: z.string().max(100), answer: z.enum(['yes', 'no']), reason: z.string().max(2_000).nullable() }),
   /** `files`: those of the form, whose fields are empty in `answer`. */
   z.object({ do: z.literal('answer'), ask: z.string().max(100), answer: z.record(z.string(), z.unknown()), files: z.array(StudioLinkFile).max(L.files).optional() }),
-  /** The step waits no more. `brings`: what the event has with it, for a step that waits for one. */
-  z.object({ do: z.literal('go_on'), step: StepKey, brings: z.record(z.string(), z.unknown()).optional() }),
+  /** The step waits no more. `brings`: what the event has with it, for a step that waits for one, and `files` those in it. */
+  z.object({ do: z.literal('go_on'), step: StepKey, brings: z.record(z.string(), z.unknown()).optional(), files: z.array(StudioLinkFile).max(L.files).optional() }),
 ])
 export type TrySaid = z.infer<typeof TrySaid>

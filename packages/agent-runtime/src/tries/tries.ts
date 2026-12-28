@@ -266,9 +266,18 @@ export class Tries {
       let brings: Json = null
       if (step.event !== undefined) {
         const takes = step.output ?? NOTHING
-        const fitted = fitData(takes, what.brings ?? {})
-        if (!fitted.ok) return `The event does not bring what the step takes from it: ${placesOf(fitted.problems)}`
-        brings = await lookAtEvent(content, { areaId, caseId }, takes, fitted.value as Json)
+        const given = what.files ?? []
+        if (given.length > 0 && !this.options.files.isOn(areaId)) return TAKES_NO_FILES
+        try {
+          const fitted = fitData(takes, withPlaces(takes, what.brings, given))
+          if (!fitted.ok) return `The event does not bring what the step takes from it: ${placesOf(fitted.problems)}`
+          const { value, ofRun } = await bringIn(this.options.files, { areaId, shape: takes, value: fitted.value as JsonObject, given, fetch })
+          if (ofRun.length > 0) await this.options.store.inArea(areaId, (tx) => giveFilesToRun(tx, ofRun, { runId, caseId }), 'tries.files')
+          brings = await lookAtEvent(content, { areaId, caseId }, takes, value)
+        } catch (error) {
+          if (error instanceof FileNotTaken) return error.message
+          throw error
+        }
       }
       const answer = await engine.signal({ runId, name: step.event === undefined ? goOnSignal(key) : eventSignal(key), signalId: `go-on:${key}:${number}`, value: brings })
       return answer === 'run_over' ? 'This run is over.' : null
@@ -276,7 +285,7 @@ export class Tries {
     if (!steps.hasAsked(what.ask)) return 'This try has not asked that.'
     if (what.do === 'answer') {
       const filled: Record<string, unknown> = { ...what.answer }
-      if (what.files?.length && !this.options.files.isOn(areaId)) return 'The settings of this area do not take files yet.'
+      if (what.files?.length && !this.options.files.isOn(areaId)) return TAKES_NO_FILES
       for (const given of what.files ?? []) {
         try {
           const file = await fileOfAnswer(given, fetch)
@@ -359,6 +368,7 @@ function inputOf(pkg: AgentPackage, step: Step): ObjectData | null {
 
 type Checked = (value: unknown, files: readonly StudioLinkFile[] | undefined, form: ObjectData, what: string) => Promise<Pick<RunStart, 'content'> & { input: JsonObject }>
 
+const TAKES_NO_FILES = 'The settings of this area do not take files yet.'
 const LATE_QUESTION = 'This question is not open any more.'
 const MOST_PLACES = 5
 /** A refusal, with the fields of the form that it is about. */
