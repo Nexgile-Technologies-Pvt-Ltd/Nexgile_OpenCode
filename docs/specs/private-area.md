@@ -57,6 +57,7 @@ that a file was added: who, when and the size, without a name.
 
 Everybody who reads a file can make a copy for themselves: `POST /spec-projects/:projectId/private-area/copies`. It is the current version without its history,
 and it does not follow the original. A file that a source limits to some people cannot be copied (`limited`), because who may read it is decided there each day.
+The same holds for what only some people of the project may open, and for what is below such a page: a copy could be published.
 
 Publishing, keeping and copying are decisions of a person: they take a session, not a token.
 

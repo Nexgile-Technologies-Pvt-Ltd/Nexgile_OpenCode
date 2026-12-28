@@ -620,4 +620,27 @@ describe('a private copy', () => {
     await p.w.t.admin`update knowledge_files set access_state = 'unknown' where id = ${file.id}`
     expect([404, 409]).toContain((await copyIt(file.id)).status)
   })
+
+  test('not of what only some people of the project may open, nor of what is below it; also not by one of them', async () => {
+    const [deal, below, open] = [await p.note(p.P.eddie, p.project.id, name('deal'), '# Deal\n'), await p.note(p.P.eddie, p.project.id, name('below'), '# Below\n'), await p.note(p.P.eddie, p.project.id, name('open'), '# Open\n')]
+    const file = await p.upload(p.P.eddie, p.project.id, name('limited-table'), '# Table\n')
+    await p.runJobs(deal.id, below.id, open.id, file.id)
+    for (const item of [below, file]) expect((await call('eddie', 'POST', p.org(`/knowledge-places/${p.project.id}/tree/moves`), { item: { fileId: item.id }, under: { fileId: deal.id } })).status).toBe(200)
+    const list = async (fileIds: string[], isLimited: boolean) => {
+      const id = Bun.randomUUIDv7()
+      await p.w.t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) values (${id}, ${p.A}, ${p.project.id}, ${`Contract ${id}`}, 'contract', ${isLimited}, ${`{${fileIds.join(',')}}`}::uuid[])`
+      await p.w.t.admin`insert into demand_list_members (org_id, list_id, user_id) values (${p.A}, ${id}, ${p.P.pia.userId})`
+      return id
+    }
+    // a list that everybody may open limits nothing
+    await list([deal.id, open.id], false)
+    for (const item of [deal, below, file]) expect((await copyIt(item.id)).status).toBe(201)
+    const limiting = await list([deal.id], true)
+    for (const item of [deal, below, file]) expect([(await detail('pia', item.id)).status, refused(await copyIt(item.id))]).toEqual([200, conflict('limited')])
+    // who may not open it does not hear that it is limited
+    for (const item of [deal, below, file]) expect((await copyIt(item.id, 'vic')).status).toBe(404)
+    expect((await copyIt(open.id)).status).toBe(201)
+    await p.w.t.admin`delete from demand_lists where id = ${limiting}`
+    expect((await copyIt(below.id)).status).toBe(201)
+  })
 })

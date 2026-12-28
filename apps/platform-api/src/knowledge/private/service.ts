@@ -37,7 +37,9 @@ import { checkText, type CheckedText } from '../personal-data/texts.ts'
 import { enqueueIngest } from '../queue.ts'
 import { releaseRecordings } from '../recordings/store.ts'
 import { freeName } from '../sources.ts'
+import { limitedAmong, pagesAbove } from '../tree/limited.ts'
 import { leaveFolder } from '../tree/page-folder.ts'
+import { placeTree } from '../tree/store.ts'
 import { forgetTexts, sourcesDue } from '../version-texts.ts'
 import { liveText, openSuggestions } from './text.ts'
 
@@ -400,6 +402,8 @@ export async function privateCopy(env: PrivateEnv, actor: KnowledgeActor, orgId:
       if (file.privateIn !== null) throw refuse('already_private', 'Only you see this already.')
       // SRC-6, SRC-19: who may open it is said by its source, and a file that goes there goes here
       if (file.sourceId !== null || file.isAtSource) throw refuse('limited', 'This comes from a source that says who may open it, so it cannot be copied.')
+      // a copy could be published, and everybody would read what these people alone may open
+      if ((await limitedAmong(tx, [file.id, ...pagesAbove(await placeTree(tx, file.projectId, { leaves: false }), file.folderId)])).size > 0) throw refuse('limited', 'Only some people may open this, so it cannot be copied.')
       if (file.documentId) {
         if (file.status === 'refused' || file.personalData === 'listed') throw notReady()
         const text = await liveText(tx, file.documentId, false)
