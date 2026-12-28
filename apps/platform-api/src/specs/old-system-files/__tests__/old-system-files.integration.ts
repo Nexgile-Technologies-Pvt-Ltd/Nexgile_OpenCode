@@ -41,6 +41,7 @@ import { A, aDocument, add, answered, app, B, change, deps, log, on, org, P, que
 import { readSystem } from '../../old-system/store.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { ruleChecksEnv, startRuleChecks } from '../../rule-checks/service.ts'
+import { codeKey } from '../../rule-verdicts/evidence.ts'
 import { putMember, DEFAULT_SPECS_LIMITS, removeMember } from '../../store.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { seesAll } from '../collect.ts'
@@ -418,6 +419,54 @@ describe('the same content twice', () => {
     expect(second.files).toEqual(first.files)
     expect(second.changes).toEqual({ since: first.createdAt, new: 0, words: 0, state: 0, gone: 0 })
     expect((await changed(s, second.id)).rules).toEqual([])
+  })
+
+  test('a rule has another state too when it was read beside its code, its code, its difference or its tests changed; not when its lines only moved', async () => {
+    const s = await system()
+    const first = await published(s, { forms: ['json'] })
+    const rules = new Map((await rulesOf(s)).map((r) => [r.text, r]))
+    const id = (name: RuleName) => rules.get(RULES[name])!.id
+    const codeOf = (name: RuleName) => w.t.admin`source_id = (select id from requirement_sources where project_id = ${s.projectId} and anchor = ${refOf(name)} and kind = 'code')`
+    w.clock.now += 60_000
+    const at = new Date(w.clock.now)
+
+    // read beside its code, by a run that wrote no documents
+    const [lines] = (await w.t.admin`select repository, path, line_from as "from", line_to as "to", lines as text from requirement_source_code where ${codeOf('log')}`) as Array<Parameters<typeof codeKey>[0][number]>
+    const run = Bun.randomUUIDv7()
+    await w.t.admin`insert into recovery_runs (id, org_id, project_id, state, files_per_area, kind, repository_ids, ended_at) values (${run}, ${A}, ${s.projectId}, 'done', 10, 'check', array[${s.connectionId}]::uuid[], ${at})`
+    await w.t.admin`
+      insert into rule_verdicts (id, org_id, project_id, run_id, document_id, rule_id, position, anchor, under, rule_text, before_key, wording_key, code_key, state, verdict, checked_at)
+      values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${run}, ${s.feature}, ${id('log')}, 0, ${refOf('log')}, 'Booking', ${RULES.log}, ${wordingKey(RULES.log)}, ${wordingKey(RULES.log)}, ${codeKey([lines!])}, 'agrees', 'agrees', ${at})`
+    // other code
+    await w.t.admin`update requirement_source_code set lines = 'if (days > 99) refuse()' where ${codeOf('age')}`
+    // a decision about what the handbook says
+    const { differences } = await called(P.editor, 'GET', `${s.url}/${s.plan}/differences?`, undefined, OldSpecDifferences)
+    expect((await app.call(P.editor, 'POST', `${s.url}/${s.plan}/decisions`, { differences: [differences.find((d) => d.handbook?.quote === SAYS.loan.text)!.id], outcome: 'code', reason: 'So it is.' })).status).toBe(200)
+    // a test; one that is only proposed proves nothing
+    const link = async (name: RuleName, number: number, status: 'accepted' | 'proposed') => {
+      const test = Bun.randomUUIDv7()
+      await w.t.admin`insert into test_cases (id, org_id, project_id, number, title, steps) values (${test}, ${A}, ${s.projectId}, ${number}, ${`Case ${number}`}, '[{"action":"Cancel it","expected":"It is over"}]')`
+      await w.t.admin`insert into test_case_rules (id, org_id, project_id, case_id, rule_id, status, source, created_at, decided_at) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${test}, ${id(name)}, ${status}, 'person', ${at}, ${status === 'accepted' ? at : null})`
+    }
+    await link('cancel', 12, 'accepted')
+    await link('cancel', 9, 'accepted')
+    await link('fee', 10, 'proposed')
+    // the same lines at another place
+    await w.t.admin`update requirement_source_code set line_from = line_from + 40, line_to = line_to + 40 where ${codeOf('commission')}`
+
+    const second = await published(s, { forms: ['json'] })
+    const { rules: after } = await changed(s, second.id)
+    expect(after.map((r) => [r.change, r.ref])).toEqual((['age', 'loan', 'cancel', 'log'] as const).map((name) => ['state', refOf(name)]))
+    // what is known of each is as before: only what it rests on is another
+    const states = async (p: OldSystemPublication) => (await dataOf(p.id)).rules.map((r) => [r.ref, r.state])
+    expect(await states(second)).toEqual(await states(first))
+    const of = async (name: RuleName) => (await dataOf(second.id)).rules.find((r) => r.id === id(name))!
+    expect((await of('cancel')).tests.map((c) => [c.key.split('-').at(-1), c.title])).toEqual([
+      ['9', 'Case 9'],
+      ['12', 'Case 12'],
+    ])
+    expect((await of('fee')).tests).toEqual([])
+    expect((await of('log')).checked).toBe('agrees')
   })
 
   test('what is new, has other words, was confirmed since or is gone; and the number is another one', async () => {
