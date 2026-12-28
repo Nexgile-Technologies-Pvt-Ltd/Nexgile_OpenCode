@@ -274,6 +274,7 @@ export class SessionManager implements ISessionManager {
   devServerHost: DevServerHost | null = null
   /** Where the specs of a Cowork workspace's repositories come from (CWK-1): the cloud runner sets it. */
   coworkSpecsHost: CoworkSpecsHost | null = null
+  private stopCoworkSpecs: (() => void) | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
@@ -471,6 +472,8 @@ export class SessionManager implements ISessionManager {
   /** The specs of this Cowork workspace's repositories (CWK-1): every chat's turn has them for the person it works for. */
   setCoworkSpecsHost(host: CoworkSpecsHost | null): void {
     this.coworkSpecsHost = host
+    this.stopCoworkSpecs?.()
+    this.stopCoworkSpecs = coworkSpecs.offerCoworkSpecsSkill(host)
   }
 
   personsOf(sessionId: string): readonly string[] {

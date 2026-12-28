@@ -14,7 +14,7 @@ import { join } from 'path';
 import { CONFIG_DIR } from '../../config/paths.ts';
 import { CONFIG_FILE } from '../../config/storage/config-file.ts';
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
-import { setBuiltinSkillsDirForTests } from '../builtin-skills.ts';
+import { setBuiltinSkillsDirForTests, setSpecsOffered } from '../builtin-skills.ts';
 import { findNestedSkillFolders, nestedSkillScope } from '../nested-skills.ts';
 import {
   addOwnOrgSkillsRepository,
@@ -270,6 +270,28 @@ describe('built-in skills', () => {
     expect(names).toEqual(['abap-review', 'apex-review', 'cobol-modernization', 'jcl-job-analysis', 'plsql-review', 'wcag-audit']);
     for (const skill of loadAllSkills(workspaceRoot).filter(s => s.source === 'builtin')) {
       expect(skill.metadata.paths?.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('the one for a work item of Specs is there where chats can have the specs, and under everybody else\'s of its name', () => {
+    setBuiltinSkillsDirForTests(join(AGENT_RESOURCES_ROOT, 'resources/skills'));
+    const found = () => {
+      invalidateSkillsCache();
+      return loadSkillBySlug(workspaceRoot, 'nexgile-work-item', projectRoot)?.source;
+    };
+    let on = false;
+    try {
+      expect(found()).toBeUndefined();
+      setSpecsOffered(() => on);
+      expect(found()).toBeUndefined();
+      on = true;
+      expect(found()).toBe('builtin');
+      expect(buildSkillList({ workspaceRoot, projectRoot, budget: 200_000 }).entries.map(e => e.name)).toEqual(['nexgile-work-item']);
+      writeSkill(join(workspaceRoot, 'skills'), 'nexgile-work-item', '', 'Our own way.');
+      expect(found()).toBe('workspace');
+    } finally {
+      setSpecsOffered(null);
+      invalidateSkillsCache();
     }
   });
 });

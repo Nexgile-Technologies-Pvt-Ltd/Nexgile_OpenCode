@@ -11,6 +11,7 @@
 
 import { existsSync, statSync } from 'fs';
 import { isCodeGraphOffered } from '../code-graph/index.ts';
+import { COWORK_SPECS_SERVER } from '../specs/cowork-specs.ts';
 import { getBundledAssetsDir } from '../utils/paths.ts';
 
 /** The folder's name in the app's resources. */
@@ -37,14 +38,28 @@ export function builtinSkillsDir(): string | undefined {
 
 /**
  * Built-in skills that are about one tool, by name, with that tool. Without the tool the
- * skill is never offered: every step of `code-graph` names `nxgraph_explore`.
+ * skill is never offered: every step of `code-graph` names `nxgraph_explore`, and every step of
+ * `nexgile-work-item` (a copy of the one that each organisation's Skills Library starts with, written by
+ * `packages/spec-model/scripts/work-item-skill.ts`) goes through the `nexgile-specs` MCP server.
  */
 export const BUILTIN_SKILL_NEEDS_TOOL: Readonly<Record<string, string>> = {
   'code-graph': 'nxgraph_explore',
+  'nexgile-work-item': COWORK_SPECS_SERVER,
 };
 
+let specsOffered: (() => boolean) | null = null;
+
+/**
+ * Whether chats here can have the Specs of Nexgile (CWK-1): a cloud workspace's runner connects them by itself, and on a
+ * computer somebody signed in. Null: never. Call `invalidateSkillsCache()` after a change.
+ */
+export function setSpecsOffered(offered: (() => boolean) | null): void {
+  specsOffered = offered;
+}
+
 /** Whether chats have a tool `BUILTIN_SKILL_NEEDS_TOOL` names. */
-const isToolOffered = (tool: string): boolean => tool === 'nxgraph_explore' && isCodeGraphOffered();
+const isToolOffered = (tool: string): boolean =>
+  (tool === 'nxgraph_explore' && isCodeGraphOffered()) || (tool === COWORK_SPECS_SERVER && specsOffered?.() === true);
 
 /** Whether a built-in skill can be used here: its tool, if it needs one, is offered. */
 export function isBuiltinSkillUsable(name: string, toolOffered: (tool: string) => boolean = isToolOffered): boolean {

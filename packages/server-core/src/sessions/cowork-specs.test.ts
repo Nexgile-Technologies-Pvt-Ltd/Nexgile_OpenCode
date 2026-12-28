@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { McpClientPool } from '@nexgile/shared/mcp'
 import * as serversEnabled from '@nexgile/shared/mcp-config/servers-enabled'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
+import { loadSkillBySlug, setBuiltinSkillsDirForTests } from '@nexgile/shared/skills'
 import { NO_COWORK_SPECS, type CoworkSpecs, type CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import { connectCoworkSpecs, signedSpecsFetch, takeCoworkSpecsNote } from './session-manager/cowork-specs'
@@ -30,7 +32,11 @@ describe('the specs in a Cowork chat', () => {
   let realFetch: typeof fetch
   const pools: McpClientPool[] = []
 
+  let offered: boolean
+  const changed = new Set<() => void>()
   const host: CoworkSpecsHost = {
+    isOffered: () => offered,
+    onChanged: listener => { changed.add(listener); return () => { changed.delete(listener) } },
     specsOf: async id => specs[id] ?? NO_COWORK_SPECS,
     accessOf: async id => {
       if (specs[id]?.state !== 'on') throw new Error('Nexgile Specs is not available to you here.')
@@ -46,6 +52,7 @@ describe('the specs in a Cowork chat', () => {
     sm = new SessionManager()
     sm.setEventSink(() => {})
     sm.setCoworkSpecsHost(host)
+    offered = true
     specs = { ana: shop }
     refused = []
     minted = []
@@ -72,7 +79,9 @@ describe('the specs in a Cowork chat', () => {
   afterEach(async () => {
     await Promise.all(pools.splice(0).map(pool => pool.disconnectAll()))
     globalThis.fetch = realFetch
+    sm.setCoworkSpecsHost(null)
     setThreadSessionTools('chat', undefined)
+    setBuiltinSkillsDirForTests(undefined)
     rmSync(root, { recursive: true, force: true })
   })
 
@@ -185,6 +194,22 @@ describe('the specs in a Cowork chat', () => {
     const managed = chat()
     expect(await turn(managed)).toBeNull()
     expect(managed.mcpPool!.isConnected('nexgile-specs')).toBe(false)
+  })
+
+  it('the skill for a work item is there while the specs are switched on here', () => {
+    setBuiltinSkillsDirForTests(join(AGENT_RESOURCES_ROOT, 'resources', 'skills'))
+    sm.setCoworkSpecsHost(host)
+    const skill = () => loadSkillBySlug(root, 'nexgile-work-item')?.source
+    expect(skill()).toBe('builtin')
+    offered = false
+    for (const listener of changed) listener()
+    expect(skill()).toBeUndefined()
+    offered = true
+    for (const listener of changed) listener()
+    expect(skill()).toBe('builtin')
+    sm.setCoworkSpecsHost(null)
+    expect(skill()).toBeUndefined()
+    expect(changed.size).toBe(0)
   })
 
   it('leaves a source of the same name that somebody added by hand alone', async () => {

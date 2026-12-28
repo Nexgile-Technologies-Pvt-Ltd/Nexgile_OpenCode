@@ -172,9 +172,11 @@ describe('the specs of a workspace', () => {
       let heard = 0
       specs.onChanged(() => { heard++ })
       await specs.accessOf(ANA)
+      expect(specs.isOffered()).toBe(true)
       setDisabledFeatures([COWORK_SPECS_FEATURE])
       setDisabledFeatures([COWORK_SPECS_FEATURE, 'cloud.terminal'])
       expect(heard).toBe(1)
+      expect(specs.isOffered()).toBe(false)
       const before = asked.length
       expect(await specs.specsOf(ANA)).toEqual({ state: 'off', offBy: 'operator', projects: [] })
       await expect(specs.accessOf(ANA)).rejects.toThrow('switched off')
@@ -196,6 +198,7 @@ describe('the specs of a workspace', () => {
       specs.stop()
       specs = connection()
       expect(specs.isOn()).toBe(false)
+      expect(specs.isOffered()).toBe(false)
       expect(asked).toEqual([])
       specs.setOn(true)
       expect((await specs.specsOf(ANA)).state).toBe('on')

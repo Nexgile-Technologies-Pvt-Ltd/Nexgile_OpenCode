@@ -16,6 +16,7 @@
  */
 import { NO_COWORK_SPECS, COWORK_SPECS_SERVER, coworkSpecsMissingNote, coworkSpecsNote, type CoworkSpecs, type CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import { isMcpServersEnabled } from '@nexgile/shared/mcp-config/servers-enabled'
+import { invalidateSkillsCache, setSpecsOffered } from '@nexgile/shared/skills'
 import type { SessionManager } from '../SessionManager'
 import type { ManagedSession } from './managed-session'
 import { isSourceOnForSession } from './project-tools'
@@ -57,6 +58,18 @@ export function signedSpecsFetch(host: Pick<CoworkSpecsHost, 'accessOf' | 'refus
     await first.response.body?.cancel().catch(() => {})
     return (await attempt()).response
   }
+}
+
+/** The skill `nexgile-work-item` that the app ships is there while the specs are switched on here. */
+export function offerCoworkSpecsSkill(host: CoworkSpecsHost | null): () => void {
+  let offered = host?.isOffered() ?? false
+  setSpecsOffered(host && (() => host.isOffered()))
+  invalidateSkillsCache()
+  return host?.onChanged(() => {
+    if (host.isOffered() === offered) return
+    offered = !offered
+    invalidateSkillsCache()
+  }) ?? (() => {})
 }
 
 const within = <T>(work: Promise<T>, ms: number): Promise<T | 'late'> => {

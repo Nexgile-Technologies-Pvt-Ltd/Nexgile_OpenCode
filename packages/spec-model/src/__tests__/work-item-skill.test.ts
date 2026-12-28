@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'bun:test'
 import { lstatSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { generatedWorkItemSkill, GENERATED_PATH, SKILL_DIR, skillFolderFiles } from '../../scripts/work-item-skill.ts'
+import { generatedWorkItemSkill, GENERATED_PATH, SHIPPED_DIR, SKILL_DIR, skillFolderFiles } from '../../scripts/work-item-skill.ts'
 import { WORK_ITEM_SKILL_NAME, WORK_ITEM_STATE_DIR, WORK_ITEM_STATE_FILES, workItemSkillDescription, workItemSkillFiles, workItemStateDir } from '../skills/coding-agent/work-item-skill.ts'
 
 const skillMd = () => workItemSkillFiles().find((f) => f.path === 'SKILL.md')!.text
@@ -17,6 +17,10 @@ describe('the nexgile-work-item skill folder', () => {
   it('the generated module is the folder as it is now', async () => {
     expect(await Bun.file(GENERATED_PATH).text()).toBe(generatedWorkItemSkill())
     expect(workItemSkillFiles()).toEqual(skillFolderFiles())
+  })
+
+  it('the copy that the app ships is the folder as it is now (CWK-1)', () => {
+    expect(skillFolderFiles(SHIPPED_DIR)).toEqual(skillFolderFiles())
   })
 
   it('holds plain files only, SKILL.md first, under 200 files and 1 MB', () => {

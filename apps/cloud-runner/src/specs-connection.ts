@@ -54,8 +54,6 @@ export interface SpecsConnection extends CoworkSpecsHost {
   /** The workspace's own switch. */
   isOn(): boolean
   setOn(on: boolean): void
-  /** Called when a switch, or what a person knows, changed, so that what is on the screen is read again. */
-  onChanged(listener: () => void): () => void
   stop(): void
 }
 
@@ -149,6 +147,7 @@ export function createSpecsConnection(options: SpecsConnectionOptions): SpecsCon
       logEvent('cowork.specs_access', { result: 'refused', effect: 'a new access is asked for once' }, 'warn')
     },
 
+    isOffered: () => switchedOff() === null,
     isOn: () => on,
     setOn(next) {
       if (next === on) return

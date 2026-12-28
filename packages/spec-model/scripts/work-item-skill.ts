@@ -2,16 +2,19 @@
  * Writes `packages/spec-model/src/skills/coding-agent/nexgile-work-item.generated.ts` (CAG-2): the files of the skill
  * folder `nexgile-work-item/` as strings, so platform-api (which seeds the skill into new organisations' Skills
  * Library) and the web app (which offers it as a download on Connect a coding agent) read the same files without a
- * file system. `src/__tests__/work-item-skill.test.ts` fails when the module is out of date.
+ * file system. It also copies the folder to `packages/agent-resources/resources/skills/`, where the skills are that the
+ * app ships (CWK-1). `src/__tests__/work-item-skill.test.ts` fails when one of the two is out of date.
  *
- *   bun packages/spec-model/scripts/work-item-skill.ts           # write the module
+ *   bun packages/spec-model/scripts/work-item-skill.ts           # write both
  *   bun packages/spec-model/scripts/work-item-skill.ts --check   # exit 1 when it is out of date
  */
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 
 export const SKILL_DIR = resolve(import.meta.dir, '../src/skills/coding-agent/nexgile-work-item')
 export const GENERATED_PATH = resolve(import.meta.dir, '../src/skills/coding-agent/nexgile-work-item.generated.ts')
+/** The copy that the app ships (CWK-1): in Cowork nobody installs the skill. */
+export const SHIPPED_DIR = resolve(import.meta.dir, '../../agent-resources/resources/skills/nexgile-work-item')
 
 /** The folder's files, relative to it with `/`, sorted (plain files only; the bundle check refuses anything else). */
 export function skillFolderFiles(dir: string = SKILL_DIR): Array<{ path: string; text: string }> {
@@ -43,6 +46,8 @@ export function generatedWorkItemSkill(dir: string = SKILL_DIR): string {
   ].join('\n')
 }
 
+export const isShippedCopyCurrent = (): boolean => existsSync(SHIPPED_DIR) && JSON.stringify(skillFolderFiles(SHIPPED_DIR)) === JSON.stringify(skillFolderFiles())
+
 if (import.meta.main) {
   const want = generatedWorkItemSkill()
   if (process.argv.includes('--check')) {
@@ -50,12 +55,14 @@ if (import.meta.main) {
     try {
       have = readFileSync(GENERATED_PATH, 'utf8')
     } catch {}
-    if (have !== want) {
-      console.error('nexgile-work-item.generated.ts is out of date: bun packages/spec-model/scripts/work-item-skill.ts')
+    if (have !== want || !isShippedCopyCurrent()) {
+      console.error('nexgile-work-item.generated.ts or the copy that the app ships is out of date: bun packages/spec-model/scripts/work-item-skill.ts')
       process.exit(1)
     }
   } else {
     writeFileSync(GENERATED_PATH, want)
-    console.log(`wrote ${relative(process.cwd(), GENERATED_PATH)}`)
+    rmSync(SHIPPED_DIR, { recursive: true, force: true })
+    cpSync(SKILL_DIR, SHIPPED_DIR, { recursive: true })
+    console.log(`wrote ${relative(process.cwd(), GENERATED_PATH)} and ${relative(process.cwd(), SHIPPED_DIR)}`)
   }
 }

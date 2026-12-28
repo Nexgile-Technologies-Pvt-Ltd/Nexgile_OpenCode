@@ -41,6 +41,10 @@ export const NO_COWORK_SPECS: CoworkSpecs = Object.freeze({ state: 'none', offBy
 
 /** Where the access to Specs comes from: the cloud runner. Without one (the desktop) a chat has what its sources give it. */
 export interface CoworkSpecsHost {
+  /** Whether they are switched on here at all; whether a person has any is `specsOf`. */
+  isOffered(): boolean;
+  /** Called when that, or what a person knows, changed. Returns a function that stops it. */
+  onChanged(listener: () => void): () => void;
   /** What this person knows of Specs here. Answers in a few seconds whatever happens, and never throws. */
   specsOf(personId: string): Promise<CoworkSpecs>;
   /** An access for a call of this person's chat. It throws with words for the agent when there is none. */
