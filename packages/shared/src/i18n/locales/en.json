@@ -19629,6 +19629,7 @@
   "specs.goals.notice.decide": "Decide about them",
   "specs.goals.notice.gone_one": "{{count}} requirement served {{goal}}, which is gone.",
   "specs.goals.notice.gone_other": "{{count}} requirements served {{goal}}, which is gone.",
+  "specs.goals.notice.title": "A goal changed",
   "specs.goals.now": "Now",
   "specs.goals.off": "Goals are turned off at the moment. You can read what was decided, but not change it.",
   "specs.goals.openCount_one": "{{count}} to decide",

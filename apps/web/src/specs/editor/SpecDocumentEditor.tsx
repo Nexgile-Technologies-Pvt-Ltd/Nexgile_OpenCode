@@ -450,7 +450,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const besideText = (
     <>
       {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
-      {isProjectDocKind(documentInfo.kind) && !outside && orgSlug && projectKey && <GoalsChangedNotice goals={goals} orgSlug={orgSlug} projectKey={projectKey} />}
+      {isProjectDocKind(documentInfo.kind) && !outside && orgSlug && projectKey && <GoalsChangedNotice goals={goals} orgSlug={orgSlug} projectKey={projectKey} mayDecide={allowed.includes('document.edit')} />}
       {orgSlug && !shared && documentInfo.kind === 'tasks' && specId && <WorkItemsInDocument ctx={ctx} editor={editor} orgSlug={orgSlug} />}
     </>
   )

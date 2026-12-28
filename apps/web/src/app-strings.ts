@@ -8,6 +8,9 @@
  * - `appStringsOptions` makes a key the shell asks for and does not have load all of them, and shows it once they are
  *   in (`bindI18nStore: 'added'` renders the page again). Such a key is a gap in the split, so it is logged as an
  *   error: the end-to-end tests' console guard fails on it.
+ * - Without such a key the sets come in silence. i18next's `added` gives every component a new `t`, and what is read in an
+ *   effect that names `t` was read again: a list of settings came back as it was saved, and what somebody had typed in it
+ *   was gone, because the app's strings are fetched ahead of time while the person already writes.
  *
  * In the development server the shell has every string, and the others are empty sets.
  */
@@ -22,13 +25,15 @@ const studioBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-st
 
 type StringsSet = 'app' | 'specs' | 'studio'
 const loading = new Map<StringsSet, Promise<void>>()
+/** A key was asked for that was not there yet: the page shows the key itself, and is drawn again when strings come. */
+let hasGap = false
 
 /** Adds a set of strings to `i18n` (English, the one locale), once; a failed load is tried again on the next call. */
 function load(which: StringsSet, i18n: I18n, source: AppStringsSource): Promise<void> {
   const under = loading.get(which)
   if (under) return under
   const started = source().then(({ default: messages }) => {
-    if (Object.keys(messages).length > 0) i18n.addResourceBundle('en', 'translation', messages, true, false)
+    if (Object.keys(messages).length > 0) i18n.addResourceBundle('en', 'translation', messages, true, false, { silent: !hasGap })
   }).catch((error: unknown) => {
     loading.delete(which)
     throw error
@@ -51,6 +56,7 @@ export const withSpecsStrings = <Page>(i18n: I18n, page: () => Promise<Page>) =>
 /** Forgets the loads (tests). */
 export function resetAppStrings(): void {
   loading.clear()
+  hasGap = false
 }
 
 /**
@@ -64,6 +70,7 @@ export function appStringsOptions(getI18n: () => I18n, report: (message: string)
     missingKeyHandler: (_languages, _namespace, key) => {
       if (reported.has(key)) return
       reported.add(key)
+      hasGap = true
       report(`[i18n] "${key}" is not in the shell's strings: loading the others (build/locale-split.ts)`)
       loadAppStrings(getI18n(), app).catch(() => undefined)
       loadSpecsStrings(getI18n(), specs).catch(() => undefined)

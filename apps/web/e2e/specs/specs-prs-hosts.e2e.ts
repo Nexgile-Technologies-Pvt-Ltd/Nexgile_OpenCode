@@ -18,6 +18,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { fakeGitlabAnswers, fakeGitlabRequest, NEEDS_FAKE_GITLAB, newGitlabSigningToken } from '../support/gitlab.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { itemBox, itemHistory } from './support/item-screen.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const KEY = 'MRS'
@@ -79,8 +80,9 @@ test('merge requests on GitLab move their work items, with GitLab\'s names, its 
   await expect(row(page, first)).toBeVisible({ timeout: FOLLOW_MS })
   await expect(statusOf(page)).toHaveValue('in_review', { timeout: FOLLOW_MS })
   await expect(row(page, first).getByRole('link', { name: first })).toHaveAttribute('href', `${stack.fakeGitlab}/${repository}/-/merge_requests/1`)
-  await expect(row(page, first).locator('[data-pr-field="branch"]')).toHaveText('lockout')
-  await expect(page.locator('[data-item-event="status"][data-item-event-source="gitlab"]')).toContainText(`GitLab · ${first}`, { timeout: FOLLOW_MS })
+  // on the new screens the branch is a line of its own below it
+  await expect(page.locator('[data-pr-field="branch"]')).toHaveText('lockout')
+  await expect((await itemHistory(page)).locator('[data-item-event="status"][data-item-event-source="gitlab"]')).toContainText(`GitLab · ${first}`, { timeout: FOLLOW_MS })
 
   // its pipeline, which GitLab's webhook tells nobody of, and its approval
   await order('pipeline', { project: repository, iid: 1, status: 'failed' })
@@ -115,8 +117,9 @@ test('merge requests on GitLab move their work items, with GitLab\'s names, its 
   // linked by its address, and the comment there names the item
   await order('merge_request', { project: repository, source: 'by-hand', title: 'Unlock by email' })
   await openShown(page, team, specsPaths.item(team.orgSlug, KEY, `${KEY}-3`), statusOf(page))
-  await page.locator('[data-item-pr-url]').fill(`${stack.fakeGitlab}/${repository}/-/merge_requests/3/diffs`)
-  await page.locator('[data-item-pr-url]').press('Enter')
+  const address = await itemBox(page, 'pullRequest', '[data-item-pr-url]')
+  await address.fill(`${stack.fakeGitlab}/${repository}/-/merge_requests/3/diffs`)
+  await address.press('Enter')
   const third = row(page, `${repository}!3`)
   await expect(third).toContainText('Unlock by email', { timeout: FOLLOW_MS })
   await expect(third).toContainText(en('specs.prs.origin.manual'))
