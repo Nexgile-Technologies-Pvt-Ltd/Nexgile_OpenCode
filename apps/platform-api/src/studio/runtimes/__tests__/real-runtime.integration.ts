@@ -49,6 +49,8 @@ const MAIN = resolve(import.meta.dir, '../../../../../agent-runtime/src/main.ts'
 const CLOCK = resolve(import.meta.dir, '../../../../../agent-runtime/src/__tests__/moved-clock.ts')
 const MINUTE = 60_000
 const DAY = 86_400_000
+/** How often the program is killed while it looks at a text. `TEXT_KILLS=50` tries more moments; each can take the 45 seconds that somebody waits at most. */
+const KILLS = Number(process.env.TEXT_KILLS ?? 1)
 
 /** The systems of the company itself are reached without its proxy, so all that the proxy sees is for Studio. */
 const settingsText = (proxy: string, business: string, signIn: string) => `address: https://agents.nordstern.test
@@ -1023,7 +1025,7 @@ test.skipIf(!hasOpenssl)('a text that somebody tries in Studio is looked at in t
     t.env.CHECK_SECRET = environment.CHECK_SECRET = COMPANY_SECRET
     await command('studio', 'leave')
     const { id, code, shown } = await makeRuntime('Abendstern')
-    const there = await startRuntime()
+    let there = await startRuntime()
     expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
     await untilShown('Studio hears that it looks at texts', async () => (await shown()).areas.some(({ texts }) => texts))
     expect((await shown()).areas.map(({ id: area, texts }) => [area, texts ?? false])).toContainEqual(['finance', false])
@@ -1032,8 +1034,9 @@ test.skipIf(!hasOpenssl)('a text that somebody tries in Studio is looked at in t
     const { newest } = StudioContentRulesPage.parse((await w.call(await r.fresh(A.admin), 'GET', `/api/v1/orgs/${c.orgA.id}/studio/content-rules`)).body)
     const draft = await w.call(await r.fresh(A.admin), 'PUT', `/api/v1/orgs/${c.orgA.id}/studio/content-rules/draft`, { draft: null, newest: newest?.version.number ?? null, rules })
     expect([draft.status, draft.text.slice(0, 300)]).toEqual([200, expect.any(String)])
+    const ask = async (text: string) => w.call(await r.fresh(A.admin), 'POST', `/api/v1/orgs/${c.orgA.id}/studio/content-rules/try/runtime`, { rules: 'draft', place: 'input', projectId: project, runtimeId: id, area: 'sandbox', text })
     const tried = async (text: string) => {
-      const answer = await w.call(await r.fresh(A.admin), 'POST', `/api/v1/orgs/${c.orgA.id}/studio/content-rules/try/runtime`, { rules: 'draft', place: 'input', projectId: project, runtimeId: id, area: 'sandbox', text })
+      const answer = await ask(text)
       expect([answer.status, answer.text.slice(0, 300)]).toEqual([200, expect.any(String)])
       return StudioRuleTried.parse(answer.body).tried
     }
@@ -1051,13 +1054,31 @@ test.skipIf(!hasOpenssl)('a text that somebody tries in Studio is looked at in t
     expect(await w.t.admin`select id from studio_runtime_orders where kind = 'text'`).toHaveLength(0)
     expect(JSON.stringify(there.log)).not.toContain(word)
     expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+
+    // killed at any moment of it: whoever waits gets the answer or hears why there is none, no text is looked at twice, and the next one works
+    server.fails({ slow: 150 })
+    const ends: string[] = []
+    for (let kill = 0; kill < KILLS; kill++) {
+      const text = `Letter ${kill} about the plans.`
+      const waits = ask(text)
+      await Bun.sleep(Math.random() * 700)
+      await there.stop('SIGKILL')
+      there = await startRuntime()
+      const { status, body: said } = await waits
+      ends.push(status === 200 ? 'answered' : said.error.details.reason)
+      expect([kill, JSON.stringify(server.asked).split(text).length - 1 <= 1]).toEqual([kill, true])
+      expect(await w.t.admin`select id from studio_runtime_orders where kind = 'text'`).toHaveLength(0)
+      expect(await tried('Good evening.')).toMatchObject({ verdict: 'pass', reads: ['Good evening.'] })
+    }
+    expect(ends.filter((one) => !['answered', 'not_answered', 'too_slow'].includes(one))).toEqual([])
+    if (KILLS > 5) console.info(`killed ${KILLS} times: ${['answered', 'not_answered', 'too_slow'].map((end) => `${ends.filter((one) => one === end).length} ${end}`).join(', ')}`)
     expect(await there.stop()).toBe(0)
   } finally {
     settings = before
     writeFileSync(settingsFile, settings)
     await server.stop()
   }
-})
+}, 180_000 + KILLS * 60_000)
 
 test.skipIf(!hasOpenssl)('a case of the company becomes a test of the project: two people agree, no word of the customer leaves, it comes once after Studio was away, and it fails with the version that made the mistake', async () => {
   // alone, or after the tests before it
