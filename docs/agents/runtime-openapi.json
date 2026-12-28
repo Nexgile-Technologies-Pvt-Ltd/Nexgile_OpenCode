@@ -72692,12 +72692,26 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "action": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "input",
                     "values",
-                    "taken"
+                    "taken",
+                    "action"
                   ],
                   "additionalProperties": false
                 }

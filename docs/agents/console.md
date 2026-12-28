@@ -131,6 +131,22 @@ There is no button where it would not help, and the page says why:
 
 Two operators at the same moment: the step runs once more, and the second one reads that somebody was faster.
 
+### Repeating a run from a step
+
+Where the part `flows` is on, an operator repeats a run that is over from one of its steps ([repeat a run](repeat.md)): from the card "Repeat"
+beside the picture, from the list of steps, or from the card "Do it again from here" beside two runs. All of them lead to
+`runs/<run>/repeat?step=<step>`.
+
+- **The page asks nothing twice.** It shows what the Runtime found out: the results that stay, one line for each action, message and question that
+  comes again, and at each action what became of it. "Look in the system" asks the business system now, and changes nothing there.
+- **Other values** are behind a switch. The fields begin with what the step got. What nobody writes in goes as it was, with the seconds of a time
+  that a field does not show. Files cannot be changed.
+- **The release** is the one of the run, or the active one when it does the same before this step. When it does not, the page names the first step
+  that differs.
+- **When no answer comes**, the form stays with everything in it, and a second press begins no second run.
+- **The head of a run** names the run that it repeats, and those that repeat it. A failed run that somebody has repeated has no button "Try the step
+  again" any more, and says where it went on.
+
 ### Many failed runs at once
 
 When a business system was away for two hours, a hundred runs fail for the same reason. The page `areas/<area>/problems/failed` (`src/runs/pages/FailedTogether.tsx`) puts them together: one part for each step of a workflow and each kind of error, with how many there are, from when to when, and their names. **Problems** and the list of the runs that failed lead there. An operator presses **Let 100 runs go on**, writes one reason, and each of them goes on as it does from its own page: with the same checks, and with the name and the reason in its own record.

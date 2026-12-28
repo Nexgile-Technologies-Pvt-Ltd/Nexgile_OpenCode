@@ -9046,6 +9046,7 @@ export interface ApiRoutes {
         run: string
         output: unknown
       } | null
+      action: string | null
     }
   }
   /** One action by its receipt: what was sent and answered, whether it can be taken back and with which values, and who has done so already. */

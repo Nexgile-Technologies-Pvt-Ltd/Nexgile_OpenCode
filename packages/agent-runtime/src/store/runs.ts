@@ -590,16 +590,20 @@ export async function listStartsOfRuns(tx: AreaTx, runId: string): Promise<strin
 
 /**
  * What a step was given, the last time that it began. Without `input`: it has not begun, or it was given nothing. `taken`: this run has the
- * result from that one, which has done the step and was given this, and what came out.
+ * result from that one, which has done the step and was given this, and what came out. `actionId`: the last attempt in the ledger of an action that the
+ * step has asked for itself, as a step of a workflow does; what an agent asked for has the record.
  */
-export async function inputOfStep(tx: AreaTx, runId: string, key: string): Promise<{ input: Kept | undefined; taken: { runId: string; output: Kept | undefined } | null }> {
+export async function inputOfStep(tx: AreaTx, runId: string, key: string): Promise<{ input: Kept | undefined; taken: { runId: string; output: Kept | undefined } | null; actionId: string | null }> {
   const read = async (id: string) => one(await sqlOf(tx)<Pick<RawStep, 'input' | 'input_digest' | 'input_size' | 'output' | 'output_digest' | 'output_size' | 'taken_from'>>`
     select input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, taken_from
     from run_steps where area_id = ${tx.area} and run_id = ${id} and key = ${key} order by attempt desc limit 1`)
   const row = await read(runId)
   const from = row?.taken_from ?? null
   const done = from === null ? row : await read(from)
+  const action = one(await sqlOf(tx)<{ id: string }>`
+    select id from action_attempts where area_id = ${tx.area} and run_id = ${from ?? runId} and request_key = ${key} and undoes is null order by claimed_at desc limit 1`)
   return {
+    actionId: action?.id ?? null,
     input: done ? fromColumns(`runs/${from ?? runId}`, done.input, done.input_digest, done.input_size) : undefined,
     taken: from === null ? null : { runId: from, output: fromColumns(`runs/${runId}`, row!.output, row!.output_digest, row!.output_size) },
   }

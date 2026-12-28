@@ -373,7 +373,7 @@ export class Gateway implements ActionGateway {
     if (back && back.answers.length > 0) await this.parts.asksBack!.noteRead(askedAbout(request), observationId)
     const { sources, notes, used = null } = seen
     const documents = sources.map(({ parts: _, places: __, ...one }) => one)
-    return this.end(p, `done/${observationId}`, { type: 'action.done', v: 4, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents, used }, doneWith(output, observationId, notes, sources))
+    return this.end(p, `done/${observationId}`, { type: 'action.done', v: 5, before: false, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents, used }, doneWith(output, observationId, notes, sources))
   }
 
   /** One read. For a decision, only documents that their owner has approved are in the answer (KDL-5). */
@@ -1282,7 +1282,7 @@ export class Gateway implements ActionGateway {
     // The ledger wrote the end of its own request. This one asked for the same work
     if (!isOwn(p, attempt)) {
       await this.noteAsked(p)
-      const event = endOf(requestKey, attempt)
+      const event = endOf(requestKey, attempt, true)
       if (event) await this.parts.record.append({ scope, eventKey: endKey(requestKey, attemptId, state), actor: p.by, event })
     }
     p.signal?.throwIfAborted()

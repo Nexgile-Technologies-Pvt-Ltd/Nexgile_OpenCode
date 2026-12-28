@@ -36,11 +36,13 @@ export interface StepSideProps {
   chosen: ChosenRounds
   onRounds(chosen: ChosenRounds): void
   inner: ReadonlyMap<string, string>
+  /** What stands below that which went into a step that has asked a business system to do something: this is the receipt of it. */
+  below?: ((action: string, wasDone: boolean) => ReactNode) | undefined
   words: Words
   times: Times
 }
 
-export function StepSide({ area, run, step, on, soFar, events, chosen, onRounds, inner, words, times }: StepSideProps) {
+export function StepSide({ area, run, step, on, soFar, events, chosen, onRounds, inner, below, words, times }: StepSideProps) {
   const { t, language } = useTexts()
   const heading = useId()
   const standing = on.standing(step, chosen)
@@ -63,7 +65,7 @@ export function StepSide({ area, run, step, on, soFar, events, chosen, onRounds,
         <RoundChooser key={loop.key} loop={loop} on={on} chosen={chosen} onRounds={onRounds} />
       ))}
       {one ? (
-        <OneTime area={area} run={run} one={one} holdsOthers={step.lanes.length > 0} innerRun={inner.get(one.key)} events={events} index={soFar.index} words={words} times={times} />
+        <OneTime area={area} run={run} one={one} holdsOthers={step.lanes.length > 0} innerRun={inner.get(one.key)} events={events} index={soFar.index} below={below} words={words} times={times} />
       ) : all.length > 1 ? (
         <ManyTimes step={step} on={on} times={all} onRounds={onRounds} words={words} />
       ) : taken ? (
@@ -140,7 +142,7 @@ function ManyTimes({ step, on, times, onRounds, words }: Pick<StepSideProps, 'st
   )
 }
 
-function OneTime({ area, run, one, holdsOthers, innerRun, events, index, words, times }: Pick<StepSideProps, 'area' | 'run' | 'events' | 'words' | 'times'> & { one: RunTime; index: RunIndex; /** What it did is what the steps in it did. */ holdsOthers: boolean; innerRun: string | undefined }) {
+function OneTime({ area, run, one, holdsOthers, innerRun, events, index, below, words, times }: Pick<StepSideProps, 'area' | 'run' | 'events' | 'below' | 'words' | 'times'> & { one: RunTime; index: RunIndex; /** What it did is what the steps in it did. */ holdsOthers: boolean; innerRun: string | undefined }) {
   const { t, language } = useTexts()
   const { calls, tokens, models, costUsd, failures, problem, output, outputValues, outputBytes, hasGap, retries } = one
   const story = useMemo(() => (holdsOthers ? [] : storyOfStep(events, index, one.key, words)), [events, index, one.key, words, holdsOthers])
@@ -163,7 +165,7 @@ function OneTime({ area, run, one, holdsOthers, innerRun, events, index, words, 
         </p>
       )}
       {one.isTaken && <TakenOver area={area} run={run} stepKey={one.key} step={one.step} index={index} />}
-      {!holdsOthers && one.state !== 'skipped' && <WentIn area={area} run={run} stepKey={one.key} isTaken={one.isTaken} words={words} />}
+      {!holdsOthers && one.state !== 'skipped' && <WentIn area={area} run={run} stepKey={one.key} isTaken={one.isTaken} below={below && ((action) => below(action, one.state === 'done' || one.isTaken))} words={words} />}
       {!holdsOthers && outputValues !== null && one.state !== 'skipped' && (problem === null || output !== null) && (
         <Part title={t('picture.out')}>
           <Values value={output} state={outputValues} bytes={outputBytes} words={words} />
@@ -238,7 +240,16 @@ function TakenOver({ area, run, stepKey, step, loop, index }: { area: string; ru
   )
 }
 
-function WentIn({ area, run, stepKey, isTaken, words }: { area: string; run: string; stepKey: string; /** No event of this run has what came out. */ isTaken: boolean; words: Words }) {
+interface WentInProps extends Pick<StepSideProps, 'words'> {
+  area: string
+  run: string
+  stepKey: string
+  /** No event of this run has what came out. */
+  isTaken: boolean
+  below: ((action: string) => ReactNode) | undefined
+}
+
+function WentIn({ area, run, stepKey, isTaken, below, words }: WentInProps) {
   const { t } = useTexts()
   // what a step was given never changes, unless a person lets it go again
   const known = useAnswer('runs.step_input', { params: { area, run }, query: { step: stepKey } }, { every: 60_000 })
@@ -251,6 +262,7 @@ function WentIn({ area, run, stepKey, isTaken, words }: { area: string; run: str
         </KnownPart>
         <ComesLater known={known} />
       </Part>
+      {data && data.action !== null && below?.(data.action)}
       {isTaken && data && (
         <Part title={t('picture.out')}>
           <Values value={(data.taken?.output ?? null) as Json} state={data.values} words={words} />

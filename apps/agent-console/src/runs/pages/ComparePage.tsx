@@ -4,7 +4,9 @@
  */
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
-import type { ConsolePageProps } from '../../pages/index.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import type { AreaOfMe, ConsolePageProps } from '../../pages/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
@@ -12,17 +14,20 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page, Waiting } from '../../ui/Page.tsx'
+import { mayRepeat } from '../may-repeat.ts'
 import { nameOfRun } from '../name.ts'
 import { BothPictures } from '../picture/BothPictures.tsx'
 import { BothSides } from '../picture/BothSides.tsx'
 import { BothSteps } from '../picture/BothSteps.tsx'
-import { compareRuns } from '../picture/compare.ts'
+import { compareRuns, roundsOn } from '../picture/compare.ts'
 import { CompareTable } from '../picture/CompareTable.tsx'
 import { firstOfBoth, type RunSide, useComparedSide, useRunSide } from '../picture/use-side.ts'
+import type { AgainCardProps } from '../repeat/AgainCard.tsx'
 import type { Times } from '../times.ts'
 import { useTimes } from './useTimes.ts'
 
 type Run = Answer<'runs.get'>
+const AGAIN = { path: 'runs/again-card', load: async () => (await withLateTexts(import('../repeat/AgainCard.tsx'), 'picture', 'problems.together', 'repeat')).AgainCard }
 
 export function ComparePage({ area, rest: [, first = '', second = ''] }: Pick<ConsolePageProps, 'area' | 'rest'>) {
   const { t } = useTexts()
@@ -47,7 +52,7 @@ export function ComparePage({ area, rest: [, first = '', second = ''] }: Pick<Co
       actions={hasPicture && <Shown path={areaPath(area.id, 'runs', 'compare', first, second)} isList={isList} />}
     >
       {same && <p className="-mt-3 mb-4 text-label text-secondary sm:-mt-5">{t(`picture.compare.${same}`)}</p>}
-      <KnownPart known={firstOfBoth(one.run, other.run)}>{runs && <Told area={area.id} sides={[one, other]} runs={runs} times={times} isList={isList} hasPicture={hasPicture} />}</KnownPart>
+      <KnownPart known={firstOfBoth(one.run, other.run)}>{runs && <Told area={area} sides={[one, other]} runs={runs} times={times} isList={isList} hasPicture={hasPicture} />}</KnownPart>
     </Page>
   )
 }
@@ -67,7 +72,7 @@ function Shown({ path, isList }: { path: string; isList: boolean }) {
 }
 
 interface ToldProps {
-  area: string
+  area: AreaOfMe
   sides: readonly [RunSide, RunSide]
   runs: readonly [Run, Run]
   times: Times
@@ -80,14 +85,14 @@ function Told({ area, sides, runs, times, isList, hasPicture }: ToldProps): Reac
   const [one, other] = sides
   const failed = one.followed.error ?? other.followed.error
   const isRead = sides.every(({ followed }) => followed.isComplete && followed.events.length > 0)
-  if (runs.some(({ recordDeleted }) => recordDeleted)) return <Alone area={area} runs={runs} times={times} text="picture.compare.noRecord" />
-  if (!hasPicture) return <Alone area={area} runs={runs} times={times} text="picture.compare.door" />
+  if (runs.some(({ recordDeleted }) => recordDeleted)) return <Alone area={area.id} runs={runs} times={times} text="picture.compare.noRecord" />
+  if (!hasPicture) return <Alone area={area.id} runs={runs} times={times} text="picture.compare.door" />
   if (failed) return <ErrorNotice error={failed} />
   const workflows = [one.workflow.data, other.workflow.data] as const
   if (isRead && workflows[0] && workflows[1]) return <Compared area={area} sides={sides} runs={runs} workflows={[workflows[0], workflows[1]]} times={times} isList={isList} />
   return (
     <>
-      <CompareTable area={area} runs={runs} times={times} />
+      <CompareTable area={area.id} runs={runs} times={times} />
       <div className="mt-4">
         <KnownPart known={firstOfBoth(one.workflow, other.workflow)} isSecond>
           <Waiting />
@@ -97,7 +102,7 @@ function Told({ area, sides, runs, times, isList, hasPicture }: ToldProps): Reac
   )
 }
 
-function Alone({ area, runs, times, text }: Pick<ToldProps, 'area' | 'runs' | 'times'> & { text: 'picture.compare.noRecord' | 'picture.compare.door' }) {
+function Alone({ area, runs, times, text }: Pick<ToldProps, 'runs' | 'times'> & { area: string; text: 'picture.compare.noRecord' | 'picture.compare.door' }) {
   const { t } = useTexts()
   return (
     <>
@@ -136,18 +141,23 @@ function Compared({ area, sides: [one, other], runs, workflows, times, isList }:
     if (isList) query.set('show', 'list')
     if (chosen && open) query.set('step', open.id)
     for (const [id, number] of chosen?.rounds ?? []) query.append('round', `${id}.${number}`)
-    const path = areaPath(area, 'runs', 'compare', runs[0].id, runs[1].id) + (query.size > 0 ? `?${query.toString()}` : '')
+    const path = areaPath(area.id, 'runs', 'compare', runs[0].id, runs[1].id) + (query.size > 0 ? `?${query.toString()}` : '')
     if (address.base + path !== location.pathname + location.search) address.go(path, { replace: true })
   }, [chosen, open?.id, isList])
   const both = { sides: [a, b] as const, comparison, compared, open: open?.id ?? null, rounds, onStep: choose }
   const isPart = runs.some(({ values }) => values !== 'shown')
   return (
     <>
-      <CompareTable area={area} runs={runs} times={times} found={both} />
+      <CompareTable area={area.id} runs={runs} times={times} found={both} />
       {isPart && <p className="mt-3 text-label text-secondary">{t('picture.compare.hidden')}</p>}
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
         {isList ? <BothSteps {...both} /> : <BothPictures {...both} times={times} />}
-        {open && <BothSides area={area} {...both} step={open} />}
+        {open && (
+          <div className="grid min-w-0 content-start gap-4">
+            <BothSides area={area.id} {...both} step={open} />
+            {mayRepeat(area) && <OpenPage<AgainCardProps> page={AGAIN} area={area.id} sides={both.sides} step={open} chosen={[roundsOn(both.sides[0], rounds), roundsOn(both.sides[1], rounds)]} />}
+          </div>
+        )}
       </div>
     </>
   )

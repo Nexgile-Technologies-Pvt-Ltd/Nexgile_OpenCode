@@ -147,3 +147,7 @@ function fieldsThatDiffer(one: Json, other: Json): string[] {
   if (one === null || other === null || typeof one !== 'object' || typeof other !== 'object' || Array.isArray(one) || Array.isArray(other)) return []
   return [...new Set([...Object.keys(one), ...Object.keys(other)])].filter((name) => !sameJson(one[name] ?? null, other[name] ?? null))
 }
+
+/** The rounds that are chosen by the ids of their loops, by the keys of the loops in one of the pictures. */
+export const roundsOn = ({ picture }: { picture: Picture }, rounds: ReadonlyMap<string, number>): ReadonlyMap<string, number> =>
+  new Map(picture.steps.flatMap(({ key, id }) => (rounds.has(id) ? [[key, rounds.get(id)!] as const] : [])))

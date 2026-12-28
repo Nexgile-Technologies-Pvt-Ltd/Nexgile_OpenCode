@@ -465,7 +465,7 @@ interface ActionAsked {
   undoes: string | null
 }
 
-type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4
+type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5
 
 interface ActionDone1 {
   type: 'action.done'
@@ -495,6 +495,12 @@ interface ActionDone4 extends Omit<ActionDone3, 'v'> {
   v: 4
   /** What a read took over at a system where each question costs money. Null everywhere else. */
   used: ReadUse | null
+}
+
+interface ActionDone5 extends Omit<ActionDone4, 'v'> {
+  v: 5
+  /** This request did not do it: another one had done it with the same key before, as the run that this one repeats. It was not done a second time. */
+  before: boolean
 }
 
 interface ActionRefused1 {
@@ -903,7 +909,7 @@ export const RUN_EVENTS = {
   'code.ended': [1],
   'model.called': [1, 2],
   'action.asked': [1],
-  'action.done': [1, 2, 3, 4],
+  'action.done': [1, 2, 3, 4, 5],
   'action.refused': [1, 2],
   'action.failed': [1, 2],
   'action.unknown': [1, 2],

@@ -136,6 +136,12 @@ describe('the normal way', () => {
     expect((await ends(again)).state).toBe('done')
     expect(books.asked.length).toBe(length)
     expect(books.reads.get(id)!).toBeGreaterThan(reads)
+    // the record of each run says who did it, and the step has the receipt with which somebody can look into the system
+    const said = async (runId: string) => (await events(runId)).flatMap((event) => (event.type === 'action.done' && event.requestKey === 'book' ? [{ before: event.before, receipt: event.receipt }] : []))
+    const [[booked], [told]] = [await said(first), await said(again)]
+    expect([booked, told]).toEqual([{ before: false, receipt: expect.any(String) }, { before: true, receipt: booked!.receipt }])
+    const receiptIn = async (runId: string, step: string) => (await call(program, otto, 'GET', at(`runs/${runId}/step-input?step=${step}`))).body.action
+    expect([await receiptIn(first, 'book'), await receiptIn(first, 'sum')]).toEqual([booked!.receipt, null])
     // it is the same letter, so it is counted once
     expect(await outputOf(again)).toEqual(output)
   })

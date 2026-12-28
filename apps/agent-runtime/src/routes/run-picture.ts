@@ -59,20 +59,22 @@ export const runPictureRoutes = [
       values: z.enum(['shown', 'hidden', 'other_person', 'conversation', 'deleted']),
       /** The run has not done this step: it repeats another one and has the result from this run. `output` stands here because no event of the run has it. */
       taken: z.object({ run: Id, output: z.unknown() }).nullable(),
+      /** What this step of a workflow has asked a business system to do, the last time: `actions.look` asks the system what became of it. Null: it has asked for nothing. */
+      action: Id.nullable(),
     }),
     handle: async ({ runtime, area, caller, params: { run: runId }, query: { step } }) => {
       const { store } = runtime
-      const facts = await store.inArea(area, async (tx) => ((await isThere(tx, runId, caller, area)) ? getRunFacts(tx, runId) : null), 'runs.step_input')
-      if (!facts) throw noSuchRun()
-      const without = (values: 'hidden' | 'other_person' | 'conversation' | 'deleted') => ({ input: null, values, taken: null })
+      const found = await store.inArea(area, async (tx) => ((await isThere(tx, runId, caller, area)) ? { facts: (await getRunFacts(tx, runId))!, given: await inputOfStep(tx, runId, step) } : null), 'runs.step_input')
+      if (!found) throw noSuchRun()
+      const { facts, given: { input, taken, actionId: action } } = found
+      const without = (values: 'hidden' | 'other_person' | 'conversation' | 'deleted') => ({ input: null, values, taken: null, action })
       if (facts.valuesDeleted || facts.recordDeleted) return without('deleted')
       if (!maySeeValues(caller, area)) return without('hidden')
       const others = await othersDataOf(runtime, area, runId, readerOf(caller, area))
       if (others.isThere) return without(others.isTalk ? 'conversation' : 'other_person')
-      const { input, taken } = await store.inArea(area, (tx) => inputOfStep(tx, runId, step), 'runs.step_input')
       const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(area, kept))
       try {
-        return { input: await load(input), values: 'shown' as const, taken: taken && { run: taken.runId, output: await load(taken.output) } }
+        return { input: await load(input), values: 'shown' as const, taken: taken && { run: taken.runId, output: await load(taken.output) }, action }
       } catch {
         // It is in the object store, which is away, or it was deleted a moment ago
         throw new HttpError('unavailable', 'The values of this step cannot be read now. Try again in a moment.')
