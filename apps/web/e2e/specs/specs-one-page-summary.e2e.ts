@@ -320,7 +320,8 @@ test('PGE-7, when something fails: slow answers and a double press, an error, tw
     for (const [entry, isThere] of [['copy', true], ['update', false]] as const) expect(await offers(page, entry), entry).toBe(isThere)
     await expect(onePage(page).right).toHaveCount(0)
     await openOverview(page, s)
-    expect(await offers(page, 'open')).toBe(true)
+    // the entry comes with an answer of its own
+    await expect.poll(() => offers(page, 'open'), { timeout: 20_000 }).toBe(true)
     await openDocument(page, team, { project: s.project, spec: s.basket } as never, 'requirements')
     expect(await offers(page, 'make')).toBe(false)
   } finally {

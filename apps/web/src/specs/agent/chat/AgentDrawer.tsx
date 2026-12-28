@@ -37,7 +37,7 @@ import { useAgentWorks, WorkingAgentIcon } from './AgentWorks'
 import { AskAgent } from './AskAgentPanel'
 import { ChatTabs } from './ChatHistory'
 import { DrawerGetStartedStrip } from './GetStarted'
-import { chatTabsKey, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
+import { chatTabsKey, chatThatGoesOn, closeChatTab, openChatTab, readChatTabs, writeChatTabs } from './history'
 import {
   agentDrawerSnapshot,
   agentPageLeft,
@@ -185,11 +185,14 @@ function ContextChip({ chip, removed }: { chip: AgentTarget | null; removed: Age
   )
 }
 
+/** The stores whose drawer began once: a chat that the person left is not opened again for them. */
+const begun = new WeakSet<ChatStore>()
+
 /**
  * AGT-5: the drawer's tabs: the chats opened there (the open one joins them), kept per person and project in this
  * browser; a tab of a chat no longer in the list (deleted, archived) goes once the whole list is known.
  */
-function useDrawerTabs(store: ChatStore, scope: { userId: string | null; orgId: string; projectId: string }) {
+function useDrawerTabs(store: ChatStore, scope: { userId: string | null; orgId: string; projectId: string }, goesOnAfterReload: boolean) {
   const state = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   const key = scope.userId ? chatTabsKey({ userId: scope.userId, orgId: scope.orgId, projectId: scope.projectId }) : null
   const [tabs, setTabs] = useState<{ key: string | null; ids: string[] }>(() => ({ key, ids: key ? readChatTabs(safeStorage(), key) : [] }))
@@ -205,6 +208,15 @@ function useDrawerTabs(store: ChatStore, scope: { userId: string | null; orgId: 
   useEffect(() => {
     if (chatId && !ids.includes(chatId)) save(openChatTab(ids, chatId))
   }, [chatId, ids, save])
+  // whoever comes back while the agent waits for their answer finds its question, and not an empty box beside the page
+  const { chats } = state
+  const isUntouched = chatId === null && state.draft === '' && state.references.length === 0
+  useEffect(() => {
+    if (!goesOnAfterReload || !key || chats === undefined || begun.has(store)) return
+    begun.add(store)
+    const id = isUntouched ? chatThatGoesOn(chats, ids) : null
+    if (id) void store.open(id)
+  }, [goesOnAfterReload, key, chats, isUntouched, ids, store])
   const byId = new Map<string, AgentChat>((state.chats ?? []).map((c) => [c.id, c]))
   if (state.current) byId.set(state.current.id, state.current)
   const whole = state.chats !== undefined && !state.nextCursor
@@ -362,6 +374,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   useEffect(() => {
     if (s.newChatRequest === handledNewChat) return
     handledNewChat = s.newChatRequest
+    begun.add(store)
     const question = s.newChatQuestion
     void store.open(null).then(() => question && store.setDraft(question))
   }, [s.newChatRequest, s.newChatQuestion, store])
@@ -379,7 +392,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
   const sendOptions = useCallback(() => ({ context: questionContext(agentDrawerSnapshot()) }), [])
   // AGT-5: the chats opened here, as tabs
   const session = useKnownSession()
-  const drawerTabs = useDrawerTabs(store, { userId: session.session?.user.id ?? null, orgId: project.orgId, projectId: project.projectId })
+  const drawerTabs = useDrawerTabs(store, { userId: session.session?.user.id ?? null, orgId: project.orgId, projectId: project.projectId }, isNew)
   const tabs = (
     <ChatTabs
       tabs={drawerTabs.shown}

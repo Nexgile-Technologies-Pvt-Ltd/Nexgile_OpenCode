@@ -457,9 +457,10 @@ test.describe('RPO-13: the end of a recovery run, with runner containers', () =>
     await expect(answers.first().locator('[data-drift-offer-card="offer"]')).toBeVisible()
     await expect(answers.nth(1).locator('[data-drift-offer-card]')).toHaveCount(0)
 
-    // another person's page has the offer on the Design page, not in a chat of theirs
+    // somebody else has the offer on the Design page, on the new screens at the home, and not in a chat of theirs
     const owner = team.owner.page
-    await openShown(owner, team, `${designPage(team, 'DLC')}?view=text`, line(owner))
+    const theirs = HAS_NEW_SCREENS ? offer(owner, 'home') : line(owner)
+    await openShown(owner, team, HAS_NEW_SCREENS ? specsPaths.project(team.orgSlug, 'DLC') : `${designPage(team, 'DLC')}?view=text`, theirs)
 
     await card.locator('[data-drift-offer-turn-on]').focus()
     await ana.keyboard.press('Enter')
@@ -468,7 +469,7 @@ test.describe('RPO-13: the end of a recovery run, with runner containers', () =>
     await expect(card.locator('[data-drift-offer-outcome]')).toBeFocused()
     const { items } = await client.call('specs.automations.list', { params: { orgId: team.orgId, projectId: project.id } })
     expect(items.map((a) => [a.enabled, a.runAs?.userId])).toEqual([[true, userIdOf(team, ANA)]])
-    await reloadShown(owner, team, owner.locator('[data-design-doc="todo-design"]'))
-    await expect(line(owner)).toHaveCount(0)
+    await reloadShown(owner, team, owner.locator(HAS_NEW_SCREENS ? '[data-stages="ready"]' : '[data-design-doc="todo-design"]'))
+    await expect(theirs).toHaveCount(0)
   })
 })

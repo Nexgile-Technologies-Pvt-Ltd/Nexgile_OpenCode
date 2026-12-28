@@ -7,6 +7,8 @@
  *
  * - From 320 to 2560 pixels no page scrolls sideways.
  * - On a phone (390 and 320 pixels, with a finger) everything that can be pressed answers on 44 by 44 pixels (`support/thumb.ts`).
+ * - Made larger by 200 and 400 percent (a window of 640 by 450 and of 320 by 256 pixels) and with letters twice as large, no page scrolls
+ *   sideways, and the bars above the page leave it most of the window.
  * - Light and dark, on a phone and on a computer, axe finds nothing serious or critical.
  * - As Owner, Editor, Viewer and as a guest with the whole project: each link leads to a page that is there, and nothing a page asks for is
  *   refused.
@@ -61,14 +63,26 @@ const thingsOf = (shop: BigProject): string[] => [
   `/automations/runs/${shop.automationRunId}`,
 ]
 
+interface Size {
+  width: number
+  height: number
+  /** What a person set the letters of the browser to, in percent. */
+  letters?: number
+  /** What scrolls the page has this share of the window, or more. */
+  room?: number
+}
 interface Windows {
   /** The first is the one that axe reads. */
-  widths: readonly number[]
-  isPhone: boolean
+  sizes: readonly Size[]
+  look: 'phone' | 'computer' | 'zoomed'
 }
-const WHOLE: readonly Windows[] = [{ widths: [390, 320], isPhone: true }, { widths: [1280, 768, 1024, 1440, 2560], isPhone: false }]
+const onPhone = (...widths: number[]): Windows => ({ sizes: widths.map((width) => ({ width, height: 844 })), look: 'phone' })
+const onComputer = (...widths: number[]): Windows => ({ sizes: widths.map((width) => ({ width, height: 900 })), look: 'computer' })
+const WHOLE: readonly Windows[] = [onPhone(390, 320), onComputer(1280, 768, 1024, 1440, 2560)]
 /** For who sees less of the same pages. */
-const SHORT: readonly Windows[] = [{ widths: [390], isPhone: true }, { widths: [1280], isPhone: false }]
+const SHORT: readonly Windows[] = [onPhone(390), onComputer(1280)]
+/** 1280 by 900 at 200 percent, 1280 by 1024 at 400 percent, and letters of 32 pixels on a computer and on a phone. */
+const ZOOMED: readonly Windows[] = [{ sizes: [{ width: 640, height: 450, room: 0.4 }, { width: 320, height: 256, room: 0.9 }, { width: 1280, height: 900, letters: 200 }, { width: 390, height: 844, letters: 200 }], look: 'zoomed' }]
 
 /** What is left to look at, and what was seen: the pages lead to each other. */
 class Pages {
@@ -120,22 +134,37 @@ interface Found {
   outside: Set<string>
 }
 
-async function walk(context: BrowserContext, base: string, pages: Pages, { widths, isPhone }: Windows, { problems, outside }: Found): Promise<void> {
+/** The part of the page that scrolls, where the bars around it leave it only a little of the window. */
+const littleRoom = (page: Page, room: number): Promise<string[]> =>
+  page.evaluate(([shown, share]) => {
+    let part: Element | null = [...document.querySelectorAll(shown)].find((one) => one.checkVisibility()) ?? null
+    while (part && !(part.scrollHeight > part.clientHeight && /auto|scroll/.test(getComputedStyle(part).overflowY))) part = part.parentElement
+    return part && part.clientHeight < window.innerHeight * share ? [`${part.clientHeight} of ${window.innerHeight} pixels: ${part.tagName.toLowerCase()} ${part.className}`] : []
+  }, [SHOWN, room] as const)
+
+async function resize(page: Page, { width, height, letters }: Size): Promise<void> {
+  await page.setViewportSize({ width, height })
+  await page.evaluate((percent) => {
+    document.documentElement.style.fontSize = percent ? `${percent}%` : ''
+    return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  }, letters)
+}
+
+async function walk(context: BrowserContext, base: string, pages: Pages, { sizes, look }: Windows, { problems, outside }: Found): Promise<void> {
   const page = await context.newPage()
   const errors: string[] = []
   const refused: string[] = []
   page.on('console', (one) => { if (one.type() === 'error') errors.push(one.text().slice(0, 600)) })
   page.on('pageerror', (one) => errors.push(String(one.stack ?? one).slice(0, 600)))
   page.on('response', (one) => { if (one.status() >= 400) refused.push(`${one.status()} ${one.request().method()} ${new URL(one.url()).pathname}`) })
-  const height = isPhone ? 844 : 900
   let isOpen = false
   await pages.forEach(async (path) => {
-    const say = (width: number, what: string, all: readonly string[]) => {
-      for (const one of all) problems.push(`${path || '/'} at ${width}: ${what}: ${one}`)
+    const say = ({ width, letters }: Size, what: string, all: readonly string[]) => {
+      for (const one of all) problems.push(`${path || '/'} at ${width}${letters ? `, letters of ${letters} %` : ''}: ${what}: ${one}`)
     }
-    const first = widths[0]!
+    const first = sizes[0]!
     await page.emulateMedia({ colorScheme: 'light' })
-    await page.setViewportSize({ width: first, height })
+    await resize(page, first)
     errors.length = 0
     refused.length = 0
     try {
@@ -147,13 +176,14 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { width
         if (to.startsWith(`${base}/`)) pages.add(to.slice(base.length))
         else if (to !== base) outside.add(to)
       }
-      for (const width of widths) {
-        await page.setViewportSize({ width, height })
-        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-        say(width, 'wider than the window', await sideways(page))
-        if (isPhone) say(width, 'too small for a thumb', await missedByThumb(page))
+      for (const size of sizes) {
+        await resize(page, size)
+        say(size, 'wider than the window', await sideways(page))
+        if (look === 'phone') say(size, 'too small for a thumb', await missedByThumb(page))
+        if (size.room) say(size, 'has little room', await littleRoom(page, size.room))
       }
-      await page.setViewportSize({ width: first, height })
+      if (look === 'zoomed') return
+      await resize(page, first)
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
         await page.waitForFunction((isDark) => document.documentElement.classList.contains('dark') === isDark, colorScheme === 'dark')
@@ -176,7 +206,7 @@ async function walkAs(browser: Browser, shop: BigProject, who: string, of: Page,
   for (const one of windows) {
     const pages = new Pages(first)
     await Promise.all(Array.from({ length: LANES }, async () => {
-      const context = await browser.newContext({ storageState, viewport: { width: one.widths[0]!, height: 844 }, hasTouch: one.isPhone, isMobile: one.isPhone })
+      const context = await browser.newContext({ storageState, viewport: one.sizes[0]!, hasTouch: one.look === 'phone', isMobile: one.look === 'phone' })
       try {
         await walk(context, base, pages, one, found)
       } finally {
@@ -196,6 +226,13 @@ test('every page of a project fits every window, is made for a thumb on a phone,
   const shop = await buildBigProject(browser, specsTeam)
   await setNewScreens(shop.team, true)
   expect((await walkAs(browser, shop, 'the Owner', shop.team.owner.page, WHOLE, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
+})
+
+test('made larger by 200 and 400 percent, and with letters twice as large, every page fits the window and has room in it', async ({ browser, specsTeam }) => {
+  test.setTimeout(900_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  expect((await walkAs(browser, shop, 'the Owner, made larger', shop.team.owner.page, ZOOMED, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
 })
 
 test('an Editor, a Viewer and a guest: what they see leads to pages that are there, nothing is refused, and the pages fit', async ({ browser, specsTeam }) => {

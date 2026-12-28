@@ -26,6 +26,7 @@ import { LAST_ERROR_KEYS } from '../../settings/ai-settings-org-model'
 import { codeOf, isHandledBySession } from '../../shell/errors'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../components/parts'
+import { useNewScreens } from '../hooks/useNewScreens'
 
 export type SetupClient = Pick<PlatformClient, 'call'>
 
@@ -151,6 +152,21 @@ export async function makeDefaultConnection(client: SetupClient, orgId: string, 
   }
 }
 
+/** The connections that are there already and could be the default, while the agent has none (`asked`); empty until they are read, or without the list. */
+export function useUsableConnections(client: SetupClient, orgId: string, asked: boolean): readonly UsableConnection[] {
+  const [usable, setUsable] = useState<readonly UsableConnection[]>([])
+  useEffect(() => {
+    if (!asked) return
+    let current = true
+    client
+      .call('ai.connections.list', { params: { orgId } })
+      .then(list => { if (current) setUsable(list.items.filter(c => c.workspaceScope === 'all')) })
+      .catch(() => undefined)
+    return () => { current = false }
+  }, [client, orgId, asked])
+  return usable
+}
+
 export interface AgentSetupCardProps {
   client: SetupClient
   orgId: string
@@ -169,6 +185,7 @@ export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }:
   const [problem, setProblem] = useState<string | null>(null)
   const alive = useRef(true)
   const setupButton = useRef<HTMLButtonElement | null>(null)
+  const newScreens = useNewScreens()
   useEffect(() => {
     alive.current = true
     return () => {
@@ -200,18 +217,7 @@ export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }:
       })
   }, [busy, client, orgId])
 
-  const setsUp = setupCardOf(readiness).kind === 'setUp'
-  const [usable, setUsable] = useState<readonly UsableConnection[]>([])
-  useEffect(() => {
-    if (!setsUp) return
-    let current = true
-    // Without the list the card still offers Set up
-    client
-      .call('ai.connections.list', { params: { orgId } })
-      .then(list => { if (current) setUsable(list.items.filter(c => c.workspaceScope === 'all')) })
-      .catch(() => undefined)
-    return () => { current = false }
-  }, [client, orgId, setsUp])
+  const usable = useUsableConnections(client, orgId, setupCardOf(readiness).kind === 'setUp')
 
   const onUse = useCallback(
     (slug: string) => {
@@ -237,6 +243,7 @@ export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }:
       {dialog && (
         <ConnectionDialog
           takenSlugs={dialog.takenSlugs}
+          short={newScreens}
           onSaved={onSaved}
           onReload={async () => null}
           onClose={() => setDialog(null)}

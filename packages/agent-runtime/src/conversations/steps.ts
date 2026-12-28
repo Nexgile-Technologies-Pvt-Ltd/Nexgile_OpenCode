@@ -41,7 +41,8 @@ export function withStep(steps: AnswerSteps, event: Pick<TalkEventRow, 'type' | 
       if (steps.tools.some(({ call }) => call === facts.call)) return steps
       return { ...steps, tools: [...steps.tools, { ...facts, state: 'works', id: null, at: at.toISOString(), ms: null }] }
     case 'tool.ended': {
-      const { ms = null, ...line } = facts
+      // whether it was a question about tables, the package says to whoever reads the answer
+      const { ms = null, ofTables: _, ...line } = facts
       const began = steps.tools.find(({ call }) => call === facts.call)
       return { ...steps, tools: [...steps.tools.filter((one) => one !== began), { ...line, at: began?.at ?? at.toISOString(), ms }] }
     }
@@ -75,13 +76,16 @@ export interface ToolPart {
   state: 'works' | 'not_done' | 'before' | TurnTool['state']
   at: Date
   ms: number | null
+  /** It has answered a question about tables, and a page shows its lines beside the answer. */
+  ofTables: boolean
 }
 
 /**
  * The lines of an answer with what the ledger and the record say now: they know what became of an action, also when nobody could tell the
  * conversation, and also for the answers of before. `isOver`: nothing of the answer is at work any more.
  */
-export function toolParts({ tools: lines }: AnswerSteps, kept: readonly TurnTool[], titleOf: (tool: UsedTool) => string, isOver: boolean): ToolPart[] {
+export function toolParts({ tools: lines }: AnswerSteps, kept: readonly TurnTool[], { titleOf, asksTables }: { titleOf(tool: UsedTool): string; /** The read answers questions about tables. */ asksTables(read: string): boolean }, isOver: boolean): ToolPart[] {
+  const isTable = (tool: UsedTool, state: ToolPart['state']): boolean => tool.kind === 'read' && state === 'read' && asksTables(tool.id)
   const byId = new Map(kept.flatMap((one) => [one.id, ...one.same].map((id) => [id, one] as const)))
   const byCall = new Map(kept.flatMap((one) => (one.call === null ? [] : [[one.call, one] as const])))
   const named = new Set<string>()
@@ -93,10 +97,10 @@ export function toolParts({ tools: lines }: AnswerSteps, kept: readonly TurnTool
     // of an attempt of another run the ledger gives how it ended, and nothing more of it is for this conversation
     const isOfOther = known === undefined && tool.kind === 'action' && id !== null
     const now = known?.state ?? (state === 'done' ? (tool.kind !== 'action' ? 'read' : isOfOther ? 'before' : 'done') : state === 'works' && isOver ? 'not_done' : state)
-    return [{ id: known?.id ?? (isOfOther ? null : id), call, tool, title, state: now, at: new Date(at), ms: ms ?? known?.ms ?? null }]
+    return [{ id: known?.id ?? (isOfOther ? null : id), call, tool, title, state: now, at: new Date(at), ms: ms ?? known?.ms ?? null, ofTables: isTable(tool, now) }]
   })
   const atWork = new Set(lines.flatMap(({ state, tool }) => (state === 'works' && !isOver ? [tool.id] : [])))
   // a read that is there a moment before its line says so is not told twice
   const rest = kept.filter(({ id, tool, state }) => !named.has(id) && !(state === 'read' && atWork.has(tool.id)))
-  return [...parts, ...rest.map(({ id, call, tool, state, at, ms }): ToolPart => ({ id, call, tool, title: titleOf(tool), state, at, ms }))].sort((a, b) => a.at.getTime() - b.at.getTime())
+  return [...parts, ...rest.map(({ id, call, tool, state, at, ms }): ToolPart => ({ id, call, tool, title: titleOf(tool), state, at, ms, ofTables: isTable(tool, state) }))].sort((a, b) => a.at.getTime() - b.at.getTime())
 }

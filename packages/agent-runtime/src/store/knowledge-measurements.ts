@@ -88,13 +88,18 @@ export async function listWorse(tx: AreaTx, bases: readonly string[]): Promise<M
   return new Map(rows.map(({ base, ...worse }) => [base, worse]))
 }
 
-/** The bases for which something has to be measured without that anybody asks: another version answers since `quietSince`, and it has questions with a right part. */
+/**
+ * The bases for which something has to be measured without that anybody asks: another version answers since `quietSince`, and it has questions with a right
+ * part. Also when it was measured only by somebody who asked while a model was missing: nobody knows by that whether it is worse.
+ */
 export async function listToMeasure(tx: AreaTx, { quietSince, model }: { quietSince: Date; /** The one that makes the vectors. What still waits for it would be measured by its words alone. */ model: string | null }): Promise<string[]> {
   return all(await sqlOf(tx)<{ base: string }>`
     select b.id as base from knowledge_bases b
     cross join lateral (select v.answers_from from knowledge_versions v where v.area_id = b.area_id and v.base_id = b.id and v.number = b.in_use) v
     left join lateral (select l.version, l.state, l.made_at, l.ended_at from knowledge_measurements l where l.area_id = b.area_id and l.base_id = b.id order by l.number desc limit 1) l on true
-    where b.area_id = ${tx.area} and v.answers_from <= ${quietSince} and l.version is distinct from b.in_use and l.state is distinct from 'open'
+    where b.area_id = ${tx.area} and v.answers_from <= ${quietSince} and l.state is distinct from 'open'
+      and (l.version is distinct from b.in_use or (l.state = 'done' and not exists (
+        select 1 from knowledge_measurements o where o.area_id = b.area_id and o.base_id = b.id and o.version = b.in_use and ${saysHowGood(tx)})))
       -- a base that is changed all day long is measured for a tenth of the time
       and (l.ended_at is null or l.ended_at + 10 * (l.ended_at - l.made_at) <= ${quietSince})
       and exists (
@@ -103,6 +108,16 @@ export async function listToMeasure(tx: AreaTx, { quietSince, model }: { quietSi
         select 1 from search_work w join search_documents d on d.area_id = w.area_id and d.id = w.document_id
         where w.area_id = b.area_id and w.model = ${model} and not w.gave_up and d.shelf_id = b.shelf_id and d.editions @> b.in_use))
     order by v.answers_from, b.id`).map(({ base }) => base)
+}
+
+/** One that says how well the base itself searches: nothing was missing for any question, or it was tried again and again by itself (`changed`). */
+const saysHowGood = (tx: AreaTx) =>
+  partOf(tx)`o.state = 'done' and (o.why = 'changed' or not exists (select 1 from knowledge_measured d where d.area_id = o.area_id and d.base_id = o.base_id and d.number = o.number and d.way = 0 and d.lacks is not null))`
+
+/** Whether it is known how well this version finds. `except`: beside this measurement. */
+export async function isVersionMeasured(tx: AreaTx, base: string, version: number, except: number | null = null): Promise<boolean> {
+  return (await sqlOf(tx)`
+    select 1 from knowledge_measurements o where o.area_id = ${tx.area} and o.base_id = ${base} and o.version = ${version} and o.number is distinct from ${except}::int and ${saysHowGood(tx)} limit 1`).length > 0
 }
 
 /** The next open one, for `holder` until `until`. */

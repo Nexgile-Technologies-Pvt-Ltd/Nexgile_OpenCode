@@ -274,6 +274,14 @@ export async function giveUpSearchWork(tx: AreaTx, { document, model, shelf }: P
   await readyIfDone(tx, shelf, model, at)
 }
 
+/** So many documents of this edition have no vectors of the model yet, or not all of them, so they are found by their words alone. At most `most` are counted. */
+export async function countWithoutVectors(tx: AreaTx, { shelf, edition, model }: { shelf: string; edition: number; model: string }, most: number): Promise<number> {
+  return one(await sqlOf(tx)<{ count: number }>`
+    select count(*)::int as count from (
+      select 1 from search_work w join search_documents d on d.area_id = w.area_id and d.id = w.document_id
+      where w.area_id = ${tx.area} and w.shelf_id = ${shelf}::uuid and w.model = ${model} and not w.gave_up and w.since < 'infinity' and d.editions @> ${edition}::int limit ${most}) waiting`)!.count
+}
+
 /** Gives back what this program holds, so that another one need not wait until its time is over. */
 export async function letGoSearchWork(tx: AreaTx, holder: string): Promise<number> {
   return (await sqlOf(tx)`update search_work set held_by = null, held_until = null where area_id = ${tx.area} and held_by = ${holder} returning model`).length

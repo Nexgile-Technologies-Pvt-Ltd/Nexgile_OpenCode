@@ -213,8 +213,8 @@ export class MadeUpStudio {
     const order = this.waiting.get(name ?? '')
     const handedIn = /\/files\/([^/]+)$/.exec(path)?.[1]
     if (handedIn !== undefined) return order?.takenUntil && this.handedIn.has(handedIn) ? new Response(this.handedIn.get(handedIn)) : refuse(404, 'not_found')
-    // an order for a judge is about no draft
-    if (what === 'package') return order?.takenUntil && order.order.do !== 'judge' ? new Response(this.drafts.get(name!) ?? (DRAFT.ok ? DRAFT.archive : null)) : refuse(404, 'not_found')
+    // an order for a judge, or about marked cases, is about no draft
+    if (what === 'package') return order?.takenUntil && order.order.do !== 'judge' && order.order.do !== 'classify' ? new Response(this.drafts.get(name!) ?? (DRAFT.ok ? DRAFT.archive : null)) : refuse(404, 'not_found')
     if (what === 'progress') {
       // of an order that was stopped it hears how it ended
       const isTaken = order?.takenUntil || this.stopped.has(name!)

@@ -15,7 +15,8 @@ import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type 
 import type { SpecsCollabConfig } from '../../config.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../server.ts'
 import { approvalsEnv, approvePhaseOf, startApprovals, type ApprovalsEnv } from '../approvals.ts'
-import { startCollab, type CollabService } from '../collab/index.ts'
+import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
+import { compactDocument } from '../collab/persistence.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(60_000)
@@ -301,6 +302,67 @@ describe('approve', () => {
     expect((await w.call(P.admin, 'POST', specPath(spec, '/phases/product/approve'), { revision: 1 })).status).toBe(400)
     // C23: each refusal is logged with its code
     expect(logged('specs.approval.refused').filter((l) => l.spec_id === spec.id).map((l) => l.code)).toEqual(['not_current_phase', 'stale_revision', 'not_current_phase'])
+  })
+
+  test('what the approver typed or decided after the page read the revision is no reason to refuse; what anybody else or an agent did is', async () => {
+    const text = '# Requirements Document\n\n## Introduction\n\nTyped and approved at once: \n'
+    /** `who` types a word, which is stored, while the revision the page shows is still the one before. */
+    const typedBy = async (who: Person, spec: Spec) => {
+      const reqId = spec.docs.requirements as string
+      const page = await connect(who, reqId, 'requirements')
+      const stored = await scalar<number>(w.t.admin`select count(*)::int as n from spec_document_updates where document_id = ${reqId}`)
+      typeOne(page, 'requirements', 'word')
+      await until(async () => (await scalar<number>(w.t.admin`select count(*)::int as n from spec_document_updates where document_id = ${reqId}`)) > stored, 'the word is stored')
+      return page
+    }
+
+    // before the revision follows: the approval holds the newest text
+    const quick = await newSpec('requirements-first', { requirements: text })
+    const quickId = quick.docs.requirements as string
+    await typedBy(P.admin, quick)
+    expect(await revisionOf(quickId)).toBe(1)
+    const res = await approve(P.admin, quick, 'requirements', { revision: 1 })
+    expect(res.status).toBe(200)
+    expect(res.body.approval.revision).toBe(2)
+    expect(await scalar<string>(w.t.admin`select markdown as n from spec_document_versions where id = ${res.body.approval.versionId}`)).toContain('onceword')
+
+    // the dialog was open for longer: the revision moved on, by two revisions of the same person
+    const slow = await newSpec('requirements-first', { requirements: text })
+    const slowId = slow.docs.requirements as string
+    for (const revision of [2, 3]) {
+      await typedBy(P.admin, slow)
+      await until(async () => (await revisionOf(slowId)) === revision, `revision ${revision}`)
+    }
+    expect((await approve(P.admin, slow, 'requirements', { revision: 1 })).body).toMatchObject({ approval: { revision: 3 } })
+
+    // somebody else wrote since, before or after the approver did
+    for (const writers of [[P.editor], [P.editor, P.admin], [P.admin, P.editor]]) {
+      const spec = await newSpec('requirements-first', { requirements: text })
+      for (const who of writers) await typedBy(who, spec)
+      expect((await approve(P.admin, spec, 'requirements', { revision: 1 })).body.error, writers.map((p) => p.email).join(', ')).toMatchObject({ code: 'stale_revision' })
+      expect(await openRows(spec.id)).toEqual([])
+    }
+
+    // the server wrote for the approver: a suggestion they decided is their own, what an agent wrote for them is not
+    for (const [kind, status] of [['suggestions', 200], ['agent', 409]] as const) {
+      const spec = await newSpec('requirements-first', { requirements: text })
+      await applyServerChange(A, spec.docs.requirements as string, { kind, actorUserId: P.admin.userId }, ({ doc, adapter, kind: of }) => adapter.applyMarkdown(doc, text.replace('at once: ', `at once: ${kind}`), of, 'test'))
+      expect(await revisionOf(spec.docs.requirements as string)).toBe(2)
+      expect((await approve(P.admin, spec, 'requirements', { revision: 1 })).status, kind).toBe(status)
+    }
+
+    // a part of what came after was compacted, so nobody knows any more who wrote it
+    const packed = await newSpec('requirements-first', { requirements: text })
+    await typedBy(P.editor, packed)
+    expect(await compactDocument(w.t.db, A, packed.docs.requirements as string)).toMatchObject({ compacted: 1 })
+    await typedBy(P.admin, packed)
+    expect((await approve(P.admin, packed, 'requirements', { revision: 1 })).body.error).toMatchObject({ code: 'stale_revision' })
+
+    // with signatures the approver signs the revision that they read
+    const signed = await newSpec('requirements-first', { requirements: text })
+    await typedBy(P.admin, signed)
+    await w.t.admin`update specs set approval_policy = approval_policy || ${{ signature: { meanings: ['reviewed'] } }}::jsonb where id = ${signed.id}`
+    expect((await approve(P.admin, signed, 'requirements', { revision: 1 })).status).toBe(409)
   })
 
   test('the current document says whether it still holds its template; one a spec was made with, and the later ones, do not', async () => {

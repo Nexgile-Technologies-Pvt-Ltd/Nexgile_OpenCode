@@ -3,8 +3,9 @@
  * runs, and whoever orders it keeps the marks of people to themselves. What the area hides, refuses or stops holds here as in a run.
  */
 import { type AnyJudge, runCheck } from '@nexgile/agent-spec/judges'
-import type { ContentChecks, ContentFinding, Decimal, JsonObject } from '../contracts/index.ts'
+import type { ContentChecks, Decimal, JsonObject } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
+import { whyNotToModel } from './not-to-model.ts'
 import type { Judge } from './types.ts'
 
 export interface AnswerToJudge {
@@ -57,8 +58,7 @@ export async function judgeAnswers(judge: AnyJudge, answers: readonly AnswerToJu
     const value = Object.fromEntries(Object.entries(texts).filter(([, text]) => text !== undefined)) as JsonObject
     const checked = await content.check({ areaId, caseId: id, place: 'to_model', value }, signal)
     if (checked.verdict === 'pass') return { id, ...(checked.value as object) } as AnswerToJudge
-    if (checked.refusedBy) return `The check "${checked.refusedBy.name}" of this area does not let it go to a model: ${checked.refusedBy.reason}`
-    return `The rules of this area do not let it go to a model, because of ${kindsOf(checked.found)}.`
+    return whyNotToModel(checked)
   }
 
   const once = async (answer: AnswerToJudge): Promise<Said> => {
@@ -96,9 +96,3 @@ export async function judgeAnswers(judge: AnyJudge, answers: readonly AnswerToJu
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, work.length) }, worker))
   return { answers: said, costUsd: sum(costs) }
 }
-
-const kindsOf = (found: readonly ContentFinding[]): string => {
-  const kinds = [...new Set(found.filter(({ rule }) => rule === 'refuse' || rule === 'ask').map(({ kind, by }) => by ?? kind.replaceAll('_', ' ')))]
-  return kinds.length === 0 ? 'what stands in it' : kinds.map((kind) => `"${kind}"`).join(', ')
-}
-

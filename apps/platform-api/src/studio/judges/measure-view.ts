@@ -8,14 +8,14 @@ import { person } from '../projects/store.ts'
 import { LINK_OF, readOrder, type OrderFailure } from '../runtimes/orders.ts'
 import * as db from './store.ts'
 
-/** The areas for tests of connected Runtimes whose settings take orders. */
-export async function placesOf({ now }: { now(): number }, tx: OrgTx): Promise<StudioJudgePlace[]> {
+/** The areas for tests of connected Runtimes whose settings take orders. `classify`: for the marked cases of a step (FLW-6). */
+export async function placesOf({ now }: { now(): number }, tx: OrgTx, kind: 'judge' | 'classify' = 'judge'): Promise<StudioJudgePlace[]> {
   const since = new Date(now() - STUDIO_RUNTIME_LIMITS.silentMinutes * 60_000)
   return await tx.named('studio.judges.places')<StudioJudgePlace>`
-    select r.id as "runtimeId", r.name, a.value->>'id' as area, coalesce(r.last_seen_at, r.paired_at) >= ${since} as "isThere", r.link < ${LINK_OF.judge} as "isTooOld",
+    select r.id as "runtimeId", r.name, a.value->>'id' as area, coalesce(r.last_seen_at, r.paired_at) >= ${since} as "isThere", r.link < ${LINK_OF[kind]} as "isTooOld",
       case when jsonb_typeof(a.value->'models') = 'array' then (select coalesce(jsonb_agg(m->>'role' order by m->>'role'), '[]') from jsonb_array_elements(a.value->'models') m) end as roles
     from studio_runtimes r cross join lateral jsonb_array_elements(r.said->'areas') a
-    where r.org_id = ${tx.orgId} and r.public_key is not null and r.stands_for is null and r.said->'takes' ?| ${textArray([...STUDIO_LINK_TAKEN_AS.judge])}::text[] and (a.value->>'isTest')::boolean
+    where r.org_id = ${tx.orgId} and r.public_key is not null and r.stands_for is null and r.said->'takes' ?| ${textArray([...STUDIO_LINK_TAKEN_AS[kind]])}::text[] and (a.value->>'isTest')::boolean
     order by lower(r.name), r.id, area limit ${STUDIO_RELEASE_LIMITS.testPlaces}`
 }
 

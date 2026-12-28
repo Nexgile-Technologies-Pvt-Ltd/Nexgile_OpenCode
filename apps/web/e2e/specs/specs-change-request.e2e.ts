@@ -27,7 +27,7 @@ import { pressStep } from './support/document-actions.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
 import { expectOpenTab, projectTabs } from './support/project-tabs.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, documentCalled, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -179,7 +179,7 @@ test('the whole way: a reopen is stopped, the request says what it touches, it i
   // ---- what it touches, and what is missing ----
   const effect = admin.locator('[data-change-effect]')
   await expect(effect.locator('[data-effect-counts]')).toHaveText('Touches 2 requirements, 2 specs, 5 work items, 1 contract clause')
-  await expect(effect.locator('[data-effect-spec="refunds"]')).toContainText('requirements.md')
+  await expect(effect.locator('[data-effect-spec="refunds"]')).toContainText(documentCalled('requirements'))
   await expect(effect.locator('[data-effect-spec="checkout"]')).toHaveCount(1)
   await expect(effect.locator('[data-effect-item]')).toHaveCount(5)
   await expect(effect.locator('[data-effect-demand="contract"]')).toContainText('Main contract 7.2')

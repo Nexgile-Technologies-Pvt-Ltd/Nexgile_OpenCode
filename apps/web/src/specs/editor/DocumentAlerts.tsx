@@ -16,11 +16,14 @@ import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { AlertCard, type AlertCardProps } from '../components/AlertCard'
 import type { PieceAction } from '../components/piece-actions'
 import { useGiven, usePageList, type Maybe, type PageList } from './page-list'
+import type { SideTab } from './side-panel-places'
 
 export interface DocumentAlert extends Pick<AlertCardProps, 'kind' | 'title' | 'text' | 'main' | 'quiet' | 'problem'> {
   id: string
   /** Heavier first: 100 stops the person, 50 asks them something, 10 is good to know. */
   weight: number
+  /** The tab that offers the same itself: no card over that one (QAL-3). */
+  offeredOn?: SideTab
   /** No card: one quiet line below them, of `text` and the button, for what went wrong with the cards themselves. */
   isLine?: boolean
 }
@@ -37,12 +40,19 @@ export function useDocumentAlerts(owner: string, alerts: ReadonlyArray<Maybe<Doc
   return list !== null
 }
 
-export function DocumentAlerts({ list, hasLittleRoom }: { list: PageList<DocumentAlert>; hasLittleRoom?: boolean }) {
-  const isWorking = useAgentWorks(useAgentDrawer().project)
-  return <DocumentAlertsView list={list} isWorking={isWorking} hasLittleRoom={hasLittleRoom} />
+interface Over {
+  list: PageList<DocumentAlert>
+  /** The open tab below the cards. */
+  tab: SideTab
+  hasLittleRoom?: boolean
 }
 
-export function DocumentAlertsView({ list, isWorking, hasLittleRoom = false }: { list: PageList<DocumentAlert>; isWorking: boolean; hasLittleRoom?: boolean }) {
+export function DocumentAlerts(over: Over) {
+  const isWorking = useAgentWorks(useAgentDrawer().project)
+  return <DocumentAlertsView {...over} isWorking={isWorking} />
+}
+
+export function DocumentAlertsView({ list, tab, isWorking, hasLittleRoom = false }: Over & { isWorking: boolean }) {
   const { t } = useTranslation()
   const [isOpen, setOpen] = useState(false)
   /** Opened while the agent works: the next answer folds them again. */
@@ -50,7 +60,8 @@ export function DocumentAlertsView({ list, isWorking, hasLittleRoom = false }: {
   useEffect(() => {
     if (!isWorking) setUnfolded(false)
   }, [isWorking])
-  const given = [...usePageList(list)].sort((a, b) => b.weight - a.weight)
+  const everywhere = [...usePageList(list)].sort((a, b) => b.weight - a.weight)
+  const given = everywhere.filter((alert) => alert.offeredOn !== tab)
   const all = given.filter((alert) => !alert.isLine)
   const section = useKeptFocus(given.map(({ id }) => id).join(' '))
   const stays = isWorking ? all.filter(({ weight }) => weight >= STOPS_THE_PERSON) : []
@@ -58,7 +69,7 @@ export function DocumentAlertsView({ list, isWorking, hasLittleRoom = false }: {
   const most = hasLittleRoom ? 1 : ALERTS_SHOWN
   const shown = isFolded ? stays : all.slice(0, isOpen ? undefined : most)
   const more = all.length - most
-  const said = useSaidOnce(given, shown)
+  const said = useSaidOnce(everywhere, shown)
   return (
     <>
       {/* always there: a place that comes with its words already in it is not read out everywhere */}
@@ -94,7 +105,7 @@ export function DocumentAlertsView({ list, isWorking, hasLittleRoom = false }: {
 }
 
 function DocumentAlertCard({ list, alert }: { list: PageList<DocumentAlert>; alert: DocumentAlert }) {
-  const { id, weight: _weight, isLine: _isLine, main, quiet, ...card } = alert
+  const { id, weight: _weight, offeredOn: _offeredOn, isLine: _isLine, main, quiet, ...card } = alert
   // what a press does is what the component drew last
   const now = (action: PieceAction, find: (alert: DocumentAlert) => PieceAction | undefined): PieceAction =>
     action.href !== undefined ? action : { ...action, onPress: () => { const last = list.now(id); return last && find(last)?.onPress?.() } }

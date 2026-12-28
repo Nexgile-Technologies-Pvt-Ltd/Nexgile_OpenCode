@@ -8,15 +8,19 @@ import { useTranslation } from 'react-i18next'
 import type { MeetingPoint, MeetingPoints, MeetingReading } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { useFlag } from '../../../shell/flags'
 import { LoadingStatus } from '../../../shell/LoadingState'
 import { sessionStore } from '../../../shell/session'
 import { wordingOfSpace } from '../../../shell/space-wording'
+import { setupCardOf } from '../../agent/AgentSetupCard'
 import { jobProblem } from '../../agent/model'
+import { useAgentReadiness } from '../../agent/readiness'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { LINK, MeetingCard, MinuteButton, Said } from './MeetingCard'
 import { canMove, canTake, decisionsIn, outcomeWords, resultHref, talkedAbout, todosIn, toSuggest, type PageAddress } from './model'
 import type { MeetingAt, MeetingClient, MeetingProblem } from './store'
+import { TalkedAbout } from './TalkedAbout'
 import type { OpenMeeting } from './useMeeting'
 
 const MeetingPlaceDialog = lazy(() => import('./MeetingPlaceDialog'))
@@ -33,6 +37,8 @@ interface MeetingPanelProps {
   at: MeetingAt
   address: PageAddress
   client: MeetingClient
+  /** The name of the file. */
+  fileName: string
   /** What was said in it is its text: without a press the panel says what it can do. */
   isTranscript: boolean
   /** The recording is kept, and a minute can be played. */
@@ -87,28 +93,34 @@ function Frame({ children, busy = false, reading }: { children: ReactNode; busy?
   )
 }
 
-/** The way to where an AI connection is set up, for who may do that. */
-function SetupLink({ orgId, orgSlug }: { orgId: string; orgSlug: string }) {
-  const { t } = useTranslation()
-  const role = sessionStore.snapshot().session?.memberships.find((m) => m.orgId === orgId)?.role
-  if (role !== 'owner' && role !== 'admin') return null
-  return <ShellLink href={`/o/${encodeURIComponent(orgSlug)}/settings/ai`} className={`w-fit ${LINK}`} data-meeting-setup="">{t('specs.agent.setup.openSettings')}</ShellLink>
+/** Why the last press was refused, and what to do about it. */
+function Problem({ problem, client, at, address }: Pick<MeetingPanelProps, 'client' | 'at' | 'address'> & { problem: MeetingProblem | null }) {
+  if (!problem) return null
+  const { context } = wordingOfSpace(sessionStore.snapshot().session?.memberships, at.orgId)
+  const notice = <SpecsProblemNotice problem={context === undefined ? problem : { ...problem, values: { ...problem.values, context } }} />
+  return problem.isSetup ? <NoConnection client={client} at={at} address={address}>{notice}</NoConnection> : notice
 }
 
-/** Why the last press was refused, and what to do about it. */
-function Problem({ problem, orgId, orgSlug }: { problem: MeetingProblem | null; orgId: string; orgSlug: string }) {
-  if (!problem) return null
-  const { context } = wordingOfSpace(sessionStore.snapshot().session?.memberships, orgId)
+/**
+ * The agent has no AI connection it can use. Who may set one up reads what to do and where (`children` say whom to ask, which is for
+ * everybody else), and as soon as there is one, set up in the chat below or in another tab, nothing of this is true any more.
+ */
+function NoConnection({ client, at, address, children }: Pick<MeetingPanelProps, 'client' | 'at' | 'address'> & { children: ReactNode }) {
+  const { t } = useTranslation()
+  const { status, readiness } = useAgentReadiness(client, at.orgId, at.projectId)
+  // while it is asked nothing is said: an owner is not told first to ask an owner
+  if (status !== 'failed' && (!readiness || readiness.ready)) return null
+  if (!readiness?.canFix || readiness.ready) return children
   return (
-    <>
-      <SpecsProblemNotice problem={context === undefined ? problem : { ...problem, values: { ...problem.values, context } }} />
-      {problem.isSetup && <SetupLink orgId={orgId} orgSlug={orgSlug} />}
-    </>
+    <div role="status" className="flex min-w-0 flex-col items-start gap-1.5 rounded-lg border border-info/50 px-3 py-2.5" data-meeting-setup="">
+      <p className="font-medium">{t(setupCardOf(readiness).titleKey)}</p>
+      <ShellLink href={`/o/${encodeURIComponent(address.orgSlug)}/settings/ai`} className={LINK}>{t('specs.agent.setup.openSettings')}</ShellLink>
+    </div>
   )
 }
 
 /** Nobody had it read yet. */
-function NotRead({ open, meeting, isTranscript, onDescribe, at, address }: MeetingPanelProps & { meeting: MeetingPoints }) {
+function NotRead({ open, meeting, isTranscript, onDescribe, client, at, address }: MeetingPanelProps & { meeting: MeetingPoints }) {
   const { t } = useTranslation()
   const { store, state, isAsked } = open
   const why = meeting.notReadable
@@ -131,7 +143,7 @@ function NotRead({ open, meeting, isTranscript, onDescribe, at, address }: Meeti
           <p className={QUIET}>{t('specs.knowledge.meeting.introThen')}</p>
         </>
       )}
-      <Problem problem={state.problem} orgId={at.orgId} orgSlug={address.orgSlug} />
+      <Problem problem={state.problem} client={client} at={at} address={address} />
     </Frame>
   )
 }
@@ -140,13 +152,14 @@ type FoundProps = MeetingPanelProps & { meeting: MeetingPoints; reading: Meeting
 
 function Found(props: FoundProps) {
   const { t } = useTranslation()
-  const { open, meeting, reading, at, address, client, hasRecording } = props
+  const { open, meeting, reading, at, address, client, fileName, hasRecording } = props
   const { store, state } = open
   const { points, mayTake } = meeting
   const me = sessionStore.snapshot().session?.user.id ?? ''
   const decisions = decisionsIn(points)
   const todos = todosIn(points)
   const talked = talkedAbout(points)
+  const mayKeep = useFlag('specs.open_points', at.orgId) && mayTake
   const chosen = toSuggest(points)
   const isBusy = state.busy !== null
   const [isMoving, setMoving] = useState(false)
@@ -223,7 +236,7 @@ function Found(props: FoundProps) {
             )}
           </div>
         )}
-        <Problem problem={moved ? null : state.problem} orgId={at.orgId} orgSlug={address.orgSlug} />
+        <Problem problem={moved ? null : state.problem} client={client} at={at} address={address} />
         {decisions.length > 0 && <p className={QUIET}>{t(decisions.some((p) => p.second !== null) ? 'specs.knowledge.meeting.keepsMinute' : 'specs.knowledge.meeting.keepsWords')}</p>}
 
         {todos.length > 0 && (
@@ -235,13 +248,9 @@ function Found(props: FoundProps) {
         {talked.length > 0 && (
           <section aria-label={t('specs.knowledge.meeting.talked')} className="flex min-w-0 flex-col gap-2" data-meeting-talked="">
             <h3 className="font-semibold">{t('specs.knowledge.meeting.talked')}</h3>
+            {meeting.isRestricted && mayKeep && <p className={QUIET} data-meeting-open-restricted="">{t('specs.knowledge.meeting.restrictedOpen')}</p>}
             <ul className="flex min-w-0 flex-col gap-2">
-              {talked.map((point) => (
-                <li key={point.id} className="flex min-w-0 items-start gap-2 text-label-sm" data-meeting-talked-about={point.state}>
-                  <span className="min-w-0 flex-1 wrap-anywhere"><span dir="auto">{point.short}</span>{point.state === 'dropped' && <span className="text-foreground/70"> {point.droppedSecond === null ? t('specs.knowledge.meeting.dropped') : t('specs.knowledge.meeting.droppedAt', { time: clockOf(point.droppedSecond) })}</span>}</span>
-                  {point.second !== null && <MinuteButton second={point.second} hasRecording={hasRecording} onShow={open.show} />}
-                </li>
-              ))}
+              {talked.map((point) => <TalkedAbout key={point.id} point={point} at={at} address={address} client={client} file={meeting.isRestricted ? null : fileName} mayKeep={mayKeep} hasRecording={hasRecording} onShow={open.show} />)}
             </ul>
           </section>
         )}
@@ -272,7 +281,7 @@ function Found(props: FoundProps) {
 }
 
 /** How far the reading is, why it stopped, and that the file has a newer text. */
-function Progress({ open, meeting, reading, at, address }: FoundProps) {
+function Progress({ open, meeting, reading, client, at, address }: FoundProps) {
   const { t } = useTranslation()
   const wording = wordingOfSpace(sessionStore.snapshot().session?.memberships, at.orgId)
   const { store, state } = open
@@ -294,8 +303,8 @@ function Progress({ open, meeting, reading, at, address }: FoundProps) {
       {reading.state === 'stopped' && (
         <div role="status" className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-info/50 px-3 py-2.5" data-meeting-stopped={reading.problem?.code ?? ''}>
           <p className="font-medium">{reading.partsRead === 0 ? t('specs.knowledge.meeting.stoppedAtFirst') : t('specs.knowledge.meeting.stoppedAt', { far })}</p>
-          {problem && <p className="wrap-anywhere">{t(problem.key, { ...problem.values, ...wording })}</p>}
-          {problem?.isSetup && <SetupLink {...at} orgSlug={address.orgSlug} />}
+          {problem && !problem.isSetup && <p className="wrap-anywhere">{t(problem.key, { ...problem.values, ...wording })}</p>}
+          {problem?.isSetup && <NoConnection client={client} at={at} address={address}><p className="wrap-anywhere">{t(problem.key, { ...problem.values, ...wording })}</p></NoConnection>}
           {mayRead && !reading.isOld && <PrimaryButton onClick={() => void store.read(false)} disabled={isBusy} data-meeting-go-on="">{t(state.busy === 'read' ? 'specs.knowledge.meeting.starting' : reading.partsRead === 0 ? 'specs.knowledge.meeting.tryAgain' : 'specs.knowledge.meeting.goOn')}</PrimaryButton>}
         </div>
       )}

@@ -13,6 +13,7 @@ import { Icon } from '../../ui/Icon.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import type { Entry } from '../entries.ts'
+import { tablesOf } from '../tables.ts'
 import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, type Talk, textOf } from '../talk.ts'
 import { problemWords } from '../words.ts'
 import { AgentTile } from './AgentTile.tsx'
@@ -20,7 +21,7 @@ import { AnswerButtons } from './AnswerButtons.tsx'
 import { AnswerText, type AnswerTextProps } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { NotTaken } from './NotTaken.tsx'
-import { ToolLines } from './ToolLines.tsx'
+import { TABLE, ToolLines } from './ToolLines.tsx'
 
 /** Loaded with the first file that an agent has made. */
 const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'made')).MadeFile }
@@ -122,6 +123,7 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
             <OpenPage key={block.asked.id} page={CARD} place={place} asked={block.asked} tool={tools.find(({ call }) => call === block.asked.call)} times={times} />
           ),
         )}
+        {isLast && message.isReadable && tablesOf(message).map(({ id }) => <OpenPage key={id} page={TABLE} area={place.area.id} conversation={conversation} id={id} />)}
         {isLast && partsOf(message, 'file').map((file) => <OpenPage key={file.id} page={MADE} area={place.area.id} file={file} />)}
         {isLast && <HowItStands place={place} answer={message} conversation={conversation} talk={talk} times={times} />}
         {isLast && isOver(message) && message.isReadable && <AnswerButtons place={place} answer={message} talk={talk} />}

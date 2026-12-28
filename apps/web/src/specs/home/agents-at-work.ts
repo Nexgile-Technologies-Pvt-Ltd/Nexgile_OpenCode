@@ -195,6 +195,8 @@ export function waitWords(work: AgentWork, t: Translate, locale: string): string
           return t('specs.project.atWork.waits.dayBudget')
         case 'turn':
           return t('specs.project.atWork.waits.turn')
+        case 'ai':
+          return t('specs.project.atWork.waits.ai')
       }
       return null
     case 'automation_run': {

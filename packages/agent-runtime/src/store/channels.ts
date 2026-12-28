@@ -63,11 +63,11 @@ export async function listChannels(tx: AreaTx): Promise<Array<ChannelRow & { lin
     from channels c where c.area_id = ${tx.area} and c.gone_at is null order by c.kind`)
 }
 
-/** What the chat program said about the bot, or why it says nothing. True: it is another state than before. */
-export async function noteChannelState(tx: AreaTx, kind: string, now: { state: ChannelState; bot?: string; place?: string }, at: Date): Promise<boolean> {
+/** What the chat program said about the bot, with the name of its tenant where it has one, or why it says nothing. True: it is another state than before. */
+export async function noteChannelState(tx: AreaTx, kind: string, now: { state: ChannelState; bot?: string; place?: string | null }, at: Date): Promise<boolean> {
   const rows = await sqlOf(tx)`
-    update channels set state = ${now.state}, state_at = ${at}, bot = coalesce(${now.bot ?? null}, bot), place = coalesce(${now.place ?? null}, place)
-    where area_id = ${tx.area} and kind = ${kind} and (state <> ${now.state} or (${now.bot ?? null}::text is not null and bot is distinct from ${now.bot ?? null}) or (${now.place ?? null}::text is not null and place is distinct from ${now.place ?? null}))
+    update channels set state = ${now.state}, state_at = ${at}, bot = coalesce(${now.bot ?? null}, bot), place = case when ${now.bot ?? null}::text is null then place else ${now.place ?? null} end
+    where area_id = ${tx.area} and kind = ${kind} and (state <> ${now.state} or (${now.bot ?? null}::text is not null and (bot, place) is distinct from (${now.bot ?? null}::text, ${now.place ?? null}::text)))
     returning kind`
   return rows.length > 0
 }

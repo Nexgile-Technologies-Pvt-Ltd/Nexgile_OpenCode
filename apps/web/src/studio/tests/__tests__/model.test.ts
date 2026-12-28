@@ -14,7 +14,7 @@ setupI18n()
 const { t } = i18n
 
 describe('the address', () => {
-  const NO_JUDGE = { judge: null, file: null, isProject: false, proposal: null, report: null, round: null, talk: null, measure: null, span: 12 as const }
+  const NO_JUDGE = { judge: null, file: null, isProject: false, proposal: null, report: null, round: null, talk: null, workflow: null, step: null, measure: null, span: 12 as const }
   const search = (place: Parameters<typeof queryOf>[0]) => `?${new URLSearchParams(Object.entries(queryOf(place)).filter((one): one is [string, string] => one[1] !== null))}`
   test('names the set, a page of it and a list, and comes back the same', () => {
     for (const place of [
@@ -76,6 +76,17 @@ describe('the address', () => {
     for (const talk of ['-1', '1.5', '1e2', '1000', 'x', '']) expect(placeOf(`?page=simulate&round=${SET}&talk=${talk}`), talk).toEqual({ ...nothing, page: 'simulate', round: SET })
     for (const typed of [`?round=${SET}&talk=1`, '?talk=1']) expect(placeOf(typed)).toEqual(nothing)
     expect(placeOf(`?set=${SET}&page=simulate&round=${SET}`)).toEqual({ ...nothing, set: SET })
+  })
+  test('names the step whose scores are looked at, with its workflow', () => {
+    const nothing = { set: null, page: null, list: null, search: '', ...NO_JUDGE }
+    for (const [workflow, step] of [[null, null], ['mailbox', 'what-is-it']] as const) {
+      const place = { ...nothing, page: 'scores' as const, workflow, step }
+      expect(placeOf(search(place))).toEqual(place)
+    }
+    // the one without the other is none, and other pages have no step
+    for (const typed of ['workflow=mailbox', 'step=about', 'workflow=mailbox&step=', 'workflow=../x&step=about', 'workflow=mailbox&step=A%20b']) expect(placeOf(`?page=scores&${typed}`), typed).toEqual({ ...nothing, page: 'scores' })
+    expect(placeOf('?workflow=mailbox&step=about')).toEqual(nothing)
+    expect(placeOf(`?set=${SET}&page=scores&workflow=mailbox&step=about`)).toEqual({ ...nothing, set: SET })
   })
   test('what it cannot say is left out', () => {
     const nothing = { set: null, page: null, list: null, search: '', ...NO_JUDGE }

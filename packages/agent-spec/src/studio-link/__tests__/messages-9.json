@@ -1,0 +1,30 @@
+{
+  "order": {
+    "do": "classify",
+    "id": "0194b6a2-0000-7000-8000-0000000000f1",
+    "link": 9,
+    "area": "finance-tests",
+    "step": {
+      "title": "What does the customer want?",
+      "question": "What does the customer want?",
+      "classes": [
+        { "id": "order", "title": "Order", "description": "The customer wants to buy something.", "examples": ["Please send me two chairs."] },
+        { "id": "other", "title": "Something else", "description": "Everything that is no order." }
+      ],
+      "model": "small",
+      "votes": 3
+    },
+    "cases": [
+      { "id": "letter-101", "of": "Two chairs, please." },
+      { "id": "letter-104", "of": { "subject": "Chairs", "text": "What do they cost?" } }
+    ]
+  },
+  "classified": {
+    "model": "claude-haiku-5-5",
+    "cost_usd": "0.0031",
+    "cases": [
+      { "id": "letter-101", "said": { "class": "order", "score": "0.94" }, "reason": "The customer asks for two chairs." },
+      { "id": "letter-104", "said": null, "reason": "The model did not answer in several tries." }
+    ]
+  }
+}

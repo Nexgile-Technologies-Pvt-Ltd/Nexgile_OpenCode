@@ -494,6 +494,8 @@ const OAuthDetails = z.strictObject({
   resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).max(OAUTH_RESOURCE_PATHS.length).optional(),
   reason: Code.optional(),
 })
+/** What a workflow or a step is called in the files of a package. */
+const IdInPackage = z.string().max(100).regex(/^[a-z0-9][a-z0-9-]*$/)
 const PlanId = z.string().max(40).regex(/^[a-z0-9-]{1,40}$/)
 const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'canceled', 'incomplete'] as const
 /** A size in bytes (objects of up to 5 GiB and more). */
@@ -7168,14 +7170,14 @@ export const AUDIT_ACTIONS = {
   },
   'studio.runtime.ordered': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'text', 'simulate']), orderId: Uuid, projectId: Uuid, version: Count }),
-    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, a judge that looks at marked answers, a look into a test database (`tables`), or a round of simulated users (`simulate`).',
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'text', 'simulate', 'classify']), orderId: Uuid, projectId: Uuid, version: Count }),
+    description: 'A person let a Runtime run a version of a project in a test area: one try of it, its tests, a judge that looks at marked answers, a model that says how sure it is of marked cases (`classify`), a look into a test database (`tables`), or a round of simulated users (`simulate`).',
     sample: { kind: 'try', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01', projectId: '01934f5e-7a1b-7c3d-8e9f-000000000f02', version: 7 },
   },
   'studio.runtime.order_stopped': {
     targetType: 'studio_runtime',
-    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'text', 'simulate']), orderId: Uuid }),
-    description: 'A person stopped a try, a test run, the measuring of a judge, a look into a test database or a round of simulated users that a Runtime had not ended.',
+    details: z.strictObject({ kind: z.enum(['try', 'tests', 'judge', 'tables', 'text', 'simulate', 'classify']), orderId: Uuid }),
+    description: 'A person stopped a try, a test run, the measuring of a judge or of the scores of a step, a look into a test database or a round of simulated users that a Runtime had not ended.',
     sample: { kind: 'tests', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01' },
   },
 
@@ -7271,6 +7273,37 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ measurementId: Uuid, projectId: Uuid, version: Count, answers: Count, times: Count }),
     description: 'A person let a connected Runtime ask a judge about the answers that people have marked, to see whether it finds the same. `times`: how often it looks at each of them.',
     sample: { measurementId: '0192f0c1-1111-7000-8000-000000000004', projectId: '0192f0c1-1111-7000-8000-000000000002', version: 2, answers: 20, times: 1 },
+  },
+  // FLW-6: the marked cases of a step (names of the package, ids and numbers; never a word of a case, and never which class is right)
+  'studio.classes.cases_added': {
+    targetType: 'studio_project',
+    details: z.strictObject({ workflow: IdInPackage, step: IdInPackage, cases: Count, marked: Count }),
+    description: 'A person added cases to a step that decides between classes, to see whether its scores are right. `marked`: those that came with the class that is right.',
+    sample: { workflow: 'mailbox', step: 'sort', cases: 60, marked: 60 },
+  },
+  'studio.classes.case_marked': {
+    targetType: 'studio_project',
+    details: z.strictObject({ workflow: IdInPackage, step: IdInPackage, caseId: Uuid, marked: z.boolean() }),
+    description: 'A person said which class is right for a case, or took that back (`marked` is false).',
+    sample: { workflow: 'mailbox', step: 'sort', caseId: '0192f0c1-1111-7000-8000-000000000003', marked: true },
+  },
+  'studio.classes.cases_deleted': {
+    targetType: 'studio_project',
+    details: z.strictObject({ workflow: IdInPackage, step: IdInPackage, cases: Count }),
+    description: 'A person deleted marked cases of a step.',
+    sample: { workflow: 'mailbox', step: 'sort', cases: 3 },
+  },
+  'studio.classes.cases_moved': {
+    targetType: 'studio_project',
+    details: z.strictObject({ workflow: IdInPackage, step: IdInPackage, fromWorkflow: IdInPackage, fromStep: IdInPackage, cases: Count }),
+    description: 'A person let a step have the marked cases of another one (`fromWorkflow`, `fromStep`), because the step was renamed.',
+    sample: { workflow: 'mailbox', step: 'sort', fromWorkflow: 'mailbox', fromStep: 'kind', cases: 60 },
+  },
+  'studio.classes.measured': {
+    targetType: 'studio_project',
+    details: z.strictObject({ workflow: IdInPackage, step: IdInPackage, measurementId: Uuid, version: Count, cases: Count }),
+    description: 'A person let a connected Runtime say how sure its model is of the marked cases of a step. `version`: that of the project.',
+    sample: { workflow: 'mailbox', step: 'sort', measurementId: '0192f0c1-1111-7000-8000-000000000004', version: 7, cases: 60 },
   },
   // #1771: the shared texts (ids and numbers; never a title or a text).
   'studio.text.written': {

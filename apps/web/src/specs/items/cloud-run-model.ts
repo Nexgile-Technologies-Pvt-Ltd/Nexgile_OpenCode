@@ -3,7 +3,7 @@
  * words of a refused request and of a run's end, and who sees Stop. `RunInCloudButton`, `RunInCloudDialog` and
  * `CloudRunPanel` draw it; `cloud-run-model.test.ts` checks it.
  */
-import { CLOUD_RUN_ERRORS, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, isActiveCloudRunStatus, type CloudRun, type CloudRunHeldBy, type CloudRunOptions, type CloudRunStatus, type WorkItemStatus } from '@nexgile/platform-client'
+import { CLOUD_RUN_ERRORS, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, isActiveCloudRunStatus, type CloudRun, type CloudRunHeldBy, type CloudRunOptions, type CloudRunStatus, type WorkItem, type WorkItemStatus } from '@nexgile/platform-client'
 import { codeOf, invalidFields, retryAfterOf, statusOf } from '../../shell/errors'
 import { newWorkspacePath, withReturnTo, workspacePath } from '../../cloud/agents/agents-model'
 import { workItemPath } from '../paths'
@@ -281,6 +281,15 @@ export const CREATED_WORKSPACE_PARAM = 'workspace'
 /** The item page with the dialog open. */
 export function runInCloudHref(orgSlug: string, projectKey: string, itemKey: string): string {
   return `${workItemPath(orgSlug, projectKey, itemKey)}?${RUN_IN_CLOUD_PARAM}=1`
+}
+
+/**
+ * A run that did not get to its end can be tried again by who may change the item, while the item still has the work to do. Another run of
+ * it that is at work by then is said by the dialog. A run of a whole story is not one of its item alone.
+ */
+export function mayTryAgain(run: Pick<CloudRun, 'status' | 'itemKeys'>, item: Pick<WorkItem, 'status'>, mayEdit: boolean): boolean {
+  if (!mayEdit || run.itemKeys.length > 1) return false
+  return (run.status === 'failed' || run.status === 'stopped' || run.status === 'refused') && item.status !== 'done' && item.status !== 'canceled' && item.status !== 'in_review'
 }
 
 /** Whether the address asks for the dialog, and the workspace to pick (a workspace created for it). */

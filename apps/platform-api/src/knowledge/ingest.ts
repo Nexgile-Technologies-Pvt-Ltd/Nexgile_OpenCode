@@ -50,6 +50,7 @@ import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_LOCKED_REASONS, type KnowledgeLeftOut, type KnowledgeReadingNote } from '@nexgile/platform-client'
 import { isKnowledgeRecordingType, type KnowledgeRecordingReason } from '@nexgile/platform-client/schemas/knowledge-recordings'
+import { knowledgeImageLine } from '@nexgile/platform-client/schemas/knowledge-text'
 import { findPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import type { AuditSink } from '../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
@@ -69,7 +70,6 @@ import { lockKnowledge } from './files.ts'
 import { hiddenOfPages, IMAGE_PAGE, ownPages, recognisedText, reportOfPages, textOfPages, textsOfPages, wordsOf, type OwnPage } from './file-pages.ts'
 import type { HiddenLines } from './hidden-lines.ts'
 import { findingOf, hideInFile, keptPart, recordHidden, refusesSecretFiles, secretIn, secretInTyped, SecretsRefused, tooManyHidden } from './hide-secrets.ts'
-import { imageLine } from './image-line.ts'
 import { humanBytes, imageInfo, type ImageInfo } from '@nexgile/file-readers/image-info'
 import { takeContents } from './labels/contents.ts'
 import { mustNotBeHere, storeInsideLabels } from './labels/found.ts'
@@ -184,21 +184,23 @@ export interface CheckedImage {
   sizeBytes: number
 }
 
-/** KB-1: the image's bytes checked against its type, or `convert_error`. */
+/**
+ * KB-1: the image's bytes checked against its type, or `convert_error`. So is one whose header gives no size: the whole
+ * file is here, so it is damaged, and neither a browser nor a model shows it.
+ */
 export function checkImage(bytes: Uint8Array, contentType: string): CheckedImage {
   const info = imageInfo(bytes)
-  if (!info || info.contentType !== contentType) throw new ExtractError('convert_error')
+  if (!info || info.contentType !== contentType || !info.width || !info.height) throw new ExtractError('convert_error')
   return { info, sizeBytes: bytes.byteLength }
 }
 
 /**
- * KB-1: the text of an image, which has none of its own: a line naming it (type, pixels when the header says, size),
+ * KB-1: the text of an image, which has none of its own: a line naming it (type, pixels, size),
  * then its description.
  */
 export function imageText(image: CheckedImage, name: string, description: string | null): string {
   const { info } = image
-  const pixels = info.width && info.height ? `, ${info.width} × ${info.height} pixels` : ''
-  const line = imageLine(name, `${IMAGE_KIND[info.contentType] ?? info.contentType}${pixels}, ${humanBytes(image.sizeBytes)}`)
+  const line = knowledgeImageLine(name, `${IMAGE_KIND[info.contentType] ?? info.contentType}, ${info.width} × ${info.height} pixels, ${humanBytes(image.sizeBytes)}`)
   return description ? `${line}\n\n${description}` : line
 }
 

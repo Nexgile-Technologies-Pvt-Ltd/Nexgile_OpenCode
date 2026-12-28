@@ -125,7 +125,13 @@ async function requestsTo(tx: OrgTx, projectId: string, userId: string, approver
 
 type SuggestionsRow = Omit<ProjectHome['needsAttention']['suggestions']['items'][number], 'latestAt'> & Counted & { latestAt: Date }
 
-/** Documents with pending suggestions of other people, the newest first. */
+/**
+ * Which pending suggestions (`g`) wait for this person: those of other people, and what an agent or a program wrote in the person's name.
+ * Nobody is asked about words that they wrote themselves.
+ */
+export const suggestedTo = (tx: OrgTx, userId: string): SqlFragment => tx.fragment`(g.author_user_id is distinct from ${userId}::uuid or g.source <> 'person')`
+
+/** Documents with pending suggestions that wait for the person, the newest first. */
 export async function suggestionsFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['suggestions']> {
   const rows = await tx.named('specs.home.suggestions')<SuggestionsRow>`
     select ${DOCUMENT_COLUMNS(tx)}, count(*)::int as pending, max(g.created_at) as "latestAt", count(*) over ()::int as total
@@ -133,7 +139,7 @@ export async function suggestionsFor(tx: OrgTx, projectId: string, userId: strin
     join spec_documents d on d.org_id = g.org_id and d.id = g.document_id and d.deleted_at is null
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where g.org_id = ${tx.orgId} and g.project_id = ${projectId} and g.status = 'pending'
-      and g.author_user_id is distinct from ${userId}::uuid and (d.spec_id is null or s.deleted_at is null)
+      and ${suggestedTo(tx, userId)} and (d.spec_id is null or s.deleted_at is null)
     group by d.id, s.id
     order by max(g.created_at) desc, d.id
     limit ${ITEMS}`
@@ -144,8 +150,8 @@ export async function suggestionsFor(tx: OrgTx, projectId: string, userId: strin
 type CommentsRow = Omit<ProjectHome['needsAttention']['comments']['items'][number], 'latestAt'> & Counted & { latestAt: Date }
 
 /**
- * Documents with open threads of the person's (they started it, wrote in it or were mentioned in it) where someone
- * else wrote since they last opened it or last wrote in it; the link opens the thread with the newest such comment.
+ * Documents with open threads that wait for the person (`waitingThreads`): someone else wrote since they last opened it or last wrote
+ * in it; the link opens the thread with the newest such comment.
  */
 export async function commentsFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['comments']> {
   const rows = await tx.named('specs.home.comments')<CommentsRow>`

@@ -14,7 +14,7 @@ import type { AgentStepFailure } from '../agent-step/types.ts'
 import type { ContentAbout, ContentAllowed, ContentChecks, DurableContext, Json, ModelAnswer, ModelClient, ModelMessage, ModelRequest, Questions, RunRecord, RunScope, Stops } from '../contracts/index.ts'
 
 /** How often the model may repair an answer that has another shape. */
-const MOST_REPAIRS = 2
+export const MOST_REPAIRS = 2
 
 export interface AskServices {
   ctx: DurableContext
@@ -112,27 +112,35 @@ export async function askModel(key: string, { role, instructions, text, form, mo
       case 'overdue': return OVERDUE
       case 'failed': return whyNoAnswer(result.answer, result.triedOften)
     }
-    const { message, ended, usage, model, chances } = result.answer
-    const reading = readAnswer(message.text, form.validator)
-    let problem = ended === 'length' ? `The answer was cut off at ${mostTokens} tokens. Answer again, and shorter.` : reading.ok ? null : reading.message
-    let code: AgentStepFailure = ended === 'length' ? 'answer_cut' : 'answer_invalid'
-    if (problem === null) {
-      const value = (reading as Extract<typeof reading, { ok: true }>).value
+    const { message, usage, model, chances } = result.answer
+    const read = readAsked(result.answer, form, mostTokens)
+    let wrong: Wrong
+    if (read.kind === 'wrong') wrong = read
+    else {
+      const { value } = read
       const checked = (await looksAtAnswers({ content }, scope, about))
         ? await checkAnswer({ ctx, content, record }, { scope, name: `${key}/answer-${asked}`, actor, output: value, isForPerson: false, about, ...(modelLabels?.length && { modelLabels }) })
         : { output: value, why: null }
       if (checked.why === null) return { kind: 'answered', value: checked.output, model, ...(chances && { chances }) }
-      problem = `${checked.why} Write the whole answer again without that.`
-      code = 'content_refused'
+      wrong = { kind: 'wrong', code: 'content_refused', problem: `${checked.why} Write the whole answer again without that.` }
     }
-    if (asked > MOST_REPAIRS) return { kind: 'failed', code, message: `The model gave no usable answer in ${asked} tries. The last problem: ${problem}` }
-    messages.push(message, { role: 'user', text: problem })
+    if (asked > MOST_REPAIRS) return neverUsable(wrong, asked)
+    messages.push(message, { role: 'user', text: wrong.problem })
     // the vendor has counted what stands before the last message
     counted = { messages: messages.length - 1, tokens: usage.input + usage.cacheRead + usage.cacheWrite + usage.output }
   }
 }
 
-function whyNoAnswer({ code, message }: Extract<ModelAnswer, { kind: 'failed' }>, triedOften: boolean): NotAsked {
+type Wrong = { kind: 'wrong'; code: AgentStepFailure; /** For the model. */ problem: string }
+/** The value of an answer, or what the model has to repair. */
+export function readAsked({ message, ended }: Pick<Answered, 'message' | 'ended'>, form: Form, mostTokens: number): { kind: 'value'; value: Json } | Wrong {
+  if (ended === 'length') return { kind: 'wrong', code: 'answer_cut', problem: `The answer was cut off at ${mostTokens} tokens. Answer again, and shorter.` }
+  const reading = readAnswer(message.text, form.validator)
+  return reading.ok ? { kind: 'value', value: reading.value } : { kind: 'wrong', code: 'answer_invalid', problem: reading.message }
+}
+export const neverUsable = ({ code, problem }: Wrong, asked: number): NotAsked => ({ kind: 'failed', code, message: `The model gave no usable answer in ${asked} tries. The last problem: ${problem}` })
+
+export function whyNoAnswer({ code, message }: Extract<ModelAnswer, { kind: 'failed' }>, triedOften: boolean): NotAsked {
   if (code === 'too_long') return { kind: 'failed', code: 'step_too_large', message: `What the step gives its model is longer than it can read. Give the step less. (${message})` }
   if (triedOften) return { kind: 'failed', code: 'model_unavailable', message: `The model did not answer in several tries. The last answer: ${message}` }
   return { kind: 'failed', code: code as AgentStepFailure, message }

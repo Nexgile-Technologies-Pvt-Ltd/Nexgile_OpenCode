@@ -54,7 +54,7 @@ export interface ApprovalCallTarget {
 export type PointsOfSpec = NonNullable<SpecApprovals['openPoints']> & { at: PointsPlace }
 
 /** The dialog's facts, apart from the request (unit tests render it with `react-dom/server`). */
-export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null, points = null, assumptions = null }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments' | 'blockOnOpenPoints' | 'blockOnChangedSources' | 'blockOnAssumptions'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null; points?: PointsOfSpec | null; assumptions?: PointsOfSpec | null }) {
+export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null, points = null, assumptions = null, proposed = null }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments' | 'blockOnOpenPoints' | 'blockOnChangedSources' | 'blockOnAssumptions'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null; points?: PointsOfSpec | null; assumptions?: PointsOfSpec | null; proposed?: PointsOfSpec | null }) {
   const { t, i18n } = useTranslation()
   const group = step.steps.find((s) => s.id === stepId)
   // SGN-8: in a phase with steps each of them says for whom the approval would be
@@ -102,6 +102,8 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
         {points && <PointsToDecide points={points} at={points.at} blocks={policy.blockOnOpenPoints === true} />}
         {/* REG-4: what it rests on that nobody confirmed; working with assumptions is allowed, so only a policy makes it block */}
         {assumptions && assumptions.count > 0 && <PointsToDecide kind="assumption" points={assumptions} at={assumptions.at} blocks={policy.blockOnAssumptions === true} />}
+        {/* an agent asked what nobody has decided: whoever approves should know, and may go on */}
+        {proposed && proposed.count > 0 && <PointsToDecide kind="proposed" points={proposed} at={proposed.at} blocks={false} />}
         {/* RPL-2: the policy asks for a rehearsal in which every check held */}
         {rehearsal && (
           <li data-approve-rehearsal={rehearsal} className={rehearsal === 'held' ? '' : 'text-destructive'}>
@@ -125,7 +127,7 @@ function useOpen() {
   return open
 }
 
-export function ApproveDialog({ target, at, step, policy, rehearsal, points, assumptions, impactHref, contractHref, onClose, onDone, onStale }: {
+export function ApproveDialog({ target, at, step, policy, rehearsal, points, assumptions, proposed, impactHref, contractHref, onClose, onDone, onStale }: {
   target: ApprovalCallTarget
   /** The project's pages. */
   at: { projectId: string; orgSlug: string; projectKey: string }
@@ -136,6 +138,8 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
   points: PointsOfSpec | null
   /** REG-4: the assumptions, the same way. */
   assumptions: PointsOfSpec | null
+  /** What an agent proposed to decide, the same way. */
+  proposed: PointsOfSpec | null
   /** IMP-1: the page that says what the spec touches. */
   impactHref: string
   /** IMP-4: the page with the changes of an API contract. */
@@ -245,7 +249,7 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
           ))}
         </fieldset>
       )}
-      <ApproveSummary step={step} policy={{ ...policy, required: step.required }} revision={revision} stepId={stepId} rehearsal={rehearsal} points={points} assumptions={assumptions} />
+      <ApproveSummary step={step} policy={{ ...policy, required: step.required }} revision={revision} stepId={stepId} rehearsal={rehearsal} points={points} assumptions={assumptions} proposed={proposed} />
       {step.contracts.length > 0 && <ContractsToApprove contracts={step.contracts} states={comparisons} policy={policy} reasons={reasons} touched={touched} busy={busy} onReasons={setReasons} />}
       {step.myOutdated && step.documentId && (
         <ChangesSinceApproval client={target.client} orgId={target.orgId} documentId={step.documentId} versionId={step.myOutdated.versionId} revision={revision} />

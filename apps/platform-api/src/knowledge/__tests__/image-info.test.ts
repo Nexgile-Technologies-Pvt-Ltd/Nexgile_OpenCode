@@ -77,4 +77,28 @@ describe('the ingest job on an image', () => {
     expect(wrong(new Uint8Array(), 'image/gif')).toBe('convert_error')
     expect(wrong(fixture('diagram.gif'), 'image/gif')).toBeNull()
   })
+
+  test('a damaged image that does not say its size fails: no browser and no model shows it', () => {
+    const reasonOf = (bytes: Uint8Array, type: string) => {
+      try {
+        checkImage(bytes, type)
+        return null
+      } catch (err) {
+        return err instanceof ExtractError ? err.reason : 'other'
+      }
+    }
+    // a photo of which only the first bytes are right, and files that end within their header
+    const photo = Uint8Array.from(fixture('whiteboard.jpg'))
+    expect(reasonOf(photo, 'image/jpeg')).toBeNull()
+    expect(reasonOf(Uint8Array.from([...photo.subarray(0, 20), ...new Uint8Array(3000).fill(0x5a)]), 'image/jpeg')).toBe('convert_error')
+    expect(reasonOf(fixture('checkout-screen.png').subarray(0, 12), 'image/png')).toBe('convert_error')
+    expect(reasonOf(fixture('diagram.gif').subarray(0, 6), 'image/gif')).toBe('convert_error')
+    expect(reasonOf(fixture('wireframe.webp').subarray(0, 14), 'image/webp')).toBe('convert_error')
+    // a size of nothing is no size
+    const flat = Uint8Array.from(fixture('checkout-screen.png'))
+    flat.fill(0, 16, 20)
+    expect(reasonOf(flat, 'image/png')).toBe('convert_error')
+    // one that ends too early still shows its first part: it is read
+    expect(reasonOf(photo.subarray(0, 6000), 'image/jpeg')).toBeNull()
+  })
 })

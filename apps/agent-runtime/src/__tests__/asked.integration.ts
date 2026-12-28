@@ -47,6 +47,7 @@ describe('a task', () => {
     expect(task).toMatchObject({ status: { state: 'TASK_STATE_COMPLETED' }, artifacts: [{ artifactId: 'result', parts: [{ data: { told: 'Broken', order: 'A-2' } }] }] })
     const run = (await call(w.program, lead, 'GET', `/api/v1/areas/finance/runs/${task.id}`)).body
     expect(run).toMatchObject({ id: task.id, workflow: 'tells', state: 'done' })
+    expect(w.t.lines.findLast(({ event, route }) => event === 'request' && route === 'a2a.call')).toMatchObject({ caller: 'access_key', callerId: partner.id })
   })
 
   test('that somebody here is asked about works on, says so, and takes no answer from a program', async () => {
@@ -113,12 +114,61 @@ describe('what does not fit', () => {
     task = (await send('tells', message({ order: 'F-1', note: 'x' }))).result.task.id
   })
 
+  test('a page that holds the last task says that nothing follows, also when it is just full', async () => {
+    const one = await callerKey(w.program)
+    await serve(w.program, ['tells'], [partner, other, one])
+    const mine = [(await send('tells', message({ order: 'L-1', note: 'x' }), undefined, one)).result.task.id, (await send('tells', message({ order: 'L-2', note: 'x' }), undefined, one)).result.task.id]
+    const { result: both } = await rpc('tells', 'ListTasks', { pageSize: 2 }, { who: one })
+    expect([both.tasks.map(({ id }: any) => id).sort(), both.nextPageToken, both.totalSize]).toEqual([mine.sort(), '', 2])
+    const { result: first } = await rpc('tells', 'ListTasks', { pageSize: 1 }, { who: one })
+    const { result: second } = await rpc('tells', 'ListTasks', { pageSize: 1, pageToken: first.nextPageToken }, { who: one })
+    expect([[first.tasks[0].id, second.tasks[0].id].sort(), second.nextPageToken]).toEqual([mine, ''])
+  })
+
+  test('a message that is larger than an agent without files takes is refused, and one that fits is not', async () => {
+    const [large, fits] = [await send('tells', message({ order: 'F-2', note: 'x', more: 'x'.repeat(1_100_000) })), await send('tells', message({ order: 'F-3', note: 'x'.repeat(90_000) }))]
+    expect([large.status, large.error.message, fits.status]).toEqual([413, 'The request is larger than 1048576 bytes.', 200])
+  })
+
   test('is refused with 400 in the address too', async () => {
     for (const [query, field] of [['pageSize=0', 'pageSize'], ['pageSize=ten', 'pageSize'], ['historyLength=-1', 'historyLength'], [`contextId=${long}`, 'contextId'], ['pageToken=none', 'pageToken']] as const) {
       const { status, body } = await call(w.program, partner, 'GET', `/a2a/finance/tells/tasks?${query}`, undefined, VERSION)
       expect([query, status, violations(body.error)]).toEqual([query, 400, [field]])
     }
   })
+
+  // a text with a null byte, or with half a sign, is one that the database takes in no question
+  test('an agent, a task or a file by a name that cannot be saved is not there, as every other that nobody has', async () => {
+    const none = { code: 404, status: 'NOT_FOUND' }
+    for (const path of ['tells%00/tasks', 'te%00lls/.well-known/agent-card.json', 'tells/tasks/%00', `tells/tasks/${task}%00`, 'tells/files/%00', 'tells/files/a%00b']) {
+      const { status, body } = await call(w.program, partner, 'GET', `/a2a/finance/${path}`, undefined, VERSION)
+      expect([path, status, body.error]).toEqual([path, 404, expect.objectContaining(none)])
+    }
+    for (const id of ['\0', `${task}\0`, 'one \ud83d']) {
+      for (const method of ['GetTask', 'CancelTask', 'SubscribeToTask']) expect((await rpc('tells', method, { id })).error).toMatchObject({ code: -32001 })
+      expect((await rpc('tells', 'SendMessage', { message: message({ note: 'x' }, { taskId: id }) })).error).toMatchObject({ code: -32001 })
+    }
+    expect((await rpc('tells%00', 'GetTask', { id: task })).status).toBe(404)
+  })
+})
+
+test('an open line ends at once when its Runtime ends, whoever waits for an answer gets it, and the task is followed at another one', async () => {
+  const { result: { task } } = await send('waits', message({ order: 'A-20' }), { returnImmediately: true })
+  const second = await w.start({ goodbyeMs: 0, parts: ({ programs }) => [programs] })
+  const follow = (program: AskedWorld['program']) => fetch(`${program.url}/a2a/finance/waits/tasks/${task.id}:subscribe`, { headers: { ...partner.headers, ...VERSION } })
+  const line = (await follow(second)).body!.getReader()
+  expect(new TextDecoder().decode((await line.read()).value)).toContain(task.id)
+  const waiting = call(second, partner, 'POST', '/a2a/finance/waits', { jsonrpc: '2.0', id: 1, method: 'SendMessage', params: { message: message({ order: 'A-21' }) } }, VERSION)
+  await until('the second one is begun', async () => (await rpc('waits', 'ListTasks', {})).result.tasks[0].id !== task.id)
+  const from = performance.now()
+  const stopped = second.stop()
+  expect((await waiting).body.result.task.status.state).toMatch(/^TASK_STATE_(SUBMITTED|WORKING)$/)
+  while (!(await line.read()).done);
+  expect(performance.now() - from).toBeLessThan(3_000)
+  await stopped
+  const other = await follow(w.program)
+  expect(other.status).toBe(200)
+  await other.body!.cancel()
 })
 
 test('a key that only asks does nothing else', async () => {

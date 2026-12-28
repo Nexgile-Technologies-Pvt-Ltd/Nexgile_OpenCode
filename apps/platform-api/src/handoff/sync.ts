@@ -36,7 +36,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { CloudRunStatus } from '@nexgile/platform-client'
-import { workItemNoPrComment, workItemStopReasonWords, workItemSyncFor, type WorkItemSync } from '@nexgile/shared/threads/work-items'
+import { isWorkItemWaitReason, workItemNoPrComment, workItemStopReasonWords, workItemSyncFor, type WorkItemSync } from '@nexgile/shared/threads/work-items'
 import type { ThreadState } from '@nexgile/shared/threads/state'
 import { ApiError } from '../http/errors.ts'
 import { registerRunnerEventSink } from '../modules/runners/event-sinks.ts'
@@ -298,8 +298,11 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
   if (finishedWithoutPr && !readOnly) delete sync.comment
   const noPrCheck = finishedWithoutPr && !run.prUrl && (end?.status === 'finished' || run.status === 'finished')
   const nowAt = new Date(env.now())
+  // Its AI model did not answer, and it asks again by itself: why stands on the run until it goes on
+  const waits = change.state === 'working' && isWorkItemWaitReason(change.stopReason) ? { code: change.stopReason, message: runText(change.summary) } : { code: null, message: null }
   await tx.named('handoff.runs.thread_change')`
     update work_item_runs set
+      error_code = case when ${final} then error_code else ${waits.code} end, error_message = case when ${final} then error_message else ${waits.message} end,
       thread_state = ${change.state}, thread_id = coalesce(thread_id, ${change.threadId}), branch = coalesce(${change.branch ?? null}, branch),
       pr_url = coalesce(${pr?.url ?? null}, pr_url), spent_usd = coalesce(${spent}::numeric, spent_usd), budget_usd = coalesce(${budget}::numeric, budget_usd), last_event_at = ${at}, sync_key = ${key},
       status = ${end ? run.status : next}, started_at = coalesce(started_at, ${nowAt}), updated_at = ${nowAt}

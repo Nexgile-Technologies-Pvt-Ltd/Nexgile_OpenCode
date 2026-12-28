@@ -77,10 +77,12 @@ function proposal(title: string, over: Record<string, unknown> = {}, change: Rec
   } as unknown as AgentChatProposal
 }
 
-/** Sends the words; answers the chat, whose answer the test ends itself. */
+/** Sends the words; answers the chat, whose answer the test ends itself. The address names the chat a moment before it has the question. */
 async function draftIt(page: Page, text: string): Promise<string> {
   await field(page).fill(text)
+  const asked = page.waitForResponse((r) => r.request().method() === 'POST' && /\/agent-chats\/[^/]+\/messages$/.test(new URL(r.url()).pathname), { timeout: 30_000 })
   await go(page, 'draft').click()
+  await asked
   await expect.poll(() => chatIn(page), { timeout: 30_000 }).not.toBeNull()
   return chatIn(page)!
 }
@@ -204,15 +206,30 @@ test('written by the person: the kind by their words, a page of nearly the same 
   await expect(page.locator('[data-more-choices]')).toBeFocused()
 })
 
-test('who sees New change: an Editor; a Commenter and a Viewer read whom to ask', async ({ browser, specsTeam }) => {
+test('who sees New change: an Editor; a Commenter and a Viewer read whom to ask. The home greets each, and has Add knowledge for the Editor', async ({ browser, specsTeam }) => {
   test.setTimeout(150_000)
   const { team, project } = await shop(browser, specsTeam, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   for (const [email, role] of [[EDITOR, 'editor'], [COMMENTER, 'commenter'], [VIEWER, 'viewer']] as const) await addProjectMember(team, project.id, email, role)
   const [editor, commenter, viewer] = [EDITOR, COMMENTER, VIEWER].map((email) => team.people[email]!.page) as [Page, Page, Page]
   const home = specsPaths.project(team.orgSlug, 'SHOP')
 
+  // the bar of the home greets by the clock, and its menu leads to Knowledge whoever may add there
+  const greets = async (person: Page, first: string, adds: boolean) => {
+    const greetings = ['morning', 'afternoon', 'evening', 'night'].map((hour) => en(`web.home.greeting.${hour}`, { name: first }))
+    await expect.poll(async () => greetings.includes(await person.locator('.page-bar [data-bar-part="fact"]').innerText())).toBe(true)
+    const dots = person.locator('.page-bar [data-page-bar-menu]')
+    if (!adds && !(await dots.count())) return
+    await dots.click()
+    await expect(person.locator('[data-page-bar-entries]')).toBeVisible()
+    await expect(person.locator('[data-bar-entry="addKnowledge"]')).toHaveCount(adds ? 1 : 0)
+    if (!adds) await person.keyboard.press('Escape')
+  }
   await openShown(editor, team, home, editor.locator('[data-new-change-door]'))
+  await greets(editor, 'Eddie', true)
+  await editor.locator('[data-bar-entry="addKnowledge"]').click()
+  await expect(editor.locator('[data-knowledge-home]')).toBeVisible()
   await openShown(commenter, team, home, commenter.locator('[data-new-change-door]'))
+  await greets(commenter, 'Mia', false)
   await commenter.locator('[data-new-change-door]').click()
   await expect(commenter.locator('[data-change-not-allowed]')).toContainText(w('notAllowed.title'))
   // the owner, by name
@@ -222,6 +239,7 @@ test('who sees New change: an Editor; a Commenter and a Viewer read whom to ask'
 
   await openShown(viewer, team, home, viewer.locator('#main h1, #main h2').first())
   await expect(viewer.locator('[data-new-change-door]')).toHaveCount(0)
+  await greets(viewer, 'Victor', false)
   await openShown(viewer, team, pageOf(team, 'SHOP'), viewer.getByText(w('notAllowed.here')))
   await expect(field(viewer)).toHaveCount(0)
   await expectNoSeriousViolations(viewer)

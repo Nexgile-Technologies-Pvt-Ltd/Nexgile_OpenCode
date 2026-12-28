@@ -276,47 +276,69 @@ const NO_IDS: ReadonlySet<string> = new Set()
 /** So long a press is not taken for a change that came under the person's hand because the one before it went. */
 const JUMPED_MS = 600
 
-/** The caret goes into a change, or it is pressed: that one is shown. While a button of the mouse is held, nothing may move under it. */
+/** So long after a press a second one makes it a double click. */
+const SECOND_PRESS_MS = 350
+
+/**
+ * The caret goes into a change, or it is pressed: that one is shown. Its card moves the lines below it, so nothing may move while a
+ * button of the mouse is held, nor until a double click had its time: the second press has to meet the word that the first one met.
+ */
 function useChosenInText(editor: Editor | null, choose: (ids: readonly { id: string; from: number }[]) => void): void {
   const latest = useRef(choose)
   latest.current = choose
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
     const dom = editor.view.dom
+    /** From the press until no second one comes any more. */
+    let isPressed = false
     let isHeld = false
-    let isDue = false
+    /** What the press leads to, once it is over. */
+    let due: (() => void) | null = null
+    let timer: ReturnType<typeof setTimeout> | undefined
     const read = () => {
+      due = null
       if (editor.isDestroyed || !editor.view.hasFocus()) return
       const pos = editor.state.selection.from
       latest.current([...suggestionsIn(editor.state.doc)].filter(([, m]) => pos >= m.from && pos <= m.to).map(([id, m]) => ({ id, from: m.from })))
     }
     const onSelection = () => {
-      if (isHeld) isDue = true
+      if (isPressed) due = read
       else read()
     }
     const onDown = () => {
-      isHeld = true
+      isPressed = isHeld = true
+      clearTimeout(timer)
+    }
+    const release = () => {
+      isHeld = false
+      timer = setTimeout(() => {
+        isPressed = false
+        due?.()
+      }, SECOND_PRESS_MS)
     }
     const onUp = (event: PointerEvent) => {
       if (!isHeld) return
-      isHeld = false
-      if (isDue) read()
-      isDue = false
+      release()
       // a text that cannot be typed in has no caret
       if (editor.isDestroyed || editor.isEditable || !(event.target instanceof Element) || event.target.closest('.spec-change-card')) return
       const pressed = event.target.closest<HTMLElement>('[data-suggestion-ids], [data-suggestion-id]')
       const ids = pressed ? (pressed.dataset.suggestionIds ?? pressed.dataset.suggestionId ?? '').split(' ') : []
-      const all = ids.length > 0 ? suggestionsIn(editor.state.doc) : new Map()
-      latest.current(ids.flatMap((id) => (all.has(id) ? [{ id, from: all.get(id)!.from }] : [])))
+      due = () => {
+        due = null
+        if (editor.isDestroyed) return
+        const all = ids.length > 0 ? suggestionsIn(editor.state.doc) : new Map()
+        latest.current(ids.flatMap((id) => (all.has(id) ? [{ id, from: all.get(id)!.from }] : [])))
+      }
     }
     const onLeave = () => {
-      isHeld = false
+      if (isHeld) release()
     }
     editor.on('selectionUpdate', onSelection)
     dom.addEventListener('pointerdown', onDown)
     window.addEventListener('pointerup', onUp, true)
     window.addEventListener('pointercancel', onLeave, true)
     return () => {
+      clearTimeout(timer)
       editor.off('selectionUpdate', onSelection)
       dom.removeEventListener('pointerdown', onDown)
       window.removeEventListener('pointerup', onUp, true)

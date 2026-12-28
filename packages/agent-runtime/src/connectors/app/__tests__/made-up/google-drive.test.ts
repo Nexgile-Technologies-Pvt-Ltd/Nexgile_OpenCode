@@ -54,6 +54,8 @@ describe('reading a file', () => {
       expect([(got as any).files[0].name, new TextDecoder().decode(bytesOf(got).slice(0, begins.length))]).toEqual([name, begins])
       expect((got.output as any).content).toBe('came-along:0')
     }
+    // in Drive a name can hold what elsewhere leads into a folder
+    expect((await w.done('read-file', { file: await put('Invoice 11/2026 \\ <b>Zoë</b>', { type: 'document' }) }) as any).files[0].name).toBe('Invoice 11-2026 - <b>Zoë<-b>.docx')
   })
   test('follows a shortcut, and says when it leads nowhere', async () => {
     const target = await put('real.txt', { text: 'The real one' })

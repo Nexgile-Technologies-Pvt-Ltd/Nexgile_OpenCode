@@ -332,7 +332,7 @@ export function FeatureTree(props: FeatureTreeProps) {
               {said.length > 0 && <span className="sr-only">{t('specs.features.tree.marks', { marks: said.join(', ') })}</span>}
               {retireOn && <RetireMark day={retireOn} words={!compact} />}
               {row.kind === 'spec' && (
-                <span aria-hidden="true" className={`shrink-0 rounded-full px-1.5 text-label-sm ${row.spec.state === 'finished' ? 'bg-foreground/10 text-foreground/70' : 'bg-accent/10 text-accent'}`} data-spec-state={row.spec.state}>
+                <span aria-hidden="true" className={`max-w-[50%] shrink-0 truncate rounded-full px-1.5 text-label-sm ${row.spec.state === 'finished' ? 'bg-foreground/10 text-foreground/70' : 'bg-accent/10 text-accent'}`} data-spec-state={row.spec.state}>
                   {state}
                 </span>
               )}

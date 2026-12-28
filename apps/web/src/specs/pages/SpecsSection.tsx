@@ -45,7 +45,7 @@ import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
-import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
+import { flowWords, phaseChoices, phaseFilterWords, phaseOf, phaseWords, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions } from '../repo/ProjectRepoActions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -155,52 +155,58 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
                 <span className="font-medium">{t('specs.project.filter.phase')}</span>
                 <select value={phase} onChange={event => setPhase(event.target.value as PhaseFilter | 'all')} className="h-8 min-w-0 rounded-md border border-border bg-background px-2 text-label-sm" data-filter="phase">
                   <option value="all">{t('specs.project.filter.all')}</option>
-                  {choices.map(choice => <option key={choice} value={choice}>{t(PHASE_FILTER_KEYS[choice])}</option>)}
+                  {choices.map(choice => {
+                    const words = phaseFilterWords(choice, documentName)
+                    return <option key={choice} value={choice}>{t(words.key, words.values)}</option>
+                  })}
                 </select>
               </label>
               <p className="self-center text-label-sm text-foreground/70" aria-live="polite">{t('specs.project.specs.shown', { count: shown.length, total: snapshot.items.length })}</p>
             </div>
             {download?.(shownIds, snapshot.complete || !filtered)}
           </div>
-          <table className="spec-list-table w-full border-collapse bg-raised text-label-sm max-md:block" data-spec-list="" data-ready={snapshot.complete ? '' : undefined} aria-busy={!snapshot.complete}>
-            <caption className="sr-only">{t('specs.project.specs.caption')}</caption>
-            <thead className="max-md:sr-only">
-              <tr>
-                <th scope="col" className={head}>{t('specs.project.specs.columnTitle')}</th>
-                <th scope="col" className={head}>{t('specs.project.specs.columnType')}</th>
-                <th scope="col" className={head}>{t('specs.project.specs.columnFlow')}</th>
-                <th scope="col" className={head}>{t('specs.project.specs.columnPhase')}</th>
-                <th scope="col" className={head}>{t('specs.project.specs.columnUpdated')}</th>
-              </tr>
-            </thead>
-            <tbody className="max-md:block">
-              {shown.map((spec) => {
-                const flow = flowWords(spec)
-                const words = phaseWords(spec, documentName)
-                return (
-                  <tr key={spec.id} className="border-t border-border max-md:mb-2 max-md:block max-md:rounded-md max-md:border max-md:p-3" data-spec-row={spec.slug}>
-                    <th scope="row" className={`${cell} text-left font-medium`}>
-                      <ShellLink href={specPath(orgSlug, projectKey, spec.slug)} className="break-words underline-offset-2 hover:underline" data-spec-link="">
-                        <span {...nameProps(spec.title, 120)} />
-                      </ShellLink>
-                    </th>
-                    <td className={cell}>
-                      <span className="inline-flex items-center gap-1.5" data-spec-type={spec.type}><TypeIcon type={spec.type} />{t(TYPE_KEYS[spec.type])}</span>
-                    </td>
-                    <td className={cell}>
-                      {t(flow.flow)}
-                      {flow.designLevel && <span className="text-foreground/70"> ({t(flow.designLevel)})</span>}
-                    </td>
-                    <td className={cell} data-spec-phase={phaseOf(spec)}>{t(words.key, words.values)}</td>
-                    <td className={`${cell} text-foreground/70`}>
-                      <span className="md:hidden">{t('specs.project.specs.columnUpdated')}: </span>
-                      <time dateTime={spec.updatedAt}>{relativeTime(spec.updatedAt, now, locale) ?? ''}</time>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          {/* With very large letters the columns are wider than the window: they scroll, and the page does not */}
+          <div className="min-w-0 md:overflow-x-auto">
+            <table className="spec-list-table w-full border-collapse bg-raised text-label-sm max-md:block" data-spec-list="" data-ready={snapshot.complete ? '' : undefined} aria-busy={!snapshot.complete}>
+              <caption className="sr-only">{t('specs.project.specs.caption')}</caption>
+              <thead className="max-md:sr-only">
+                <tr>
+                  <th scope="col" className={head}>{t('specs.project.specs.columnTitle')}</th>
+                  <th scope="col" className={head}>{t('specs.project.specs.columnType')}</th>
+                  <th scope="col" className={head}>{t('specs.project.specs.columnFlow')}</th>
+                  <th scope="col" className={head}>{t('specs.project.specs.columnPhase')}</th>
+                  <th scope="col" className={head}>{t('specs.project.specs.columnUpdated')}</th>
+                </tr>
+              </thead>
+              <tbody className="max-md:block">
+                {shown.map((spec) => {
+                  const flow = flowWords(spec)
+                  const words = phaseWords(spec, documentName)
+                  return (
+                    <tr key={spec.id} className="border-t border-border max-md:mb-2 max-md:block max-md:rounded-md max-md:border max-md:p-3" data-spec-row={spec.slug}>
+                      <th scope="row" className={`${cell} text-left font-medium`}>
+                        <ShellLink href={specPath(orgSlug, projectKey, spec.slug)} className="break-words underline-offset-2 hover:underline" data-spec-link="">
+                          <span {...nameProps(spec.title, 120)} />
+                        </ShellLink>
+                      </th>
+                      <td className={cell}>
+                        <span className="inline-flex items-center gap-1.5" data-spec-type={spec.type}><TypeIcon type={spec.type} />{t(TYPE_KEYS[spec.type])}</span>
+                      </td>
+                      <td className={cell}>
+                        {t(flow.flow)}
+                        {flow.designLevel && <span className="text-foreground/70"> ({t(flow.designLevel)})</span>}
+                      </td>
+                      <td className={cell} data-spec-phase={phaseOf(spec)}>{t(words.key, words.values)}</td>
+                      <td className={`${cell} text-foreground/70`}>
+                        <span className="md:hidden">{t('specs.project.specs.columnUpdated')}: </span>
+                        <time dateTime={spec.updatedAt}>{relativeTime(spec.updatedAt, now, locale) ?? ''}</time>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
           {shown.length === 0 && (newScreens
             ? <NothingFound filters={[...(type === 'all' ? [] : [t('specs.project.filter.type')]), ...(phase === 'all' ? [] : [t('specs.project.filter.phase')])]} onClear={() => { setType('all'); setPhase('all') }} />
             : <p className="text-label-sm text-foreground/70">{t('specs.project.filter.noMatch')}</p>)}

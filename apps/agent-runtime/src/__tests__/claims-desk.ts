@@ -12,7 +12,7 @@ import { installedRelease } from './installed-release.ts'
 import { withFeatures } from './test-program.ts'
 
 export const AREA = '/api/v1/areas/finance'
-const OFFICE_KEY = 'a-key-of-the-service-for-this-test-0001'
+export const OFFICE_KEY = 'a-key-of-the-service-for-this-test-0001'
 const IS_REAL = process.env.OFFICE === 'real'
 
 export interface Claim { supplierId: string; order: string; total: string; letter: string; table: string }

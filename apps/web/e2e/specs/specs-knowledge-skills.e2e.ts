@@ -23,7 +23,7 @@ import type { ConsoleGuard } from '../support/guards.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, openDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { openFile, row } from './support/knowledge-page.ts'
+import { row } from './support/knowledge-page.ts'
 import { openPanel } from './support/side-panel.ts'
 import { clientOf, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -178,11 +178,10 @@ test.describe('KB-4: knowledge skills with runner containers', () => {
     expect(text).toContain(`[Design the swap screen 🎨 (PAN-2)](${page('PAN-2')})`)
     expect(text).not.toContain('proposal:')
 
-    // Open it: the project's knowledge, where the note opens in the editor, its link to the work item
+    // Open it: the note in the editor, its link to the work item; before the new screens the project's knowledge, where it is opened
     await note.locator('[data-proposal-created]').click()
-    await expect(ana).toHaveURL(new RegExp(`/specs/PAN/knowledge`))
-    if (HAS_NEW_SCREENS) await openFile(ana, file!.name)
-    else await row(ana, file!.name).locator('[data-knowledge-open]').click()
+    await expect(ana).toHaveURL(new RegExp(HAS_NEW_SCREENS ? `/specs/PAN/knowledge/${file!.id}$` : '/specs/PAN/knowledge$'))
+    if (!HAS_NEW_SCREENS) await row(ana, file!.name).locator('[data-knowledge-open]').click()
     await expect(ana.locator('[data-knowledge-note-page]')).toBeVisible({ timeout: 30_000 })
     const link = ana.locator(`[data-spec-editor-content] a[href="${page('PAN-1')}"]`)
     await expect(link).toHaveText('Build the beta sign-up page (PAN-1)')

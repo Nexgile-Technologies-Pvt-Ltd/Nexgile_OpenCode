@@ -151,8 +151,21 @@ describe('when no answer comes, or one that nobody can read', () => {
     expect(await asked).toMatchObject({ details: { reason: 'too_slow' } })
     // the Runtime hears that nobody waits any more, and what it answers now is not kept
     expect((await program.news({ busy: [order.id] })).stopped).toEqual([order.id])
+    // and the record says that it was stopped, and by whom
+    const stopped: Array<{ by: string }> = await db()`select actor_id::text as by from audit_events where org_id = ${orgA()} and action = 'studio.runtime.order_stopped' and details::text like ${`%${order.id}%`}`
+    expect(stopped.map(({ by }) => by)).toEqual([A.editor.userId])
     expect((await answered(program, order)).status).toBeLessThan(500)
     expect(await rows()).toEqual([])
+  })
+
+  test('the project is deleted meanwhile: whoever waits hears it at once', async () => {
+    const program = await runtime()
+    const from = performance.now()
+    const asked = directly(program, 20_000).catch((error: unknown) => error)
+    await taken(program)
+    await db()`delete from studio_runtime_orders where org_id = ${orgA()} and kind = 'text'`
+    expect(await asked).toMatchObject({ code: 'conflict', details: { reason: 'not_answered' } })
+    expect(performance.now() - from).toBeLessThan(5_000)
   })
 
   test('somebody closes the page: nothing goes on for them', async () => {
@@ -200,6 +213,16 @@ describe('who may, and with which Runtime', () => {
     expect((await send(program, {}, s.r.m.c.members.B.owner)).status).toBe(404)
     expect((await send(program, { projectId: crypto.randomUUID() })).status).toBe(404)
     expect((await send(program, { runtimeId: crypto.randomUUID() })).status).toBe(404)
+    // whoever may only look at this project asks no Runtime with its rules, although the role would do
+    const access = (method: string, rest: string, sent: object) => s.r.m.w.call(A.editor, method, `/api/v1/orgs/${orgA()}/studio/projects/${project}/access${rest}`, sent)
+    expect((await access('PUT', '', { access: 'people', was: 'everyone' })).status).toBe(200)
+    try {
+      expect((await send(program, {}, A.bea)).status).toBe(404)
+      expect((await access('POST', '/people', { kind: 'person', id: A.bea.userId, may: 'look' })).status).toBeLessThan(300)
+      expect(await s.refused(send(program, {}, A.bea))).toEqual([403, 'forbidden', 'project_right'])
+    } finally {
+      expect((await access('PUT', '', { access: 'everyone', was: 'people' })).status).toBe(200)
+    }
     expect(await rows()).toEqual([])
   })
 

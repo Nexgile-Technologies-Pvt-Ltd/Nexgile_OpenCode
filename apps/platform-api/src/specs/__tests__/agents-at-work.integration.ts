@@ -179,6 +179,8 @@ describe('the states', () => {
       [{ status: 'queued', heldBy: 'active_runs' }, { state: 'waits', step: null, waitsFor: 'place', waitsForItems: null }],
       [{ status: 'queued', heldBy: 'daily_budget' }, { state: 'waits', waitsFor: 'budget' }],
       [{ status: 'running', threadState: 'queued' }, { state: 'waits', waitsFor: 'turn' }],
+      [{ status: 'running', threadState: 'working', errorCode: 'ai_limit', steps: ['build:running'] }, { state: 'waits', step: null, waitsFor: 'ai', errorCode: null, mayRetry: false }],
+      [{ status: 'running', threadState: 'queued', errorCode: 'ai_failed' }, { state: 'waits', waitsFor: 'turn' }],
       [{ status: 'needs_you', steps: ['build:running'] }, { state: 'needs_you', step: null, waitsFor: 'answer' }],
       [{ status: 'finished', prUrl: 'https://github.com/shop/shop/pull/211' }, { state: 'done', pullRequest: { url: 'https://github.com/shop/shop/pull/211', number: 211 }, failedStep: null }],
       [{ status: 'finished', prUrl: 'https://gitlab.com/shop/shop/-/merge_requests/7' }, { state: 'done', pullRequest: { url: 'https://gitlab.com/shop/shop/-/merge_requests/7', number: 7 } }],

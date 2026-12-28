@@ -47,6 +47,7 @@ import { FeedbackFiles } from './FeedbackFiles'
 import { FromApplication, KindBadge } from './FromApplication'
 import { FromProduction } from './FromProduction'
 import { mayAddFiles } from './files'
+import { movableItem, type Movable } from './desk/moves'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
 import { BodyDiagrams, QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
 import { useAppliedFeedback } from '../agent/chat/applied'
@@ -78,6 +79,8 @@ export interface FeedbackItemViewProps {
   forget?: ReactNode
   /** FDB-2: it stands beside the list, which leads to the other pages. */
   isBeside?: boolean
+  /** **Move into a theme…**, beside the list: for a message that is in none. */
+  onSort?(): void
   /** The quote just made (its theme's key), or the quote being removed. */
   quoted?: string | null
   quoteBusy?: string | null
@@ -148,6 +151,9 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
           {item.times > 1 && !item.alarm && ` ${t('specs.feedback.item.cameAgain', { count: item.times, when: relativeTime(item.lastAt, now, i18n.language) ?? item.lastAt })}`}
         </p>
         {props.forget}
+        {props.onSort && !item.theme && (
+          <p><SecondaryButton className={`${SPECS_CONTROL} text-label-sm`} disabled={props.busy} onClick={props.onSort} data-feedback-sort="">{t('specs.feedback.desk.move.into')}</SecondaryButton></p>
+        )}
       </div>
       <div aria-live="polite" className="empty:sr-only">
         {props.conflict && <Notice tone="info">{t('specs.feedback.errors.versionConflict')}</Notice>}
@@ -240,13 +246,15 @@ interface ItemControllerProps {
   /** There is no such item, or the person may not see it. */
   missing: ReactNode
   isBeside?: boolean
+  /** Asks into which theme it goes, an own one included (FDB-2). */
+  onMove?(items: readonly Movable[]): void
   /** Its status or its theme changed here. */
   onChanged?(): void
   /** Another value: the item was changed beside this page, so it is read again. */
   round?: unknown
 }
 
-function ItemController({ org, project, itemKey, client, frame, missing, isBeside = false, onChanged, round }: ItemControllerProps) {
+function ItemController({ org, project, itemKey, client, frame, missing, isBeside = false, onMove, onChanged, round }: ItemControllerProps) {
   const { t } = useTranslation()
   const canTriage = mayTriage(project)
   const me = useSession().session?.user.id ?? ''
@@ -397,10 +405,13 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     }
   }
 
+  // Beside the list a theme is made by moving the message into it: without one there is nothing to quote in
+  const canQuote = canTriage && (!isBeside || themes.some((theme) => theme.status !== 'archived'))
   return frame(
     item.title,
       <FeedbackItemView
         isBeside={isBeside}
+        {...(canTriage && onMove && item.status !== 'duplicate' && item.status !== 'declined' ? { onSort: () => onMove([movableItem(item)]) } : {})}
         orgSlug={org.slug}
         projectKey={project.key}
         item={item}
@@ -416,7 +427,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}
         forget={canTriage ? <ForgetSender client={client} orgId={org.orgId} item={item} onItem={(next) => setLoad({ status: 'ready', item: next })} /> : null}
         bodyRef={bodyRef}
-        quoteForm={canTriage ? <QuoteForm key={quoteForms} body={item.body} themes={themes} picked={picked} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
+        quoteForm={canQuote ? <QuoteForm key={quoteForms} body={item.body} themes={themes} picked={picked} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
         quoted={quoted}
         quoteBusy={quoteBusy}
         onRemoveQuote={(quoteId) => void unquote(quoteId)}
@@ -436,7 +447,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
 }
 
 /** FDB-2: the item beside the list of themes and new messages. */
-export function FeedbackItemPane({ org, project, client, itemKey, round, onChanged, onTitle, takesFocus }: Pick<ItemControllerProps, 'org' | 'project' | 'client' | 'itemKey' | 'round'> & { onChanged(): void; onTitle(title: string | null): void; takesFocus: boolean }) {
+export function FeedbackItemPane({ org, project, client, itemKey, round, onMove, onChanged, onTitle, takesFocus }: Pick<ItemControllerProps, 'org' | 'project' | 'client' | 'itemKey' | 'round'> & { onMove(items: readonly Movable[]): void; onChanged(): void; onTitle(title: string | null): void; takesFocus: boolean }) {
   const { t } = useTranslation()
   return (
     <ItemController
@@ -446,6 +457,7 @@ export function FeedbackItemPane({ org, project, client, itemKey, round, onChang
       itemKey={itemKey}
       isBeside
       round={round}
+      onMove={onMove}
       onChanged={onChanged}
       missing={<p className="p-4 text-label" role="status" data-desk-missing="">{t('specs.feedback.desk.missing', { key: itemKey })}</p>}
       frame={(title, children) => <ItemFrame itemKey={itemKey} title={title} onTitle={onTitle} takesFocus={takesFocus}>{children}</ItemFrame>}

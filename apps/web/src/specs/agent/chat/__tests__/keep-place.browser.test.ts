@@ -151,6 +151,26 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
     })
   }, 60_000)
 
+  test('a chat that is opened: at its end while its agent still writes or waits for an answer to its questions, else at its top', async () => {
+    const open = (page: Page, last: AgentChatMessage) => page.evaluate((messages) => (window as unknown as { openChat(m: unknown): void }).openChat(messages), [...before, last])
+    const questions: AgentChatMessage['questions'] = [{ id: 'q1', kind: 'choice', text: 'What happens to the basket when a sign-in fails?', options: [{ id: 'a', label: 'It stays' }, { id: 'b', label: 'It is emptied' }], recommended: 'a', other: true }]
+    await fixture.open(async (page) => {
+      await page.locator('#box').waitFor()
+      const isOpened = async (last: AgentChatMessage) => {
+        await open(page, last)
+        await drawn(page)
+        return [await page.evaluate(() => document.getElementById('box')!.scrollTop > 0), (await endUnder(page)) <= 0]
+      }
+      expect(await isOpened(answer({ status: 'done', finishedAt: at(5), text: 'A short answer' }))).toEqual([false, false])
+      expect(await isOpened(answer({ status: 'done', finishedAt: at(5), text: '', questions }))).toEqual([true, true])
+      expect(await page.locator('[data-questions-state="open"]').count()).toBe(1)
+      expect(await isOpened(answer({ text: 'I am reading' }))).toEqual([true, true])
+      await put(page, answer({ text: paragraphs('New', 12) }))
+      await drawn(page)
+      expect(await endUnder(page)).toBeLessThanOrEqual(0)
+    })
+  }, 60_000)
+
   test('a question that is sent from the middle of the chat: its answer is followed from there on', async () => {
     await fixture.open(async (page) => {
       await put(page, answer({ status: 'done', finishedAt: at(5), text: 'A short answer' }))
@@ -249,6 +269,39 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
         await scroll(page, 0)
         await drawn(page)
         expect((await placeOf(page)).end).toBe(0)
+      })
+    }, 60_000)
+
+    test('a question sent there is followed: the first one, however much a new chat offers above it, and a later one while the person looks at the start', async () => {
+      await fixture.open(async (page) => {
+        await inDrawer(page)
+        await page.evaluate(() => {
+          const offers = document.createElement('div')
+          offers.style.height = '900px'
+          document.querySelector('[data-chat-messages]')!.before(offers)
+        })
+        await drawn(page)
+        const show = (...messages: AgentChatMessage[]) => page.evaluate((all) => (window as unknown as { show(m: unknown, s: unknown): void }).show(all, {}), messages)
+        const [first, second] = [asked('01a2273d-97a2-7000-9e62-0000000000e1', 'What is the basket?'), asked('01a2273d-97a2-7000-9e62-0000000000e2', 'And on the phone?')]
+        await show(first, answer())
+        await drawn(page)
+        expect((await placeOf(page)).last).toBeLessThanOrEqual(0)
+        const done = answer({ id: OLD, status: 'done', finishedAt: at(9), text: paragraphs('Old', 12) })
+        await show(first, done)
+        // back at the start of the chat, and the next question from there; one that comes from elsewhere moves nothing
+        await page.locator('textarea').blur()
+        await scroll(page, 0)
+        await drawn(page)
+        await show(first, done, second)
+        await drawn(page)
+        expect((await placeOf(page)).last).toBeGreaterThan(0)
+        await show(first, done)
+        await page.locator('textarea').focus()
+        await scroll(page, 0)
+        await drawn(page)
+        await show(first, done, second, answer({ text: 'I look at it' }))
+        await drawn(page)
+        expect((await placeOf(page)).last).toBeLessThanOrEqual(0)
       })
     }, 60_000)
 

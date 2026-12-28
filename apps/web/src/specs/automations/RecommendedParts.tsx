@@ -316,8 +316,8 @@ function EntryCard({ entry, p, canManage: manages }: { entry: RecommendedAutomat
         </div>
       )}
       <div className="mt-auto flex min-w-0 flex-wrap items-start justify-between gap-2 border-t border-border pt-2">
-        <details className="group min-w-0 flex-1">
-          <summary className="flex min-h-9 w-fit cursor-pointer list-none items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" aria-labelledby={`${id}-details ${id}-name`}>
+        <details className="group min-w-0 flex-[1_1_8rem]">
+          <summary className="flex min-h-9 w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" aria-labelledby={`${id}-details ${id}-name`}>
             <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
             <span id={`${id}-details`}>{t('specs.workItems.page.fields')}</span>
           </summary>

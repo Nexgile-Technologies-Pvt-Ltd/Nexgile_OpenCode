@@ -1,7 +1,7 @@
 /** The words of the first page (docs/cloud/home.md): which product fits what was typed, a name for it, and the draft on its way to the product. */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { forgetDraft, handOver, takeDraft } from '../draft'
-import { greetingKey } from '../greeting'
+import { greetingFor, greetingKey } from '../greeting'
 import { productsFor, startPath } from '../products'
 import { isAboutCode, suggestProduct, type HomeProduct } from '../suggest-product'
 import { TITLE_MAX, titleOf } from '../title-of'
@@ -18,6 +18,11 @@ describe('suggestProduct', () => {
     ['hello', 'agents'],
     ['Customers should keep their basket when they sign in', 'specs'],
     ['As a customer, I want to pay by invoice', 'specs'],
+    ['Customers of our shop fill the basket on the phone, and in the evening at the computer it is empty. They should find it again on every device.', 'specs'],
+    ['Buyers must also compare two tents', 'specs'],
+    ['Guests should be able to look up their booking', 'specs'],
+    ['Find out what we should change in the shop', 'agents'],
+    ['Compare what the two suppliers must deliver', 'agents'],
     ['Build a booking page for our clinics', 'specs'],
     ['We need a new API for partners', 'specs'],
     ['Every Monday, check the open invoices and remind whoever has not paid', 'studio'],
@@ -116,4 +121,8 @@ describe('the products of the first page', () => {
 test('the greeting follows the clock', () => {
   const at = (hour: number) => greetingKey(hour).named.split('.').at(-1)
   expect([0, 4, 5, 11, 12, 17, 18, 23].map(at)).toEqual(['night', 'night', 'morning', 'morning', 'afternoon', 'afternoon', 'evening', 'evening'])
+  const t = (key: string, values?: Record<string, unknown>) => `${key.split('.').at(-1)} ${values?.name ?? '-'}`
+  const at19 = new Date(2026, 11, 28, 19)
+  expect(greetingFor(t, '  Olivia  Owner ', at19)).toBe('evening Olivia')
+  expect([greetingFor(t, '   ', at19), greetingFor(t, null, at19), greetingFor(t, undefined, at19)]).toEqual(Array(3).fill('eveningPlain -'))
 })

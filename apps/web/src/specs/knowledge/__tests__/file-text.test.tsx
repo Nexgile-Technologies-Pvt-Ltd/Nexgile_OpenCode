@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
+import { knowledgeImageLine } from '@nexgile/platform-client/schemas/knowledge-text'
 import type { AgentChatCitation, KnowledgeHit, KnowledgeText, KnowledgeTextPart, KnowledgeTextPassage, RequirementSource } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { citationHref } from '../../agent/chat/answer'
@@ -12,7 +13,7 @@ import { passageHref } from '../../sources/SourceList'
 import { KnowledgeTextView } from '../KnowledgeText'
 import { SearchHits } from '../SearchHits'
 import { pdfMark } from '../pdf-mark'
-import { markIn, piecesOf, textBlocks } from '../text-blocks'
+import { imageTextToRead, markIn, piecesOf, textBlocks } from '../text-blocks'
 import { joinParts } from '../use-knowledge-text'
 
 const FILE = '00000000-0000-4000-8000-0000000000f1'
@@ -52,6 +53,35 @@ const view = (over: Partial<KnowledgeText>) =>
       onPart: () => {},
     }),
   )
+
+describe('the text of an image, for a person', () => {
+  const LINE = knowledgeImageLine('note.jpg', 'JPEG, 800 × 600 pixels, 10 KB')
+  const text = (words: string, over: Partial<KnowledgeText> = {}): KnowledgeText => ({ version: 1, currentVersion: 1, kept: true, total: 1, parts: [part(0, words)], contents: [], contentsLeftOut: 0, passage: null, ...over })
+  test('says what the image shows and what was read on it, not that an agent should look at it', () => {
+    const read = imageTextToRead(text(`${LINE}\n\nThe whiteboard of Monday.`))
+    expect(read.parts.map((p) => p.text)).toEqual(['The whiteboard of Monday.'])
+    expect(read.total).toBe(1)
+    expect(imageTextToRead(text('Text without the line.')).parts[0]!.text).toBe('Text without the line.')
+  })
+  test('has no text while nobody described it and no words were read on it', () => {
+    expect(imageTextToRead(text(LINE))).toMatchObject({ total: 0, parts: [] })
+    const long = imageTextToRead(text(LINE, { total: 3, parts: [part(0, LINE), part(1, 'Words on it.')] }))
+    expect(long).toMatchObject({ total: 3, parts: [{ part: 1, text: 'Words on it.' }] })
+  })
+  test('keeps the words of a passage marked, and leaves the text alone when the passage is that line', () => {
+    const words = `${LINE}\n\nPay in 30 days. Then stop.`
+    const at = words.indexOf('Pay')
+    const read = imageTextToRead(text(words, { passage: passage({ start: { part: 0, at }, end: { part: 0, at: at + 15 } }) }))
+    expect(read.parts[0]!.text.slice(read.passage!.start!.at, read.passage!.end!.at)).toBe('Pay in 30 days.')
+    const later = imageTextToRead(text(words, { total: 2, parts: [part(0, words), part(1, 'More.')], passage: passage({ start: { part: 1, at: 0 }, end: { part: 1, at: 4 } }) }))
+    expect(later.passage).toMatchObject({ start: { part: 1, at: 0 }, end: { part: 1, at: 4 } })
+    const inLine = text(words, { passage: passage({ start: { part: 0, at: 0 }, end: { part: 0, at: 5 } }) })
+    expect(imageTextToRead(inLine)).toBe(inLine)
+    // the later parts of a long text are read without the first
+    const without = text(words, { total: 2, parts: [part(1, 'More.')] })
+    expect(imageTextToRead(without)).toBe(without)
+  })
+})
 
 describe('the text on the page', () => {
   test('the marked words are a mark with a line under them, and are told apart in words too', () => {

@@ -2,7 +2,7 @@
  * Where agents of other platforms ask ours (OPN-4), over the protocol A2A 1.0 in both of its ways: JSON-RPC at the address of an agent, and HTTP
  * below it. An agent that is not switched on is not there. docs/agents/asked-by-others.md is the page for whoever connects one.
  */
-import { isBelowTaskOf, listOffersFor } from '@nexgile/agent-runtime/store'
+import { isBelowTaskOf, isSaveable, listOffersFor } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import { type Places, readJson, MAX_BODY } from '../http/body.ts'
 import { HttpError, httpError } from '../http/errors.ts'
@@ -220,8 +220,8 @@ export const a2aRoutes = [
       const { runtime, request, params: { place = '' } } = ctx
       try {
         if (!hasFeature(runtime.settings, place, 'a2a')) throw notThere()
-        const { key } = await askerOf(runtime, request, place)
-        const rows = await runtime.store.inArea(place, (tx) => listOffersFor(tx, key.id), 'a2a.offers')
+        const asker = await askerOf(runtime, request, place)
+        const rows = await runtime.store.inArea(place, (tx) => listOffersFor(tx, asker.key.id), 'a2a.offers')
         const agents: Array<{ url: string; card: unknown }> = []
         for (const { address } of rows) {
           // one whose release has gone since is not there
@@ -229,7 +229,7 @@ export const a2aRoutes = [
             if (err instanceof AskedError && err.code === 'NOT_THERE') return null
             throw err
           })
-          if (offer) agents.push({ url: cardUrlOf(runtime.settings, place, address), card: (await signedCardOf(runtime, place, address, offer.offered, { isLong: false })).card })
+          if (offer && (await whyNot(runtime, offer, asker)) === null) agents.push({ url: cardUrlOf(runtime.settings, place, address), card: (await signedCardOf(runtime, place, address, offer.offered, { isLong: false })).card })
         }
         return Response.json({ agents })
       } catch (err) {
@@ -297,7 +297,8 @@ export const a2aRoutes = [
       try {
         const asking = await enter(ctx, known)
         const { runtime, offer: { area, row: { address } }, asker } = asking
-        const found = await givenFile(runtime, area, readerOf(asker), ctx.params.file!)
+        const id = ctx.params.file!
+        const found = isSaveable(id) ? await givenFile(runtime, area, readerOf(asker), id) : null
         const run = found?.kind === 'start' ? found.file.runId : null
         const isTheirs = run !== null && (await runtime.store.inArea(area, (tx) => isBelowTaskOf(tx, run, ownerOf(asker, address)), 'a2a.file'))
         if (!found || !isTheirs) throw new AskedError('NOT_THERE', 'There is no such file.')

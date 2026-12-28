@@ -56,7 +56,7 @@ describe('the tree', () => {
   test('a heading of tasks.md, an optional step and an item without a line are said under the task', () => {
     const page = html(<WorkPlanTree place={place} plan={planOf([], [task(1, null, { under: { id: '2', title: 'The form' }, optional: true }), task(9, item(9), { line: null })])} />)
     expect(page).toContain('Part of 2. The form · Optional')
-    expect(page).toContain('Not in tasks.md')
+    expect(page).toContain('No line in the tasks')
     expect(page).toContain('Tasks without a requirement')
   })
 

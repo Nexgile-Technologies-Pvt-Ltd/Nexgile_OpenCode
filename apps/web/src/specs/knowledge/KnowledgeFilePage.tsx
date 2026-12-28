@@ -41,7 +41,7 @@ import { knowledgeDownloadPath } from './model'
 import type { TextOfMeeting } from './meeting/SpokenLines'
 import { OpenAtSource } from './OpenAtSource'
 import { pdfMark } from './pdf-mark'
-import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
+import { imageTextToRead, KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
 import { useKnowledgeText } from './use-knowledge-text'
 
 const LINK = 'rounded-sm underline underline-offset-2'
@@ -141,13 +141,15 @@ function FileText(props: FileTextProps) {
 }
 
 /** What the file says: a PDF as it looks, the text as agents read it, and the passage that the address names, marked. */
-export function FileContent({ detail, text, read, projectKey, passageId, asked, client, look, looking, meeting }: FileTextProps) {
+export function FileContent({ detail, text: asRead, read, projectKey, passageId, asked, client, look, looking, meeting }: FileTextProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
   const { file, versions } = detail
+  const shown = versions.find((v) => v.version === asRead.version)
+  const isImage = knowledgePreviewKind(shown?.contentType ?? file.contentType) === 'image'
+  const text = useMemo(() => (isImage ? imageTextToRead(asRead) : asRead), [isImage, asRead])
   const { passage } = text
-  const shown = versions.find((v) => v.version === text.version)
   // the pages of a PDF are what it looks like; the preview of any other type has no place to go to
   const kind = shown?.downloadable === true ? knowledgePreviewKind(shown.contentType) : null
   const isPdf = kind === 'pdf'
@@ -246,7 +248,7 @@ export function FileContent({ detail, text, read, projectKey, passageId, asked, 
         )}
         {withText &&
           (text.total === 0 ? (
-            <p className="text-sm text-foreground/70" data-knowledge-text-none="">{t('specs.knowledge.file.noText')}</p>
+            <p className="text-sm text-foreground/70" data-knowledge-text-none="">{t(isImage && asRead.total > 0 ? 'specs.knowledge.file.noWordsInImage' : 'specs.knowledge.file.noText')}</p>
           ) : (
             <div className="flex min-w-0 flex-col gap-2">
               <p className="text-label-sm text-foreground/70">

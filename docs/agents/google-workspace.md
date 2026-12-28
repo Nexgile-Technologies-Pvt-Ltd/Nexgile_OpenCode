@@ -40,7 +40,7 @@ areas:
         secret: { env: GOOGLE_CLIENT_SECRET }
 ```
 
-What the Runtime asks for is what these `actions` need, and no more. The page of the system in the Console, **Accounts**, has the list. Google shows each person the same list, with a box beside each right, and they can leave one out. Then the step that needs it says so, and they connect again.
+What the Runtime asks for is what these `actions` need, and no more. The page of the system in the Console, **Accounts**, has the list. Google shows each person the same list, with a box beside each right, and they can leave one out. Then nothing is connected: a page names the right that is missing, and they try again.
 
 ### A service account
 
@@ -84,7 +84,7 @@ Google leaves out what comes faster than once a second for a mailbox, and someti
 
 **Mails.** `only: { send-mail: { to: [example.com], cc: [example.com], bcc: [example.com] } }` holds mails inside the company. An answer names everybody who gets it, so a person who approves it sees that. A mail is made as a draft first and sent then, so it leaves once, also when the program falls in between. Files of a mail go through the same [checks](content-checks.md) as every other file. An agent [opens them](files.md) itself when it needs what is in them.
 
-**Free times.** `find-free-times` asks when each person is busy, and gives the times at which nobody is. It looks between `dayFrom` and `dayUntil` on Monday to Friday, by the clock of `zone`. When Google cannot say it for one of them, there is no answer at all: "free" would be a guess.
+**Free times.** `find-free-times` asks when each person is busy, and gives the times at which nobody is. It looks between `dayFrom` and `dayUntil` on Monday to Friday, by the clock of `zone`. When Google cannot say it for one of them, there is no answer at all: "free" would be a guess. Write the same `object` for this read and for `make-event`, such as `meeting`. Then the Runtime [looks once more](observations.md#what-is-compared) before it makes the meeting, and makes none when somebody took the hour in between. What comes after it, such as a mail about the meeting, needs an `object` of its own: the meeting itself has changed the free times, and an action that rests on them would be refused.
 
 **Meetings.** Every guest gets a mail from Google when a meeting is made, changed or cancelled. Nobody else's change is overwritten: when somebody was faster, the change is made on what they have written, or refused when the agent had read an older version. `read-event` shows a cancelled event with `isCancelled: true`, which is what a package looks at to see that it was cancelled.
 

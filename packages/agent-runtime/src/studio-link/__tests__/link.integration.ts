@@ -372,7 +372,7 @@ test('an order comes at once to a question that is open, with its draft, and its
   expect(one.errors).toEqual([])
 })
 
-test('a judge and answers come without a draft, so none is fetched; a Runtime that takes neither tries nor tests says no (QUA-1)', async () => {
+test('a judge and answers, and the classes of a step and cases, come without a draft, so none is fetched; a Runtime that takes neither tries nor tests says no (QUA-1, FLW-6)', async () => {
   await pair()
   const given: Array<OrderInput<'judge'>> = []
   const judging: OrderRunners = {
@@ -380,6 +380,7 @@ test('a judge and answers come without a draft, so none is fetched; a Runtime th
       given.push(input)
       return { model: 'made-up', cost_usd: '0', answers: [] }
     },
+    classify: async (input) => ({ model: 'made-up', cost_usd: '0', cases: input.order.cases.map(({ id }) => ({ id, said: { class: 'order', score: input.archive.length === 0 ? '0.90' : '0.00' }, reason: 'So it is.' })) }),
   }
   const { said, errors, link: first } = program({ runners: { ...runner().runners, ...judging } })
   await pass(10 * SECOND)
@@ -389,8 +390,13 @@ test('a judge and answers come without a draft, so none is fetched; a Runtime th
   await settle()
   expect(given.map(({ order: one, archive }) => [one, archive.length])).toEqual([[wanted as OrderInput<'judge'>['order'], 0]])
   expect(studio.answers.get(wanted.id)).toEqual([{ result: { model: 'made-up', cost_usd: '0', answers: [] } }])
-  expect([said.slice(1).map(({ event }) => event), errors]).toEqual([['studio_order_taken', 'studio_order_answered'], []])
+  const marked: StudioLinkOrder = { do: 'classify', id: crypto.randomUUID(), link: 9, area: 'sales', step: { title: 'What is it about?' }, cases: [{ id: 'a', of: 'Two chairs.' }] }
+  studio.order(marked)
+  await settle()
+  expect(studio.answers.get(marked.id)).toEqual([{ result: { model: 'made-up', cost_usd: '0', cases: [{ id: 'a', said: { class: 'order', score: '0.90' }, reason: 'So it is.' }] } }])
+  expect([said.slice(1).map(({ event }) => event), errors]).toEqual([['studio_order_taken', 'studio_order_answered', 'studio_order_taken', 'studio_order_answered'], []])
   await first.stop(clock.now())
+  expect(() => acceptedOrder(marked, { takes: ['releases'], areas: [{ id: 'sales', forTests: true }], runners: judging })).toThrow('do not take "classify"')
   expect(() => acceptedOrder(wanted, { takes: ['releases'], areas: [{ id: 'sales', forTests: true }], runners: judging })).toThrow('do not take "judge"')
   expect(() => acceptedOrder(wanted, { takes: ['try'], areas: [{ id: 'sales', forTests: false }], runners: judging })).toThrow('is for real work')
   expect(() => acceptedOrder(wanted, { takes: ['try'], areas: [{ id: 'sales', forTests: true }], runners: {} })).toThrow('cannot do this')

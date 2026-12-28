@@ -33,7 +33,7 @@ function Notes({ of, isAtEnd = false, onNote }: { of: readonly PackageNote[]; is
 const PULL_LINE = 'inset-x-0 -bottom-1.5 h-1'
 
 function Step({ step, lane, insert, ...props }: ListProps & { step: PictureStep; lane: string; insert: ReactNode }) {
-  const { context, words, open, found, onActive, onOpen, renderDetails, notes, onNote, picture } = props
+  const { context, words, came, open, found, onActive, onOpen, renderDetails, notes, onNote, picture } = props
   const word = words.get(step.key)
   const Icon = iconOf(step.known)
   const wrong = isWrong(step)
@@ -59,7 +59,7 @@ function Step({ step, lane, insert, ...props }: ListProps & { step: PictureStep;
         </span>
         <span dir="auto" className="w-full min-w-0 text-label font-semibold wrap-anywhere">{step.title || context.t('studio.canvas.noTitle')}</span>
         {factsInWords(context, step).map(({ name, text }) => (
-          <span key={name} dir="auto" className={`w-full min-w-0 text-label-sm wrap-anywhere ${name === 'circle' || name === 'finding' ? 'text-destructive' : 'text-secondary'}`} data-fact={name}><FactIcon name={name} />{text}</span>
+          <span key={name} dir="auto" className={`w-full min-w-0 text-label-sm wrap-anywhere ${name === 'circle' || name === 'finding' ? 'text-destructive' : 'text-secondary'}`} data-fact={name}><FactIcon name={name} />{(name === 'what' && came.get(step.key)) || text}</span>
         ))}
       </button>
       {step.key === open && renderDetails(step)}

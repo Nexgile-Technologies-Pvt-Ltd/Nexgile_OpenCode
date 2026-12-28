@@ -40,6 +40,7 @@ interface Systems {
   ledgerly: { url: string; key: string; user: string; password: string }
   servicely: { url: string; user: string; password: string }
   todoist: { url: string; key: string }
+  google: { url: string; key: string }
   parts: { url: string; key: string; digest: string }
   signIn: { authorize_url: string; token_url: string }
 }
@@ -689,7 +690,7 @@ test('with the keyboard alone: add, test, a new secret, the old one ends, and re
 })
 
 /** One of each kind stands in the settings file of this area, and each kind has its form. */
-const PLACES = ['connections', ...['shop', 'orders-old', 'tickets', 'to-dos', 'functions'].map((name) => `connections/all/${name}`), 'connections/new-connection', ...['http', 'servicenow', 'sharepoint', 'worker', 'app&app=todoist', 'app&app=salesforce'].map((kind) => `connections/new-connection?kind=${kind}`)]
+const PLACES = ['connections', ...['shop', 'orders-old', 'tickets', 'to-dos', 'functions'].map((name) => `connections/all/${name}`), 'connections/new-connection', ...['http', 'servicenow', 'sharepoint', 'worker', 'app&app=todoist', 'app&app=salesforce', 'app&app=google-workspace'].map((kind) => `connections/new-connection?kind=${kind}`)]
 for (const [width, height, colorScheme, locale] of [[1440, 900, 'light', 'de-DE'], [1280, 800, 'dark', 'en-US'], [640, 450, 'light', 'en-US'], [390, 844, 'dark', 'de-DE'], [320, 568, 'light', 'de-DE']] as const) {
   test(`${width} pixels wide, ${colorScheme}, ${locale}: every kind and every form, and nothing is cut`, async ({ browser, bench }) => {
     const context = await browser.newContext({ viewport: { width, height }, colorScheme, locale, ...(width < 500 && { hasTouch: true, isMobile: true }) })
@@ -768,4 +769,45 @@ test('the secret of its events: given, replaced with some days for the one of be
     await main(page).getByRole('listitem').filter({ hasText: code }).getByRole('link', { name: 'To the connection' }).click()
     await expect(heading(page, 'told')).toBeVisible()
   }
+})
+
+test('Google Workspace with a service account: the form asks for the list and the key file, and agents reach nobody who is not on the list', async ({ context, bench }) => {
+  const { page, systems: { google }, reads, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=google-workspace')
+  const names = field(page, 'In whose names it works')
+  const key = secret(page, 'Key of the service account (JSON)')
+  const meetings = (person: string) => reads('office', { app: 'google-workspace', action: 'find-events', version: '1' }, { person, from: '2027-01-11T08:00:00Z', until: '2027-01-12T08:00:00Z' })
+  await settled(page)
+  await field(page, 'Name of the connection').fill('office')
+  await main(page).getByRole('radio', { name: 'Service account', exact: true }).check()
+  await expect(main(page)).toContainText('Its key reaches everybody in your organisation: only the Runtime holds it to your list.')
+  await main(page).getByText('More, which few need').click()
+  await field(page, 'Address of a made-up copy').fill(google.url)
+  await main(page).getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+
+  // without a list, and with what is no key file
+  await key.fill('{"type": "authorized_user"}')
+  await button(page, 'Connect it').click()
+  await expect(names).toBeFocused()
+  await names.fill('service-desk@fabrikam.test\nmember@acme.test')
+  await confirmOnly(page, 'Connect it')
+  await expect(dialog(page).getByRole('alert')).toContainText('This secret does not fit, so nothing was saved.')
+  await expect(dialog(page).getByRole('alert')).toContainText('neither a private JSON Web Key nor the key file of an account')
+  await expectAccessible(page)
+  await dialog(page).getByRole('button', { name: 'Go back' }).click()
+  await nothingIsCut(page)
+
+  // how Google tells by itself what is new is folded away, and nobody has to know it
+  await expect(main(page).getByText('So that the system tells by itself what is new. Without it, the Runtime asks for it.')).toBeVisible()
+  await key.fill(google.key)
+  await confirm(page, 'Connect it')
+  await expect(heading(page, 'office')).toBeVisible()
+  await expect(names).toHaveValue('service-desk@fabrikam.test\nmember@acme.test')
+  expect((await get('connections/office')).settings).toEqual({ app: 'google-workspace', sign_in: { service_account: { acts_for: ['service-desk@fabrikam.test', 'member@acme.test'] } }, made_up: google.url })
+  await testNow(page)
+  await expect(card(page, 'Test')).toContainText('“office” works.')
+  expect(await meetings('member@acme.test')).toEqual(expect.any(Array))
+  // Google itself would give this one, too
+  expect(await meetings('editor@acme.test')).toContain('value_not_allowed')
+  expect(JSON.stringify(await get('connections/office')) + (await page.content())).not.toContain('PRIVATE KEY')
+  await remove(page, 'office')
 })

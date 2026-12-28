@@ -74,6 +74,16 @@ describe('what stands in the line', () => {
     }
   })
 
+  test('with letters twice as large the limits are twice as wide too, so the bar still holds what it says', () => {
+    const twice = (w: BarWidths): BarWidths => ({ ...w, gap: w.gap * 2, title: w.title * 2, state: w.state * 2, fact: w.fact * 2, people: w.people * 2, actions: w.actions.map(width => width * 2), menu: w.menu * 2, letters: 2 })
+    // the same bar, seen from half as far away: the same parts leave at twice the width
+    for (let room = 150; room <= 1200; room += 7) expect(fitBar({ ...twice(WIDTHS), room: room * 2 }, true)).toEqual(at(room))
+    // 96 pixels hold no words of this size: the fact would be drawn 192 wide, and the bar would be wider than the page
+    const room = 400 + 180 + 120 + 240 + 280 + 56 + 6 * 16 + FACT_MIN
+    expect(fitBar({ ...twice(WIDTHS), room }, true).fact).toBe('hidden')
+    expect(fitBar({ ...twice(WIDTHS), room: room + FACT_MIN }, true).fact).toBe('cut')
+  })
+
   test('a very long name does not push the other parts out; a short bar cuts the name last', () => {
     expect(at(1200, { title: 3000 })).toMatchObject({ title: 'cut', state: 'whole', people: true, actions: 2 })
     expect(at(320)).toMatchObject({ title: 'cut', fact: 'hidden', people: false, state: 'whole' })

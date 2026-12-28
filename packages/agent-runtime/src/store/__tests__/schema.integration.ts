@@ -65,7 +65,9 @@ describe('the migration', () => {
       expect(await migrate()).toHaveLength(1)
       const sql = new SQL(url, { max: 1 })
       await sql`create extension vector`
-      expect(await migrate()).toEqual(['made search_vectors_near_384, search_vectors_near_768, search_vectors_near_1024, search_vectors_near_1536, search_vectors_near_3072'])
+      // of the documents, and of what agents remember
+      const near = ['search_vectors', 'agent_memory_search'].flatMap((table) => [384, 768, 1024, 1536, 3072].map((dimensions) => `${table}_near_${dimensions}`))
+      expect(await migrate()).toEqual([`made ${near.join(', ')}`])
       expect(await migrate()).toEqual([])
       await sql`drop index search_vectors_near_768`
       expect(await migrate()).toEqual(['made search_vectors_near_768'])

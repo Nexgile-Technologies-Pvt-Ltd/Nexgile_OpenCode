@@ -14,6 +14,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, SCROLLS } from '../changes/parts'
 import type { StudioClient } from '../home-store'
+import { classStepsOf } from '../classes/steps'
 import { useGap } from '../gaps'
 import { focusLater, useStillAt, type TakeFocus } from '../meanwhile'
 import { studioProjectPath } from '../paths'
@@ -30,18 +31,21 @@ const JudgesPage = lazy(() => import('../judges/JudgesPage').then((module) => ({
 const ProposedPage = lazy(() => import('../proposed/ProposedPage').then((module) => ({ default: module.ProposedPage })))
 const ReportPage = lazy(() => import('../trend/ReportPage').then((module) => ({ default: module.ReportPage })))
 const SimulatePage = lazy(() => import('../simulate/SimulatePage').then((module) => ({ default: module.SimulatePage })))
-/** They stand behind the switch `studio.gaps.qua`, read something else than the page with all tests, and say themselves when they are there. */
+const ScoresPage = lazy(() => import('../classes/ScoresPage').then((module) => ({ default: module.ScoresPage })))
+/** They read something else than the page with all tests, and say themselves when they are there. Each group stands behind its own switch: `studio.gaps.qua` and `studio.gaps.flw`. */
 const OF_QUALITY: ReadonlySet<string | null> = new Set(['judges', 'proposed', 'report', 'simulate'])
+const OF_FLOW: ReadonlySet<string | null> = new Set(['scores'])
 
-export default function TestsView({ project, version, read, mayEdit, onReload, client = platform }: ProjectViewProps & { client?: StudioClient }) {
+export default function TestsView({ project, version, files, read, findings, mayEdit, onReload, history, client = platform }: ProjectViewProps & { client?: StudioClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const search = useShellSearch()
   const hasQuality = useGap('qua', org.orgId)
+  const hasScores = useGap('flw', org.orgId)
   const place = useMemo(() => {
     const asked = placeOf(search)
-    return OF_QUALITY.has(asked.page) && !hasQuality ? placeOf('') : asked
-  }, [search, hasQuality])
+    return (OF_QUALITY.has(asked.page) && !hasQuality) || (OF_FLOW.has(asked.page) && !hasScores) ? placeOf('') : asked
+  }, [search, hasQuality, hasScores])
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new version of the project is a reason to ask again: another rule gives other results
   const ask = useCallback((signal: AbortSignal) => client.call('studio.tests.get', { params }, { signal }), [client, params, version])
@@ -54,7 +58,7 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
   const heading = useRef<HTMLHeadingElement>(null)
   const moving = useRef<TakeFocus | null>(null)
   // The person may have gone on by the time of the answer, and its words are not about what they see now
-  const isStillThere = useStillAt(`${place.set} ${place.page} ${place.list} ${place.proposal} ${place.report} ${place.round} ${place.talk}`)
+  const isStillThere = useStillAt(`${place.set} ${place.page} ${place.list} ${place.proposal} ${place.report} ${place.round} ${place.talk} ${place.workflow} ${place.step}`)
   const go = (to: Partial<TestsPlace>, words: string, focus: TakeFocus) => {
     if (!isStillThere()) return
     moving.current = focus
@@ -71,18 +75,20 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
     moving.current?.(heading.current)
     moving.current = null
   }, [])
-  const isOfQuality = OF_QUALITY.has(place.page)
-  const isThere = tests !== null && !isOfQuality
+  const isOfOthers = OF_QUALITY.has(place.page) || OF_FLOW.has(place.page)
+  const isThere = tests !== null && !isOfOthers
   useEffect(() => {
     if (isThere) settle()
   }, [where, isThere, settle])
 
+  const classSteps = useMemo(() => classStepsOf(read.package.model).length, [read])
   const set: StudioTestSet | undefined = tests?.sets.find(({ id }) => id === place.set)
   const fields = useMemo(() => (set ? fieldsOf(read.package.model, set.tests) : { input: [], decision: [] }), [read, set])
   const testedTitle = set && (tests!.tested.find(({ kind, id }) => kind === set.tests.kind && id === set.tests.id)?.title ?? set.tests.id)
   const shared = { client, params, hrefOf, onMove, heading }
   const back: { to: Partial<TestsPlace>; words: string } = place.set !== null && place.page !== null ? { to: { set: place.set }, words: 'studio.tests.backToSet' }
-    : place.proposal !== null ? { to: { page: 'proposed' }, words: 'studio.proposed.all' } : { to: {}, words: 'studio.tests.back' }
+    : place.proposal !== null ? { to: { page: 'proposed' }, words: 'studio.proposed.all' }
+      : place.step !== null ? { to: { page: 'scores' }, words: 'studio.classes.all' } : { to: {}, words: 'studio.tests.back' }
   return (
     <div className={SCROLLS} data-keeps-place="page" data-tests-view={place.page ?? (place.set ? 'set' : 'all')} data-ready={tests ? '' : undefined}>
       <div className={PAGE_STACK}>
@@ -90,9 +96,9 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
           <p><ShellLink href={hrefOf(back.to)} onClick={onMove} className={`${LINK} inline-flex items-center gap-1.5 rounded-lg py-1`} data-tests-back=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t(back.words)}</ShellLink></p>
         )}
         <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:sr-only" data-tests-done="">{done}</p>
-        {error !== null && !isOfQuality && <Problem error={error} onRetry={again} />}
-        {!tests && error === null && !isOfQuality && <LoadingRows label={t('studio.tests.reading')} />}
-        {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} hasQuality={hasQuality} place={place} version={version} onChanged={again} onReload={onReload} />}
+        {error !== null && !isOfOthers && <Problem error={error} onRetry={again} />}
+        {!tests && error === null && !isOfOthers && <LoadingRows label={t('studio.tests.reading')} />}
+        {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} hasQuality={hasQuality} classSteps={hasScores ? classSteps : 0} place={place} version={version} onChanged={again} onReload={onReload} />}
         {place.page === 'judges' && (
           <Suspense fallback={<LoadingRows label={t('studio.judges.reading')} />}>
             <JudgesPage {...shared} onShown={settle} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />
@@ -101,6 +107,11 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
         {place.page === 'report' && (
           <Suspense fallback={<LoadingRows label={t('studio.trend.reading')} />}>
             <ReportPage {...shared} key={place.report} onShown={settle} id={place.report} />
+          </Suspense>
+        )}
+        {place.page === 'scores' && (
+          <Suspense fallback={<LoadingRows label={t('studio.classes.reading')} />}>
+            <ScoresPage {...{ client, project, version, files, findings, history, mayEdit, place, hrefOf, onMove, heading, onReload }} model={read.package.model} onShown={settle} />
           </Suspense>
         )}
         {place.page === 'proposed' && (

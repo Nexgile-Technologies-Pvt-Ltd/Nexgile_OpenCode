@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Shield } from 'lucide-react'
-import { isActiveCloudRunStatus, type CloudRun, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
+import { cloudRunAiWait, isActiveCloudRunStatus, type CloudRun, type SpecProjectDetail, type WorkItemDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatDate } from '../../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
@@ -30,8 +30,9 @@ import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
 import { MODEL_WORD_NAMES } from '../../model-words/model-words'
 import { cloudRunPath, workItemPath } from '../../paths'
-import { awaitsPullRequest, canStop } from '../cloud-run-model'
+import { awaitsPullRequest, canStop, mayTryAgain, runInCloudHref } from '../cloud-run-model'
 import { CloudRunPanelView } from '../CloudRunPanel'
+import { itemRights } from '../model'
 import { NextAfterRun } from '../next/NextAfterRun'
 import { AskForChange } from './AskForChange'
 import { filmPlaceOf, withFilmPlace } from './film-model'
@@ -183,6 +184,7 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
             </SecondaryButton>
           )}
           <ReadPullRequest run={run} />
+          {item && mayTryAgain(run, item, itemRights(project.allowed).edit) && <ShellLink href={runInCloudHref(org.slug, project.key, itemKey)} className={`${PRIMARY_BUTTON_CLASS} h-8 !px-3 text-label-sm`} data-run-try-again="">{t('specs.cloudRun.page.tryAgain')}</ShellLink>}
         </div>
       </div>
       <p aria-live="polite" aria-atomic="true" className="sr-only" data-run-aloud="">{t(chip.key)}{atWork ? `. ${barWords(steps, steps.indexOf(atWork), t)}` : ''}</p>
@@ -192,7 +194,7 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
             <h2 id="run-did" className="text-body font-semibold">{t(isActiveCloudRunStatus(run.status) ? 'specs.cloudRun.page.doing' : 'specs.cloudRun.page.did')}</h2>
             {effort && <span className="text-label-sm text-foreground/70" data-run-effort="">{effort}</span>}
           </header>
-          {stage === 'works' && run.status === 'running' && <p className="text-label-sm font-medium" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
+          {stage === 'works' && run.status === 'running' && !cloudRunAiWait(run) && <p className="text-label-sm font-medium" data-run-now="">{t('specs.cloudRun.now.line', { what: nowWords(atWork, t, locale, steps) })}</p>}
           {stage === 'starting' && <p className="text-label-sm" data-run-starting="">{t('specs.cloudRun.now.starting')}</p>}
           {awaitsPullRequest(run, now) && <p className="text-label-sm" data-run-pr-pending="">{t('specs.cloudRun.steps.reason.awaitsPullRequest')}</p>}
           <RunNotes orgSlug={org.slug} projectKey={project.key} run={run} now={now} />

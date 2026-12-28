@@ -118,6 +118,7 @@ const HOLDS_NONE: Record<string, string> = {
   'answers that a person writes or takes over to compare a judge with people, encrypted, and no knowledge file': `studio_judge_answers studio_judge_measurements`,
   'what no agent of the organisation may take in or give out: rules and lists of words that a person writes, encrypted, and no knowledge file': `studio_content_rules`,
   'texts that a person keeps as examples for these rules, encrypted, and no knowledge file': `studio_rule_examples`,
+  'cases that a person writes or takes over to set the scores of a step right, encrypted, and no knowledge file': `studio_class_cases studio_class_measurements`,
   'answers of a try of a draft that a person keeps for the next tries, encrypted, and no knowledge file': `studio_try_pins`,
   'settled cases that a person takes out of a business system to test an agent with, without personal data, and no knowledge file': `studio_test_sets studio_test_cases`,
   'tests that a Runtime makes out of its own cases, with made-up data, and no knowledge file': `studio_case_tests`,

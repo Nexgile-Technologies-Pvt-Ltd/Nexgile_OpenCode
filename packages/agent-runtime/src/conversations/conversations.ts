@@ -606,7 +606,10 @@ export class Conversations {
       const placeOf = async (from: number): Promise<number> => (isOwn && from > 0 ? (await eyes.read(answer!.text.slice(0, from))).length : from)
       const placeOfAsked = (id: string): Promise<number> => placeOf(steps.asked?.find((one) => one.id === id)?.from ?? 0)
       const did = [
-        ...toolParts(steps, tools.filter(({ runId }) => runId === turn.runId), ({ kind, id }) => (kind === 'read' ? pkg?.reads[id] : kind === 'action' ? pkg?.actions[id] : undefined)?.title ?? (kind === 'code' ? CALCULATED : id), turn.endedAt !== null || state === 'stopped' || state === 'answered')
+        ...toolParts(steps, tools.filter(({ runId }) => runId === turn.runId), {
+          titleOf: ({ kind, id }) => (kind === 'read' ? pkg?.reads[id] : kind === 'action' ? pkg?.actions[id] : undefined)?.title ?? (kind === 'code' ? CALCULATED : id),
+          asksTables: (read) => 'question' in (pkg?.reads[read]?.call ?? {}),
+        }, turn.endedAt !== null || state === 'stopped' || state === 'answered')
           .map((part) => ({ kind: 'tool' as const, ...part })),
         ...(await Promise.all(asked.approvals.filter(({ runId }) => runId === turn.runId).map(async (one) => ({ kind: 'approval' as const, ...approvalPart(one, asked, pkg), from: await placeOfAsked(one.id) })))),
         ...(await Promise.all(asked.questions.filter(({ runId }) => runId === turn.runId).map(async (one) => ({ kind: 'question' as const, ...questionPart(one, asked), from: await placeOfAsked(one.id) })))),

@@ -38,7 +38,7 @@ const view = (l: RehearsalList, extra: Partial<Parameters<typeof RehearsalsView>
 describe('the rehearsals of a spec', () => {
   test('the sentence says how the latest one went, or what is missing', () => {
     const words = (l: RehearsalList) => textOf(view(l))
-    expect(words(list([], { checks: [], mayAdd: false }))).toContain('requirements.md names no checks yet.')
+    expect(words(list([], { checks: [], mayAdd: false }))).toContain('The requirements name no checks yet.')
     expect(words(list([]))).toContain('No rehearsal yet. 2 checks must hold.')
     expect(words(list([rehearsal(2, ['1048576.10', '1048576.11'])]))).toContain('All 2 checks held in the latest rehearsal, on Dec 12, 2026.')
     expect(words(list([rehearsal(2, ['1048576.10', '1048576.12'])]))).toContain('1 of 2 checks did not hold in the latest rehearsal, on Dec 12, 2026.')
@@ -110,7 +110,7 @@ describe('the form', () => {
     for (const [hours, minutes] of [['', ''], ['1', '60'], ['1.5', ''], ['-1', '0'], ['9000', '0'], ['8784', '1']]) expect([hours, minutes, faults(typed({ hours, minutes })).map(([f]) => f)]).toEqual([hours, minutes, ['duration']])
     expect(faults(typed({ values: { customers: { old: '1', new: '' } } }))).toEqual([['check:customers', 'Enter both values, or neither.']])
     for (const wrong of ['1,5', '1 000', '1e3', '٣', 'Test Person', '.5']) expect([wrong, faults(typed({ values: { customers: { old: wrong, new: '1' } } })).map(([f]) => f)]).toEqual([wrong, ['check:customers']])
-    expect(faults(typed({ rejected: [{ rule: '1.1', count: '' }, { rule: '9.9', count: '3' }] }))).toEqual([['rule:1.1', 'Enter a whole number.'], ['rule:9.9', 'requirements.md no longer has this rule. Remove it.']])
+    expect(faults(typed({ rejected: [{ rule: '1.1', count: '' }, { rule: '9.9', count: '3' }] }))).toEqual([['rule:1.1', 'Enter a whole number.'], ['rule:9.9', 'The requirements no longer have this rule. Remove it.']])
     // values of a check the document no longer has are not sent and stop nothing
     expect(rehearsalBody(typed({ values: { gone: { old: 'x', new: 'y' } } }), CHECKS).checks).toEqual([])
   })

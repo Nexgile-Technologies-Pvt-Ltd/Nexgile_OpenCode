@@ -53,8 +53,8 @@ export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
 
-/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. */
-export const STUDIO_LINK_VERSION = 8
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. 5: pinned answers in a try. 6: the order `text`. 7: a chat with an agent. 8: the order `simulate`. 9: the order `classify`. */
+export const STUDIO_LINK_VERSION = 9
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -93,6 +93,8 @@ export const STUDIO_LINK_LIMITS = {
   /** Answers of one order `judge`, and how often each of them is judged. */
   judgeAnswers: 500,
   judgeTimes: 10,
+  /** Cases of one order `classify`. */
+  classCases: 500,
 } as const
 const L = STUDIO_LINK_LIMITS
 
@@ -383,11 +385,25 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
    * order is given a second time, because the program that had it ended, `round` names the conversations that Studio has, and what they cost.
    */
   z.object({ do: z.literal('simulate'), ...order, round: RoundOrderSchema }),
+  /**
+   * How sure a step `classify` is of cases whose class people have marked (FLW-6), so that its scores can be set right. `step`: what decides about a
+   * class, as in the package: `title`, `question`, `classes`, `model` and `votes`. The marks stay in Studio. Nobody runs a package for it: only the model
+   * of the area that has the role is asked, as the step asks it. A Runtime that takes `try` or `tests` takes it. From the number 9 on.
+   */
+  z.object({
+    do: z.literal('classify'), ...order, step: z.record(z.string(), z.unknown()),
+    cases: z.array(z.object({
+      /** Studio's own name for it. It comes back with the result. */
+      id: z.string().min(1).max(100),
+      /** What the step looks at. */
+      of: z.unknown(),
+    })).min(1).max(L.classCases),
+  }),
 ])
 export type StudioLinkOrder = z.infer<typeof StudioLinkOrder>
 export type StudioLinkOrderKind = StudioLinkOrder['do']
 /** What the settings of a Runtime have to take for an order of this kind: one of these. */
-export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'], tables: ['tables'], text: ['tests', 'try'], simulate: ['tests'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
+export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'], tables: ['tables'], text: ['tests', 'try'], simulate: ['tests'], classify: ['tests', 'try'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
 export const takesOrder = (takes: readonly string[], kind: StudioLinkOrderKind): boolean => STUDIO_LINK_TAKEN_AS[kind].some((one) => takes.includes(one))
 
 /** How far an order is. A round names its conversations, and a try its steps. */
@@ -463,3 +479,18 @@ export const StudioLinkJudged = z.object({
   })).max(L.judgeAnswers),
 })
 export type StudioLinkJudged = z.infer<typeof StudioLinkJudged>
+
+/** What `classify` brings: for each case the class that the step gives, and its score as the model says it, before anything sets it right. */
+export const StudioLinkClassified = z.object({
+  /** The model of the role, as the settings of the area name it. */
+  model: z.string().max(2_048).nullable(),
+  /** In US dollars. */
+  cost_usd: z.string().regex(/^\d{1,12}(?:\.\d{1,20})?$/),
+  cases: z.array(z.object({
+    id: z.string().min(1).max(100),
+    /** Null: there is no result, and the reason says why. */
+    said: z.object({ class: Id, score: z.string().regex(/^(?:0(?:\.\d{1,4})?|1(?:\.0{1,4})?)$/) }).nullable(),
+    reason: z.string().max(L.messageChars),
+  })).max(L.classCases),
+})
+export type StudioLinkClassified = z.infer<typeof StudioLinkClassified>

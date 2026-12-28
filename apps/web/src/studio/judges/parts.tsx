@@ -11,10 +11,10 @@ export { FIELD, LABEL }
 export const BADGE = 'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-label-sm font-medium'
 
 /** Why something did not work: a sentence in the page, and a lost connection as everywhere else. */
-export function Refused({ error }: { error: unknown }) {
+export function Refused({ error, problemOf = judgesProblem }: { error: unknown; problemOf?: typeof judgesProblem }) {
   const { t } = useTranslation()
   if (error === null) return null
-  const problem = judgesProblem(t, error)
+  const problem = problemOf(t, error)
   if (problem.isRefusal) return <Notice><p data-judge-refused={problem.key}>{t(problem.key, problem.values)}</p></Notice>
   return problem.silent ? null : <RequestError problem={problem} />
 }

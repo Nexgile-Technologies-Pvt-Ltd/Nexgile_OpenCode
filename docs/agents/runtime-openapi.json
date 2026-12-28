@@ -50347,6 +50347,11 @@
                         "null"
                       ]
                     },
+                    "waiting": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "sortedBy": {
                       "type": [
                         "string",
@@ -50389,6 +50394,7 @@
                     "least",
                     "alike",
                     "withoutMeaning",
+                    "waiting",
                     "sortedBy",
                     "notSorted",
                     "draft",
@@ -57546,6 +57552,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -76944,6 +76960,146 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "query": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "system": {
+                              "type": "string"
+                            },
+                            "sql": {
+                              "type": "string"
+                            },
+                            "values": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "tables": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "numbers": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "person": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "today": {
+                              "type": "string"
+                            },
+                            "ms": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "readBytes": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "statedBytes": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "most": {
+                              "type": "object",
+                              "properties": {
+                                "rows": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "bytes": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "rows",
+                                "bytes"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "system",
+                            "sql",
+                            "values",
+                            "tables",
+                            "numbers",
+                            "person",
+                            "today",
+                            "ms",
+                            "readBytes",
+                            "statedBytes",
+                            "most"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -76956,7 +77112,8 @@
                     "questionFields",
                     "data",
                     "fields",
-                    "documents"
+                    "documents",
+                    "query"
                   ],
                   "additionalProperties": false
                 },
@@ -76991,7 +77148,8 @@
                     },
                     "forms": {}
                   },
-                  "documents": []
+                  "documents": [],
+                  "query": null
                 }
               }
             }
@@ -77404,6 +77562,9 @@
                                               "type": "null"
                                             }
                                           ]
+                                        },
+                                        "ofTables": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -77414,7 +77575,8 @@
                                         "title",
                                         "state",
                                         "at",
-                                        "ms"
+                                        "ms",
+                                        "ofTables"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -78093,6 +78255,9 @@
                                               "type": "null"
                                             }
                                           ]
+                                        },
+                                        "ofTables": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -78103,7 +78268,8 @@
                                         "title",
                                         "state",
                                         "at",
-                                        "ms"
+                                        "ms",
+                                        "ofTables"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -78819,7 +78985,8 @@
                           "title": "Find orders",
                           "state": "read",
                           "at": "2027-01-04T08:00:04.000Z",
-                          "ms": 420
+                          "ms": 420,
+                          "ofTables": false
                         },
                         {
                           "kind": "text",
@@ -80060,6 +80227,10 @@
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
+                              },
+                              "ofTables": {
+                                "type": "boolean",
+                                "const": true
                               }
                             },
                             "required": [
@@ -81289,6 +81460,9 @@
                                               "type": "null"
                                             }
                                           ]
+                                        },
+                                        "ofTables": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -81299,7 +81473,8 @@
                                         "title",
                                         "state",
                                         "at",
-                                        "ms"
+                                        "ms",
+                                        "ofTables"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -81978,6 +82153,9 @@
                                               "type": "null"
                                             }
                                           ]
+                                        },
+                                        "ofTables": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -81988,7 +82166,8 @@
                                         "title",
                                         "state",
                                         "at",
-                                        "ms"
+                                        "ms",
+                                        "ofTables"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -82790,7 +82969,8 @@
                           "title": "Find orders",
                           "state": "read",
                           "at": "2027-01-04T08:00:04.000Z",
-                          "ms": 420
+                          "ms": 420,
+                          "ofTables": false
                         },
                         {
                           "kind": "text",
@@ -83569,6 +83749,9 @@
                                               "type": "null"
                                             }
                                           ]
+                                        },
+                                        "ofTables": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -83579,7 +83762,8 @@
                                         "title",
                                         "state",
                                         "at",
-                                        "ms"
+                                        "ms",
+                                        "ofTables"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -84258,6 +84442,9 @@
                                               "type": "null"
                                             }
                                           ]
+                                        },
+                                        "ofTables": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -84268,7 +84455,8 @@
                                         "title",
                                         "state",
                                         "at",
-                                        "ms"
+                                        "ms",
+                                        "ofTables"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -84984,7 +85172,8 @@
                           "title": "Find orders",
                           "state": "read",
                           "at": "2027-01-04T08:00:04.000Z",
-                          "ms": 420
+                          "ms": 420,
+                          "ofTables": false
                         },
                         {
                           "kind": "text",

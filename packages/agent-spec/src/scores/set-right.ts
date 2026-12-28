@@ -3,7 +3,7 @@
  * says its scores for them, and from the two comes a curve: an answer with 0.95 was right in 82 of 100 cases, so it counts as 0.82.
  */
 import { hexOf, sha256Of } from '../expr/sha256.ts'
-import type { ClassifyStep, SetRight } from '../schema/workflows.ts'
+import type { Classes, SetRight } from '../schema/workflows.ts'
 import type { ClassShare } from './shares.ts'
 
 /** So many cases have to be marked before a share says something about the next ones. */
@@ -21,7 +21,7 @@ export interface MarkedCase {
 }
 
 /** What the scores belong to. A change of it makes another question of it, for which nobody has measured anything. */
-export function digestOfClasses({ question, title, classes, model, votes }: Pick<ClassifyStep, 'question' | 'title' | 'classes' | 'model' | 'votes'>): string {
+export function digestOfClasses({ question, title, classes, model, votes }: Classes): string {
   const named = classes.map(({ id, title: name, description, examples = [] }) => [id, name, description, examples])
   return `sha256:${hexOf(sha256Of(JSON.stringify([question ?? title, named, model, votes ?? null])))}`
 }

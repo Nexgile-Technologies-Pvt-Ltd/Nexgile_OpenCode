@@ -680,7 +680,8 @@ function ProposalCard({
   const { t } = useTranslation()
   const applied = proposal.applied
   const line = proposalLine(proposal, t)
-  const href = createdHref(proposal, place)
+  const notesHavePages = useNewScreens()
+  const href = createdHref(proposal, place, { notesHavePages })
   // an answer can propose twenty documents: each "Create" says of which proposal it is
   const aboutId = useId()
   const Button = proposal.kind === 'delete' ? DangerButton : PrimaryButton

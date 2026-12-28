@@ -33,6 +33,7 @@ import { useAgentWorks, WorkingAgentIcon } from '../agent/chat/AgentWorks'
 import { agentShortcutLabel, closeAgentDrawer, drawerAskedFrom, openAgentDrawer, setAgentSeat, showAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { GoesOn } from '../agent/chat/TodoCard'
 import { RingAround } from '../components/RingAround'
+import { textScale } from '../components/text-scale'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { DocumentAlerts, DocumentAlertsContext, type DocumentAlert } from './DocumentAlerts'
 import { DocumentMenu, DocumentMenuContext } from './document-menu'
@@ -105,6 +106,8 @@ export function InFrame({ part, isLazy = false, children }: { part: FrameSlot; i
 let treeTop = 0
 /** Before the page was measured, and on the server. */
 const PAGE_AT_FIRST = 1440
+/** With letters twice as large a page holds half as much: it is measured in pixels of letters of 16. */
+const widthOf = (frame: HTMLElement | null): number => (frame ? frame.clientWidth / textScale() : PAGE_AT_FIRST)
 
 /** On a phone one button opens the panel; while the agent works behind it a ring turns around it (LIV-4). */
 const WorkingPanelIcon = () => <RingAround><PanelRightOpen className="size-4.5" /></RingAround>
@@ -145,7 +148,6 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   /** How wide the page is; null until it was measured. */
   const [measured, setMeasured] = useState<number | null>(null)
   const page = measured ?? PAGE_AT_FIRST
-  const [rem, setRem] = useState(16)
   const [over, setOver] = useState<FramePart | null>(null)
   /** The address asked for something in this tab, such as a comment. No choice of the person: it goes with this page. */
   const [askedTab, setAskedTab] = useState<QuietTab | null>(null)
@@ -156,10 +158,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   useBeforePaint(() => {
     if (!frame.current) return
     const element = frame.current
-    const measure = () => {
-      setMeasured(element.clientWidth)
-      setRem(parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
-    }
+    const measure = () => setMeasured(widthOf(element))
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
@@ -212,7 +211,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     const { fit: at, userId: who } = now.current
     if (at.tree.place === 'beside' || at.tree.place === 'over') return
     focusNext.current = 'tree'
-    if (canStand(at.tree.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'tree', now.current.keeps)) chooseFrame(who, 'tree', { isOpen: true })
+    if (canStand(at.tree.place, widthOf(frame.current), 'tree', now.current.keeps)) chooseFrame(who, 'tree', { isOpen: true })
     else setOver('tree')
   }, [])
   const foldTree = (giveFocus = true) => {
@@ -222,12 +221,12 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   }
   const standPanel = useCallback(() => {
     const { fit: at, userId: who } = now.current
-    if (at.panel.place === 'beside' || canStand(at.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel', now.current.keeps)) return chooseFrame(who, 'panel', { isOpen: true })
+    if (at.panel.place === 'beside' || canStand(at.panel.place, widthOf(frame.current), 'panel', now.current.keeps)) return chooseFrame(who, 'panel', { isOpen: true })
     setOver('panel')
   }, [])
   const reveal = useCallback((which: SideTab, by: RevealedBy = 'person') => {
     const { userId: who, fit: at, isAgentOpen: isChatOpen, hasAgent: canAsk } = now.current
-    const stands = canStand(at.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel', now.current.keeps)
+    const stands = canStand(at.panel.place, widthOf(frame.current), 'panel', now.current.keeps)
     if (which === 'agent') {
       if (!canAsk) return
       setAskedTab(null)
@@ -265,7 +264,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     if (asked.current === drawer.focusRequest) return
     asked.current = drawer.focusRequest
     setAskedTab(null)
-    if (!canStand(now.current.fit.panel.place, frame.current?.clientWidth ?? PAGE_AT_FIRST, 'panel', now.current.keeps)) setOver('panel')
+    if (!canStand(now.current.fit.panel.place, widthOf(frame.current), 'panel', now.current.keeps)) setOver('panel')
   }, [drawer.focusRequest])
   // Closed by its own keys, or because a link in it was followed: over the text nothing takes its place
   const wasAgentOpen = useRef(isAgentOpen)
@@ -399,7 +398,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
   }, [openTree])
   const context = useMemo<Frame>(() => ({ slots, reveal, showOutline, showTree: openTree }), [slots, reveal, showOutline, openTree])
   const { hasOutline } = choice
-  const hasMargin = !isWide && roomOfText(page, fit) >= MARGIN_FROM_REM * rem
+  const hasMargin = !isWide && roomOfText(page, fit) >= MARGIN_FROM_REM * 16
   const tabsContext = useMemo<FrameTabs>(() => ({ shown: isPanelShown ? tab : null, isDrawn: (which) => drawnTabs.has(which), hasOutline, hasMargin }), [isPanelShown, tab, drawnTabs, hasOutline, hasMargin])
 
   // LIV-4: while the agent works out of sight, its button says so
@@ -411,6 +410,8 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     const hint = one !== 'agent' ? words : isBusy ? t('specs.agent.chat.helpers.worksHint', { hint: agentHint }) : agentHint
     return { id: one, words, hint: nameWithMark(hint, mark), Icon: isBusy ? AgentAtWork : TAB_LOOK[one].Icon, mark }
   })
+  /** How many of them say something behind their word: with each there is less room for the words. */
+  const marked = tabs.filter(({ mark }) => mark !== undefined).length + (works ? 1 : 0)
   /** The buttons beside the page: one that leads to nothing costs a look on every visit. */
   const buttons = tabsWithWords ? tabs.filter(({ id: which, mark }) => tabsWithWords.includes(which) || mark !== undefined) : tabs
   /** On a phone one button stands for all of them. */
@@ -460,7 +461,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     <SideTabMarksContext.Provider value={marks}>
     <DocumentMenuContext.Provider value={menu}>
     <DocumentAlertsContext.Provider value={alerts}>
-      <div ref={frame} className="document-frame" data-document-frame="" data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width}px`, '--panel-w': `${fit.panel.width}px` } as CSSProperties}>
+      <div ref={frame} className="document-frame" data-document-frame="" data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width / 16}rem`, '--panel-w': `${fit.panel.width / 16}rem` } as CSSProperties}>
         <nav
           aria-label={t(treeWords.name)}
           aria-labelledby={TREE_TITLE_ID}
@@ -522,7 +523,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
         >
           {!isPhone && <Edge part="panel" at={fit.panel} label={t('specs.frame.panelWidth')} onWidth={(width) => chooseFrame(userId, 'panel', { width })} first={PANEL_WIDTH.initial} />}
           <div className="frame-head">
-            <div role="tablist" aria-label={t('specs.frame.panel')} className="frame-tabs" onKeyDown={onTabKey}>
+            <div role="tablist" aria-label={t('specs.frame.panel')} className="frame-tabs" data-marked={marked} onKeyDown={onTabKey}>
               {tabs.map(({ id: which, words, hint, Icon, mark }) => (
                 <button
                   key={which}
@@ -545,7 +546,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
             </div>
             <FrameButton icon={isPhone ? X : PanelRightClose} words={t('specs.frame.closePanel')} onClick={foldPanel} data={{ 'data-frame-close-panel': '' }} />
           </div>
-          <DocumentAlerts list={alerts} hasLittleRoom={isPhone && tab === 'agent'} />
+          <DocumentAlerts list={alerts} tab={tab} hasLittleRoom={isPhone && tab === 'agent'} />
           {SIDE_TABS.map((which) => (
             <div
               key={which}
@@ -636,7 +637,7 @@ function Edge({ part, at, label, first, onWidth }: { part: FramePart; at: { widt
   const side = (edge: HTMLElement) => (getComputedStyle(edge).direction === 'rtl' ? -1 : 1) * (part === 'tree' ? 1 : -1)
   const within = (width: number) => onWidth(Math.min(at.max, Math.max(at.min, width)))
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (drag.current) within(drag.current.width + (event.clientX - drag.current.x) * side(event.currentTarget))
+    if (drag.current) within(drag.current.width + ((event.clientX - drag.current.x) / textScale()) * side(event.currentTarget))
   }
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     drag.current = null

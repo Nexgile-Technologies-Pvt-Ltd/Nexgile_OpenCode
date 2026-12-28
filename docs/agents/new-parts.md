@@ -47,7 +47,7 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 | `opn` | Interfaces for programs, pipelines and agents of other makers: [tokens with rights](studio-for-programs.md), and [a package from a build server](build-server.md) |
 | `flw` | New steps, new starts, new ways to repair a flow, a project as a file, notes on the picture |
 | `sbx` | Code and a computer in a closed place |
-| `lib` | Finding, sharing and beginning |
+| `lib` | Finding, sharing and beginning, and the [short tours](tours.md) |
 | `mem` | What agents remember |
 | `hst` | A Runtime that nobody has to install |
 

@@ -19,7 +19,7 @@ export type StudioScope = (typeof STUDIO_SCOPES)[number]
  * - `signing_key`: the key that signs releases, and how long a test report counts;
  * - `members`: who sees a project, who may do what in it, and the groups;
  * - `unlock`: lock and unlock a project, a part of it or the cases of its tests, and take a case as right or wrong;
- * - `marks`: say how good an answer is, to see whether a judge says the same as people do;
+ * - `marks`: say how good an answer is, or which class of a step is right, to see whether a judge or a model says the same as people do;
  * - `store`: what everybody may take from the app store;
  * - `skills`: what every project may take from the library of skills;
  * - `runtimes`: connect a Runtime, give it a new code, disconnect it;

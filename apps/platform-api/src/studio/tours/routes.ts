@@ -1,4 +1,4 @@
-/** The routes of the short tours of Studio (LIB-5, `STUDIO_TOUR_ROUTES`): a person reads and writes only what is theirs (`user_tours`, migration 0518). */
+/** The routes of the short tours of Studio (LIB-5, `STUDIO_TOUR_ROUTES`): a person reads and writes only what is theirs (`user_tours`, migration 0519). */
 import type { STUDIO_TOUR_ROUTES, StudioToursSeen } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'

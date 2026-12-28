@@ -130,7 +130,7 @@ describe('on the page', () => {
     const second = await another()
     desk.script = ({ answers }): Says => (answers.length === 0 ? { tool: 'get-invoice', input: { invoiceId: 'INV-1' } } : answers.length === 1 ? { tool: 'find-rules', input: { question: 'How long can a lamp be returned?' } } : 'INV-1 is **paid** [source 1]. A lamp can go back within 30 days [source 2].')
     expect(await save({ ...TEAMS, knowsPeople: true }, { secret: SECRET })).toMatchObject({ status: 200, state: 'changed', proposal: null })
-    expect((await listed()).channels).toMatchObject([{ channel: 'teams', title: 'Microsoft Teams', state: 'works', bot: 'Finance agents', agents: [{ id: 'helpdesk.refunds', title: 'Refunds' }], address: 'https://tools.example.com/agents/api/v1/channels/teams/finance' }])
+    expect((await listed()).channels).toMatchObject([{ channel: 'teams', title: 'Microsoft Teams', state: 'works', bot: 'Finance agents', place: null, agents: [{ id: 'helpdesk.refunds', title: 'Refunds' }], address: 'https://tools.example.com/agents/api/v1/channels/teams/finance' }])
     expect((await listed()).others).toEqual([{ channel: 'slack', title: 'Slack' }, { channel: 'telegram', title: 'Telegram' }])
     const now = await channel()
     expect(now).toMatchObject({ from: 'page', isReady: true, settings: { ...TEAMS, knowsPeople: true }, secrets: [{ name: 'secret', state: 'kept', changedBy: { id: ada.id, name: 'Ada' } }, { name: 'certificate', state: 'missing' }] })

@@ -21,7 +21,10 @@ let shop: string
 const AREA = '/api/v1/areas/finance'
 beforeAll(async () => {
   service = await TokenService.start()
-  w = await askedWorld((text) => world.settings(service.settings(text)).replace(/^ {4}features: \[chat\]\n/gm, ''), undefined, ['a2a', 'files', 'chat'])
+  // with a server that is not asked here, and that gets a header of whoever talks
+  const tools = '      tools: { kind: mcp, settings: { url: "http://127.0.0.1:9/mcp", sign_in: none, pass_on: [x-acme-tenant] } }\n'
+  const settings = (text: string): string => world.settings(service.settings(text)).replace(/^ {4}features: \[chat\]\n/gm, '').replace(/^( {4}connections:\n)(?= {6}ledgerly:)/m, `$1${tools}`)
+  w = await askedWorld(settings, undefined, ['a2a', 'files', 'chat', 'budgets', 'settings', 'mcp'])
   await helpdeskIn(w.program, withDamage())
   ada = await addPerson(w.program, 'Ada', { finance: ['administrator'] })
   const talker = async (name: string, ...roles: string[]) => new Talker(() => w.program, await addPerson(w.program, name, { finance: roles }))
@@ -43,10 +46,10 @@ beforeEach(() => {
 type Parts = Array<{ text?: string; data?: unknown; raw?: string; filename?: string; mediaType?: string; url?: string }>
 const message = (what: string | Parts, more: object = {}) => ({ messageId: crypto.randomUUID(), role: 'ROLE_USER', parts: typeof what === 'string' ? [{ text: what }] : what, ...more })
 const inTheName = async (who: Talker): Promise<TestCaller> => ({ id: 'token', headers: { authorization: `Bearer ${await service.personToken(who.who.id)}` } })
-async function rpc(who: Talker | TestCaller, method: string, params: unknown): Promise<{ status: number; result?: any; error?: any }> {
+async function rpc(who: Talker | TestCaller, method: string, params: unknown, more: Record<string, string> = {}): Promise<{ status: number; result?: any; error?: any; headers: Headers }> {
   const caller = who instanceof Talker ? await inTheName(who) : who
-  const { status, body } = await call(w.program, caller, 'POST', '/a2a/finance/refunds', { jsonrpc: '2.0', id: 1, method, params }, { 'a2a-version': '1.0' })
-  return { status, result: body.result, error: body.error }
+  const { status, body, headers } = await call(w.program, caller, 'POST', '/a2a/finance/refunds', { jsonrpc: '2.0', id: 1, method, params }, { 'a2a-version': '1.0', ...more })
+  return { status, result: body.result, error: body.error, headers }
 }
 const send = (who: Talker | TestCaller, given: object, configuration?: object) => rpc(who, 'SendMessage', { message: given, ...(configuration && { configuration }) })
 const taskOf = async (sent: Promise<{ result?: any; error?: any }>): Promise<any> => {
@@ -175,9 +178,15 @@ describe('what the agent does', () => {
     world.script = ({ answers }): Says => (answers.length === 0 ? book('12.00', 'INV-1') : 'I have not booked it.')
     const task = await taskOf(send(mia, message('Refund INV-1.')))
     const { approval } = task.status.message.parts[1].data
-    const over = await taskOf(send(mia, message([{ data: { approval, answer: 'no', reason: 'It was a mistake.' } }], { taskId: task.id })))
+    const about = { taskId: task.id }
+    // what somebody wants instead goes with a no alone, and is an object
+    expect((await send(mia, message([{ data: { approval, answer: 'yes', wanted: { amount: '2.00' } } }], about))).error).toMatchObject({ code: -32602 })
+    expect((await send(mia, message([{ data: { approval, answer: 'no', wanted: 'less' } }], about))).error).toMatchObject({ code: -32602, message: expect.stringContaining('wanted') })
+    const over = await taskOf(send(mia, message([{ data: { approval, answer: 'no', reason: 'It was a mistake.', wanted: { invoiceId: 'INV-1', amount: '2.00' } } }], about)))
     expect([over.status.state, textOf(over)]).toEqual(['TASK_STATE_COMPLETED', 'I have not booked it.'])
     expect(world.refunds).toHaveLength(before)
+    const { events } = (await olga.ask('GET', `/runs/${task.id}/events`)).body
+    expect(events.map(({ event }: any) => event).find(({ type }: any) => type === 'approval.decided')).toMatchObject({ result: 'refused', decisions: [{ person: mia.who.id, reason: 'It was a mistake.', wanted: { invoiceId: 'INV-1', amount: '2.00' } }] })
   })
 
   test('can need somebody else: then the task waits, and says so', async () => {
@@ -242,6 +251,25 @@ describe('a message', () => {
     const { error } = await send(olga, message('Hello'))
     expect(error).toMatchObject({ code: -32000, message: 'This person may not talk with this agent.' })
     expect(world.heard).toEqual([])
+  })
+
+  test('brings the headers that a server of the area gets, as on the page', async () => {
+    const { result } = await rpc(mia, 'SendMessage', { message: message('Good day.') }, { 'x-acme-tenant': 'north', 'x-other': 'no' })
+    // what somebody has said to an agent is shown to nobody else, and neither is this
+    const [first] = await w.program.runtime.record.withNumbers({ areaId: 'finance', runId: result.task.id, numbers: [1], size: { ofOne: 10_000, ofAll: 10_000 } })
+    expect(first!.event).toMatchObject({ type: 'run.started', headers: { 'x-acme-tenant': 'north' } })
+    expect((await rpc(mia, 'SendMessage', { message: message('Good day.') }, { 'x-acme-tenant': 'n\u00f6rth' })).error).toMatchObject({ code: -32602 })
+  })
+
+  test('that the budget of the agent does not take any more is refused, and says when to come again', async () => {
+    const set = async (runs: number, replaces: number | null) =>
+      (await call(w.program, ada, 'PUT', `${AREA}/settings/budgets.helpdesk`, { value: { for: 'package', package: 'helpdesk', per: 'month', runs, atEnd: 'refuse' }, replaces, reason: 'For a test' }))
+    const made = await set(1, null)
+    expect(made).toMatchObject({ status: 200 })
+    const { status, error, headers } = await send(mia, message('Good day.'))
+    expect([status, Date.parse(headers.get('retry-after') ?? '') > Date.now(), error.data[0].metadata.reason]).toEqual([429, true, 'budget_over'])
+    expect((await set(1_000_000, made.body.number)).status).toBe(200)
+    expect((await taskOf(send(mia, message('Good day.')))).status.state).toBe('TASK_STATE_COMPLETED')
   })
 
   test('that the model does not answer ends without a result, and says so', async () => {

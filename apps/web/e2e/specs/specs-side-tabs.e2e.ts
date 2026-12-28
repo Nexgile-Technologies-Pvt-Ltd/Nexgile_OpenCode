@@ -66,6 +66,15 @@ ${extra}`
 
 const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
 const tab = (page: Page, name: SideTab) => page.locator(`[data-frame-tab="${name}"]`)
+/** The tabs whose word does not fit in the room that it has. Where a tab is a picture, its word is for who hears the page. */
+const wordsCut = (page: Page) =>
+  page.locator('[data-frame-tab]').evaluateAll((all) =>
+    all.filter((each) => {
+      const words = each.querySelector<HTMLElement>('.frame-tab-words')!
+      const isCut = getComputedStyle(words).position !== 'absolute' && words.scrollWidth > words.clientWidth
+      return isCut || each.scrollWidth > each.clientWidth + 1
+    }).map((each) => each.textContent),
+  )
 const count = (page: Page, name: SideTab) => tab(page, name).locator('.frame-mark-count')
 const isUnsent = (page: Page, name: SideTab) => tab(page, name).locator('[data-tab-unsent]')
 const section = (page: Page, id: string) => page.locator(`[data-side-section="${id}"]`)
@@ -191,6 +200,9 @@ test.describe('the four tabs beside a document', () => {
     // A version of somebody else is new until the person looks; their own is not
     await clientOf(team, team.people[EDDIE]).call('specs.versions.create', { params: { orgId: team.orgId, documentId: documents.requirements! }, body: { name: 'Before the review' } })
     await expect(tab(page, 'history').locator('[data-tab-new]')).toBeVisible({ timeout: 20_000 })
+    // two marks take their room from the space around the words, and not from the words
+    expect(await wordsCut(page)).toEqual([])
+    for (const name of SIDE_TABS) expect((await tab(page, name).locator('.frame-tab-words').boundingBox())!.width, name).toBeGreaterThan(20)
     await showTab(page, 'history')
     await expect(section(page, 'history')).toContainText('Before the review')
     await expect(tab(page, 'history').locator('.frame-mark')).toHaveCount(0)
@@ -664,7 +676,7 @@ test.describe('the four tabs beside a document', () => {
       await expect(page.locator(`#${CSS_ID(await tab(page, name).getAttribute('aria-controls'))}`)).toBeVisible()
     }
     // The words of the tabs are whole at the first width, and at the smallest each still has its name
-    const cut = () => page.locator('[data-frame-tab]').evaluateAll((all) => all.filter((each) => each.scrollWidth > each.clientWidth + 1).map((each) => each.textContent))
+    const cut = () => wordsCut(page)
     expect(await cut()).toEqual([])
     const separator = page.locator('[data-frame-separator="panel"]')
     await separator.focus()

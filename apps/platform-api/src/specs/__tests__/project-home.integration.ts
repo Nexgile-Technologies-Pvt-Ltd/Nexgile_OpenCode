@@ -282,11 +282,11 @@ describe('needs attention', () => {
     const p = await newProject()
     const spec = await newSpec(p.id)
     const doc = spec.docs.design!
-    const suggest = async (author: Person) => {
+    const suggest = async (author: Person, source: 'person' | 'agent' = 'person') => {
       const id = Bun.randomUUIDv7()
       await w.t.admin`
         insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_key, kind, anchor, after_text, created_at, updated_at)
-        values (${id}, ${A}, ${p.id}, ${doc}, ${author.userId}, 'person', ${`person:${author.userId}`}, 'insert', ${{ type: 'document' }}::jsonb, 'More', ${new Date(w.clock.now)}, ${new Date(w.clock.now)})`
+        values (${id}, ${A}, ${p.id}, ${doc}, ${author.userId}, ${source}, ${`${source}:${author.userId}`}, 'insert', ${{ type: 'document' }}::jsonb, 'More', ${new Date(w.clock.now)}, ${new Date(w.clock.now)})`
       return id
     }
     const first = await suggest(P.editor)
@@ -297,6 +297,9 @@ describe('needs attention', () => {
     await suggest(P.mia)
     expect((await homeOf(P.editor, p.id)).needsAttention.suggestions.items[0]).toMatchObject({ documentId: doc, pending: 1 })
     expect((await homeOf(P.owner, p.id)).needsAttention.suggestions.items[0]).toMatchObject({ pending: 3 })
+    // what an agent wrote for Mia waits for her too
+    await suggest(P.mia, 'agent')
+    expect((await homeOf(P.mia, p.id)).needsAttention.suggestions.items[0]).toMatchObject({ pending: 3 })
     await w.t.admin`update spec_suggestions set status = 'rejected', decided_at = now(), decided_by = ${P.owner.userId} where document_id = ${doc}`
     expect(await countsOf(p.id, 'suggestions')).toEqual({ owner: 0, admin: 0, editor: 0, mia: 0, commenter: 0, victor: 0 })
     expect(first).toEqual(expect.any(String))

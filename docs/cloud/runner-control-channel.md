@@ -495,7 +495,8 @@ accounts and secret names it uses, never a value) so that a project admin can ap
 
 HND-02's `handoff` service (`sub: platform:handoff`) calls `workspaces:get`, `threads:startWorkItemThread`,
 `threads:stopThread` and `threads:getProject`, acting for the person who asked for the cloud run; it receives no
-pushes (a run's thread reports back through the runner events `work_item_thread.changed` and, for a run that was
+pushes (a run's thread reports back through the runner events `work_item_thread.changed`, whose `stopReason` is also
+`ai_limit` or `ai_failed` while a thread at work waits to ask its AI model again, and, for a run that was
 asked for its steps, `work_item_thread.steps`: how each step of the round stands, with counts, a sentence each and what
 it cost, and once the thread has reported what the second agent's checks left for the person, never a file's text, and `work_item_thread.tried`: how its change was tried out in the running application, with
 a result, a sentence and the second of the recording for each "Done when" line;

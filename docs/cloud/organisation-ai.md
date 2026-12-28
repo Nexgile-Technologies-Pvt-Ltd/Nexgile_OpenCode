@@ -59,6 +59,11 @@ refused for it yet.
 four characters. It is decrypted only for the runner of a workspace in the connection's scope, for one answer. **Replace
 key** stores a new one; the old one is gone at once.
 
+**The first connection is the default.** When an organisation that has no connection adds one for all workspaces, it becomes the
+[default shared connection](#policies) by itself, so that the agents of Specs can answer from then on. A later one does not, nor one for
+chosen workspaces, nor the first one while [Nexgile's model](#nexgiles-model) answers. This finishes no step of the [setup](setup.md):
+nobody has looked at the policies by it (`updatedAt` stays `null`).
+
 **Deleting** a connection removes it from every workspace at their next fetch; sessions running on it stop working at
 their next call. When it was the policy's default connection, the default is cleared.
 

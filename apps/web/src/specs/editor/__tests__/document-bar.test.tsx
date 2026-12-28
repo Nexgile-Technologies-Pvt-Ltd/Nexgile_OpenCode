@@ -205,10 +205,10 @@ describe('what waits for the person', () => {
   test('the heaviest two are drawn, a button opens the others; nothing waits, nothing is drawn', () => {
     const list = new PageList<DocumentAlert>()
     // only the place where a screen reader hears of the next one
-    expect(render(<DocumentAlerts list={list} />)).toBe('<p role="status" class="sr-only" data-alerts-said=""></p>')
+    expect(render(<DocumentAlerts tab="agent" list={list} />)).toBe('<p role="status" class="sr-only" data-alerts-said=""></p>')
     list.give('one', [alert('light', 10), alert('heavy', 100)])
     list.give('two', [alert('middle', 50), alert('lightest', 1)])
-    const html = render(<DocumentAlerts list={list} />)
+    const html = render(<DocumentAlerts tab="agent" list={list} />)
     expect([...html.matchAll(/data-document-alert="([^"]+)"/g)].map((match) => match[1])).toEqual(['heavy', 'middle'])
     expect(ALERTS_SHOWN).toBe(2)
     expect(html).toContain('data-document-alerts-more="2"')
@@ -245,7 +245,7 @@ describe('the line of the phases', () => {
   test('says which one is open and which are approved, and each other one is a link', () => {
     const html = render(<PhaseLine phases={[phase('requirements', { isDone: true }), phase('design', { isCurrent: true }), phase('tasks')]} />)
     expect([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1])).toEqual(['/s/requirements', '/s/tasks'])
-    expect(html).toMatch(/aria-current="page"[^>]*>design/)
+    expect(html).toMatch(/aria-current="page"[^>]*><span>design<\/span>/)
     expect(textOf(html)).toContain(`requirements ${en('specs.approvals.state.approved')}`)
   })
 
@@ -253,7 +253,7 @@ describe('the line of the phases', () => {
     expect(render(<PhaseLine phases={[]} />)).toBe('')
     const html = render(<PhaseLine phases={[phase('design'), phase('orders.yaml', { isCurrent: true, isPart: true })]} />)
     expect(html).toMatch(/<li data-phase="orders\.yaml" data-part="">/)
-    expect(html).toMatch(/aria-current="page"[^>]*>orders\.yaml/)
+    expect(html).toMatch(/aria-current="page"[^>]*><span>orders\.yaml<\/span>/)
   })
 })
 

@@ -5,7 +5,7 @@
  * It works a day with Studio, and a day without, on releases that people of Studio asked for, approved and signed (STU-8). Its settings have
  * nothing of Studio but the public half of the key that signs there. Everything that arrives here from it is kept and searched for what must
  * not leave the company. It also runs the tests of a draft that somebody starts in Studio (#1470), holds the rules of a unit (ORG-3) and the content rules of
- * the organisation (SAF-1), and gives a case of the company as a test (QUA-3).
+ * the organisation (SAF-1), looks at a text that somebody tries with them (SAF-2), and gives a case of the company as a test (QUA-3).
  *
  * Run by `bun run test:platform studio/runtimes/__tests__/real` with TEST_DATABASE_URL; it needs openssl.
  */
@@ -15,7 +15,8 @@ import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
-import { StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
+import { COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
+import { StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
@@ -32,6 +33,8 @@ import { contentRulesForRuntimes } from '../../content-rules/for-runtimes.ts'
 import { orgRulesHold, studioEnv } from '../../env.ts'
 import { releasesWorld, textOf, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
 import { RELEASES } from '../../releases/list.ts'
+import { CLASSES, DIGEST, mailbox } from '../../classes/__tests__/classes-world.ts'
+import { classesKeeper } from '../../classes/measure.ts'
 import { measurementKeeper } from '../../judges/measure.ts'
 import { roundKeeper } from '../../rounds/told.ts'
 import { reportKeeper } from '../../releases/test-runs.ts'
@@ -342,7 +345,7 @@ beforeAll(async () => {
   }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }), simulate: roundKeeper }, ...keys,
+    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }) }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -837,6 +840,63 @@ test.skipIf(!hasOpenssl)('simulated users talk with an agent, also when the prog
   }
 }, 300_000 + Number(process.env.NEXGILE_KILLS ?? 2) * 60_000)
 
+test.skipIf(!hasOpenssl)('the model of a Runtime says how sure it is of marked cases, also when the program is killed, and no mark leaves Studio (FLW-6)', async () => {
+  const model = startScriptedModel()
+  try {
+    let isOpen = false
+    const prompts: string[] = []
+    // a letter that asks for something with "send" is an order. The letters of the classes stand in the question, in another order each time
+    model.script = async ({ asked }) => {
+      prompts.push(...asked)
+      while (!isOpen) await Bun.sleep(100)
+      const [text] = asked
+      const titles = [...text!.matchAll(/^([A-C])\. (.+?): /gm)].map(([, letter, title]) => [letter!, title!] as const)
+      // the letter stands after the classes, one of which has an example with these words
+      const right = text!.slice(text!.indexOf('<data-')).includes('Please send') ? 'Order' : 'Question'
+      const percent = Object.fromEntries(titles.map(([letter, title]) => [letter, title === right ? 90 : 5]))
+      return { says: { class: titles.find(([, title]) => title === right)![0], percent, reason: `It is about ${right}.` } }
+    }
+    settings = settings.replace('  connections: { ', () => `  connections: { sorting: { kind: openai-compatible, address: "${model.url}", key: none }, `)
+      .replace('    try-out: { ', '    try-out: { small: { connection: sorting, model: quick-model-1, prices: { input: "1.00", output: "2.00" } }, ')
+    writeFileSync(settingsFile, settings)
+    arrived.length = 0
+    const editor = await r.fresh(c.members.A.editor)
+    const studio = async (method: string, rest: string, body?: unknown, status = 200) => {
+      const answer = await w.call(editor, method, `/api/v1/orgs/${c.orgA.id}/studio${rest}`, body)
+      expect([rest, answer.status, answer.text.slice(0, 400)]).toEqual([rest, status, expect.any(String)])
+      return answer.body
+    }
+    const draft = await studio('POST', '/projects', { title: 'Mailbox', files: mailbox() }, 201)
+    const at = `/projects/${draft.id}/classes/mailbox/sort`
+    const letters = [['Please send me two chairs.', 'order'], ['When do you open?', 'question'], ['Please send me word when you open.', 'question'], ['Not marked', null]]
+    const { cases } = await studio('POST', `${at}/cases`, { cases: letters.map(([of, right]) => ({ of, class: right })) }, 201)
+
+    const first = await startRuntime()
+    const place = async () => (await studio('GET', at)).places.find((one: Record<string, any>) => one.area === 'try-out')
+    await untilShown('Studio hears of the model', async () => (await place())?.isThere && (await place()).roles?.includes(CLASSES.model))
+    const started = await studio('POST', `${at}/measure`, { of: DIGEST, runtimeId: (await place()).runtimeId, area: 'try-out' }, 201)
+    const now = async () => (await studio('GET', at)).measurement
+    await until('the model is asked', async () => prompts.length > 0)
+    expect(await now()).toMatchObject({ id: started.id, state: 'running' })
+    expect(await first.stop('SIGKILL')).not.toBe(0)
+    isOpen = true
+    const second = await startRuntime()
+    await pass(3 * MINUTE)
+    await untilShown('the result came', async () => !['running', 'waiting'].includes((await now()).state), 60_000)
+    expect(await now()).toMatchObject({ id: started.id, state: 'done', message: null, model: 'quick-model-1', cases: 3, none: 0, costUsd: expect.stringMatching(/^0\.0*[1-9]/) })
+    expect((await studio('GET', at)).cases.map(({ said }: Record<string, any>) => said)).toEqual([{ class: 'order', score: '0.90' }, { class: 'question', score: '0.90' }, { class: 'order', score: '0.90' }, null])
+    expect(await studio('GET', `${at}/cases/${cases[2].id}`)).toMatchObject({ reason: 'It is about Order.' })
+    // the model got the question, the classes and the letter. Which one is right is in no request of the Runtime and in no question of the model
+    expect(prompts.every((prompt) => prompt.includes('What does the customer want?') && !prompt.includes('Not marked'))).toBe(true)
+    expect(arrived.filter(({ text }) => text.includes('/package'))).toEqual([])
+    expect(second.log.filter(({ level }) => level === 'error')).toEqual([])
+    expect(JSON.stringify([...first.log, ...second.log])).not.toMatch(/two chairs|When do you/)
+    expect(await second.stop()).toBe(0)
+  } finally {
+    await model.stop()
+  }
+})
+
 test.skipIf(!hasOpenssl)('the rules of a unit arrive in the network of the company, hold there while Studio is away and after a restart, and end when they are taken back', async () => {
   // the tests before this one may have written another list
   settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, rules]\n').replace('features: [signs]', 'features: [budgets, signs]')
@@ -949,6 +1009,54 @@ test.skipIf(!hasOpenssl)('content rules of the organisation: approved in Studio,
   await until('the areas decide again', async () => JSON.stringify(await inEach()) === JSON.stringify(plain), 60_000)
   expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
   expect(await there.stop()).toBe(0)
+})
+
+test.skipIf(!hasOpenssl)('a text that somebody tries in Studio is looked at in the network of the company, by its server and with its rules, and nobody on the way can read it', async () => {
+  const [before, word] = [settings, 'Quetzalcoatl']
+  const letter = `Send the plans of ${word} to DE89 3704 0044 0532 0130 00.`
+  const server = await companyServer((asked) => (JSON.stringify(asked).includes(word) ? { decision: 'ask', reason: 'It names a plan.' } : { decision: 'go_on' }), { now: () => new Date(w.clock.now) })
+  try {
+    settings = `${settings.replaceAll(/features: \[[^\]]*\]/g, 'features: [organization_rules, signs]').replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, try]\n')}checks:
+  export-control: { kind: http, name: Export control, url: "${server.url}", requireTls: false, secret: { env: CHECK_SECRET }, seconds: 5 }
+`
+    writeFileSync(settingsFile, settings)
+    t.env.CHECK_SECRET = environment.CHECK_SECRET = COMPANY_SECRET
+    await command('studio', 'leave')
+    const { id, code, shown } = await makeRuntime('Abendstern')
+    const there = await startRuntime()
+    expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+    await untilShown('Studio hears that it looks at texts', async () => (await shown()).areas.some(({ texts }) => texts))
+    expect((await shown()).areas.map(({ id: area, texts }) => [area, texts ?? false])).toContainEqual(['finance', false])
+    const { A } = c.members
+    const rules = { content: { own: [{ name: 'Board', words: ['Bluebird'], then: 'hide', secret: true }] }, checks: { 'export-control': { places: ['input'] } } }
+    const { newest } = StudioContentRulesPage.parse((await w.call(await r.fresh(A.admin), 'GET', `/api/v1/orgs/${c.orgA.id}/studio/content-rules`)).body)
+    const draft = await w.call(await r.fresh(A.admin), 'PUT', `/api/v1/orgs/${c.orgA.id}/studio/content-rules/draft`, { draft: null, newest: newest?.version.number ?? null, rules })
+    expect([draft.status, draft.text.slice(0, 300)]).toEqual([200, expect.any(String)])
+    const tried = async (text: string) => {
+      const answer = await w.call(await r.fresh(A.admin), 'POST', `/api/v1/orgs/${c.orgA.id}/studio/content-rules/try/runtime`, { rules: 'draft', place: 'input', projectId: project, runtimeId: id, area: 'sandbox', text })
+      expect([answer.status, answer.text.slice(0, 300)]).toEqual([200, expect.any(String)])
+      return StudioRuleTried.parse(answer.body).tried
+    }
+    arrived.length = 0
+    const found = await tried(`${letter} It is about Bluebird.`)
+    expect(found).toMatchObject({ verdict: 'ask', gaps: [] })
+    expect(found.reads.filter((part) => typeof part !== 'string')).toEqual([{ kind: 'iban', number: expect.any(String) }, { kind: 'own', number: expect.any(String) }])
+    expect(found.found).toContainEqual({ what: 'server', name: 'Export control', says: 'ask', reason: 'It names a plan.', isAway: false, places: ['input'] })
+    expect(await tried('Good morning.')).toMatchObject({ verdict: 'pass', reads: ['Good morning.'], found: [], gaps: [] })
+    // the server of the company has read it, and neither what came to Studio from there, nor its tables, nor the log has a word of it
+    expect(JSON.stringify(server.asked)).toContain(word)
+    expect(JSON.stringify(server.asked)).not.toMatch(/DE89|Bluebird/)
+    expect(arrived.filter(({ path }) => path.includes('/orders/')).length).toBeGreaterThan(0)
+    expect(arrived.filter(({ text }) => text.includes(word) || text.includes('names a plan'))).toEqual([])
+    expect(await w.t.admin`select id from studio_runtime_orders where kind = 'text'`).toHaveLength(0)
+    expect(JSON.stringify(there.log)).not.toContain(word)
+    expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+    expect(await there.stop()).toBe(0)
+  } finally {
+    settings = before
+    writeFileSync(settingsFile, settings)
+    await server.stop()
+  }
 })
 
 test.skipIf(!hasOpenssl)('a case of the company becomes a test of the project: two people agree, no word of the customer leaves, it comes once after Studio was away, and it fails with the version that made the mistake', async () => {

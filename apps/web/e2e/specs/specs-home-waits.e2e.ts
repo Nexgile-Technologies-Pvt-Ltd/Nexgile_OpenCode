@@ -198,7 +198,7 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     },
   },
   suggestion: {
-    opens: (page) => page.locator('[data-suggestion-id]').getByText('every hour').first(),
+    opens: (page) => page.locator('[data-suggestion-id]').getByText(/every hour|take gift cards/).first(),
     async does(page) {
       await page.locator('[data-suggestion-id] [data-suggestion-reject]').first().click()
       await expect(page.locator('[data-suggestion-reject]')).toHaveCount(0)
@@ -228,15 +228,21 @@ test('one of each kind: the first button of the home opens the exact place, the 
 
   await openShown(page, team, url, read(page, IN_ORDER.length))
   await mark(page)
-  for (const [at, kind] of IN_ORDER.entries()) {
-    await test.step(kind, async () => {
-      await expect.poll(() => kinds(page), soon).toEqual(IN_ORDER.slice(at, at + 5))
+  const waiting: ProjectWaitKind[] = [...IN_ORDER]
+  for (let at = 0; at < waiting.length; at++) {
+    const kind = waiting[at]!
+    const shown = waiting.slice(at, at + 5)
+    // what the agent makes of the meeting are suggestions in the name of who asked for them: they wait in their turn
+    if (kind === 'meeting') waiting.push('suggestion')
+    const after = waiting.slice(at + 1)
+    await test.step(`${at + 1}: ${kind}`, async () => {
+      await expect.poll(() => kinds(page), soon).toEqual(shown)
       await rows(page).first().locator('[data-wait-go]').click()
       await expect(PLACES[kind].opens(page).first()).toBeInViewport({ timeout: 20_000 })
       await PLACES[kind].does(page)
       await page.goBack()
-      await expect(read(page, IN_ORDER.length - at - 1)).toBeVisible(soon)
-      await expect(row(page, kind)).toHaveCount(0)
+      await expect(read(page, after.length)).toBeVisible(soon)
+      await expect(row(page, kind)).toHaveCount(after.filter((other) => other === kind).length)
       await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
     })
   }

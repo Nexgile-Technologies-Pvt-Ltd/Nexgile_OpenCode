@@ -20,7 +20,7 @@ import type { SpecsAction, SpecsProjectRef, SpecsRole } from '../authz.ts'
 import { contractScopeOn } from '../demands/handlers.ts'
 import { deputiesNow, standsInFor, type DeputiesAt } from '../deputies/store.ts'
 import { expertInterviewsOn } from '../expert-interviews/env.ts'
-import { callsToDecide, clausesToDeliver, DOCUMENT_COLUMNS, expertQuestionsFor, iso, openApprovals, proposalsToDecide } from '../home-lists.ts'
+import { callsToDecide, clausesToDeliver, DOCUMENT_COLUMNS, expertQuestionsFor, iso, openApprovals, proposalsToDecide, suggestedTo } from '../home-lists.ts'
 import { pointDocuments } from '../open-points/store.ts'
 import { answersOf, notHidden } from '../page-alerts/answers.ts'
 import { alertsReader, findAlerts, type AlertsReader } from '../page-alerts/read.ts'
@@ -501,7 +501,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
         select g.document_id, count(*)::int as pending, min(g.created_at) as since, (array_agg(g.id order by g.created_at, g.id))[1] as "suggestionId",
           bool_and(g.source <> 'person') as "byAgent", count(distinct g.author_user_id)::int as authors, (array_agg(g.author_user_id order by g.created_at, g.id))[1] as author
         from spec_suggestions g
-        where g.org_id = ${tx.orgId} and g.project_id = ${project.id} and g.status = 'pending' and g.author_user_id is distinct from ${reader.userId}::uuid
+        where g.org_id = ${tx.orgId} and g.project_id = ${project.id} and g.status = 'pending' and ${suggestedTo(tx, reader.userId)}
         group by g.document_id
       ) g
       join spec_documents d on d.org_id = ${tx.orgId} and d.id = g.document_id and d.deleted_at is null

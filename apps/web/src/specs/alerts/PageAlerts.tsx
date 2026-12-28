@@ -97,6 +97,7 @@ function useCards(ctx: SpecDocumentContext, alerts: OpenAlerts, { problem, say, 
   const { t } = useTranslation()
   const { state, reload } = alerts
   const does = useWhatItDoes(ctx)
+  const hasWalk = useHasWalk(ctx)
   const asked = useAskedAlert()
   const [isGoneClosed, setGoneClosed] = useState<string | null>(null)
   const list = useContext(DocumentAlertsContext)
@@ -120,6 +121,8 @@ function useCards(ctx: SpecDocumentContext, alerts: OpenAlerts, { problem, say, 
       ...at,
       text,
       main,
+      // the list of the comments ends with the same: "Go through all 7, one question at a time"
+      ...(alert.kind === 'flags' && mayAct && hasWalk ? { offeredOn: 'comments' as const } : {}),
       quiet: {
         label: notNow,
         says: t('specs.comments.kinds.of', { action: notNow, name: title }),
@@ -159,6 +162,8 @@ function useAskedAlert(): PageAlertKind | null {
   return asked
 }
 
+const useHasWalk = (ctx: SpecDocumentContext): boolean => useFlag('specs.suggestion_answers', ctx.orgId) && mayWalk(ctx)
+
 /** What the button of each kind does. Null: the page has nothing yet that does it. */
 function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAction | null {
   const { t } = useTranslation()
@@ -170,7 +175,7 @@ function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAct
   const comments = useDocumentComments(ctx)
   const walk = walkStoreFor(platform, comments)
   const isWalking = useSyncExternalStore(walk.subscribe, () => walk.snapshot().isOpen, () => false)
-  const hasWalk = useFlag('specs.suggestion_answers', ctx.orgId) && mayWalk(ctx)
+  const hasWalk = useHasWalk(ctx)
   const [slug, key] = [org?.slug ?? null, projectKeyOfPage()]
   const place = slug !== null && key !== null ? { slug, key: decodeURIComponent(key) } : null
 

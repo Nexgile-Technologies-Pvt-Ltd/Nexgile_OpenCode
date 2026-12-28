@@ -22,6 +22,7 @@ import { workflowsOf } from '@nexgile/agent-picture/files'
 import { EmptyState } from '../EmptyState'
 import { Findings } from './Findings'
 import { WorkflowCanvas } from './WorkflowCanvas'
+import { useJoinedMarks, useScoreMarks } from '../classes/ScoreMarks'
 import { usePinMarks } from '../try/Pins'
 import { usePins } from '../try/use-pins'
 
@@ -56,7 +57,7 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   const goToNote = useCallback((place: { workflow: string | undefined; note: string | null }) => go(place.workflow, null, place.note), [go])
   const notes = useNotes({ client: platform, projectId: project.id, files, model: read.package.model, workflows, workflow: shownId, picture, noteId: note, editing: null, asFile, go: goToNote })
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
-  const marks = usePinMarks(usePins(platform, params, false), read.package.model, shownId)
+  const marks = useJoinedMarks(usePinMarks(usePins(platform, params, false), read.package.model, shownId), useScoreMarks({ client: platform, projectId: project.id, model: read.package.model, workflow: shownId, picture }))
   const closeNotes = notes?.closePage
   const onStep = useCallback((step: string | null) => {
     closeNotes?.()

@@ -8,6 +8,7 @@
  * - Renamed, deleted and added again: the use stays. Another project has its own numbers. A Viewer sees the numbers, a private chat is named
  *   nowhere; somebody of another organisation gets 404.
  * - Counting that fails, an answer of three seconds, two presses at once.
+ * - A first visit, before the team has a skill of its own: the list is in sight at once, the bar says what a skill is, the (i) more of it.
  * - Everything the page of before can do, from the menus and by keyboard; no skill at all; a page of a Viewer without what they may not do.
  * - 1440 to 320 pixels, zoom, light and dark, axe. The foot of **The agents learned something**. With the switch off: the page of before.
  * - With runner containers: two answers in chats with a skill are two uses.
@@ -118,7 +119,6 @@ test('one line for each skill by area with this month’s number; sort, search a
     await expect(area(page, 'old_systems').locator('[data-row]')).toHaveCount(6)
     await expect(area(page, 'coding_agents').locator('[data-row]')).toHaveCount(1)
     await expect(page.locator('[data-skills-home] [data-row]')).toHaveCount(skills.length)
-    await expect(page.locator('[data-bar-part="fact"]')).toHaveText(w('fact_other', { shown: skills.length, max: 200 }))
   })
 
   await test.step('18 or more lines are in view at 1440 × 900', async () => {
@@ -148,6 +148,8 @@ test('one line for each skill by area with this month’s number; sort, search a
     await sort(page).selectOption('newest')
     await expect(page.locator('[data-skills-home] [data-row]').first()).toContainText('Word errors')
     await expect(line(page, 'Word errors')).toContainText(/Added /)
+    // the first of their own: how many there may be is of interest now
+    await expect(page.locator('[data-bar-part="fact"]')).toHaveText(w('fact_other', { shown: skills.length + 1, max: 200 }))
     await rated(newest, anyPage!, team.owner.userId, 9, 'up')
     await rated(newest, anyPage!, team.owner.userId, 1, 'down')
     await sort(page).selectOption('rated')
@@ -192,13 +194,15 @@ test('one line for each skill by area with this month’s number; sort, search a
   })
 
   await test.step('changed here: only the copy that the project changed', async () => {
-    await expect(only(page, 'changed')).toContainText('0')
+    await expect(only(page, 'unused')).toBeVisible()
+    await expect(only(page, 'changed'), 'a filter that finds nothing is not offered').toHaveCount(0)
     const copy = of('Phase planning')
     await seedDocument(team, copy.id, `---\nname: ${copy.name}\ndescription: "${copy.description}"\ncategory: work_items\n---\n\n# Phase planning\n\nWe plan in two weeks.\n`)
     await reloadShown(page, team, home(page))
     await only(page, 'changed').click()
     expect(await names(page)).toEqual(['Phase planning'])
     await expect(line(page, 'Phase planning')).toContainText(w('filter.changed'))
+    await expect(only(page, 'changed')).toContainText('1')
     await only(page, 'changed').click()
   })
 
@@ -357,6 +361,61 @@ test('counting fails, every answer takes three seconds, a press twice', async ({
   })
 })
 
+test('a first visit: the skills that are there are in sight at once, the bar says what a skill is, and one that is written has the way it had', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const { team, project, skills, open } = await shop(browser, specsTeam, [{ email: VIEWER, orgRole: 'viewer' }])
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const page = team.owner.page
+  const tip = (on: Page) => on.locator('[data-word-tip]')
+  const fact = (on: Page) => on.locator('[data-bar-part="fact"]')
+
+  await test.step('on a computer', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page)
+    await expect(page.locator('[data-skills-home] [data-row]')).toHaveCount(skills.length)
+    await expect(fact(page)).toHaveText(en('specs.help.empty.skills.sentence'))
+    await expect(page.locator('[data-place-empty]')).toHaveCount(0)
+    await expect(tip(page)).toHaveCount(0)
+    await expect(page.locator('[data-skills-only]'), 'nobody used one, so no filter leaves some of them').toHaveCount(0)
+    await expect(page.locator('[data-page-bar] [data-primary]')).toHaveText(en('specs.skills.page.newSkill'))
+    const inView = await page.locator('[data-skills-home] [data-row]').evaluateAll((rows) => rows.filter((row) => row.getBoundingClientRect().bottom <= window.innerHeight).length)
+    expect(inView).toBeGreaterThanOrEqual(18)
+    await expectNoSeriousViolations(page)
+    await page.locator('main [data-word-tip-open]').click()
+    await expect(tip(page)).toContainText(en('specs.help.word.skill.question'))
+    await page.locator('main [data-word-tip-open]').click()
+    await expect(tip(page)).toHaveCount(0)
+  })
+  await test.step('on a phone the first skills are in the first window', async () => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await reloadShown(page, team, home(page))
+    await expect(page.locator('[data-skills-home] [data-row]').nth(2)).toBeInViewport({ ratio: 1 })
+    expect(await sideways(page)).toEqual([])
+    await page.setViewportSize({ width: 1440, height: 900 })
+  })
+  await test.step('a filter in an address from elsewhere can be switched off, and the keyboard goes on at the search', async () => {
+    await open(page, '?only=changed')
+    await expect(page.locator('[data-nothing-found]')).toBeVisible()
+    await only(page, 'changed').focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[data-skills-home] [data-row]')).toHaveCount(skills.length)
+    await expect(only(page, 'changed')).toHaveCount(0)
+    await expect(search(page)).toBeFocused()
+  })
+  await test.step('Victor Viewer sees the same, without the way to write one', async () => {
+    const viewer = team.people[VIEWER]!.page
+    await open(viewer)
+    await expect(viewer.locator('[data-skills-home] [data-row]')).toHaveCount(skills.length)
+    await expect(fact(viewer)).toHaveText(en('specs.help.empty.skills.sentence'))
+    await expect(viewer.locator('[data-new-skill]')).toHaveCount(0)
+  })
+  await test.step('one is written: the bar says how many there are', async () => {
+    await made(team, project.id, 'house-words', 'House words')
+    await reloadShown(page, team, home(page))
+    await expect(fact(page)).toHaveText(w('fact_other', { shown: skills.length + 1, max: 200 }))
+  })
+})
+
 test('by keyboard and by thumb: from line to line, the menu, New skill; the foot on Automations; the page of before with the switch off', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const { team, skills, of, open } = await shop(browser, specsTeam)
@@ -372,6 +431,9 @@ test('by keyboard and by thumb: from line to line, the menu, New skill; the foot
     const menu = page.locator('[data-row-actions]')
     await expect(menu).toBeVisible()
     await page.keyboard.press('Escape')
+    // the menu gives the keyboard back once it is gone
+    await expect(menu).toHaveCount(0)
+    await expect(page.locator('[data-skills-home] [data-row]').nth(1).locator('[data-row-menu]')).toBeFocused()
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.press('ArrowUp')
     await page.keyboard.press('Enter')

@@ -1,0 +1,66 @@
+/** What a database answered to the question of a person: a chart, the lines, the file, and how it was asked (docs/agents/questions.md). */
+import { type AnswerWords, cellText, HowItWasAsked, readAnswer, sizeText, TableAnswerCard } from '@nexgile/ui/figures'
+import { useMemo } from 'react'
+import type { Answer } from '../../api/client.ts'
+import type { Texts } from '../../i18n/index.ts'
+import { lengthIn, tagOf } from '../../runs/lengths.ts'
+import { useAnswer, useTexts } from '../../state/console.tsx'
+import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { visible } from '../../ui/outside.ts'
+import { Waiting } from '../../ui/Page.tsx'
+import { Pill } from '../../ui/Pill.tsx'
+
+type Query = NonNullable<Answer<'conversations.tool'>['query']>
+
+const wordsOf = ({ t, language }: Texts): AnswerWords => ({
+  language: tagOf(language), yes: t('figures.yes'), no: t('figures.no'), nothing: t('figures.empty'), text: visible,
+  week: (week, year) => t('figures.week', { week, year }), quarter: (quarter) => t('figures.quarter', { quarter }), figure: (title, count) => t('figures.figure', { title, count }),
+  table: t('figures.table'), chart: t('figures.chart'), csv: t('figures.csv'), noLine: t('figures.noLine'),
+  unit: (title, unit) => t('figures.unit', { title, unit }), firstOf: (shown, all) => t('figures.firstOf', { shown, all }), all: (count) => t('figures.all', { count }), more: (count) => t('figures.more', { count }),
+})
+
+export function TableCard({ area, conversation, id }: { area: string; conversation: string; id: string }) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const { data, error } = useAnswer('conversations.tool', { params: { area, conversation, tool: id } })
+  const words = useMemo(() => wordsOf(texts), [texts])
+  const answer = useMemo(() => (data?.values === 'shown' ? readAnswer(data.data) : null), [data])
+  if (error) return <ErrorNotice error={error} />
+  if (!data) return <Waiting />
+  const list = new Intl.ListFormat(tagOf(language), { type: 'conjunction' })
+  const named = (all: Query['tables']): string => list.format(all.map(({ title }) => visible(title)))
+  if (!answer) return data.values === 'shown' ? null : <p className="text-label text-secondary">{t(`chat.tool.values.${data.values}`)}</p>
+  const { query } = data
+  return (
+    <div role="group" aria-label={t('figures.answer')} className="min-w-0 space-y-3 rounded-2xl border border-subtle bg-paper p-4">
+      <TableAnswerCard answer={answer} words={words} fileName={`${query?.numbers.map(({ title }) => title).join(', ') || data.title} ${data.at.slice(0, 10)}`}>
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-label">
+          <p className="min-w-0 break-words text-secondary">{query ? t('figures.from', { tables: named(query.tables) }) : visible(data.title)}</p>
+          {query && <Pill tone="good">{t('figures.checked')}</Pill>}
+        </div>
+      </TableAnswerCard>
+      {query && (
+        <HowItWasAsked
+          title={t('figures.how')}
+          about={aboutOf(texts, query, answer.rows.length)}
+          sql={visible(query.sql)}
+          values={query.values.map(visible)}
+          valuesLabel={t('figures.how.values')}
+          facts={(answer.facts ?? []).map(visible)}
+          factsLabel={t('figures.how.facts')}
+        >
+          <p className="text-label text-secondary">
+            {t('figures.how.who')} {query.numbers.length > 0 && `${t('figures.how.numbers', { numbers: named(query.numbers) })} `}{t('figures.how.today', { day: cellText(query.today, { kind: 'day' }, words) })}
+          </p>
+        </HowItWasAsked>
+      )}
+    </div>
+  )
+}
+
+/** `0.4 s · 24 lines · 1.1 MB read of at most 500 MB` */
+function aboutOf({ t, language }: Texts, { ms, readBytes, statedBytes, most }: Query, count: number): string {
+  const [size, isSaid] = [readBytes ?? statedBytes, readBytes === null]
+  const read = size === null ? null : { size: sizeText(size, tagOf(language)), most: most.bytes === null ? '' : sizeText(most.bytes, tagOf(language)) }
+  return [ms === null ? null : lengthIn(language, ms), t('figures.how.lines', { count }), read && t(isSaid ? 'figures.how.said' : most.bytes === null ? 'figures.how.read' : 'figures.how.readOf', read)].filter((part) => part !== null).join(' · ')
+}

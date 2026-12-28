@@ -24,10 +24,12 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { SPEC_CHECK_SOURCES, type SpecCheckSeverity, type SpecCheckSource } from '@nexgile/spec-model/checks'
 import type { SpecDocumentContext } from '../editor/registries'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
+import { isDocumentKind } from '../paths'
+import type { DocumentName } from '../phase'
 import { suggestionErrorKey } from '../suggestions/errors'
 import { TOPIC_KEYS } from '../quality/labels'
 import { openQualityTargets, qualityTargetsVisible } from '../quality/open-state'
@@ -76,10 +78,10 @@ export function checksGroups(view: ChecksView): ChecksGroup[] {
   return SPEC_CHECK_SOURCES.map((source) => ({ source, findings: all.filter((f) => f.source === source) })).filter((group) => group.findings.length > 0)
 }
 
-function fileName({ file, document }: ShownFinding): string {
+function fileName({ file, document }: ShownFinding, documentName: DocumentName): string {
   // DSI-1: an API contract by its own file name
   if (document) return document
-  return file in SPEC_DOC_FILE_NAMES ? SPEC_DOC_FILE_NAMES[file as keyof typeof SPEC_DOC_FILE_NAMES] : `${file}.md`
+  return isDocumentKind(file) ? documentName(file) : `${file}.md`
 }
 
 export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentId'> & Partial<Pick<SpecDocumentContext, 'orgId' | 'kind' | 'name' | 'shared' | 'allowed' | 'locked' | 'mode' | 'editor'>> }) {
@@ -167,7 +169,8 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
 
 function FindingRow({ finding, own, onGo }: { finding: ShownFinding; own: boolean; onGo: () => void }) {
   const { t } = useTranslation()
-  const where = own ? t('specs.productDocs.checks.line', { line: finding.line }) : t('specs.productDocs.checks.lineIn', { file: fileName(finding), line: finding.line })
+  const documentName = useDocumentNames()
+  const where = own ? t('specs.productDocs.checks.line', { line: finding.line }) : t('specs.productDocs.checks.lineIn', { file: fileName(finding, documentName), line: finding.line })
   const body = (
     <>
       <span className={`spec-check-badge spec-check-badge-${finding.severity}`}>{t(SEVERITY_KEYS[finding.severity])}</span>{' '}

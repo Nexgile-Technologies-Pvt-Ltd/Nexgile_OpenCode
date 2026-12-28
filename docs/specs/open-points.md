@@ -88,6 +88,7 @@ it: somebody has to find out.
 - **From the agent**: in a chat, for what it goes on with because nobody could tell it, and in a draft
   ([agent-jobs.md](agent-jobs.md)), where it names a missing number, date or rule as an assumption with the places that rest on it,
   instead of writing it as a fact. Both wait as proposed.
+- **From a meeting**: what it only talked about, with **Keep as an open point** ([knowledge.md](knowledge.md)). Nothing is assumed there yet.
 
 **What rests on it.** A requirement or a criterion names an assumption as its source ([the place in a
 document](#the-place-in-a-document)), and its mark says so. The point's page lists three levels: the requirements, the
@@ -111,7 +112,8 @@ rest on it. A work item shows **Rests on an assumption** in its Context and in t
 **Reminders.** The owner is reminded on the date, and when it is still open five working days later the project's Admins
 are told, each once for each date.
 
-**Work goes on.** An assumption blocks no approval: the Approve dialog counts those that concern the spec. A spec whose
+**Work goes on.** An assumption blocks no approval: the Approve dialog counts those that concern the spec. It also names the points that an agent
+proposed about the spec and nobody accepted or dismissed yet, of every kind, and these never block. A spec whose
 policy says **Assumptions nobody confirmed block an approval** waits for them ([approvals.md](approvals.md#who-may-approve)). **Run in cloud** of a work item that rests on one
 lists it and asks once: **Start anyway**.
 

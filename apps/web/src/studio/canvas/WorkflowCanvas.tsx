@@ -17,7 +17,7 @@ import { PANEL_BUTTON } from '../edit/panel'
 import { notNow } from '../not-now'
 import { placeNotes, type PlaceOnPicture } from '../notes/model'
 import type { CanvasNotes } from '../notes/use-notes'
-import { contextOf, searchText } from './facts'
+import { contextOf, factWords, searchText } from './facts'
 import { Findings } from './Findings'
 import { stepNamed } from './linked-place'
 import { ListView } from './ListView'
@@ -201,6 +201,10 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
     const word = marks?.wordOf(step)
     return word ? [[step.key, word] as const] : []
   })), [picture, marks])
+  const came = useMemo(() => new Map(picture.steps.flatMap((step) => {
+    const said = marks?.cameTo?.(step, factWords(context, step, 'what')) ?? null
+    return said === null ? [] : [[step.key, said] as const]
+  })), [picture, marks, context])
   const [query, setQuery] = useState('')
   const texts = useMemo(() => new Map(picture.steps.map((step) => [step.key, `${searchText(context, step)} ${lowerCase(words.get(step.key) ?? '')}`])), [picture, context, words])
   const found = useMemo(() => findSteps(texts, query), [texts, query])
@@ -297,7 +301,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
     }
   })
   const details = (step: PictureStep) => editing?.renderStep(step, heading, close) ?? <StepDetails ref={heading} step={step} context={context} files={files} path={path} onClose={close} more={marks?.about(step)} />
-  const views = { picture, context, words, open: openKey, found: foundSet, onActive: setActive, onOpen, places: editing?.places, onInsert: editing?.onInsert, onStart: editing?.onStart }
+  const views = { picture, context, words, came, open: openKey, found: foundSet, onActive: setActive, onOpen, places: editing?.places, onInsert: editing?.onInsert, onStart: editing?.onStart }
   const aside = notes?.aside ?? editing?.aside ?? null
 
   const bar = notes && (

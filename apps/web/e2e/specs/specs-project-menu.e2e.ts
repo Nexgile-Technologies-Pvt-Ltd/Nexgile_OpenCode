@@ -244,7 +244,7 @@ test('everybody has the places they had as tabs: Owner, Admin, Editor, Viewer, a
   }
   await setNewScreens(team, true)
   const seesFew = (who: string) => who === 'part' || who === 'guest'
-  for (const { who, page: own } of people) {
+  const walk = async ({ who, page: own }: (typeof people)[number]) => {
     // nobody meets the screens of before for a moment on the way to the new ones
     await own.addInitScript(() => {
       const seen = window as unknown as { tabsOfBefore: number }
@@ -275,6 +275,8 @@ test('everybody has the places they had as tabs: Owner, Admin, Editor, Viewer, a
     // All tools is no page of theirs, as every other page that they do not have
     await openShown(own, team, `${base}/tools`, seesFew(who) ? notFound(own) : menu(own))
   }
+  // everybody has a window of their own, so three of them go at once
+  for (const some of [people.slice(0, 3), people.slice(3)]) await Promise.all(some.map(walk))
 
   // somebody of another organisation: no project, no numbers
   const { request } = await signedInRequestContext('owner@globex.test')

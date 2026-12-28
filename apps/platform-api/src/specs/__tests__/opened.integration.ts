@@ -72,8 +72,11 @@ describe('what was opened last', () => {
     await aSuggestion(sql(), forMia(p), plain.documentId, { author: P.mia.userId })
     const mine = await opened(P.mia, p, [plain.documentId, asked.documentId])
     expect(mine.documents.length).toBe(2)
-    // her own suggestion is not one that she decides
+    // her own words are not hers to decide
     expect(mine.documents.find((d) => d.documentId === plain.documentId)).toMatchObject({ kind: 'requirements', specName: 'Basket merge', asksApproval: false, comments: 2, suggestions: 1 })
+    // what an agent wrote in her name is
+    await aSuggestion(sql(), forMia(p), plain.documentId, { author: P.mia.userId, source: 'agent' })
+    expect((await opened(P.mia, p, [plain.documentId])).documents[0]!.suggestions).toBe(2)
     expect(mine.documents.find((d) => d.documentId === asked.documentId)).toMatchObject({ specName: 'Pay by card', asksApproval: true, comments: 0, suggestions: 0 })
     // nobody asked the Viewer for anything, and a Viewer decides no suggestions
     for (const d of (await opened(P.viewer, p, [plain.documentId, asked.documentId])).documents) expect(d).toMatchObject({ asksApproval: false, comments: 0, suggestions: 0 })

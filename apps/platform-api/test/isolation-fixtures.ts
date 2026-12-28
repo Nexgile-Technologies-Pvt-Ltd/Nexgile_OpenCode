@@ -4245,6 +4245,32 @@ function studioRegistryFixture(request: (ids: { folderId: string; outsideId: str
 }
 const OUTSIDE_BY_B = { name: 'By B', platform: 'p', purpose: 'x', does: 'answers', sees: 'nothing' }
 
+/** FLW-6: a fixture of a route of the marked cases of a step of a project of A, with a case that somebody of A marked and a measurement that runs. `other`: another step, which can have this case. */
+function studioClassFixture(request: { of?: 'project' | 'case' | 'measurement' | 'other'; body?: (caseId: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [caseId, measurementId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const { userId } = ctx.members.A.editor
+      const [workflow, step] = ['a-secret-mailbox', 'a-secret-step']
+      const db = ctx.world.t.admin
+      const seal = (label: string, id: string, value: unknown) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, JSON.stringify(value))))
+      await db`
+        insert into studio_class_cases (org_id, id, project_id, workflow, step, about_encrypted, content_encrypted, bytes, class, marked_by, marked_at, added_by)
+        values (${A(ctx)}, ${caseId}, ${p.projectId}, ${workflow}, ${step}, ${await seal('studio-class-case-about', caseId, { excerpt: 'a secret order', characters: 14 })}, ${await seal('studio-class-case', caseId, 'a secret order')}, 14, 'a-secret-class', ${userId}, now(), ${userId})`
+      // cases that a Runtime looks at stay where they are
+      if (request.of !== 'other') await db`
+        insert into studio_class_measurements (org_id, id, project_id, workflow, step, classes_digest, runtime, area, cases, created_by, created_at)
+        values (${A(ctx)}, ${measurementId}, ${p.projectId}, ${workflow}, ${step}, ${`sha256:${'a'.repeat(64)}`}, 'a-secret-runtime', 'secret-area', 1, ${userId}, now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, projectId: p.projectId, ...(request.of !== 'project' && { workflow, step: request.of === 'other' ? 'another-step' : step }), ...(request.of === 'case' && { caseId }), ...(request.of === 'measurement' && { id: measurementId }) },
+        ...(request.body && { body: request.body(caseId) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, caseId, measurementId, workflow, step, 'a secret order', 'a-secret-class', 'a-secret-runtime', 'secret-area'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** QUA-1: a fixture of a route of a judge of A, which a project of A has, with an answer that somebody of A marked and a measurement that runs. */
 function studioJudgeFixture(request: { of?: 'version' | 'answer' | 'project' | 'measure' | 'measurement'; body?: (name: string) => unknown } = {}): IsolationFixture {
   return {
@@ -7365,6 +7391,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.judges.use': studioJudgeFixture({ of: 'project', body: (name) => ({ name, on: true, base: 1 }) }),
   'studio.judges.measure': studioJudgeFixture({ of: 'measure', body: () => ({ version: 1, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
   'studio.judges.stop': studioJudgeFixture({ of: 'measurement' }),
+  'studio.classes.list': studioClassFixture({ of: 'project' }),
+  'studio.classes.get': studioClassFixture(),
+  'studio.classes.add': studioClassFixture({ body: () => ({ cases: [{ of: 'By B.', class: 'order' }] }) }),
+  'studio.classes.case': studioClassFixture({ of: 'case' }),
+  'studio.classes.mark': studioClassFixture({ of: 'case', body: () => ({ class: 'other', was: 'a-secret-class' }) }),
+  'studio.classes.delete': studioClassFixture({ body: (caseId) => ({ cases: [caseId] }) }),
+  'studio.classes.take': studioClassFixture({ of: 'other', body: () => ({ workflow: 'a-secret-mailbox', step: 'a-secret-step' }) }),
+  'studio.classes.measure': studioClassFixture({ body: () => ({ of: `sha256:${'a'.repeat(64)}`, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
+  'studio.classes.stop': studioClassFixture({ of: 'measurement' }),
   'studio.tables.asked': studioMapFixture(),
   'studio.tables.places': studioTablesFixture(),
   'studio.tables.ask': studioTablesFixture({ body: true }),

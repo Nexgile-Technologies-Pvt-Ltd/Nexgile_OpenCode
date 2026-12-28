@@ -8,6 +8,7 @@ import { threadRecordSchema, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, THREA
 import { buildThreadFirstMessage } from '../thread-prompt.ts'
 import {
   isWorkItemContractPath,
+  isWorkItemWaitReason,
   CLOUD_TASK_PROMPT_MAX,
   cloudTaskThreadTask,
   cloudTaskThreadTitle,
@@ -461,6 +462,29 @@ describe('workItemThreadChange (step 3: what the runner tells the platform)', ()
     const resolved = { ...stopped, resolvedAt: at.toISOString() }
     expect(workItemThreadChange(resolved as never, at)).toMatchObject({ state: 'resolved' })
     expect(workItemThreadChange(resolved as never, at)!.stopReason).toBeUndefined()
+  })
+
+  it('while it waits to ask its AI model again: why and what the provider said, not what it reported before', () => {
+    const report = { at: at.toISOString(), report: { outcome: 'finished', summary: 'The first round is done.' } }
+    const waiting = (kind: 'failed' | 'provider_limit', detail?: string) => workItemThreadChange({ ...base, sessionId: 's1', running: true, lastReport: report, retry: { kind, attempt: 1, since: at.toISOString(), until: at.toISOString(), ...(detail ? { detail } : {}) } } as never, at)!
+    const key = ['sk', 'ant', 'api03', 'A'.repeat(40)].join('-')
+    const unpaid = waiting('failed', `Your account has a billing issue. ${key}`)
+    expect(unpaid).toMatchObject({ state: 'working', stopReason: 'ai_failed' })
+    expect(unpaid.summary).toStartWith('Your account has a billing issue.')
+    expect(unpaid.summary).not.toContain(key)
+    expect(waiting('provider_limit', 'Too many requests')).toMatchObject({ state: 'working', stopReason: 'ai_limit', summary: 'Too many requests' })
+    expect(waiting('failed')).not.toHaveProperty('summary')
+    // that it waits, and that it goes on, are changes of their own; another try of the same is none
+    const works = workItemThreadChange({ ...base, sessionId: 's1', running: true, lastReport: report } as never, at)!
+    expect(works).not.toHaveProperty('stopReason')
+    expect(new Set([works, unpaid, waiting('provider_limit')].map(workItemThreadChangeKey)).size).toBe(3)
+    expect(workItemThreadChangeKey(waiting('failed', 'socket hang up'))).toBe(workItemThreadChangeKey(unpaid))
+    // stopped meanwhile: the stop's reason
+    const stopped = workItemThreadChange({ ...base, sessionId: 's1', retry: { kind: 'failed', attempt: 1, since: '', until: '' }, stopped: { at: at.toISOString(), reason: 'person' } } as never, at)!
+    expect(stopped).toMatchObject({ state: 'stopped', stopReason: 'person' })
+    // the item hears nothing of it
+    expect(workItemSyncFor('working', unpaid)).toEqual({})
+    expect(['ai_limit', 'ai_failed', 'person', undefined, null].map(isWorkItemWaitReason)).toEqual([true, true, false, false, false])
   })
 
   it('its key changes with the state, the PR address or state, the branch and the stop reason, not with the time or cost', () => {

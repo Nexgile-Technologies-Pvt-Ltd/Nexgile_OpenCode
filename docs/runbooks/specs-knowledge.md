@@ -54,7 +54,8 @@ A file ends in one of these states; only the first two are outages:
 
 - `failed` / `timeout`, `too_large` or `convert_error`: the conversion took longer than
   `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, gave more than `KNOWLEDGE_EXTRACT_MAX_CHARS` characters or used more than
-  `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, or the converter could not read the file. An extract service that does not answer
+  `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, or the converter could not read the file (an image whose header does not give its size
+  is damaged, and fails the same way). An extract service that does not answer
   fails the job's attempt instead, and after the third attempt the file ends `convert_error`. People see the file as
   Failed with Retry; it stays downloadable.
 - `failed` / `upload_rejected`: the store refused the upload (its type or size did not match).

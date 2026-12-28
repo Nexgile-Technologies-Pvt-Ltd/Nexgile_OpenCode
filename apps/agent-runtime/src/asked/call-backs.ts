@@ -4,7 +4,7 @@
  */
 import type { TaskCall } from '@nexgile/agent-runtime/programs'
 import { openSecret, sealSecret, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
-import { type AskedTaskRow, type CallBackRow, deleteCallBack, getAccessKey, getTaskForCall, holdAskedTask, listCallBacks, putCallBack } from '@nexgile/agent-runtime/store'
+import { type AskedTaskRow, type CallBackRow, deleteCallBack, getAccessKey, getTaskForCall, holdAskedTask, isSaveable, listCallBacks, putCallBack } from '@nexgile/agent-runtime/store'
 import type { KeyCaller } from '../http/caller.ts'
 import type { Runtime } from '../runtime.ts'
 import { canCallBack, openOffer, whyNot } from './offers.ts'
@@ -109,7 +109,7 @@ export async function dropCallBack(asking: Asking, { taskId, id }: Requests['Del
   await assertCanCall(asking)
   const { runId } = await taskRow(asking, taskId)
   const { runtime: { store, clock }, offer: { area } } = asking
-  await store.inArea(area, (tx) => deleteCallBack(tx, { runId, id }, clock.now()), 'a2a.delete_call_back')
+  if (isSaveable(id)) await store.inArea(area, (tx) => deleteCallBack(tx, { runId, id }, clock.now()), 'a2a.delete_call_back')
   return {}
 }
 

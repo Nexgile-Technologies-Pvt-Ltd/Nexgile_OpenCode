@@ -1,0 +1,23 @@
+/* SHL-6: pages that somebody made larger, and letters that somebody made larger */
+
+/* A long word of large letters goes on in the next line, and does not make a phone's page wider */
+.specs-over :is(main, [role=dialog]) { overflow-wrap: break-word; }
+
+/* A window as low as this is a page at a large zoom (1280 by 1024 at 400 % is 320 by 256). The header, the line of the menu, the
+   bar of the page and the products at the bottom would leave two lines of a page, and nothing of the text of a document. Here all of it
+   scrolls as one. Only as wide as a phone (document-frame.ts): beside a text the panels need the height of the window.
+   `SpecsPageBoundary` marks the body with `specs-over`: the other products keep their frame. */
+@media (height < 22rem) and (width < 40rem) {
+  .specs-over {
+    & [data-shell-frame] { overflow-y: auto; padding-bottom: 0; }
+    & [data-shell-frame] > main { flex: none; overflow: visible; }
+    & .shell-header .product-nav { position: static; }
+
+    /* The page of a document fills its place and scrolls inside (project-frame.css, document-frame.css) */
+    & .project-page-whole { position: relative; inset: auto; }
+    & .frame-scroll { overflow: visible; }
+    /* On a phone the tree or the panel stands in the place of the text, whose length is not theirs */
+    & .document-frame > .frame-text[inert] { height: 0; overflow: hidden; }
+    & .document-frame > .frame-panel { min-height: 28rem; }
+  }
+}

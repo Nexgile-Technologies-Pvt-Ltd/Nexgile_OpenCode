@@ -20,6 +20,8 @@ export interface BarWidths {
   actions: readonly number[]
   /** The three dots. */
   menu: number
+  /** How large a person has set the letters of the browser; 1 is 16 pixels. The parts are measured with it, their limits are not. */
+  letters?: number
 }
 
 export interface BarFit {
@@ -32,7 +34,7 @@ export interface BarFit {
   menu: boolean
 }
 
-/** The name is cut below this only when nothing else is left to go. */
+/** These three are for letters of 16 pixels: page-bar.css has them in `rem`. The name is cut below this only when nothing else is left to go. */
 export const TITLE_MIN = 120
 /** A name longer than this share of the bar does not push the other parts out. */
 const TITLE_SHARE = 0.4
@@ -52,14 +54,15 @@ export function fitBar(widths: BarWidths, hasMenu: boolean): BarFit {
 
 const isWhole = (fit: BarFit, { actions }: BarWidths) => fit.title === 'whole' && fit.state === 'whole' && fit.fact === 'whole' && fit.people && fit.actions === actions.length
 
-function fitWith({ room, gap, title, word = 0, state, fact, people, actions, menu }: BarWidths, hasMenu: boolean): BarFit {
+function fitWith({ room, gap, title, word = 0, state, fact, people, actions, menu, letters = 1 }: BarWidths, hasMenu: boolean): BarFit {
+  const [titleMin, factMin, stateMax] = [TITLE_MIN * letters, FACT_MIN * letters, STATE_MAX * letters]
   const beside = (width: number) => (width > 0 ? width + gap : 0)
-  const stateRoom = Math.min(state, STATE_MAX)
+  const stateRoom = Math.min(state, stateMax)
   /** What stands beside the name when these parts are in the line. */
   const others = (withPeople: boolean, buttons: number) =>
     beside(word) + beside(stateRoom) + (withPeople ? beside(people) : 0) + actions.slice(0, buttons).reduce((sum, width) => sum + beside(width), 0) + (hasMenu ? beside(menu) : 0)
-  const titleRoom = Math.min(title, Math.max(TITLE_MIN, room * TITLE_SHARE))
-  const factRoom = beside(Math.min(fact, FACT_MIN))
+  const titleRoom = Math.min(title, Math.max(titleMin, room * TITLE_SHARE))
+  const factRoom = beside(Math.min(fact, factMin))
 
   let withFact = fact > 0
   let withPeople = people > 0
@@ -73,8 +76,8 @@ function fitWith({ room, gap, title, word = 0, state, fact, people, actions, men
   const isTitleWhole = title + (withFact ? factRoom : 0) <= left
   return {
     title: isTitleWhole ? 'whole' : 'cut',
-    state: state <= STATE_MAX && left >= Math.min(title, TITLE_MIN) ? 'whole' : 'cut',
-    fact: fact === 0 ? 'whole' : !withFact ? 'hidden' : fact <= FACT_MIN || title + beside(fact) <= left ? 'whole' : 'cut',
+    state: state <= stateMax && left >= Math.min(title, titleMin) ? 'whole' : 'cut',
+    fact: fact === 0 ? 'whole' : !withFact ? 'hidden' : fact <= factMin || title + beside(fact) <= left ? 'whole' : 'cut',
     people: withPeople || people === 0,
     actions: buttons,
     menu: hasMenu,
