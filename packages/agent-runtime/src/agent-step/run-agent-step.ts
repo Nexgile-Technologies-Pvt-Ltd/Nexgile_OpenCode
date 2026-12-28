@@ -1091,7 +1091,7 @@ class AgentStep {
     const { ctx, content, record } = this.services
     const { key, scope } = this.request
     const isForPerson = this.sources !== null
-    if (!isForPerson && (!content.looksAtAnswers || !(await content.looksAtAnswers(scope.areaId)))) return { output, why: null }
+    if (!isForPerson && (!content.looksAtAnswers || !(await content.looksAtAnswers({ areaId: scope.areaId, caseId: scope.caseId, about: this.about })))) return { output, why: null }
     const name = `${key}/answer-${++this.answers}`
     const checked = await ctx.step(
       name,

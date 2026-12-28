@@ -471,6 +471,21 @@ describe('an Idempotency-Key', () => {
       expect((await names()).at(-1)).toMatch(/^hidden:/)
       expect(await rowsOf('hidden_values')).toBe(0)
     })
+
+    test('and only the package hides it: its rules count for the names and the input of its own starts, and for no other package', async () => {
+      const RULES = 'content_rules: { data: [{ kinds: [email], places: [input], then: hide }], own: [{ name: Projects, words: [Falkenhorst], places: [input], then: refuse }] }\n'
+      const by = (id: string) => workflow({ id, triggers: '- { id: by-api, kind: api }\n  - { id: shop, kind: event, proof: signature }' })
+      await area.activate(by('returns'), { head: RULES })
+      await area.activate(by('letters'), { name: 'plain' })
+      const event = { areaId: area.id, id: 'mail of bo@acme.test', accessKey: null, input: { order: 'A-17', note: 'It is from bo@acme.test.' } }
+      for (const trigger of [SHOP, 'plain.letters.shop']) expect((await area.program.starts.startByEvent({ ...event, trigger })).kind).toBe('started')
+      expect((await names()).toSorted()).toEqual([expect.stringMatching(/^hidden:[0-9a-f]{64}$/), 'mail of bo@acme.test'])
+      const notes = area.program.given.map(({ input }) => (input as { note: string }).note).toSorted()
+      expect(notes).toEqual([expect.stringMatching(/^It is from \[email 1 \w+\]\.$/), 'It is from bo@acme.test.'])
+      const word = { ...event, id: 'second', input: { order: 'A-18', note: 'About Falkenhorst.' } }
+      expect(reasonOf(await area.program.starts.startByEvent({ ...word, trigger: SHOP }))).toBe('content_refused')
+      expect((await area.program.starts.startByEvent({ ...word, trigger: 'plain.letters.shop' })).kind).toBe('started')
+    })
   })
 })
 

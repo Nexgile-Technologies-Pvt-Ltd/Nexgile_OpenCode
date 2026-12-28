@@ -2,8 +2,8 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import { createDocumentReader, type DocumentReader, RemoteOffice } from '@nexgile/agent-runtime/documents'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
-import { type ContentPolicy, holdsBackFromSystems, keepsFromModels } from '@nexgile/agent-runtime/content-checks'
-import type { Clock, ContentPlace } from '@nexgile/agent-runtime/contracts'
+import { type ContentChecksOptions, holdsBackFromSystems, keepsFromModels } from '@nexgile/agent-runtime/content-checks'
+import type { Clock, ContentOf, ContentPlace, RunScope } from '@nexgile/agent-runtime/contracts'
 import { BroughtFiles, type FetchFile, type FileRules, Files, ScannerAway, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
 import type { ShownToModels } from '@nexgile/agent-runtime/people'
 import { createPageShower, type PageShower, PapersOfFiles, ReadPages, WordCorrections } from '@nexgile/agent-runtime/recognition'
@@ -37,13 +37,13 @@ export type FileDesk = Files & {
   /** The photos, scans and PDFs in a file, also in an archive and on an email. */
   papers: PapersOfFiles
   documents: Pick<DocumentReader, 'begin'>
-  shownToModels(areaId: string): ShownToModels
-  /** The rules of the area or of the company look at what goes to a system. */
-  looksBeforeSystems(areaId: string): boolean
+  shownToModels(of: ContentOf): Promise<ShownToModels>
+  /** The rules of the area, of the package or of the company look at what goes to a system. */
+  looksBeforeSystems(scope: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>): Promise<boolean>
 }
 
 /** `fetchFile`: that of the connectors. `fetch`: that of the network. */
-export function createFiles({ settings, store, record, clock, log, policyOf, companyLooks, fetchFile, fetch }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf(areaId: string): ContentPolicy; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response> }): { part: Part; files: FileDesk } {
+export function createFiles({ settings, store, record, clock, log, policyOf, companyLooks, fetchFile, fetch }: { settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'office'>; store: Store; record: StoredRunRecord; clock: Clock; log: Log; policyOf: ContentChecksOptions['policyOf']; /** Whether a server of the company looks at the texts of this place. It gets no picture. */ companyLooks(areaId: string, place: ContentPlace): boolean; fetchFile: Connectors['fetchFile']; fetch: (url: string, init: RequestInit) => Promise<Response> }): { part: Part; files: FileDesk } {
   const rules = new Map<string, FileRules>(settings.areas.map(({ id, files }) => [id, rulesOf(files)]))
   const from = new Map(settings.areas.map(({ id, files }) => [id, files.from]))
   const picturesIn = (areaId: string) => (settings.areas.find(({ id }) => id === areaId)?.files ?? USUAL_FILES).pictures
@@ -59,14 +59,15 @@ export function createFiles({ settings, store, record, clock, log, policyOf, com
     corrections: new WordCorrections({ store, record, clock, keys: settings.encryptionKeys }),
     shower: createPageShower(),
     office,
-    looksBeforeSystems: (areaId: string) => holdsBackFromSystems(policyOf(areaId)) || companyLooks(areaId, 'to_system'),
+    looksBeforeSystems: async ({ areaId, caseId, runId }: Pick<RunScope, 'areaId' | 'caseId' | 'runId'>) => companyLooks(areaId, 'to_system') || holdsBackFromSystems(await policyOf(areaId, { areaId, caseId, about: { run: runId } })),
     papers: new PapersOfFiles(documents),
     documents,
-    shownToModels: (areaId: string): ShownToModels => {
+    shownToModels: async (of: ContentOf): Promise<ShownToModels> => {
+      const { areaId } = of
       const { toModels } = picturesIn(areaId)
       // what the company hides in what comes from outside is not black in a picture, unless its server is asked about the words for the model too
       const isCovered = companyLooks(areaId, 'to_model') || !companyLooks(areaId, 'from_outside')
-      return { read: toModels !== 'off' && isCovered, unread: isCovered && (toModels === 'all' || (toModels === 'checked' && !keepsFromModels(policyOf(areaId)) && !companyLooks(areaId, 'to_model'))) }
+      return { read: toModels !== 'off' && isCovered, unread: isCovered && (toModels === 'all' || (toModels === 'checked' && !companyLooks(areaId, 'to_model') && !keepsFromModels(await policyOf(areaId, of)))) }
     },
   })
   const stopped = new AbortController()

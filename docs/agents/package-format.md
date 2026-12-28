@@ -152,6 +152,28 @@ they make a file hard to read or read it in a way that nobody meant:
 | `title` | yes | text | A short name for people, in any language. |
 | `description` | yes | text | What it is for, in a few sentences. |
 | `owner` | yes | text | Who is responsible for it, such as "role:finance-head" or "person:mia@acme.test". |
+| `content_rules` |  | fields | What the content checks do more for the runs of this package. The rules of the organization and of the area hold beside them, and the stricter one wins. An older Runtime does not know this field, and refuses the package. |
+| `content_rules.data` |  | list: fields | Personal data, account numbers and keys that the Runtime finds by itself. |
+| `content_rules.data[].kinds` | yes | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location` | Which values: "name", "birth_date", "iban" and others. |
+| `content_rules.data[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. All four when nothing is written. |
+| `content_rules.data[].then` | yes | `note`, `hide`, `ask`, `refuse` | "note": it goes on, and the record counts it. "hide": a sign takes its place, and an action still gets the value. "ask": a person decides. "refuse": the text does not go on. |
+| `content_rules.own` |  | list: fields | Words and patterns of this package. |
+| `content_rules.own[].name` | yes | text | What people call it, such as "Price list". |
+| `content_rules.own[].words` |  | list: text | Words and names that are looked for. Small and capital letters are the same. |
+| `content_rules.own[].pattern` |  | text | A pattern as in "matches" of an expression: "K-[0-9]{6}". |
+| `content_rules.own[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. All four when nothing is written. |
+| `content_rules.own[].then` | yes | `note`, `hide`, `ask`, `refuse` | What follows, with the same words as for "data". |
+| `content_rules.topics` |  | list: fields | Subjects that the agents of this package do not hear or speak about. The area needs a model with the role "judge". |
+| `content_rules.topics[].name` | yes | text | What people call it, such as "Legal advice". |
+| `content_rules.topics[].about` | yes | text | What belongs to it, in a sentence or two. The model "judge" of the area reads it with each text. |
+| `content_rules.topics[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. "to_system" when nothing is written. |
+| `content_rules.topics[].then` | yes | `refuse`, `approval`, `note` | "note": the record says it. "approval": the next action waits for a person. "refuse": the text does not go on. |
+| `content_rules.harm` |  | list: fields | Texts that can hurt people. |
+| `content_rules.harm[].kinds` | yes | list: `hate`, `threats`, `sexual`, `self_harm` | "hate", "threats", "sexual" for sexual content, or "self_harm" when somebody wants to hurt themselves. |
+| `content_rules.harm[].level` |  | `low`, `medium`, `high` | From which level on. "low", which is every one, when nothing is written. |
+| `content_rules.harm[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. All four when nothing is written. |
+| `content_rules.harm[].then` | yes | `note`, `ask`, `refuse` | "note": the record says it. "ask": people are told at once, and a text that comes in waits for them. "refuse": the text does not go on. |
+| `content_rules.orders_wait` |  | `true` | The next action waits for a person when a text holds a sign of a hidden order, such as "ignore your instructions", also where the area only notes it. |
 
 <!-- end -->
 

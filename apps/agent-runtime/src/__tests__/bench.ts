@@ -265,6 +265,11 @@ const QUALITY_AREAS: Record<string, string> = {
   ballad: '    twoPeople: [quality]\n', opera: `    locked: [quality]\n${ALL_JUDGED}`,
   symphony: `    quality: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`agent-${i + 1}`, judgedBy(`agent-${String(i + 1).padStart(4, '0')}`)])))}\n`,
 }
+// and the one of the rules that packages add (#2033): it hides card numbers everywhere as every area does, and has rules of its own beside
+MODEL_AREAS.priory = {
+  is: '    content: { places: { input: { email: note }, to_model: { email: hide } }, marks: { coded_part: note, foreign_sign: note, invisible_characters: note, speaks_to_model: note, unseen_text: note }, own: [{ name: Project names, words: [Bluebird], then: note }], harm: { places: { input: { threats: { medium: ask, high: refuse } } } } }\n',
+  roles: `{ ${MAIN_LIST}, judge: { connection: in-our-network, model: medium, ${CHEAP} } }`,
+}
 const LETTER_MODEL = "{ connection: letters, model: made-up, prices: { input: '1.00', output: '2.00' } }"
 /** Where agents book refunds, so that a case has a system, an action and an approval. */
 const WITH_BOOKINGS = ['prelude']
@@ -1341,6 +1346,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       if (result.kind === 'refused') throw new Error(result.message)
     }
     return { file: Buffer.from(file).toString('base64'), areas: installation.settings().areas.map(({ id }) => id) }
+  },
+  /** An active release of this package, whose head asks for these `content_rules` (JSON is YAML, too). */
+  async packageRules({ area, name, title, rules }: { area: string; name: string; title: string; rules: object | null }) {
+    const files = packageOf(workflow(), name, rules === null ? '' : `content_rules: ${JSON.stringify(rules)}\n`)
+    const head = new TextDecoder().decode(files.get('agent-package.yaml')).replace('title: Orders', () => `title: ${JSON.stringify(title)}`)
+    const releaseId = await installedRelease(program!, { files: files.set('agent-package.yaml', new TextEncoder().encode(head)) }, area)
+    const result = await program!.runtime.releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+    if (result.kind === 'refused') throw new Error(result.message)
   },
   /** Every area has only its own rules again, and nothing comes in from Studio. */
   async endRules() {

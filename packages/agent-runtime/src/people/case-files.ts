@@ -11,7 +11,7 @@ import { kindOfBytes, plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { pagesOfPicture, PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import type { CaseFiles, FileOfCase, PicturesOfFile } from '../agent-step/index.ts'
-import type { RunScope } from '../contracts/index.ts'
+import type { ContentOf, RunScope } from '../contracts/index.ts'
 import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isTable, LOST, nameOfPage, NO_FILES_HERE, NO_TABLE, type Paper, paperOf, readerTypeOf, type RowsOrder, sheetOfText, WHY_UNREADABLE } from '../documents/index.ts'
 import { FileParts } from '../files/index.ts'
 import { type OwnerOfFile, type PageOfFile, type ReadPages, textOfPages } from '../recognition/index.ts'
@@ -38,7 +38,7 @@ export interface PicturesOfCases {
   pages: Pick<ReadPages, 'read'>
   isOn(areaId: string): boolean
   /** Without it: none. */
-  shownToModels?(areaId: string): ShownToModels
+  shownToModels?(of: ContentOf): Promise<ShownToModels>
 }
 
 export class StoredCaseFiles implements CaseFiles {
@@ -50,14 +50,14 @@ export class StoredCaseFiles implements CaseFiles {
     this.parts = new FileParts({ objects: deps.store.objects, keys: deps.keys })
   }
 
-  async read({ areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, id: string, signal?: AbortSignal): Promise<FileOfCase | null> {
+  async read({ areaId, caseId, releaseDigest }: Pick<RunScope, 'areaId' | 'caseId'> & Partial<Pick<RunScope, 'releaseDigest'>>, id: string, signal?: AbortSignal): Promise<FileOfCase | null> {
     const { store, pictures } = this.deps
     const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
     if (found === null) return null
     const { ofRun, ofAnswer } = found
     const { name, type, told, runId, caseId: owner } = (ofRun ?? ofAnswer)!
     const isRead = pictures?.isOn(areaId) === true
-    if (isRead && told === null) return { name, ...(await this.whole(found, { areaId, caseId: owner!, runId: runId! }, signal)) }
+    if (isRead && told === null) return { name, ...(await this.whole(found, { areaId, caseId: owner!, runId: runId! }, { areaId, caseId, ...(releaseDigest && { release: releaseDigest }) }, signal)) }
     if (!isRead && (/\.doc$/i.test(name) || type === TYPES.doc)) return { name, kind: 'no_text', why: 'old_word' }
     // somebody has looked into the one, and the other is what its name says
     const known = ofRun && told === null ? FORM_BY_TYPE[type] : (formOf(name) ?? FORM_BY_TYPE[type])
@@ -92,13 +92,13 @@ export class StoredCaseFiles implements CaseFiles {
   }
 
   /** A real file of any kind, where the area reads files (FIL-3): its text, and what of it is missing. */
-  private async whole(found: FileFound, owner: OwnerOfFile, signal?: AbortSignal): Promise<Told> {
+  private async whole(found: FileFound, owner: OwnerOfFile, readBy: ContentOf, signal?: AbortSignal): Promise<Told> {
     const { id, name, type: said } = (found.ofRun ?? found.ofAnswer)!
     const bytes = await bytesOf(this.parts, this.deps.store, owner.areaId, found)
     if (bytes === null) return { kind: 'no_text', why: 'lost' }
     // somebody has looked into a file with which a run began. Of one with an answer, only the browser of the person has said something
     const type = found.ofRun ? said : (await kindOfBytes(bytes, name)).type
-    const file = { id, bytes, owner }
+    const file = { id, bytes, owner, readBy }
     const alone = { name: '', inside: null, first: 1 }
     if (PICTURE_TYPES.includes(plainType(type))) {
       const count = pagesOfPicture(bytes)
@@ -113,7 +113,7 @@ export class StoredCaseFiles implements CaseFiles {
   }
 
   /** `papers`: the file itself, or those in an archive or on an email. `written`: what stands in the same file as a text. */
-  private async recognised({ id, bytes, owner }: { id: string; bytes: Uint8Array; owner: OwnerOfFile }, papers: readonly Paper[], written: Written | null, signal?: AbortSignal): Promise<Told> {
+  private async recognised({ id, bytes, owner, readBy }: { id: string; bytes: Uint8Array; owner: OwnerOfFile; readBy: ContentOf }, papers: readonly Paper[], written: Written | null, signal?: AbortSignal): Promise<Told> {
     const wanted = papers.flatMap(({ first, scans }) => scans.map((page) => first + page - 1))
     const pages = await this.deps.pictures!.pages.read(owner, { id, bytes, papers }, wanted.slice(0, MOST_PICTURES), signal)
     const left = wanted.slice(MOST_PICTURES)
@@ -125,7 +125,7 @@ export class StoredCaseFiles implements CaseFiles {
     const recognised = { pages: read.length, words: sum(read, 'words'), unsure: sum(read, 'unsure'), unread: unclear.length + failed.length + left.length }
     const { parts, files } = withPages(written, seen)
     const isAlone = !written?.files
-    const pictures = this.shown(owner.areaId, pages, unclear, isAlone ? null : (number) => nameOf(papers, number))
+    const pictures = await this.shown(readBy, pages, unclear, isAlone ? null : (number) => nameOf(papers, number))
     if (parts.length === 0) return { kind: 'no_text', ...pictures, why: unclear.length > 0 ? 'unclear' : failed.length > 0 ? (failed.every(({ why }) => why === 'broken') ? 'damaged' : 'too_much') : 'empty', recognised }
     const notes = seen.flatMap((one) => one.notes)
     if (left.length > 0) {
@@ -140,8 +140,8 @@ export class StoredCaseFiles implements CaseFiles {
   }
 
   /** The pages that a model may see. One that is empty, or that cannot be opened, is not among them. */
-  private shown(areaId: string, pages: readonly PageOfFile[], unclear: readonly number[], nameOf: ((page: number) => string) | null): { pictures?: PicturesOfFile } {
-    const may = this.deps.pictures?.shownToModels?.(areaId) ?? NOTHING_SHOWN
+  private async shown(of: ContentOf, pages: readonly PageOfFile[], unclear: readonly number[], nameOf: ((page: number) => string) | null): Promise<{ pictures?: PicturesOfFile }> {
+    const may = (await this.deps.pictures?.shownToModels?.(of)) ?? NOTHING_SHOWN
     if (!may.read) return {}
     const unread = pages.filter(({ page, state, why }) => unclear.includes(page) || (state === 'failed' && why !== 'broken')).map(({ page }) => page)
     const seen = pages.filter(({ page, state }) => (state === 'read' && !unread.includes(page)) || (may.unread && unread.includes(page))).map(({ page }) => page)

@@ -1,6 +1,7 @@
 /** The files that a package has once, and those that are no entry of the map: the head, the connections, the models, skills and policies. */
 import { z } from 'zod'
 import { FIELD_LIMITS, isFieldName } from '../documents/fields.ts'
+import { PackageContentRulesSchema } from './content-rules.ts'
 import { PACKAGE_FORMAT } from './format.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, IdSchema, OwnerSchema, TitleSchema, noneTwice, text, textProblem, characterCount } from './text.ts'
@@ -22,6 +23,7 @@ export const ManifestSchema = z
     title: TitleSchema,
     description: DescriptionSchema,
     owner: OwnerSchema,
+    content_rules: PackageContentRulesSchema.describe('What the content checks do more for the runs of this package. The rules of the organization and of the area hold beside them, and the stricter one wins. An older Runtime does not know this field, and refuses the package.').optional(),
   })
   .meta({ id: 'Manifest', title: 'Head of the package' })
 export type Manifest = z.infer<typeof ManifestSchema>

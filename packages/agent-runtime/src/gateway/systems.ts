@@ -409,7 +409,7 @@ export class Systems {
     const opens = hasInput ? opensOf(connector, tool, input) : []
     const files = opens.length === 0 ? null : ((await this.parts.filesToSend?.of(scope, opens)) ?? new Map<string, SentFile>())
     if (files !== null && opens.some((id) => !files.has(id))) return { kind: 'not_sent', code: 'bad_input', message: NO_SUCH_FILE }
-    return { connector, call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), outputSchema: tool.output as JsonObject | null, input } }
+    return { connector, call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), outputSchema: tool.output as JsonObject | null, input } }
   }
 
   /** No connector holds a run up, and none brings it down. */

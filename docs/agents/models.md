@@ -2,7 +2,7 @@
 
 The Runtime calls models with the customer's own keys: at a vendor, in the customer's cloud, or on a server of the customer's own. This page says how to connect them, what a call costs, and what happens when a model does not answer. The code is in `packages/agent-runtime/src/models` and `packages/agent-runtime/src/http`.
 
-A package never names a model. Its `models.yaml` names roles, such as `main`, `reserve` and `judge`, and the settings of the Runtime say which model has a role in which area. So one package runs at two customers with two vendors. The role `judge` is for tests: a [judge](judges.md#who-may-judge) never looks at what its own model wrote, so give it another model than `main`.
+A package never names a model. Its `models.yaml` names roles, such as `main`, `reserve` and `judge`, and the settings of the Runtime say which model has a role in which area. So one package runs at two customers with two vendors. The role `judge` is for tests, and for the subjects that [content rules](content-rules.md) look for: a [judge](judges.md#who-may-judge) never looks at what its own model wrote, so give it another model than `main`.
 
 ## Settings
 

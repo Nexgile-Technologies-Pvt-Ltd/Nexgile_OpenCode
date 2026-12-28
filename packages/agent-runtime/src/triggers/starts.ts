@@ -179,7 +179,8 @@ export class Starts {
     const trouble = troubles.at(-1) ?? null
     if (result.kind !== 'refused' || !isRefusedForGood(result.reason)) return { result, trouble }
     const { kept, text } = this.nameOf(entry.name, entry.name)
-    const hides = text !== null && (await this.options.hidesInName(areaId, text))
+    const [row] = text === null ? [] : await this.options.store.inArea(areaId, (tx) => findTriggers(tx, { id: trigger }), 'starts.known')
+    const hides = text !== null && (await this.options.hidesInName(areaId, text, row?.releaseDigest ?? null))
     const at = this.options.clock.now()
     await this.options.store.inArea(areaId, async (tx) => {
       const isNew = await refuseTriggerEvent(tx, { id: Bun.randomUUIDv7(), triggerId: trigger, key: kept[hides ? 1 : 0], at })
@@ -336,7 +337,7 @@ export class Starts {
     const budgetsNow = await budgets?.ready(areaId)
     const isInLine = hasLimit(row)
     let waits = isInLine
-    const hidesName = asked.name?.text ? await this.options.hidesInName(areaId, asked.name.text) : false
+    const hidesName = asked.name?.text ? await this.options.hidesInName(areaId, asked.name.text, row.releaseDigest) : false
     const result = await store.inArea(areaId, async (tx): Promise<StartResult> => {
       const release = await releaseForNewRun(tx, row.package)
       if (release.kind === 'none' || release.release.id !== row.releaseId || release.release.state !== row.releaseState) throw new Again()
@@ -459,7 +460,7 @@ export class Starts {
     const { content } = this.options
     const { areaId } = asked
     // the number of a file says nothing about anybody. What stands in the file is checked when an agent reads it
-    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', value: withFiles(workflow.input, input, files, () => 'file'), about: { workflow: row.workflow } })
+    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: withFiles(workflow.input, input, files, () => 'file'), about: { workflow: row.workflow } })
     const value = withNumbers(workflow.input, checked, files)
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
@@ -473,10 +474,10 @@ export class Starts {
       return { hides, refusal: { ...refusal, say: harm.answer(areaId, harms, JSON.stringify(input)) } }
     }
     // Lists, logs and searches show the key of a case to people who may not see its values
-    if ((await content.check({ areaId, caseId, place: 'input', value: key, onlyHere: true })).value !== key) {
+    if ((await content.check({ areaId, caseId, place: 'input', release: row.releaseDigest, value: key, onlyHere: true })).value !== key) {
       return { hides: true, refusal: await this.refuse(asked, row.id, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
     }
-    const hidden = asked.passOn ? await hiddenHeader(content, { areaId, caseId }, asked.passOn) : null
+    const hidden = asked.passOn ? await hiddenHeader(content, { areaId, caseId, release: row.releaseDigest }, asked.passOn) : null
     if (hidden) return { hides: true, refusal: await this.refuse(asked, row.id, 'header_wrong', hidden.message) }
     // Where a number was, there may be a sign now, and a sign is a text
     const problems = checkData(workflow.input, value)

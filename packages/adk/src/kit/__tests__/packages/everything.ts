@@ -435,6 +435,13 @@ export default agentPackage({
   title: 'كل شيء · 一切 · Everything 🧰',
   description: 'Every field of the format at least once.\nIt is no sensible process.\n',
   owner: MIA,
+  contentRules: {
+    data: [{ kinds: ['name', 'birth_date'], places: ['from_outside', 'to_model'], then: 'hide' }, { kinds: ['iban'], then: 'refuse' }],
+    own: [{ name: 'Price list', words: ['Preisliste 2027', 'price list 2027'], pattern: 'K-[0-9]{6}', places: ['to_system'], then: 'ask' }],
+    topics: [{ name: 'Legal advice', about: 'Whether somebody has a right, how a lawsuit would end, or what to write to a court.', places: ['input', 'to_system'], then: 'approval' }],
+    harm: [{ kinds: ['threats', 'hate'], level: 'medium', places: ['input'], then: 'note' }],
+    ordersWait: true,
+  },
   connections: {
     finance: { kind: 'http', title: 'Finance', description: 'Invoices and refunds.', access: 'itself' },
     tools: { kind: 'mcp', access: 'person' },

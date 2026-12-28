@@ -426,6 +426,35 @@ export interface ApiRoutes {
             shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
           }
         } | null
+        packages: Array<{
+          name: string
+          title: string
+          version: string
+          data: Array<{
+            kinds: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+            places: Array<"input" | "from_outside" | "to_model" | "to_system">
+            then: "let_through" | "note" | "hide" | "ask" | "refuse"
+          }>
+          own: Array<{
+            name: string
+            places: Array<"input" | "from_outside" | "to_model" | "to_system">
+            then: "let_through" | "note" | "hide" | "ask" | "refuse"
+          }>
+          topics: Array<{
+            name: string
+            about: string
+            places: Array<"input" | "from_outside" | "to_model" | "to_system">
+            then: "refuse" | "approval" | "note"
+          }>
+          harm: Array<{
+            kinds: Array<"hate" | "threats" | "sexual" | "self_harm">
+            level: "low" | "medium" | "high"
+            places: Array<"input" | "from_outside" | "to_model" | "to_system">
+            then: "let_through" | "note" | "ask" | "refuse"
+          }>
+          ordersWait: boolean
+          waits: "too_little_memory" | "does_not_start" | "closed" | null
+        }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
       features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">

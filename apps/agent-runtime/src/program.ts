@@ -8,7 +8,7 @@ import { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import { StoredCalculations } from '@nexgile/agent-runtime/calculations'
 import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
-import { asksForHarm, asksForMeanings, type ContentPolicy, createContentChecks, harmDesk, hidesInNames, type MeaningFinder, processMeaningFinder, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
+import { type ContentPolicy, createContentChecks, harmDesk, hidesInNames, type MeaningFinder, processMeaningFinder, StoredPolicies, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
 import { pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities, tellKeyEnds } from '@nexgile/agent-runtime/identity'
@@ -20,7 +20,7 @@ import { SignsOfLife } from '@nexgile/agent-runtime/signs'
 import { StoredCaseFiles, tellsOfHarm } from '@nexgile/agent-runtime/people'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, currentSigner, recordRetry, setRecordDays, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import { holdRunThatGoesOn, type ReleasesOptions } from '@nexgile/agent-runtime/releases'
+import { holdRunThatGoesOn, type ReleasesOptions, type StoredReleases } from '@nexgile/agent-runtime/releases'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import { type ConnectorsParts, lookAtSecret, mayGoOn, tellCertificateEnds } from '@nexgile/agent-runtime/connectors'
 import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
@@ -72,6 +72,7 @@ import { modelsForTests } from './models-for-tests.ts'
 import { asPromised, createModels, createModelTests, type ModelsBase, openOutside, type Environment } from './models-part.ts'
 import { createOrganizationRules } from './organization-rules-part.ts'
 import { objectsOf } from './objects-part.ts'
+import { needsMeanings } from './package-rules.ts'
 import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { createQuality, type QualityTimes } from './quality-part.ts'
 import { recordPart } from './record-part.ts'
@@ -335,10 +336,19 @@ const sayStillOpen = (count: number): string =>
  * one does as soon as there is room again, without a new start.
  */
 async function lookAtMeanings(areas: readonly string[], areaSettings: AreaSettingsNow, meanings: MeaningFinder, log: Log): Promise<void> {
-  const asking = areas.filter((area) => {
-    const policy = areaSettings.of(area, 'content')
-    return asksForMeanings(policy) || (asksForHarm(policy) && policy.harm!.away === 'wait')
-  })
+  await sayMeaningsAway(areas.filter((area) => needsMeanings(areaSettings.of(area, 'content'))), meanings, log)
+}
+
+/** The same for an area where only a package asks for it. Its runs wait, and those of the other packages go on. */
+async function lookAtPackage(area: string, releases: Pick<StoredReleases, 'activeReleases'>, policies: StoredPolicies, areaSettings: AreaSettingsNow, meanings: MeaningFinder, log: Log): Promise<void> {
+  if (needsMeanings(areaSettings.of(area, 'content'))) return
+  for (const { digest, pkg } of await releases.activeReleases(area)) {
+    if (!pkg.manifest.content_rules || !needsMeanings(await policies.of(area, { release: digest }))) continue
+    return sayMeaningsAway([area], meanings, log)
+  }
+}
+
+async function sayMeaningsAway(asking: readonly string[], meanings: MeaningFinder, log: Log): Promise<void> {
   const why = asking.length === 0 ? null : await meanings.whyNot()
   if (why !== null) log.error('names_not_possible_here', { areas: asking.join(', '), why, needs: 'the area takes nothing in until 200 MB of memory are free' })
 }
@@ -388,17 +398,25 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const askModel: ModelClient['call'] = (...args) => models.call(...args)
     const secrets = createSecrets({ settings, store, network, env, clock: machineClock, log })
     const companyChecks = createChecks({ settings, areaSettings, store, secrets, network: options.checksWith ? { fetch: options.checksWith } : network, env, clock: machineClock, log })
-    const contentRules = { policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf, labelsOf: (area) => labelsOfAgents(releases)(area) }), ...companyChecks.outside], meanings }
+    // what the package of a case asks for holds beside the rules of the area
+    const policies = new StoredPolicies({ store, ofArea: policyOf, load: (...args) => releases.load(...args) })
+    const contentRules = { policyOf: (...args: Parameters<StoredPolicies['of']>) => policies.of(...args), outside: [topicCheck({ models: { call: askModel }, labelsOf: (area) => labelsOfAgents(releases)(area) }), ...companyChecks.outside], meanings }
+    /** For a text that belongs to no case. */
+    const rulesOutside = { ...contentRules, policyOf: (area: string, { release }: { release?: string }) => policies.of(area, release === undefined ? {} : { release }) }
     const content = createContentChecks({ ...contentRules, values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }) })
-    const hidesInName = hidesInNames(policyOf, meanings)
+    const hidesInName = hidesInNames(contentRules.policyOf, meanings)
     await lookAtMeanings(settings.areas.map(({ id }) => id), areaSettings, meanings, log)
     areaSettings.onChange(({ areaId, names }) => void (names.includes('content') && lookAtMeanings([areaId], areaSettings, meanings, log)))
     organizationRules.onChange(() => void lookAtMeanings(settings.areas.map(({ id }) => id), areaSettings, meanings, log))
-    const { part: filesPart, files } = createFiles({ settings, store, record, clock, log, policyOf, companyLooks: (area, place) => companyChecks.outside.some((one) => one.isFor?.(area, place)), fetchFile: (...args) => connectors.fetchFile(...args), fetch: network.fetch })
+    const lookAtActive = (area: string): void => void lookAtPackage(area, releases, policies, areaSettings, meanings, log).catch((err: unknown) => log.warn('package_rules_not_looked_at', { area, ...errorWords(err) }))
+    const { part: filesPart, files } = createFiles({ settings, store, record, clock, log, policyOf: contentRules.policyOf, companyLooks: (area, place) => companyChecks.outside.some((one) => one.isFor?.(area, place, policyOf(area))), fetchFile: (...args) => connectors.fetchFile(...args), fetch: network.fetch })
     const { part: inbox, approvals, questions, outside } = createInbox({ settings, store, record, engine, content, harm, files, isInTests: options.inTest !== undefined, log, clock })
     const stops = new StoredStops({ store, record, clock })
     const code = new CodeDesk({ store, clock, record, content, stops, boxes: settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch }), isHere: (area) => hasFeature(settings, area, 'sealed_box') })
-    const releases = createReleases({ settings, areaSettings, store, clock, code, inTest: options.inTest, onChange: () => search.ring(), accounts: (tx, pkg) => readyConnections.needsIn(tx, pkg) }, closing.signal)
+    const releases = createReleases({ settings, areaSettings, store, clock, code, inTest: options.inTest, onChange: (area) => {
+      search.ring()
+      lookAtActive(area)
+    }, accounts: (tx, pkg) => readyConnections.needsIn(tx, pkg) }, closing.signal)
     const tape = recording && new Tape({ store, files, log, path: tapeIn(recording.folder), play })
     const modelKeys = new ModelKeys({ store, clock, keys: settings.encryptionKeys })
     const modelSecrets = (options.modelKeys ?? modelKeys).beside(localSecrets(env, settings.folder))
@@ -408,7 +426,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const vendors = await createModels({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, releases, rules: studioRules, whyNot, clock, machineClock, log })
     const modelTests = createModelTests({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, whyNot, clock, machineClock, log })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
-    const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), rules: studioRules, outside: companyChecks.outside, clock, machineClock, log }, options.search)
+    const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), rules: studioRules, outside: companyChecks.outside, clock, machineClock, log }, options.search)
     const knowledge = createKnowledge({ settings, areaSettings, store, files, search, models: tape ? vendors : models, labelsOf: labelsOfAgents(releases), releases, stops, clock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
     const areaAccess = createAreaAccess({ settings, store, network, secrets, clock })
@@ -445,11 +463,11 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     await lookAtHashKeys(settings, secrets, log)
     const appEvents = createAppEvents({ store, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock })
     const { part: startKeeper, starts, repeats, line, eventDoor, appAsker, appEventDoor } = createStarts({ settings, connectionsNow, store, record, releases, content, hidesInName, harm, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args), whyNotApp }, asks: !options.inTest && !play, budgets, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
-    const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)
+    const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, rules: policies, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)
     const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal), modelsOf: (area) => modelsForTests({ settings, areaSettings, keys: modelKeys }, area) })
-    const caseTests = createCaseTests({ settings, areaSettings, store, record, releases, files, content, policyOf, meanings, stops, clock })
+    const caseTests = createCaseTests({ settings, areaSettings, store, record, releases, files, content, policyOf: contentRules.policyOf, meanings, stops, clock })
     const studio: StudioLink | null = createStudio({
-      settings, areaSettings, store, network, releases, code, contentRules: organizationRules, caseTests, clock, log, runners: { try: tries.run, ...(tests && { tests }), judge: createStudioJudging({ areaSettings, models, content: contentRules, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: contentRules, clock, log }) },
+      settings, areaSettings, store, network, releases, code, contentRules: organizationRules, caseTests, clock, log, runners: { try: tries.run, ...(tests && { tests }), judge: createStudioJudging({ areaSettings, models, content: rulesOutside, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: rulesOutside, clock, log }) },
       async health() {
         const { ready, parts: states } = await readiness(runtime)
         return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }
@@ -487,7 +505,11 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const savedChannels = new SavedChannels({ settings, areaSettings, store, desk: settingsDesk, secrets, channels, clock })
     const modelConnections = new ModelConnections({ settings, areaSettings, desk: settingsDesk, store, keys: modelKeys, azure, clock })
     const mcpServers = new McpServers({ settings, now: connectionsNow, rules, connectors, desk: settingsDesk, secrets, kept: keptSecrets, people: personAccess, fetch: network.fetch, clock, log })
-    const runtime: Runtime = { settings, areaSettings, settingsDesk, organizationRules, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => (await releases.active(area, name))?.workflows[workflow]?.kept?.[of] ?? null }), code, calculations, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, otherAgents, savedConnections, personAccess, areaAccess, readyConnections, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, modelConnections, modelTests, companyChecks, files, starts, repeats, eventDoor, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, budgets, quality, caseTests, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), asked: new Asked({ store, clock, log, keys: settings.encryptionKeys }), channels, programs, search, bases: knowledge.bases, searching: knowledge.searching, studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    const runtime: Runtime = { settings, areaSettings, settingsDesk, organizationRules, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => {
+      const active = await releases.activeRelease(area, name)
+      const shape = active?.pkg.workflows[workflow]?.kept?.[of]
+      return shape ? { shape, release: active!.digest } : null
+    } }), code, calculations, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, otherAgents, savedConnections, personAccess, areaAccess, readyConnections, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, modelConnections, modelTests, companyChecks, files, starts, repeats, eventDoor, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, budgets, quality, caseTests, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), asked: new Asked({ store, clock, log, keys: settings.encryptionKeys }), channels, programs, search, bases: knowledge.bases, searching: knowledge.searching, studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

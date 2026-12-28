@@ -321,6 +321,10 @@ For the same reason an `if` or a loop of JavaScript decides while the package is
 
 `template('claim.docx', bytes)` puts a file of Word, Excel or PowerPoint into the package, and `w.writeFile('letter', { name, template, with })` fills its places from the data of the run. Without a template, `content` is a text in Markdown and `rows` a list that becomes a table. The step gives `output.file`, which an action or an agent takes like every other file. [Files that a workflow writes](written-files.md) has the marks and an example.
 
+## Rules for texts
+
+`contentRules` in `agentPackage({ … })` is what the content checks do more for the runs of this package: `{ data: [{ kinds: ['name'], places: ['to_model'], then: 'hide' }], ordersWait: true }`. [Content rules](content-rules.md#what-a-package-adds) says what each part does. The rules of the area hold beside them, and the stricter one wins.
+
 ## What the kit does not do
 
 - It does not run a package. [`nexgile-agents dev`](dev.md) does that on your machine.

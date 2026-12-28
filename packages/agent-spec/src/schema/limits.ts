@@ -157,6 +157,13 @@ export const PACKAGE_LIMITS = {
   judgeExamples: 20,
   judgeWords: 100,
   judgePattern: 500,
+  /** Rules for texts in the head of a package: those of one list, its subjects, and the characters of a name, a word that is looked for and a pattern. */
+  contentRules: 50,
+  contentTopics: 20,
+  contentRuleName: 80,
+  contentRuleWords: 500,
+  contentRuleWord: 200,
+  contentRulePattern: 500,
   /** Notes that people write to each other on the pictures of a package, the characters of one, its answers, and how far it can lie from the corner. */
   notes: 500,
   noteText: 4_000,

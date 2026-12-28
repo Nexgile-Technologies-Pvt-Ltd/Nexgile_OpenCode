@@ -7,6 +7,7 @@ import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
+import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
 import { type Agent, type AgentPackage, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
 import { agentProblem } from '../agent-step/index.ts'
@@ -53,9 +54,10 @@ export function basesOf(pkg: AgentPackage): Array<{ base: string; connections: s
 /** For its answers, and for the summary of a long conversation. */
 const modelsOfAgent = ({ model, chat }: Agent): string[] => [...new Set([model, ...(chat?.history?.model ? [chat.history.model] : [])])]
 
-/** The models that the agents ask for, by their role, and those that only stand in for one. */
+/** The models that the agents and the content rules ask for, by their role, and those that only stand in for one. */
 export function modelsOf(pkg: AgentPackage): { needed: string[]; reserves: string[] } {
-  const needed = new Set(Object.values(pkg.agents).flatMap(modelsOfAgent))
+  // one looks for the topics that the package does not want
+  const needed = new Set([...Object.values(pkg.agents).flatMap(modelsOfAgent), ...((pkg.manifest.content_rules?.topics ?? []).length > 0 ? [JUDGE_ROLE] : [])])
   const reserves = [...needed].flatMap((role) => pkg.models?.models[role]?.reserve ?? []).filter((role) => !needed.has(role))
   return { needed: [...needed].sort(), reserves: [...new Set(reserves)].sort() }
 }

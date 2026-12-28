@@ -103,7 +103,7 @@ export function createKnowledgeConnector({ store, clock, search, drafts, address
         if (version === null) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], system), documents: [], notes: [`There is no document in ${system} yet, so nothing was found. Say that you do not know.`] }
         const approved = approvedOf(here)
         const { settings } = version
-        const { answer, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version.number, settings, reader, question, day, ...own, where: only, isForDecision, signal })
+        const { answer, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version.number, settings, reader, question, day, ...own, where: only, isForDecision, ...(call.from?.release !== undefined && { forRelease: call.from.release }), signal })
         const isHeld = isForDecision && !approved
         const { chosen, left } = isHeld ? { chosen: [], left: documentsIn(answer) } : choose(answer, limit, isForDecision)
         const about = aboutOf(call.areaId, here)

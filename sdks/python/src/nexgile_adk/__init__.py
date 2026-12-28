@@ -8,7 +8,7 @@ It describes and runs nothing. `build` gives the files of the package, the same 
     build(package).write("dist/refund")
 """
 
-from nexgile_adk import approval, call, data, decide, expr, form, judging, limit, mail, outside, start, testing
+from nexgile_adk import approval, call, content, data, decide, expr, form, judging, limit, mail, outside, start, testing
 from nexgile_adk.agents import Agent, agent, calculate, chat, helper, history, memory, prompt, team
 from nexgile_adk.asking import Questions, all_rows, questions, rows
 from nexgile_adk.checking import Finding
@@ -61,6 +61,6 @@ from nexgile_adk.workflows import Column, Step, Steps, Workflow, column, decides
 __all__ = [
     "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Column", "Connection", "Document", "DocumentFacts", "Fact", "Finding", "Judge", "Kept", "KnownAnswer", "Link", "Model", "Money", "Number", "Place", "Policy", "Questions",
     "Read", "Rule", "Script", "Skill", "Step", "Steps", "Template", "Thing", "Value", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "all_rows", "approval", "approved", "build", "business_object", "calculate", "call",
-    "chat", "check", "column", "connection", "data", "decide", "decides_about", "document", "expr", "fact", "facts", "form", "found_by", "helper", "history", "judge", "judging", "kept", "known", "limit", "link", "mail", "memory", "model", "money",
+    "chat", "check", "column", "connection", "content", "data", "decide", "decides_about", "document", "expr", "fact", "facts", "form", "found_by", "helper", "history", "judge", "judging", "kept", "known", "limit", "link", "mail", "memory", "model", "money",
     "number", "outside", "person", "policy", "prompt", "questions", "read", "retry", "role", "rows", "rule", "script", "sent_in_field", "sent_in_header", "skill", "skill_folder", "source", "start", "team", "template", "testing", "thing", "workflow",
 ]  # fmt: skip

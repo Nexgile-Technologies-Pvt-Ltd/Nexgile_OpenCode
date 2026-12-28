@@ -431,6 +431,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   settleRunState: { call: (tx, ids) => store.settleRunState(tx, ids.runId), answer: undefined },
   listOpenSteps: { call: (tx, ids) => store.listOpenSteps(tx, ids.runId), answer: [] },
   listOpenInnerRuns: { call: (tx, ids) => store.listOpenInnerRuns(tx, ids.runId), answer: [] },
+  releaseOfRun: { call: (tx, ids) => store.releaseOfRun(tx, ids.runId), answer: null },
+  releasesOfCase: { call: (tx, ids) => store.releasesOfCase(tx, ids.caseId), answer: [] },
   // event-waits.ts
   putEventWait: { call: (tx, ids) => store.putEventWait(tx, { runId: ids.runId, step: 'wait', event: 'paid', key: 'R-1', until: at, takes: null, at }), answer: 'refused' },
   listEventWaits: { call: (tx) => store.listEventWaits(tx, 'paid', ['R-1']), answer: [] },

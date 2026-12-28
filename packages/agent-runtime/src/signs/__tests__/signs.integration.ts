@@ -112,7 +112,7 @@ describe('what is asked', () => {
     await signs.round('finance')
     await jump(HOUR)
     await signs.round('finance')
-    expect(checked).toEqual([{ areaId: 'finance', caseId: 'sign-of-life:refunds:reader', place: 'to_model', notForHarm: ['instructions'] }])
+    expect(checked).toEqual([{ areaId: 'finance', caseId: 'sign-of-life:refunds:reader', release: expect.any(String), place: 'to_model', notForHarm: ['instructions'] }])
     expect(model.requests.map(({ instructions, messages }) => [instructions, messages])).toEqual(Array(2).fill(['Hidden.', [{ role: 'user', text: 'What about [email 1]?' }]]))
     for (const verdict of ['ask', 'refuse'] as const) {
       checks = () => ({ verdict })

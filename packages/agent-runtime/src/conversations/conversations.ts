@@ -140,7 +140,7 @@ export class Conversations {
 
     const at = clock.now()
     const [conversation, caseId, runId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-    const checked = await this.check(areaId, caseId, text, { files: saidFiles(handed), before, by: { person: person.id, agent }, passOn })
+    const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, by: { person: person.id, agent }, passOn })
     // of a conversation that did not come into being, nothing stays
     const forget = async (...parts: Uint8Array[]): Promise<void> => {
       if ('hides' in checked ? checked.hides : checked.found) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'conversations.forget')
@@ -209,7 +209,7 @@ export class Conversations {
     if (row.turns >= most) return tooMany(most)
 
     const { caseId } = row
-    const checked = await this.check(areaId, caseId, text, { files: saidFiles(handed), before, by: { person: person.id, agent: row.agent }, passOn })
+    const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, by: { person: person.id, agent: row.agent }, passOn })
     if ('refusal' in checked) return checked.refusal
     const runId = Bun.randomUUIDv7()
     const said = await this.texts.closeSaid({ areaId, runId }, caseKey, saidOf(checked))
@@ -280,12 +280,12 @@ export class Conversations {
   }
 
   /** The names of files are words of the person too. What stands in a file is checked when the agent reads it. `by`: it is a message, and not the name that somebody gives to a conversation. */
-  private async check(areaId: string, caseId: string, said: string, { files = [], before = [], isAgain = false, hasHidden = false, by, passOn = {} }: { files?: readonly SaidFile[]; before?: readonly SaidBefore[]; isAgain?: boolean; hasHidden?: boolean; by?: { person: string; agent: string }; passOn?: PassedOn } = {}): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
+  private async check(areaId: string, caseId: string, said: string, { files = [], before = [], isAgain = false, hasHidden = false, by, passOn = {}, release }: { release: string; files?: readonly SaidFile[]; before?: readonly SaidBefore[]; isAgain?: boolean; hasHidden?: boolean; by?: { person: string; agent: string }; passOn?: PassedOn }): Promise<Checked | { refusal: TalkRefused; found: boolean }> {
     const given = { text: said, files: files.map(({ name }) => name), before: before.map(({ by, at, text }) => ({ by, at, text })) }
-    const { value, ...note } = await this.options.content.check({ areaId, caseId, place: 'input', value: files.length === 0 && before.length === 0 ? said : given, ...(by && { about: { agent: by.agent } }) })
+    const { value, ...note } = await this.options.content.check({ areaId, caseId, release, place: 'input', value: files.length === 0 && before.length === 0 ? said : given, ...(by && { about: { agent: by.agent } }) })
     const hides = hasHidden || note.found.length > 0
     // what others wrote there is no reason to refuse the question of this person. Then the agent hears only that something is left out
-    if (before.length > 0 && !isAgain && (note.verdict === 'refuse' || (note.harms ?? []).some(({ rule }) => rule === 'refuse'))) return this.check(areaId, caseId, said, { files, before: [{ ...NOT_LET_IN, at: before[0]!.at }], isAgain: true, hasHidden: hides, by, passOn })
+    if (before.length > 0 && !isAgain && (note.verdict === 'refuse' || (note.harms ?? []).some(({ rule }) => rule === 'refuse'))) return this.check(areaId, caseId, said, { files, before: [{ ...NOT_LET_IN, at: before[0]!.at }], isAgain: true, hasHidden: hides, by, passOn, release })
     const harms = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
     if (harms.length > 0) {
       const { store, clock, harm = harmDesk() } = this.options
@@ -295,7 +295,7 @@ export class Conversations {
     if (note.verdict === 'refuse') {
       return { found: hides, refusal: refused('content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this message in: ${note.refusedBy.reason}` : 'The rules of this area do not let this message in. It holds something that must not be written here.') }
     }
-    const hidden = await hiddenHeader(this.options.content, { areaId, caseId }, passOn)
+    const hidden = await hiddenHeader(this.options.content, { areaId, caseId, release }, passOn)
     if (hidden) return { found: true, refusal: refused('header_wrong', hidden.message) }
     const { text, files: names, before: read } = typeof value === 'string' ? { text: value, files: [], before: [] } : (value as typeof given)
     return { text, files: files.map((file, index) => ({ ...file, name: names[index]! })), before: read, hides, note: saysSomething(note) ? note : null }
@@ -517,7 +517,7 @@ export class Conversations {
     if (!row || !isOf(row, personId)) return NO_SUCH_CONVERSATION
     if (row.state === 'ended') return ENDED
     if (text.length > MOST_CHARACTERS) return TOO_LONG
-    const checked = await this.check(areaId, row.caseId, text)
+    const checked = await this.check(areaId, row.caseId, text, { release: row.releaseDigest })
     return 'refusal' in checked ? checked.refusal : this.summaries.correct(areaId, row, checked.text, instead)
   }
 
@@ -657,7 +657,7 @@ export class Conversations {
     }, 'conversations.look')
     if (!found?.key) return false
     const { row, key } = found
-    const checked = await this.check(areaId, row.caseId, words)
+    const checked = await this.check(areaId, row.caseId, words, { release: row.releaseDigest })
     if ('refusal' in checked) return checked.refusal
     const closed = await this.texts.closeTitle({ areaId, runId: row.firstRunId }, key, checked.text)
     return store.inArea(areaId, async (tx) => {

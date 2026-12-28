@@ -22,6 +22,7 @@ import {
   type ContentHarm,
   type ContentKind,
   type ContentMarkKind,
+  type ContentOf,
   type ContentPlace,
   type ContentRequest,
   type ContentRule,
@@ -56,7 +57,8 @@ import { signsIn, withoutForeignSigns } from './signs.ts'
 
 export interface ContentChecksOptions {
   values: HiddenValues
-  policyOf(areaId: string): Promise<ContentPolicy> | ContentPolicy
+  /** The rules for this text: those of the area, with those of the organization above them and of the package beside them. */
+  policyOf(areaId: string, of: ContentOf): Promise<ContentPolicy> | ContentPolicy
   outside?: readonly OutsideCheck[]
   /** Finds names, addresses and user names, and what can hurt people. Without it, a text of an area that asks for them does not go on. */
   meanings?: MeaningFinder
@@ -277,7 +279,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
   async function check<T extends Json>(request: ContentRequest<T>, signal?: AbortSignal): Promise<ContentAnswer<T>> {
     signal?.throwIfAborted()
     const { areaId, caseId, place, value } = request
-    const policy = await policyOf(areaId)
+    const policy = await policyOf(areaId, request)
     const { hides } = request
     const rules = hides ? { ...LETS_ALL_THROUGH, ...Object.fromEntries(hides.map((kind) => [kind, 'hide' as const])) } : policy.places[place]
     const allowed = new Set(request.allowed)
@@ -292,7 +294,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
       signs: new Set(CONTENT_SHAPES.filter((kind) => CONTENT_PLACES.some((one) => policy.places[one][kind] !== 'let_through'))),
     }
     const readable = new Readable(policy.readable)
-    const others = request.isBeginning || hides ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place) !== false)
+    const others = request.isBeginning || hides ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place, policy) !== false)
     const takesValues = others.some((other) => other.takesValues)
     const isLooked = (node: number) => numberToLookAt(node, own, asked) ?? (takesValues ? String(node) : null)
 
@@ -423,7 +425,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
     for (const other of tooDeep ? [] : others) {
       if (texts.length === 0 && !other.takesValues) continue
       const now = texts
-      const answer = await ask(other, { areaId, caseId, place, about: request.about ?? {}, modelLabels: request.modelLabels ?? [], texts, value: () => inTurns(rebuild(value, pieces, now, isLooked), turns), signal })
+      const answer = await ask(other, { areaId, caseId, place, policy, about: request.about ?? {}, modelLabels: request.modelLabels ?? [], texts, value: () => inTurns(rebuild(value, pieces, now, isLooked), turns), signal })
       if (answer === null || answer.isPartial) {
         const then = other.whenAway?.(areaId)
         if (then === undefined) failed('outside_check_failed', other.name, '')
@@ -497,16 +499,19 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
     return { value: out as Checked<T>, revealed, unknown }
   }
 
-  async function looksAtAnswers(areaId: string): Promise<boolean> {
-    const { own, harm } = await policyOf(areaId)
-    return own.some(({ places }) => places.to_system !== 'let_through') || looksForHarm(harm, 'to_system') || outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system') !== false)
+  async function looksAtAnswers(of: ContentOf): Promise<boolean> {
+    const { areaId } = of
+    const policy = await policyOf(areaId, of)
+    const { own, harm } = policy
+    return own.some(({ places }) => places.to_system !== 'let_through') || looksForHarm(harm, 'to_system') || outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system', policy) !== false)
   }
 
-  async function settledIn(areaId: string, text: string): Promise<number | null> {
-    const policy = await policyOf(areaId)
+  async function settledIn(of: ContentOf, text: string): Promise<number | null> {
+    const { areaId } = of
+    const policy = await policyOf(areaId, of)
     const rules = policy.places.to_system
     // what such a check says about the whole text can take all of it back
-    if (outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system') !== false && other.onlyMarks?.(areaId, 'to_system') !== true)) return null
+    if (outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system', policy) !== false && other.onlyMarks?.(areaId, 'to_system', policy) !== true)) return null
     const changes = (rule: ContentRule) => rule !== 'let_through' && rule !== 'note'
     const to = settledTo(text, {
       kinds: new Set(CONTENT_SHAPES.filter((kind) => changes(rules[kind]) && !policy.shownToPeople.includes(kind))),

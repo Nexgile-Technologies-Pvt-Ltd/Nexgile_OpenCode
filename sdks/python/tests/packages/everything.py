@@ -21,6 +21,7 @@ from nexgile_adk import (
     call,
     check,
     connection,
+    content,
     data,
     decide,
     decides_about,
@@ -509,6 +510,18 @@ package = agent_package(
     title="كل شيء · 一切 · Everything 🧰",
     description="Every field of the format at least once.\nIt is no sensible process.\n",
     owner=MIA,
+    content_rules=content.rules(
+        data=[content.data("name", "birth_date", places=["from_outside", "to_model"], then="hide"), content.data("iban", then="refuse")],
+        own=[content.own("Price list", words=["Preisliste 2027", "price list 2027"], pattern="K-[0-9]{6}", places=["to_system"], then="ask")],
+        topics=[
+            content.topic(
+                "Legal advice", about="Whether somebody has a right, how a lawsuit would end, or what to write to a court.",
+                places=["input", "to_system"], then="approval",
+            ),
+        ],
+        harm=[content.harm("threats", "hate", level="medium", places=["input"], then="note")],
+        orders_wait=True,
+    ),
     parts=[
         everything, count_again, about_a_person, order_buyer, by_table, by_query, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),

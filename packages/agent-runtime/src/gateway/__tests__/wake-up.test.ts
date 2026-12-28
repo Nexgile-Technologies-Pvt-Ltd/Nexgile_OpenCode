@@ -42,7 +42,7 @@ test('one that answers a minute after the time of a read is over', async () => {
   const other = await asked('http', late, null)
   expect(other.outcome).toMatchObject({ kind: 'not_known', code: 'timeout' })
   expect(other.call.wakeMs).toBeUndefined()
-  expect(other.call.from).toEqual({ runId: 'run-1', requestKey: 'read/1' })
+  expect(other.call.from).toEqual({ runId: 'run-1', requestKey: 'read/1', release: 'a'.repeat(64) })
 })
 
 test('nobody waits for ever for one that does not wake up', async () => {

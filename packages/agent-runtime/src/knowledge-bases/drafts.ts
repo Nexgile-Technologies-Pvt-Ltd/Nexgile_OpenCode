@@ -36,8 +36,8 @@ export interface DraftsParts {
   roleOf(areaId: string): string | null
   /** What agents of this area ask of a model: one that lacks it gets nothing. */
   labelsOf(areaId: string): Promise<readonly string[]>
-  /** What of the question may go to a model, by the rules of the area. Null: nothing. Rejects when nobody can look at it now. */
-  allowed(areaId: string, question: string): Promise<string | null>
+  /** What of the question may go to a model, by the rules of the area, and of the package whose run asks. Null: nothing. Rejects when nobody can look at it now. */
+  allowed(areaId: string, question: string, release?: string): Promise<string | null>
   /** For the log. Never a word of the question. */
   onWithout?(areaId: string, base: string, why: NotDrafted, details: string): void
   /** Tests: less patience. */
@@ -52,6 +52,8 @@ export interface DraftWanted {
   day: string
   /** The most that the drafts of the base cost on it, in US dollars. */
   mostUsd: number
+  /** The digest of the release whose run asks. */
+  forRelease?: string
   signal?: AbortSignal
 }
 
@@ -63,8 +65,9 @@ export class Drafts {
 
   async of(wanted: DraftWanted): Promise<{ text: string } | { why: NotDrafted }> {
     const { clock, onWithout, withinMs = WITHIN_MS } = this.parts
-    const { areaId, base, question, signal } = wanted
-    const key = JSON.stringify([areaId, base, question])
+    const { areaId, base, question, forRelease, signal } = wanted
+    // a package that lets less go to a model gets what was written from that
+    const key = JSON.stringify([areaId, base, question, forRelease ?? null])
     const known = this.kept.get(key)
     const made = known ?? this.make(wanted)
     this.kept.delete(key)
@@ -86,13 +89,13 @@ export class Drafts {
   }
 
   /** Never rejects. It goes on when whoever asked waits no longer, because it is paid by then, and the next one with the same question has it. */
-  private async make({ areaId, base, question, day, mostUsd }: DraftWanted): Promise<string | NoDraft> {
+  private async make({ areaId, base, question, day, mostUsd, forRelease }: DraftWanted): Promise<string | NoDraft> {
     const { store, models, roleOf, labelsOf, allowed } = this.parts
     const role = roleOf(areaId)
     if (role === null) return new NoDraft('no_model', '')
     const purse = new Purse({ models, atOnce: 1, hold: (usd) => store.inArea(areaId, (tx) => holdDraftMoney(tx, base, day, usd, String(mostUsd)), 'bases.hold_draft') })
     try {
-      const text = await allowed(areaId, question)
+      const text = await allowed(areaId, question, forRelease)
       if (text === null) return new NoDraft('kept', '')
       const said = await purse.call({
         areaId, releaseDigest: '', role, labels: await labelsOf(areaId), instructions: INSTRUCTIONS, messages: [{ role: 'user', text }], tools: [], maxOutputTokens: MOST_TOKENS, thinks: false,

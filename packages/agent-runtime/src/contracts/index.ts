@@ -48,6 +48,7 @@ export {
   type ContentMark,
   type ContentMarkKind,
   type ContentPlace,
+  type ContentOf,
   type ContentRequest,
   type ContentRule,
   type ContentShape,

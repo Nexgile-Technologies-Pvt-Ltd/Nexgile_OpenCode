@@ -6,6 +6,7 @@
  */
 import { writePackage } from '@nexgile/agent-spec/files'
 import { filePath, readPackageParts, PACKAGE_FORMAT, type AgentPackage } from '@nexgile/agent-spec/schema'
+import { contentRulesOf } from './content-rules.ts'
 import { CONNECTION_FIELDS, entriesIn, isPackage, MODEL_FIELDS, PACKAGE, PACKAGE_FIELDS, type PackageDescription, type WrittenProject } from './agent.ts'
 import { ShapeError } from './data.ts'
 import { CIRCLE, DescriptionError, ENTRY, isEntry, inWords, isGroup, needs, only, said, type Compiler, type Entry, type EntryPart, type Ref } from './entry.ts'
@@ -129,7 +130,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
   head(() => {
     only(spec, 'A package', PACKAGE_FIELDS)
     needs(spec, 'name', 'version', 'title', 'description', 'owner', 'contents')
-    model.manifest = sameLineEnds({ format: PACKAGE_FORMAT, name: spec.name, version: spec.version, title: spec.title, description: spec.description, owner: spec.owner })
+    model.manifest = sameLineEnds({ format: PACKAGE_FORMAT, name: spec.name, version: spec.version, title: spec.title, description: spec.description, owner: spec.owner, ...(spec.contentRules !== undefined && { content_rules: contentRulesOf(spec.contentRules) }) })
   }, filePath('manifest'))
   head(() => {
     if (spec.connections === undefined) return

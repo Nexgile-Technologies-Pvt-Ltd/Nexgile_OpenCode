@@ -3351,6 +3351,260 @@
                             }
                           ]
                         },
+                        "packages": {
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "version": {
+                                    "type": "string"
+                                  },
+                                  "data": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kinds": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "card",
+                                              "iban",
+                                              "us_ssn",
+                                              "email",
+                                              "phone",
+                                              "secret",
+                                              "name",
+                                              "address",
+                                              "birth_date",
+                                              "user_name",
+                                              "tax_id",
+                                              "national_id",
+                                              "health_id",
+                                              "passport",
+                                              "driving_licence",
+                                              "number_plate",
+                                              "bank_code",
+                                              "ip_address",
+                                              "mac_address",
+                                              "location"
+                                            ]
+                                          }
+                                        },
+                                        "places": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "input",
+                                              "from_outside",
+                                              "to_model",
+                                              "to_system"
+                                            ]
+                                          }
+                                        },
+                                        "then": {
+                                          "type": "string",
+                                          "enum": [
+                                            "let_through",
+                                            "note",
+                                            "hide",
+                                            "ask",
+                                            "refuse"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "kinds",
+                                        "places",
+                                        "then"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "own": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "places": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "input",
+                                              "from_outside",
+                                              "to_model",
+                                              "to_system"
+                                            ]
+                                          }
+                                        },
+                                        "then": {
+                                          "type": "string",
+                                          "enum": [
+                                            "let_through",
+                                            "note",
+                                            "hide",
+                                            "ask",
+                                            "refuse"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "places",
+                                        "then"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "topics": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "about": {
+                                          "type": "string"
+                                        },
+                                        "places": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "input",
+                                              "from_outside",
+                                              "to_model",
+                                              "to_system"
+                                            ]
+                                          }
+                                        },
+                                        "then": {
+                                          "type": "string",
+                                          "enum": [
+                                            "refuse",
+                                            "approval",
+                                            "note"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "about",
+                                        "places",
+                                        "then"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "harm": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kinds": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "hate",
+                                              "threats",
+                                              "sexual",
+                                              "self_harm"
+                                            ]
+                                          }
+                                        },
+                                        "level": {
+                                          "type": "string",
+                                          "enum": [
+                                            "low",
+                                            "medium",
+                                            "high"
+                                          ]
+                                        },
+                                        "places": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "enum": [
+                                              "input",
+                                              "from_outside",
+                                              "to_model",
+                                              "to_system"
+                                            ]
+                                          }
+                                        },
+                                        "then": {
+                                          "type": "string",
+                                          "enum": [
+                                            "let_through",
+                                            "note",
+                                            "ask",
+                                            "refuse"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "kinds",
+                                        "level",
+                                        "places",
+                                        "then"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "ordersWait": {
+                                    "type": "boolean"
+                                  },
+                                  "waits": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "too_little_memory",
+                                          "does_not_start",
+                                          "closed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "title",
+                                  "version",
+                                  "data",
+                                  "own",
+                                  "topics",
+                                  "harm",
+                                  "ordersWait",
+                                  "waits"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "limits": {
                           "type": "array",
                           "items": {
@@ -3380,6 +3634,7 @@
                         "harmWords",
                         "checks",
                         "organization",
+                        "packages",
                         "limits"
                       ],
                       "additionalProperties": false

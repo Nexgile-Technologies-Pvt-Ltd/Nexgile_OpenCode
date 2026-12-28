@@ -4,6 +4,7 @@
  * The types of the kit are written by hand. That this file compiles shows that they take each value that the format takes.
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
+import { CONTENT_HARMS, CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
 import { action, agent, agentPackage, date, dateTime, document, email, fields, file, judge, kept, link, list, money, number, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
@@ -221,6 +222,15 @@ export default agentPackage({
   title: 'Each value',
   description: 'Each fixed value and each form of a value that the format takes.',
   owner: LEAD,
+  contentRules: {
+    data: [
+      { kinds: CONTENT_SHAPES.filter((kind) => kind !== 'secret'), places: ['to_model'], then: 'note' },
+      { kinds: ['secret'], places: ['to_system'], then: 'refuse' },
+      { kinds: ['card'], places: ['input'], then: 'ask' },
+    ],
+    topics: (['note', 'approval', 'refuse'] as const).map((then) => ({ name: `What to ${then}`, about: `Something that this package wants to ${then}.`, then })),
+    harm: (['low', 'medium', 'high'] as const).map((level, index) => ({ kinds: CONTENT_HARMS, level, then: (['note', 'ask', 'refuse'] as const)[index]! })),
+  },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
   contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, tellCarrier, waits, judged],

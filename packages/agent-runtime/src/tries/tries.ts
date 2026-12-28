@@ -12,6 +12,7 @@ import { PIN_LIMITS, type PinProblem, problemOfPin, type StudioLinkFile, type St
 import { whyInputHeld } from '../agent-step/index.ts'
 import { type BudgetDesk, OverBudget, toldOf } from '../budgets/index.ts'
 import { saysSomething } from '../content-checks/note.ts'
+import type { StoredPolicies } from '../content-checks/stored-policies.ts'
 import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
 import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, inputOf, lookAtEvent, type Pins, PROGRAM, type RunStart } from '../interpreter/index.ts'
@@ -49,6 +50,8 @@ export interface TriesOptions extends StepsOptions {
   keys: DeletionOptions['keys']
   engine: Pick<DurableEngine, 'start' | 'signal'>
   content: Pick<ContentChecks, 'check'>
+  /** Whoever says which rules hold for a text learns those of the draft, before it is installed. Left out: only the rules of the area hold for what a try begins with. */
+  rules?: Pick<StoredPolicies, 'knows'>
   approvals: StepsOptions['approvals'] & Pick<Approvals, 'decide'>
   questions: StepsOptions['questions'] & Pick<Questions, 'answer'> & Pick<PostgresQuestions, 'addFile'>
   files: TryFiles
@@ -146,7 +149,7 @@ export class Tries {
 
   /** The run of this order: the one that is there, or a new one. */
   private async begin(order: TryOrder, archive: Uint8Array, fetch: FetchKept): Promise<Begun> {
-    const { store, engine, clock, areas, content } = this.options
+    const { store, engine, clock, areas, content, rules } = this.options
     const { id: runId, area: areaId, start, model } = order
     const area = areas.find(({ id }) => id === areaId)
     // `studio-link/orders.ts` has asked the same. A draft that nobody signed is worth a second look
@@ -172,6 +175,8 @@ export class Tries {
     if (model !== undefined && !area.models.includes(model)) throw new OrderFailed('input_refused', `The settings of the Runtime name no model "${model}" for the area "${areaId}".`)
 
     const at = there?.createdAt ?? clock.now()
+    const digest = draftDigest(opened.digest)
+    await rules?.knows(areaId, digest, pkg)
     const checked: Checked = async (given, files = [], form, what) => {
       const refuse = (words: string) => new OrderFailed('input_refused', `${what} ${words}`)
       if (files.length > 0 && !this.options.files.isOn(areaId)) throw refuse(`has a file, and the settings of the area "${areaId}" do not take files yet.`)
@@ -179,7 +184,7 @@ export class Tries {
       const value = withPlaces(form, given, files)
       const wrong = checkData(form, value)
       if (wrong.length > 0) throw refuse(`does not fit: ${placesOf(wrong)}`)
-      const { value: input, ...note } = await content.check({ areaId, caseId, place: 'input', value })
+      const { value: input, ...note } = await content.check({ areaId, caseId, release: digest, place: 'input', value })
       if (note.verdict === 'refuse') throw refuse(whyInputHeld(note))
       const left = checkData(form, input)
       if (left.length > 0) throw refuse(`has values that the area hides, and what is left does not fit: ${placesOf(left)}`)
@@ -195,7 +200,6 @@ export class Tries {
       const { value: whole, ofRun } = there ? { value: (await store.load(areaId, there.input)) as JsonObject, ofRun: [] } : await bring(shape, first.input, order.files)
       const files = [...ofRun, ...(ofStep?.ofRun ?? [])]
       const from = order.from && { runId: order.from.order, step: order.from.step, ...(ofStep && { input: ofStep.value }) }
-      const digest = draftDigest(opened.digest)
       if (!there) {
         const kept = await store.keep(areaId, `runs/${runId}`, whole)
         await this.write(begun, { archive, digest, version: opened.model.manifest.version, format: opened.model.manifest.format, caseId, earlierCase: goesOn?.caseId, input: kept, files, at })

@@ -139,6 +139,19 @@ describe('in the order of the settings of a base (KBS-4)', () => {
     expect(JSON.stringify(hidden.parts)).toContain('two years')
     expect(await asked('night warranty', sorted, searchWith({ models: all, forVendor: async () => { throw new VectorProblem('away', 'The check does not answer.') } }))).toMatchObject({ notSorted: 'away' })
   })
+
+  test('for the run of a package, what goes to a vendor is held to the rules of its release: the question, the draft and the parts', async () => {
+    const sorting = { name: 'vendor-1', isHere: false, labels: [], reads: 50, letters: null, withinMs: 500, scores: async (_question: string, texts: readonly string[]) => texts.map((_, at) => at) }
+    const away = madeUpModels({ ...model, isHere: false })
+    const all = Object.assign(away, { sorter: sorting })
+    const looked: Array<[unknown, string | undefined]> = []
+    const search = searchWith({ models: all, forVendor: async (_area, what, _model, release) => (looked.push([typeof what === 'string' ? what : 'parts', release]), what) })
+    await asked('night warranty', { how: { ...how, sort: true }, limit: 10, by: 'both', draft: 'A pump has one', forRelease: 'digest-1' }, search)
+    expect(looked).toEqual([['night warranty', 'digest-1'], ['A pump has one', 'digest-1'], ['parts', 'digest-1']])
+    looked.length = 0
+    await asked('night warranty', { how: { ...how, sort: true }, by: 'both', limit: 10 }, search)
+    expect(looked.map(([, release]) => release)).toEqual([undefined, undefined])
+  })
 })
 
 describe.each([['with pgvector', false], ['without pgvector', true]] as const)('%s', (_name, neverPgvector) => {

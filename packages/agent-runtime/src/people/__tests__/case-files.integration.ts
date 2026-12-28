@@ -223,7 +223,7 @@ describe('pictures, where the area has them read (FIL-2)', () => {
     test('a model that can see hears the name of each picture, and not its number', async () => {
       const shown = new StoredCaseFiles({
         store: w.t.store, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) },
-        pictures: { isOn: () => true, shownToModels: () => ({ read: true, unread: true }), pages: { read: async (_owner, _file, pages) => pages.map((number) => page(number, 'Pump 3 pieces')) } },
+        pictures: { isOn: () => true, shownToModels: async () => ({ read: true, unread: true }), pages: { read: async (_owner, _file, pages) => pages.map((number) => page(number, 'Pump 3 pieces')) } },
       })
       const { id, scope } = await given('claim.zip', await claim(), 'application/zip')
       expect(await shown.read(scope, id)).toMatchObject({ pictures: { pages: [1, 2, 4, 5], unread: [], names: ['photos/1.heic', 'scan.pdf, page 1', 'scan.pdf, page 3', 'photos/2.heic'] } })

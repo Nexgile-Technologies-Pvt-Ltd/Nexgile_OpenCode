@@ -494,7 +494,7 @@ describe('what is never kept as it is', () => {
     expect(refusedOf(await does(scope, 'set', 'Write to them: <threats high>', deed))).toBe('kept_harmful')
     expect(await look(scope, deed)).toBeNull()
     expect(refusedOf(await does(scope, 'set', 'They wrote: <hate low>', deed))).toBeNull()
-    const desk = new KeptDesk({ ...partsWith({ policy: { harm }, meanings: new MadeUpHarms() }), shapeOf: async () => TEXT })
+    const desk = new KeptDesk({ ...partsWith({ policy: { harm }, meanings: new MadeUpHarms() }), shapeOf: async () => ({ shape: TEXT, release: 'none' }) })
     const { id, version } = await only(desk, name)
     expect(await desk.correct('finance', id, version, { value: '<threats high>', reason: 'x' }, ANN)).toBe('harmful')
     expect(await look(scope, deed)).toBe('They wrote: <hate low>')
@@ -519,7 +519,7 @@ describe('what is never kept as it is', () => {
 const ANN = { kind: 'person', id: 'ann' } as const
 /** What the release in use says, by the name of the value. */
 const shapes = new Map<string, KeptValue>()
-const deskWith = (policy?: Json) => new KeptDesk({ ...partsWith({ ...(policy !== undefined && { policy }) }), shapeOf: async (_areaId, { name }) => shapes.get(name) ?? null })
+const deskWith = (policy?: Json) => new KeptDesk({ ...partsWith({ ...(policy !== undefined && { policy }) }), shapeOf: async (_areaId, { name }) => (shapes.has(name) ? { shape: shapes.get(name)!, release: 'none' } : null) })
 const ask = (change: Partial<KeptQuestion> = {}): KeptQuestion => ({ text: null, package: null, workflow: null, after: null, limit: 50, ...change })
 const areaEvents = async () => (await w.t.store.inArea('finance', (tx) => listAreaEvents(tx))).map(({ type, actor, details }) => ({ type, actor, details }))
 const hiddenLeft = async () => (await w.sql`select count(*)::int as count from hidden_values where case_id like 'memory-%' or case_id like 'kept-%'`)[0].count

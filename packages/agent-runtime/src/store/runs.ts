@@ -383,6 +383,22 @@ export async function holdRun(tx: AreaTx, runId: string): Promise<HeldRun | null
   )
 }
 
+/** The digest of the release that a run works with. It never changes. Null: there is no such run. */
+export async function releaseOfRun(tx: AreaTx, runId: string): Promise<string | null> {
+  const row = one(await sqlOf(tx)<{ digest: string }>`select l.digest from runs r join releases l on l.area_id = r.area_id and l.id = r.release_id where r.area_id = ${tx.area} and r.id = ${runId}`)
+  return row?.digest ?? null
+}
+
+/** The digests of the releases that work on a case now: those of its open runs, and where none is open, the one of the newest run. */
+export async function releasesOfCase(tx: AreaTx, caseId: string): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ digest: string }>`
+    select distinct l.digest from runs r join releases l on l.area_id = r.area_id and l.id = r.release_id
+    where r.area_id = ${tx.area} and r.case_id = ${caseId}
+      and (r.ended_at is null or r.id = (select n.id from runs n where n.area_id = ${tx.area} and n.case_id = ${caseId} order by (n.ended_at is null) desc, n.created_at desc, n.id desc limit 1))
+    order by l.digest`
+  return all(rows).map(({ digest }) => digest)
+}
+
 /** The open runs that steps of this run have started, the oldest first. */
 export async function listOpenInnerRuns(tx: AreaTx, parentRunId: string): Promise<string[]> {
   const rows = await sqlOf(tx)<{ id: string }>`select id from runs where area_id = ${tx.area} and parent_run_id = ${parentRunId} and ended_at is null order by created_at, id`

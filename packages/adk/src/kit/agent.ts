@@ -1,4 +1,5 @@
 /** Agents, skills, policies and the head of the package in code. */
+import type { ContentRulesSpec } from './content-rules.ts'
 import { objectOf, type Day, type Described, type Duration, type Shape } from './data.ts'
 import { DescriptionError, headOf, isEntry, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
 import { describing, root, templateText, touch, type AnyExpr, type ObjectExpr } from './expr.ts'
@@ -7,7 +8,7 @@ import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
 export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'calculate', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
-export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
+export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
 
@@ -374,6 +375,11 @@ export interface PackageSpec {
   description: string
   /** Who is responsible: `role('finance-head')` or `person('mia@acme.test')`. */
   owner: Role | Person
+  /**
+   * What the content checks do more for the runs of this package: `{ data: [{ kinds: ['name'], places: ['to_model'], then: 'hide' }] }`. The rules
+   * of the organization and of the area hold beside them, and the stricter one wins.
+   */
+  contentRules?: ContentRulesSpec
   /** The business systems by name. The settings of the area say where each one is and with which account. */
   connections?: { readonly [name: string]: ConnectionSpec }
   /** Models by the role they have here: "main", "reserve", "judge". */

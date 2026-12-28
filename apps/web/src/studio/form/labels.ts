@@ -40,6 +40,15 @@ const wordOf = (t: TFunction, key: string): string | null => capital(said(t, key
 const SAID_ALREADY: Readonly<Record<string, string>> = {
   access: 'access', answer: 'answer', asks_back: 'asksBack', call_by: 'searchBy', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', history_older: 'older', is: 'is',
   many: 'many', mode: 'mode', person: 'person', proof: 'proof', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', then: 'failure', as: 'written', when_missed: 'missed',
+  data_then: 'textRule', own_then: 'textRule', topics_then: 'textRule', harm_then: 'textRule',
+}
+
+/** What a package asks of texts (SAF-1): the words of the page about the content rules. */
+function contentWord(t: TFunction, path: StepPath, value: string | number): string | null {
+  if (path[0] !== 'content_rules') return null
+  const isHarm = path[1] === 'harm'
+  if (path.at(-1) === 'level') return wordOf(t, `studio.contentRules.harm.level.${value}`)
+  return wordOf(t, path.includes('places') ? `studio.contentRules.at.${value}` : isHarm ? `studio.contentRules.harm.${value}` : `studio.unit.contentKind.${value}`)
 }
 
 /** One of the words that a field can have, for people. What has no words, such as "POST", stays as it is. */
@@ -50,7 +59,8 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
   if (typeof value === 'boolean') return wordOf(t, `studio.form.choice.${name}_${String(value)}`) ?? t(value ? 'studio.form.yes' : 'studio.form.no')
   if (typeof value !== 'string' && typeof value !== 'number') return String(value)
   // an entry of a list of words: the list has the name
-  if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? String(value)
+  if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? contentWord(t, path, value) ?? String(value)
+  if (name === 'level') return contentWord(t, path, value) ?? String(value)
   if (name === 'language' && !isScriptLanguage(value)) return formatLanguageName(String(value))
   if (name === 'ready') return READY.find(({ id }) => id === value)?.title ?? String(value)
   return (group && wordOf(t, `studio.changes.word.${group}.${value}`))
@@ -90,6 +100,8 @@ export function isOfBases(part: PartName, path: StepPath, call: unknown): boolea
   if (part === 'documents') return path.length === 1 && path[0] === 'fields'
   return part === 'reads' && path.join('.') === 'call.where' && typeof call === 'object' && call !== null && 'search' in call
 }
+/** What came with the content rules (SAF-1): the rules of a package for texts. An older Runtime refuses a package that has them. */
+export const isOfContentRules = (part: PartName, path: StepPath): boolean => part === 'manifest' && path.length === 1 && path[0] === 'content_rules'
 /** What has to be switched on before a form offers this kind of a connection. */
 export const kindNeeds = (part: PartName, path: StepPath, kind: unknown): 'hasConnections' | 'hasBases' | undefined => (part === 'connections' && path.at(-1) === 'kind' ? NEW_KINDS[String(kind)]?.needs : undefined)
 /** The field without which a connection of this kind says nothing, such as which knowledge base it is. A form shows it at once. */

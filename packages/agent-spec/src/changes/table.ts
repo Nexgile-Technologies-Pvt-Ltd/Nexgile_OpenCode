@@ -713,7 +713,46 @@ const WORKFLOW: Shape = {
 
 // --- The files that a package has once, skills, documents with their facts, and tests --------------------------------------------------------------------------------
 
-const MANIFEST: Shape = { name: 'manifest', fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value() } }
+/** Of two rules for texts, the one that finds more, in more places, and does more with it is the stricter one. */
+const asksForMore: Compare = (before, after) => {
+  if (before === undefined || after === undefined) return before === after ? 0 : after === undefined ? -1 : 1
+  const list = (rule: Json, field: string) => (own(rule, field) as Json[] | undefined) ?? null
+  const inOrder = (rule: Json, field: string, order: readonly string[]) => order.indexOf((own(rule, field) as string | undefined) ?? order[0]!)
+  const wider = (a: Json[] | null, b: Json[] | null, all: boolean): number | null => {
+    // every place is meant where none is named, and nothing is looked for where no word is
+    if (a === null || b === null) return a === b ? 0 : (b === null) === all ? 1 : -1
+    const [gone, come] = [a.some((one) => !b.includes(one)), b.some((one) => !a.includes(one))]
+    return gone && come ? null : come ? 1 : gone ? -1 : 0
+  }
+  const parts = [
+    wider(list(before, 'kinds'), list(after, 'kinds'), true), wider(list(before, 'words'), list(after, 'words'), false),
+    // without a name of a place, a subject counts in one of them alone
+    own(before, 'about') === undefined ? wider(list(before, 'places'), list(after, 'places'), true) : wider(list(before, 'places') ?? ['to_system'], list(after, 'places') ?? ['to_system'], true),
+    inOrder(after, 'then', ['note', 'hide', 'approval', 'ask', 'refuse']) - inOrder(before, 'then', ['note', 'hide', 'approval', 'ask', 'refuse']),
+    inOrder(before, 'level', ['low', 'medium', 'high']) - inOrder(after, 'level', ['low', 'medium', 'high']),
+    ...['pattern', 'about'].map((field) => (own(before, field) === own(after, field) ? 0 : null)),
+  ]
+  if (parts.includes(null)) return null
+  const [stricter, looser] = [parts.some((part) => part! > 0), parts.some((part) => part! < 0)]
+  return stricter && looser ? null : stricter ? 1 : looser ? -1 : 0
+}
+const contentRules = (covers: readonly string[], like: (rule: JsonObject) => string): Field => ({ as: 'items', covers, like, one: less(asksForMore), optional: true })
+const byKind = (rule: JsonObject): string => String((rule.kinds as Json[])[0])
+const byName = (rule: JsonObject): string => String(rule.name)
+const CONTENT_RULES: Shape = {
+  name: 'content_rules',
+  fields: {
+    data: contentRules(['kinds', 'places', 'then'], byKind),
+    own: contentRules(['name', 'words', 'pattern', 'places', 'then'], byName),
+    topics: contentRules(['name', 'about', 'places', 'then'], byName),
+    harm: contentRules(['kinds', 'level', 'places', 'then'], byKind),
+    orders_wait: value(guards(), { ...optional, only: true }),
+  },
+}
+const MANIFEST: Shape = {
+  name: 'manifest',
+  fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value(), content_rules: { as: 'group', shape: CONTENT_RULES, risk: guards(), optional: true } },
+}
 const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), base: value(unclear, optional), test_documents: { as: 'set', one: neutral, whole: neutral, optional: true }, title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
 const MODEL: Shape = { name: 'model', what: 'model', fields: { description: optionalText, tested_with: value(neutral, optional), reserve: value(neutral, optional) } }
 const SKILL: Shape = {

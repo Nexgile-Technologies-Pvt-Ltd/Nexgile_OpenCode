@@ -46,6 +46,8 @@ export interface SearchQuestion {
   edition?: number
   /** Who asks: only what they may read is found, and nothing says that there is more. Without it, everything on the shelf. */
   reader?: Reader
+  /** The digest of the release whose run asks: what the package keeps from its models does not go to those of the search either. */
+  forRelease?: string
   question: string
   by: SearchWay
   /** Parts in the answer. */
@@ -59,6 +61,9 @@ export interface SearchQuestion {
   isTry?: boolean
   signal?: AbortSignal
 }
+
+/** For whom a text goes to a model. */
+type Asker = Pick<SearchQuestion, 'areaId' | 'forRelease'>
 
 /** The part of the settings of a base that says in which order what was found comes, and what of it. */
 export interface HowToOrder {
@@ -130,8 +135,8 @@ export interface DocumentSearchParts {
   store: Store
   clock: Clock
   models: VectorModels
-  /** What of a text, or of several together, may go to a model over the network, by the rules of the area. Null: nothing of it. */
-  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called'>): Promise<T | null>
+  /** What of a text, or of several together, may go to a model over the network, by the rules of the area, and of the package whose run asks. Null: nothing of it. */
+  forVendor<T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'name' | 'labels' | 'called'>, release?: string): Promise<T | null>
   /** Hears why a search went without the meaning, for the log. Never a word of the question. */
   onWithout?(areaId: string, why: WithoutMeaning, details: string): void
   onNotSorted?(areaId: string, why: NotSorted, details: string): void
@@ -187,7 +192,7 @@ export class DocumentSearch {
   constructor(private readonly parts: DocumentSearchParts) {}
 
   /** Null: there is no such shelf (yet). */
-  async ask({ areaId, shelf: { kind, owner }, edition = 1, reader = null, question, by, limit, where: fits = [], how, draft = null, isTry = false, signal }: SearchQuestion): Promise<SearchAnswer | null> {
+  async ask({ areaId, shelf: { kind, owner }, edition = 1, reader = null, question, by, limit, where: fits = [], how, draft = null, isTry = false, forRelease, signal }: SearchQuestion): Promise<SearchAnswer | null> {
     const begun = performance.now()
     const { store } = this.parts
     const shelf = await store.inArea(areaId, async (tx) => {
@@ -200,7 +205,7 @@ export class DocumentSearch {
     const wantsWords = by !== 'meaning'
     const [words, meaning] = await Promise.all([
       wantsWords ? this.byWords(areaId, shelf, where, question, signal) : null,
-      by === 'words' ? null : this.byMeaning(areaId, shelf, where, question, draft, signal),
+      by === 'words' ? null : this.byMeaning({ areaId, forRelease }, shelf, where, question, draft, signal),
     ])
     const without = meaning && 'without' in meaning ? meaning.without : null
     // whoever asked for the meaning alone gets the words when it cannot be had: nothing at all would say that there is nothing
@@ -208,7 +213,7 @@ export class DocumentSearch {
     const compared = meaning && 'near' in meaning ? meaning : null
     const lists = { shelf: shelf.id, ...where, question, words: found, near: compared?.near ?? [] }
     const answer = how
-      ? await this.ordered(areaId, lists, { ...how, limit, by, compared, isTry, signal })
+      ? await this.ordered(areaId, lists, { ...how, limit, by, compared, isTry, forRelease, signal })
       : { ...(await store.inArea(areaId, (tx) => this.joined(tx, lists, limit), 'search.join')), under: [], underCount: 0, alike: [], sortedBy: null, notSorted: null }
     signal?.throwIfAborted()
     const counts = { words: 0, meaning: 0, both: 0 }
@@ -231,13 +236,13 @@ export class DocumentSearch {
     return this.parts.store.inArea(areaId, (tx) => findByWords(tx, { shelf: shelf.id, ...where, question, most: NEAREST, size: shelf.size, ...(signal && { signal }) }), 'search.words')
   }
 
-  private async byMeaning(areaId: string, shelf: { id: string; models: readonly ShelfModelRow[]; size: { parts: number } }, where: Where, question: string, draft: string | null, signal?: AbortSignal): Promise<Compared | { without: WithoutMeaning }> {
+  private async byMeaning({ areaId, forRelease }: Asker, shelf: { id: string; models: readonly ShelfModelRow[]; size: { parts: number } }, where: Where, question: string, draft: string | null, signal?: AbortSignal): Promise<Compared | { without: WithoutMeaning }> {
     if (!saysSomething(question)) return { without: 'only_codes' }
     const model = this.modelFor(areaId, shelf.models)
     if (typeof model === 'string') return this.without(areaId, model, '')
-    const asked = await this.vectorOf(areaId, model, question, signal)
+    const asked = await this.vectorOf({ areaId, forRelease }, model, question, signal)
     if ('without' in asked) return this.without(areaId, asked.without, asked.why)
-    const drafted = draft === null ? null : await this.vectorOf(areaId, model, draft, signal)
+    const drafted = draft === null ? null : await this.vectorOf({ areaId, forRelease }, model, draft, signal)
     // the draft can be wrong in what it says, so the question counts as much as it does
     const between = drafted && 'vector' in drafted ? ofLengthOne(asked.vector.map((n, i) => n + drafted.vector[i]!)) : null
     const vector = between ?? asked.vector
@@ -265,10 +270,10 @@ export class DocumentSearch {
     return 'not_ready'
   }
 
-  private async vectorOf(areaId: string, model: VectorModel, question: string, signal?: AbortSignal): Promise<{ vector: Float32Array } | { without: 'away' | 'late' | 'kept' | 'no_vector'; why: string }> {
+  private async vectorOf({ areaId, forRelease }: Asker, model: VectorModel, question: string, signal?: AbortSignal): Promise<{ vector: Float32Array } | { without: 'away' | 'late' | 'kept' | 'no_vector'; why: string }> {
     let text: string | null = question
     try {
-      if (!model.isHere) text = await this.parts.forVendor(areaId, question, model)
+      if (!model.isHere) text = await this.parts.forVendor(areaId, question, model, forRelease)
     } catch (err) {
       if (!(err instanceof VectorProblem)) throw err
       return { without: 'away', why: err.message }
@@ -377,7 +382,7 @@ export class DocumentSearch {
   }
 
   /** As the settings of a base say it (`HowToOrder`). */
-  private async ordered(areaId: string, lists: Lists, { by, meaning, least, once, sort, limit, compared, isTry, signal }: HowToOrder & { by: SearchWay; limit: number; compared: Compared | null; isTry: boolean; signal: AbortSignal | undefined }): Promise<Pick<SearchAnswer, 'parts' | 'more' | 'under' | 'underCount' | 'alike' | 'sortedBy' | 'notSorted'>> {
+  private async ordered(areaId: string, lists: Lists, { by, meaning, least, once, sort, limit, compared, isTry, forRelease, signal }: HowToOrder & Pick<SearchQuestion, 'forRelease'> & { by: SearchWay; limit: number; compared: Compared | null; isTry: boolean; signal: AbortSignal | undefined }): Promise<Pick<SearchAnswer, 'parts' | 'more' | 'under' | 'underCount' | 'alike' | 'sortedBy' | 'notSorted'>> {
     const { store } = this.parts
     // when there is no meaning to compare, the words are all that there is, and they count in full
     const weight = by === 'words' || !compared ? 0 : by === 'meaning' ? 1 : meaning
@@ -400,7 +405,7 @@ export class DocumentSearch {
     let [sortedBy, notSorted]: [string | null, NotSorted | null] = [null, null]
     // of one part, there is nothing to put in order
     if (sort && enough.length > 1) {
-      const again = await this.readAgain(areaId, lists.question, enough.map(({ hit }) => hit), isTry, signal)
+      const again = await this.readAgain({ areaId, forRelease }, lists.question, enough.map(({ hit }) => hit), isTry, signal)
       if ('why' in again) notSorted = again.why
       else {
         sortedBy = again.model
@@ -425,7 +430,7 @@ export class DocumentSearch {
   }
 
   /** How well each of the best parts answers the question, as a second model says it that reads the two together. */
-  private async readAgain(areaId: string, question: string, hits: readonly PartHit[], isTry: boolean, signal?: AbortSignal): Promise<{ scores: number[]; model: string } | { why: NotSorted }> {
+  private async readAgain({ areaId, forRelease }: Asker, question: string, hits: readonly PartHit[], isTry: boolean, signal?: AbortSignal): Promise<{ scores: number[]; model: string } | { why: NotSorted }> {
     const not = (why: NotSorted, details: string): { why: NotSorted } => {
       this.parts.onNotSorted?.(areaId, why, details)
       return { why }
@@ -443,7 +448,7 @@ export class DocumentSearch {
     const asked = async (): Promise<{ scores: number[]; model: string } | { why: NotSorted; details: string }> => {
       try {
         // one look at all of it: what the rules of the area hide in one of the texts is hidden, and what they refuse is not sent
-        const may = model.isHere ? { question, texts } : await this.parts.forVendor(areaId, { question, texts }, model)
+        const may = model.isHere ? { question, texts } : await this.parts.forVendor(areaId, { question, texts }, model, forRelease)
         if (may === null) return { why: 'kept', details: '' }
         return { scores: await model.scores(may.question, may.texts, over.signal), model: model.name }
       } catch (err) {

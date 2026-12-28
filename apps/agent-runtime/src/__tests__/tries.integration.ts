@@ -462,6 +462,15 @@ describe('what a draft reaches', () => {
     expect(await failed({ input: null })).toEqual(['input_refused', expect.stringContaining('"invoiceId" is missing')])
     expect(await failed({ model: 'huge' })).toEqual(['input_refused', 'The settings of the Runtime name no model "huge" for the area "try-out".'])
   }, 60_000)
+
+  test('the rules of the draft for its texts hold from its first word on, although nobody has installed it yet', async () => {
+    const withRules = (then: string) => draft(replaced('agent-package.yaml', 'owner: role:finance-head', `owner: role:finance-head\ncontent_rules: { data: [{ kinds: [phone], places: [input], then: ${then} }] }`))
+    const start = { start: { workflow: 'same' }, input: { note: 'Call +49 170 5551234' } }
+    expect(await answered(order(start, withRules('refuse')))).toMatchObject({ failed: 'input_refused', message: 'The input has something in it that the rules of the area do not let in: 1 phone number.' })
+    const noteOf = async (archive?: Uint8Array) => ((await resultOf(order(start, archive))).output as { value: { note: string } }).value.note
+    expect(await noteOf(withRules('hide'))).toMatch(/^Call \[phone 1 \w+\]$/)
+    expect(await noteOf()).toBe('Call +49 170 5551234')
+  }, 60_000)
 })
 
 describe('a connection whose settings say where a system is made for each try', () => {

@@ -4,6 +4,7 @@
  * phrase reads what it needs, shows "…" for what is missing, and shows a word that it does not know as it is.
  */
 import type { TFunction } from 'i18next'
+import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { isScriptLanguage, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
@@ -73,6 +74,24 @@ function wordOf(group: string, name: string, say: Speaker, values?: Record<strin
   const said = say.t(key, values)
   return said === key ? name : said
 }
+
+/** What a package asks of a text (SAF-1): what is looked for, where, and what follows. Of a rule of the package that this app does not know, the words of the file. */
+export const textRule: Phrase = (value, say) => {
+  const { kinds, name, words, pattern, about, level, places, then } = fieldsOf(value)
+  const wordFor = (key: string, one: Json): string => say.t(key, { defaultValue: raw(one) })
+  const kindFor = (one: Json) => (isHarm(one) ? wordFor(`studio.contentRules.harm.${one}`, one) : wordFor(`studio.unit.contentKind.${raw(one)}`, one))
+  const looksFor = has(kinds) ? formatList(itemsOf(kinds).map(kindFor))
+    : has(about) ? raw(about)
+    : formatList([...itemsOf(words).map((one) => `“${raw(one)}”`), ...(has(pattern) ? [say.t('studio.changes.value.textRulePattern', { pattern: raw(pattern) })] : [])])
+  const from = has(level) && level !== 'low' ? say.t('studio.changes.value.textRuleFrom', { what: looksFor, level: wordFor(`studio.contentRules.harm.level.${raw(level)}`, level) }) : looksFor
+  const at = itemsOf(places ?? (has(about) ? ['to_system'] : [...CONTENT_PLACES]))
+  return say.t('studio.changes.value.textRule', {
+    what: has(name) ? say.t('studio.changes.value.textRuleNamed', { name: raw(name), what: from }) : from || MISSING,
+    places: at.length === CONTENT_PLACES.length ? say.t('studio.contentRules.at.all') : formatList(CONTENT_PLACES.filter((place) => at.includes(place)).map((place) => say.t(`studio.contentRules.at.${place}`))),
+    then: word('textRule')(then, say),
+  })
+}
+const isHarm = (value: Json): value is string => typeof value === 'string' && (CONTENT_HARMS as readonly string[]).includes(value)
 
 /** Whatever stands there: a text with values in it, a number, a list, or fields with their values. */
 export const any: Phrase = (value, say) => {

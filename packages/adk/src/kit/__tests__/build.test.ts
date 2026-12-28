@@ -163,12 +163,27 @@ describe('build', () => {
 
   test('a head with a missing or an unknown field, and a package that holds nothing', () => {
     expect(problems([], { owner: undefined })).toMatchObject([{ file: 'agent-package.yaml', code: 'code', message: '"owner" is missing. Every one of them has to be said, also when the answer is "none".' }])
-    expect(messages([invoice], { licence: 'x' })).toEqual(['A package has no field "licence". Its fields are: name, version, title, description, owner, connections, models, contents.'])
+    expect(messages([invoice], { licence: 'x' })).toEqual(['A package has no field "licence". Its fields are: name, version, title, description, owner, contentRules, connections, models, contents.'])
     expect(messages([invoice], { connections: { ledgerly: { kind: 'http', access: 'itself', url: 'https://ledgerly.test' } } })).toEqual(['The connection "ledgerly" has no field "url". Its fields are: kind, app, base, testDocuments, title, description, access.'])
     expect(messages([invoice], { models: { main: { tested_with: 'x' } } })).toEqual(['The model "main" has no field "tested_with". Write "testedWith".'])
     expect(messages([])).toEqual(['This package holds nothing yet. Add an agent in agents/, a workflow in workflows/ or an entry of the business map in ontology/.'])
     expect(problems([invoice], { version: '1.0' })).toMatchObject([{ file: 'agent-package.yaml', path: ['version'], code: 'wrong_value', source: { file: import.meta.path } }])
     expect(problems([invoice], { name: 'Refund Package' })).toMatchObject([{ file: 'agent-package.yaml', path: ['name'] }])
+  })
+
+  test('content rules are written with the words of the format, and a wrong field is named', () => {
+    const rules = { ordersWait: true, own: [{ then: 'hide', pattern: 'K-[0-9]{6}', name: 'Customer number' }], data: [{ kinds: ['name'], then: 'hide' }] } as const
+    const { content_rules: written } = built([invoice], { contentRules: rules }).package.manifest
+    expect(JSON.stringify(written)).toBe('{"data":[{"kinds":["name"],"then":"hide"}],"own":[{"name":"Customer number","pattern":"K-[0-9]{6}","then":"hide"}],"orders_wait":true}')
+    expect(built([invoice]).package.manifest).not.toHaveProperty('content_rules')
+    const wrong = (contentRules: unknown) => messages([invoice], { contentRules })
+    expect(wrong('names')).toEqual(["\"contentRules\" holds what the content checks do more for this package: { data: [{ kinds: ['name'], then: 'hide' }] }."])
+    expect(wrong({ data: { kinds: ['name'] } })).toEqual(['"contentRules.data" is a list of rules.'])
+    expect(wrong({ harm: ['hate'] })).toEqual(['"contentRules.harm[0]" is a rule with "kinds", "level", "places", "then".'])
+    expect(wrong({ orders_wait: true })[0]).toContain('Write "ordersWait"')
+    expect(wrong({ topics: [{ name: 'Law', about: 'How a lawsuit would end.', than: 'refuse' }] })[0]).toContain('"contentRules.topics[0]" has no field "than"')
+    expect(problems([invoice], { contentRules: { data: [{ kinds: ['name'], then: 'let_through' }] } })).toMatchObject([{ file: 'agent-package.yaml', path: ['content_rules', 'data', 0, 'then'], code: 'wrong_value' }])
+    expect(problems([invoice], { contentRules: {} })).toMatchObject([{ file: 'agent-package.yaml', path: ['content_rules'] }])
   })
 
   test('the models and the connections are written with the words of the format', () => {

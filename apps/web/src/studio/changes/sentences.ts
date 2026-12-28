@@ -96,6 +96,11 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('mail.allow', { as: v.word('inMail') }),
   ...all('outside.people', { as: v.outsidePerson }),
   ...all('outside.files', { as: v.any }),
+  // rules for texts
+  ...all('content_rules.data content_rules.harm content_rules.own content_rules.topics', { as: v.textRule }),
+  ['content_rules.orders_wait', {}],
+  // all of them at once, as they are in the file: whoever reviews it sees what came or went
+  ['manifest.content_rules', DATA],
   // people and lists
   ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to agent.chat.open_to trigger.open_to', { as: v.who }),
   ...all('action.depends_on data.enum data.types form_field.types link.from.fields link.to.fields object.key', { as: v.names }),

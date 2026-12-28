@@ -32,7 +32,9 @@ let door: OpenDoor
 let journal: StoredJournal
 let count = 0
 let policy: ContentPolicy
-const hidesInName = hidesInNames(() => policy)
+/** What the package asks for on top of it, by the digest of its release. */
+let ofPackage: Record<string, ContentPolicy> = {}
+const hidesInName = hidesInNames((_area, { release }) => ofPackage[release ?? ''] ?? policy)
 /** An invoice and a case that no other test has. */
 const fresh = (): { invoiceId: string; caseId: string } => ({ invoiceId: `door-inv-${++count}`, caseId: `door case ${count}` })
 const refund = (invoiceId: string, amount: string): JsonObject => ({ invoiceId, amount })
@@ -71,6 +73,7 @@ beforeEach(async () => {
   Object.assign(w, { stop: () => null, package: refundsPackage() })
   Object.assign(w.finance, { next: [], readsFail: null, words: {}, version: null, onWrite: () => {} })
   policy = DEFAULT_CONTENT_POLICY
+  ofPackage = {}
   w.broken.clear()
   // each test has its own day, and so its own limit
   w.people.clock.forward(24 * 3_600_000)
@@ -396,6 +399,17 @@ describe('a case', () => {
     expect(await book()).toEqual({ state: 'refused', code: 'bad_input', message: HIDDEN_IN_CASE })
     expect(w.finance.writes).toHaveLength(1)
     expect((await doorRuns(caseId)).map(({ state }) => state)).toEqual(['done'])
+  })
+
+  test('a package that hides them itself: the same, by the release that a new case would begin with', async () => {
+    const hides = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, email: 'hide' as const } } }
+    const caseId = () => `letter ${++count} of cy@acme.test`
+    const book = (id: string) => door.call(CLERK, { tool: 'book-refund', input: refund(fresh().invoiceId, '10.00'), caseId: id })
+    ofPackage = { ['b'.repeat(64)]: hides }
+    expect((await book(caseId())).state).toBe('done')
+    const [active] = (await w.people.sql`select digest from releases where area_id = 'finance' and id = ${RELEASE_ID}`) as Array<{ digest: string }>
+    ofPackage = { [active!.digest]: hides }
+    expect(await book(caseId())).toEqual({ state: 'refused', code: 'bad_input', message: HIDDEN_IN_CASE })
   })
 
   test('ten first calls of a case at the same moment make one run, and the same action in them is booked once', async () => {
