@@ -4,7 +4,7 @@
  * action, and the sweep for what a stopped process left behind.
  */
 import { pause } from '../clock/index.ts'
-import { LedgerRefused, NotNow, type Clock, type Problem } from '../contracts/index.ts'
+import { CannotLookYet, LedgerRefused, NotNow, type Clock, type Problem } from '../contracts/index.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import { NotRecorded } from '../record/run-record.ts'
 import { isAway } from '../store/index.ts'
@@ -23,7 +23,7 @@ export interface AttemptTools {
    * is needed any more.
    */
   call(attempt: LedgerAttempt, signal: AbortSignal): Promise<Evidence>
-  /** Reads the state of the business system with the action's `check`. */
+  /** Reads the state of the business system with the action's `check`. When it rejects with `CannotLookYet`, the attempt stays as it is. */
   look(attempt: LedgerAttempt, signal: AbortSignal): Promise<Evidence>
   /**
    * Asked before a call is repeated: why it must not leave now, or null. Then the ledger only looks. When the last look shows that nothing
@@ -64,7 +64,7 @@ export async function untilItAnswers<T>({ clock, signal }: Pick<ResolveOptions, 
       return await ask()
     } catch (err) {
       // what the ledger or the record refuses, it refuses the next time too: to ask again would only hold up whoever looks after the other calls
-      if (err instanceof LedgerRefused || err instanceof NotRecorded || (signal.aborted && ++last >= LAST_TRIES)) throw err
+      if (err instanceof LedgerRefused || err instanceof NotRecorded || err instanceof CannotLookYet || (signal.aborted && ++last >= LAST_TRIES)) throw err
       const wait = SAVE_PAUSES_MS[tries] ?? ((isAway(err) || NotNow.is(err)) && waited < LONGEST_AWAY_MS ? SAVE_PAUSES_MS.at(-1)! : null)
       if (wait === null) throw err
       waited += wait
@@ -79,10 +79,10 @@ export const isWithOther = (a: Pick<LedgerAttempt, 'state' | 'waitsFor' | 'answe
 /** The text of an error can quote a value, so only its kind is kept. */
 const unclear = (err: unknown): Evidence => ({ saw: 'unclear', code: 'not_known', message: `The Runtime could not find out (${err instanceof Error ? err.name : typeof err}).` })
 
-/** One look. It rejects when our own database cut it short: such a look has asked nothing, so it must not count as one that proved nothing. */
+/** One look. It rejects when our own database cut it short, or when nobody can look now: such a look must not count as one that proved nothing. */
 const lookAt = (a: LedgerAttempt, tools: AttemptTools, signal: AbortSignal): Promise<Evidence> =>
   tools.look(a, signal).catch((err: unknown) => {
-    if (isAway(err) || isKeyAway(err) || NotNow.is(err)) throw err
+    if (isAway(err) || isKeyAway(err) || NotNow.is(err) || err instanceof CannotLookYet) throw err
     return unclear(err)
   })
 
@@ -221,7 +221,8 @@ export async function sweepArea(ledger: PostgresLedger, areaId: string, toolsOf:
   const due = await ledger.due(areaId, options.limit)
   await Promise.all(
     Array.from({ length: LOOKS_AT_ONCE }, async () => {
-      for (let id = due.shift(); id !== undefined && !signal.aborted; id = due.shift()) await goOnWith(id).catch((err: unknown) => onFailure(id!, err))
+      // what nobody can look at now stays due
+      for (let id = due.shift(); id !== undefined && !signal.aborted; id = due.shift()) await goOnWith(id).catch((err: unknown) => void (err instanceof CannotLookYet || onFailure(id!, err)))
     }),
   )
   return result

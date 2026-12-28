@@ -1,5 +1,5 @@
 /** A no of the gateway. The checks throw it, and `act` makes a result of it: nobody outside of this folder sees an exception. */
-import { type JsonObject, type Problem, REFUSALS, type Refusal } from '../contracts/index.ts'
+import { CannotLookYet, type JsonObject, type Problem, REFUSALS, type Refusal } from '../contracts/index.ts'
 
 export class Refused extends Error {
   override readonly name = 'Refused'
@@ -44,14 +44,20 @@ export class SystemAsks extends Error {
   }
 }
 
-/** No action worker is there, or free, that can do it. That is no refusal: the run waits for one. `isAtWork`: an agent of another platform is at work, and the run waits for its end. */
-export class WorkerMissing extends Error {
+/**
+ * No action worker is there, or free, that can do it. That is no refusal: the run waits for one. `isAtWork`: an agent of another platform is at work, and
+ * the run waits for its end. `broken`: the connection that somebody has to repair first, as the package calls it.
+ * `attemptId`: the call that has left already, when nobody can look what became of it.
+ */
+export class WorkerMissing extends CannotLookYet {
   override readonly name = 'WorkerMissing'
   constructor(
     readonly waitId: string,
     readonly isAtWork = false,
+    readonly broken?: string,
+    readonly attemptId?: string,
   ) {
-    super(isAtWork ? 'The other agent is not done yet' : 'No action worker is there that can do it')
+    super(broken !== undefined ? `The connection "${broken}" has to be repaired first` : isAtWork ? 'The other agent is not done yet' : 'No action worker is there that can do it')
   }
 }
 

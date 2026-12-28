@@ -5195,6 +5195,8 @@
   "runs.views.unsure": "Es kam keine Antwort. Die Seite findet heraus, ob es geschehen ist.",
   "runs.waits.agent": "Wartet seit {{since}} auf {{agent}}, einen Agenten einer anderen Plattform hinter der Verbindung {{connection}}, längstens bis {{until}}",
   "runs.waits.approval": "Wartet seit {{since}} auf eine Freigabe durch {{who}}",
+  "runs.waits.connection": "Wartet seit {{since}}, bis jemand die Verbindung {{connection}} repariert hat: Ihr System lehnt die Anmeldung ab",
+  "runs.waits.connectionMissing": "Wartet seit {{since}} auf eine Verbindung {{connection}} der Art „{{kind}}“: Der Bereich hat keine",
   "runs.waits.event": "Wartet seit {{since}} auf das Ereignis {{event}}, längstens bis {{until}}",
   "runs.waits.eventWithKey": "Wartet seit {{since}} auf das Ereignis {{event}} mit dem Schlüssel {{key}}, längstens bis {{until}}",
   "runs.waits.question": "Wartet seit {{since}} auf eine Antwort von {{who}}",

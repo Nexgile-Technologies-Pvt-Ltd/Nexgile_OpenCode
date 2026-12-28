@@ -5,7 +5,7 @@
 import { areaSignInOf } from '../connectors/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { addTrouble, getConnection, type Store } from '../store/index.ts'
-import type { GatewayLog, RefusedSignIns } from './parts.ts'
+import type { GatewayLog, RefusedSignIns, Repairs } from './parts.ts'
 
 /** They hear of the same connection once in this time. */
 const TELL_AGAIN_MS = 10 * 60_000
@@ -24,10 +24,12 @@ const WORDS = {
 export class StoredSignIns implements RefusedSignIns {
   private readonly told = new Map<string, number>()
 
-  constructor(private readonly parts: { store: Pick<Store, 'inArea'>; clock: Pick<Clock, 'now'>; log: GatewayLog }) {}
+  constructor(private readonly parts: { store: Pick<Store, 'inArea'>; clock: Pick<Clock, 'now'>; log: GatewayLog; repairs?: Pick<Repairs, 'refused'> }) {}
 
   async tell(areaId: string, connection: string, refused: 'key' | 'client'): Promise<void> {
-    const { store, clock, log } = this.parts
+    const { store, clock, log, repairs } = this.parts
+    // whoever looks after the repair has told them, and takes it back by itself
+    if (refused === 'key' && (await repairs?.refused(areaId, connection))) return
     const at = clock.now()
     const key = JSON.stringify([areaId, connection])
     const last = this.told.get(key)

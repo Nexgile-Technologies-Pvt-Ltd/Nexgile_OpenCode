@@ -52,7 +52,7 @@ type SavedAct =
   | ToolOutcome
   | { kind: 'waiting'; approvalId: string; ms: number }
   | { kind: 'needs_access'; questionId: string; ms: number }
-  | { kind: 'needs_worker'; waitId: string; isAtWork?: true; ms: number }
+  | { kind: 'needs_worker'; waitId: string; isAtWork?: true; broken?: string; attemptId?: string; ms: number }
   | { kind: 'stopped'; stopId: string; ms: number }
   /** What the gateway needs for its checks is away. The model hears nothing of it: without what it wanted to read, it would decide with less. */
   | { kind: 'away'; ms: number }
@@ -107,7 +107,8 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
       // no person is asked, so this may take as many rounds as it needs
       const free = await ctx.waitFor(workerSignal(saved.waitId), until ? { until } : {})
       if (free.kind === 'deadline') {
-        const text = !saved.isAtWork ? 'The time of the run was over before an action worker was there. Nothing happened.' : request.tool.kind === 'read' ? 'The time of the run was over before the other agent was done, so there is no answer.' : 'The time of the run was over before the other agent was done. Nobody knows yet what it did.'
+        if (saved.attemptId !== undefined) return { kind: 'unknown', attemptId: saved.attemptId, ms }
+        const text = saved.broken !== undefined ? `The time of the run was over before somebody had repaired the connection "${saved.broken}". Nothing happened.` : !saved.isAtWork ? 'The time of the run was over before an action worker was there. Nothing happened.' : request.tool.kind === 'read' ? 'The time of the run was over before the other agent was done, so there is no answer.' : 'The time of the run was over before the other agent was done. Nobody knows yet what it did.'
         return { kind: 'told', text, isError: true, receipt: null, ms }
       }
       continue

@@ -141,6 +141,19 @@ export interface TaskWaits {
   wait(areaId: string, waitsFor: string, by: { runId: string; requestKey: string }): Promise<string | null>
 }
 
+/** The runs that wait for a connection that somebody has to repair: `ConnectionRepairs` of `connectors/area`. */
+export interface Repairs {
+  /**
+   * The number whose `workerSignal` the run gets when the connection is repaired; the same for the same request until then. `code`: what a call has
+   * just said; without it, nothing is asked of the system. `isMissing`: the settings have none of this kind with this name. Null: nothing speaks against a call now.
+   */
+  wait(areaId: string, wanted: { connection: string; kind: string; isMissing: boolean; code?: string }, by: { runId: string; requestKey: string }): Promise<string | null>
+  /** A system has just refused the sign-in of a call: whether the connection itself is refused. Then the operators know it already. */
+  refused(areaId: string, connection: string): Promise<boolean>
+  /** Whether it is known already, for whoever can come again later. Nothing is asked. */
+  isRefusedNow(areaId: string, connection: string): boolean
+}
+
 /** Keeps the files that come with the answer of a system as files of the run: `StoredCameAlong` of `../files`. */
 export interface CameAlongFiles {
   /** For each of them, in their order, its number, or why nobody gets it. The same `key` gives the same numbers. */
@@ -207,6 +220,8 @@ export interface GatewayParts {
   asksBack?: AsksBack
   /** Without it, no run waits for an agent of another platform: what is not done within one call has failed. */
   tasks?: TaskWaits
+  /** Without it, no run waits for a connection to be repaired: a step whose sign-in is refused has failed. */
+  repairs?: Repairs
   /** Without it, a file in an answer is left out, and a note says so. */
   cameAlong?: CameAlongFiles
   /** Without them, no document is approved, so a search for a decision finds nothing that may be used. */

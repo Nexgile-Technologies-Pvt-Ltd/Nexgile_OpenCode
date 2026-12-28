@@ -1,9 +1,12 @@
 /** Our agents ask an agent of another platform (OPN-3): with the real connector, the tasks in the database, and the made-up freight agent of another company. */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { ActionRequest, ActionResult, RunScope } from '../../contracts/index.ts'
 import { listOpenTalks, listTroubles } from '../../store/index.ts'
 import { ask, DAY_MS, dayAhead, type FreightWorld, freightWorld, look, move, waitIn } from './freight.ts'
 import { codeOf, type GatewayWorld, STOP } from './world.ts'
+
+// the other agent holds a line for the five seconds that the connection waits at the least
+setDefaultTimeout(30_000)
 
 let f: FreightWorld
 let w: GatewayWorld
