@@ -80,10 +80,10 @@ function Report({ report, ...props }: SaidProps & { report: ThemeReport }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {report.words.map((words, n) => <SaidWords key={report.quoteIds[n] ?? n} words={words} isCut={!report.quoted && report.cut} />)}
         <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-label-sm text-secondary">
-          <span className="min-w-0 wrap-anywhere" dir="auto" data-desk-from="">{fromWords(report, t)}<span aria-hidden="true"> ·</span></span>
-          <ShellLink href={href} className="rounded-sm font-mono underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent">{report.key}</ShellLink>
-          <time dateTime={report.createdAt} title={formatDateTime(report.createdAt)}><span aria-hidden="true">· </span>{relativeTime(report.createdAt, now, i18n.language)}</time>
-          {report.times > 1 && <span><span aria-hidden="true">· </span>{t('specs.feedback.desk.said.times', { count: report.times, n: formatNumber(report.times) })}</span>}
+          <span className="min-w-0 wrap-anywhere" dir="auto" data-desk-from="">{fromWords(report, t)}<span aria-hidden="true">&nbsp;·</span></span>
+          <span className="whitespace-nowrap"><ShellLink href={href} className="rounded-sm font-mono underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent">{report.key}</ShellLink><span aria-hidden="true">&nbsp;·</span></span>
+          <time dateTime={report.createdAt} title={formatDateTime(report.createdAt)}>{relativeTime(report.createdAt, now, i18n.language)}{report.times > 1 && <span aria-hidden="true">&nbsp;·</span>}</time>
+          {report.times > 1 && <span>{t('specs.feedback.desk.said.times', { count: report.times, n: formatNumber(report.times) })}</span>}
         </p>
       </div>
       {isMovable && (
