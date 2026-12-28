@@ -183,6 +183,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   submit_feedback: tool('write', 'Sending', 'Sent', 'feedback'),
   create_knowledge_note: tool('write', 'Writing', 'Wrote', 'a knowledge note'),
   create_feedback_theme: tool('write', 'Creating', 'Created', 'a feedback theme'),
+  note_for_next_run: tool('write', 'Writing', 'Wrote', 'a note for the next run'),
   get_workflow_state: tool('other', 'Looking up', 'Looked up', 'how far the work is'),
   set_workflow_state: tool('other', 'Saving', 'Saved', 'how far the work is'),
   // the person
