@@ -112,9 +112,9 @@ function List({ area }: ConsolePageProps) {
             </ListForm>
           )}
           {tests.length === 0 ? (
-            <Notice>{nothing}</Notice>
+            <Notice data-tour-at="no-tests">{nothing}</Notice>
           ) : (
-            <ul className="divide-y divide-subtle rounded-lg border bg-paper">
+            <ul data-tour-at="tests" className="divide-y divide-subtle rounded-lg border bg-paper">
               {tests.map((one) => (
                 <Listed key={one.id} area={area.id} test={one} times={timesIn(language, data.timeZone, one.made.at, now)} />
               ))}

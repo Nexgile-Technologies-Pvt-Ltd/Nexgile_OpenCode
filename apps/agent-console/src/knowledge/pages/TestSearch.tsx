@@ -130,7 +130,7 @@ function Tester({ settings, ...of }: TesterProps) {
   const howId = useId()
   return (
     <section aria-label={t('bases.tab.test')}>
-      <form role="search" onSubmit={submit} noValidate className="mb-4">
+      <form role="search" onSubmit={submit} noValidate data-tour-at="test" className="mb-4">
         <div className="flex flex-wrap items-end gap-3">
           <label className="min-w-0 flex-1 basis-72 text-label">
             <span className="mb-1 block font-medium">{t('bases.test.question')}</span>

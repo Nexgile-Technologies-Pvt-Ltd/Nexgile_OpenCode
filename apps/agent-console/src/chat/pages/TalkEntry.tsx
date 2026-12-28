@@ -106,7 +106,7 @@ function Answered({ entry: { message, blocks, isFirst, isLast }, place, conversa
   const sources = partsOf(message, 'source')
   const isWritten = isLast && message.state === 'works'
   return (
-    <article aria-label={t('chat.agent.at', { agent, at: times.moment(message.at) })} className="flex min-w-0 gap-3">
+    <article aria-label={t('chat.agent.at', { agent, at: times.moment(message.at) })} data-tour-at={isLast ? 'answer' : undefined} className="flex min-w-0 gap-3">
       <AgentTile title={agent} />
       <div className="min-w-0 flex-1 space-y-3">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">

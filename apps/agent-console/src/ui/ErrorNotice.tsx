@@ -19,7 +19,7 @@ type Said = Pick<ApiError, 'code' | 'requestId'>
 /** Why the Runtime said no, read out as soon as it stands there. `isPage`: to what the address of a page asks for, and not to something that a person sent. */
 export function ErrorNotice({ error, isPage = false }: { error: Said; isPage?: boolean }) {
   return (
-    <div role="alert">
+    <div role="alert" data-not-yet={isPage ? '' : undefined}>
       <ErrorWords error={error} isPage={isPage} />
     </div>
   )

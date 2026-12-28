@@ -2016,6 +2016,8 @@ The base tables:
   encrypted. Both go with their project. `studio_runtime_orders` takes the kind `classify`. Expand only.
 - `0519_studio_fields_orders.sql` (CNX-8, [../agents/connect-studio.md](../agents/connect-studio.md#the-fields-of-the-company)) adds the order `fields`:
   a connected Runtime says which fields the records of the company have in one of its systems. Expand only.
+- `0520_user_tours.sql` (LIB-5, [../agents/tours.md](../agents/tours.md)) adds `user_tours`, a person's table: which short tours of Studio they were
+  offered, and where they left one. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

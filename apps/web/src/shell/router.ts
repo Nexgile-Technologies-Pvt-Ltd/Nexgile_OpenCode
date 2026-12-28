@@ -112,6 +112,9 @@ if (typeof window !== 'undefined' && window.location?.pathname) {
   window.addEventListener('popstate', replaceOldBookmark)
 }
 
+/** Tells of each move of the shell, also of one that changes only the query. The end of it is given back. */
+export const onEveryMove = subscribe
+
 /** The current path, normalised (the same string while only the query changes). */
 export function currentPath(): string {
   return normalisePath(window.location.pathname)
@@ -271,6 +274,9 @@ const askFirst = (ask: Ask, go: () => void, signsOut: boolean, to?: string): voi
 const stopAsking = (ask: Ask): void => {
   if (asking === ask) [asking, named] = [null, []]
 }
+
+/** Whether the page that is open would ask before it is left. */
+export const asksFirst = (): boolean => asking !== null
 
 /** Does something that takes the page away, after the page was asked. */
 export function leaving(go: () => void, { signsOut = false, to }: { signsOut?: boolean; to?: string } = {}): void {

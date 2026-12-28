@@ -1615,6 +1615,9 @@
   "user_sessions": {
     "optional": true
   },
+  "user_tours": {
+    "optional": true
+  },
   "users": {
     "optional": false
   },
