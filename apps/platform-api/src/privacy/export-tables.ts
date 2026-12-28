@@ -394,6 +394,13 @@ export const TABLE_FILES: Record<string, TableFile> = {
   ...STUDIO_TABLE_FILES,
 }
 
+/** Encrypted columns beside those of a table file: a part of the archive opens them with the organisation's key and writes what they hold. */
+export const OPENED_COLUMNS: Record<string, readonly string[]> = {
+  // studio-judge-answers.jsonl (QUA-1, studio/judges/privacy.ts)
+  studio_judge_answers: ['about_encrypted', 'content_encrypted'],
+  studio_judge_measurements: ['reasons_encrypted'],
+}
+
 /**
  * Every table column each kind of export carries: the named parts of export-job.ts, then `TABLE_FILES`. A column of a
  * named part is listed under the table it comes from, whatever key the part writes it as (`created_at` → `joinedAt`).
@@ -460,7 +467,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ],
     // LRN-3: in the same file, each automation's notes as they are now
     automation_notes: ['org_id', 'automation_id', 'keeps', 'notes'],
-    ...Object.fromEntries(Object.entries(TABLE_FILES).map(([table, f]) => [table, f.columns])),
+    ...Object.fromEntries(Object.entries(TABLE_FILES).map(([table, f]) => [table, [...f.columns, ...(OPENED_COLUMNS[table] ?? [])]])),
   },
   personal: {
     // profile.json, identities.json, sign-in-sessions.json
