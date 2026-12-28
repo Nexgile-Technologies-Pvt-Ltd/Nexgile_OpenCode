@@ -34,7 +34,9 @@ export class MadeUpChannel implements Channel {
   readonly without = new Set<string>()
   bot = 'Finance agents'
   files: 'everywhere' | 'privately' = 'everywhere'
-  takesCards = true
+  takesCards: boolean | 'names' = true
+  /** It answers in chats with one person alone. */
+  isForOne = false
   chatLink?: string
   /** Files that people have sent, by `ref`, and those that they have taken, by `to`. */
   readonly there = new Map<string, Uint8Array>()

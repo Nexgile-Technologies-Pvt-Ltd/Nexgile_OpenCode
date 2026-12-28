@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
-import type { Chat, Shown } from './cards-there.ts'
+import type { CardChat, Shown } from './cards-there.ts'
 import { CardsWorld } from './cards-world.ts'
 import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
 import { until } from './test-runs.ts'
@@ -15,7 +15,7 @@ setDefaultTimeout(900_000)
 
 const KILLS = Number(process.env.KILLS ?? 5)
 const [YES, NO] = ['Yes, once, with these values', 'No']
-const PEOPLE: ReadonlyArray<[key: string, chat: Chat]> = [['olivia', 'slack'], ['victor', 'slack'], ['eddie', 'teams'], ['adam', 'teams']]
+const PEOPLE: ReadonlyArray<[key: string, chat: CardChat]> = [['olivia', 'slack'], ['victor', 'slack'], ['eddie', 'teams'], ['adam', 'teams']]
 const w = new CardsWorld()
 const running = new Set<{ url: string }>()
 const ids = new Map<string, string>()

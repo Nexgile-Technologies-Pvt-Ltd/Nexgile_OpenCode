@@ -1,7 +1,9 @@
-/** What the bots have said in the made-up Slack and Teams of `infra/dev`, as a person reads it there, and what happens when they press a button (CHN-5, #1993). */
-import { PEOPLE, slackUser, type World } from '../../../../infra/dev/fake-apps.ts'
+/** What the bots have said in the made-up Slack, Teams and Telegram of `infra/dev`, as a person reads it there, and what happens when they press a button (CHN-5, #1993). */
+import { PEOPLE, slackUser, telegramUser, type World } from '../../../../infra/dev/fake-apps.ts'
 
-export type Chat = 'slack' | 'teams'
+/** Where a card can be answered. */
+export type CardChat = 'slack' | 'teams'
+export type Chat = CardChat | 'telegram'
 /** One message of the bot as it stands there now. */
 export interface Shown {
   id: string
@@ -19,13 +21,17 @@ export function shownIn(world: World, chat: Chat, key: string): Shown[] {
     const messages = all.find(({ type, members }) => type === 'im' && members.includes(slackUser(person)))?.messages ?? []
     return messages.filter(({ bot, deleted }) => bot && !deleted).map(({ ts, text, blocks }) => ({ id: ts, words: [text, ...textsIn(blocks)].join('\n'), buttons: buttonsOfSlack(blocks ?? []).map((one) => one.text!.text) }))
   }
+  if (chat === 'telegram') {
+    const all = world.state('telegram').messages as Array<{ id: number; chat: number; bot: boolean; deleted: boolean; text: string; keyboard: Array<Array<{ text: string; url?: string }>> | null }>
+    return all.filter((one) => one.bot && !one.deleted && one.chat === telegramUser(person)).map(({ id, text, keyboard }) => ({ id: String(id), words: text, buttons: (keyboard ?? []).flat().filter(({ url }) => url === undefined).map((one) => one.text) }))
+  }
   const all = world.state('teams').conversations as Array<{ person: string | null; messages: Array<{ id: string; from: string; deleted?: boolean; text: string; attachments?: Array<{ content: unknown }> }> }>
   const messages = all.find((one) => one.person === key)?.messages ?? []
   return messages.filter(({ from, deleted }) => from === 'bot' && !deleted).map(({ id, text, attachments = [] }) => ({ id, words: [text, ...textsIn(attachments)].join('\n'), buttons: attachments.flatMap(({ content }) => buttonsOfTeams(content)) }))
 }
 
 /** Presses the button with this name, after filling in the fields by their names on the card. What the chat program heard from the Runtime. */
-export async function pressIn(world: World, chat: Chat, key: string, { id }: Pick<Shown, 'id'>, button: string, fields: Record<string, string> = {}): Promise<{ sent: boolean; status?: number }> {
+export async function pressIn(world: World, chat: CardChat, key: string, { id }: Pick<Shown, 'id'>, button: string, fields: Record<string, string> = {}): Promise<{ sent: boolean; status?: number }> {
   if (chat === 'teams') return world.do('teams', 'press', { person: key, id, button, inputs: fields }) as never
   const channel = (world.state('slack').channels as Array<{ messages: Array<{ ts: string; blocks: Block[] | null }> }>).find(({ messages }) => messages.some(({ ts }) => ts === id))!
   const pressed = buttonsOfSlack(channel.messages.find(({ ts }) => ts === id)!.blocks ?? []).find((one) => one.text!.text === button)

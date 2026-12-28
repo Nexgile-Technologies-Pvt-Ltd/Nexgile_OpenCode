@@ -16,6 +16,8 @@ export interface Run {
   italic?: true
   struck?: true
   code?: true
+  /** A line of a block of code. */
+  block?: true
   link?: string
 }
 type Look = Omit<Run, 'text'>
@@ -112,21 +114,30 @@ export const wordsOf = (lines: readonly Run[][]): string => lines.map((line) => 
 /** The numbers of the sources that a text names. */
 export const namedIn = (text: string, sources: Message['sources'] = []): number[] => [...new Set([...text.matchAll(/\[(\d{1,3})\]/g)].map(([, number]) => Number(number)))].filter((number) => sources[number - 1] !== undefined).sort((a, b) => a - b)
 
-/** The words alone: for a sentence of the bot itself, for what a phone says about a new message, and when Teams does not take a card. */
-export function plainText(text: string): string {
-  const said = (tokens: readonly MarkedToken[]): string[] => tokens.flatMap((token): string[] => {
+/**
+ * A text as lines, for a chat program that shows no lists and no tables: with a sign before each item, and a table row by row. A heading is bold, and
+ * everything else keeps its look.
+ */
+export function flatOf(text: string, sources: Message['sources'] = []): Run[][] {
+  const plain = (words: string): Run[][] => words.split('\n').map((line) => (line === '' ? [] : [{ text: line }]))
+  const after = (sign: string, lines: Run[][]): Run[][] => lines.map((line, i) => (i === 0 ? [{ text: sign }, ...line] : line.length === 0 ? line : [{ text: '  ' }, ...line]))
+  /** Two parts with nothing between them when they stand in an item, and with an empty line otherwise. */
+  const said = (tokens: readonly MarkedToken[], between: Run[][]): Run[][] => tokens.flatMap((token): Run[][][] => {
     switch (token.type) {
       case 'space': case 'def': case 'hr': case 'checkbox': return []
-      case 'code': return [token.text]
-      case 'blockquote': return said(token.tokens as MarkedToken[])
-      case 'list': return [token.items.map(({ tokens, task, checked }, i) => `${token.ordered ? `${Number(token.start || 1) + i}.` : '•'} ${task ? (checked ? '☑ ' : '☐ ') : ''}${said(tokens as MarkedToken[]).join('\n').replaceAll('\n', '\n  ')}`).join('\n')]
-      case 'table': return [[token.header, ...token.rows].map((row) => row.map(({ tokens }) => wordsOf(linesOf(tokens)).replaceAll('\n', ' ')).join(' | ')).join('\n')]
-      case 'html': return [readable(token.text.trim())]
-      default: return [wordsOf(linesOf('tokens' in token && token.tokens ? token.tokens : [token]))]
+      case 'code': return [token.text.split('\n').map((line) => [{ text: line, code: true, block: true }])]
+      case 'blockquote': return [said(token.tokens as MarkedToken[], between)]
+      case 'list': return [token.items.flatMap(({ tokens, task, checked }, i) => after(`${token.ordered ? `${Number(token.start || 1) + i}.` : '•'} ${task ? (checked ? '☑ ' : '☐ ') : ''}`, said(tokens as MarkedToken[], [])))]
+      case 'table': return [[token.header, ...token.rows].map((row) => row.flatMap(({ tokens }, i) => [...(i > 0 ? [{ text: ' | ' }] : []), ...linesOf(tokens, sources).flatMap((line, n) => [...(n > 0 ? [{ text: ' ' }] : []), ...line])]))]
+      case 'html': return [plain(readable(token.text.trim()))]
+      default: return [linesOf('tokens' in token && token.tokens ? token.tokens : [token], sources, token.type === 'heading' ? { bold: true } : {})]
     }
-  })
-  return said(tokensOf(text)).join('\n\n')
+  }).flatMap((lines, i) => (i > 0 ? [...between, ...lines] : lines))
+  return said(tokensOf(text), [[]])
 }
+
+/** The words alone: for a sentence of the bot itself, for what a phone says about a new message, and when Teams does not take a card. */
+export const plainText = (text: string): string => wordsOf(flatOf(text))
 
 // ── a long one ─────────────────────────────────────────────────────────
 
@@ -164,6 +175,15 @@ export function piecesOf(text: string, { most, sizeOf }: Room): string[] {
   }
   if ((now + heading).trim() !== '') pieces.push(now + heading)
   return pieces.map((piece) => (known === '' ? piece.trim() : `${piece.trim()}\n\n${known}`))
+}
+
+/** A long message as several with these texts: each says which one it is and names its own sources, and the buttons stand below the last. */
+export function inPieces(message: Message, pieces: readonly string[]): Message[] {
+  const { text: _text, agent, sources, buttons, ...rest } = message
+  if (pieces.length === 1) return [message]
+  return pieces.map((text, i) => ({
+    ...rest, text, ...(agent !== undefined && { agent: `${agent} (${i + 1}/${pieces.length})` }), ...(sources && namedIn(text, sources).length > 0 && { sources }), ...(buttons && i === pieces.length - 1 && { buttons }),
+  }))
 }
 
 /** One part of a text that is too large for a message. */

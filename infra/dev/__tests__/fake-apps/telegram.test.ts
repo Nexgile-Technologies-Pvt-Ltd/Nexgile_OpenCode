@@ -134,6 +134,33 @@ describe('what a person says', () => {
     expect((await bot('getUpdates')).body.result).toEqual([])
   })
 
+  it('may be an album: a message for each photo, and the words stand under the first', async () => {
+    const said = await say({ text: 'Both sides', files: ['front', 'back'].map((name) => ({ name: `${name}.jpg`, type: 'image/jpeg', text: name })) })
+    const [first, second] = app.seen.map(({ body }) => body.message)
+    expect(first).toMatchObject({ message_id: said.message_id, caption: 'Both sides', photo: expect.any(Array), media_group_id: expect.any(String) })
+    expect(second).toMatchObject({ photo: expect.any(Array), media_group_id: first.media_group_id })
+    expect([app.seen.length, second.caption]).toEqual([2, undefined])
+    await expect(say({ files: Array.from({ length: 11 }, () => ({ name: 'a.jpg', text: 'a' })) })).rejects.toThrow('at most 10')
+  })
+
+  it('may be no text and no file, and can be changed later', async () => {
+    for (const other of ['sticker', 'location', 'contact', 'video', 'animation']) {
+      await say({ other })
+      expect(app.seen.at(-1)!.body.message[other]).toBeObject()
+    }
+    await expect(say({ other: 'smell' })).rejects.toThrow('other is one of sticker')
+    const { message_id } = await say({ text: 'Is it payed?' })
+    await apps.do('telegram', 'edit', { person: 'mia', message_id, text: 'Is it paid?' })
+    expect(app.seen.at(-1)!.body).toMatchObject({ edited_message: { message_id, text: 'Is it paid?', edit_date: expect.any(Number) } })
+    await expect(apps.do('telegram', 'edit', { person: 'eddie', message_id, text: 'No' })).rejects.toThrow('no such message')
+  })
+
+  it('says in which language the person has the app', async () => {
+    await apps.do('telegram', 'language', { person: 'mia', code: 'de' })
+    await say({ text: 'Hallo' })
+    expect(app.seen.at(-1)!.body.message.from.language_code).toBe('de')
+  })
+
   it('may be a voice message, whose sound the bot loads', async () => {
     await say({ files: [{ name: 'voice.ogg', text: 'made-up sound' }], voice: 4 })
     const { message } = app.seen[0]!.body
@@ -182,6 +209,22 @@ describe('what the bot writes', () => {
     expect((await bot('sendChatAction', { ...mia(), action: 'typing' })).body.ok).toBe(true)
     expect((await bot('sendMessageDraft', { ...mia(), draft_id: 7, text: 'I am wri' })).body.ok).toBe(true)
     expect((await no(bot('sendMessageDraft', { ...mia(), draft_id: 0, text: 'x' })))[0]).toBe(400)
+  })
+})
+
+describe('a text whose looks the bot gives beside it', () => {
+  beforeEach(() => say({ text: 'hello' }))
+
+  it('stands there as it was given, and no sign in it means anything', async () => {
+    const entities = [{ type: 'bold', offset: 0, length: 4 }, { type: 'text_link', offset: 5, length: 4, url: 'https://acme.test/' }]
+    expect((await bot('sendMessage', { ...mia(), text: '*so* here <b>', entities })).body.result).toMatchObject({ text: '*so* here <b>', entities })
+  })
+
+  it.each([
+    ['no list', {}], ['a look that is not there', [{ type: 'loud', offset: 0, length: 1 }]], ['one that ends behind the text', [{ type: 'bold', offset: 0, length: 99 }]],
+    ['one without a length', [{ type: 'bold', offset: 0, length: 0 }]], ['a link that is none', [{ type: 'text_link', offset: 0, length: 1, url: 'javascript:alert(1)' }]],
+  ])('refuses %s', async (_, entities) => {
+    expect((await no(bot('sendMessage', { ...mia(), text: 'words', entities })))[0]).toBe(400)
   })
 })
 

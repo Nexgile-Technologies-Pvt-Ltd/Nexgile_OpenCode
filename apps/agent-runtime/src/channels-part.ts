@@ -5,9 +5,9 @@ import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { type AreaSecrets, openSecret, referenceOf, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { inboxLink, namesOf } from '@nexgile/agent-runtime/people'
-import { countInbox, getChannelSecret, listInbox, type PersonInArea, setAskingChannels, setChannels, type Store } from '@nexgile/agent-runtime/store'
+import { type AreaTx, countInbox, getChannelSecret, listChannelAgreements, listInbox, type PersonInArea, setAskingChannels, setChannels, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
-import { type ChannelSettings, placeOf, programOf } from './channel-programs.ts'
+import { type ChannelSettings, eventsAddress, placeOf, programOf } from './channel-programs.ts'
 import { hasFeature } from './features.ts'
 import { type AnswersThere, asksThere, NOTHING_THERE } from './inbox/cards/settings.ts'
 import type { Log } from './log.ts'
@@ -54,7 +54,17 @@ export function channelSecrets({ settings: { encryptionKeys, folder }, store, se
   }
 }
 
-export function createChannels(base: ChannelsBase, { areas: made, answers = NOTHING_THERE, talks = base.talks, leaseMs, madeUp }: ChannelsOf = {}): { part: Part; channels: ChannelDesk } {
+/** Whether an administrator has said yes to this chat program, where it needs that. */
+export const mayBeUsed = async (tx: AreaTx, kind: string): Promise<boolean> => !programOf(kind)?.needsYes || (await listChannelAgreements(tx)).some((one) => one.kind === kind)
+
+export interface ChannelsHere {
+  part: Part
+  channels: ChannelDesk
+  /** After an administrator has said yes to a chat program, or has taken that back. */
+  setAsking(areaId: string): Promise<void>
+}
+
+export function createChannels(base: ChannelsBase, { areas: made, answers = NOTHING_THERE, talks = base.talks, leaseMs, madeUp }: ChannelsOf = {}): ChannelsHere {
   const { settings, areaSettings, store, network, clock, machineClock, log } = base
   const address = `${settings.address.origin}${settings.address.path}`
   const secretIn = channelSecrets(base)
@@ -63,7 +73,7 @@ export function createChannels(base: ChannelsBase, { areas: made, answers = NOTH
   /** The bots as the settings of the area name them now. One that stays the same keeps its token. */
   const channelsOf = (area: string): readonly ChannelOfArea[] =>
     made?.get(area) ?? Object.entries(areaSettings.of(area, 'channels')).map(([kind, given]) => {
-      const { agents, inChannels, approvals, alsoForGood, questions, ...own } = given
+      const { agents, inChannels = false, approvals, alsoForGood, questions, tellsWhatWaits, ...own } = given
       const [name, text] = [JSON.stringify([area, kind]), JSON.stringify(own)]
       const before = known.get(name)
       const channel = before?.settings === text ? before.channel : programOf(kind)!.make(madeUp === undefined ? given : { ...given, madeUp }, {
@@ -71,9 +81,13 @@ export function createChannels(base: ChannelsBase, { areas: made, answers = NOTH
         fetch: network.fetch,
         socket: network.socket,
         now: () => machineClock.now(),
-        secretOf: (secret) => secretIn(area, kind, given, secret).catch((err: unknown) => {
-          throw err instanceof SecretUnreadable ? new ChannelProblem(err.code === 'away' ? 'away' : 'login', `secret_${err.code}`) : err
-        }),
+        events: eventsAddress(settings.address, area, kind),
+        async secretOf(secret) {
+          if (!(await store.inArea(area, (tx) => mayBeUsed(tx, kind), 'channels.agreed'))) return null
+          return secretIn(area, kind, given, secret).catch((err: unknown) => {
+            throw err instanceof SecretUnreadable ? new ChannelProblem(err.code === 'away' ? 'away' : 'login', `secret_${err.code}`) : err
+          })
+        },
       })
       known.set(name, { settings: text, channel })
       return { channel, agents, inChannels }
@@ -92,25 +106,31 @@ export function createChannels(base: ChannelsBase, { areas: made, answers = NOTH
   const answersIn = (area: string, kind: string): AnswersThere => {
     if (made?.has(area)) return answers
     const all = areaSettings.of(area, 'channels')
-    return Object.hasOwn(all, kind) ? all[kind]! : NOTHING_THERE
+    return Object.hasOwn(all, kind) ? { ...NOTHING_THERE, ...all[kind] } : NOTHING_THERE
   }
   /** Those who are asked get cards there. Every copy of the Runtime does this once it knows the settings, so no card stays as an older one has made it. */
   const setAsking = (area: string): Promise<void> =>
-    store.inArea(area, (tx) => setAskingChannels(tx, (areas.get(area) ?? []).flatMap(({ channel }) => (channel.takesCards && asksThere(answersIn(area, channel.kind)) ? [channel.kind] : [])), clock.now()), 'channels.set_asking')
+    store.inArea(area, async (tx) => {
+      const kinds: string[] = []
+      for (const { channel: { kind, takesCards } } of areas.get(area) ?? []) if (takesCards && asksThere(answersIn(area, kind)) && (await mayBeUsed(tx, kind))) kinds.push(kind)
+      await setAskingChannels(tx, kinds, clock.now())
+    }, 'channels.set_asking')
 
   const areas = new Map(settings.areas.filter(({ id }) => hasFeature(settings, id, 'channels')).map(({ id }) => [id, channelsOf(id)]))
   const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, asks: base.asks(answersIn), address, channels: areas, waitsFor, ...(leaseMs !== undefined && { leaseMs }) })
   const forget = areaSettings.onChange(({ areaId, names }) => {
     const kinds = names.flatMap((name) => (name.startsWith('channels.') ? [name.slice('channels.'.length)] : []))
     if (kinds.length === 0 || !areas.has(areaId)) return
+    const before = areas.get(areaId)!
     areas.set(areaId, channelsOf(areaId))
+    for (const { channel } of before) if (!areas.get(areaId)!.some((one) => one.channel === channel)) void channel.leave?.().catch((error: unknown) => log.warn('channels.not_left', { area: areaId, channel: channel.kind, error: error instanceof Error ? error.name : 'unknown' }))
     for (const kind of kinds) void channels.lookAtBot(areaId, kind)
     void setAsking(areaId).catch((error: unknown) => log.warn('channels.not_asking', { area: areaId, error: error instanceof Error ? error.name : 'unknown' }))
   })
   const stopped = new AbortController()
   let work = Promise.resolve()
   return {
-    channels,
+    channels, setAsking,
     part: {
       name: 'channels',
       start: async () => {

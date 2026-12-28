@@ -26,14 +26,33 @@ export async function setChannels(tx: AreaTx, kinds: readonly string[], at: Date
   await sql`
     insert into channels (area_id, kind, state_at) select ${tx.area}, kind, ${at} from jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb) kind
     on conflict (area_id, kind) do update set gone_at = null where channels.gone_at is not null`
-  await sql`update channels set gone_at = ${at} where area_id = ${tx.area} and gone_at is null and kind not in (select jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb))`
+  await sql`update channels set gone_at = ${at}, agreed_by = null, agreed_at = null where area_id = ${tx.area} and gone_at is null and kind not in (select jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb))`
 }
 
 /** The same for one of them, that somebody has set up with another bot or taken away. What was known of the bot of before is asked anew. */
 export async function setChannel(tx: AreaTx, kind: string, isThere: boolean, at: Date): Promise<void> {
   const sql = sqlOf(tx)
   if (isThere) await sql`insert into channels (area_id, kind, state_at) values (${tx.area}, ${kind}, ${at}) on conflict (area_id, kind) do update set gone_at = null, state = 'not_tried', state_at = ${at}, bot = null, place = null`
-  else await sql`update channels set gone_at = ${at} where area_id = ${tx.area} and kind = ${kind} and gone_at is null`
+  else await sql`update channels set gone_at = ${at}, agreed_by = null, agreed_at = null where area_id = ${tx.area} and kind = ${kind} and gone_at is null`
+}
+
+/** The yes of an administrator to a chat program of another company. */
+export interface ChannelAgreement {
+  kind: string
+  by: string
+  byName: string
+  at: Date
+}
+
+export async function listChannelAgreements(tx: AreaTx): Promise<ChannelAgreement[]> {
+  return all(await sqlOf(tx)<ChannelAgreement>`
+    select c.kind, c.agreed_by as by, p.name as "byName", c.agreed_at as at from channels c join people p on p.id = c.agreed_by where c.area_id = ${tx.area} and c.gone_at is null order by c.kind`)
+}
+
+/** `by`: null takes the yes back. False: it is so already, or the settings name no such channel. */
+export async function agreeToChannel(tx: AreaTx, kind: string, by: string | null, at: Date): Promise<boolean> {
+  return (await sqlOf(tx)`
+    update channels set agreed_by = ${by}, agreed_at = ${by === null ? null : at} where area_id = ${tx.area} and kind = ${kind} and gone_at is null and (agreed_by is null) <> (${by}::text is null) returning kind`).length > 0
 }
 
 export async function listChannels(tx: AreaTx): Promise<Array<ChannelRow & { linked: number; people: number }>> {
@@ -204,18 +223,35 @@ export async function countOfferTry(tx: AreaTx, id: string): Promise<void> {
   await sqlOf(tx)`update channel_offers set tries = tries + 1 where area_id = ${tx.area} and id = ${id}`
 }
 
+/** Whether this person has written so many wrong numbers for one link since then. */
+export async function hasGuessed(tx: AreaTx, channelPersonId: string, by: { tries: number; since: Date }): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from channel_offers where area_id = ${tx.area} and channel_person_id = ${channelPersonId} and tries >= ${by.tries} and ended_at > ${by.since} limit 1`).length > 0
+}
+
 export async function endChannelOffer(tx: AreaTx, id: string, at: Date): Promise<void> {
   await sqlOf(tx)`update channel_offers set ended_at = ${at} where area_id = ${tx.area} and id = ${id} and ended_at is null`
 }
 
 // ── what comes in ────────────────────────────────────────────────────────────
 
-/** Keeps an event before anything is done with it. False: it was here before. */
-export async function keepChannelEvent(tx: AreaTx, event: { id: string; kind: string; key: string; about?: string; place: string | null; sealed: Encrypted; at: Date }): Promise<boolean> {
+/** Keeps an event before anything is done with it. False: it was here before. `from`: nobody works on it earlier. */
+export async function keepChannelEvent(tx: AreaTx, event: { id: string; kind: string; key: string; about?: string; place: string | null; sealed: Encrypted; at: Date; from?: Date }): Promise<boolean> {
   return (await sqlOf(tx)`
     insert into channel_events (area_id, id, kind, key, about, place, content, key_id, next_at, received_at)
-    values (${tx.area}, ${event.id}, ${event.kind}, ${event.key}, ${event.about ?? null}, ${event.place}, ${event.sealed.ciphertext}, ${event.sealed.keyId}, ${event.at}, ${event.at})
+    values (${tx.area}, ${event.id}, ${event.kind}, ${event.key}, ${event.about ?? null}, ${event.place}, ${event.sealed.ciphertext}, ${event.sealed.keyId}, ${event.from ?? event.at}, ${event.at})
     on conflict (area_id, kind, key) do nothing returning id`).length > 0
+}
+
+/** An event on which nobody has begun to work, by its key. It is held to the end of the transaction. */
+export async function holdNewEvent(tx: AreaTx, by: { kind: string; key: string }): Promise<{ id: string; sealed: Encrypted } | null> {
+  const row = one(await sqlOf(tx)<{ id: string } & RawContent>`
+    select id, content as ciphertext, key_id as "keyId" from channel_events where area_id = ${tx.area} and kind = ${by.kind} and key = ${by.key} and state = 'waits' and tries = 0 for update`)
+  return row && withSealed(row)
+}
+
+/** More has come that belongs to it. Nobody works on it before `from`. */
+export async function rewriteNewEvent(tx: AreaTx, id: string, sealed: Encrypted, from: Date): Promise<void> {
+  await sqlOf(tx)`update channel_events set content = ${sealed.ciphertext}, key_id = ${sealed.keyId}, next_at = ${from} where area_id = ${tx.area} and id = ${id} and state = 'waits' and tries = 0`
 }
 
 export interface ChannelEventRow {

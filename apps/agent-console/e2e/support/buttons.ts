@@ -361,6 +361,20 @@ async function fillTeams(box: Locator, { appId, tenant, secret }: Record<string,
   await box.getByLabel('Secret of the bot, never shown again').fill(secret!)
   await box.getByRole('checkbox', { name: /^Help desk/ }).check()
 }
+/** The box of Telegram, which is set up in an area of its own. `isAgreed`: an administrator has said yes to it. */
+async function telegram(bench: Bench, context: BrowserContext, isAgreed: boolean) {
+  const { token } = await bench.tell('telegramBot')
+  const { page, get } = await at(bench, context, 'towpath', 'channels?open=telegram', ['administrator'], {
+    async first(send) {
+      const { change } = await (await context.request.get(`${bench.address}/api/v1/areas/towpath/channels/telegram`)).json()
+      if (change === null) await send('PUT', 'channels/telegram', { settings: { agents: ['help.desk'] }, secrets: { botToken: token }, replaces: null, reason: 'For a test' })
+      await send('PUT', 'channels/telegram/agreement', { agrees: isAgreed, reason: 'For a test' })
+    },
+  })
+  await settled(page)
+  return { page, box: main(page).getByRole('region', { name: 'Telegram', exact: true }), count: async () => (((await get('channels/telegram')).agreement.by === null) === isAgreed ? 1 : 0) }
+}
+
 /** The box in which Microsoft Teams is set up, in an area of its own. */
 async function teams(bench: Bench, context: BrowserContext, isThere = false) {
   const bot = await bench.tell('teamsBot', { area: 'quay' })
@@ -1339,6 +1353,24 @@ export const BUTTONS: Record<string, PressedButton> = {
       const before = await since()
       // a second time does no harm: it counts whether there is one
       return { page, button: () => dialog(page).getByRole('button', { name: 'Keep it' }), shows: () => expect(replace).toBeVisible(), count: async () => Number((await since()) !== before) }
+    },
+  },
+  'a chat program of another company that somebody agrees to': {
+    route: 'channels.agree',
+    hears: /^You agreed to Telegram\.$/,
+    async open(bench, context) {
+      const { page, box, count } = await telegram(bench, context, false)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Agree to Telegram' }), 'Reason, for the record', 'Agree')
+      return { page, ...form, shows: () => expect(channelRow(page)).toContainText('Works'), count }
+    },
+  },
+  'an agreement to a chat program that is taken back': {
+    route: 'channels.agree',
+    hears: /^The agreement to Telegram is taken back\. Nobody gets an answer there any more\.$/,
+    async open(bench, context) {
+      const { page, box, count } = await telegram(bench, context, true)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Take back the agreement' }), 'Reason, for the record', 'Take it back')
+      return { page, ...form, shows: () => expect(channelRow(page)).toContainText('Nobody has agreed to it yet'), count }
     },
   },
   'a chat program that is removed': {

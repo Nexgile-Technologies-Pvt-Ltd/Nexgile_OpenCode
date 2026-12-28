@@ -24,7 +24,7 @@ import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/reco
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { startAzure, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
-import { DEV_ENTRA, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
+import { DEV_ENTRA, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
 import { startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
@@ -130,7 +130,7 @@ const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['t
 channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
 // and those in which a page sets up a chat program (#1990, #1991): one as it is drawn, one for each test, one where the settings file does it, and one where no page may. The buttons are pressed in the first
 const BOT_AREAS: Record<string, string> = {
-  quay: '', gantry: '', winch: '', causeway: '', viaduct: '', footbridge: '', aqueduct: '', gangway: '', overpass: '', slipway: '', boathouse: '', drawbridge: '', marina: '',
+  quay: '', gantry: '', winch: '', causeway: '', viaduct: '', footbridge: '', aqueduct: '', gangway: '', overpass: '', slipway: '', boathouse: '', drawbridge: '', marina: '', lightship: '', seawall: '', pontoon: '', towpath: '',
   jetty: `    channels: { teams: { appId: ${DEV_ENTRA.bot.clientId}, tenant: ${DEV_ENTRA.tenantId}, name: Agents of the jetty, agents: [refunds.agent], secret: { env: TEAMS_BOT } } }\n`,
 }
 const NO_PAGE_SETS_UP = 'isthmus'
@@ -1333,6 +1333,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const id = slackUser(PEOPLE.find(({ key }) => key === person)!)
     const chat = (chatPrograms.state('slack').channels as Array<{ type: string; members: string[]; messages: Array<{ bot: boolean }> }>).find(({ type, members }) => type === 'im' && members.includes(id))
     return { said: (chat?.messages ?? []).filter(({ bot }) => bot).map((message) => JSON.stringify(message)) }
+  },
+  /** The made-up Telegram begins anew, without limits of its own: the token of its bot. The bot says itself where Telegram sends. */
+  telegramBot() {
+    chatPrograms.reset()
+    chatPrograms.limits(false)
+    return Promise.resolve({ token: DEV_TELEGRAM_BOT.token })
+  },
+  telegramSendsTo() {
+    return Promise.resolve({ url: chatPrograms.state('telegram').webhook.url as string })
   },
   /** Somebody of the company who has written to the bot in `chat` and has shown who they are: `{ area, chat, person, id }`. `person`: as `PEOPLE` has them. */
   async linkedThere({ area, chat, person, id }) {

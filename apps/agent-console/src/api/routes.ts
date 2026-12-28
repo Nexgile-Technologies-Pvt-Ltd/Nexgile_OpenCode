@@ -1874,10 +1874,11 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
+      timeZone: string
       channels: Array<{
         channel: string
         title: string
-        state: "no_secret" | "not_tried" | "works" | "login" | "away"
+        state: "not_agreed" | "no_secret" | "not_tried" | "works" | "login" | "away"
         stateAt: string
         bot: string | null
         place: string | null
@@ -1926,6 +1927,7 @@ export interface ApiRoutes {
     }
     body: undefined
     answer: {
+      timeZone: string
       links: Array<{
         id: string
         channel: string
@@ -1960,6 +1962,7 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
+      timeZone: string
       channels: Array<{
         channel: string
         title: string
@@ -2030,8 +2033,15 @@ export interface ApiRoutes {
         until: string | null
       }>
       isReady: boolean
+      agreement: {
+        by: {
+          id: string
+          name: string | null
+        } | null
+        at: string | null
+      } | null
       address: string
-      reach: "seen" | "open" | "not_encrypted" | "inside" | "unknown"
+      reach: "seen" | "open" | "not_encrypted" | "inside" | "unknown" | "other_port"
       canKnowPeople: boolean
       hasAppFile: boolean
       appLink: string | null
@@ -2054,6 +2064,7 @@ export interface ApiRoutes {
     body: {
       settings: Record<string, unknown>
       secrets?: Record<string, string>
+      agrees?: boolean
       replaces: number | null
       reason: string
     }
@@ -2062,6 +2073,19 @@ export interface ApiRoutes {
       number: number | null
       proposal: string | null
     }
+  }
+  /** You say yes to a chat program that belongs to another company, or take that yes back. Without it the bot does nothing, whatever the settings say: it reads nothing, answers nothing, and tells the chat program to send nothing more. The record keeps who said so, when and why. */
+  'channels.agree': {
+    params: {
+      area: string
+      channel: string
+    }
+    query: undefined
+    body: {
+      agrees: boolean
+      reason: string
+    }
+    answer: null
   }
   /** Gives the bot of a chat program a secret, or another one in its place. The chat program is asked at once whether it takes it. Nobody can read it back. */
   'channels.put_secret': {
@@ -13626,6 +13650,7 @@ my_channel_links.undo DELETE ~/my-channel-links/{link} *
 my_channel_links.page GET /channel-link -
 channels.get GET ~/channels/{channel} administrator,auditor
 channels.save PUT ~/channels/{channel} administrator
+channels.agree PUT ~/channels/{channel}/agreement administrator
 channels.put_secret PUT ~/channels/{channel}/secrets/{secret} administrator
 channels.remove_secret DELETE ~/channels/{channel}/secrets/{secret} administrator
 channels.app_file GET ~/channels/{channel}/app-file administrator

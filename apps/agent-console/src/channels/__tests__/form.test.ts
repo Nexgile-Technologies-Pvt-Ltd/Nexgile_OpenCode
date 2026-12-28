@@ -47,3 +47,21 @@ describe('what people may answer in a chat program', () => {
     expect(wrong({ may: 'all', most: 'many', currency: '' })).toEqual({})
   })
 })
+
+describe('Telegram, which belongs to another company', () => {
+  const telegram = formOf('telegram')!
+  const of = (more: Partial<Draft>): Draft => ({ ...draftOf('en', telegram, null), ...more })
+
+  test('a new one has nothing but its agents, and nothing that is not possible there is ever written', () => {
+    expect(settingsOf(telegram, of({ agents: ['driver-help'] }))).toEqual({ agents: ['driver-help'] })
+    const written = settingsOf(telegram, of({ agents: ['driver-help'], yes: { tellsWhatWaits: true } }))
+    expect(written).toEqual({ agents: ['driver-help'], tellsWhatWaits: true })
+    expect(isSame(telegram, draftOf('en', telegram, written as never), of({ agents: ['driver-help'], yes: { tellsWhatWaits: true } }))).toBe(true)
+  })
+
+  test('it needs an agent, or says at least that something waits', () => {
+    expect(Object.fromEntries(problemsOf(telegram, of({})))).toEqual({ agents: 'channels.telegram.agents.missing' })
+    expect(problemsOf(telegram, of({ yes: { tellsWhatWaits: true } })).size).toBe(0)
+    expect(Object.fromEntries(problemsOf(slack, draftOf('en', slack, null))).agents).toBe('channels.agents.missing')
+  })
+})

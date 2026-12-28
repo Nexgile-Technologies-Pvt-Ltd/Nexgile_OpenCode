@@ -452,6 +452,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'channels.get': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/channels/teams') },
   // `channel-settings.integration.ts` saves some. Here, somebody else was faster
   'channels.save': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: await teamsThere(program), body: { settings: TEAMS, replaces: 999_999, reason: 'We work in Teams' } }) },
+  // Microsoft Teams needs no yes. `telegram-settings.integration.ts` gives one
+  'channels.agree': { who: ['administrator'], keys: false, status: 404, request: async (program) => ({ path: `${await teamsThere(program)}/agreement`, body: { agrees: true, reason: 'Our customers write there' } }) },
   'channels.put_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `${await teamsThere(program)}/secrets/secret`, body: { value: 'a-made-up-secret' } }) },
   'channels.remove_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `${await teamsThere(program)}/secrets/secret` }) },
   'channels.app_file': { who: ['administrator'], status: 200, request: async (program) => ({ path: `${await teamsThere(program)}/app-file` }) },

@@ -709,6 +709,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   setChannels: { call: (tx) => store.setChannels(tx, [], at), answer: undefined },
   setChannel: { call: (tx) => store.setChannel(tx, 'teams', false, at), answer: undefined },
   listChannels: { call: (tx) => store.listChannels(tx), answer: [] },
+  listChannelAgreements: { call: (tx) => store.listChannelAgreements(tx), answer: [] },
+  agreeToChannel: { call: (tx) => store.agreeToChannel(tx, 'teams', null, at), answer: false },
   noteChannelState: { call: (tx) => store.noteChannelState(tx, 'teams', { state: 'login' }, at), answer: false },
   countRefusedEvents: { call: (tx) => store.countRefusedEvents(tx, 'teams', 5, at), answer: undefined },
   seeChannelPerson: { call: (tx) => store.seeChannelPerson(tx, { id: 'mine', kind: 'teams', outsideId: 'T1/sam', name: 'Another', privatePlace: null, at }), answer: 'refused' },
@@ -724,7 +726,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   claimChannelOffer: { call: (tx) => store.claimChannelOffer(tx, 'offer', { personId: PERSON, codeHash: 'mine' }), answer: undefined },
   countOfferTry: { call: (tx) => store.countOfferTry(tx, 'offer'), answer: undefined },
   endChannelOffer: { call: (tx) => store.endChannelOffer(tx, 'offer', at), answer: undefined },
+  hasGuessed: { call: (tx) => store.hasGuessed(tx, 'sam-there', { tries: 0, since: new Date(0) }), answer: false },
   keepChannelEvent: { call: (tx) => store.keepChannelEvent(tx, { id: 'mine', kind: 'teams', key: 'event', place: 'dm', sealed: SEALED, at }), answer: 'refused' },
+  holdNewEvent: { call: (tx) => store.holdNewEvent(tx, { kind: 'teams', key: 'event' }), answer: null },
+  rewriteNewEvent: { call: (tx) => store.rewriteNewEvent(tx, 'waiting-event', OTHER, new Date('2030-01-01')), answer: undefined },
   takeChannelEvent: { call: (tx) => store.takeChannelEvent(tx, new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
   askedChannelEvent: { call: (tx) => store.askedChannelEvent(tx, 'waiting-event', { channelPersonId: 'sam-there', conversation: 'c', turn: 't', nextAt: at }), answer: undefined },
   completeChannelEvent: { call: (tx) => store.completeChannelEvent(tx, 'waiting-event', { place: 'mine', sealed: OTHER }), answer: undefined },
@@ -1653,10 +1658,13 @@ beforeAll(async () => {
     await store.waitForTalk(tx, { id: TASK.id, turn: 1 }, { runId, requestKey: 'read/1' }, 'wait-there')
     // two people of a channel: one is linked and asked something, and has left the area since; the other has a link that nobody opened
     await store.setChannels(tx, ['teams'], at)
+    await store.agreeToChannel(tx, 'teams', PERSON, at)
     await store.seeChannelPerson(tx, { id: 'sam-there', kind: 'teams', outsideId: 'T1/sam', name: 'Sam', privatePlace: 'dm', at })
     await store.linkChannelPerson(tx, 'sam-there', GONE, at)
     await store.seeChannelPerson(tx, { id: 'lee-there', kind: 'teams', outsideId: 'T1/lee', name: 'Lee', privatePlace: null, at })
     await store.addChannelOffer(tx, { id: 'offer', channelPersonId: 'lee-there', tokenHash: 'offer of sales', at, endsAt: new Date('2030-01-01') })
+    await store.addChannelOffer(tx, { id: 'ended-offer', channelPersonId: 'sam-there', tokenHash: 'ended offer of sales', at, endsAt: new Date('2030-01-01') })
+    await store.endChannelOffer(tx, 'ended-offer', at)
     for (const id of ['old-event', 'held-event', 'asked-event', 'waiting-event']) await store.keepChannelEvent(tx, { id, kind: 'teams', key: id === 'waiting-event' ? 'event' : id, place: 'dm', sealed: SEALED, at })
     await store.endChannelEvent(tx, 'old-event', { result: 'answered', at })
     await store.holdChannelEvent(tx, 'held-event', { channelPersonId: 'sam-there', until: at })

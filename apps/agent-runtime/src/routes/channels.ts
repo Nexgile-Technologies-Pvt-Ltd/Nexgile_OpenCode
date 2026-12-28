@@ -31,6 +31,9 @@ function channelsIn({ channels }: Runtime, area: string): Map<string, string> {
   return new Map(all.map(({ channel }) => [channel.kind, channel.title]))
 }
 
+/** Every time on the page of the channels stands in the time zone of the area, as everywhere. */
+const zoneOf = ({ settings }: Runtime, area: string): string => settings.areas.find(({ id }) => id === area)!.timeZone
+
 /** One answer for everything that does not prove who sent it. Whether there is such a channel is no matter of a stranger. */
 const notProven = (): HttpError => new HttpError('not_signed_in', 'This address is not known, or the event does not show who sent it: look at the address, the secret of the bot and the time.')
 
@@ -90,12 +93,13 @@ export const channelRoutes = [
     summary: 'The chat programs in which agents of the area answer: whether each works, who answers there, and how many people are linked.',
     errors: ['not_found'],
     answer: z.object({
+      timeZone: z.string(),
       channels: z.array(
         z.object({
           channel: z.string(),
           title: z.string(),
-          /** `no_secret`: nobody has given the bot what it signs in with. `not_tried`: nothing was asked of the chat program yet. `login`: it does not take the login of the bot. `away`: it does not answer. */
-          state: z.enum(['no_secret', 'not_tried', 'works', 'login', 'away']),
+          /** `not_agreed`: no administrator has said yes to this chat program, and it needs that. `no_secret`: nobody has given the bot what it signs in with. `not_tried`: nothing was asked of the chat program yet. `login`: it does not take the login of the bot. `away`: it does not answer. */
+          state: z.enum(['not_agreed', 'no_secret', 'not_tried', 'works', 'login', 'away']),
           stateAt: Time,
           /** The name of the bot and of its tenant or workspace, when the chat program has said them. */
           bot: z.string().nullable(),
@@ -119,11 +123,12 @@ export const channelRoutes = [
     async handle({ runtime, area }) {
       const titles = channelsIn(runtime, area)
       const { savedChannels, channels, store } = runtime
-      const [rows, agents, without] = [await store.inArea(area, listChannels, 'channels.list'), await channels.agentsOf(area), await savedChannels.withoutSecret(area)]
+      const [rows, agents, lacking] = [await store.inArea(area, listChannels, 'channels.list'), await channels.agentsOf(area), await savedChannels.lacking(area)]
       const order = [...titles.keys()]
       return {
+        timeZone: zoneOf(runtime, area),
         channels: rows.filter(({ kind }) => titles.has(kind)).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map(({ kind, state, ...row }) => ({
-          ...row, channel: kind, title: titles.get(kind)!, state: without.has(kind) ? 'no_secret' as const : state, address: eventsAddress(runtime.settings.address, area, kind), agents: agents.get(kind) ?? [],
+          ...row, channel: kind, title: titles.get(kind)!, state: lacking.get(kind) ?? state, address: eventsAddress(runtime.settings.address, area, kind), agents: agents.get(kind) ?? [],
         })),
         others: hasFeature(runtime.settings, area, 'settings') && hasFeature(runtime.settings, area, 'chat') ? savedChannels.others(area).filter(({ channel }) => !titles.has(channel)) : [],
       }
@@ -166,12 +171,12 @@ export const channelRoutes = [
       limit: z.coerce.number().int().min(1).max(PAGE).default(PAGE),
     }),
     errors: ['not_found'],
-    answer: z.object({ links: z.array(Link.extend({ /** Null: they have not shown who they are, and get no answers. */ person: z.object({ id: Id, name: z.string(), email: z.string().nullable() }).nullable() })), next: z.string().nullable() }),
+    answer: z.object({ timeZone: z.string(), links: z.array(Link.extend({ /** Null: they have not shown who they are, and get no answers. */ person: z.object({ id: Id, name: z.string(), email: z.string().nullable() }).nullable() })), next: z.string().nullable() }),
     async handle({ runtime, area, query: { channel, state, search, after, limit } }) {
       const titles = channelsIn(runtime, area)
       const found = await runtime.store.inArea(area, (tx) => listWhoIsWho(tx, { kinds: [...titles.keys()], kind: channel, ...(state && { linked: state === 'linked' }), search, after, limit: limit + 1 }), 'channels.people')
       const links = found.slice(0, limit)
-      return { links: links.map(({ kind, ...row }) => ({ ...row, channel: kind, channelTitle: titles.get(kind)! })), next: found.length > limit ? cursorOf(links.at(-1)!.lastAt, links.at(-1)!.id) : null }
+      return { timeZone: zoneOf(runtime, area), links: links.map(({ kind, ...row }) => ({ ...row, channel: kind, channelTitle: titles.get(kind)! })), next: found.length > limit ? cursorOf(links.at(-1)!.lastAt, links.at(-1)!.id) : null }
     },
   }),
   route({
@@ -197,11 +202,11 @@ export const channelRoutes = [
     who: { kind: 'any_role', people: true },
     summary: 'The chat programs in which agents of the area answer, and what is linked with your account there.',
     errors: ['not_found'],
-    answer: z.object({ channels: z.array(z.object({ channel: z.string(), title: z.string() })), links: z.array(Link) }),
+    answer: z.object({ timeZone: z.string(), channels: z.array(z.object({ channel: z.string(), title: z.string() })), links: z.array(Link) }),
     async handle({ runtime, area, caller }) {
       const titles = channelsIn(runtime, area)
       const links = await runtime.store.inArea(area, (tx) => listWhoIsWho(tx, { kinds: [...titles.keys()], personId: personOf(caller).id }), 'channels.mine')
-      return { channels: [...titles].map(([channel, title]) => ({ channel, title })), links: links.map(({ kind, ...row }) => ({ ...row, channel: kind, channelTitle: titles.get(kind)! })) }
+      return { timeZone: zoneOf(runtime, area), channels: [...titles].map(([channel, title]) => ({ channel, title })), links: links.map(({ kind, ...row }) => ({ ...row, channel: kind, channelTitle: titles.get(kind)! })) }
     },
   }),
   route({
@@ -221,8 +226,7 @@ export const channelRoutes = [
       const claimed = await runtime.channels.links.claim(area, link, id)
       if (claimed.kind !== 'claimed') return page(claimed.kind, ctx, claimed.kind === 'no_role' ? { area, link } : null, { here: { name, email } })
       runtime.log.info('channel_link_claimed', { area, channel: claimed.offer.kind, person: id })
-      const { timeZone } = runtime.settings.areas.find((one) => one.id === area)!
-      return page('claimed', ctx, null, { code: { text: claimed.code.replace(/^\d{3}/, '$& '), until: claimed.offer.endsAt, timeZone } })
+      return page('claimed', ctx, null, { code: { text: claimed.code.replace(/^\d{3}/, '$& '), until: claimed.offer.endsAt, timeZone: zoneOf(runtime, area) } })
     },
   }),
   route({

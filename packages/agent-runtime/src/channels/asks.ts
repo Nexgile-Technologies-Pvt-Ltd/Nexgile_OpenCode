@@ -12,6 +12,8 @@ export interface AskedHere {
   about: 'approval' | 'question'
   id: string
   language: Language
+  /** The card says only what waits, with the way to the Console: it has no values and no answers. */
+  onlyName: boolean
 }
 
 /** `answer`: what somebody has filled in is the answer to a question. */

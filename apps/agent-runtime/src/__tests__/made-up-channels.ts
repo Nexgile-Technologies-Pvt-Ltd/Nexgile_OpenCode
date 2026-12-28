@@ -1,7 +1,7 @@
 /** Channels for tests: a chat program that lies in memory, in which two agents answer. */
 import type { RawEvent } from '@nexgile/agent-runtime/channels'
 import { MadeUpChannel, MadeUpTalks } from '@nexgile/agent-runtime/channels/testing'
-import { DEV_ENTRA, DEV_SLACK_APP } from '../../../../infra/dev/fake-apps.ts'
+import { DEV_ENTRA, DEV_SLACK_APP, DEV_TELEGRAM_BOT } from '../../../../infra/dev/fake-apps.ts'
 import { getChannelPerson, linkChannelPerson, listAreaPeople, seeChannelPerson } from '@nexgile/agent-runtime/store'
 import type { ChannelsOf } from '../channels-part.ts'
 import type { Program } from '../program.ts'
@@ -54,3 +54,7 @@ export async function teamsThere({ runtime: { savedChannels, areaSettings, store
 /** What an administrator writes on the page of Slack, and the secrets of the made-up app. */
 export const SLACK = { name: 'Finance agents', agents: ['helpdesk.refunds'], inChannels: true }
 export const SLACK_SECRETS = { botToken: DEV_SLACK_APP.botToken, signingSecret: DEV_SLACK_APP.signingSecret }
+
+/** What an administrator writes on the page of Telegram, and the token of the made-up bot. */
+export const TELEGRAM = { agents: ['helpdesk.refunds'] }
+export const TELEGRAM_SECRETS = { botToken: DEV_TELEGRAM_BOT.token }

@@ -188,7 +188,9 @@ It follows these documents, read on 2026-12-28: [core.telegram.org/bots/api](htt
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/telegram/say` | `{ person, text, files?, voice?, in_group?, reply_to? }` a person writes to the bot, or in the group. With voice: 4 the file is a voice message of 4 seconds |
+| `POST /_dev/telegram/say` | `{ person, text, files?, voice?, in_group?, reply_to?, other?, entities? }` a person writes to the bot, or in the group. With voice: 4 the file is a voice message of 4 seconds, several files are an album, and other: "sticker" (location, contact, video, animation, pinned) is what is no text and no file |
+| `POST /_dev/telegram/edit` | `{ person, message_id, text }` a person changes the words of a message |
+| `POST /_dev/telegram/language` | `{ person, code }` the language of the app of a person, such as "de" |
 | `POST /_dev/telegram/start` | `{ person, payload? }` a person opens the bot by a link (https://t.me/<bot>?start=<payload>) and presses Start |
 | `POST /_dev/telegram/press` | `{ person, message_id, data }` a person presses a button of a message |
 | `POST /_dev/telegram/group` | `{ person, add }` a person adds the bot to the group, or takes it out with add: false |

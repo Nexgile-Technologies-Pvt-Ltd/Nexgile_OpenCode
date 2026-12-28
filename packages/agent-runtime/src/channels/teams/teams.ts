@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto'
 import { addressOf, fieldName, isObject, type Json, listIn, objectIn, wordIn } from '../calls.ts'
 import { type AnswerFile, type AtOnce, type Channel, ChannelProblem, type ChannelEvent, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type ReceivedFile } from '../channel.ts'
-import { namedIn, plainText } from '../markdown.ts'
+import { inPieces, plainText } from '../markdown.ts'
 import { cardOf, cardTexts } from './cards.ts'
 import { checkMessage, directoryIdOf, whoSignedIn } from './proof.ts'
 import { type TeamsDeps, TeamsService, type TeamsSettings } from './service.ts'
@@ -162,13 +162,7 @@ export class TeamsChannel implements Channel {
   // ── what goes out ──────────────────────────────────────────────────────────
 
   parts(message: Message): Message[] {
-    const { text, agent, sources, buttons, ...rest } = message
-    if (agent === undefined) return [message]
-    const pieces = cardTexts(text, sources)
-    if (pieces.length === 1) return [message]
-    return pieces.map((piece, i) => ({
-      ...rest, text: piece, agent: `${agent} (${i + 1}/${pieces.length})`, ...(sources && namedIn(piece, sources).length > 0 && { sources }), ...(buttons && i === pieces.length - 1 && { buttons }),
-    }))
+    return message.agent === undefined ? [message] : inPieces(message, cardTexts(message.text, message.sources))
   }
 
   async answer(place: string, message: Message): Promise<string> {
