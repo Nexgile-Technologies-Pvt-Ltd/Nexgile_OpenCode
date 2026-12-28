@@ -179,7 +179,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Yes, version 1 each |
 | Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004) | Yes, version 4 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
-| Triage feedback, Groom themes, Theme work item | FB-3 (#779) | Yes, version 1 each |
+| Triage feedback, Groom themes, Theme work item | FB-3 (#779), FDB-1 (#1923) | Yes: Triage feedback version 2, the others version 1 |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
 | Wireframe this requirement | UX-1 (#774); UX-2 (#775) adds design references; UX-3 (#776) the design system | Yes, version 3 (UX-3) |
 | Design system | UX-3 (#776) | Yes, version 1 |
@@ -1297,7 +1297,7 @@ for, and the answer says the instruction was not followed.
 
 | Skill | Asked as | What it proposes |
 | --- | --- | --- |
-| Triage feedback (`triage-feedback`) | "Triage FB-12", "triage the new feedback" | For each item that is New and in no theme: the open theme that asks for the same thing, or a new theme with the feature it concerns; a quote of the item's own words; the work item that already covers it (linked to the item); the theme's new brief when the item adds to it. An item already in a theme, or a duplicate, is left alone. |
+| Triage feedback (`triage-feedback`) | "Triage FB-12", "triage the new feedback" | For each item that is New and in no theme: the open theme that asks for the same thing, or a new theme with the feature it concerns; a quote of the item's own words; the work item that already covers it (linked to the item); the theme's new brief when the item adds to it. A message with two wishes is quoted in a theme for each. An item already in a theme, or a duplicate, is left alone, and so is one that says only "It does not work.": the answer has the question that would settle it. At most 20 items in one go. |
 | Groom themes (`groom-themes`) | "Groom the themes", "tidy up the feedback themes" | A merge of each set of themes that ask for the same thing into the one with the most items (on a tie the oldest; their items, quotes and links move, the others are archived), and the archive of each stale theme: open, its newest item more than 90 days old or none, and no open work item linked. A planned or shipped theme is never stale. |
 | Theme work item (`theme-work-item`) | "Turn THM-1 into a work item" | One work item whose Purpose says what the users ask for and cites the theme's quotes word for word, each with its item's key, and whose acceptance lines say what would satisfy them. When an open work item already covers the theme, it names it and proposes nothing. |
 | Theme business case (`theme-business-case`) | "Draft the business case of THM-1" | A draft of the theme's [business case](feedback.md#business-cases): the problem in the words of the items, who has it, the value and how it is measured, a rough cost, the risks and what happens if nothing is done. Every number is marked as given, by an item whose text has it, or as a guess; `update_feedback_theme` refuses a draft with any other number. It never decides: a person applies the draft and says yes, no or later. A decided case gets no draft. |

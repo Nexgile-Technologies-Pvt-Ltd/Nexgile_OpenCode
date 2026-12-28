@@ -538,21 +538,30 @@ function ProposedItemChanges({ proposal, place, onFollow }: { proposal: Extract<
   )
 }
 
+/** The words a triage quotes from the item. People outside the team may have written them: shown as text, never as Markdown. */
+function ProposedQuote({ label, text }: { label: string; text: string }) {
+  return (
+    <figure className="flex min-w-0 flex-col gap-0.5 text-label-sm" data-proposal-quote="">
+      <figcaption className="text-foreground/70">{label}</figcaption>
+      <blockquote className="whitespace-pre-wrap break-words border-l-2 border-border pl-2">{text}</blockquote>
+    </figure>
+  )
+}
+
 /**
  * FB-3: what a feedback proposal adds to its line: the words it quotes from the item, the new brief, and the agent's
- * reason. People outside the team may have written the quote: it is shown as text, never as Markdown.
+ * reason.
  */
 function ProposedFeedbackChange({ proposal, applied }: { proposal: FeedbackProposal; applied: boolean }) {
   const { t } = useTranslation()
   const c = proposal.change
   return (
     <>
-      {c.tool === 'triage_feedback' && c.quote && (
-        <figure className="flex min-w-0 flex-col gap-0.5 text-label-sm" data-proposal-quote="">
-          <figcaption className="text-foreground/70">{t('specs.agent.chat.proposal.feedback.quote')}</figcaption>
-          <blockquote className="whitespace-pre-wrap break-words border-l-2 border-border pl-2">{c.quote.text}</blockquote>
-        </figure>
-      )}
+      {c.tool === 'triage_feedback' && c.quote && <ProposedQuote label={t('specs.agent.chat.proposal.feedback.quote')} text={c.quote.text} />}
+      {c.tool === 'triage_feedback' &&
+        c.also?.map((w, i) => (
+          <ProposedQuote key={i} label={t('specs.agent.chat.proposal.feedback.quoteFor', { theme: w.theme ? `THM-${w.theme.number}` : `“${w.newTheme?.title ?? ''}”` })} text={w.quote.text} />
+        ))}
       {c.tool === 'update_feedback_theme' && typeof c.brief === 'string' && !applied && (
         <details className="text-label-sm" data-proposal-brief="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.feedback.briefText')}</summary>

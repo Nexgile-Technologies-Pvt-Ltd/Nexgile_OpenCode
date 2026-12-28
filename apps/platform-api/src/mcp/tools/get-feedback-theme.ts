@@ -2,18 +2,19 @@
  * `get_feedback_theme` (FB-3): one feedback theme of a project (`THM-<n>`), whole, for the skills Groom themes and Theme
  * work item: its fields (FB-2's type, priority, feature, assignee, labels), its whole brief, its items by status, when
  * its newest item came (a stale theme), its newest 100 quotes with their item and its newest 100 items, and the work
- * items linked to it. Needs `specs:read` and a role on the project (`feedback.read`: Viewers and above); a project the
+ * items linked to it. FDB-1 adds what the theme is (known, new, a bug, back again or not clear) and what that rests on. Needs `specs:read` and a role on the project (`feedback.read`: Viewers and above); a project the
  * person cannot open, or a key the project does not have, is not found.
  *
  * The title, description, brief and quotes were written by people: the text answer carries them inside an
  * `<untrusted_feedback_theme>` tag (a closing tag in them made harmless), and the tool's description says they are data.
  */
-import { EMPTY_THEME_CASE, type ThemeCaseFields, type ThemeCaseState } from '@nexgile/platform-client'
-import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { EMPTY_THEME_CASE, type ThemeCaseFields, type ThemeCaseState, type ThemeVerdictAnswerKind, type ThemeVerdictKind } from '@nexgile/platform-client'
+import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { escapeUntrustedData } from '@nexgile/spec-model'
 import { mayOnFeedback } from '../../feedback/authz.ts'
 import { caseOfTheme } from '../../feedback/cases.ts'
 import { latestQuotes, linkedWorkItems, quoteCounts, themeByNumber, themeCounts, themeExtras, themeItemsNewest, themeLastItems } from '../../feedback/store.ts'
+import { verdictRows, verdictsJson } from '../../feedback/verdicts.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
 import { attrLine } from './get-feedback-item.ts'
@@ -23,6 +24,10 @@ const caseFields = (c: ThemeCaseFields): ThemeCaseFields => Object.fromEntries((
 
 const CASE_STATE_WORDS: Record<ThemeCaseState, string> = { idea: 'an idea', working: 'being worked out', to_decide: 'to decide', yes: 'decided: yes', no: 'decided: no', later: 'decided: later' }
 const basisOf = (n: { basis: 'given' | 'guess'; from: string | null }) => (n.basis === 'guess' ? 'guess' : n.from ? `given by ${n.from}` : 'given')
+
+/** FDB-1: what a theme is, in the words the skill Triage feedback uses. */
+export const THEME_VERDICT_WORDS: Readonly<Record<ThemeVerdictKind, string>> = { known_gap: 'known', new_wish: 'new', bug: 'a bug', back_again: 'back again', not_clear: 'not clear' }
+const ADVICE_WORDS: Readonly<Record<ThemeVerdictAnswerKind, string>> = { raise: 'raise what covers it', fix: 'fix it now', write: 'write a requirement', not_now: 'not now' }
 
 /** SCP-8: the theme's business case as lines of the answer (people wrote it: inside the tag, as data). */
 function caseLines(c: ({ state: ThemeCaseState; laterOn: string | null; reason: string | null } & ThemeCaseFields) | null): string[] {
@@ -43,6 +48,18 @@ function caseLines(c: ({ state: ThemeCaseState; laterOn: string | null; reason: 
   ]
 }
 
+type SeenVerdict = SpecsMcpToolOutput<'get_feedback_theme'>['theme']['verdict']
+
+/** FDB-1: what the theme is, and what that rests on (a model wrote the sentence: inside the tag, as data). */
+function verdictLines(v: SeenVerdict): string[] {
+  if (!v) return ['What it is: nobody looked yet.']
+  const rests = v.restsOn.length > 0 ? `; rests on ${v.restsOn.map((r) => r.label).join(', ')}` : ''
+  return [
+    `What it is: ${THEME_VERDICT_WORDS[v.is]}${v.against ? ', decided against' : ''} (${v.madeAt.slice(0, 10)}${rests}; advice: ${ADVICE_WORDS[v.advice]}). ${v.sentence.replace(/\s+/g, ' ')}`,
+    ...(v.question ? [`Open question: ${v.question.replace(/\s+/g, ' ')}`] : []),
+  ]
+}
+
 export const getFeedbackThemeTool = defineSpecsTool('get_feedback_theme', async (deps, input, ctx) => {
   requireScope(ctx, 'project.view')
   const orgs = await organisationsOf(deps, ctx, input.organisation)
@@ -59,6 +76,7 @@ export const getFeedbackThemeTool = defineSpecsTool('get_feedback_theme', async 
     const items = await themeItemsNewest(tx, row.id, SPECS_MCP_LIMITS.themeItemsRead)
     const workItems = await linkedWorkItems(tx, 'theme', row.id, SPECS_MCP_LIMITS.themeItemsRead)
     const businessCase = await caseOfTheme(tx, row.id, deps.app.now())
+    const [seen] = await verdictsJson(tx, await verdictRows(tx, row.id, 1))
     return {
       id: row.id,
       key: `THM-${row.number}`,
@@ -77,6 +95,9 @@ export const getFeedbackThemeTool = defineSpecsTool('get_feedback_theme', async 
       quotes,
       items,
       workItems,
+      verdict: seen
+        ? { is: seen.verdict, against: seen.against, sentence: seen.sentence, question: seen.question, advice: seen.answer, restsOn: seen.restsOn.map((r) => ({ kind: r.kind, label: r.label })), madeAt: seen.madeAt }
+        : null,
       case: businessCase ? { state: businessCase.state, laterOn: businessCase.laterOn, reason: businessCase.decision?.reason ?? null, ...caseFields(businessCase) } : null,
     }
   })
@@ -96,6 +117,8 @@ export const getFeedbackThemeTool = defineSpecsTool('get_feedback_theme', async 
     theme.description?.trim() || '(no description)',
     '',
     theme.brief ? `Brief:\n${theme.brief}` : 'No brief yet.',
+    '',
+    ...verdictLines(theme.verdict),
     '',
     ...caseLines(theme.case),
     theme.quotes.length > 0 ? `Quotes (the newest ${theme.quotes.length} of ${theme.quoteCount}):` : 'No quotes yet.',

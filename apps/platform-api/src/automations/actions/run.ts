@@ -37,6 +37,7 @@
  * agent job's run at once (`onAgentJobFinished`).
  */
 import type { OrgTx } from '@nexgile/db'
+import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
 import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import { AGENT_JOB_TARGETS, AUTOMATION_PERMISSION_MODES, AUTOMATION_SPEC_DOCUMENT_KINDS as SPEC_TARGETS, type AgentChatContext, type AgentJobTarget, type AgentPromptToolPolicy, type AutomationEffectivePermissions, type AutomationPermissionMode, type AutomationSkipReason } from '@nexgile/platform-client'
 import type { StartCloudTaskInput } from '../../handoff/start-cloud-task.ts'
@@ -304,6 +305,7 @@ async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: Automa
     text,
     context: triggerContextOf(run.triggerSummary),
     maxCostUsd: p.maxCostUsd,
+    quickModel: automation.recommendedId !== null && entryOf(RECOMMENDED_AUTOMATIONS, automation.recommendedId)?.model === 'quick',
   }
 }
 

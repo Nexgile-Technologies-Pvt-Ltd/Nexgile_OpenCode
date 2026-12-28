@@ -1424,6 +1424,15 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', reason: 'bell \u0007' }).success).toBe(false)
     expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', reason: 'x'.repeat(SPECS_MCP_LIMITS.noteChars + 1) }).success).toBe(false)
     expect(triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', coveredBy: 'not a key' }).success).toBe(false)
+    // FDB-1: the further wishes of one message: each with one theme and its words, three at most
+    const also = (wishes: unknown) => triage.safeParse({ project: 'NEX', item: 'FB-1', theme: 'THM-1', also: wishes }).success
+    const wish = { theme: 'THM-2', quote: 'and a dark mode' }
+    expect(also([wish])).toBe(true)
+    expect(also([wish, { newTitle: 'Dark mode', quote: 'dark' }, { ...wish, theme: 'THM-3' }])).toBe(true)
+    expect(also([wish, wish, wish, wish])).toBe(false)
+    for (const bad of [[], wish, [{ theme: 'THM-2' }], [{ quote: 'dark' }], [{ ...wish, newTitle: 'Dark mode' }], [{ newTitle: 'two\nlines', quote: 'dark' }], [{ ...wish, quote: '' }], [{ ...wish, theme: 'FB-2' }], [{ ...wish, coveredBy: 'NEX-1' }]]) {
+      expect({ bad, ok: also(bad) }).toEqual({ bad, ok: false })
+    }
     const update = SPECS_MCP_TOOLS.update_feedback_theme.input
     // something must change; null clears the brief, the feature and the type
     expect(update.safeParse({ project: 'NEX', theme: 'THM-1', reason: 'r' }).success).toBe(false)
@@ -1441,9 +1450,9 @@ describe('SPECS_MCP_TOOLS', () => {
     // the answers: a chat's proposal has an id and changes nothing yet; an automation's has none
     const url = 'https://app.example.com/o/acme/specs/NEX/feedback/FB-12'
     const triaged = SPECS_MCP_TOOLS.triage_feedback.output
-    expect(triaged.safeParse({ proposal: { id: 'p1' }, item: { key: 'FB-12', status: 'new', url }, theme: { key: null, title: 'Dark mode', created: true }, quoted: true, coveredBy: 'NEX-7' }).success).toBe(true)
-    expect(triaged.safeParse({ proposal: null, item: { key: 'FB-12', status: 'triaged', url }, theme: { key: 'THM-3', title: 'Slow', created: false }, quoted: false, coveredBy: null }).success).toBe(true)
-    expect(triaged.safeParse({ proposal: { id: 'x1' }, item: { key: 'FB-12', status: 'new', url }, theme: { key: null, title: 'T', created: true }, quoted: true, coveredBy: null }).success).toBe(false)
+    expect(triaged.safeParse({ proposal: { id: 'p1' }, item: { key: 'FB-12', status: 'new', url }, theme: { key: null, title: 'Dark mode', created: true }, quoted: true, also: [], coveredBy: 'NEX-7' }).success).toBe(true)
+    expect(triaged.safeParse({ proposal: null, item: { key: 'FB-12', status: 'triaged', url }, theme: { key: 'THM-3', title: 'Slow', created: false }, quoted: false, also: [{ key: 'THM-4', title: 'Dark mode', created: true }], coveredBy: null }).success).toBe(true)
+    expect(triaged.safeParse({ proposal: { id: 'x1' }, item: { key: 'FB-12', status: 'new', url }, theme: { key: null, title: 'T', created: true }, quoted: true, also: [], coveredBy: null }).success).toBe(false)
     expect(SPECS_MCP_TOOLS.update_feedback_theme.output.safeParse({ proposal: null, theme: { key: 'THM-3', url }, fields: ['brief', 'status'] }).success).toBe(true)
     expect(SPECS_MCP_TOOLS.update_feedback_theme.output.safeParse({ proposal: null, theme: { key: 'THM-3', url }, fields: ['title'] }).success).toBe(false)
     expect(SPECS_MCP_TOOLS.merge_feedback_themes.output.safeParse({ proposal: null, into: { key: 'THM-1', url }, themes: ['THM-4'], items: 4, quotes: 3 }).success).toBe(true)

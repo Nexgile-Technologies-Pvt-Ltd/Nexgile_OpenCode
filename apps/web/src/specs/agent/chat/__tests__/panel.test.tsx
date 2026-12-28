@@ -335,6 +335,7 @@ describe('an answer that ended', () => {
         theme: { id: THEME, number: 1, title: 'Checkout is slow' },
         newTheme: null,
         quote: { text: 'Got **stuck** <img src=x onerror=alert(1)> 🛒', start: 0, end: 40 },
+        also: [{ theme: null, newTheme: { title: 'Dark <i>mode</i>', description: null, feature: null }, quote: { text: 'and it is *too* bright', start: 41, end: 63 } }],
         coveredBy: null,
       },
       reason: 'The payment step hangs, as [THM-1](javascript:alert(1)) says.',
@@ -360,7 +361,10 @@ describe('an answer that ended', () => {
     expect(html.match(/data-proposal-kind="feedback"/g)?.length).toBe(3)
     expect(textOf(html)).toContain('Put FB-17 “Stuck <b>at</b> payment” in THM-1 “Checkout is slow”.')
     // the quote and the reason are text: no markup, no link, no image
-    expect(html).toContain('data-proposal-quote=""')
+    expect(html.match(/data-proposal-quote=""/g)?.length).toBe(2)
+    // FDB-1: the second wish of the message, with the theme that will quote it
+    expect(textOf(html)).toContain('It asks for something else too: quote it in a new theme “Dark <i>mode</i>”.')
+    expect(textOf(html)).toMatch(/Quote for “Dark <i>mode<\/i>”\s*and it is \*too\* bright/)
     expect(textOf(html)).toContain('Got **stuck** <img src=x onerror=alert(1)> 🛒')
     expect(html).not.toContain('<img')
     expect(html).not.toContain('<b>at</b>')

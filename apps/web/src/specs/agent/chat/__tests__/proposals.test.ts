@@ -298,6 +298,12 @@ describe("FB-3: a change to the project's feedback", () => {
     )
     expect(proposalLine(triage({ theme: null, newTheme: { ...wallet, feature: { id: FEATURE, name: 'checkout', title: '' } } }), en)).toContain('of the feature checkout.')
     expect(proposalLine(triage({ theme: null, newTheme: { ...wallet, feature: null } }), en)).toBe('Put FB-17 “Stuck on the payment step” in a new theme “Pay with a phone wallet”.')
+    // FDB-1: the further wishes of the message, each with the theme that will quote it
+    const dark = { id: DUP, number: 4, title: 'Dark mode' }
+    const words = { text: 'too bright', start: 20, end: 30 }
+    expect(proposalLine(triage({ also: [{ theme: dark, newTheme: null, quote: words }, { theme: null, newTheme: { ...wallet, feature: null }, quote: words }], coveredBy: { id: ID, key: 'FBK-1', title: 'Pay with Apple Pay' } }), en)).toBe(
+      'Put FB-17 “Stuck on the payment step” in THM-1 “Checkout is slow”. It asks for something else too: quote it in THM-4 “Dark mode”. It asks for something else too: quote it in a new theme “Pay with a phone wallet”. Link it to FBK-1 “Pay with Apple Pay”, which already covers it.',
+    )
     expect(applyLabel(triage(), en)).toBe('Triage')
     expect(needsConfirm(triage())).toBe(false)
     // the chat is the person's own: the button shows; the server checks their right to triage when pressed
@@ -326,6 +332,7 @@ describe("FB-3: a change to the project's feedback", () => {
   test('once applied: what changed, and the theme it opens; nothing to open before', () => {
     const applied = (over: object) => ({ at: AT, suggestionIds: [], skipped: 0, theme: { id: SLOW, number: 1 }, ...over })
     expect(appliedLine(triage(), applied({}), en)).toBe('FB-17 is in THM-1 now.')
+    expect(appliedLine(triage(), applied({ alsoThemes: [{ id: DUP, number: 4 }, { id: ITEM, number: 5 }] }), en)).toBe('FB-17 is in THM-1 now, and quoted in THM-4, THM-5.')
     expect(appliedLine(feedback({ tool: 'update_feedback_theme', theme: { id: SLOW, number: 1, title: 'x' }, priority: 'low' }), applied({}), en)).toBe('THM-1 updated.')
     const merge = feedback({ tool: 'merge_feedback_themes', into: { id: SLOW, number: 1, title: 'x' }, themes: [{ id: DUP, number: 4, title: 'y' }] })
     expect(appliedLine(merge, applied({ moved: { items: 4, quotes: 1 } }), en)).toBe('Merged into THM-1: 4 feedback items, 1 quote moved.')

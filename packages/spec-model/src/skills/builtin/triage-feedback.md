@@ -30,7 +30,7 @@ For each item:
 
 An item that is already in the right theme with its quote needs nothing: say so and propose nothing for it.
 
-- **Two wishes in one message.** An item stands in one theme: the one of what it asks for first or most. For the second wish give `also`: the other theme (or a new one) and the words of the item that ask for it. Two themes then show it, each with its own quote. Never drop the second wish, and never make one theme of two.
+- **Two wishes in one message.** An item stands in one theme: the one of what it asks for first or most. For the second wish give `also`: the other theme (or `newTitle`, the title of a new one) and the words of the item that ask for it. Two themes then show it, each with its own quote. Never drop the second wish, and never make one theme of two.
 - **Nothing to sort.** "It does not work." alone names nothing that people could ask for together. Propose no theme for it: say in your answer which one question would settle it, such as "What did you do, and what did you expect?".
 - **Another language.** Sort it by what it asks for, into the same theme as the others. Copy the quote as it was written; write a title, a description or a brief in the language of the project's documents.
 - **Contact data.** Never put a name, an address, a telephone number or an e-mail address into a title, a description, a quote or a brief.

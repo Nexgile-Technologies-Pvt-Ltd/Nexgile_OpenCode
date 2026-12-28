@@ -9,6 +9,8 @@
  * - Acceptance criterion 1: an item that asks what an existing theme asks gets a `feedback` proposal for that theme
  *   with a quote of its words; applying it puts the item in the theme, triaged, with the quote, as the person who
  *   applied it (their audit rows), and a second apply answers 409.
+ * - FDB-1: a message with two wishes goes into one theme and is quoted in the other (`also`), all of it or nothing;
+ *   `get_feedback_theme` and `list_feedback_themes` say what a theme is.
  * - A new theme with its feature and the work item that covers the item; a brief; a merge (items, quotes and links
  *   move, the merged theme is archived, one `feedback.theme_merged` row); archiving a stale theme.
  * - Stale proposals: an item someone triaged since, a theme archived since, a merge whose theme was archived since all
@@ -197,7 +199,7 @@ interface StoredProposal {
   reason: string | null
   // biome-ignore lint/suspicious/noExplicitAny: the change's own shape is checked by each test
   change: any
-  applied: { at: string; theme?: { id: string; number: number }; moved?: { items: number; quotes: number } } | null
+  applied: { at: string; theme?: { id: string; number: number }; alsoThemes?: Array<{ id: string; number: number }>; moved?: { items: number; quotes: number } } | null
 }
 
 async function proposalsOf(turn: Turn): Promise<StoredProposal[]> {
@@ -316,7 +318,7 @@ describe('triage_feedback in a chat (acceptance criterion 1)', () => {
       expect((await cl.listTools()).tools.map((t) => t.name)).toEqual(expect.arrayContaining(['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes', 'get_feedback_item', 'get_feedback_theme']))
       const made = await tool(cl, 'triage_feedback', { project: p.key, item: stuck.key, theme: slow.key, quote: 'Got stuck on the payment step for over a minute', reason: 'The payment step hangs, as the theme says.' })
       fine(made)
-      expect(made.structuredContent).toEqual({ proposal: { id: 'p1' }, item: { key: stuck.key, status: 'new', url: expect.stringContaining(`/feedback/${stuck.key}`) }, theme: { key: slow.key, title: 'Checkout is slow', created: false }, quoted: true, coveredBy: null })
+      expect(made.structuredContent).toEqual({ proposal: { id: 'p1' }, item: { key: stuck.key, status: 'new', url: expect.stringContaining(`/feedback/${stuck.key}`) }, theme: { key: slow.key, title: 'Checkout is slow', created: false }, quoted: true, also: [], coveredBy: null })
       expect(made.content[0]!.text).toContain('Nothing has changed yet')
     })
     // nothing changed until Apply
@@ -421,6 +423,111 @@ describe('triage_feedback in a chat (acceptance criterion 1)', () => {
     })
     // only the accepted call made a proposal
     expect((await proposalsOf(turn)).map((x) => x.change.newTheme?.title)).toEqual(['Old'])
+  })
+})
+
+// ── two wishes in one message ───────────────────────────────────────────────
+
+describe('a message with two wishes (FDB-1)', () => {
+  const BOTH = 'Got stuck on the payment step again. And please add a dark mode, it is too bright at night. Also a Spanish menu 🌙.'
+
+  test('it stands in one theme and is quoted in a theme for each further wish; one Apply makes all of it, and both themes count it', async () => {
+    const p = await project()
+    const slow = await theme(p, 'Checkout is slow')
+    const dark = await theme(p, 'Dark mode')
+    const both = await item(p, 'Two things', BOTH)
+    const turn = await turnOf(P.editor, p)
+    await using(turn.token, async (cl) => {
+      const made = await tool(cl, 'triage_feedback', {
+        project: p.key,
+        item: both.key,
+        theme: slow.key,
+        quote: 'Got stuck on the payment step again.',
+        also: [
+          { theme: dark.key, quote: 'please add a dark mode' },
+          { newTitle: 'Other languages', quote: 'a Spanish menu 🌙' },
+        ],
+        reason: 'It asks for three things.',
+      })
+      fine(made)
+      expect(made.structuredContent).toMatchObject({
+        proposal: { id: 'p1' },
+        theme: { key: slow.key, created: false },
+        quoted: true,
+        also: [
+          { key: dark.key, title: 'Dark mode', created: false },
+          { key: null, title: 'Other languages', created: true },
+        ],
+      })
+      expect(made.content[0]!.text).toContain(`and quoting it in **${dark.key}**, a new theme`)
+    })
+    const [proposal] = await proposalsOf(turn)
+    expect(proposal!.summary).toBe(`${both.key} into ${slow.key} Checkout is slow, with a quote, and quoted in ${dark.key}, a new theme Other languages`)
+    expect([await itemState(both.id), await quotesIn(dark.id)]).toEqual([{ status: 'new', themeId: null }, []])
+    await finished(turn)
+    ok(await apply(P.editor, turn, 'p1'))
+    expect(await itemState(both.id)).toEqual({ status: 'triaged', themeId: slow.id })
+    expect(await quotesIn(slow.id)).toEqual(['Got stuck on the payment step again.'])
+    expect(await quotesIn(dark.id)).toEqual(['please add a dark mode'])
+    const [made] = (await w.t.admin`select id, number from feedback_themes where project_id = ${p.id} and title = 'Other languages'`) as Array<{ id: string; number: number }>
+    expect(await quotesIn(made!.id)).toEqual(['a Spanish menu 🌙'])
+    expect((await proposalsOf(turn))[0]!.applied).toMatchObject({ theme: { id: slow.id }, alsoThemes: [{ id: dark.id, number: dark.number }, made!] })
+    // a second press makes no second quote
+    expect((await apply(P.editor, turn, 'p1')).status).toBe(409)
+    expect(await quotesIn(dark.id)).toEqual(['please add a dark mode'])
+    // the same call once more has nothing to change
+    const again = await turnOf(P.editor, p)
+    await using(again.token, async (cl) => {
+      const r = await tool(cl, 'triage_feedback', { project: p.key, item: both.key, theme: slow.key, also: [{ theme: dark.key, quote: 'please add a dark mode' }] })
+      expect([codeOf(r), messageOf(r)]).toEqual(['invalid_input', `${both.key} is in ${slow.key} already and quoted for its further wishes: nothing to change.`])
+      // a wish it is not quoted for yet is a change, also for an item that was triaged before
+      fine(await tool(cl, 'triage_feedback', { project: p.key, item: both.key, theme: slow.key, also: [{ theme: dark.key, quote: 'it is too bright at night' }] }))
+    })
+  })
+
+  test('the checks: the same theme for two wishes, words the item does not hold, an archived or taken theme, four wishes; a refused call proposes nothing', async () => {
+    const p = await project()
+    const slow = await theme(p, 'Checkout is slow')
+    const dark = await theme(p, 'Dark mode')
+    const old = await theme(p, 'Old')
+    ok(await call(P.editor, 'PATCH', `${org()}/themes/${old.id}`, { status: 'archived' }))
+    const both = await item(p, 'Two things', BOTH)
+    const turn = await turnOf(P.editor, p)
+    await using(turn.token, async (cl) => {
+      const refusal = async (also: unknown, first: object = { theme: slow.key }) => {
+        const r = await tool(cl, 'triage_feedback', { project: p.key, item: both.key, ...first, also })
+        return [codeOf(r), messageOf(r), r.structuredContent.details?.field]
+      }
+      const quote = 'please add a dark mode'
+      expect(await refusal([{ theme: slow.key, quote }])).toEqual(['invalid_input', `also.0: ${slow.key} is named for another wish of ${both.key} already: name another theme, or leave this wish out.`, 'also.0'])
+      expect(await refusal([{ newTitle: 'Night colours', quote }], { newTheme: { title: ' night COLOURS ' } })).toEqual(['invalid_input', `also.0: “Night colours” is named for another wish of ${both.key} already: name another theme, or leave this wish out.`, 'also.0'])
+      expect(await refusal([{ theme: dark.key, quote }, { theme: dark.key, quote: 'a Spanish menu' }])).toEqual(['invalid_input', expect.stringContaining('also.1: '), 'also.1'])
+      expect(await refusal([{ theme: dark.key, quote: 'dark colours please' }])).toEqual(['invalid_input', `also.0.quote: copy the words exactly from ${both.key}'s text (get_feedback_item gives it), one passage.`, 'also.0.quote'])
+      expect(await refusal([{ theme: old.key, quote }])).toEqual(['invalid_input', `${old.key} is archived: name a theme that is not, or a new theme.`, 'also.0.theme'])
+      expect(await refusal([{ theme: 'THM-99', quote }])).toEqual(['invalid_input', `THM-99 is not a feedback theme of ${p.key}: list_feedback_themes lists them.`, 'also.0.theme'])
+      expect(await refusal([{ newTitle: 'DARK MODE', quote }])).toEqual(['invalid_input', `${dark.key} already has this title: pass theme ${dark.key} instead of a new theme.`, 'also.0.newTitle'])
+      expect((await refusal([{ newTitle: 'x'.repeat(201), quote }]))[2]).toBe('also.0.newTitle')
+      for (const bad of [[], [{ quote }], [{ theme: dark.key }], [{ theme: dark.key, newTitle: 'Both', quote }], Array.from({ length: 4 }, (_, i) => ({ newTitle: `Wish ${i}`, quote }))]) expect((await refusal(bad))[0]).toBe('invalid_input')
+    })
+    expect(await proposalsOf(turn)).toEqual([])
+  })
+
+  test('a theme of a further wish archived since: 409 stale, and nothing of the proposal is made', async () => {
+    const p = await project()
+    const slow = await theme(p, 'Checkout is slow')
+    const dark = await theme(p, 'Dark mode')
+    const both = await item(p, 'Two things', BOTH)
+    const turn = await turnOf(P.editor, p)
+    await using(turn.token, async (cl) => {
+      fine(await tool(cl, 'triage_feedback', { project: p.key, item: both.key, theme: slow.key, quote: 'Got stuck on the payment step', also: [{ newTitle: 'Other languages', quote: 'a Spanish menu' }, { theme: dark.key, quote: 'please add a dark mode' }] }))
+    })
+    await finished(turn)
+    ok(await call(P.editor, 'PATCH', `${org()}/themes/${dark.id}`, { status: 'archived' }))
+    const res = await apply(P.editor, turn, 'p1')
+    expect([res.status, res.body.error.code]).toEqual([409, 'stale'])
+    expect(await itemState(both.id)).toEqual({ status: 'new', themeId: null })
+    expect([await quotesIn(slow.id), await quotesIn(dark.id)]).toEqual([[], []])
+    expect(((await w.t.admin`select title from feedback_themes where project_id = ${p.id} order by number`) as Array<{ title: string }>).map((t) => t.title)).toEqual(['Checkout is slow', 'Dark mode'])
   })
 })
 

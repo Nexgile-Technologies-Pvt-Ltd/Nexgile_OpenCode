@@ -511,6 +511,8 @@ export const AgentChatApplied = z.strictObject({
   testCases: z.array(z.strictObject({ id: Id, number: z.number().int().min(1) })).max(AGENT_CHAT_LIMITS.testCasesPerProposal).optional(),
   /** FB-3: the feedback theme a `feedback` proposal made or changed (a triage's theme, a merge's `into`), for its link. */
   theme: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
+  /** FDB-1: the themes that quote the item for its further wishes. */
+  alsoThemes: z.array(z.strictObject({ id: Id, number: z.number().int().min(1) })).max(FEEDBACK_LIMITS.furtherWishes).optional(),
   /** FB-3: a merge: how many feedback items and quotes moved. */
   moved: z.strictObject({ items: z.number().int().min(0), quotes: z.number().int().min(0) }).optional(),
   /** DSI-1: the API contract a `contract` proposal made, and where its page is. */
@@ -545,6 +547,15 @@ const FeedbackRefOfProposal = z.strictObject({ id: Id, number: z.number().int().
 /** FB-3: a feature document a theme concerns (FB-2), as it was when proposed. */
 const FeedbackFeatureOfProposal = z.strictObject({ id: Id, name: z.string().max(64), title: z.string().max(200) })
 
+/** A theme to make, with the feature document it concerns (null: none). */
+const FeedbackNewThemeOfProposal = z.strictObject({
+  title: z.string().min(1).max(FEEDBACK_LIMITS.themeTitleChars * 4),
+  description: z.string().max(FEEDBACK_LIMITS.themeDescriptionChars * 4).nullable(),
+  feature: FeedbackFeatureOfProposal.nullable(),
+})
+/** The words quoted, with their place in the item's text (UTF-16 code units, as FB-1 keeps them). */
+const FeedbackQuoteOfProposal = z.strictObject({ text: z.string().min(1).max(FEEDBACK_QUOTE_LIMITS.textChars * 4), start: z.number().int().min(0), end: z.number().int().min(1) })
+
 /**
  * FB-3: what a `feedback` proposal changes, by the tool the agent called (the same change an automation's call makes once
  * a person approved it): one item triaged (into a theme or a new one, with a quote of its words and a work item that
@@ -556,16 +567,10 @@ export const AgentChatFeedbackChange = z.discriminatedUnion('tool', [
     /** The item, with its status and theme when proposed: applying once someone triaged it otherwise answers 409 `stale`. */
     item: FeedbackRefOfProposal.extend({ status: z.enum(FEEDBACK_STATUSES), themeId: Id.nullable() }),
     theme: FeedbackRefOfProposal.nullable(),
-    /** A theme to make, with the feature document it concerns (null: none). */
-    newTheme: z
-      .strictObject({
-        title: z.string().min(1).max(FEEDBACK_LIMITS.themeTitleChars * 4),
-        description: z.string().max(FEEDBACK_LIMITS.themeDescriptionChars * 4).nullable(),
-        feature: FeedbackFeatureOfProposal.nullable(),
-      })
-      .nullable(),
-    /** The words quoted, with their place in the item's text (UTF-16 code units, as FB-1 keeps them). */
-    quote: z.strictObject({ text: z.string().min(1).max(FEEDBACK_QUOTE_LIMITS.textChars * 4), start: z.number().int().min(0), end: z.number().int().min(1) }).nullable(),
+    newTheme: FeedbackNewThemeOfProposal.nullable(),
+    quote: FeedbackQuoteOfProposal.nullable(),
+    /** FDB-1: the further wishes of the message: each is quoted in a theme of its own (absent: the message has one wish). */
+    also: z.array(z.strictObject({ theme: FeedbackRefOfProposal.nullable(), newTheme: FeedbackNewThemeOfProposal.nullable(), quote: FeedbackQuoteOfProposal })).min(1).max(FEEDBACK_LIMITS.furtherWishes).optional(),
     coveredBy: z.strictObject({ id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(WORK_ITEM_LIMITS.titleChars * 4) }).nullable(),
   }),
   z.strictObject({

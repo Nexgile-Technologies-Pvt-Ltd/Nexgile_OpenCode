@@ -64,7 +64,7 @@ import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { NewCode } from '@nexgile/platform-client'
 import type { SpecAgentChatEvent, SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { projectSkillBody } from '../actions/run.ts'
-import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
+import { setDefaultAiConnection, shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { newCodeFolder } from '../../../test/helpers/new-code.ts'
 import { switchOff } from '../../../test/helpers/switched-off.ts'
@@ -2245,7 +2245,7 @@ describe('Triage feedback (FB-3)', () => {
         tools: { triage_feedback: 'confirm', update_feedback_theme: 'confirm', merge_feedback_themes: 'deny', suggest_spec_change: 'deny', comment_on_document: 'deny', add_comment: 'deny' },
       },
       restrictions: { maxCostUsdPerRun: 0.5, maxRunsPerDay: 50 },
-      recommended: { entryId: 'triage-feedback', version: 1 },
+      recommended: { entryId: 'triage-feedback', version: 2 },
     })
     // a project's copy of the skill is there (a new project gets every built-in skill)
     const [copy] = (await w.t.admin`select count(*)::int as n from spec_documents where project_id = ${p.id} and kind = 'skill' and name = 'triage-feedback' and deleted_at is null`) as Array<{ n: number }>
@@ -2253,7 +2253,7 @@ describe('Triage feedback (FB-3)', () => {
   })
 
   test('acceptance criterion 1: a new item that asks what a theme asks starts a run naming it; the agent proposes that theme and a quote, which waits under Needs attention for the run-as person and project Admins and Owners; approved, the item is triaged with the quote as the run-as person', async () => {
-    const { p, a, slow } = await triaging()
+    const { p, a, slow, dark } = await triaging()
     const stuck = await feedbackItem(p.id, 'Stuck on the payment step', STUCK)
     await deliver()
     const [queuedRun] = await runsOf(a.id)
@@ -2286,7 +2286,15 @@ describe('Triage feedback (FB-3)', () => {
     })
     expect(callId).toBeNull()
     await readRules(run.messageId)
-    const triage = { project: p.key, item: stuck.key, theme: slow.key, quote: 'Got stuck on the payment step for over a minute', reason: 'The payment step hangs, as the theme says.' }
+    // FDB-1: the message asks for a second thing, which another theme will quote
+    const triage = {
+      project: p.key,
+      item: stuck.key,
+      theme: slow.key,
+      quote: 'Got stuck on the payment step for over a minute',
+      also: [{ theme: dark.key, quote: 'In the end it worked' }],
+      reason: 'The payment step hangs, as the theme says.',
+    }
     const [waitingId] = await waiting(run, [['triage_feedback', triage]])
     // nothing changed: the call waits
     expect(await itemState(stuck.id)).toEqual({ status: 'new', themeId: null })
@@ -2311,6 +2319,7 @@ describe('Triage feedback (FB-3)', () => {
     expect(approved.body.pendingCall).toMatchObject({ status: 'approved', result: { code: 'ok' } })
     expect(await itemState(stuck.id)).toEqual({ status: 'triaged', themeId: slow.id })
     expect(await quotesIn(slow.id)).toEqual(['Got stuck on the payment step for over a minute', 'Paying takes forever'])
+    expect(await quotesIn(dark.id)).toEqual(['In the end it worked'])
     const rows = (await w.t.admin`select actor_id::text as actor from audit_events where org_id = ${A} and action = 'feedback.item_updated' and target_id = ${stuck.id}`) as Array<{ actor: string }>
     expect(rows.map((r) => r.actor)).toEqual([P.editor.userId])
     expect((await home(p.id, P.editor)).body.needsAttention.automationCalls).toEqual({ count: 0, items: [] })
@@ -2374,6 +2383,29 @@ describe('Triage feedback (FB-3)', () => {
     ok(await reject(run.runId, archiveId!, P.editor, { note: 'Feedback does not decide this.' }))
     expect([await themeStatus(dark.id), await themeStatus(slow.id)]).toEqual(['open', 'open'])
     expect(await itemState(odd.id)).toEqual({ status: 'new', themeId: null })
+  })
+
+  test("FDB-1: its runs are chats on the quick model of the project's connection; on a connection without one they stay on the default", async () => {
+    const { p, a } = await triaging()
+    const modelOf = async (chatId: string) => ((await w.t.admin`select model_connection as connection, model_id as model from spec_agent_chats where id = ${chatId}`) as Array<{ connection: string | null; model: string | null }>)[0]!
+    const next = async () => {
+      await feedbackItem(p.id, 'Stuck on the payment step', STUCK)
+      await deliver()
+      return started((await runsOf(a.id)).at(-1)!.id)
+    }
+    const plain = await next()
+    expect([await modelOf(plain.chatId), plain.turn.req.model]).toEqual([{ connection: null, model: null }, undefined])
+    await shareAiConnection(w.app(), P.owner, A, { slug: 'fdb-quick', asDefault: false })
+    await w.t.admin`update org_ai_connections set models = ${{ m: ['big-model', 'big-model-mini'] }}::jsonb -> 'm', default_model = 'big-model' where org_id = ${A} and slug = 'fdb-quick'`
+    const [before] = (await w.t.admin`select slug from org_ai_connections c where org_id = ${A} and slug = (select default_connection_slug from org_ai_policies where org_id = ${A})`) as Array<{ slug: string }>
+    await setDefaultAiConnection(w.app(), P.owner, A, 'fdb-quick')
+    try {
+      const run = await next()
+      expect(await modelOf(run.chatId)).toEqual({ connection: 'fdb-quick', model: 'big-model-mini' })
+      expect([run.turn.req.model, run.turn.req.llmConnection]).toEqual(['big-model-mini', expect.stringMatching(/fdb-quick$/)])
+    } finally {
+      await setDefaultAiConnection(w.app(), P.owner, A, before!.slug)
+    }
   })
 
   test('the kill switch specs.feedback_agent off: the entry is not listed or added (404); an added one is kept, its runs skipped feature_disabled with no chat; a call that waited is failed when approved, and makes nothing; back on, it runs again', async () => {

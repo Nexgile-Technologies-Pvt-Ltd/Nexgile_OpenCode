@@ -1258,6 +1258,12 @@ above. Needs a role on the project. Errors: `not_found`, `ambiguous_item`, `inva
 
 `list_feedback_themes` gives each theme's `lastItemAt` too (FB-3).
 
+`verdict` (FDB-1) says what the theme is, as the platform found it last ([feedback.md](feedback.md#what-a-theme-is)), or null while
+nobody looked: `is` (`known_gap`, `new_wish`, `bug`, `back_again` or `not_clear`), `against` (a requirement says the opposite: it was
+decided against), the `sentence`, the `question` that would settle a `not_clear` one, `advice` (`raise`, `fix`, `write` or `not_now`:
+what the platform would do, and a person decides), `restsOn` (at most 10 requirements, work items and releases, each with its `label`)
+and `madeAt`. `list_feedback_themes` gives each theme's `verdict` as the one word.
+
 ### `list_document_comments`
 
 Read (AGT-2). The comment threads of a spec, product, steering or system design `document` (id), with `organisation`
@@ -2527,9 +2533,14 @@ feedback `item` of the `project`: into `theme`, the open theme that asks for the
 into `newTheme` (`title`, one line of 1 to 200 characters, a unique title among the project's open themes;
 `description` at most 1,000; `feature`, a feature document of the project by name), never both; with `quote`, the
 words of the item that matter, copied exactly from its text (one passage, at most 1,000 characters: the call
-finds where they are and refuses words the item does not hold); `coveredBy`, a work item of the project that already
+finds where they are and refuses words the item does not hold); `also` (FDB-1), up to three further wishes of the same
+message, each with a `theme` or the `newTitle` of a new one and its `quote`; `coveredBy`, a work item of the project that already
 covers what it asks for (linked to the item); and `reason`, a sentence the person reads before deciding (at most 2,000
-characters). The answer names the `item`, the `theme` (`created` for a new one), `quoted` and `coveredBy`.
+characters). The answer names the `item`, the `theme` (`created` for a new one), `quoted`, `also` (the themes of the further
+wishes) and `coveredBy`.
+
+An item stands in one theme. For a further wish the item is quoted in the other theme, so both themes count it and each shows
+its own words. Two wishes of one call never name the same theme (`invalid_input`), and everything is made together or not at all.
 
 - **In an Ask the agent chat** nothing changes: the call adds a `feedback` proposal to the answer (`proposal.id`, `p1`,
   …) after the same checks, and the person presses **Apply** under it ([ask-the-agent.md](ask-the-agent.md)). It is
@@ -2676,6 +2687,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (FDB-1):** `triage_feedback` takes `also`, the further wishes of one message, and answers the themes they went to.
+  `get_feedback_theme` answers `verdict`, what the theme is and what that rests on, and `list_feedback_themes` its word. The three
+  feedback writes have shorter descriptions.
 - **2026-12 (LRN-3):** `note_for_next_run`, a write tool of the project agent alone, in the run of an automation that keeps notes and
   in the chat of such a run: what the next run has to know.
 - **2026-12 (RVW-1):** `comment_on_document` takes `kind` (what is wrong with the passage), `offer` (the change that would settle it) and

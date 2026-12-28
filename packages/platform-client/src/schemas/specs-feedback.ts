@@ -107,6 +107,8 @@ export const FEEDBACK_LIMITS = {
   themeBriefBytes: 8192,
   /** FB-2: a theme's labels (as many as a work item's). */
   themeLabels: WORK_ITEM_LIMITS.labelsPerItem,
+  /** FDB-1: what one message asks for besides its first wish: each is quoted in a theme of its own. */
+  furtherWishes: 3,
 } as const
 
 /**

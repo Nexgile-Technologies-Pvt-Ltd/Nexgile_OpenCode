@@ -7,14 +7,16 @@
  * descriptions and quotes are people's text: the tool's description tells the client to treat them as data. Items
  * themselves (and who sent them) are not listed. FB-2 adds each theme's type, priority, feature, assignee, labels and
  * the first 1,000 characters of its brief, the filters by type, priority, assignee (`me`, `none`) and label, and the
- * sorts by those fields. FB-3 adds when each theme's newest item came (`lastItemAt`), so Groom themes can tell a stale one.
+ * sorts by those fields. FDB-1 adds what each theme is (`verdict`). FB-3 adds when each theme's newest item came (`lastItemAt`), so Groom themes can tell a stale one.
  */
 import { mayOnFeedback } from '../../feedback/authz.ts'
 import { FEEDBACK_QUOTE_LIMITS } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { latestQuotes, listThemes, themeBriefs, themeLastItems } from '../../feedback/store.ts'
+import { verdictWords } from '../../feedback/verdicts.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
+import { THEME_VERDICT_WORDS } from './get-feedback-theme.ts'
 import { findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 
 export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', async (deps, input, ctx) => {
@@ -45,7 +47,11 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
       tx,
       list.map((t) => t.id),
     )
-    return list.map((t) => ({ ...t, quotes: quotes.get(t.id) ?? [], brief: briefs.get(t.id) ?? null, lastItemAt: last.get(t.id) ?? null }))
+    const verdicts = await verdictWords(
+      tx,
+      list.map((t) => t.id),
+    )
+    return list.map((t) => ({ ...t, verdict: verdicts.get(t.id) ?? null, quotes: quotes.get(t.id) ?? [], brief: briefs.get(t.id) ?? null, lastItemAt: last.get(t.id) ?? null }))
   })
   // the web app's theme page takes the key (`…/feedback/themes/THM-3`, apps/web/src/specs/paths.ts)
   const base = `${projectUrl(deps, found.org.slug, found.hit.key)}/feedback/themes`
@@ -67,12 +73,14 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
       brief: t.brief?.text ?? null,
       briefTruncated: t.brief?.truncated ?? false,
       lastItemAt: t.lastItemAt ? t.lastItemAt.toISOString() : null,
+      verdict: t.verdict,
       url: `${base}/${t.key}`,
     })),
   }
   const facts = (t: (typeof result.themes)[number]): string[] => [
     t.status,
     ...(t.type ? [t.type.replace('_', ' ')] : []),
+    ...(t.verdict ? [THEME_VERDICT_WORDS[t.verdict]] : []),
     ...(t.priority !== 'none' ? [`${t.priority} priority`] : []),
     ...(t.feature ? [`feature ${t.feature.title || t.feature.name}`] : []),
     ...(t.assignee ? [`assigned to ${t.assignee.former ? 'a former member' : (t.assignee.name ?? 'an unnamed member')}`] : []),

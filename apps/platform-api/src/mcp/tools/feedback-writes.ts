@@ -3,7 +3,8 @@
  * Recommended automation Triage feedback:
  *
  * - `triage_feedback`: one item into the theme that asks for the same thing (or a new theme), a quote of its words in
- *   that theme, and a link to a work item that already covers it;
+ *   that theme, and a link to a work item that already covers it. A message with further wishes (`also`, FDB-1) is quoted
+ *   in a theme for each of them as well;
  * - `update_feedback_theme`: a theme's brief, feature, type, priority or status (archive a stale theme), or a draft of
  *   its business case (SCP-8), in which every number is marked as given, by an item that has it, or as a guess;
  * - `merge_feedback_themes`: themes that ask for the same thing merged into one (feedback/agent-changes.ts).
@@ -129,29 +130,42 @@ function quoteIn(body: string, words: string): { text: string; start: number; en
 type TriageInput = SpecsMcpToolInput<'triage_feedback'>
 type TriageChange = Extract<AgentChatFeedbackChange, { tool: 'triage_feedback' }>
 
+/** The theme a wish goes to: one the project has, or a new one no live theme's title says already. `at` names the input's fields. */
+async function wishTheme(tx: OrgTx, place: Place, wish: Pick<TriageInput, 'theme' | 'newTheme'>, at: { theme: string; newTheme: string; title: string }): Promise<{ theme: ThemeRow | null; newTheme: TriageChange['newTheme'] }> {
+  if (wish.theme) return { theme: await themeOf(tx, place, wish.theme, at.theme, { open: true }), newTheme: null }
+  const fresh = wish.newTheme!
+  const problems = checkThemeFields({ title: fresh.title, ...(fresh.description !== undefined ? { description: fresh.description } : {}) }, at.newTheme)
+  if (problems.length > 0) {
+    const first = problems[0]!
+    const field = first.field.endsWith('.title') ? at.title : first.field
+    throw invalid(`${field}: ${first.max !== undefined ? `at most ${first.max} characters` : first.rule.replace(/_/g, ' ')}.`, { field })
+  }
+  const title = fresh.title.trim()
+  const same = await tx.named('mcp.feedback_writes.same_title')<{ number: number }>`
+    select number from feedback_themes
+    where org_id = ${tx.orgId} and project_id = ${place.project.id} and status <> 'archived' and lower(title) = lower(${title})
+    order by number limit 1`
+  if (same[0]) throw invalid(`THM-${same[0].number} already has this title: pass theme THM-${same[0].number} instead of a new theme.`, { field: at.title, theme: `THM-${same[0].number}` })
+  const feature = fresh.feature !== undefined ? await featureNamed(tx, place, fresh.feature, `${at.newTheme}.feature`) : null
+  return { theme: null, newTheme: { title, description: fresh.description?.trim() ? fresh.description.trim() : null, feature } }
+}
+
+/** What makes two wishes name the same theme: its id, or the title of a new one. */
+const wishId = (w: { theme: ThemeRow | null; newTheme: TriageChange['newTheme'] }): string => w.theme?.id ?? w.newTheme!.title.toLowerCase()
+
+/** The words `quote` in the item's text; refused when the text does not hold them or they are too long. */
+function wishQuote(item: ItemRow, itemKey: string, quote: string, field: string): NonNullable<TriageChange['quote']> {
+  const at = quoteIn(item.body, quote)
+  const problem = at ? checkQuoteFields(at, item.body, 'input') : null
+  if (at && !problem) return at
+  const why = problem?.rule === 'max_chars' ? `at most ${problem.max} characters` : `copy the words exactly from ${itemKey}'s text (get_feedback_item gives it), one passage`
+  throw invalid(`${field}: ${why}.`, { field })
+}
+
 /** The triage `input` asks for, as a change of the project's feedback (nothing written). */
 async function resolveTriage(tx: OrgTx, place: Place, input: TriageInput): Promise<TriageChange> {
   const item = await itemOf(tx, place, input.item, 'item')
-  let theme: ThemeRow | null = null
-  let newTheme: TriageChange['newTheme'] = null
-  if (input.theme) {
-    theme = await themeOf(tx, place, input.theme, 'theme', { open: true })
-  } else if (input.newTheme) {
-    const fields = { title: input.newTheme.title, ...(input.newTheme.description !== undefined ? { description: input.newTheme.description } : {}) }
-    const problems = checkThemeFields(fields, 'input.newTheme')
-    if (problems.length > 0) {
-      const first = problems[0]!
-      throw invalid(`${first.field.replace(/^input\./, '')}: ${first.max !== undefined ? `at most ${first.max} characters` : first.rule.replace(/_/g, ' ')}.`, { field: first.field.replace(/^input\./, '') })
-    }
-    const title = input.newTheme.title.trim()
-    const same = await tx.named('mcp.feedback_writes.same_title')<{ number: number }>`
-      select number from feedback_themes
-      where org_id = ${tx.orgId} and project_id = ${place.project.id} and status <> 'archived' and lower(title) = lower(${title})
-      order by number limit 1`
-    if (same[0]) throw invalid(`THM-${same[0].number} already has this title: pass theme THM-${same[0].number} instead of a new theme.`, { field: 'newTheme.title', theme: `THM-${same[0].number}` })
-    const feature = input.newTheme.feature !== undefined ? await featureNamed(tx, place, input.newTheme.feature, 'newTheme.feature') : null
-    newTheme = { title, description: input.newTheme.description?.trim() ? input.newTheme.description.trim() : null, feature }
-  }
+  const { theme, newTheme } = await wishTheme(tx, place, input, { theme: 'theme', newTheme: 'newTheme', title: 'newTheme.title' })
   // an automation triages only what nobody triaged yet: an item a person put in another theme, marked a duplicate or
   // gave a status stays as it is, also when its call waited for approval meanwhile (it runs on the item as it is then)
   if (place.turn.automation && !(item.status === 'new' && item.themeId === null) && !(theme && item.themeId === theme.id)) {
@@ -162,15 +176,21 @@ async function resolveTriage(tx: OrgTx, place: Place, input: TriageInput): Promi
       { reason: 'already_triaged', status: item.status, ...(now ? { theme: `THM-${now.number}` } : {}) },
     )
   }
-  let quote: TriageChange['quote'] = null
-  if (input.quote !== undefined) {
-    const at = quoteIn(item.body, input.quote)
-    const problem = at ? checkQuoteFields(at, item.body, 'input') : null
-    if (!at || problem) {
-      const why = problem?.rule === 'max_chars' ? `at most ${problem.max} characters` : `copy the words exactly from ${input.item}'s text (get_feedback_item gives it), one passage`
-      throw invalid(`quote: ${why}.`, { field: 'quote' })
+  const quote = input.quote !== undefined ? wishQuote(item, input.item, input.quote, 'quote') : null
+  // FDB-1: each further wish of the message, in a theme of its own
+  const also: NonNullable<TriageChange['also']> = []
+  const taken = new Set([wishId({ theme, newTheme })])
+  let furtherThere = true
+  for (const [i, { newTitle, ...wish }] of (input.also ?? []).entries()) {
+    const at = `also.${i}`
+    const further = await wishTheme(tx, place, newTitle === undefined ? wish : { newTheme: { title: newTitle } }, { theme: `${at}.theme`, newTheme: at, title: `${at}.newTitle` })
+    if (taken.has(wishId(further))) {
+      throw invalid(`${at}: ${further.theme ? `THM-${further.theme.number}` : `“${oneLine(further.newTheme!.title, 60)}”`} is named for another wish of ${input.item} already: name another theme, or leave this wish out.`, { field: at })
     }
-    quote = at
+    taken.add(wishId(further))
+    const words = wishQuote(item, input.item, wish.quote, `${at}.quote`)
+    furtherThere &&= further.theme !== null && (await findQuote(tx, { themeId: further.theme.id, itemId: item.id, startOffset: words.start, endOffset: words.end })) !== null
+    also.push({ theme: further.theme ? ref(further.theme) : null, newTheme: further.newTheme, quote: words })
   }
   let coveredBy: TriageChange['coveredBy'] = null
   if (input.coveredBy !== undefined) {
@@ -190,8 +210,8 @@ async function resolveTriage(tx: OrgTx, place: Place, input: TriageInput): Promi
         await tx.named('mcp.feedback_writes.link_there')<{ id: string }>`
           select id from feedback_links where org_id = ${tx.orgId} and from_kind = 'item' and from_id = ${item.id} and to_kind = 'work_item' and to_id = ${coveredBy.id}`
       ).length > 0
-    if (quoteThere && linkThere) {
-      throw invalid(`${input.item} is in THM-${theme.number} already${quote ? ' with that quote' : ''}${coveredBy ? ` and linked to ${coveredBy.key}` : ''}: nothing to change.`, { reason: 'nothing_to_change' })
+    if (quoteThere && linkThere && furtherThere) {
+      throw invalid(`${input.item} is in THM-${theme.number} already${quote ? ' with that quote' : ''}${also.length > 0 ? ' and quoted for its further wishes' : ''}${coveredBy ? ` and linked to ${coveredBy.key}` : ''}: nothing to change.`, { reason: 'nothing_to_change' })
     }
   }
   return {
@@ -200,6 +220,7 @@ async function resolveTriage(tx: OrgTx, place: Place, input: TriageInput): Promi
     theme: theme ? ref(theme) : null,
     newTheme,
     quote,
+    ...(also.length > 0 ? { also } : {}),
     coveredBy,
   }
 }
@@ -310,7 +331,8 @@ async function resolveMerge(tx: OrgTx, place: Place, input: MergeInput): Promise
 function summaryOf(change: AgentChatFeedbackChange): string {
   if (change.tool === 'triage_feedback') {
     const where = change.theme ? `THM-${change.theme.number} ${oneLine(change.theme.title, 60)}` : `a new theme ${oneLine(change.newTheme!.title, 60)}`
-    return oneLine(`FB-${change.item.number} into ${where}${change.quote ? ', with a quote' : ''}${change.coveredBy ? `, covered by ${change.coveredBy.key}` : ''}`, 300)
+    const further = (change.also ?? []).map((w) => (w.theme ? `THM-${w.theme.number}` : `a new theme ${oneLine(w.newTheme!.title, 60)}`))
+    return oneLine(`FB-${change.item.number} into ${where}${change.quote ? ', with a quote' : ''}${further.length > 0 ? `, and quoted in ${further.join(', ')}` : ''}${change.coveredBy ? `, covered by ${change.coveredBy.key}` : ''}`, 300)
   }
   if (change.tool === 'update_feedback_theme') {
     const parts = (['brief', 'feature', 'type', 'priority', 'status', 'case'] as const).filter((f) => change[f] !== undefined)
@@ -349,10 +371,14 @@ export const triageFeedbackTool = defineSpecsTool(
       item: { key: itemKey, status, url: `${base}/${itemKey}` },
       theme: { key: themeKey, title: themeTitle, created: out.done ? out.done.themeCreated : out.change.theme === null },
       quoted: out.done ? out.done.quoted : out.change.quote !== null,
+      also: out.done
+        ? out.done.also.map((a) => ({ key: `THM-${a.number}`, title: a.title, created: a.created }))
+        : (out.change.also ?? []).map((w) => ({ key: w.theme ? `THM-${w.theme.number}` : null, title: w.theme?.title ?? w.newTheme!.title, created: w.theme === null })),
       coveredBy: out.change.coveredBy?.key ?? null,
     }
     const where = themeKey ? `**${themeKey}**` : 'a new theme'
-    const extra = `${result.quoted ? ', with a quote of its words' : ''}${result.coveredBy ? `, linked to ${result.coveredBy}` : ''}`
+    const further = result.also.map((a) => (a.key ? `**${a.key}**${out.proposal || !a.created ? '' : ' (new)'}` : 'a new theme'))
+    const extra = `${result.quoted ? ', with a quote of its words' : ''}${further.length > 0 ? `, and quoting it in ${further.join(', ')}` : ''}${result.coveredBy ? `, linked to ${result.coveredBy}` : ''}`
     const text = out.proposal
       ? `Proposed putting **${itemKey}** in ${where}${extra} as ${out.proposal}${PROPOSED}`
       : `**${itemKey}** is in ${where}${out.done?.themeCreated ? ' (new)' : ''} now${extra}: ${base}/themes/${themeKey}`

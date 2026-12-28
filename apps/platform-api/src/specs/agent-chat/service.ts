@@ -99,7 +99,7 @@ import { lockImport, ticketsAt } from '../../trackers/groups.ts'
 import { createPhase } from '../work-items/views.ts'
 import { agentDayLimit, agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
-import { refuseUnofferedModel, turnModelOf } from './models.ts'
+import { agentModelsOf, pickQuickModel, refuseUnofferedModel, turnModelOf } from './models.ts'
 import { resolveCitations } from './citations.ts'
 import { fitText } from '../fit-text.ts'
 import { applyStructure } from './structure.ts'
@@ -700,6 +700,8 @@ export interface AutomationTurnInput {
   context?: ChatContext | null
   /** The run's cost limit. */
   maxCostUsd: number
+  /** FDB-1: short work that comes often: the chat names the project's quick model when its connection has one. */
+  quickModel?: boolean
 }
 
 /**
@@ -729,10 +731,11 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
   const answerId = Bun.randomUUIDv7()
   const at = new Date(nowMs)
   const title = fitText(oneLine(input.automationName), AGENT_CHAT_LIMITS.titleChars)
+  const quick = input.quickModel ? pickQuickModel(await agentModelsOf(tx, input.projectId)) : null
   await tx.named('specs.agent_chat.insert_automation')`
-    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, automation_id, automation_run_id, automation_message_id, created_at, updated_at, last_read_at)
+    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, automation_id, automation_run_id, automation_message_id, model_connection, model_id, created_at, updated_at, last_read_at)
     values (${chatId}, ${tx.orgId}, ${input.projectId}, ${input.userId}, ${title}, ${stored}::text::jsonb,
-      ${input.automationId}, ${input.runId}, ${answerId}, ${at}, ${at}, ${at})`
+      ${input.automationId}, ${input.runId}, ${answerId}, ${quick?.connection ?? null}, ${quick?.model ?? null}, ${at}, ${at}, ${at})`
   await tx.named('specs.agent_chat.insert_question')`
     insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, created_at, finished_at)
     values (${questionId}, ${tx.orgId}, ${chatId}, 'person', ${fitText(input.text.replace(/\r\n?/g, '\n'), AGENT_CHAT_LIMITS.textChars)}, 'done', ${stored}::text::jsonb, ${at}, ${at})`
@@ -1518,7 +1521,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           }
           const feedbackEnv = { audit: env.audit, now: env.now, requestId: input.actor.meta?.requestId ?? null, log: env.logger }
           const done = await applyFeedbackChange(tx, feedbackEnv, { userId: person.userId, userAgent: input.actor.meta?.userAgent ?? null }, chat.projectId, proposal.change, { stale: true })
-          const applied: AgentChatApplied = { at, theme: { id: done.theme.id, number: done.theme.number }, ...(proposal.change.tool === 'merge_feedback_themes' ? { moved: done.moved } : {}) }
+          const applied: AgentChatApplied = { at, theme: { id: done.theme.id, number: done.theme.number }, ...(done.also.length > 0 ? { alsoThemes: done.also.map((a) => ({ id: a.id, number: a.number })) } : {}), ...(proposal.change.tool === 'merge_feedback_themes' ? { moved: done.moved } : {}) }
           const row = await setApplied(tx, message, proposal.id, applied)
           await auditApplied(env, tx, input, chat, proposal, 1, 0, applied)
           return { kind: 'done', message: row }

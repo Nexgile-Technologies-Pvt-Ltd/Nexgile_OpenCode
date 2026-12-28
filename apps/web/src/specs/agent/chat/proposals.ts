@@ -111,7 +111,14 @@ export function feedbackLine(p: FeedbackProposal, t: T): string {
         : c.newTheme?.feature
           ? t('specs.agent.chat.proposal.feedback.intoNewThemeFeature', { item: itemKey(c.item.number), title: c.item.title, themeTitle: c.newTheme.title, feature: c.newTheme.feature.title || c.newTheme.feature.name })
           : t('specs.agent.chat.proposal.feedback.intoNewTheme', { item: itemKey(c.item.number), title: c.item.title, themeTitle: c.newTheme?.title ?? '' })
-      return c.coveredBy ? `${where} ${t('specs.agent.chat.proposal.feedback.coveredBy', { key: c.coveredBy.key, title: c.coveredBy.title })}` : where
+      // FDB-1: the further wishes of the message, each quoted in a theme of its own
+      const further = (c.also ?? []).map((w) =>
+        w.theme
+          ? t('specs.agent.chat.proposal.feedback.alsoTheme', { theme: themeKey(w.theme.number), themeTitle: w.theme.title })
+          : t('specs.agent.chat.proposal.feedback.alsoNewTheme', { themeTitle: w.newTheme?.title ?? '' }),
+      )
+      const covered = c.coveredBy ? [t('specs.agent.chat.proposal.feedback.coveredBy', { key: c.coveredBy.key, title: c.coveredBy.title })] : []
+      return [where, ...further, ...covered].join(' ')
     }
     case 'update_feedback_theme':
       return t('specs.agent.chat.proposal.feedback.update', { theme: themeKey(c.theme.number), themeTitle: c.theme.title, changes: themeChanges(c, t).join(', ') })
@@ -240,7 +247,11 @@ export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: 
       return t('specs.agent.chat.proposal.itemsChanged', { keys: (applied.changed ?? p.changes.map((c) => c.item)).map((c) => c.key).join(', ') })
     case 'feedback': {
       const theme = applied.theme ? themeKey(applied.theme.number) : ''
-      if (p.change.tool === 'triage_feedback') return t('specs.agent.chat.proposal.feedback.triaged', { item: itemKey(p.change.item.number), theme })
+      if (p.change.tool === 'triage_feedback') {
+        const item = itemKey(p.change.item.number)
+        const also = (applied.alsoThemes ?? []).map((a) => themeKey(a.number)).join(', ')
+        return also ? t('specs.agent.chat.proposal.feedback.triagedAlso', { item, theme, also }) : t('specs.agent.chat.proposal.feedback.triaged', { item, theme })
+      }
       if (p.change.tool === 'update_feedback_theme') return t('specs.agent.chat.proposal.feedback.updated', { theme })
       const moved = [t('specs.agent.chat.proposal.feedback.movedItems', { count: applied.moved?.items ?? 0 }), t('specs.agent.chat.proposal.feedback.movedQuotes', { count: applied.moved?.quotes ?? 0 })]
       return t('specs.agent.chat.proposal.feedback.merged', { theme, moved: moved.join(', ') })

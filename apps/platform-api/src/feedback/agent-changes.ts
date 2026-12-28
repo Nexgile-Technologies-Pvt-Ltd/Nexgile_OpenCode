@@ -28,6 +28,8 @@ export interface FeedbackChangeDone {
   themeCreated: boolean
   quoted: boolean
   linked: boolean
+  /** FDB-1: the themes that quote the item for its further wishes, in the order the change names them. */
+  also: Array<{ id: string; number: number; title: string; created: boolean }>
   /** The fields an update changed (empty when nothing changed). */
   fields: string[]
   /** A merge: what moved into `into`. */
@@ -47,7 +49,7 @@ export async function applyFeedbackChange(tx: OrgTx, env: FeedbackEnv, actor: Fe
     change.themes.map((t) => t.id),
     opts,
   )
-  return { theme: done.into, themeCreated: false, quoted: false, linked: false, fields: [], moved: done.moved }
+  return { theme: done.into, themeCreated: false, quoted: false, linked: false, also: [], fields: [], moved: done.moved }
 }
 
 const stale = (message: string) => new ApiError('stale', message)
@@ -66,35 +68,46 @@ async function liveTheme(tx: OrgTx, projectId: string, id: string, label: string
   return theme
 }
 
-async function triage(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, projectId: string, change: Extract<AgentChatFeedbackChange, { tool: 'triage_feedback' }>, opts: { stale: boolean }): Promise<FeedbackChangeDone> {
+type TriageChange = Extract<AgentChatFeedbackChange, { tool: 'triage_feedback' }>
+
+/** The theme a triage names, or the new one it makes. */
+async function themeFor(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, projectId: string, wish: Pick<TriageChange, 'theme' | 'newTheme'>, opts: { stale: boolean }): Promise<{ theme: ThemeRow; created: boolean }> {
+  if (wish.theme) {
+    const theme = await liveTheme(tx, projectId, wish.theme.id, themeKeyOf(wish.theme.number))
+    if (theme.status === 'archived') {
+      const message = `${themeKeyOf(theme.number)} is archived: put the item in a theme that is not.`
+      throw opts.stale ? stale(`${themeKeyOf(theme.number)} was archived since this was proposed.`) : new ApiError('validation_failed', message, { details: [{ path: 'input.theme', message }] })
+    }
+    return { theme, created: false }
+  }
+  const fresh = wish.newTheme!
+  const problems = checkThemeFields({ title: fresh.title, ...(fresh.description ? { description: fresh.description } : {}) })
+  if (problems.length > 0) throw new ApiError('validation_failed', 'The new theme’s title or description is too long.', { details: problems.map((p) => ({ path: p.field, message: p.rule })) })
+  const theme = await createTheme(tx, env, actor, projectId, { title: fresh.title, description: fresh.description })
+  // FB-2's feature of the new theme (a feature deleted since answers 422 and nothing is made)
+  return { theme: fresh.feature ? await updateTheme(tx, env, actor, theme.id, { featureId: fresh.feature.id }) : theme, created: true }
+}
+
+async function triage(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, projectId: string, change: TriageChange, opts: { stale: boolean }): Promise<FeedbackChangeDone> {
   const item = await readItem(tx, change.item.id, { forUpdate: true })
   const itemKey = itemKeyOf(change.item.number)
   if (!item || item.projectId !== projectId) throw new ApiError('not_found', `${itemKey} was deleted.`)
   if (opts.stale && (item.status !== change.item.status || item.themeId !== change.item.themeId)) {
     throw stale(`${itemKey} was triaged since this was proposed: open it to see what changed.`)
   }
-  let theme: ThemeRow
-  let themeCreated = false
-  if (change.theme) {
-    theme = await liveTheme(tx, projectId, change.theme.id, themeKeyOf(change.theme.number))
-    if (theme.status === 'archived') {
-      const message = `${themeKeyOf(theme.number)} is archived: put the item in a theme that is not.`
-      throw opts.stale ? stale(`${themeKeyOf(theme.number)} was archived since this was proposed.`) : new ApiError('validation_failed', message, { details: [{ path: 'input.theme', message }] })
-    }
-  } else {
-    const fresh = change.newTheme!
-    const problems = checkThemeFields({ title: fresh.title, ...(fresh.description ? { description: fresh.description } : {}) })
-    if (problems.length > 0) throw new ApiError('validation_failed', 'The new theme’s title or description is too long.', { details: problems.map((p) => ({ path: p.field, message: p.rule })) })
-    theme = await createTheme(tx, env, actor, projectId, { title: fresh.title, description: fresh.description })
-    // FB-2's feature of the new theme (a feature deleted since answers 422 and nothing is made)
-    if (fresh.feature) theme = await updateTheme(tx, env, actor, theme.id, { featureId: fresh.feature.id })
-    themeCreated = true
-  }
+  const { theme, created: themeCreated } = await themeFor(tx, env, actor, projectId, change, opts)
   if (item.themeId !== theme.id) await triageItem(tx, env, actor, item.id, { themeId: theme.id, updatedAt: new Date(item.updatedAt).toISOString() })
   let quoted = false
   if (change.quote) {
     const made = await addQuote(tx, env, actor, theme, { itemId: item.id, text: change.quote.text, start: change.quote.start, end: change.quote.end })
     quoted = made.created
+  }
+  // FDB-1: a message with more than one wish stands in one theme, and is quoted in the theme of each further one
+  const also: FeedbackChangeDone['also'] = []
+  for (const wish of change.also ?? []) {
+    const further = await themeFor(tx, env, actor, projectId, wish, opts)
+    await addQuote(tx, env, actor, further.theme, { itemId: item.id, text: wish.quote.text, start: wish.quote.start, end: wish.quote.end })
+    also.push({ id: further.theme.id, number: further.theme.number, title: further.theme.title, created: further.created })
   }
   let linked = false
   if (change.coveredBy) {
@@ -103,7 +116,7 @@ async function triage(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, project
     if (added.created) await auditLink(tx, env, actor, 'feedback.link_added', added.row)
     linked = added.created
   }
-  return { theme: { id: theme.id, number: theme.number, title: theme.title }, themeCreated, quoted, linked, fields: [], moved: { items: 0, quotes: 0 } }
+  return { theme: { id: theme.id, number: theme.number, title: theme.title }, themeCreated, quoted, linked, also, fields: [], moved: { items: 0, quotes: 0 } }
 }
 
 async function update(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, projectId: string, change: ThemeChange, opts: { stale: boolean }): Promise<FeedbackChangeDone> {
@@ -128,7 +141,7 @@ async function update(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, project
   if (after.type !== before.type) fields.push('type')
   if (after.priority !== before.priority) fields.push('priority')
   if (after.status !== before.status) fields.push('status')
-  return { theme: { id: after.id, number: after.number, title: after.title }, themeCreated: false, quoted: false, linked: false, fields, moved: { items: 0, quotes: 0 } }
+  return { theme: { id: after.id, number: after.number, title: after.title }, themeCreated: false, quoted: false, linked: false, also: [], fields, moved: { items: 0, quotes: 0 } }
 }
 
 /**

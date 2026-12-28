@@ -1564,7 +1564,7 @@ const ARGUMENT_KEYS: Readonly<Record<string, string>> = {
 }
 /** The same for a tool that means something else by the name: FB-3's item is a feedback item, and its quote the words of that. */
 const TOOL_ARGUMENT_KEYS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  triage_feedback: { item: 'specs.automations.argument.feedbackItem', quote: 'specs.automations.argument.feedbackQuote' },
+  triage_feedback: { item: 'specs.automations.argument.feedbackItem', quote: 'specs.automations.argument.feedbackQuote', also: 'specs.automations.argument.feedbackAlso', newTitle: 'specs.automations.argument.newTheme' },
   suggest_from_copy: { suggest: 'specs.automations.argument.differences', id: 'specs.automations.argument.difference', names: 'specs.automations.argument.valueNames' },
 }
 export function argumentWords(name: string, t: (key: string) => string, tool?: string): string {

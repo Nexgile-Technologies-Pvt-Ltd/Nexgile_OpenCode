@@ -74,6 +74,11 @@ export interface RecommendedAutomationEntry {
    * message names it, and an update keeps it.
    */
   readonly knowledgeFile?: 'required';
+  /**
+   * FDB-1: its runs need the project's quick model only (a small model of its AI connection; the default when it has
+   * none): short work that comes often. The chat of a run names the model, and a person who goes on with it can choose another.
+   */
+  readonly model?: 'quick';
   /** SGN-4.2: listed and added only in a programme (it works with what only a programme has); left out, in every project. */
   readonly onlyIn?: 'programme';
 }
@@ -122,6 +127,7 @@ export function catalogueProblems(entries: readonly RecommendedAutomationEntry[]
     }
     if (e.flag !== undefined && !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(e.flag)) problems.push(`${e.id}: the flag is not a flag key`);
     if (e.knowledgeFile !== undefined && e.knowledgeFile !== 'required') problems.push(`${e.id}: knowledgeFile is not 'required'`);
+    if (e.model !== undefined && e.model !== 'quick') problems.push(`${e.id}: model is not 'quick'`);
     if (e.onlyIn !== undefined && e.onlyIn !== 'programme') problems.push(`${e.id}: onlyIn is not 'programme'`);
     if (e.knowledgeFile === 'required' && e.trigger.type === 'code_push') problems.push(`${e.id}: a code push entry cannot also ask for a knowledge file`);
   }

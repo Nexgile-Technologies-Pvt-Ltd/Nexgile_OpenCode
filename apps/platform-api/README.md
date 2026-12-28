@@ -2143,7 +2143,8 @@ besides the theme's and the item's own rows. Route rules: decisions 120 and acce
 to the answer (Apply above); an automation run's call is held by AUTO-1.2's pending calls (Confirm by default,
 `automations/agent-prompt.ts` `AGENT_FEEDBACK_WRITE_TOOLS`; `beforeHold` checks it first) and, approved, made as the
 run-as person with `stale: false` on the item as it is then; an automation never moves an item a person triaged
-(`version_conflict`, `already_triaged`). `specs.feedback.created`'s activity data carries the item's `number`, so its
+(`version_conflict`, `already_triaged`). `triage_feedback`'s `also` (FDB-1) quotes the item in a theme for each further wish of the
+message, in the same transaction. `specs.feedback.created`'s activity data carries the item's `number`, so its
 run's trigger summary names `feedback` (`FB-n`). Kill switch `specs.feedback_agent` (registry; tools unlisted and
 `feature_disabled`, Apply 403, the run's first message without the writes, the Recommended entry `triage-feedback`
 hidden). No migration.

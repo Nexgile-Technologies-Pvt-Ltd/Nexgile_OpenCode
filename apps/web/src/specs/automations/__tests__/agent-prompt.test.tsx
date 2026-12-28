@@ -498,6 +498,10 @@ describe("a run's calls that waited for a person", () => {
     const text = textOf(calls({ calls: [call({ tool: 'triage_feedback', document: null, arguments: { project: 'BIL', item: 'FB-5', newTheme: { title: 'Maintenance' }, quote: 'in maintenance until tomorrow' } })] }))
     for (const shown of ['Feedback item FB-5', 'New theme Title: Maintenance', 'Words of the feedback in maintenance until tomorrow']) expect(text).toContain(shown)
     for (const wrong of ['Work item', 'newTheme', 'Passage in the document']) expect(text).not.toContain(wrong)
+    // FDB-1: the further wishes of the message, each with its theme and its words
+    const further = { also: [{ theme: 'THM-4', quote: 'in the evening' }, { newTitle: 'Dark mode', quote: 'too bright' }] }
+    expect(argumentWords('also', tr, 'triage_feedback')).toBe('What else it asks for')
+    expect(callArgumentLines(further, { words })).toEqual([{ name: 'also', value: '- Theme: THM-4\n  Words of the feedback: in the evening\n- New theme: Dark mode\n  Words of the feedback: too bright' }])
   })
 
   test('the document a call is about is named and linked, not shown as an id; one that is gone keeps the id', () => {
