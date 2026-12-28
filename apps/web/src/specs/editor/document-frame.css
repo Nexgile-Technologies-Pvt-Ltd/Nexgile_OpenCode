@@ -841,7 +841,7 @@
   & :is(h1, h2, h3) { letter-spacing: -.02em; line-height: 1.35; }
 }
 /* What stands below a page follows its text soon, also when that is short (KNW-2) */
-.frame-column:has([data-knowledge-pages-below]) .spec-editor .spec-editor-content { min-height: 10rem; }
+.frame-column:has(section[data-knowledge-pages-below]) .spec-editor .spec-editor-content { min-height: 10rem; }
 
 /* The same words are the first line of the text: that one is the name */
 [data-document-name].sr-only ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1, .spec-front-matter:first-child + h1, .spec-under-title:first-child + .spec-front-matter + h1) {
