@@ -111,7 +111,7 @@ describe('skills, and what the other side is told', () => {
     expect([skillsOf(none.more), hiddenOf(none.more), settingsOf(form, none)]).toEqual([{}, [], { url: URL, sign_in: 'none' }])
   })
   test('which of the three is shown', () => {
-    expect([toldIn([]), toldIn(NAMES_AND_ADDRESSES), toldIn(['address', 'name']), toldIn(['name']), toldIn(['name', 'phone']), toldIn(['name', 'address', 'phone'])]).toEqual(['same', 'names', 'names', 'chosen', 'chosen', 'chosen'])
+    expect([toldIn([]), toldIn(NAMES_AND_ADDRESSES), toldIn(['email', 'address', 'name']), toldIn(['address', 'name']), toldIn(['name']), toldIn(['name', 'phone']), toldIn(['name', 'address', 'phone'])]).toEqual(['same', 'names', 'names', 'chosen', 'chosen', 'chosen', 'chosen'])
   })
 })
 
