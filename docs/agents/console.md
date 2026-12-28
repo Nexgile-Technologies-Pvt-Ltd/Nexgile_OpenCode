@@ -215,6 +215,14 @@ The page **Cost** (`areas/<area>/cost`), for the same people, says what the call
 - Agents that have used at least 80 % of a limit stand above everything, each with the way to its page. These are the limits of actions. A step of an agent has a budget of its own. What an area, a package, an agent or a person may use in a day, a week or a month is said by a [budget](budgets.md).
 - **Budgets** stand below the lists when the area has the part [`budgets`](budgets.md#the-page): for whom, how much, how much is used and what happens at the end. A budget at its end stands beside the page, with what waits and a way to give more. `cost/budgets` opens the page there.
 
+In an area with the part [`usage`](usage.md) the page shows **a month** instead, beside the month before, by agent, workflow, model, person or cost centre: `?month=2026-12&by=person`. Months that are over stay there for years, also when their runs are deleted.
+
+- **Save as CSV** gives finance what the page shows, with every line and every digit, in the language of the reader. It waits until the runs from before the part was switched on are counted.
+- **For programs** has the address of the same report for the program of finance, and the way to an [access key](runtime.md#access-keys) that can only read costs.
+- A person sees by whom only as an administrator or an auditor of the area. The others have no choice **Person**, and an address with it says why.
+- A list with more than 20 lines shows the 20 dearest, with a field to find another one and a button for all.
+- **The cost day by day** leads to the page with the days, `?days=30`. An address with days that somebody has kept opens it as before.
+
 ## Problems
 
 The page **Problems** (`areas/<area>/problems`), for the same people, is the one place to look at in the morning. A part is there only when something is in it, and "nothing is wrong" stands there only when the Runtime has answered for every part.

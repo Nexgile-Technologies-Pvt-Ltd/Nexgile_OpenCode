@@ -191,6 +191,9 @@ const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
   till: { parts: ['budgets'], settings: '    budgets: { all: { for: area, per: day, runs: 2, atEnd: wait } }\n' },
   coffer: { settings: `    budgets: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`b-${i + 1}`, { for: 'package', package: `package-${String(i + 1).padStart(4, '0')}`, per: 'month', money: '5.00', atEnd: 'warn' }])))}\n` },
 }
+// with the reports of what agents cost (OBS-3): with budgets and settings, and alone
+for (const id of ['florin', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
+BUDGET_AREAS.farthing = { parts: ['usage'] }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {
@@ -1292,6 +1295,24 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
         event: { type: 'model.called', v: 1, step: 'book', role: 'main', model: { connection: 'own', model, version: null }, usage: { input: 100, output: 10, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd: usd, failure: null },
       })
     }
+  },
+  /**
+   * What was used in a month, as if it had been counted (OBS-3): `{ area, month, lines: [{ kind, payer, agent, model, centre, runs, tokensIn, tokensOut, cached, usd }] }`.
+   * `payer` of a key: its name. `counting`: the record from before is counted down to this month.
+   */
+  async used({ area, month, lines = [], counting }: { area: string; month?: string; lines?: Array<Record<string, any>>; counting?: string | null }) {
+    const { owner } = installation
+    await owner.begin(async (sql) => {
+      if (counting !== undefined) await sql`update usage_areas set left_before = ${counting === null ? null : new Date(`${counting}-15T00:00:00Z`)} where area_id = ${area}`
+      for (const [index, { kind = 'person', payer = '', agent = 'refund-booker', model = 'made-up', centre = '', runs = 1, tokensIn = 1_000, tokensOut = 100, cached = 0, usd = '0.1' }] of lines.entries()) {
+        const [line] = (await sql`
+          insert into usage_lines (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre)
+            values (${area}, ${kind}, ${payer}, 'bookings', 'mail', ${`made up ${index}`}, ${agent}, 'own', ${model}, ${centre})
+            on conflict (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre) do update set model = excluded.model returning id`) as [{ id: string }]
+        await sql`insert into usage_days (area_id, day, line, part, calls, tokens_in, tokens_cached, tokens_out, usd, runs, day_runs, agent_runs, model_runs, both_runs)
+          values (${area}, ${`${month}-01`}::text::date, ${line.id}, 0, ${runs}, ${tokensIn}, ${cached}, ${tokensOut}, ${usd}::text::numeric, ${runs}, ${runs}, ${runs}, ${runs}, ${runs})`
+      }
+    })
   },
   /** From now on the model and the finance system answer the runs about this invoice with this status; without one they work again. `isModel`: the model alone. */
   async refuses({ invoiceId, status, isModel }) {
