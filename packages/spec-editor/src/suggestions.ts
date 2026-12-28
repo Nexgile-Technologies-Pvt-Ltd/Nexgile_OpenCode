@@ -504,7 +504,10 @@ export function proposeInsertions(tr: Transaction, input: { id: string; at: Read
   }
 }
 
-/** What `proposeSuggestion` writes: for `insert` the text goes at `to` (`from` is ignored); `replace` deletes `from..to` and inserts after it. */
+/**
+ * What `proposeSuggestion` writes: for `insert` the text goes at `to` (`from` counts with `afterOthers` alone); `replace` deletes
+ * `from..to` and inserts after it.
+ */
 export interface ProposedSuggestion {
   id: string
   kind: SuggestionKind
@@ -516,6 +519,8 @@ export interface ProposedSuggestion {
   nodes?: readonly ProseMirrorNode[]
   /** A program wrote `text` as Markdown: names in backticks become code, a link a link. A person's text stays as typed. */
   markdown?: boolean
+  /** `from..to` is a quote, and an insertion comes after what others suggested to insert there already (`afterInsertions`). */
+  afterOthers?: boolean
 }
 
 /** A text and the formatting its words brought along. */
@@ -622,6 +627,25 @@ function inserted($at: ResolvedPos, input: Pick<ProposedSuggestion, 'markdown'> 
   return formatted ? withRuns(nodes, formatted) : nodes
 }
 
+/**
+ * Where the insertions end that wait right behind the quote `from..to`: two sentences for one quote keep the order they were suggested
+ * in, as new blocks do (`afterBlock` in `new-lines.ts`). An insertion that the quote ends in goes on behind it, and is not "there".
+ */
+function afterInsertions(doc: ProseMirrorNode, from: number, to: number): number {
+  const insertionsOf = (node: ProseMirrorNode) => node.marks.filter((m) => suggestionPartKind(m) === 'insert').map(suggestionIdOf)
+  const around = new Set<string | null>()
+  doc.nodesBetween(from, to, (node) => {
+    if (node.isInline) for (const id of insertionsOf(node)) around.add(id)
+  })
+  let end = to
+  for (let next = doc.resolve(end).nodeAfter; next?.isInline; next = doc.resolve(end).nodeAfter) {
+    const ids = insertionsOf(next)
+    if (ids.length === 0 || ids.some((id) => around.has(id))) break
+    end += next.nodeSize
+  }
+  return end
+}
+
 /** Whether a replacement would leave the text as it stands, its formatting too: nobody could decide on it. */
 export function replacesNothing(doc: ProseMirrorNode, input: Pick<ProposedSuggestion, 'from' | 'to' | 'text' | 'markdown'>): boolean {
   const { from, to, text } = input
@@ -667,8 +691,9 @@ export function proposeSuggestion(tr: Transaction, input: ProposedSuggestion): v
     // Text nodes only, line breaks included (a soft line break once accepted): the CRDT keeps marks on text only, so a
     // hard break node would lose its mark and show in the Markdown while the suggestion is pending.
     const content = Fragment.fromArray(input.nodes ? input.nodes.map((node) => node.mark(mark.addToSet(node.marks))) : kind === 'replace' ? replacement(tr.doc, { ...input, text }, mark) : inserted($at, { ...input, text }, mark))
-    const index = $at.index()
+    const at = kind === 'insert' && input.afterOthers ? afterInsertions(tr.doc, input.from, to) : to
+    const index = tr.doc.resolve(at).index()
     if (!$at.parent.canReplace(index, index, content)) throw new SuggestionTargetError('not_text')
-    tr.insert(to, content)
+    tr.insert(at, content)
   }
 }

@@ -813,7 +813,7 @@ export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor
           live,
           kind,
           (tr) => {
-            const proposed = { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), markdown: writesMarkdown(actor) }
+            const proposed = { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), markdown: writesMarkdown(actor), afterOthers: actor.source !== 'person' }
             // nobody could decide on it: what it says to write stands there. With sources it adds these.
             if (input.kind === 'replace' && !sources?.items.length && replacesNothing(tr.doc, proposed)) throw new SuggestionTargetError('unchanged')
             proposeSuggestion(tr, proposed)
@@ -978,7 +978,7 @@ export const offerWriter = (offer: Pick<CommentOffer, 'change' | 'text'>, at: { 
   // the pipes around the words of one cell are the table's
   const isCell = $to.depth > 1 && $to.node(1).type.name === 'specTable'
   const words = isCell ? text.replace(/^\s*\|\s*/, '').replace(/\s*(?<!\\)\|\s*$/, '') : text
-  const proposed = { id, kind: change, ...at, text: change === 'insert' ? insertedAfter(quoted, words) : words, markdown: true }
+  const proposed = { id, kind: change, ...at, text: change === 'insert' ? insertedAfter(quoted, words) : words, markdown: true, afterOthers: true }
   if (change === 'replace' && replacesNothing(tr.doc, proposed)) throw new SuggestionTargetError('unchanged')
   proposeSuggestion(tr, proposed)
   return true
