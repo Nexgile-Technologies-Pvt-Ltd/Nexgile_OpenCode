@@ -113,6 +113,7 @@ export const FunctionCallSchema = z.strictObject({
 })
 
 export const CONDITION_KINDS = ['equals', 'not_equals', 'less', 'at_most', 'more', 'at_least', 'one_of', 'begins_with', 'is_empty', 'is_not_empty'] as const
+export type ConditionKind = (typeof CONDITION_KINDS)[number]
 const columnName = text({ max: 200, lines: 'one' })
 
 const where = z
@@ -174,13 +175,42 @@ export const QueryReadCallSchema = z
 export const SEARCH_WAYS = ['words', 'meaning', 'both'] as const
 export type SearchWay = (typeof SEARCH_WAYS)[number]
 
+const CASE_PATH = /^[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*){0,4}$/
+const FEWER: ReadonlySet<ConditionKind> = new Set(['is_empty', 'is_not_empty'])
+const IN_ORDER: ReadonlySet<ConditionKind> = new Set(['less', 'at_most', 'more', 'at_least'])
+/** Which documents of a knowledge base are searched at all, by what is known about each beside its text. */
+export const DocumentConditionSchema = z
+  .strictObject({
+    field: text({ max: 60, lines: 'one' }).describe('A field of the documents, such as "country". A Markdown file names it in its head, or a person sets it. Small and capital letters are the same.'),
+    is: z.enum(CONDITION_KINDS).describe('How it is compared. "less", "at_most", "more" and "at_least" compare numbers, and days such as 2027-01-31.'),
+    value: z.union([z.string().max(200), z.number(), z.boolean(), z.array(z.union([z.string().max(200), z.number(), z.boolean()])).min(1).max(50)], { error: 'A field is compared with a text, a number, true or false, or with a list of them.' }).describe('A fixed value, or a list of which one is enough.').optional(),
+    case: z.string().max(200).regex(CASE_PATH, { error: 'Write the name of a field of the case, such as "country" or "customer.country".' }).describe('A field of the case in place of a fixed value: of the input of the step, as the workflow gives it. No model can say it or change it. When the case has nothing in it, nothing is searched.').optional(),
+    today: z.literal(true).describe('The day on which it is searched, in the time zone of the area, in place of a fixed value: "valid_from", at_most, today.').optional(),
+    or_empty: z.literal(true).describe('A document that does not have the field fits, too. Without this, it does not.').optional(),
+  })
+  .superRefine((value, ctx) => {
+    const given = (['value', 'case', 'today'] as const).filter((name) => value[name] !== undefined)
+    if (FEWER.has(value.is)) {
+      if (given.length > 0) ctx.addIssue({ code: 'custom', message: `"${value.is}" compares with nothing. Take "${given[0]}" out.`, path: [given[0]!] })
+      if (value.or_empty) ctx.addIssue({ code: 'custom', message: `"${value.is}" says already what a document without the field is. Take "or_empty" out.`, path: ['or_empty'] })
+      return
+    }
+    if (given.length === 0) ctx.addIssue({ code: 'custom', message: 'Say what the field is compared with: "value", "case" or "today".', path: ['value'] })
+    if (given.length > 1) ctx.addIssue({ code: 'custom', message: `The field is compared with one thing. Take "${given[1]}" out.`, path: [given[1]!] })
+    if (value.today && (value.is === 'one_of' || value.is === 'begins_with')) ctx.addIssue({ code: 'custom', message: 'A day is compared with "at_most", "at_least", "less", "more", "equals" or "not_equals".', path: ['is'] })
+    if (IN_ORDER.has(value.is) && value.value !== undefined && !isInOrder(value.value)) ctx.addIssue({ code: 'custom', message: 'What is smaller or larger is a number, or a day in quotes such as "2027-01-31".', path: ['value'] })
+  })
+export type DocumentCondition = z.infer<typeof DocumentConditionSchema>
+const isInOrder = (value: unknown): boolean => typeof value === 'number' || (typeof value === 'string' && /^\s*(-?\d{1,30}(\.\d{1,30})?|\d{4}-\d{2}-\d{2}([T ].*)?)\s*$/i.test(value))
+
 export const SearchReadCallSchema = z.strictObject({
   search: TemplateSchema.describe('What is searched: "${input.question}".'),
   by: z
     .enum(SEARCH_WAYS)
-    .describe('What of the question is compared with the documents of the package or of the knowledge base. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first.')
+    .describe('What of the question is compared with the documents of the package or of the knowledge base. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. Left out for a knowledge base with settings of its own, these say it.')
     .optional(),
-  limit: z.int().min(1).max(100).describe('The most parts of documents.'),
+  where: z.array(DocumentConditionSchema).min(1).max(PACKAGE_LIMITS.conditions).describe('Only for a connection of the kind "knowledge": only the documents for which all of these are true. The model hears that others are left out, and cannot ask for them.').optional(),
+  limit: z.int().min(1).max(100).describe('The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it.').optional(),
 })
 
 /** What the approved facts of the documents of this package say about a thing, or how two things belong together. */

@@ -206,7 +206,9 @@ test('OLD-5: a goal, a sample, grades by two people and by keyboard, the figure 
     seen.push(rule.id)
     return { answer: i % 7 === 0 ? 'wrong' : 'right' }
   })
-  expect(seen).not.toContain(mine)
+  // but never the one that the first one has before them now
+  expect(seen).not.toContain(kept)
+  expect(seen).toContain(unknown)
   // twenty grades and more: the figure of the platform, never without its range
   const { sample: now } = await view()
   expect(now!.graded).toBeGreaterThanOrEqual(20)

@@ -34,6 +34,7 @@ import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
 import { peopleRoutes } from './people.ts'
 import { programRoutes } from './programs.ts'
+import { caseTestRoutes } from './case-tests.ts'
 import { qualityRoutes } from './quality.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
@@ -44,6 +45,7 @@ import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
 import { startRoutes } from './starts.ts'
 import { stopRoutes } from './stops.ts'
+import { organizationRulesRoutes } from './organization-rules.ts'
 import { studioRoutes } from './studio.ts'
 import { telemetryRoutes } from './telemetry.ts'
 import { toolRoutes } from './tools.ts'
@@ -69,11 +71,13 @@ export const ROUTES: readonly Route[] = [
   ...agentRoutes,
   ...budgetRoutes,
   ...qualityRoutes,
+  ...caseTestRoutes,
   ...releaseRoutes,
   ...runTroubleRoutes,
   ...troubleRoutes,
   ...stopRoutes,
   ...recoveryRoutes,
+  ...organizationRulesRoutes,
   ...studioRoutes,
   ...sourceRoutes,
   ...pageRoutes,

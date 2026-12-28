@@ -1,0 +1,64 @@
+/** One question to a knowledge base as its settings say it (KBS-4): the same for an agent, for a person who tries the search, and for a program. */
+import type { FixedCondition } from '@nexgile/agent-spec/documents'
+import type { SearchWay } from '@nexgile/agent-spec/schema'
+import { type DocumentSearch, EARLIER_SETTINGS, fixedConditions, type SearchAnswer, USUAL_PARTS } from '../search/index.ts'
+import type { SearchSettings } from '../store/index.ts'
+import type { Drafts, NotDrafted } from './drafts.ts'
+
+/** For a decision, each document gives a part before one gets a second one. So many are looked at for that. */
+const LOOKED_AT_FOR_A_DECISION = 50
+
+export interface AskParts {
+  search: Pick<DocumentSearch, 'ask'>
+  /** Without it, no model writes drafts here. */
+  drafts?: Pick<Drafts, 'of'>
+}
+
+export interface BaseQuestion {
+  areaId: string
+  base: string
+  version: number
+  /** Of this version. Null: from before a base had any. Then what the question says holds, and the order is the one of the places in the two lists. */
+  settings: SearchSettings | null
+  reader: readonly string[]
+  question: string
+  /** In the time zone of the area. */
+  day: string
+  /** What is said here wins over the settings. */
+  by?: SearchWay
+  limit?: number
+  /** Beside the ones of the settings. */
+  where?: readonly FixedCondition[]
+  isForDecision?: boolean
+  /** A person tries other settings, and waits until every model is awake. */
+  isTry?: boolean
+  signal?: AbortSignal
+}
+
+export interface BaseAnswer {
+  /** Null: there is no document in the base. */
+  answer: SearchAnswer | null
+  by: SearchWay
+  /** Parts that whoever asked gets. */
+  limit: number
+  /** What was written for the question. Null: nothing. */
+  draft: string | null
+  /** Null: there is a draft, or the settings want none. */
+  notDrafted: NotDrafted | null
+}
+
+export async function askBase({ search, drafts }: AskParts, { areaId, base, version, settings, reader, question, day, isForDecision = false, isTry = false, where = [], signal, ...own }: BaseQuestion): Promise<BaseAnswer> {
+  const { meaning, least, alike, sort, draft: wantsDraft, draftUsd, where: always } = settings ?? EARLIER_SETTINGS
+  const by = own.by ?? (settings ?? EARLIER_SETTINGS).by
+  const limit = own.limit ?? settings?.limit ?? USUAL_PARTS
+  // words are compared with the question itself. And what somebody decides must not hang on a text that a model has made up
+  const drafted = !wantsDraft || by === 'words' ? null : isForDecision ? { why: 'for_decision' as const } : ((await drafts?.of({ areaId, base, question, day, mostUsd: draftUsd, ...(signal && { signal }) })) ?? { why: 'no_model' as const })
+  const answer = await search.ask({
+    areaId, shelf: { kind: 'base', owner: base }, edition: version, reader, question, by, where: [...fixedConditions(always, day), ...where], isTry, ...(signal && { signal }),
+    limit: isForDecision ? Math.max(limit, LOOKED_AT_FOR_A_DECISION) : limit,
+    // for a decision nothing makes room for something else: two rules that sound the same can differ in the one number that counts
+    ...(settings && { how: { meaning, least, once: alike === 'once' && !isForDecision, sort } }),
+    ...(drafted && 'text' in drafted && { draft: drafted.text }),
+  })
+  return { answer, by, limit, draft: drafted && 'text' in drafted ? drafted.text : null, notDrafted: drafted && 'why' in drafted ? drafted.why : null }
+}

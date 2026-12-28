@@ -157,7 +157,7 @@ describe('the settings of a role', () => {
     for (const more of [{ temperature: 0 }, { topP: 1 }, { next: [second] }, { slowAfter: 3 }]) {
       expect(problems({ connection: 'chat', model: 'a', ...more }, {}, 'embedding')).toEqual([`.${Object.keys(more)[0]}: is for models that write texts, and not for the role "embedding"`])
     }
-    expect(problems({ connection: 'chat', model: 'a', next: [{ connection: 'here', model: 'granite' }] })[0]).toContain('.next.0.connection: the model on this machine makes vectors')
+    expect(problems({ connection: 'chat', model: 'a', next: [{ connection: 'here', model: 'granite' }] })[0]).toContain('.next.0.connection: the models on this machine write no texts')
   })
 
   test('a connection has labels in the words of the customer', () => {

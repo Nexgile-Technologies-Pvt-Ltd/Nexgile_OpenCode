@@ -30,7 +30,8 @@ export interface RunPullRequests {
   write(orgId: string, repository: RunRepository, number: number, body: string): Promise<void>
 }
 
-const LIMITS: Readonly<Record<string, number>> = { github: DESCRIPTION_MAX, gitlab: DESCRIPTION_MAX, azure_devops: AZURE_DESCRIPTION_MAX, bitbucket: BITBUCKET_DESCRIPTION_MAX }
+/** By the repository's provider. */
+export const BODY_LIMITS: Readonly<Record<string, number>> = { github: DESCRIPTION_MAX, gitlab: DESCRIPTION_MAX, azure_devops: AZURE_DESCRIPTION_MAX, bitbucket: BITBUCKET_DESCRIPTION_MAX }
 
 const refOf = (orgId: string, { gitRepositoryId, fullName }: RunRepository): RepoRef => {
   const at = fullName.lastIndexOf('/')
@@ -40,7 +41,7 @@ const refOf = (orgId: string, { gitRepositoryId, fullName }: RunRepository): Rep
 export async function runRepository(tx: OrgTx, id: string): Promise<RunRepository | null> {
   const [row] = await tx.named('handoff.repository')<{ installationId: string; provider: string; fullName: string; htmlUrl: string }>`
     select installation_id as "installationId", provider, full_name as "fullName", html_url as "htmlUrl" from repositories where org_id = ${tx.orgId} and id = ${id} and removed_at is null`
-  const maxBodyChars = row && LIMITS[row.provider]
+  const maxBodyChars = row && BODY_LIMITS[row.provider]
   if (!row || !maxBodyChars) return null
   // a run links its pull request by GitHub's own address, wherever this service finds GitHub
   const page = (row.provider === 'github' ? `https://github.com/${row.fullName}` : row.htmlUrl.replace(/\/+$/, '')).toLowerCase()

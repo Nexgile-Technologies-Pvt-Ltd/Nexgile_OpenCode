@@ -23,9 +23,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'skill_proposal', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'status_proposal', 'suggestion', 'skill_proposal'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -111,11 +111,26 @@ export async function aDifference(sql: Admin, o: WaitsFor, documents: { requirem
   return difference
 }
 
+/** A meeting that an agent read for the person: a decision that is ticked and on no page yet, or one that somebody asked them to take over. */
+export async function aMeeting(sql: Admin, o: WaitsFor, of: { at?: Date; name?: string; asked?: boolean; decisions?: number; fileId?: string } = {}): Promise<string> {
+  const [file, reading] = [of.fileId ?? id(), id()]
+  const at = of.at ?? new Date(o.now - MINUTE)
+  if (!of.fileId) await sql`insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by) values (${file}, ${o.orgId}, ${o.projectId}, ${of.name ?? `Weekly ${++n}`}, 'note', 1, 'ready', ${o.other})`
+  await sql`insert into spec_meeting_readings (id, org_id, project_id, file_id, file_version, words_hash, parts, parts_read, started_by, started_at, updated_at)
+    values (${reading}, ${o.orgId}, ${o.projectId}, ${file}, 1, ${SHA}, 1, 1, ${of.asked ? o.other : o.person}, ${at}, ${at})`
+  for (let position = 1; position <= (of.decisions ?? 1); position++) {
+    await sql`insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, title, text, short, quote, state, asked_user_id, asked_by, asked_at)
+      values (${id()}, ${o.orgId}, ${o.projectId}, ${reading}, ${file}, 1, ${position}, 'page', ${`Gift cards ${position}`}, 'THE shop SHALL take gift cards.', 'A page for gift cards.', 'We take gift cards.',
+        ${of.asked ? 'asked' : 'open'}, ${of.asked ? o.person : null}, ${of.asked ? o.other : null}, ${of.asked ? at : null})`
+  }
+  return reading
+}
+
 /**
  * One of each kind; the ids that the list names them by. `real`: a spec made through the API, whose documents can be opened and read;
- * a suggestion of theirs stands in the text itself, so whoever has one makes it through the API too.
+ * a suggestion of theirs stands in the text itself, so whoever has one makes it through the API too. `meeting`: a file made the same way.
  */
-export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string; requirements: string; design: string }): Promise<Record<ProjectWaitKind, string>> {
+export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string; requirements: string; design: string; meeting?: string }): Promise<Record<ProjectWaitKind, string>> {
   const { orgId, projectId, person, other } = o
   const at = Object.fromEntries(MADE.map((kind, i) => [kind, new Date(o.now - DAY + i * MINUTE)])) as Record<ProjectWaitKind, Date>
   const out = {} as Record<ProjectWaitKind, string>
@@ -133,6 +148,7 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
 
   out.suggestion = design
   if (!real) await aSuggestion(sql, o, design, { at: at.suggestion, source: 'agent' })
+  out.meeting = await aMeeting(sql, o, { at: at.meeting, ...real?.meeting && { fileId: real.meeting } })
   out.skill_proposal = await aSkillProposal(sql, o, { at: at.skill_proposal })
   out.difference = await aDifference(sql, o, { requirement: spec.documentId }, { at: at.difference })
 

@@ -72,7 +72,7 @@ test('an administrator gives the value of a stored secret, nobody reads it back,
 
   expect(await put(`${KEY}\n`)).toMatchObject({ status: 200, body: { wasCut: true } })
   const shown = await list()
-  expect(shown.connections).toEqual([{ ...waits, secret: { source: 'stored', kept: { changedBy: { id: admin.id, name: 'Olivia' }, changedAt: clock.now().toISOString(), hasOldKey: false } } }])
+  expect(shown.connections).toEqual([{ ...waits, secret: { source: 'stored', kept: { changedBy: { id: admin.id, name: 'Olivia' }, changedAt: clock.now().toISOString(), hasOldKey: false, endsAt: null, oldUntil: null } } }])
   expect(await book('inv-1001')).toMatchObject({ kind: 'done' })
 
   // a wrong one is used at once too, and what did not happen can be done with the right one

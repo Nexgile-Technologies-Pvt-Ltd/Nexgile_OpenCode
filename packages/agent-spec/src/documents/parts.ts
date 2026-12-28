@@ -5,7 +5,16 @@ import { eachStruck, written, writtenLength } from './struck.ts'
 import { Finder, wordsOf } from './words.ts'
 
 /** About 300 words: enough to be understood alone, and small enough that ten of them can be read. */
-const PART_CHARACTERS = 1_600
+export const PART_CHARACTERS = 1_600
+
+/** How a text is cut. What a table has at its head comes on top of the length. */
+export interface Cutting {
+  /** Letters of a part, at the most. */
+  length: number
+  /** So many letters of the end of a part stand once more at the beginning of the next one, from the beginning of a sentence or a word on. */
+  shared: number
+}
+const USUAL: Cutting = { length: PART_CHARACTERS, shared: 0 }
 const MOST_PLACE = 200
 /** Parts of one document. A text of 2,000 pages has less than half of that, one of very many small chapters can have more. */
 export const MOST_PARTS = 10_000
@@ -20,28 +29,32 @@ export interface Part {
 /** A file whose text is cut already: this is what leaves the process that reads it. */
 export type ReadFile = { kind: 'text'; parts: Part[]; notes: string[]; scans?: Scans } | NotRead
 
-export function cut(read: Converted): ReadFile {
+export function cut(read: Converted, cutting: Cutting = USUAL): ReadFile {
   if (read.kind === 'unreadable') return read
-  const parts = partsOf(read, MOST_PARTS + 1)
+  const parts = partsOf(read, MOST_PARTS + 1, cutting)
   const scans = read.scans && { scans: read.scans }
   if (parts.length <= MOST_PARTS) return { kind: 'text', parts, ...scans, notes: read.notes }
   return { kind: 'text', parts: parts.slice(0, MOST_PARTS), ...scans, notes: [...read.notes, `The document has very many chapters or pages. Only its first ${MOST_PARTS.toLocaleString('en-US')} parts were read.`] }
 }
 
 /** `most`: with more parts than this, the end of the text is not looked at. */
-export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' | 'head' | 'tables'>, most = Infinity): Part[] {
+export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' | 'head' | 'tables'>, most = Infinity, { length, shared }: Cutting = USUAL): Part[] {
   const parts: Part[] = []
   const headings: Array<{ level: number; text: string }> = []
+  const room = length - shared
   let text = ''
   let place = ''
+  /** The end of the part before, which this one begins with. */
+  let before = ''
   const flush = () => {
-    if (text !== '') parts.push({ place, text: head === undefined ? text : `${head}\n${text}` })
-    text = ''
+    if (text !== '') parts.push({ place, text: [...(head === undefined ? [] : [head]), ...(before === '' ? [] : [before]), text].join('\n') })
+    ;[text, before] = ['', shared === 0 ? '' : endOf(text, shared)]
   }
   for (const block of blocks) {
     if (parts.length >= most) return parts
     if (block.level !== undefined) {
       flush()
+      before = ''
       while (headings.length > 0 && headings.at(-1)!.level >= block.level) headings.pop()
       headings.push({ level: block.level, text: written(block.text).slice(0, MOST_PLACE).replaceAll('\n', ' ') })
       continue
@@ -49,10 +62,13 @@ export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' |
     const here = placeOf(headings, block.page, block.line)
     // two pages or two chapters never share a part; lines of one text do, and the first one names it
     const isApart = block.page !== undefined || headings.length > 0 ? here !== place : false
-    if (isApart || text.length + writtenLength(block.text) > PART_CHARACTERS) flush()
-    for (const words of piecesOf(block.text)) {
+    if (isApart || text.length + writtenLength(block.text) > room) flush()
+    // what two chapters or two pages say has nothing to do with each other, and the rows of a table do not stand behind a sentence
+    if (isApart || block.table !== undefined || block.isQuoted) before = ''
+    for (const words of piecesOf(block.text, room)) {
       const piece = block.isQuoted ? words.replace(/^(?!> )/gm, '> ') : words
-      if (text !== '' && text.length + piece.length > PART_CHARACTERS) flush()
+      if (text !== '' && text.length + piece.length > room) flush()
+      if (block.table !== undefined || block.isQuoted) before = ''
       if (text === '') {
         place = here
         // a part that begins inside of a table says first what the columns are
@@ -64,7 +80,7 @@ export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' |
   }
   flush()
   // headings without a word below them are all that there is
-  if (parts.length === 0 && headings.length > 0) return [{ place: '', text: blocks.map((block) => written(block.text)).join('\n').slice(0, PART_CHARACTERS) }]
+  if (parts.length === 0 && headings.length > 0) return [{ place: '', text: blocks.map((block) => written(block.text)).join('\n').slice(0, length) }]
   return parts
 }
 
@@ -74,14 +90,23 @@ function placeOf(headings: ReadonlyArray<{ text: string }>, page: number | undef
   return line === undefined ? '' : `Line ${line}`
 }
 
+/** The last letters of a part, from the beginning of a sentence on, or else of a word. */
+function endOf(text: string, letters: number): string {
+  if (text.length <= letters) return text
+  const end = text.slice(-letters)
+  // what stands before the first letter says whether it is the beginning of a word
+  const start = /[.!?。！？؟]\s+(?=\S)|\n(?=\S)/.exec(end) ?? (/\s/.test(text[text.length - letters - 1]!) ? null : /\s+(?=\S)/.exec(end))
+  return (start ? end.slice(start.index + start[0].length) : end).replace(/^[\uDC00-\uDFFF]/, '')
+}
+
 /** What a block says. One that is longer than a part is cut at the ends of lines and sentences, or anywhere when there are none. */
-function piecesOf(text: string): string[] {
-  if (writtenLength(text) <= PART_CHARACTERS) return [written(text)]
+function piecesOf(text: string, room: number): string[] {
+  if (writtenLength(text) <= room) return [written(text)]
   const pieces: string[] = []
   let rest = text
-  while (rest.length > PART_CHARACTERS || writtenLength(rest) > PART_CHARACTERS) {
-    const marks = writtenLength(rest.slice(0, PART_CHARACTERS)) - PART_CHARACTERS
-    const most = Math.max(PART_CHARACTERS / 2, PART_CHARACTERS - Math.max(0, marks))
+  while (rest.length > room || writtenLength(rest) > room) {
+    const marks = writtenLength(rest.slice(0, room)) - room
+    const most = Math.max(Math.floor(room / 2), room - Math.max(0, marks))
     const first = rest.slice(0, most)
     const ends = [...first.matchAll(/(?:\n|[.!?](?=\uE001?\s)|[。！？؟])\uE001?/g)].map(({ 0: { length }, index }) => index + length)
     const space = first.lastIndexOf(' ')

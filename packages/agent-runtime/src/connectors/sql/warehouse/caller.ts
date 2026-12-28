@@ -57,7 +57,8 @@ export class Caller {
   constructor(private readonly options: CallerOptions) {}
 
   /**
-   * `mayRepeat`: the call does nothing twice, so one whose answer was lost is made again. Without it, `LostAnswer` says so. Rejects with the
+   * `mayRepeat`: the call does nothing twice, so one whose answer was lost is made again. Without it, `LostAnswer` says so, also for an
+   * answer of 500 and above, after which nobody knows whether it was begun. Rejects with the
    * reason of `signal`, and with a `SqlFailure` when the service is away, or takes no call, for longer than the tries last.
    */
   async call(ask: Ask, signal: AbortSignal, mayRepeat: boolean): Promise<Said> {
@@ -75,6 +76,8 @@ export class Caller {
           wasSignedOut = true
           continue
         }
+        // a service that fails in the middle does not say how far it came
+        if (!mayRepeat && said.status >= 500) throw new LostAnswer(title)
         const isBusy = said.status === 429
         if (!isBusy && said.status !== 503 && mayPass?.(said) !== true) return said
         waitMs = retryAfterMs

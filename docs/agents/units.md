@@ -110,6 +110,7 @@ A run follows two lines, that of the Runtime's unit and that of the package's un
 - **When.** A change arrives within seconds. What the other Runtimes of the unit have used is told about every half minute, and they tell their numbers every few minutes. So a unit with several Runtimes can pass its
   budget by what they use in these minutes. When this has to be impossible, give each Runtime a budget in its own settings.
 - **When Studio is away,** what it said last goes on, also after a restart.
+- **The [content rules of the whole organization](content-rules.md)** hold beside them: signed versions, which also reach a Runtime without a connection.
 - **When it ends.** A Runtime that leaves Studio, or whose settings do not name `rules` any more, has no rules of units from then on. Only who runs the Runtime can do that.
 - **A model for a whole area,** such as the one for the [search by meaning](search.md) or the judge of a topic, has to be allowed by the rules of every package in the area.
 - **Something in a rule that the Runtime does not know** (a kind of data of a newer Studio) is not held. The log has `studio_rule_unknown` with its name; bring the Runtime up to date.

@@ -2,13 +2,13 @@
  * The rows of a table in a file as data (FIL-3): an Excel workbook of today or of before, a sheet of another office program, or a table that is
  * written as text. It runs only in the process of `child.ts`. What the columns are says the step that takes them.
  */
-import { type FileRow, rowsOfFile, type RowsRead } from '@nexgile/agent-spec/data-step'
+import { type FileRow, noSheet, rowsOfFile, type RowsRead } from '@nexgile/agent-spec/data-step'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { isOldOfficeType, OFFICE_COMMAND } from '@nexgile/file-readers/file-types'
 import { FileLocked } from '@nexgile/file-readers/locked'
 import { readableFile } from '@nexgile/file-readers/read-file'
 import { eachRowOfText, eachRowOfWorkbook, NoSuchSheet, TooManyTexts } from '@nexgile/file-readers/table-rows'
-import { noSheet, notRead, type RowsOrder } from './table.ts'
+import { notRead, type RowsOrder } from './table.ts'
 
 export async function readRows(file: Uint8Array, type: string, { table, timeZone }: RowsOrder): Promise<RowsRead> {
   try {

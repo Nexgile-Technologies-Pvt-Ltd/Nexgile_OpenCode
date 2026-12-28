@@ -203,7 +203,7 @@ export function isLastOwnerViolation(err: unknown): boolean {
 // ---- reads ----
 
 export const PROJECT_COLUMNS = (tx: OrgTx) => tx.fragment`
-  id, org_id as "orgId", key, name, description, visibility, kind, next_item_number as "nextItemNumber", created_by as "createdBy",
+  id, org_id as "orgId", key, name, description, visibility, kind, speaker_names as "speakerNames", next_item_number as "nextItemNumber", created_by as "createdBy",
   archived_at as "archivedAt", created_at as "createdAt", updated_at as "updatedAt"`
 
 /**
@@ -738,9 +738,11 @@ export interface UpdateProjectInput {
   description?: string | null
   visibility?: 'private' | 'organisation'
   key?: string
+  /** KNW-4: whether cards and sources name who said something in a meeting. */
+  speakerNames?: boolean
 }
 
-type ProjectField = 'name' | 'description' | 'visibility' | 'key'
+type ProjectField = 'name' | 'description' | 'visibility' | 'key' | 'speakerNames'
 
 /**
  * Change a project's name, description, visibility or key; fields equal to what is stored change nothing (and a
@@ -753,6 +755,7 @@ export async function updateProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   const name = input.name !== undefined && input.name !== project.name ? (fields.push('name'), input.name) : project.name
   const description = input.description !== undefined && input.description !== project.description ? (fields.push('description'), input.description) : project.description
   const visibility = input.visibility !== undefined && input.visibility !== project.visibility ? (fields.push('visibility'), input.visibility) : project.visibility
+  const speakerNames = input.speakerNames !== undefined && input.speakerNames !== project.speakerNames ? (fields.push('speakerNames'), input.speakerNames) : project.speakerNames
   let key = project.key
   if (input.key !== undefined && input.key !== project.key) {
     if (!PROJECT_KEY.test(input.key)) throw invalidKey(input.key)
@@ -768,7 +771,7 @@ export async function updateProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   let rows: SpecProjectRow[]
   try {
     rows = await tx.named('specs.project.update')<SpecProjectRow>`
-      update spec_projects set name = ${name}, description = ${description}, visibility = ${visibility}, key = ${key}, updated_at = ${at}
+      update spec_projects set name = ${name}, description = ${description}, visibility = ${visibility}, key = ${key}, speaker_names = ${speakerNames}, updated_at = ${at}
       where id = ${projectId} and org_id = ${tx.orgId}
       returning ${PROJECT_COLUMNS(tx)}`
   } catch (err) {

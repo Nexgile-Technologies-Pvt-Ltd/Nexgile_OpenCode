@@ -206,6 +206,21 @@ describe.skipIf(fixture.isMissing)('a drawing in its frame', () => {
     })
   })
 
+  test('a page that goes to another page says so at once, and a jump inside it is none', async () => {
+    const leaves = (script: string) => `<!doctype html><html><body><p id="low">Low</p><button id="go">Go</button><script>document.getElementById('go').onclick = () => { ${script} }</script></body></html>`
+    for (const script of [`location.href = 'about:blank'`, `location.replace('data:text/plain,away')`, `document.head.insertAdjacentHTML('beforeend', '<meta http-equiv="refresh" content="0;url=about:blank">')`]) {
+      await open(leaves(script), async (page, inside) => {
+        await inside.locator('#go').click()
+        await heard(page, 'gone')
+      })
+    }
+    await open(leaves(`location.hash = 'low'`), async (page, inside) => {
+      await inside.locator('#go').click()
+      await page.waitForTimeout(300)
+      expect((await all(page)).map((one) => one.op)).not.toContain('gone')
+    })
+  }, 60_000)
+
   test('a loop without an end is ended and said, also in a try and after a press; one that waits in between goes on', async () => {
     const endless = (script: string) => `<!doctype html><html><body><button id="go">Go</button><script>${script}</script></body></html>`
     for (const script of ['for (;;) {}', 'let n = 0; while (true) n++', 'for (;;) { try { for (;;) {} } catch {} }', 'void (async () => { for (;;) await null })()', 'do { [1].map(() => { for (const a of [1]) a }) } while (1)']) {

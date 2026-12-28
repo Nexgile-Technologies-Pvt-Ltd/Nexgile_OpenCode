@@ -41,6 +41,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   restricted_text: 'texts with words of restricted files, which only they can let through',
   contract_clause: 'a clause of a contract that they have to deliver',
   difference: 'a difference: two places do not say the same',
+  meeting: 'what a meeting decided, which is on no page yet',
   suggestion: 'suggestions to change a document',
   status_proposal: 'a proposal to change the status of a work item, after a check against the code',
   skill_proposal: 'something that the agents learned from the work here, and propose',
@@ -101,6 +102,8 @@ function facts(wait: ProjectWait): string[] {
         ...(wait.document ? [`in ${inDocument(wait.document)}`] : []),
         ...(wait.pullRequest ? [`found in the pull request ${wait.pullRequest}`] : []),
       ]
+    case 'meeting':
+      return [many(wait.waiting, 'decision', 'decisions')]
     case 'suggestion':
       return [`in ${inDocument(wait.document)}`, many(wait.pending, 'suggestion', 'suggestions')]
     case 'status_proposal':

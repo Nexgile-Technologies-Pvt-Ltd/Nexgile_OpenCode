@@ -77,7 +77,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, differencePath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, differencePath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, meetingPath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -144,6 +144,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   if (item.type.startsWith('specs.skill_proposal.')) {
     const proposalId = payloadString(item, 'proposalId')
     return proposalId && isDocumentId(proposalId) ? skillProposalPath(org.slug, key, proposalId.toLowerCase()) : automationsPath(org.slug, key)
+  }
+  // KNW-4: decisions of a meeting that the recipient may suggest
+  if (item.type === 'specs.meeting.asked') {
+    const fileId = payloadString(item, 'fileId')
+    return fileId && isDocumentId(fileId) ? meetingPath(org.slug, key, fileId.toLowerCase()) : knowledgePath(org.slug, key)
   }
   // TRC-2: a file changed under requirements
   if (item.type === 'specs.source.changed') return sourcesToCheckPath(org.slug, key)

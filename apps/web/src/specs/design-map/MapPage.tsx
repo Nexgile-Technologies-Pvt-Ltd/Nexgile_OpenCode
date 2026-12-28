@@ -320,6 +320,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
           tab={boxOfSheet.tab}
           tabs={tabs}
           isReading={system.isReading}
+          mayDecide={projectAllows(project, 'document.edit') && !isPartly}
           onChangeWords={mayChange ? (box) => setForm({ what: 'words', box }) : null}
           onNewArrow={mayChange && system.map.boxes.length > 1 ? (box) => setForm({ what: 'arrow', from: box.id }) : null}
         />

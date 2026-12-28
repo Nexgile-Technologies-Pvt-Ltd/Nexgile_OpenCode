@@ -12,7 +12,7 @@ import { lookingPart, type Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
 /** Each copy of the Runtime looks for changes so often: one short question for all areas together. */
-const LOOK_EVERY_MS = 2_000
+export const LOOK_EVERY_MS = 2_000
 
 export interface AreaSettingsInProgram {
   areaSettings: AreaSettingsNow
@@ -20,11 +20,11 @@ export interface AreaSettingsInProgram {
   part: Part
 }
 
-export async function createAreaSettings({ settings, store, clock, log, serverRules, studioRules }: { settings: Settings; store: Store; clock: Clock; log: Log; /** Which addresses a page may name. */ serverRules?: ServerRules; /** What the units in Studio say about the content checks (ORG-3). */ studioRules?: Pick<StudioRules, 'contentOf' | 'onChange'> }, everyMs = LOOK_EVERY_MS): Promise<AreaSettingsInProgram> {
+export async function createAreaSettings({ settings, store, clock, log, serverRules, studioRules, above }: { settings: Settings; store: Store; clock: Clock; log: Log; /** Which addresses a page may name. */ serverRules?: ServerRules; /** What the units in Studio say about the content checks (ORG-3). */ studioRules?: Pick<StudioRules, 'contentOf' | 'onChange'>; /** The rules of the organisation (SAF-1). */ above?: (name: string, value: unknown) => unknown }, everyMs = LOOK_EVERY_MS): Promise<AreaSettingsInProgram> {
   const kinds = areaSettingKinds(settings, clock, serverRules, studioRules)
   const byId = new Map(settings.areas.map((area) => [area.id, area]))
   const isLocked = (area: string, name: string): boolean => hasName(byId.get(area)?.locked ?? [], name)
-  const areaSettings: AreaSettingsNow = new LiveSettings({ store, keys: settings.encryptionKeys, clock, kinds, isOn: (area) => hasFeature(settings, area, 'settings'), isLocked, log })
+  const areaSettings: AreaSettingsNow = new LiveSettings({ store, keys: settings.encryptionKeys, clock, kinds, isOn: (area) => hasFeature(settings, area, 'settings'), isLocked, ...(above && { above }), log })
   // before anything asks for a value: a run that goes on right after the start works with the ones of the Console too
   await areaSettings.look()
   const forget = studioRules?.onChange(({ areaId, what }) => void (what === 'content' && areaSettings.renew(areaId, 'content')))

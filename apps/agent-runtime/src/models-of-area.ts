@@ -1,10 +1,12 @@
 /** The models of an area by their roles, with all that says whether and for whom each one can work (MDL-2). `routes/models.ts` gives it out. */
 import type { ConnectionSettings, ModelChoice, ModelSettings } from '@nexgile/agent-runtime/models'
-import { EMBEDDING_ROLE, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, type StepInReason } from '@nexgile/agent-runtime/models'
+import { DRAFT_ROLE, EMBEDDING_ROLE, isRoleOfSearch, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason } from '@nexgile/agent-runtime/models'
+import { type HeldRules, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
 import { getArea, listSettingProposals, modelFacts, type ModelStateRow, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
 import { type AgentPackage, modelLabelsOf } from '@nexgile/agent-spec/schema'
+import { asPromised } from './models-part.ts'
 import { hasName } from './area-settings/names.ts'
 import { hasFeature } from './features.ts'
 import type { Runtime } from './runtime.ts'
@@ -25,6 +27,7 @@ export interface NotFor {
 export interface ModelOfRole {
   connection: string
   model: string
+  knownAs: string | null
   when: StepInReason[] | null
   price: { input: string; output: string; from: 'settings' | 'list' } | null
   contextTokens: number | null
@@ -34,16 +37,18 @@ export interface ModelOfRole {
   away: Pick<ModelStateRow, 'reason' | 'since' | 'nextTryAt' | 'message'> | null
   stopped: { by: string | null; reason: string; allowsReserve: boolean } | null
   staysOut: 'not_tested' | 'test_failed' | 'no_price' | null
+  /** The rules of the organisation keep it from every agent. `labels`: those that its connection lacks; empty: its name is not allowed. */
+  notAllowed: { labels: string[] } | null
   notFor: NotFor[]
 }
 
 /** The role that most agents have comes first, and those without agents at the end. */
-const LAST_ROLES = ['reserve', 'judge', EMBEDDING_ROLE]
+const LAST_ROLES = ['reserve', 'judge', EMBEDDING_ROLE, SORTING_ROLE, DRAFT_ROLE]
 const placeInList = (role: string): number => (role === 'main' ? -1 : LAST_ROLES.indexOf(role) + 1)
 
 type Known = ReadonlyMap<string, ModelTestState>
 type Release = { digest: string; pkg: AgentPackage }
-type AreaBase = Pick<Runtime, 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelConnections' | 'modelTests' | 'store' | 'switches'>
+type AreaBase = Pick<Runtime, 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelConnections' | 'modelTests' | 'store' | 'switches' | 'organizationRules'>
 
 /** Where the data goes, without the rest of the address: a path can say more than others need to know. */
 function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machine' }>): string {
@@ -54,7 +59,7 @@ function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machin
 }
 
 export async function rolesOfArea(runtime: AreaBase, area: string) {
-  const { settings, areaSettings, releases, modelConnections, modelTests, store, switches, settingsDesk } = runtime
+  const { settings, areaSettings, releases, modelConnections, modelTests, store, switches, settingsDesk, organizationRules } = runtime
   const connections = areaSettings.of(area, 'modelConnections')
   const choices = areaSettings.of(area, 'models')
   const canChange = hasFeature(settings, area, 'settings')
@@ -101,7 +106,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
         const setting = canChange ? settingsDesk.one(area, `models.${role}`) : null
         const newest = setting?.change?.row
         const waiting = proposals.find(({ name }) => name === setting?.name)
-        const writes = role !== EMBEDDING_ROLE
+        const writes = !isRoleOfSearch(role)
         const inOrder = choice ? modelsInOrder(choice) : []
         const { thinking = 'off', temperature, topP, agentsMaySet, slowAfter = SLOW_AFTER_SECONDS } = choice ?? {}
         return {
@@ -113,7 +118,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
           topP: topP ?? null,
           mostTemperature: Math.min(2, ...inOrder.map(({ connection, model }) => mostTemperature(connections[connection]!, model))),
           agentsMaySet: { temperature: agentsMaySet?.temperature ?? null, topP: agentsMaySet?.topP ?? null },
-          models: await modelsOfRole({ role, inOrder, next: choice?.next ?? [], users, connections, known, states, stops, modelTests, releases, area }),
+          models: await modelsOfRole({ role, inOrder, next: choice?.next ?? [], users, connections, known, states, stops, modelTests, releases, area, allowed: organizationRules.held?.models ?? null, promised: (name, connection) => asPromised(settings, area, name, connection) }),
           setting: setting && { value: setting.value, may: setting.isLocked ? ('locked' as const) : ('free' as const), change: newest ? { number: newest.number, by: newest.by, at: newest.at, reason: newest.reason } : null, waits: waiting ? { by: waiting.by, at: waiting.at, reason: waiting.reason } : null },
         }
       }),
@@ -131,9 +136,12 @@ interface RoleParts extends Pick<Runtime, 'modelTests' | 'releases'> {
   known: Known
   states: readonly ModelStateRow[]
   stops: readonly OpenStop[]
+  allowed: HeldRules['models']
+  /** The connection as it counts for `allowed`. */
+  promised(name: string, connection: ConnectionSettings): ConnectionSettings
 }
 
-async function modelsOfRole({ area, role, inOrder, next, users, connections, known, states, stops, modelTests, releases }: RoleParts): Promise<ModelOfRole[]> {
+async function modelsOfRole({ area, role, inOrder, next, users, connections, known, states, stops, modelTests, releases, allowed, promised }: RoleParts): Promise<ModelOfRole[]> {
   const others = inOrder.slice(1)
   const questions = others.map((one) => ({ role, model: one.model, values: reportValuesOf(one), isInList: true }))
   const tested = questions.length === 0 ? [] : await Promise.all(users.map(async ({ digest, pkg }) => ({ package: pkg.manifest.name, with: await releases.testedWith(area, digest, questions) })))
@@ -149,6 +157,7 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
     const lacking = users.flatMap(({ pkg }) => labelsMissing(pkg, (asks, labels) => (asks === role ? lacksLabels(connection, labels) : [])).map(({ agent, labels }) => ({ package: pkg.manifest.name, agent, why: 'labels' as const, labels })))
     return {
       connection: name, model,
+      knownAs: one.knownAs ?? null,
       when: index === 0 ? null : [...next[index - 1]!.when],
       price: prices && { input: prices.input, output: prices.output, from: prices.from },
       contextTokens: one.contextTokens ?? listed?.contextTokens ?? null,
@@ -157,7 +166,9 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       isTesting: state !== null && modelTests.isTesting(state),
       away: away && { reason: away.reason, since: away.since, nextTryAt: away.nextTryAt, message: away.message },
       stopped: stop ? { by: stop.byName, reason: stop.reason, allowsReserve: stop.allowsReserve } : null,
-      staysOut: index === 0 ? null : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,
+      // each agent has a limit for its money, so a first one without a price does the work of nobody
+      staysOut: index === 0 ? (prices || role === EMBEDDING_ROLE ? null : 'no_price') : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,
+      notAllowed: notAllowed(allowed, model, promised(name, connection)),
       notFor: [...lacking, ...tested.flatMap((release) => (index === 0 || release.with[index - 1] ? [] : [{ package: release.package, agent: null, why: 'tests' as const, labels: [] }]))],
     }
   })

@@ -19,7 +19,7 @@ const OWN = [
   { name: 'Last word', pattern: 'thanks$' },
 ]
 const HIDES_ALL = { own: OWN, shownToPeople: [], places: { to_system: Object.fromEntries(BY_SHAPE.map((kind) => [kind, 'hide'])) } }
-const POLICIES = [{}, { own: OWN }, HIDES_ALL, { shownToPeople: [], places: { to_system: { email: 'hide', phone: 'hide', birth_date: 'hide', card: 'let_through' } } }].map(parseContentPolicy)
+const POLICIES = [{}, { own: OWN }, HIDES_ALL, { shownToPeople: [], places: { to_system: { email: 'hide', phone: 'hide', birth_date: 'hide', card: 'let_through' } } }].map((stored) => parseContentPolicy(stored))
 
 function reader(policy: ContentPolicy) {
   const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => policy })

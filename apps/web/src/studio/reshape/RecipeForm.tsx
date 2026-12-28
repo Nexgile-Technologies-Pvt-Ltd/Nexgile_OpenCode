@@ -20,7 +20,10 @@ import { PANEL_BUTTON, PANEL_LABEL } from '../edit/panel'
 import type { Editing } from '../edit/use-editing'
 import { expressionWords } from '../words'
 import { Outcome } from './Outcome'
+import { BOXES, OPTION, Part, Parts, SMALL, type PartProps } from './parts'
 import { DAY_PATTERNS, fieldsOf, hasNames, isDay, isNumber, KEEPS, openIn, resultOf, TIME_PATTERNS, type Choice, type Days, type Keep, type Merge, type Recipe, type Sums, type Written } from './recipes'
+import { RowsFields } from './RowsFields'
+import { rowsOfExamples, type Examples } from './use-examples'
 import type { ValuesHere } from './use-values'
 
 export interface Draft {
@@ -43,6 +46,8 @@ export interface RecipeFormProps {
   step: string
   results: Readonly<Record<string, unknown>>
   values: ValuesHere
+  /** The files that the person has chosen as examples. */
+  examples: Examples
   draft: Draft
   onDraft(draft: Draft): void
   /** False: it could not be written down, and the form stays. */
@@ -56,7 +61,7 @@ export const nameIn = (draft: Draft, taken: Iterable<string>): string | null => 
 /** A name that no person would choose: for the look at a result that has none yet. */
 const UNNAMED = 'result_without_a_name'
 
-export function RecipeForm({ editing, context, file, path, step, results, values, draft, onDraft, onDone, onClose }: RecipeFormProps) {
+export function RecipeForm({ editing, context, file, path, step, results, values, examples, draft, onDraft, onDone, onClose }: RecipeFormProps) {
   const { t } = useTranslation()
   const { titles } = context
   const { files, isLocked } = editing
@@ -72,30 +77,34 @@ export function RecipeForm({ editing, context, file, path, step, results, values
   const result = resultOf(recipe)
   const place = path.join('.')
 
-  /** The lists that are known here, by the step that gives them. A result cannot be made of itself. */
+  const isOfFile = recipe.kind === 'rows'
+  /** The lists that are known here, or the files, by the step that gives them. A result cannot be made of itself. */
   const lists = useMemo(() => {
     const own = `steps.${step}.output.`
     const found = new Map<string, { text: string; words: string }[]>()
     for (const one of referencesFor(files, file, [...path, 'results', draft.was ?? UNNAMED])) {
-      if (one.type.kind !== 'list' || one.type.of.kind !== 'object' || one.name === `${own}${draft.was ?? UNNAMED}`) continue
+      const isWanted = isOfFile ? one.type.kind === 'text' && one.type.isFile : one.type.kind === 'list' && one.type.of.kind === 'object'
+      if (!isWanted || one.name === `${own}${draft.was ?? UNNAMED}`) continue
       const origin = originOf(t, titles, true, one)
       const from = one.name.startsWith(own) ? t('studio.reshape.thisStep') : origin.from
       found.set(from, [...(found.get(from) ?? []), { text: one.text, words: origin.name }])
     }
     return found
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is a new list each time
-  }, [files, file, place, step, draft.was, titles, t])
+  }, [files, file, place, step, draft.was, isOfFile, titles, t])
   /** The fields of a list. It can be any expression, so the check says what it gives. */
   const typeOf = (list: string): ExprType | null => (list === '' ? null : (resultsNow(files, file, path, { draft: { name: UNNAMED, result: list } }).get(UNNAMED)?.type ?? null))
-  const [list, other] = [recipe.list, recipe.kind === 'merge' ? recipe.other : '']
+  const [list, other] = [recipe.kind === 'rows' ? '' : recipe.list, recipe.kind === 'merge' ? recipe.other : '']
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is a new list each time
   const [fields, others] = useMemo(() => [fieldsOf(typeOf(list)), fieldsOf(typeOf(other))], [files, file, place, list, other])
   const written = result === null ? null : JSON.stringify(result)
   const seen = useMemo(
-    () => (written === null ? null : (resultsNow(files, file, path, { values: values.now, draft: { name: draft.was ?? UNNAMED, result: JSON.parse(written) as Written } }).get(draft.was ?? UNNAMED) ?? null)),
+    () => (written === null ? null : (resultsNow(files, file, path, { values: values.now, examples: rowsOfExamples(examples.files), draft: { name: draft.was ?? UNNAMED, result: JSON.parse(written) as Written } }).get(draft.was ?? UNNAMED) ?? null)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is a new list each time
-    [files, file, place, values.now, written, draft.was],
+    [files, file, place, values.now, examples.files, written, draft.was],
   )
+  const example = isOfFile ? examples.files.get(recipe.file) : undefined
+  const isOnItsWay = example !== undefined && seen !== null && seen.outcome === null && seen.errors.length === 0
 
   const set = (next: Recipe) => onDraft({ ...draft, recipe: next })
   const submit = (event: FormEvent) => {
@@ -108,7 +117,7 @@ export function RecipeForm({ editing, context, file, path, step, results, values
     onDone(name, result)
   }
   const part = (of: string): Omit<PartProps, 'children'> => ({ id: `${id}-${of}`, label: t(`studio.reshape.${recipe.kind}.${of}`), isOpen: open.has(of), isAsked })
-  const listChoice = (of: 'list' | 'other', value: string, onChange: (text: string) => void) => (
+  const listChoice = (of: 'list' | 'other' | 'file', value: string, onChange: (text: string) => void) => (
     <Part {...part(of)}>
       <select id={`${id}-${of}`} value={value} disabled={isLocked} onChange={({ target }) => onChange(target.value)} className={`${CONTROL} h-9 truncate`} data-choose-list={of}>
         <option value="">{t('studio.form.choose')}</option>
@@ -117,23 +126,26 @@ export function RecipeForm({ editing, context, file, path, step, results, values
       </select>
     </Part>
   )
-  const shared = { recipe, fields, others, part, set, disabled: isLocked, listChoice, id }
+  const shared = { fields, others, part, set, disabled: isLocked, listChoice, id }
   return (
     <form ref={form} noValidate onSubmit={submit} className="flex min-w-0 flex-col gap-3 rounded-md border border-accent bg-background p-3" aria-labelledby={`${id}-heading`} data-recipe={recipe.kind} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}>
       <h5 id={`${id}-heading`} className="text-label font-medium wrap-anywhere">{draft.was === null ? t(`studio.reshape.${recipe.kind}.title`) : t('studio.reshape.changeOf', { name: draft.was })}</h5>
-      {lists.size === 0 && list === '' && <p className="text-label-sm text-secondary" data-no-lists="">{t('studio.reshape.noLists')}</p>}
+      {lists.size === 0 && (isOfFile ? recipe.file : list) === '' && <p className="text-label-sm text-secondary" data-no-lists="">{t(isOfFile ? 'studio.reshape.rows.noFiles' : 'studio.reshape.noLists')}</p>}
       <SaidHere>{isTheirs && <p dir="auto" className="rounded-md bg-fill-selected p-2 text-label-sm wrap-anywhere" data-changed-meanwhile="">{t(now === null ? 'studio.reshape.takenMeanwhile' : 'studio.reshape.changedMeanwhile')}</p>}</SaidHere>
       {draft.was === null && (
         <Part id={`${id}-name`} label={t('studio.reshape.name')} isOpen={name === null} isAsked={isAsked} problem={isTaken ? t('studio.form.nameTaken', { name }) : null} hint={name !== null && !isTaken && name !== draft.name ? t('studio.reshape.nameIn', { name }) : undefined}>
           <input id={`${id}-name`} value={draft.name} dir="auto" maxLength={100} autoComplete="off" disabled={isLocked} onChange={({ target }) => onDraft({ ...draft, name: target.value })} aria-invalid={isTaken || undefined} aria-describedby={`${id}-name-about`} className={`${CONTROL} h-9`} data-result-name="" />
         </Part>
       )}
-      {recipe.kind === 'merge' ? <MergeFields {...shared} recipe={recipe} /> : recipe.kind === 'sums' ? <SumsFields {...shared} recipe={recipe} /> : <DaysFields {...shared} recipe={recipe} zone={values.timeZone} />}
+      {recipe.kind === 'rows' && <RowsFields {...shared} recipe={recipe} examples={examples} timeZone={values.timeZone} />}
+      {recipe.kind === 'merge' && <MergeFields {...shared} recipe={recipe} />}
+      {recipe.kind === 'sums' && <SumsFields {...shared} recipe={recipe} />}
+      {recipe.kind === 'days' && <DaysFields {...shared} recipe={recipe} zone={values.timeZone} />}
       {seen && (
         <div className="flex min-w-0 flex-col gap-1.5" data-recipe-outcome="">
           <p className={PANEL_LABEL}>{t('studio.reshape.outcome.title')}</p>
           {seen.errors.map(({ path: at, message }) => <p key={`${at.join('.')} ${message}`} dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-recipe-error="">{message}</p>)}
-          {seen.outcome ? <Outcome name={name ?? t('studio.reshape.outcome.title')} now={seen} /> : seen.errors.length === 0 && <p className="text-label-sm text-secondary" data-outcome="unknown">{t(values.state === 'reading' ? 'studio.reshape.reading' : 'studio.reshape.outcome.unknown')}</p>}
+          {seen.outcome ? <Outcome name={name ?? t('studio.reshape.outcome.title')} now={seen} /> : seen.errors.length === 0 && <p className="text-label-sm text-secondary" data-outcome="unknown">{isOnItsWay ? t('studio.reshape.rows.reading', { name: example.name }) : t(values.state === 'reading' ? 'studio.reshape.reading' : isOfFile ? 'studio.reshape.rows.unknown' : 'studio.reshape.outcome.unknown')}</p>}
         </div>
       )}
       {/* For a screen reader, which would not read the whole table after each choice */}
@@ -148,41 +160,6 @@ export function RecipeForm({ editing, context, file, path, step, results, values
 
 // --- The parts of the forms -------------------------------------------------------------------------------------------------------------
 
-interface PartProps {
-  id: string
-  label: string
-  /** Nothing is chosen yet. */
-  isOpen: boolean
-  /** The person has pressed the button already, so what is missing is said louder. */
-  isAsked: boolean
-  problem?: string | null
-  hint?: string
-  children: ReactNode
-}
-const MISSING = 'rounded border px-1 text-[0.6875rem]'
-function Missing({ isAsked }: { isAsked: boolean }) {
-  const { t } = useTranslation()
-  return <span className={`${MISSING} ${isAsked ? 'border-destructive text-destructive' : 'border-border text-secondary'}`}>{t('studio.form.isMissing')}</span>
-}
-function Part({ id, label, isOpen, isAsked, problem, hint, children }: PartProps) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1" data-open-choice={isOpen || problem ? '' : undefined}>
-      <div className="flex min-w-0 items-center gap-1"><label htmlFor={id} className={`${PANEL_LABEL} min-w-0 wrap-anywhere`}>{label}</label>{isOpen && <Missing isAsked={isAsked} />}</div>
-      {children}
-      <p id={`${id}-about`} role="status" dir="auto" className={`text-label-sm wrap-anywhere empty:sr-only ${problem ? 'text-destructive' : 'text-secondary'}`}>{problem ?? hint ?? ''}</p>
-    </div>
-  )
-}
-/** Several controls that answer one question. */
-function Parts({ id, label, isOpen, isAsked, children }: Omit<PartProps, 'problem' | 'hint'>) {
-  return (
-    <fieldset className="flex min-w-0 flex-col gap-1.5" data-open-choice={isOpen ? '' : undefined} data-parts={id.split('-').at(-1)}>
-      <legend className={`${PANEL_LABEL} mb-1 wrap-anywhere`}>{label}{isOpen && <> <Missing isAsked={isAsked} /></>}</legend>
-      {children}
-    </fieldset>
-  )
-}
-
 interface FieldsProps<R extends Recipe> {
   id: string
   recipe: R
@@ -191,7 +168,7 @@ interface FieldsProps<R extends Recipe> {
   disabled: boolean
   part(of: string): Omit<PartProps, 'children'>
   set(next: Recipe): void
-  listChoice(of: 'list' | 'other', value: string, onChange: (text: string) => void): ReactNode
+  listChoice(of: 'list' | 'other' | 'file', value: string, onChange: (text: string) => void): ReactNode
 }
 
 function FieldChoice({ id, label, value, choices, disabled, onChange }: { id: string; label?: string; value: string; choices: readonly Choice[]; disabled: boolean; onChange(name: string): void }) {
@@ -338,6 +315,3 @@ export const EXAMPLES: Readonly<Record<string, string>> = {
   'dd.MM.yyyy': '31.12.2027', 'yyyy-MM-dd': '2027-12-31', 'MM/dd/yyyy': '12/31/2027', 'dd/MM/yyyy': '31/12/2027', yyyyMMdd: '20271231', 'd MMMM yyyy': '31 December 2027',
   'dd.MM.yyyy HH:mm': '31.12.2027 18:30', 'yyyy-MM-dd HH:mm': '2027-12-31 18:30', 'MM/dd/yyyy HH:mm': '12/31/2027 18:30', 'dd/MM/yyyy HH:mm': '31/12/2027 18:30', 'HH:mm': '18:30',
 }
-const SMALL = 'grid size-8 shrink-0 place-items-center rounded-md text-secondary outline-none hover:bg-fill-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40'
-const OPTION = 'flex min-w-0 cursor-pointer items-start gap-2 rounded-md px-1 py-1 text-label-sm hover:bg-fill-hover'
-const BOXES = 'mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)] outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1'

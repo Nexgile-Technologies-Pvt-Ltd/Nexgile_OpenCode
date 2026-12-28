@@ -190,8 +190,8 @@ jobs:
           path: infra/.data/models
           key: embedding-model-${{ hashFiles('packages/text-vectors/src/model.ts') }}
 
-      - name: Get the model (its checksums are checked)
-        run: bun run models:fetch
+      - name: Get the models (their checksums are checked)
+        run: bun run models:fetch && bun run models:fetch sorting
 
       - name: Ask the 60 questions
         shell: bash

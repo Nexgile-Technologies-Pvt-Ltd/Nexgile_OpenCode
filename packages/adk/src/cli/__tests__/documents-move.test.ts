@@ -96,6 +96,31 @@ describe('documents move', () => {
     expect(base().title).toBe('The handbook of the shop')
   })
 
+  test('brings what is known about a document beside its text, and another country in the base stands in the way like another text', async () => {
+    const parcels = '---\nid: parcels\ntitle: Parcels\nfields:\n  country: [DE, AT]\n---\n\nA parcel costs 7.90 euros.\n'
+    const again = () => {
+      rmSync(folder, { recursive: true })
+      cpSync(join(FIXTURES, 'helpdesk'), folder, { recursive: true })
+      writeFileSync(join(folder, 'documents/parcels.md'), parcels)
+      double.changes.length = 0
+    }
+    again()
+    expect((await move(...TO)).exit).toBe(0)
+    expect(sent()[1]!.json.put[0]).toEqual({ name: 'parcels', title: 'Parcels', text: 'A parcel costs 7.90 euros.\n', fields: { country: ['DE', 'AT'] } })
+
+    // the same in another order and in small letters is the same
+    base().documents.get('parcels')!.fields = { Country: ['at', 'de'] }
+    again()
+    expect((await move(...TO)).exit).toBe(0)
+
+    base().documents.get('parcels')!.fields = { country: ['CH'] }
+    again()
+    expect(await move(...TO)).toMatchObject({ exit: 1, error: expect.stringContaining('has the document parcels already, and it says something else there.') })
+    expect(sent()).toEqual([])
+    expect((await move(...TO, '--replace')).exit).toBe(0)
+    expect(base().documents.get('parcels')!.fields).toEqual({ country: ['DE', 'AT'] })
+  })
+
   test('opens a base to the package, or says who does it', async () => {
     await move(...TO)
     for (const [set, says, agents] of [[true, '', ['offers', 'helpdesk']], [false, 'The base is not open to the package "helpdesk" yet. Whoever owns it puts the package on its list.', ['offers']]] as const) {

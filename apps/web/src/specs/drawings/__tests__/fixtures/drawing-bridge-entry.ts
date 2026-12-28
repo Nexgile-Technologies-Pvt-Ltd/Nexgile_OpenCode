@@ -33,9 +33,9 @@ const page: BridgePage = {
   ping: () => frame!.contentWindow!.postMessage(PING, '*'),
 }
 addEventListener('message', (event) => {
-  if (event.source !== frame?.contentWindow) return
-  page.raw.push(event.data)
   const message = readDrawingMessage(event.data)
+  if (event.source !== frame?.contentWindow && !(event.source === null && message?.op === 'gone')) return
+  page.raw.push(event.data)
   if (message) page.said.push(message)
 })
 Object.assign(window, { drawing: page })

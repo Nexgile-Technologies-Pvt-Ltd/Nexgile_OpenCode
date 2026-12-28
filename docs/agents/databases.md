@@ -1,6 +1,6 @@
 # Databases of a company
 
-An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, and the warehouse Snowflake. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
+An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, and the warehouses Snowflake and Databricks. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
 
 The rules that make this safe do not depend on a model:
 
@@ -16,8 +16,9 @@ The rules that make this safe do not depend on a model:
 | [Oracle](#prepare-an-oracle-database) | 19c or later | Password, with a wallet where the server asks for one | Yes |
 | [MySQL, MariaDB](#prepare-a-mysql-or-mariadb-database) | MySQL 8.0 or later, MariaDB 10.6 or later | Password, or a certificate of its own | No |
 | [Snowflake](#prepare-snowflake) | Snowflake keeps one version for all | A pair of keys, or OAuth | No |
+| [Databricks](#prepare-databricks) | Databricks keeps one version for all | A service principal, with OAuth | No |
 
-The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and an area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c. **Snowflake was tried with a made-up service** that follows its documents and refuses what they say it refuses, and not yet with an account of its own.
+The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and an area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c. **Snowflake and Databricks were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there.
 
 ## Prepare a PostgreSQL database
 
@@ -121,11 +122,11 @@ In a warehouse each question costs money. So a connection to one has limits that
 
 ```yaml
 most_seconds: 20               # the warehouse ends a question after this time; at most 60
-most_megabytes: 500            # what a question may read, where the warehouse says it before
+most_megabytes: 500            # what a question may read; for a warehouse that says it before
 most_rows: 1000                # what a read may ask for; this one is there for every database
 ```
 
-- **A question that would read more is not run.** The warehouse says how much it would read before it runs it, and the read is refused with `too_expensive` and both numbers: "Snowflake says that this question would read 5,000 MB, and the connection allows 500 MB for one question. It was not asked. Ask for fewer days or fewer columns, …" For a question of which the warehouse cannot say it, the time is the limit.
+- **A question that would read more is not run.** The warehouse says how much it would read before it runs it, and the read is refused with `too_expensive` and both numbers: "Snowflake says that this question would read 5,000 MB, and the connection allows 500 MB for one question. It was not asked. Ask for fewer days or fewer columns, …" For a question of which the warehouse cannot say it, the time is the limit. Databricks never says it, so a connection to it has no `most_megabytes`: there the size of the warehouse and the seconds are what a question can cost at the most.
 - A question that nobody waits for any more, because a run was stopped, the time was over, or enough rows had come, is ended over there, and not only here.
 - **A warehouse that sleeps wakes up first**, for at most a minute. This time does not count as the time of the question. When it needs longer, the call says so and is tried again, as after "too many calls".
 - When the service is busy (429, 503), the Runtime waits as long as it is told to, or a little longer each time. When an answer is lost on the way, it looks for the question that it sent, and does not send a second one.
@@ -168,6 +169,34 @@ user: NEXGILE_READER
 - A list is JSON in a query: `where ORDER_NO in (select value::varchar from table(flatten(parse_json(:orderNos))))`.
 - What a question did read comes from the list of its questions, which can be some seconds late; then the record says "unknown".
 - A query with a function that begins with `system$`, or with `->>`, is refused, because the first can change something and the second runs a second statement.
+
+## Prepare Databricks
+
+Make a service principal for the agents, with an OAuth secret, and a small SQL warehouse for them alone, for which it has the permission "Can use". Then let it read what it needs in the catalog, with its application ID as its name:
+
+```sql
+grant use catalog on catalog shop to `7f1c0f5e-…`;
+grant use schema on schema shop.sales to `7f1c0f5e-…`;
+grant select on table shop.sales.orders to `7f1c0f5e-…`;
+```
+
+```yaml
+system: databricks
+host: acme-eu1.cloud.databricks.com
+warehouse_id: 4b9b953939869799   # as the page of the warehouse shows it
+catalog: shop
+schema: sales                    # without it, a table is looked for in "default"
+client_id: 7f1c0f5e-…            # the application ID of the service principal
+```
+
+- The secret of the connection is the OAuth secret of the service principal. It ends on the day that Databricks says when somebody makes it, so put the new one into the connection before.
+- `most_seconds` is between 5 and 50, because the call that sends a question waits for its answer, and Databricks lets no call wait for a shorter or a longer time. When it is over, Databricks ends the question itself, also when the Runtime is gone.
+- Names have no capitals there. One with a space or a sign stands in backticks in a query, and a quote in a text has a backslash before it: `where owner = 'O\'Brien'`. A text that begins with `r'` and has a backslash before a quote is refused.
+- A table in another catalog has three parts: `table: crm.public.contacts`.
+- A list is JSON in a query: `where order_no in (select explode(from_json(:orderNos, 'array<string>')))`.
+- Groups count: a right that a group of the service principal has is one of its own, and a right for a catalog or a schema holds for the tables in it.
+- A query that calls another system (`http_request`, `remote_query`, `ai_query`) is refused, and so is one with `|>`.
+- What a question did read comes from the list of its questions, where Databricks also shows the area, the agent and the run as tags.
 
 ## Reads in the name of a person
 

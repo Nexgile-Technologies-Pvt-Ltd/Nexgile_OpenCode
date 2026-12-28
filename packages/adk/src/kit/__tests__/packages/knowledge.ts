@@ -14,7 +14,7 @@ const FOUND = {
   valid: { from: '2027-01-01', until: null },
 } as const
 const findRule = read('find-rule', { title: 'Find the rule for a refund', connection: 'rules', call: ({ input }) => ({ search: input.question, limit: 5 }), use: 'decide', ...FOUND })
-const lookIntoHandbook = read('look-into-handbook', { title: 'Look into the handbook', connection: 'handbook', call: ({ input }) => ({ search: input.question, by: 'both', limit: 5 }), use: 'explain', ...FOUND })
+const lookIntoHandbook = read('look-into-handbook', { title: 'Look into the handbook', connection: 'handbook', call: ({ input }) => ({ search: input.question, by: 'both', where: [{ field: 'valid from', is: 'at_most', today: true, orEmpty: true }] }), use: 'explain', ...FOUND })
 
 const refundAnswers = agent('refund-answers', {
   title: 'Answers about refunds',
@@ -63,6 +63,7 @@ Damaged goods are refunded with 100 percent of the price when a photo is there.
 })
 const handbook = document('handbook', {
   title: 'Handbook of the shop',
+  fields: { 'valid from': '2026-01-01' },
   body: `# After a refund
 
 The customer hears of the refund by email on the same day. Finance pays it within five working days.

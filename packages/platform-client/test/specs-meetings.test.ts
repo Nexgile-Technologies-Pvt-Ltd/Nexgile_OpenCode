@@ -1,0 +1,73 @@
+import { describe, expect, test } from 'bun:test'
+import { MEETING_LIMITS, MeetingPoint, MeetingPoints, ReadMeetingBody, SPECS_MEETINGS_ROUTES, SuggestMeetingPointsBody, UpdateMeetingPointBody } from '../src/index.ts'
+
+const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
+
+const point = {
+  id: id(1),
+  kind: 'change',
+  state: 'open',
+  ticked: true,
+  place: { type: 'page', documentId: id(2), kind: 'requirements', specSlug: 'basket-merge', name: null, title: 'Basket merge', folder: ['Checkout'], at: '1.2' },
+  was: 'THE shop SHALL keep one line for it',
+  text: 'THE shop SHALL keep one line with the higher number',
+  short: 'Changes 1.2: the higher number is kept',
+  notBefore: null,
+  phase: null,
+  who: null,
+  quote: 'Then we keep the higher number.',
+  second: 452,
+  speaker: 'Jonas',
+  droppedSecond: null,
+  maySuggest: true,
+  result: null,
+  problem: null,
+  doneBy: null,
+  asked: null,
+}
+
+describe('KNW-4: what a meeting decided', () => {
+  test('four routes of a file, for a signed-in person: a program neither reads a meeting nor suggests from it', () => {
+    expect(Object.values(SPECS_MEETINGS_ROUTES).map((r) => [r.id, r.method, r.path.replace('/api/v1/orgs/:orgId/spec-projects/:projectId/meetings/:fileId', ''), r.auth, r.scope])).toEqual([
+      ['specs.meetings.get', 'GET', '', 'session', 'org'],
+      ['specs.meetings.read', 'POST', '/read', 'session', 'org'],
+      ['specs.meetings.update', 'PATCH', '/points/:pointId', 'session', 'org'],
+      ['specs.meetings.suggest', 'POST', '/suggest', 'session', 'org'],
+    ])
+  })
+
+  test('one press names its points: one to a hundred of them, and nothing that they should say', () => {
+    const some = (n: number) => ({ points: Array.from({ length: n }, (_, i) => id(i)) })
+    expect([0, 1, MEETING_LIMITS.suggest, MEETING_LIMITS.suggest + 1].map((n) => SuggestMeetingPointsBody.safeParse(some(n)).success)).toEqual([false, true, true, false])
+    for (const body of [{}, { points: ['x'] }, { ...some(1), text: 'Something else' }]) expect([body, SuggestMeetingPointsBody.safeParse(body).success]).toEqual([body, false])
+    expect(ReadMeetingBody.parse({})).toEqual({ again: false })
+  })
+
+  test('another place is a page, or a new one with a name in one line and at most six folders above it', () => {
+    const at = (place: object) => UpdateMeetingPointBody.safeParse({ place }).success
+    const folders = (n: number) => Array.from({ length: n }, (_, i) => `F${i}`)
+    expect(UpdateMeetingPointBody.parse({ place: { type: 'new', title: '  Gift cards ', folder: ['Checkout'] } })).toEqual({ place: { type: 'new', title: 'Gift cards', folder: ['Checkout'] } })
+    expect([at({ type: 'page', documentId: id(2) }), at({ type: 'new', title: 'A', folder: folders(6) }), at({ type: 'new', title: 'A'.repeat(120), folder: [] })]).toEqual([true, true, true])
+    for (const wrong of [{ type: 'page', documentId: 'x' }, { type: 'new', title: ' ', folder: [] }, { type: 'new', title: 'A/B', folder: [] }, { type: 'new', title: 'A\nB', folder: [] }, { type: 'new', title: 'A', folder: folders(7) }, { type: 'new', title: 'A', folder: ['..\\x'] }, { type: 'new', title: 'A'.repeat(121), folder: [] }, { type: 'phase', phaseId: id(3), name: 'One' }]) expect([wrong, at(wrong)]).toEqual([wrong, false])
+    expect([UpdateMeetingPointBody.safeParse({}).success, UpdateMeetingPointBody.safeParse({ ticked: false }).success, UpdateMeetingPointBody.safeParse({ ticked: false, text: 'x' }).success]).toEqual([false, true, false])
+  })
+
+  test('a point says what was said, where it goes and what became of it; nobody is named that the project does not name', () => {
+    expect(MeetingPoint.parse(point)).toEqual(point as never)
+    const other = [
+      { kind: 'page', place: { type: 'new', title: 'Gift cards', folder: ['Checkout', 'Payment'], foldersThere: 1 }, was: null },
+      { kind: 'page', place: { type: 'phase', phaseId: id(4), name: 'Phase 2' }, notBefore: 'February', phase: { id: id(4), name: 'Phase 2' }, text: '' },
+      { kind: 'todo', place: null, who: 'Mia', second: null, speaker: null },
+      { state: 'done', result: { type: 'work_item', id: id(5), key: 'SHOP-12', status: 'open' }, doneBy: { id: null, name: null } },
+      { state: 'asked', maySuggest: false, asked: { who: { id: id(6), name: 'Eddie Editor' }, by: { id: id(7), name: 'Victor Viewer' } } },
+    ]
+    for (const part of other) expect([part, MeetingPoint.safeParse({ ...point, ...part }).success]).toEqual([part, true])
+    for (const part of [{ kind: 'decision' }, { state: 'accepted' }, { short: 'x'.repeat(201) }, { second: -1 }, { problem: 'no' }, { place: { type: 'page', documentId: id(2) } }]) expect([part, MeetingPoint.safeParse({ ...point, ...part }).success]).toEqual([part, false])
+  })
+
+  test('nobody had it read yet: no reading and no points, and why it cannot be read', () => {
+    const none = { fileId: id(9), reading: null, points: [], notReadable: 'no_text', mayTake: false, isRestricted: false }
+    expect(MeetingPoints.parse(none)).toEqual(none as never)
+    expect(MeetingPoints.safeParse({ ...none, notReadable: 'secret' }).success).toBe(false)
+  })
+})

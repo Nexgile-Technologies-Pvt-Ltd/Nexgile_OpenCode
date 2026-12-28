@@ -185,6 +185,39 @@ describe('what the system says about a no', () => {
     expect(await said(403, 'no', 'text/plain')).toBe('refused: The account of the connection may not do this in the system "ledger" (HTTP 403).')
   })
 
+  test('AWS has no 401: which of its answers with 403 or 400 are about the key, and which about a right or the call', async () => {
+    const said = async (status: number, body: string, headers: Record<string, string>) => {
+      const server = await wire(() => answer(status, body, headers))
+      const outcome = await connected({ url: server.url }).connector.write(callOf(POST))
+      return outcome.kind === 'done' ? 'done' : `${outcome.kind} ${outcome.code}`
+    }
+    const json = { 'content-type': 'application/x-amz-json-1.1' }
+    const s3 = (code: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<Error><Code>${code}</Code><Message>The AWS Access Key Id you provided does not exist in our records.</Message><RequestId>4442587FB7D0A2F9</RequestId></Error>`
+    const query = (code: string) => `<ErrorResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/"><Error><Type>Sender</Type><Code>${code}</Code><Message>no</Message></Error></ErrorResponse>`
+    const OF_THE_KEY: Array<[number, string, Record<string, string>]> = [
+      [403, '{"message":"The security token included in the request is invalid."}', { ...json, 'x-amzn-errortype': 'UnrecognizedClientException' }],
+      [403, '{}', { 'x-amzn-errortype': 'InvalidSignatureException:http://internal.amazon.com/coral/com.amazon.coral.service/' }],
+      [400, '{"__type":"com.amazon.coral.service#UnrecognizedClientException","message":"no"}', json],
+      [400, '{"__type":"ExpiredTokenException"}', json],
+      [403, s3('InvalidAccessKeyId'), { 'content-type': 'application/xml' }],
+      [403, s3('SignatureDoesNotMatch'), { 'content-type': 'application/xml' }],
+      [400, s3('ExpiredToken'), { 'content-type': 'application/xml' }],
+      [403, query('InvalidClientTokenId'), { 'content-type': 'text/xml' }],
+    ]
+    for (const [status, body, headers] of OF_THE_KEY) expect([body, headers, await said(status, body, headers)]).toEqual([body, headers, 'refused sign_in_needed'])
+    const OF_SOMETHING_ELSE: Array<[number, string, Record<string, string>, string]> = [
+      [403, '{"message":"User: arn:aws:iam::123456789012:user/x is not authorized"}', { ...json, 'x-amzn-errortype': 'AccessDeniedException' }, 'not_allowed'],
+      // an address that nobody has there, whatever the key is
+      [403, '{"message":"Missing Authentication Token"}', { ...json, 'x-amzn-errortype': 'MissingAuthenticationTokenException' }, 'not_allowed'],
+      [403, s3('AccessDenied'), { 'content-type': 'application/xml' }, 'not_allowed'],
+      [400, '{"__type":"ValidationException","message":"InvalidAccessKeyId is no field"}', json, 'server_refused'],
+      [404, s3('InvalidAccessKeyId'), { 'content-type': 'application/xml' }, 'not_found'],
+      [403, '["UnrecognizedClientException"]', json, 'not_allowed'],
+      [403, '{"__type":{"a":1}}', json, 'not_allowed'],
+    ]
+    for (const [status, body, headers, code] of OF_SOMETHING_ELSE) expect([body, await said(status, body, headers)]).toEqual([body, `refused ${code}`])
+  })
+
   test('a proxy that has another way beside a name with a password does not know this login; one without that way says which it takes', async () => {
     const said = async (offers: string | null) => {
       const server = await wire(() => answer(407, '', offers === null ? {} : { 'proxy-authenticate': offers }))

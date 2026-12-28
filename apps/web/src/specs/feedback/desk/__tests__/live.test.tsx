@@ -69,7 +69,7 @@ describe('a theme that is live', () => {
     expect(text).toContain('Fixed: The basket is empty')
     expect(markup).not.toContain('data-desk-send')
     expect(markup).not.toContain('data-desk-delivery')
-    expect(markup).toContain('href="/o/acme/specs/SHOP/settings/feedback-form"')
+    expect(markup).toContain('href="/o/acme/specs/SHOP/feedback/connect?open=form"')
     // the server's clock may be a little ahead of ours
     expect(textOf(box({ told: told({ at: '2027-01-14T12:00:09.000Z' }) }))).toContain('Mia Member told 6 people just now.')
     // one that went out by itself needs no such line

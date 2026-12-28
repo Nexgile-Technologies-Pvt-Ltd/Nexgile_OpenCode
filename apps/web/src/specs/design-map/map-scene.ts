@@ -20,6 +20,8 @@ const WIDTH = { part: [132, 188], piece: [180, 252] } as const
 type Widths = readonly [least: number, most: number]
 const WORD_WIDTH = 128
 export const PAD = 14
+/** The sign "Do not touch" before its words, and the room after it. */
+export const MARK = { size: 13, gap: 5 } as const
 /** A pill has less room at its corners. */
 const PAD_PILL = 24
 const NAME_LINES = 4
@@ -30,6 +32,8 @@ export interface BoxWords {
   name: string
   line: string | null
   state: BoxSign | null
+  /** That things in its code must not be touched (MAP-5). */
+  mark: string | null
 }
 
 export type BoxShape = 'person' | 'part' | 'store' | 'outside' | 'group' | 'open'
@@ -43,6 +47,7 @@ export interface SceneBox extends Rect {
   name: string[]
   line: string[]
   state: (BoxWords['state'] & { width: number }) | null
+  mark: { words: string; width: number } | null
   isRightToLeft: boolean
 }
 export interface SceneArrow {
@@ -82,8 +87,8 @@ interface Sized {
 function widthOf(item: ShownItem, [least, most]: Widths, wordsOf: (item: ShownItem) => BoxWords, measure: Measure): number {
   const shape = shapeOf(item)
   if (shape === 'open') return least
-  const { name, line, state } = wordsOf(item)
-  const words = Math.max(measure(name, NAME), line === null ? 0 : measure(line, LINE), state ? measure(state.words, STATE) : 0)
+  const { name, line, state, mark } = wordsOf(item)
+  const words = Math.max(measure(name, NAME), line === null ? 0 : measure(line, LINE), state ? measure(state.words, STATE) : 0, mark === null ? 0 : measure(mark, STATE) + MARK.size + MARK.gap)
   return Math.min(most, Math.max(least, Math.ceil(words) + 2 * padOf(shape) + 2))
 }
 
@@ -94,7 +99,7 @@ function sizeOf(item: ShownItem, width: number, wordsOf: (item: ShownItem) => Bo
     // a line is at most as long as the platform gives it: all of it is shown
     line: words.line === null ? [] : linesOf(words.line, room, LINE, measure),
   })
-  const heightOf = (text: { name: string[]; line: string[] }) => text.name.length * LINE_HEIGHT.name + text.line.length * LINE_HEIGHT.line
+  const heightOf = (text: { name: string[]; line: string[] }) => text.name.length * LINE_HEIGHT.name + text.line.length * LINE_HEIGHT.line + (words.mark === null ? 0 : LINE_HEIGHT.state)
   if (shape !== 'open') {
     const text = written(width - 2 * padOf(shape))
     return { item, shape, words, ...text, width, height: heightOf(text) + (words.state ? LINE_HEIGHT.state : 0) + 2 * (PAD - 1) + (shape === 'store' ? 6 : 0), inside: null }
@@ -124,7 +129,7 @@ function sceneOf(items: readonly ShownItem[], arrows: readonly ShownArrow[], wid
   const layout = isInside ? layoutMap(layoutItems, layoutArrows, IN_PART) : layoutMap(layoutItems, layoutArrows)
   const boxes = layout.boxes.flatMap((at): SceneBox[] => {
     const { item, shape, words, name, line, inside } = sized.get(at.id)!
-    const box: SceneBox = { id: at.id, x: at.x, y: at.y, width: at.width, height: at.height, item, shape, isInside, name, line, state: words.state && { ...words.state, width: Math.ceil(measure(words.state.words, STATE)) }, isRightToLeft: isRightToLeft(words.name) }
+    const box: SceneBox = { id: at.id, x: at.x, y: at.y, width: at.width, height: at.height, item, shape, isInside, name, line, state: words.state && { ...words.state, width: Math.ceil(measure(words.state.words, STATE)) }, mark: words.mark === null ? null : { words: words.mark, width: Math.ceil(measure(words.mark, STATE)) }, isRightToLeft: isRightToLeft(words.name) }
     return [box, ...(inside?.boxes ?? []).map((p) => ({ ...p, x: p.x + at.x + PAD, y: p.y + at.y + inside!.top }))]
   })
   const innerArrows = layout.boxes.flatMap((at) => {

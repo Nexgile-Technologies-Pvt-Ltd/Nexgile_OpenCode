@@ -8,7 +8,7 @@ import { partOfPath, type Json, type PartName, type StepPath } from '@nexgile/ag
 import { isError, pictureOf } from '@nexgile/agent-picture'
 import { titlesOf } from '../canvas/facts'
 import { FieldForm, type FieldFormProps } from '../form/FieldForm'
-import { fieldOfKind, isOfOtherKind } from '../form/labels'
+import { fieldOfKind, isOfBases, isOfOtherKind } from '../form/labels'
 import { followsOf } from '../ready/systems'
 import { ABOUT_RIGHTS } from './AllowIt'
 import { isAboutMail, MailPreview } from './MailPreview'
@@ -44,6 +44,7 @@ export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onR
   }, [findings, file])
   const titles = useMemo(() => (part === 'workflows' ? titlesOf(pictureOf(file, lookAt(files, file)?.value)) : undefined), [part, files, file])
   const kind = part === 'connections' && field?.input.kind === 'group' ? field.input.fields.find((one) => one.path.at(-1) === 'kind')?.value : undefined
+  const call = part === 'reads' ? (lookAt(files, file)?.value as { call?: unknown } | undefined)?.call : undefined
   if (!field) return <p className="text-label-sm text-secondary" data-not-readable="">{t('studio.canvas.notReadable', { file })}</p>
   const onSet = (at: StepPath, value: Json | undefined, label: string) => {
     const own = at.slice(path.length)
@@ -58,7 +59,7 @@ export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onR
     <FieldForm
       field={field} title={title} files={files} file={file} part={part} titles={titles} hasConnections={hasConnections} hasBases={hasBases} hasFiles={hasFiles} systems={systems} disabled={isLocked} first={first} last={[...last, 'id']} opened={kind === undefined ? opened : [...(opened ?? []), ...fieldOfKind(kind)]} onSet={onSet} onOpen={onOpen} onNew={onNew} asksWay={asksWay}
       // What the package has shows in any case: it holds, whatever is offered here
-      isHidden={(at, one) => (isHidden?.(at, one) ?? false) || (one.value === undefined && ((!hasMails && isAboutMail(part, at, path)) || (kind !== undefined && isOfOtherKind(at.at(-1), kind))))}
+      isHidden={(at, one) => (isHidden?.(at, one) ?? false) || (one.value === undefined && ((!hasMails && isAboutMail(part, at, path)) || (!hasBases && isOfBases(part, at, call)) || (kind !== undefined && isOfOtherKind(at.at(-1), kind))))}
       below={(at) => hasMails && at.at(-1) === 'mail' && isAboutMail(part, at, path) && <MailPreview model={editing.model} file={file} path={at} />}
       problemAt={(at) => (at.length > path.length ? (problems.get(at.join('.')) ?? null) : null)}
     />

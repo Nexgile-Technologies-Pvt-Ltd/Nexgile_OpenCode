@@ -31,6 +31,8 @@ export interface AzureIdentity {
   audience: string
   /** The field of the settings that says who the program is. */
   setting: string
+  /** Where else it may stand, for whoever has never opened the settings file. */
+  orOnPage?: string
 }
 export interface AzureParts {
   fetch: Fetch
@@ -67,11 +69,12 @@ const wordIn = (body: unknown): string | null => {
 }
 
 /** Tokens of the program for one service of Azure. */
-export function azureLogin({ access, signInAddress, audience, setting }: AzureIdentity, { fetch, own, now, machineAddress = MACHINE, env = process.env }: AzureParts): Access {
+export function azureLogin({ access, signInAddress, audience, setting, orOnPage }: AzureIdentity, { fetch, own, now, machineAddress = MACHINE, env = process.env }: AzureParts): Access {
   const readProof = (place: KeyPlace) => readOwn(own, place, 'The Runtime has nothing to sign in to Azure with.')
+  const look = `Look at "${setting}" in the settings${orOnPage === undefined ? '' : `, or at ${orOnPage}`}.`
   const refused = ({ status, body }: Answer, why: string): SecretUnreadable => {
     const said = [codeIn(body) ?? wordIn(body)].filter((one) => one !== null)
-    return new SecretUnreadable('not_allowed', `Azure does not let the Runtime in (HTTP ${[status, ...said].join(', ')}). ${why === '' ? '' : `${why} `}Look at "${setting}" in the settings.`)
+    return new SecretUnreadable('not_allowed', `Azure does not let the Runtime in (HTTP ${[status, ...said].join(', ')}). ${why === '' ? '' : `${why} `}${look}`)
   }
 
   async function ofMachine(identity: string | null): Promise<Answer> {
@@ -116,7 +119,7 @@ export function azureLogin({ access, signInAddress, audience, setting }: AzureId
       const at = Math.floor(now().getTime() / 1000)
       return signedJwt('PS256', certificateHead('x5t#S256', chain), { aud: address, iss: clientId, sub: clientId, jti: randomUUID(), iat: at, nbf: at - 30, exp: at + ASSERTION_S }, key)
     } catch (error) {
-      if (error instanceof UnusableKey) throw new SecretUnreadable('not_usable', `The certificate of the client ${error.message}. Look at "${setting}" in the settings.`)
+      if (error instanceof UnusableKey) throw new SecretUnreadable('not_usable', `The certificate of the client ${error.message}. ${look}`)
       throw error
     }
   }

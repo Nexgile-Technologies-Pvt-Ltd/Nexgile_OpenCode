@@ -953,6 +953,15 @@
   "rule_samples": {
     "optional": true
   },
+  "word_changes": {
+    "optional": true
+  },
+  "word_change_jobs": {
+    "optional": true
+  },
+  "word_change_texts": {
+    "optional": true
+  },
   "rule_sightings": {
     "optional": true
   },
@@ -1161,6 +1170,12 @@
     "optional": true
   },
   "spec_imports": {
+    "optional": true
+  },
+  "spec_meeting_points": {
+    "optional": true
+  },
+  "spec_meeting_readings": {
     "optional": true
   },
   "spec_migration_rehearsals": {

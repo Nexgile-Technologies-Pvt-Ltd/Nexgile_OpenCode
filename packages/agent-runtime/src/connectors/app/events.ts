@@ -8,7 +8,7 @@ import { accountIn, entryInEvent, isMeant, signedBytes, startIn } from '@nexgile
 import type { AppEvent, StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import type { AppEntry, EventFound, Json, JsonObject, NotProvenEvent, SentEvent, WaitingStart } from '../../contracts/index.ts'
-import { SecretUnreadable } from '../../secrets/index.ts'
+import { type SecretsToTry, SecretUnreadable } from '../../secrets/index.ts'
 import { choiceProblem, entryFor, isWanted } from './happened.ts'
 import { type Apps, openApp, type OpenApp } from './settings.ts'
 
@@ -21,7 +21,8 @@ export interface AppEventsDeps {
   apps?: Apps
   /** The ready connections of an area: their settings, and the name of the secret with which each signs in. */
   connectionsIn(areaId: string): Promise<ReadonlyArray<{ name: string; settings: JsonObject; secret: string | null }>>
-  secretOf(areaId: string, name: string): Promise<string>
+  /** With the one before, while that one goes on: the program that sends the events may still sign with it. */
+  secretOf(areaId: string, name: string): Promise<SecretsToTry>
   /** The secrets that are only for events: one, or two while it is changed. */
   eventSecretsOf(areaId: string, connection: string): ReadonlyArray<() => Promise<string>>
   /** Whose account a connection has, as the system calls it. Null: nobody can say it now. */
@@ -102,12 +103,16 @@ export class AppEvents {
   }
 
   /** One that is only for events comes first: a person's key says nothing about the program that sends them. */
-  private placesOf(areaId: string, { name, open, secret }: Known, signature: AppEvent['signature']): Array<{ read: () => Promise<string>; isOwn: boolean }> {
-    const own = this.deps.eventSecretsOf(areaId, name).map((read) => ({ read, isOwn: true }))
+  private placesOf(areaId: string, { name, open, secret }: Known, signature: AppEvent['signature']): Array<{ read: () => Promise<string[]>; isOwn: boolean }> {
+    const own = this.deps.eventSecretsOf(areaId, name).map((read) => ({ read: async () => [await read()], isOwn: true }))
     if (own.length > 0 || signature.secret === 'own' || secret === null) return own
     const { sign_in: signIn } = open
     const isOfProgram = typeof signIn === 'object' && ('oauth' in signIn || 'area' in signIn || 'person' in signIn)
-    return isOfProgram ? [{ read: () => this.deps.secretOf(areaId, secret), isOwn: false }] : []
+    const read = async () => {
+      const { value, old } = await this.deps.secretOf(areaId, secret)
+      return [value, ...(old ? [old.value] : [])]
+    }
+    return isOfProgram ? [{ read, isOwn: false }] : []
   }
 
   /** Null: the sender knows the secret, and signed it just now. */
@@ -118,9 +123,9 @@ export class AppEvents {
     let away: unknown = null
     for (const signature of signatures) {
       for (const { read, isOwn } of this.placesOf(areaId, known, signature)) {
-        let secret: string
+        let secrets: string[]
         try {
-          secret = await read()
+          secrets = await read()
         } catch (error) {
           if (!(error instanceof SecretUnreadable)) throw error
           // that a secret cannot be read, the operators know from whoever reads it
@@ -128,14 +133,16 @@ export class AppEvents {
           reason = 'wrong_signature'
           continue
         }
-        const key = Buffer.from(secret, 'utf8')
-        if (isOwn && key.byteLength < LEAST_OWN_BYTES) {
-          reason = 'short_secret'
-          continue
+        for (const secret of secrets) {
+          const key = Buffer.from(secret, 'utf8')
+          if (isOwn && key.byteLength < LEAST_OWN_BYTES) {
+            reason = 'short_secret'
+            continue
+          }
+          const found = held(signature, key, sent, this.deps.now())
+          if (found === null) return null
+          if (reason !== 'old_time') reason = found
         }
-        const found = held(signature, key, sent, this.deps.now())
-        if (found === null) return null
-        if (reason !== 'old_time') reason = found
       }
     }
     if (away !== null) throw away

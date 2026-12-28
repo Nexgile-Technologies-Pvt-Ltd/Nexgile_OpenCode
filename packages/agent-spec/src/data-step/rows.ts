@@ -17,7 +17,7 @@ import type { ColumnType, FileTable, TableColumn } from '../schema/workflows.ts'
 /** A list that is made of a file has at most so many items. */
 export const MOST_FILE_ROWS = 200_000
 /** So many filled rows are looked through for the one with the headings. Above a table stand a title, a date and an address, and no more. */
-const ROWS_ABOVE = 100
+export const ROWS_ABOVE = 100
 
 /** What stands in a cell. An empty cell is none. */
 export type FileCell =
@@ -39,6 +39,12 @@ export interface FileRow {
   width?: number
 }
 
+/** The names of the sheets are words of the file, so none of them is told. */
+export const noSheet = (sheet: string | number, there: number): RowsRead => ({
+  ok: false, code: 'wrong_value',
+  message: `The file has no sheet ${typeof sheet === 'number' ? `number ${sheet}` : `"${sheet}"`}.${there > 0 ? ` It shows ${there} ${there === 1 ? 'sheet' : 'sheets'}.` : ''}`,
+})
+
 export type RowsRead = { ok: true; rows: Json[] } | { ok: false; code: 'wrong_value' | 'too_large'; message: string }
 
 class Refused extends Error {
@@ -54,7 +60,7 @@ const KIND: Readonly<Record<ColumnType, string>> = { text: 'a text', whole: 'a w
 
 /** `AB` is 27. */
 export const columnOf = (letters: string): number => [...letters].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1
-function lettersOf(column: number): string {
+export function lettersOf(column: number): string {
   const rest = column % 26
   return `${column < 26 ? '' : lettersOf((column - rest) / 26 - 1)}${String.fromCharCode(65 + rest)}`
 }

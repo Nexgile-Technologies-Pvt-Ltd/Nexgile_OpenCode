@@ -1,14 +1,9 @@
 /** Which servers of the company an area asks, where, and what follows while one of them does not answer (SAF-7). Without one, nobody is asked. */
+import { AWAY_RULES, type AwayRule, FOUND_RULES, type FoundRule, USUAL_CHECK_PLACES } from '@nexgile/agent-spec/content-rules'
 import { isCloudKind } from './clouds/servers.ts'
 import { CONTENT_PLACES, type ContentPlace, type Json } from '../contracts/index.ts'
 
-/** From the mildest to the strictest. `ask`: a person decides, as if the server had said so. */
-export const AWAY_RULES = ['go_on', 'ask', 'stop'] as const
-export type AwayRule = (typeof AWAY_RULES)[number]
-
-/** What follows when the service of a cloud reports something, and does not hold it back by itself. From the mildest to the strictest. */
-export const FOUND_RULES = ['note', 'ask', 'refuse'] as const
-export type FoundRule = (typeof FOUND_RULES)[number]
+export { AWAY_RULES, type AwayRule, FOUND_RULES, type FoundRule }
 
 export interface AreaCheck {
   /** Of values and texts, for a server that is asked over HTTP. An OPA server is asked about every read and action, so it has none. */
@@ -21,8 +16,7 @@ export interface AreaCheck {
 export type AreaChecks = Readonly<Record<string, AreaCheck>>
 
 export const NO_CHECKS: AreaChecks = {}
-/** What leaves is where a company has rules of its own most often: an order, a delivery, an answer to a customer. */
-export const USUAL_PLACES: readonly ContentPlace[] = ['to_system']
+export const USUAL_PLACES = USUAL_CHECK_PLACES
 export const USUAL_FOUND: FoundRule = 'ask'
 
 const inOrder = (places: Iterable<ContentPlace>): ContentPlace[] => CONTENT_PLACES.filter((place) => new Set(places).has(place))

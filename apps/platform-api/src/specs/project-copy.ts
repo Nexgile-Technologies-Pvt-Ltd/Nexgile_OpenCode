@@ -522,7 +522,7 @@ async function copySettings(c: Copying): Promise<void> {
     await tx.named('specs.project_copy.settings')`
       update spec_projects t
       set settings = s.settings, drift_checks = s.drift_checks, drift_conclusion_on_difference = s.drift_conclusion_on_difference,
-          drift_comment = s.drift_comment, drift_fork_prs = s.drift_fork_prs, drift_settings_updated_by = ${c.actor.userId}, updated_at = ${at}
+          speaker_names = s.speaker_names, drift_comment = s.drift_comment, drift_fork_prs = s.drift_fork_prs, drift_settings_updated_by = ${c.actor.userId}, updated_at = ${at}
       from spec_projects s
       where t.org_id = ${tx.orgId} and t.id = ${c.projectId} and s.org_id = ${tx.orgId} and s.id = ${c.sourceId}`
     // the work item statuses (WI-4): the new project has no items, so its list is simply the old one's

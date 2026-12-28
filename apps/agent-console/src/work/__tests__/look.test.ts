@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 import { contrast, giveColour, isColour, MODES, rolesOf } from '../look.ts'
 
-const tokens = await Bun.file(new URL('../../../../../packages/ui/src/styles/tokens.css', import.meta.url)).text()
+const tokens = await Bun.file(new URL(import.meta.resolve('@nexgile/ui/styles/tokens.css'))).text()
 const mix = (top: string, bottom: string, part: number): string =>
   `#${[1, 3, 5].map((at) => Math.round(Number.parseInt(top.slice(at, at + 2), 16) * part + Number.parseInt(bottom.slice(at, at + 2), 16) * (1 - part)).toString(16).padStart(2, '0')).join('')}`
 

@@ -35,6 +35,7 @@ curl -X PUT "$RUNTIME/api/v1/areas/finance/knowledge-bases/refund-rules/document
 
 - It takes PDF, Word (`.docx`), web pages, Markdown, tables (CSV) and text, up to 50 MB for a file. In an area with `files` among its `features` it takes Excel, PowerPoint, emails and archives too, and [everything else that an agent reads](files.md#what-an-agent-reads-of-a-file).
 - **The name says which document it is.** The next file under this name is a new version of the same document, and never a second one. The same content once more changes nothing.
+- **What is known about it beside its text**, such as its country, its language or the day from which it holds, are its [fields](#only-some-of-the-documents). A Markdown file says them in its head, and for every file they can be said with it: `&fields={"country":["DE","AT"]}`, encoded for an address.
 - **Its title and its address stay** until somebody says others (`title`, `address`: where a person finds the original). A Markdown file can say its title itself, in a head between two lines of `---` at its beginning (`title: Late orders`). The head is no text of the document. A new document without a title is called like its file.
 - It is read in the background, about 60 thousandths of a second for a text and longer for a large PDF. `wait` holds the answer back until it is done, for up to 30 seconds.
 - Many documents at once are one **change**: up to 200 come and go together and answer in one step. Nobody finds half of a change. The texts stand in its body as Markdown, or the files are handed in first and the change names their numbers:
@@ -79,6 +80,28 @@ A read searches in it exactly as in other documents ([knowledge.md](knowledge.md
 - **Everything else is as for each other tool**: rules, limits, stops, approvals, the check of content and the record. A search in a base goes through the same gateway, and there is no other way in.
 - Before an action that rests on a document, the Runtime looks at the document again. When its text or its approval has changed, nothing is done, and the agent looks and decides again.
 
+### Only some of the documents
+
+"Only what holds in the country of this case": a read says it with `where`, and a base can say it for everybody.
+
+```yaml
+call:
+  search: "${input.question}"
+  where:
+    - { field: country, is: equals, case: country }                       # a field of the case
+    - { field: valid from, is: at_most, today: true, or_empty: true }     # the day of the search, and documents that say no day
+```
+
+- **A field** is a word or two that somebody gives a document, with one value or several: `country: [DE, AT]`. Small and capital letters are the same in names and values.
+- **What it is compared with** is a fixed `value`, a field of the case (`case`) or the day of the search in the time zone of the area (`today`). `is` takes `equals`, `not_equals`, `one_of`, `begins_with`, `is_empty`, `is_not_empty`, and `less`, `at_most`, `more`, `at_least` for numbers and days such as 2027-01-31.
+- **A field of the case never comes from a model.** The Runtime takes it from what the workflow gives the step, before anything is searched. An agent cannot say another one, leave it out or widen it.
+- **When the case does not say it, nothing is searched**, and never the documents of all countries. The agent or the workflow hears which field is empty, and that a person has to fill it in.
+- **A document without the field is not found**, unless the condition says `or_empty: true`.
+- The agent hears that it has searched only some of the documents, and by which fields. So it says "I found nothing in these" and not "there is no rule". The note names no value.
+- All conditions hold together, those of the base and those of the read. Rights hold beside them, as always.
+
+Who changes documents can say fields for one that is there already, without bringing its text again: `{ "put": [{ "name": "late-orders", "fields": { "country": ["DE"] } }] }`. What a person says wins over the head of the file, and stays when the next file comes.
+
 ### From documents of a package to a base
 
 One command moves them, with an access key whose role is `builder` or `administrator`:
@@ -96,6 +119,38 @@ nexgile-agents documents move my-agent --base refund-rules
 ### On your machine
 
 `nexgile-agents dev` has a Runtime of its own, in which nobody has made a base. So it makes each base that the package names, with the documents of `test_documents`, and approves them, so that `use: decide` works too. A saved document is in its base for the next run. Write `features: [knowledge]` into [`.nexgile-dev.yaml`](dev.md#business-systems-and-more). A base that you have made there yourself stays as it is. A recording (`--record`) has what the searches found, so a replay needs no document.
+
+## How it is searched
+
+A base says itself how it is searched, so that no package has to be changed for it. A new base has settings with which 58 of 60 known questions find the right part among the first five ([measured](search.md#measured)), and none that we have tried finds it for more than 59. Change one when you see that something is not found, or that something wrong is.
+
+`GET …/settings` shows them, and `PATCH …/settings` changes those that it names. Whoever brings documents may change them.
+
+| Setting | What it does | When it helps, and what it costs |
+| --- | --- | --- |
+| `by` (`both`) | `words`, `meaning` or `both` | Words find names, numbers and codes. The meaning finds a rule in other words and in another language, and needs [a model](search.md#switch-it-on) |
+| `meaning` (0.6) | How much the meaning counts beside the words, 0 to 1 | Higher when people ask in their own words, lower when they ask for exact names. Costs nothing |
+| `limit` (5) | Parts that an agent gets, 1 to 50 | More of them miss less, and cost tokens in each answer |
+| `least` (0) | The lowest score. A part with a lower one is given to no agent | When something wrong is worse than nothing. With 0.4, three more of 20 questions that no document answers find nothing, and two of 60 right parts are lost. At most 0.95 |
+| `alike` (`keep`) | `once`: a part that says the same as a better one stands behind those that say something else | When many documents repeat each other. A part with another number is never the same: 14 days are not 30 days. Costs nothing |
+| `sort` (off) | A [second model](search.md#the-model-that-sorts) reads the best parts again, together with the question | When the right part is found, and not at the top: 49 of 60 stand first in place of 46. Each search takes a tenth of a second more |
+| `draft` (off), `draftUsd` (1) | A model writes a possible answer first, and what is like it is found (called HyDE) | When questions are short and documents long-winded. Each search waits some seconds and costs money, at most `draftUsd` a day |
+| `where` (none) | Only documents whose [fields](#only-some-of-the-documents) fit | For a base in which some documents are for nobody yet |
+| `length` (1,600), `shared` (0) | Letters of a part, and how many of them stand in the next one again | Short parts help with lists and prices, long ones with contracts. **All documents are read again** |
+
+- **The score** says how well a part fits, from 0 to 1. Its words and its meaning both count, and either is enough. A rare word counts more than one that stands everywhere, and one that no document has counts most.
+- **What a read of a package says itself wins** over the base (`by`, `limit`). Leave them out in the package, and the base says it. Conditions hold together.
+- **Try it first:** `POST …/search` with `tries` searches once with other settings, and keeps nothing. The answer says for each part its score, by what it was found and at which place, what lies under the lowest score, what made room for others, and what the second model and the draft did. An agent hears the same in the notes of its search, without the text of what it does not get.
+- **For a decision** (`use: decide`) nothing is left out because it is alike, and no draft is used: a decision must not hang on a text that a model has made up.
+- **When a model is away or late, the search goes on without it,** in the first order or with the question alone. The answer and the record of the run say so.
+
+**Settings are a part of the version.** Whoever changes them makes the next one. A run goes on with those with which it began, and going back to an older version brings its settings back. In a base with `needsApproval` the owner approves them like documents.
+
+**Another length needs a new index.** All documents are read again in the background, beside the ones that answer. Until the last one is done, everybody finds what they found before; then the new ones answer in one step. `rebuild` in the settings says how far it is. `DELETE …/settings/rebuild` gives it up. New documents come meanwhile as always, and go first. A document whose file is gone keeps its parts, with a note.
+
+**Two people at once:** send `seen` of the settings that you have looked at. When somebody else was faster, nothing is changed and you hear it (409).
+
+**A base from before there were settings** is searched as it always was, until somebody changes a setting of it.
 
 ## Versions
 
@@ -152,6 +207,9 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | Texts in the body of a change | 8 MB |
 | Files of one person or key on their way into bases | 2,000, or 4 GB |
 | Answers of a search | 50 parts |
+| Fields of a document | 30, each with up to 50 values |
+| Conditions of a base / of a read | 10 / 20 |
+| A part | 200 to 4,000 letters, of which half can stand in the next one again |
 | Days that an old version is kept | 3,650 |
 
 ## When something is not as you expect
@@ -163,6 +221,10 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | `state: unreadable` | `GET …/unreadable` names the documents and why |
 | An agent says "One document was found that may not be used" | It wants to decide, and the version is not approved, or its last day is over |
 | An agent does not find what you find | It works for a person who may not read the document, or for nobody. Or its run began before the last version |
+| An agent finds nothing, and you find the document | Its field does not fit the case, or lies under the lowest score. The notes of the search in the record of the run say which. `POST …/search` shows both |
+| "The field "country" of this case is empty" | A read takes only documents of the country of the case. The workflow has to give the step this field |
+| "The parts stand in their first order" | The model that sorts is not there or is late: [Search by meaning](search.md#the-model-that-sorts) |
+| "The question was searched without a drafted answer" | The sentence says why: no model has the role, it has no price, or the money of the day is used up |
 | "Only words were compared this time" | The meaning of new documents is still being read ([search.md](search.md)) |
 | A run waits at the search with "switched off in this area" | Somebody has taken `knowledge` out of `features`. The run goes on when it is there again |
 
@@ -172,9 +234,10 @@ A base in which an agent or a workflow searches cannot be deleted. The answer na
 | --- | --- |
 | `packages/agent-runtime/migrations/0092_knowledge_bases.sql` | The tables ([database.md](database.md#tables)) |
 | `packages/agent-runtime/src/store/knowledge-bases.ts` | Every query. A base is a shelf of the search, and version N of it is edition N of the shelf ([search.md](search.md#for-developers)) |
-| `packages/agent-runtime/src/knowledge-bases` | `bases.ts`: what people and programs may do. `keeper.ts`: reads what was brought, each file in a process of its own, and makes the version. `rights.ts`: who may what. `owners.ts`: the emails. `users.ts`: which agents search in it. `fill.ts`: a base for a test |
+| `packages/agent-runtime/migrations/0107_how_bases_search.sql` | The settings, the fields of a document, and the new index beside the one that answers |
+| `packages/agent-runtime/src/knowledge-bases` | `bases.ts`: what people and programs may do. `searching.ts`: the settings, and a search of a person. `ask.ts`: one question as the settings say it, the same for agents and people. `drafts.ts`: a drafted answer and its money. `rebuild.ts`: a new index. `keeper.ts`: reads what was brought, each file in a process of its own, and makes the version. `rights.ts`: who may what. `owners.ts`: the emails. `users.ts`: which agents search in it. `fill.ts`: a base for a test |
 | `packages/agent-runtime/src/connectors/knowledge` | How the gateway searches in a base, and `stand-in.ts` for a try of a draft |
 | `apps/agent-runtime/src/knowledge-part.ts`, `src/routes/knowledge-bases.ts` | All of it in the program, as `runtime.bases`, and the routes |
 | `apps/agent-runtime/src/package-tests/bases.ts` | The bases of a test of a package |
 
-What a program holds in work is held for a minute and goes to another one when it ends in the middle: a document is never lost and never there twice. `packages/agent-runtime/src/knowledge-bases/__tests__/killed.integration.ts` ends a program 50 times while it reads 500 documents.
+What a program holds in work is held for a minute and goes to another one when it ends in the middle: a document is never lost and never there twice. `packages/agent-runtime/src/knowledge-bases/__tests__/killed.integration.ts` ends a program 50 times while it reads 500 documents, and `rebuild-killed.integration.ts` 50 times while it makes a new index.

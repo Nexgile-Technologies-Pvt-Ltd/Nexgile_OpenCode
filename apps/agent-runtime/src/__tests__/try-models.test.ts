@@ -92,6 +92,30 @@ test('a model for the search by meaning makes the vectors of two texts, and one 
   }
 })
 
+test('a model that sorts puts the answer first, and one with the name of a model that writes is asked in its own way', async () => {
+  const embeddings = startEmbeddingVendors()
+  try {
+    vendors.plan({ kind: 'tool', name: 'note', input: '{"word":"ready"}' })
+    const roles = `    finance:
+      main: { connection: own, model: reader }
+      search-sorting: { connection: sorts, model: reader }
+    sales:
+      search-sorting: { connection: own, model: reader }
+`
+    const connections = `    sorts: { kind: openai-compatible, address: '${embeddings.address}/v1', key: { env: SORTS_KEY } }\n    here: { kind: on-this-machine, folder: ./no-files }\n`
+    const { code, out } = await tryModels(roles, { CLAUDE_KEY: 'x', SORTS_KEY: 'made-up-key' }, connections)
+    expect(code).toBe(1)
+    expect(out[0]).toStartWith('ok     reader on "own" (finance.main): answers and calls tools.')
+    expect(out[1]).toMatch(/^ok {5}reader on "sorts" \(finance\.search-sorting\): sorts texts, and put the answer to a question in another language first\. \d+\.\d seconds$/)
+    expect(out[2]).toMatch(/^FAILED reader on "own" \(sales\.search-sorting\): /)
+    const here = await tryModels('    sales:\n      search-sorting: { connection: here, model: hs-rerank-1 }\n', { CLAUDE_KEY: 'x', SORTS_KEY: 'x' }, connections)
+    expect(here.out).toEqual(['FAILED hs-rerank-1 on "here" (sales.search-sorting): its files are not in the folder beside the one that the settings name: docs/agents/search.md says how they come there'])
+    expect(embeddings.refused).toEqual([])
+  } finally {
+    await embeddings.close()
+  }
+})
+
 test('a key that is not there, and settings without a model', async () => {
   const missing = await tryModels('    finance:\n      main: { connection: claude, model: big }\n', {})
   expect(missing.code).toBe(1)

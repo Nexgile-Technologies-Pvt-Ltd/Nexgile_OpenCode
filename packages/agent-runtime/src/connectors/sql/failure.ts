@@ -22,6 +22,7 @@ export const ifGoneBefore = (failure: Error, hasBegun: boolean): Error => (failu
 export function ownCertificateFailure(said: string): SqlFailure | null {
   if (/BAD_?.?DECRYPT|KEY_VALUES_MISMATCH|key values mismatch|INTERRUPTED_OR_CANCELLED|interrupted or cancell?ed|NO_START_LINE|no start line|PEM routines/i.test(said)) return new SqlFailure('not_sent', 'bad_connection', 'The key beside the certificate of the connection cannot be opened. Its password is wrong or missing, or it does not belong to the certificate.')
   if (/ALERT[ _]CERTIFICATE[ _]REQUIRED/i.test(said)) return new SqlFailure('refused', 'no_login', 'The database asks for a certificate of the account, and the connection shows none.')
-  const [, why] = /ALERT[ _](UNKNOWN[ _]CA|BAD[ _]CERTIFICATE|CERTIFICATE[ _](?:EXPIRED|REVOKED|UNKNOWN)|UNSUPPORTED[ _]CERTIFICATE)/i.exec(said) ?? []
+  // DECRYPT_ERROR: an authority with the same name, but with another key, has signed it (RFC 8446, 6.2)
+  const [, why] = /ALERT[ _](UNKNOWN[ _]CA|DECRYPT[ _]ERROR|BAD[ _]CERTIFICATE|CERTIFICATE[ _](?:EXPIRED|REVOKED|UNKNOWN)|UNSUPPORTED[ _]CERTIFICATE)/i.exec(said) ?? []
   return why === undefined ? null : new SqlFailure('refused', 'no_login', `The database does not trust the certificate that the connection shows (${why.toLowerCase().replaceAll('_', ' ')}). Its administrator knows from which authority it has to be.`)
 }

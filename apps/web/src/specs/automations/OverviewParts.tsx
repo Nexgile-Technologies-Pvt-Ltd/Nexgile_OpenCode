@@ -328,7 +328,7 @@ function Line({ line, p }: { line: AutomationLine; p: LinesProps }) {
               <ShellLink href={automationPath(orgSlug, projectKey, a.id)} className={`min-w-0 wrap-anywhere ${SPECS_LINK}`}>{a.name}</ShellLink>
               {a.trigger.type === 'code_push' && p.repositories.has(a.trigger.repositoryId) && <span className="min-w-0 wrap-anywhere">{p.repositories.get(a.trigger.repositoryId)}</span>}
               <span className="text-foreground/75">
-                {t(a.enabled && a.pausedReason === null ? 'specs.automations.state.active' : 'specs.automations.state.disabled')} · {doneWords(facts.find((f) => f.automationId === a.id) ?? { runs: 0, waiting: 0 }, say)}
+                {t(a.enabled && a.pausedReason === null ? 'specs.automations.state.active' : 'specs.automations.state.disabled')} · {doneWords(facts.find((f) => f.automationId === a.id) ?? { runs: 0, waiting: 0, pullRequests: 0 }, say)}
               </span>
             </li>
           ))}

@@ -26,6 +26,10 @@ const DONE: Partial<Record<ProjectWaitKind, (tx: OrgTx, projectId: string, id: s
   status_proposal: (tx, projectId, id) => tx.fragment`
     select p.decided_by as by, p.decided_at as at from work_item_status_proposals p join work_items w on w.org_id = p.org_id and w.id = p.work_item_id
     where p.org_id = ${tx.orgId} and w.project_id = ${projectId} and p.id = ${id}`,
+  // whoever put the last of its decisions into a page
+  meeting: (tx, projectId, id) => tx.fragment`
+    select p.done_by as by, p.done_at as at from spec_meeting_points p
+    where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.reading_id = ${id} and p.done_at is not null order by p.done_at desc, p.id desc limit 1`,
   skill_proposal: (tx, projectId, id) => tx.fragment`
     select p.decided_by as by, p.decided_at as at from skill_proposals p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.id = ${id} and p.state <> 'waits'`,
   // whoever changed the item last, while it is not blocked any more

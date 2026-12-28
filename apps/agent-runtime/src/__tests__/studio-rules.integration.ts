@@ -5,6 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import type { StudioLinkBudget, StudioLinkRuleSet } from '@nexgile/agent-spec/studio-link'
 import type { Program } from '../program.ts'
@@ -154,4 +155,26 @@ test('a program that starts holds what was said last from its first run on; one 
   expect((await ask('Is INV-1 paid?')).answer.state).toBe('answered')
   await program.stop()
   program = await t.start({ fetch: world.fetch })
+})
+
+test('the content rules of the organisation hold beside those of a unit, of the settings and of a page: of all four the strictest, whichever comes last', async () => {
+  const key = await newRulesKey('Acme')
+  const own = t.settings()
+  await program.stop()
+  program = await t.start({ fetch: world.fetch }, { ...own, releases: { ...own.releases, keys: [...own.releases.keys, key.trusted] } })
+  const to = async () => (await get('')).content.places.to_model
+  const before = await to()
+  expect([before.email, before.phone, before.iban]).not.toContain('refuse')
+  const page = await call(program, ada, 'PUT', at('/settings/content'), { value: { places: { to_model: { phone: 'refuse', email: 'note' } } }, replaces: null, reason: 'For a test' })
+  expect(page.status).toBe(200)
+  await says([europe({ content: [{ kind: 'email', place: 'to_model', rule: 'hide' }, { kind: 'iban', place: 'to_model', rule: 'refuse' }] })])
+  expect(await to()).toMatchObject({ email: 'hide', phone: 'refuse', iban: 'refuse' })
+  const taken = await program.runtime.organizationRules.take(await rulesFile(key.signer, 1, { content: { places: { to_model: { email: 'ask', phone: 'hide', iban: 'note' } } } }), { kind: 'server', name: 'made-up' })
+  expect(taken.kind).toBe('taken')
+  expect(await to()).toMatchObject({ email: 'ask', phone: 'refuse', iban: 'refuse' })
+  // the unit says something else after it
+  await says([europe({ content: [{ kind: 'email', place: 'to_model', rule: 'refuse' }] })])
+  expect(await to()).toMatchObject({ email: 'refuse', phone: 'refuse', iban: before.iban })
+  await says([])
+  expect(await to()).toMatchObject({ email: 'ask', phone: 'refuse' })
 })

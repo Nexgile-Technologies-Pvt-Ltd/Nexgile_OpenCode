@@ -6,19 +6,23 @@
  * - Restart: a document that was being read is read again from its beginning, and stands nowhere before that. The documents of a change come
  *   into the next version all at once.
  * - Repeat: the same change makes one version. The same text under the same name makes none.
+ * - Settings that need another index (KBS-4, `rebuild.ts`) have every document read once more. That is done when nothing else waits.
  */
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
-import { cannotRead, createDocumentReader, type DocumentReader, FORM_BY_TYPE, formOf, readAny, readerTypeOf, WHY_UNREADABLE } from '../documents/index.ts'
+import { cannotRead, createDocumentReader, type Cutting, type DocumentReader, FORM_BY_TYPE, formOf, readAny, readerTypeOf, WHY_UNREADABLE } from '../documents/index.ts'
 import { type Files, whyRefused } from '../files/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { putDocument } from '../search/index.ts'
 import {
-  type AreaActor, type BaseRow, type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, holdItem, type ItemRow, itemRead, itemUnreadable, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type MadeBy, startOfOldestRun, type Store, takeItem,
+  type EndedChange, type FileRow, finishChange, forgetOldVersions, getBase, getFile, holdItem, type ItemRow, cutOf, itemRead, itemUnreadable, lastOf, letAnswer, letGoItems, listBases, listBasesToFinish, type RereadRow, startOfOldestRun, type Store, takeItem,
 } from '../store/index.ts'
+import { writable } from './fields.ts'
 import { splitHead } from './head.ts'
+import { actorOf, ofVersion } from './of-version.ts'
 import { tellBaseOwners } from './owners.ts'
+import { cuttingOf, Rebuilds } from './rebuild.ts'
 
 /** Without a bell, so often somebody looks for what another Runtime has taken in, or has left behind. */
 const LOOK_EVERY_MS = 5_000
@@ -58,6 +62,8 @@ export interface BaseKeeperParts {
   reader?: DocumentReader
   /** The area reads Excel, PowerPoint, emails and more too (FIL-3). */
   readsEveryKind?(areaId: string): boolean
+  /** The model that makes the vectors of an area. A new index answers once it has them. Null, or left out: there is none. */
+  modelOf?(areaId: string): string | null
   /** Tests: so long nobody else takes what a program holds that says nothing any more. */
   heldMs?: number
 }
@@ -69,10 +75,19 @@ export class BaseKeeper {
   private bell = Promise.withResolvers<void>()
   private readonly cleaned = new Map<string, number>()
   private readonly heldMs: number
+  private readonly rebuilds: Rebuilds
 
   constructor(private readonly parts: BaseKeeperParts) {
     this.reader = parts.reader ?? createDocumentReader()
     this.heldMs = parts.heldMs ?? HELD_MS
+    const { store, clock, modelOf = () => null } = parts
+    this.rebuilds = new Rebuilds({
+      store, clock, modelOf, holder: this.holder, heldMs: this.heldMs,
+      read: async (areaId, file, cutting, signal) => {
+        const found = await this.textOf(areaId, file, cutting, signal)
+        return found.kind === 'text' ? { kind: 'text', fields: found.fields, parts: found.parts, notes: found.notes } : { kind: found.kind }
+      },
+    })
   }
 
   /** Somebody has brought something: look now. */
@@ -92,7 +107,7 @@ export class BaseKeeper {
       over.abort()
     }
     await works.all()
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoItems(tx, this.holder), 'bases.let_go').catch(() => {})
+    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoItems(tx, this.holder), 'bases.let_go').then(() => this.rebuilds.letGo(areaId)).catch(() => {})
   }
 
   private said(areaId: string, err: unknown, signal: AbortSignal): void {
@@ -104,15 +119,22 @@ export class BaseKeeper {
     const { store, clock, isStopped } = this.parts
     if (await isStopped(areaId)) return
     await this.finish(areaId)
+    await this.rebuilds.plan(areaId)
     const over = new AbortController()
     const both = AbortSignal.any([signal, over.signal])
     const next = async (): Promise<void> => {
       while (!both.aborted && !(await isStopped(areaId))) {
         const now = clock.now()
         const item = await store.inArea(areaId, (tx) => takeItem(tx, this.holder, now, new Date(now.getTime() + this.heldMs)), 'bases.take')
-        if (!item) return
-        await this.read(areaId, item, both)
-        await this.finish(areaId)
+        if (item) {
+          await this.read(areaId, item, both)
+          await this.finish(areaId)
+          continue
+        }
+        // whoever brings a document does not wait until all the others are cut in another way
+        const again = await this.rebuilds.take(areaId)
+        if (again) await this.readAgain(areaId, again, both)
+        else if ((await this.rebuilds.plan(areaId)) === 0) return
       }
     }
     const ends = await Promise.allSettled(
@@ -126,27 +148,45 @@ export class BaseKeeper {
     if (signal.aborted) return
     const problem = ends.find((end) => end.status === 'rejected' && !isEnd(end.reason, over.signal))
     if (problem) throw (problem as PromiseRejectedResult).reason
+    if (!(await isStopped(areaId))) await this.openRebuilt(areaId)
     await this.clean(areaId)
   }
 
   // --- One document -------------------------------------------------------------------------------------------------------------------------
 
-  private async read(areaId: string, item: ItemRow, outer: AbortSignal): Promise<void> {
-    const { store, clock, log, onRead } = this.parts
+  /** Does the work while this program holds it, and ends it as soon as another one has it. What goes wrong is given back, for the next one to go on at once. */
+  private async whileHeld(areaId: string, outer: AbortSignal, { hold, letGo }: { hold(until: Date): Promise<boolean>; letGo(): Promise<unknown> }, work: (signal: AbortSignal, until: () => Date) => Promise<void>): Promise<void> {
+    const { clock } = this.parts
     const over = new AbortController()
     const signal = AbortSignal.any([outer, over.signal])
-    const lease = () => new Date(clock.now().getTime() + this.heldMs)
+    const until = () => new Date(clock.now().getTime() + this.heldMs)
     let isOurs = true
     const holding = (async () => {
       for (;;) {
         await pause(clock, this.heldMs / 4, signal)
-        isOurs = await store.inArea(areaId, (tx) => holdItem(tx, item.id, this.holder, lease()), 'bases.hold')
+        isOurs = await hold(until())
         if (!isOurs) over.abort()
       }
     })().catch(() => {})
-    const begun = performance.now()
     try {
-      const found = item.tries > MOST_TRIES ? ({ kind: 'unreadable', why: 'too_much' } as const) : await this.textOf(areaId, item, signal)
+      await work(signal, until)
+    } catch (err) {
+      // another one goes on with it at once, unless somebody else has it already
+      if (isOurs) await letGoInTime(letGo())
+      if (isOurs || outer.aborted) throw err
+    } finally {
+      over.abort()
+      await holding
+    }
+  }
+
+  private read(areaId: string, item: ItemRow, outer: AbortSignal): Promise<void> {
+    const { store, clock, log, onRead } = this.parts
+    const begun = performance.now()
+    const hold = (until: Date) => store.inArea(areaId, (tx) => holdItem(tx, item.id, this.holder, until), 'bases.hold')
+    return this.whileHeld(areaId, outer, { hold, letGo: () => store.inArea(areaId, (tx) => letGoItems(tx, this.holder, item.id), 'bases.let_go') }, async (signal, until) => {
+      const settings = (await store.inArea(areaId, (tx) => getBase(tx, item.base), 'bases.settings'))?.settings ?? null
+      const found = item.tries > MOST_TRIES ? ({ kind: 'unreadable', why: 'too_much' } as const) : await this.textOf(areaId, item.file, cuttingOf(settings), signal)
       signal.throwIfAborted()
       if (found.kind === 'later') {
         await store.inArea(areaId, (tx) => letGoItems(tx, this.holder, item.id, new Date(clock.now().getTime() + LOOK_AGAIN_MS)), 'bases.later')
@@ -155,36 +195,45 @@ export class BaseKeeper {
       const parts = found.kind === 'text' ? found.parts.length : 0
       const isIn = await store.inArea(areaId, async (tx) => {
         // it can have been taken out, or another program has it by now
-        if (!(await holdItem(tx, item.id, this.holder, lease()))) return false
-        if (found.kind === 'unreadable') await itemUnreadable(tx, item, found.why)
+        if (!(await holdItem(tx, item.id, this.holder, until()))) return false
+        const base = (await getBase(tx, item.base))!
+        if (found.kind === 'unreadable') await itemUnreadable(tx, base, item, found.why)
         else {
           const { file, notes, parts } = found
-          const about = { address: item.address, changedAt: item.changedOn?.toISOString() ?? null, version: '', notes, file: file.id, type: file.type, bytes: file.size, source: item.source }
-          const base = await getBase(tx, item.base)
-          const title = item.title ?? found.title ?? (await lastOf(tx, base!, [item.name], item.change)).get(item.name)?.title ?? titleOf(file.name)
-          await itemRead(tx, item.id, await putDocument(tx, base!.shelf, { name: item.name, title, about, parts }, clock.now(), { fromEdition: null }))
+          const set = writable(item.fields ?? {})
+          // what somebody has said wins over what the file says about itself
+          const fields = { ...found.fields, ...set }
+          const about = { address: item.address, changedAt: item.changedOn?.toISOString() ?? null, version: '', notes, file: file.id, type: file.type, bytes: file.size, source: item.source, fields, set }
+          const title = item.title ?? found.title ?? (await lastOf(tx, base, [item.name], item.change)).get(item.name)?.title ?? titleOf(file.name)
+          // with settings that came while it was read, `finishChange` has it read once more
+          await itemRead(tx, item.id, await putDocument(tx, base.shelf, { name: item.name, title, about, parts }, clock.now(), { fromEdition: null, fields, cut: cutOf(settings) }))
         }
         return true
       }, 'bases.read')
       if (!isIn) return
       if (found.kind === 'text') onRead?.(areaId)
       log.info('base_document_read', { area: areaId, base: item.base, change: item.change, item: item.id, parts, ...(found.kind === 'unreadable' && { why: found.why }), ms: Math.round(performance.now() - begun) })
-    } catch (err) {
-      // another one goes on with it at once, unless somebody else has it already
-      if (isOurs) await letGoInTime(store.inArea(areaId, (tx) => letGoItems(tx, this.holder, item.id), 'bases.let_go'))
-      if (isOurs || outer.aborted) throw err
-    } finally {
-      over.abort()
-      await holding
-    }
+    })
   }
 
-  private async textOf(areaId: string, item: ItemRow, signal: AbortSignal): Promise<{ kind: 'text'; file: FileRow; title: string | null; parts: Array<{ place: string; text: string }>; notes: string[] } | { kind: 'unreadable'; why: string } | { kind: 'later' }> {
+  private readAgain(areaId: string, one: RereadRow, outer: AbortSignal): Promise<void> {
+    const { clock, log, onRead } = this.parts
+    const begun = performance.now()
+    return this.whileHeld(areaId, outer, { hold: (until) => this.rebuilds.hold(areaId, one.of, until), letGo: () => this.rebuilds.letGo(areaId, one.of) }, async (signal, until) => {
+      const result = await this.rebuilds.read(areaId, one, signal, until)
+      if (result === 'later') await this.rebuilds.letGo(areaId, one.of, new Date(clock.now().getTime() + LOOK_AGAIN_MS))
+      if (result === 'read' || result === 'as_before') onRead?.(areaId)
+      if (result !== 'gone') log.info('base_document_read_again', { area: areaId, base: one.base, document: one.of, result, ms: Math.round(performance.now() - begun) })
+    })
+  }
+
+  private async textOf(areaId: string, id: string, cutting: Cutting, signal: AbortSignal): Promise<{ kind: 'text'; file: FileRow; title: string | null; fields: Record<string, string[]>; parts: Array<{ place: string; text: string }>; notes: string[] } | { kind: 'unreadable'; why: string } | { kind: 'later' }> {
     const { store, files } = this.parts
-    const given = await store.inArea(areaId, (tx) => getFile(tx, item.file), 'bases.file')
+    const given = await store.inArea(areaId, (tx) => getFile(tx, id), 'bases.file')
     if (!given) return { kind: 'unreadable', why: 'lost' }
     const file = await files.whenLookedAt(areaId, given, LOOKED_WITHIN_MS)
     if (file.state === 'refused') return { kind: 'unreadable', why: file.why! }
+    if (file.state === 'gone') return { kind: 'unreadable', why: 'lost' }
     if (file.state !== 'ready') return { kind: 'later' }
     const everyKind = this.parts.readsEveryKind?.(areaId) === true
     // one locked file in an archive says nothing about the others
@@ -193,10 +242,15 @@ export class BaseKeeper {
     if (why !== null) return { kind: 'unreadable', why }
     const bytes = await files.whole(areaId, file)
     if (bytes === null) return { kind: 'unreadable', why: 'lost' }
-    const { title, body } = (FORM_BY_TYPE[file.type] ?? formOf(file.name)) === 'markdown' ? splitHead(bytes) : { title: null, body: bytes }
-    const read = await readAny(this.reader, { name: file.name, type: file.type, bytes: body }, everyKind, signal)
+    const { title, fields, body } = (FORM_BY_TYPE[file.type] ?? formOf(file.name)) === 'markdown' ? splitHead(bytes) : { title: null, fields: {}, body: bytes }
+    const read = await readAny(this.reader, { name: file.name, type: file.type, bytes: body }, everyKind, signal, cutting)
     if (read.kind === 'unreadable') return { kind: 'unreadable', why: read.why }
-    return read.parts.length === 0 ? { kind: 'unreadable', why: 'empty' } : { kind: 'text', file, title, parts: read.parts, notes: read.notes }
+    return read.parts.length === 0 ? { kind: 'unreadable', why: 'empty' } : { kind: 'text', file, title, fields, parts: read.parts, notes: read.notes }
+  }
+
+  /** The bases whose new index is complete have it from now on. */
+  private async openRebuilt(areaId: string): Promise<void> {
+    for (const { base, version, documents, answers } of await this.rebuilds.open(areaId)) this.parts.log.info('base_index_made', { area: areaId, base, version, documents, answers: answers ? 'yes' : 'no' })
   }
 
   // --- The next version -----------------------------------------------------------------------------------------------------------------------
@@ -249,10 +303,6 @@ export async function finishNext({ store, clock }: { store: Store; clock: Pick<C
     return { ...ended, answers: !base.needsApproval }
   }, 'bases.finish')
 }
-
-export const actorOf = ({ kind, id }: MadeBy): AreaActor => (kind === 'system' ? { kind } : { kind, id })
-/** The titles stay out of the record, which nobody can delete: they can say something about a person. */
-export const ofVersion = ({ id }: Pick<BaseRow, 'id'>, { number, what, backTo, added, changed, removed, documents }: NonNullable<EndedChange['version']>) => ({ base: id, version: number, what, ...(backTo !== null && { backTo }), added, changed, removed, documents })
 
 /** The program ends soon, and a database that does not answer must not hold it up. */
 const letGoInTime = (work: Promise<unknown>): Promise<unknown> => Promise.race([work.catch(() => {}), Bun.sleep(LAST_WORDS_MS)])

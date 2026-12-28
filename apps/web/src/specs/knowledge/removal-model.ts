@@ -60,6 +60,7 @@ const PLACE_KINDS: Readonly<Record<string, string>> = {
   difference: 'specs.knowledge.removal.places.difference',
   old_spec_decision: 'specs.knowledge.removal.places.oldSpecDecision',
   rule_sample: 'specs.knowledge.removal.places.ruleSample',
+  word_change: 'specs.knowledge.removal.places.wordChange',
   question_set: 'specs.knowledge.removal.places.questionSet',
   feedback_item: 'specs.knowledge.removal.places.feedbackItem',
   feedback_theme: 'specs.knowledge.removal.places.feedbackTheme',

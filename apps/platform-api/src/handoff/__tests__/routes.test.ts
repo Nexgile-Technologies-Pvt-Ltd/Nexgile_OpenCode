@@ -38,6 +38,7 @@ const run = (o: Partial<RunRow> = {}): RunRow => ({
   requestedByName: 'Dana',
   source: 'person',
   automationRunId: null,
+  startedByLabel: null,
   budgetUsd: 5,
   mode: 'code',
   openPullRequest: true,

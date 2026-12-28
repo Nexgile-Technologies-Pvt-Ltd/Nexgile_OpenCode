@@ -401,6 +401,7 @@ describe('the results are runs of test cases', () => {
 describe('the first lines of the pull request', () => {
   const BODY = 'Signs out everywhere.\n\nCloses nothing.'
   const bodyOf = (n: number) => h.pulls.get(n)!.body
+  const LINK = (run: Pick<RunRow, 'id'>) => `${h.env.publicUrl}/run/${run.id}?round=`
 
   test('they say how it was tried out, once, whichever comes first; what the pull request said stays below', async () => {
     const { run } = await runOf([ONE, TWO])
@@ -440,7 +441,7 @@ describe('the first lines of the pull request', () => {
     expect((await h.change(h.P.dana, run.id, 'The button is too small.')).status).toBe(202)
     await h.jobs(DISPATCH_JOB, run.id)
     await triedOut(run, [line(1, ONE)], { round: 2, phone: false })
-    expect(bodyOf(603)).toBe(`${TRY_LINES_BEGIN}\n**Tried out** in the running application: 1 of 1 "Done when" line holds.\n${TRY_LINES_END}\n\n${BODY}`)
+    expect(bodyOf(603)).toBe(`${TRY_LINES_BEGIN}\n**Tried out** in the running application: 1 of 1 "Done when" line holds. [See what was tried](${LINK(run)}2)\n\n| "Done when" | Result | Test |\n| --- | --- | --- |\n| ${ONE} | Holds | none |\n\n${TRY_LINES_END}\n\n${BODY}`)
   })
 
   test('a Git host that takes little text gets the numbers without the names, so that what the pull request says of itself stays', async () => {
@@ -455,6 +456,49 @@ describe('the first lines of the pull request', () => {
       h.env.pullRequests = whole
     }
     expect(bodyOf(641)).toBe(`${TRY_LINES_BEGIN}\n**Tried out** in the running application, also in the window of a phone: 0 of 1 "Done when" line holds.\n${TRY_LINES_END}\n\n${long}`)
+  })
+
+  test('each line is named with its result and the test cases that check it now', async () => {
+    const { run, key } = await runOf([ONE, TWO, THREE])
+    const numbers = async (...ids: string[]) => ((await h.w.t.admin`select id, number from test_cases where org_id = ${h.A}`) as Array<{ id: string; number: number }>).filter((c) => ids.includes(c.id)).map((c) => c.number).sort((a, b) => a - b).map((n) => `TC-${n}`).join(', ')
+    const [first, second, both, draft] = [await aCase({ item: key, lines: [ONE] }), await aCase({ item: key, lines: [ONE] }), await aCase({ item: key, lines: [ONE, TWO] }), await aCase({ item: key, lines: [THREE], status: 'draft' })]
+    await withPull(run, 651, BODY)
+    await triedOut(run, [line(1, ONE), line(2, TWO, 'does_not_hold', 'It went on.'), line(3, THREE, 'could_not_try', 'No mail.')])
+    const table = bodyOf(651).split('\n').filter((l) => l.startsWith('|'))
+    expect(table).toEqual(['| "Done when" | Result | Test |', '| --- | --- | --- |', `| ${ONE} | Holds | ${await numbers(first, second, both)} |`, `| ${TWO} | **Does not hold** | ${await numbers(both)} |`, `| ${THREE} | Not tried | none |`])
+    expect(bodyOf(651)).not.toContain(await numbers(draft))
+  })
+
+  test('where nobody works with test cases, no column says so', async () => {
+    h.flags['specs.tests'] = false
+    try {
+      const { run } = await runOf([ONE])
+      await withPull(run, 652, BODY)
+      await triedOut(run, [line(1, ONE)])
+      expect(bodyOf(652)).toContain(`| "Done when" | Result |\n| --- | --- |\n| ${ONE} | Holds |\n`)
+    } finally {
+      h.flags['specs.tests'] = true
+    }
+  })
+
+  test('the pull request of a public repository says no word of the item or of the application', async () => {
+    await h.w.t.admin`update repositories set private = false where id = ${h.repoId}`
+    try {
+      const { run } = await runOf([ONE, TWO])
+      await withPull(run, 653, BODY)
+      await triedOut(run, [line(1, ONE), line(2, TWO, 'does_not_hold', 'Customer Meyer is still in.')])
+      const body = bodyOf(653)
+      expect(body.split('\n').filter((l) => l.startsWith('| Line'))).toEqual(['| Line 1 | Holds | none |', '| Line 2 | **Does not hold** | none |'])
+      for (const word of [ONE, TWO, 'Meyer', h.projectKey, h.A]) expect(body).not.toContain(word)
+      const { run: none } = await runOf([ONE])
+      await withPull(none, 654, BODY)
+      await h.tried(none, { state: 'not_started', why: 'the shop of customer Meyer needs a key', lines: [line(1, ONE, 'could_not_try')] })
+      await tell(none, step('try', 'not_possible', { reason: 'not_started' }))
+      await h.jobs(TRIED_JOB)
+      expect(bodyOf(654)).toStartWith(`${TRY_LINES_BEGIN}\n**Not tried out.** The application could not be started. Only the tests ran.\n`)
+    } finally {
+      await h.w.t.admin`update repositories set private = true where id = ${h.repoId}`
+    }
   })
 
   test('one that is merged, closed, of another branch, of another repository or not there is left alone, and not asked about again', async () => {

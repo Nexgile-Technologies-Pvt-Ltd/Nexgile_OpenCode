@@ -108,6 +108,22 @@ export const byOwnDocuments = read('by-own-documents', {
   ...TESTED,
 })
 
+export const byKnowledge = read('by-knowledge', {
+  title: 'By a knowledge base of the area',
+  connection: 'rules',
+  call: ({ input }) => ({
+    search: input.question,
+    where: [
+      { field: 'country', is: 'one_of', case: 'customer.country', orEmpty: true },
+      { field: 'binding', is: 'equals', value: true },
+      { field: 'valid from', is: 'at_most', today: true },
+    ],
+  }),
+  input: { question: optional('text') },
+  output: list('text'),
+  ...TESTED,
+})
+
 export const byFacts = read('by-facts', {
   title: 'By the facts of the documents',
   connection: 'papers',
@@ -420,7 +436,8 @@ export default agentPackage({
     desk: { kind: 'servicenow', access: 'itself' },
     own: { kind: 'worker', access: 'itself' },
     papers: { kind: 'documents', access: 'itself' },
+    rules: { kind: 'knowledge', base: 'shop-rules', access: 'person' },
   },
   models: { main: { description: 'Does the work.', testedWith: 'maker/model-large-1', reserve: 'small' }, small: { testedWith: 'maker/model-small-1' } },
-  contents: [everything, countAgain, aboutAPerson, orderBuyer, byTable, byQuery, bySearch, byOwnDocuments, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
+  contents: [everything, countAgain, aboutAPerson, orderBuyer, byTable, byQuery, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
 })

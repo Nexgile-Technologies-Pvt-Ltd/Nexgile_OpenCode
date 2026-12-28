@@ -47,7 +47,7 @@ function range(doc: Y.Doc, exact: string, prefix = ''): { from: number; to: numb
 
 function propose(doc: Y.Doc, s: Omit<ProposedSuggestion, 'from' | 'to'> & { exact: string; prefix?: string }): void {
   const { from, to } = range(doc, s.exact, s.prefix)
-  A.edit(doc, KIND, (tr) => proposeSuggestion(tr, { id: s.id, kind: s.kind, from, to, ...(s.text !== undefined ? { text: s.text } : {}), ...(s.markdown ? { markdown: true } : {}) }), 'test')
+  A.edit(doc, KIND, (tr) => proposeSuggestion(tr, { id: s.id, kind: s.kind, from, to, ...(s.text !== undefined ? { text: s.text } : {}), ...(s.markdown ? { markdown: true } : {}), ...(s.afterOthers ? { afterOthers: true } : {}) }), 'test')
 }
 
 function decide(doc: Y.Doc, id: string, decision: 'accept' | 'reject'): boolean {
@@ -101,6 +101,44 @@ describe('a pending suggestion is not in the Markdown', () => {
     expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS)
     decide(doc, 'i1', 'accept')
     expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS.replace('refuse it', 'refuse it and log it'))
+  })
+
+  it('two insertions for one quote keep the order they were suggested in, whichever is decided first', () => {
+    for (const order of [['a', 'b', 'c'], ['c', 'b', 'a'], ['b', 'c', 'a']]) {
+      const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+      for (const [id, text] of [['a', ', log it'], ['b', ', **tell** the person'], ['c', ' and stop']] as const) propose(doc, { id, kind: 'insert', exact: 'refuse it', text, markdown: true, afterOthers: true })
+      expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS)
+      for (const id of order) decide(doc, id, 'accept')
+      expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS.replace('refuse it', 'refuse it, log it, **tell** the person and stop'))
+    }
+  })
+
+  it('an insertion goes after what waits right behind its quote, and nowhere else', () => {
+    const after = (first: Parameters<typeof propose>[1], exact: string, prefix?: string) => {
+      const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+      propose(doc, first)
+      propose(doc, { id: 'new', kind: 'insert', exact, prefix, text: ' NEW', afterOthers: true })
+      for (const id of ['first', 'new']) decide(doc, id, 'accept')
+      return A.toMarkdown(doc, KIND).match(/Sign-in links[^\n]*/)![0]
+    }
+    // the word that replaces the quoted one, then the insertion
+    expect(after({ id: 'first', kind: 'replace', exact: '15 minutes', prefix: 'expire after ', text: '30 minutes' }, '15 minutes', 'expire after ')).toBe('Sign-in links for **the web app** expire after 30 minutes NEW.')
+    // text stands between the two
+    expect(after({ id: 'first', kind: 'insert', exact: '15 minutes', prefix: 'expire after ', text: ' at most' }, 'expire after')).toBe('Sign-in links for **the web app** expire after NEW 15 minutes at most.')
+    // what is only deleted there is no insertion
+    expect(after({ id: 'first', kind: 'delete', exact: ' after 15 minutes' }, 'web app expire')).toBe('Sign-in links for **the web app** expire NEW.')
+    // the formatting is the one of the quote, and not of the insertion it goes behind
+    expect(after({ id: 'first', kind: 'insert', exact: 'expire', text: ' `soon`', markdown: true }, 'expire')).toBe('Sign-in links for **the web app** expire `soon` NEW after 15 minutes.')
+    // the quote itself ends in an insertion that goes on behind it
+    expect(after({ id: 'first', kind: 'insert', exact: 'expire', text: ' or are taken back' }, 'expire or are')).toBe('Sign-in links for **the web app** expire or are NEW taken back after 15 minutes.')
+  })
+
+  it('without a quote an insertion stands exactly where it was put', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    propose(doc, { id: 'a', kind: 'insert', exact: 'refuse it', text: ' and log it' })
+    propose(doc, { id: 'b', kind: 'insert', exact: 'refuse it', text: ' first' })
+    for (const id of ['a', 'b']) decide(doc, id, 'accept')
+    expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS.replace('refuse it', 'refuse it first and log it'))
   })
 
   it('a deletion stays in the Markdown until accepted', () => {

@@ -1,11 +1,13 @@
 /**
- * The ways to reshape data that people use most (FLW-3), as a form fills them in: put two lists together, sums for groups, and days written
- * in another way. Each of them is one expression of the package, or the list and one field of it, and nothing else is written down: a result
- * that somebody wrote by hand in this shape opens in the same form. Every other result is no recipe, and keeps its own form.
+ * The ways to reshape data that people use most (FLW-3), as a form fills them in: put two lists together, sums for groups, days written in
+ * another way, and the rows of a file (FIL-3). Each of them is one expression of the package, the list and one field of it, or the file and
+ * the columns that are taken, and nothing else is written down: a result that somebody wrote by hand in this shape opens in the same form. Every other result is no recipe, and keeps its own form.
  *
  * What nobody has chosen yet is empty, and an empty choice makes no result.
  */
+import { columnAsWritten, type ProposedTable } from '@nexgile/agent-spec/example-table'
 import { LANGUAGE_NAMES, parseExpression, type Expr, type ExprType } from '@nexgile/agent-spec/expr'
+import { COLUMN_TYPES, type ColumnType, type FileTable, type TableColumn } from '@nexgile/agent-spec/schema'
 
 /** What stays when an item of one list has no partner in the other one. */
 export const KEEPS = ['all', 'left', 'both'] as const
@@ -41,15 +43,39 @@ export interface Days {
   /** Of the names of months and days. Empty: English. */
   language: string
 }
-export type Recipe = Merge | Sums | Days
+export interface Column {
+  field: string
+  by: 'heading' | 'column'
+  /** The heading, or the letter of the column. */
+  from: string
+  type: ColumnType
+  optional: boolean
+}
+export interface Rows {
+  kind: 'rows'
+  /** An expression that gives a file. */
+  file: string
+  /** Empty: the first sheet. */
+  sheetBy: '' | 'name' | 'number'
+  sheet: string
+  /** The number of the row with the headings. Empty: a run looks for it. */
+  header: string
+  /** Empty: a number that stands there as a text is written as 1234.50. */
+  language: string
+  columns: readonly Column[]
+}
+export type Recipe = Merge | Sums | Days | Rows
 export type RecipeKind = Recipe['kind']
-export const RECIPE_KINDS: readonly RecipeKind[] = ['merge', 'sums', 'days']
+/** In the order in which they are offered. */
+export const RECIPE_KINDS: readonly RecipeKind[] = ['rows', 'merge', 'sums', 'days']
 
 export const NEW: Readonly<{ [K in RecipeKind]: Extract<Recipe, { kind: K }> }> = {
   merge: { kind: 'merge', list: '', other: '', keys: [{ field: '', other: '' }], keep: '' },
   sums: { kind: 'sums', list: '', by: [], sums: [] },
   days: { kind: 'days', list: '', field: '', pattern: '', zone: '', language: '' },
+  rows: { kind: 'rows', file: '', sheetBy: '', sheet: '', header: '', language: '', columns: [] },
 }
+export const NEW_COLUMN: Column = { field: '', by: 'heading', from: '', type: 'text', optional: false }
 
 // --- To the package ---------------------------------------------------------------------------------------------------------------------
 
@@ -59,13 +85,37 @@ const FIELD = /^[A-Za-z_]\w*$/
 /** What still has to be chosen, by the names of its fields. */
 export function openIn(recipe: Recipe): ReadonlySet<string> {
   const open = Object.entries(recipe).filter(([name, value]) => (value === '' || (Array.isArray(value) && value.length === 0)) && !MAY_BE_EMPTY.has(name)).map(([name]) => name)
+  if (recipe.kind === 'rows') {
+    if (recipe.sheetBy === 'name' ? recipe.sheet.trim() === '' : recipe.sheetBy === 'number' && !isBetween(recipe.sheet, MOST_SHEETS)) open.push('sheet')
+    if (recipe.header.trim() !== '' && !isBetween(recipe.header, MOST_ROWS)) open.push('header')
+    if (recipe.columns.some((_, index) => whatIsOpen(recipe.columns, index) !== null)) open.push('columns')
+  }
   if (recipe.kind === 'merge' && recipe.keys.some(({ field, other }) => field === '' || other === '')) open.push('keys')
   return new Set(open)
 }
-const MAY_BE_EMPTY = new Set(['zone', 'language'])
+const MAY_BE_EMPTY = new Set(['zone', 'language', 'sheetBy', 'sheet', 'header'])
+/** What the format allows. */
+const [MOST_SHEETS, MOST_ROWS] = [1_000, 1_048_576]
+const isBetween = (text: string, most: number): boolean => /^\s*\d{1,7}\s*$/.test(text) && Number(text) >= 1 && Number(text) <= most
+
+/** What is not right yet about one of the columns. */
+export function whatIsOpen(columns: readonly Column[], index: number): 'field' | 'name' | 'twice' | 'from' | 'letter' | null {
+  const { field, by, from } = columns[index]!
+  if (field.trim() === '') return 'field'
+  if (!FIELD.test(field.trim())) return 'name'
+  if (columns.some((one, at) => at < index && one.field.trim() === field.trim())) return 'twice'
+  if (from.trim() === '') return 'from'
+  return by === 'column' && !/^[A-Za-z]{1,3}$/.test(from.trim()) ? 'letter' : null
+}
+
+const columnFrom = (field: string, { heading, column, type = 'text', optional }: TableColumn): Column => ({ field, ...(column === undefined ? { by: 'heading', from: heading ?? field } : { by: 'column', from: column }), type, optional: optional === true })
+/** The table of an example, as a person takes it who changes nothing. */
+export const tableOf = ({ head, saysHead, language, columns }: ProposedTable): Pick<Rows, 'header' | 'language' | 'columns'> => ({
+  header: saysHead ? String(head) : '', language: language ?? '', columns: columns.map((one) => columnFrom(...columnAsWritten(one))),
+})
 
 /** What the file says for a recipe. */
-export type Written = string | { each: string; fields: Record<string, string> }
+export type Written = string | { each: string; fields: Record<string, string> } | ({ rows_of: string } & FileTable)
 
 /** Null while something is not chosen. */
 export function resultOf(recipe: Recipe): Written | null {
@@ -74,8 +124,17 @@ export function resultOf(recipe: Recipe): Written | null {
     case 'merge': return `merge(${recipe.list}, ${recipe.other}, ${quote(recipe.keys.map(({ field, other }) => (field === other ? field : `${field} = ${other}`)).join(', '))}, ${quote(recipe.keep)})`
     case 'sums': return `group_sum(${recipe.list}, ${quote(recipe.by.join(', '))}, ${quote(recipe.sums.join(', '))})`
     case 'days': return { each: recipe.list, fields: { [recipe.field]: `format_date(\${item.${recipe.field}}, ${[recipe.pattern, recipe.zone, recipe.language].filter(Boolean).map(quote).join(', ')})` } }
+    case 'rows': return {
+      rows_of: recipe.file, ...sheetOf(recipe), ...(recipe.header.trim() !== '' && { header: Number(recipe.header) }), ...(recipe.language !== '' && { language: recipe.language }),
+      columns: Object.fromEntries(recipe.columns.map(({ field, by, from, type, optional }) => [field.trim(), {
+        ...(by === 'column' ? { column: from.trim().toUpperCase() } : from.trim() !== field.trim() && { heading: from.trim() }), ...(type !== 'text' && { type }), ...(optional && { optional }),
+      }])),
+    }
   }
 }
+
+/** Which sheet the file of the package names. Nothing: the first one. */
+export const sheetOf = ({ sheetBy, sheet }: Pick<Rows, 'sheetBy' | 'sheet'>): { sheet?: string | number } => (sheetBy === '' ? {} : { sheet: sheetBy === 'number' ? Number(sheet) : sheet.trim() })
 
 // --- And back ---------------------------------------------------------------------------------------------------------------------------
 
@@ -91,6 +150,23 @@ function pairsIn(text: string | null): KeyPair[] | null {
   return pairs.length > 0 && pairs.every((sides) => sides.length <= 2 && sides.every((side) => PATH.test(side))) ? pairs.map(([field, other]) => ({ field: field!, other: other ?? field! })) : null
 }
 const isKeep = (text: string | null): text is Keep => (KEEPS as readonly (string | null)[]).includes(text)
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const hasOnly = (value: object, names: readonly string[]): boolean => Object.keys(value).every((name) => names.includes(name))
+const isText = (value: unknown): value is string | undefined => value === undefined || typeof value === 'string'
+function columnIn([field, column]: [string, unknown]): Column | null {
+  if (!isObject(column) || !hasOnly(column, ['heading', 'column', 'type', 'optional'])) return null
+  const { heading, column: letter, type = 'text', optional = false } = column
+  if (!isText(heading) || !isText(letter) || (heading !== undefined && letter !== undefined) || !(COLUMN_TYPES as readonly unknown[]).includes(type) || typeof optional !== 'boolean') return null
+  return columnFrom(field, { heading, column: letter, type: type as ColumnType, ...(optional && { optional: true as const }) })
+}
+function rowsIn(result: object): Rows | null {
+  const { rows_of: file, sheet, header, language, columns } = result as Record<string, unknown>
+  if (!hasOnly(result, ['rows_of', 'sheet', 'header', 'language', 'columns']) || typeof file !== 'string' || !isObject(columns)) return null
+  const all = Object.entries(columns).map(columnIn)
+  if (all.includes(null) || !(isText(sheet) || typeof sheet === 'number') || !(header === undefined || typeof header === 'number') || !(language === undefined || LANGUAGE_NAMES.includes(language as string))) return null
+  return { kind: 'rows', file, sheetBy: sheet === undefined ? '' : typeof sheet === 'number' ? 'number' : 'name', sheet: String(sheet ?? ''), header: String(header ?? ''), language: (language as string | undefined) ?? '', columns: all as Column[] }
+}
 
 /** The recipe that a result is, or null: then the form cannot say all of it. */
 export function recipeOf(result: unknown): Recipe | null {
@@ -110,6 +186,7 @@ export function recipeOf(result: unknown): Recipe | null {
     }
     return null
   }
+  if (typeof result === 'object' && result !== null && 'rows_of' in result) return rowsIn(result)
   if (typeof result !== 'object' || result === null || Object.keys(result).length !== 2) return null
   const { each, fields } = result as Record<string, unknown>
   const [entry, ...more] = typeof fields === 'object' && fields !== null ? Object.entries(fields) : []

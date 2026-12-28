@@ -1,0 +1,49 @@
+/** The rules of the whole organisation in the program (SAF-1, #2033): one reader for all its parts, which looks for a new version every two seconds. */
+import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
+import type { Store } from '@nexgile/agent-runtime/store'
+import { LOOK_EVERY_MS } from './area-settings-part.ts'
+import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import { errorWords, type Log } from './log.ts'
+import { lookingPart, type Part } from './parts.ts'
+import type { Settings } from './settings.ts'
+
+export interface OrganizationRulesInProgram {
+  organizationRules: OrganizationRules
+  /** What needs the settings of the areas, which need the rules first. */
+  connect(areaSettings: AreaSettingsNow): Part
+}
+
+export async function createOrganizationRules({ settings, store, clock, log }: { settings: Settings; store: Store; clock: Clock; log: Log }, everyMs = LOOK_EVERY_MS): Promise<OrganizationRulesInProgram> {
+  let areaSettings: AreaSettingsNow | undefined
+  const organizationRules = new OrganizationRules({
+    store, clock, keys: settings.encryptionKeys, trusted: settings.releases.keys, servers: settings.checks, log,
+    fileTakes: settings.studio?.contentRules ?? null,
+    hasJudge: (area) => areaSettings !== undefined && 'judge' in areaSettings.of(area, 'models'),
+  })
+  // before anything works: a run that goes on right after the start is under the rules too
+  await organizationRules.look()
+  return {
+    organizationRules,
+    connect(given) {
+      areaSettings = given
+      const areas = settings.areas.map(({ id }) => id)
+      const toTell = new Set(areas)
+      const all = (): void => areas.forEach((area) => toTell.add(area))
+      organizationRules.onChange(all)
+      organizationRules.onOffer(all)
+      // a topic needs a model that judges, which an area can get or lose on a page
+      given.onChange(({ areaId, names }) => void (names.some((name) => name.startsWith('models')) && toTell.add(areaId)))
+      const tell = async (): Promise<void> => {
+        for (const area of [...toTell]) {
+          toTell.delete(area)
+          await organizationRules.tell(area).catch((err: unknown) => {
+            toTell.add(area)
+            log.warn('organization_rules_not_told', { area, ...errorWords(err) })
+          })
+        }
+      }
+      return lookingPart('organization-rules', () => organizationRules.look().then(tell), everyMs)
+    },
+  }
+}

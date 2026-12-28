@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, cloudRunPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
+import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, cloudRunPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackConnectPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -102,6 +102,8 @@ describe('matchSpecsRoute', () => {
     ['NEX/feedback/FB-12', { page: 'feedbackItem', key: 'NEX', itemKey: 'FB-12' }],
     ['NEX/feedback/FB-123456789', { page: 'feedbackItem', key: 'NEX', itemKey: 'FB-123456789' }], // gitleaks:allow: a test value, not a secret (OPS-05)
     ['NEX/feedback/themes', { page: 'themes', key: 'NEX' }],
+    ['NEX/feedback/connect', { page: 'feedbackConnect', key: 'NEX' }],
+    ['NEX/feedback/connect/more', { page: 'notFound' }],
     ['NEX/feedback/themes/THM-3', { page: 'theme', key: 'NEX', themeKey: 'THM-3' }],
     // SAG-02: the project's knowledge files
     ['NEX/knowledge', { page: 'knowledge', key: 'NEX' }],
@@ -306,6 +308,7 @@ describe('paths', () => {
     expect(feedbackPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/feedback')
     expect(feedbackPath('acme-dev', 'NEX', '?status=new')).toBe('/o/acme-dev/specs/NEX/feedback?status=new')
     expect(feedbackItemPath('acme-dev', 'NEX', 'FB-12')).toBe('/o/acme-dev/specs/NEX/feedback/FB-12')
+    expect(feedbackConnectPath('acme-dev', 'NEX', '?open=form')).toBe('/o/acme-dev/specs/NEX/feedback/connect?open=form')
     expect(themesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/feedback/themes')
     expect(themePath('acme-dev', 'NEX', 'THM-3')).toBe('/o/acme-dev/specs/NEX/feedback/themes/THM-3')
     expect(projectSettingsPath('acme-dev', 'NEX', 'feedback-form')).toBe('/o/acme-dev/specs/NEX/settings/feedback-form')

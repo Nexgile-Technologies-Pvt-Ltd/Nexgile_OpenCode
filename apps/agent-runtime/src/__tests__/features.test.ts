@@ -61,7 +61,7 @@ test('a name that nobody knows is a mistake, with its line and the names that ex
 })
 
 test('a database that is new needs the switch, and the two that were there before need none', () => {
-  const warehouses: Record<string, string> = { snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER' }
+  const warehouses: Record<string, string> = { snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER', databricks: 'host: acme-eu1.example.test, warehouse_id: 4b9b953939869799, catalog: shop, client_id: agents' }
   const connection = (system: string, more = '') => `connections: { shop: { kind: sql, settings: { system: ${system}, ${warehouses[system] ?? 'host: db.acme.test, database: SHOP, user: reader'} }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.shop.settings.system`
   for (const system of ['postgresql', 'sqlserver']) expect(read(connection(system)).areas[0]!.connections).toHaveLength(1)
@@ -100,9 +100,9 @@ describe('what the API says of them', () => {
 
   function ask(features: string, table: readonly Route[], caller: Caller) {
     const settings = features === '' ? parseSettings(SOUND, { folder: '/tmp', env: ENV }) : read(`features: ${features}`)
-    // the row of the area and its content rules are all that a route here asks for
+    // the row of the area, its content rules and those of the organisation are all that a route here asks for
     const store = { inArea: async (area: string) => ({ id: area, name: 'Finance', timeZone: 'Europe/Berlin' }) }
-    const runtime = { settings, areaSettings: { of: () => settings.areas[0]!.content }, store, version: '1.2.3', log: jsonLog(() => {}) } as unknown as Runtime
+    const runtime = { settings, areaSettings: { of: () => settings.areas[0]!.content }, organizationRules: { held: null }, store, version: '1.2.3', log: jsonLog(() => {}) } as unknown as Runtime
     const answer = requestHandler(runtime, new RouteTable(table), async () => caller)
     return async (path: string, body?: unknown) => {
       const response = await answer(new Request(`https://tools.example.com/agents${path}`, { method: body ? 'POST' : 'GET', headers: { origin: 'https://tools.example.com', 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }))

@@ -117,6 +117,8 @@ Project settings, **Pull requests** (people who can manage the project change th
 repositories can re-scan):
 
 - **Move items with their pull requests**, **Done when merged** and **Comment on pull requests**, as above.
+- **Videos of runs**: for how many days the video of a [run in the cloud](run-in-cloud.md#the-video-of-it) is kept, and whether its first picture stands in
+  the pull request of a private repository.
 - **Last delivery**: when the last webhook about a pull request of one of the project's repositories arrived
   (pushes do not count; deliveries are kept 7 days).
 - **Re-scan**, for each connected repository: reads its 500 most recently updated open pull requests and those merged
@@ -138,3 +140,7 @@ repositories can re-scan):
 
 Links keep the Git host's data about each pull request: its repository, number, title, head branch, author's login, state and
 times. They are deleted with the item or the project ([data inventory](../privacy/data-inventory.md)).
+
+A run in the cloud writes into its own pull request how its change was tried out: each "Done when" line with its result, its test cases and its time in
+the video. Everyone who can read the pull request sees that, so in a public repository the lines have their numbers instead of their words
+([the video of it](run-in-cloud.md#the-video-of-it)).

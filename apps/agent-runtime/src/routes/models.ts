@@ -37,6 +37,8 @@ const RoleModel = z.object({
   connection: z.string(),
   /** The name that is sent to the vendor. */
   model: z.string(),
+  /** The vendor's own name of the model, when `model` is a name that the customer has given to a deployment. */
+  knownAs: z.string().nullable(),
   /** Null: the first one, which does the work. */
   when: z.array(z.enum(STEP_IN_REASONS)).nullable(),
   /** In US dollars for one million tokens. `list`: a start price that comes with the program. Null: nobody has said one. */
@@ -52,8 +54,10 @@ const RoleModel = z.object({
   away: z.object({ reason: z.enum(STEP_IN_REASONS), since: Time, nextTryAt: Time, message: z.string() }).nullable(),
   /** A person has stopped it, or its connection. */
   stopped: z.object({ by: z.string().nullable(), reason: z.string(), allowsReserve: z.boolean() }).nullable(),
-  /** Why it steps in for nobody. Null: nothing speaks against it, or it is the first one. */
+  /** Why it steps in for nobody. Null: nothing speaks against it. Of the first one only `no_price`: then no agent works with it, because each one has a limit for its money. */
   staysOut: z.enum(['not_tested', 'test_failed', 'no_price']).nullable(),
+  /** The rules of the whole organisation keep it from every agent (SAF-1). `labels`: those that its connection lacks; empty: its name is not allowed. */
+  notAllowed: z.object({ labels: z.array(z.string()) }).nullable(),
   /** The active packages that it does not work for. `labels`: its connection lacks some that the agent asks for. `tests`: the release has not passed its tests with it. */
   notFor: z.array(z.object({ package: z.string(), /** Null: all agents of the package that have this role. */ agent: z.string().nullable(), why: z.enum(['labels', 'tests']), labels: z.array(z.string()) })),
   /** There are more than the list has. */

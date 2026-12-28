@@ -1,7 +1,7 @@
 /**
- * Made-up vendors of models that make vectors (#1994), as strict as the real ones: what their documents forbid is answered with 400, and
- * `refused` says why. The addresses of the documents stand in `search/vendor-models.ts`, as read on 28 December 2026. It listens on this machine
- * only.
+ * Made-up vendors of models that make vectors (#1994) or sort texts (KBS-4), as strict as the real ones: what their documents forbid is answered with
+ * 400, and `refused` says why. The addresses of the documents stand in `search/vendor-models.ts` and `search/vendor-sorting.ts`, as read on 28 December
+ * 2026. It listens on this machine only.
  */
 import { signedForAws } from '../http/aws.ts'
 import { madeUpMeaning } from './made-up-vectors.ts'
@@ -84,7 +84,25 @@ function embedContent(body: Loose): Rules {
   return { faults, answer: () => Response.json({ embedding: { values: [...madeUpMeaning(String(parts[0]?.text), Number(size ?? 3072))] }, usageMetadata: { promptTokenCount: 9 } }) }
 }
 
+/** How well a text fits: how near its made-up meaning is to the one of the question. */
+function rerank(body: Loose, more: Record<string, unknown>, ...names: string[]): Rules {
+  const { query, documents, top_n: most } = body
+  const all = listOf(documents).map(String)
+  const faults = [
+    ...onlyWith(body, '', 'query', 'documents', 'top_n', ...names), ...texts([query], 'query', 1), ...texts(documents, 'documents', 1_000),
+    ...(most !== undefined && !(Number.isInteger(most) && Number(most) > 0) ? ['top_n: is a whole number above 0'] : []),
+  ]
+  const asked = madeUpMeaning(String(query), 64)
+  // the best first, as the real ones do. The index says which text it is
+  const results = all.map((one, index) => ({ index, relevance_score: Math.max(0, madeUpMeaning(one, 64).reduce((sum, value, i) => sum + value * asked[i]!, 0)) })).sort((a, b) => b.relevance_score - a.relevance_score)
+  return { faults, answer: () => Response.json({ id: 'x', results: results.slice(0, Number(most ?? all.length)), ...more }) }
+}
+
 function bedrock(model: string, body: Loose): Rules {
+  if (model.includes('cohere.rerank')) {
+    const rules = rerank(body, {}, 'api_version', 'max_tokens_per_doc')
+    return { ...rules, faults: [...rules.faults, ...(body.api_version === 2 ? [] : ['api_version: has to be 2'])] }
+  }
   if (model.includes('cohere.embed')) {
     const isV3 = model.includes('-v3')
     const all = listOf(body.texts).map(String)
@@ -122,6 +140,7 @@ export function startEmbeddingVendors(): EmbeddingVendors {
   const rulesOf = ({ path, body }: EmbeddingRequest): Rules | null => {
     const [where] = path.split('?')
     if (where === '/v1/embeddings' || where === '/openai/v1/embeddings') return openAi(body)
+    if (where === '/v1/rerank') return rerank(body, { model: body.model, usage: { total_tokens: 7 } }, 'model')
     if (/^\/openai\/deployments\/[^/]+\/embeddings$/.test(where!)) return openAi({ ...body, model: 'deployment' })
     const google = /^\/v1\/projects\/[^/]+\/locations\/[^/]+\/publishers\/google\/models\/([^/:]+):(predict|embedContent)$/.exec(where!)
     if (google) return google[2] === 'predict' ? predict(google[1]!, body) : embedContent(body)

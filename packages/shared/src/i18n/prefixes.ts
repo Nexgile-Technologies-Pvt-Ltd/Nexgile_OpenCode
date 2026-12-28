@@ -250,6 +250,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   designMap: 'specs',
   // MAP-4: how each feature works inside, one lasting design for each
   featureDesigns: 'specs',
+  // MAP-5: what must not be touched, on the map, beside a design and where it is marked
+  doNotTouch: 'specs',
   editor: 'specs',
   members: 'specs',
   productDocs: 'specs',
@@ -429,6 +431,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   codeSort: 'specs',
   // OLD-5: a sample of the rules of an old system that experts grade, and how sure it makes.
   ruleSamples: 'specs',
+  // OLD-6: one word instead of another in all rules, or the rules written again another way.
+  wordChanges: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
   secondLook: 'specs',
   // RPO-12: who owns the code, and who that is here (a recovery run, the project's settings, asking for a review).
@@ -613,6 +617,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.ready.group.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
   'studio.reshape.days.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.merge.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
+  'studio.reshape.rows.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.sums.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.judges.check.*': 'apps/web/src/studio/changes/values.ts',
   'studio.judges.lines.*': 'apps/web/src/studio/judges/JudgeForm.tsx',

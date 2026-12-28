@@ -5,14 +5,14 @@
  * In a try and in a test it can be a made-up one, of which only the text is there (#1691). A package holds only texts, and nobody makes a PDF for it:
  * the text is what the reader would have found in it. What the reader makes of a real PDF is no matter of a package.
  */
-import type { RowsRead } from '@nexgile/agent-spec/data-step'
+import { noSheet, type RowsRead } from '@nexgile/agent-spec/data-step'
 import { type Part, type ReadFile, pagesOf } from '@nexgile/agent-spec/documents'
 import { kindOfBytes, plainType, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { pagesOfPicture, PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import type { CaseFiles, FileOfCase, PicturesOfFile } from '../agent-step/index.ts'
 import type { RunScope } from '../contracts/index.ts'
-import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isTable, LOST, nameOfPage, NO_FILES_HERE, NO_TABLE, noSheet, type Paper, paperOf, readerTypeOf, type RowsOrder, sheetOfText, WHY_UNREADABLE } from '../documents/index.ts'
+import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isTable, LOST, nameOfPage, NO_FILES_HERE, NO_TABLE, type Paper, paperOf, readerTypeOf, type RowsOrder, sheetOfText, WHY_UNREADABLE } from '../documents/index.ts'
 import { FileParts } from '../files/index.ts'
 import { type OwnerOfFile, type PageOfFile, type ReadPages, textOfPages } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'

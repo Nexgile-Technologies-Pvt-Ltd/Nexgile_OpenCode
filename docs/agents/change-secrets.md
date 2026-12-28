@@ -140,7 +140,7 @@ It stands in the address `mail.smtp.url`. Change it there and start the programs
 
 It is the `secret` of a [connection](secrets.md#where-a-secret-can-lie), also the secret of a client with which the Runtime signs itself or [people](person-access.md) in.
 
-**A system that takes two keys at a time:** make the second one there. Put it where the first one lies: into the file, the key service or the Console. A key service is asked once a minute, so wait for two minutes before you take the first one away.
+**A system that takes two keys at a time:** make the second one there. Put it where the first one lies: into the file, the key service or the Console. A key service is asked once a minute, so wait for two minutes before you take the first one away. When you are not sure that the system knows the new one everywhere, let the Runtime keep both for some days: [a new one, while the one before goes on](connections.md#a-new-one-while-the-one-before-goes-on).
 
 **A system that takes one key at a time:** let the runs of the area wait meanwhile.
 

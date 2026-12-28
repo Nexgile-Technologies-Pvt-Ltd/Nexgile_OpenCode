@@ -25,7 +25,7 @@ let watch: ToolWatch
 beforeAll(async () => {
   w = await gatewayWorld()
   const { store } = w.people.t
-  connectors = connectorsOf({ store, secretOf: async () => TOKEN, toolChanged: ({ areaId, connection, tool, seen }) => watch.sawAtCall(areaId, connection, tool, seen) })
+  connectors = connectorsOf({ store, secretOf: async () => ({ value: TOKEN, old: null }), toolChanged: ({ areaId, connection, tool, seen }) => watch.sawAtCall(areaId, connection, tool, seen) })
   watch = new ToolWatch({ store, clock: w.parts.clock, packagesOf: async () => [w.package], look: connectors.lookAtTools, log: w.parts.log })
   w.parts.connectors = connectors
   await w.people.give('ben', 'finance-head')

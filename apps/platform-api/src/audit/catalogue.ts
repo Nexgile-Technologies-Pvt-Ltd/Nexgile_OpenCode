@@ -87,7 +87,7 @@ import {
   CODE_SORT_CHANGES,
   CODE_SORT_KINDS,
   CODE_SORT_PAUSES,
-  OLD_SYSTEM_CHANGES, RULE_GRADES, RULE_SAMPLE_CHANGES,
+  OLD_SYSTEM_CHANGES, RULE_GRADES, RULE_SAMPLE_CHANGES, WORD_CHANGE_EVENTS, WORD_CHANGE_PAUSES, WORD_TEXT_KINDS,
   OLD_SPEC_PAUSES,
   RECHECK_CHANGES,
   FORK_CHANGES,
@@ -362,7 +362,7 @@ const TestBugDetails = z.strictObject({
   workItemOrigin: z.enum(TEST_BUG_LINK_ORIGINS).optional(),
 })
 const SavedViewDetails = z.strictObject({ viewId: Uuid, kind: z.enum(['table', 'board', 'roadmap']), shared: z.boolean() })
-const PhaseDetails = z.strictObject({ phaseId: Uuid, fields: z.array(z.enum(['name', 'position', 'startDate', 'targetDate'])).max(4) })
+const PhaseDetails = z.strictObject({ phaseId: Uuid, fields: z.array(z.enum(['name', 'position', 'startDate', 'targetDate', 'note'])).max(5) })
 const WorkItemLinkDetails = WorkItemDetails.extend({ linkId: Uuid, linkKind: z.enum(WORK_ITEM_LINK_KINDS), origin: z.enum(WORK_ITEM_LINK_ORIGINS) })
 const WorkItemContextDetails = WorkItemDetails.extend({ linkId: Uuid, contextKind: z.enum(WORK_ITEM_CONTEXT_KINDS), targetId: Uuid })
 const SuggestionDetails = z.strictObject({
@@ -1559,8 +1559,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.project.updated': {
     targetType: 'spec_project',
-    details: z.strictObject({ fields: z.array(z.enum(['name', 'description', 'visibility', 'key'])).min(1).max(4) }),
-    description: "A spec project's name, description, visibility or key changed (which fields; never their text).",
+    details: z.strictObject({ fields: z.array(z.enum(['name', 'description', 'visibility', 'key', 'speakerNames'])).min(1).max(5) }),
+    description: "A spec project's name, description, visibility, key or whether who speaks in a meeting is named changed (which fields; never their text).",
     sample: { fields: ['name', 'visibility'] },
   },
   'specs.project.archived': {
@@ -1903,6 +1903,13 @@ export const AUDIT_ACTIONS = {
     description:
       'A sample of the rules of an old system (OLD-5): somebody had the server draw it (`drawn`, with how many `rules` its goal asks for and how many `people` grade it), said who grades it (`people`) or ended it (`ended`); an expert graded a rule (`graded`, the `answer`, and the `place` of the rule in the draw); or the sample was finished with that grade, because it is `enough` for its goal or `all` rules are graded. `sample`: its number in the project. The entry holds nothing of a rule.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'graded', sample: 1, place: 12, answer: 'right' },
+  },
+  'specs.word_change.changed': {
+    targetType: 'word_change',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(WORD_CHANGE_EVENTS), rules: Count.optional(), names: Count.optional(), tests: Count.optional(), kind: z.enum(WORD_TEXT_KINDS).optional(), reason: z.enum(WORD_CHANGE_PAUSES).optional() }),
+    description:
+      'A change of words in the rules of a project (OLD-6): somebody made it (`created`, with how many `rules` it is about) and its first ten were done (`tried`); had the new words of the rest made (`making`, `continued`) until all were there (`ready`), stopped it (`stopped`), or its agents made a break (`paused`, with the `reason`); decided about one text (`decided`); had the new words written into the documents (`putting`, then `put`), then into the names or the test cases (`followed`, with the `kind`); or took them back (`going_back`, then `back`). The entry has counts and never a word.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'put', kind: 'rule', rules: 3112 },
   },
   'specs.product_fork.changed': {
     targetType: 'product_fork',
@@ -4241,7 +4248,7 @@ export const AUDIT_ACTIONS = {
   'specs.phase.updated': {
     targetType: 'phase',
     details: PhaseDetails,
-    description: 'A phase was renamed, moved among the others or given other dates (which fields).',
+    description: 'A phase was renamed, moved among the others or given other dates or another note (which fields).',
     sample: { phaseId: '01a2273d-97a2-7000-9e62-918f72541cb1', fields: ['targetDate'] },
   },
   'specs.phase.deleted': {

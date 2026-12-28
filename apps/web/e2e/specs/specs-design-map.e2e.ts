@@ -317,7 +317,7 @@ test.describe('the map of a system', () => {
 
     await test.step('what a box says', async () => {
       await expect(page.getByRole('button', { name: /^Payment gateway\. Takes the money\. Matches the code\. Looked up on [^.]*20\d\d\. Service\. Sends to CardProvider\. Used by Checkout service \(takes the money\)$/ })).toBeVisible()
-      await expect(page.getByRole('button', { name: /^Checkout service\. Basket, prices and orders\. 1 difference\. Looked up on [^.]*20\d\d\. Service\. Has 4 pieces\. Sends to Payment gateway \(takes the money\), Baskets and orders, and CardProvider\. Used by Web shop$/ })).toHaveAttribute('aria-expanded', 'false')
+      await expect(page.getByRole('button', { name: /^Checkout service\. Basket, prices and orders\. 1 difference\. Do not touch\. Looked up on [^.]*20\d\d\. Service\. Has 4 pieces\. Sends to Payment gateway \(takes the money\), Baskets and orders, and CardProvider\. Used by Web shop$/ })).toHaveAttribute('aria-expanded', 'false')
       await expect(page.getByRole('group', { name: m('picture', { name: m('whole') }), exact: true })).toHaveAccessibleDescription(m('keys'))
     })
     await test.step('Tab goes to the first box, then through them in the order in which they are read', async () => {
@@ -598,7 +598,7 @@ test.describe('the map of a system', () => {
     await test.step('one box: as large as it is, and nothing else', async () => {
       const one = await designs(team, overview(['name: Shop', 'kind: service']), { key: 'ONE', name: 'One box' })
       await openShown(page, team, one.url(), map(page))
-      expect(await drawn(page)).toEqual({ boxes: [{ id: 'name:shop', name: 'Shop', line: '', state: m('state.notChecked') }], arrows: [] })
+      expect(await drawn(page)).toEqual({ boxes: [{ id: 'name:shop', name: 'Shop', line: '', state: m('state.notChecked'), mark: '' }], arrows: [] })
       expect(await zoom(page)).toBe(100)
       await expectSound(page)
       await named(page, 'Shop').click()

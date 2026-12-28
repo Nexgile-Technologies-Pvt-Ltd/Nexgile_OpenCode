@@ -1,0 +1,145 @@
+import { describe, expect, test } from 'bun:test'
+import { allowsModel, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ContentSchema, OrganizationRulesSchema, readKnownRules, whyNoPattern } from '../index.ts'
+
+const problems = (rules: unknown): string[] => {
+  const read = OrganizationRulesSchema.safeParse(rules)
+  return read.success ? [] : read.error.issues.map(({ path, message }) => `${path.join('.')} ${message}`)
+}
+const WHOLE = {
+  content: {
+    places: { input: { card: 'refuse', birth_date: 'hide' }, to_model: { name: 'hide' } },
+    marks: { unseen_text: 'approval' },
+    own: [{ name: 'Project names', words: ['Falcon', 'Blue Heron'], then: 'hide', secret: true }, { name: 'Customer numbers', pattern: 'K-[0-9]{6}', places: { to_system: 'refuse' } }],
+    topics: [{ name: 'Legal advice', about: 'What somebody should do in a lawsuit.', places: ['to_system'], then: 'refuse' }],
+    readable: ['Acme GmbH'],
+    shownToPeople: ['birth_date'],
+    outsideCheckFails: 'refuse',
+    harm: { places: { to_system: { hate: { medium: 'refuse' } } } },
+  },
+  checks: { 'azure-content-safety': { places: ['to_system'], away: 'ask', found: 'refuse' }, 'own-rules': {} },
+  models: { names: ['claude-*', 'made-up-model'], labels: ['eu'] },
+}
+
+describe('what an organisation writes', () => {
+  test('everything that an area can say, and more; nothing at all is a version too', () => {
+    expect(problems(WHOLE)).toEqual([])
+    expect(problems({})).toEqual([])
+    expect(problems({ content: {} })).toEqual([])
+    // the word "secret" is for those who only read the rules of an organisation: an area has no such people
+    expect(ContentSchema.safeParse(WHOLE.content).error?.issues).toMatchObject([{ code: 'unrecognized_keys', keys: ['secret'] }])
+  })
+
+  test.each([
+    [{ content: { places: { input: { card: 'maybe' } } } }, 'content.places.input.card'],
+    [{ content: { own: [{ name: 'A' }] } }, 'content.own.0 needs "words" or "pattern"'],
+    [{ content: { own: [{ name: 'A', words: ['one'] }, { name: 'A', words: ['two'] }] } }, 'content.own has the same name twice'],
+    [{ content: { shownToPeople: ['secret'] } }, 'content.shownToPeople.0'],
+    [{ checks: { 'no name': {} } }, 'checks.no name'],
+    [{ checks: { opa: { places: [] } } }, 'checks.opa.places names no place'],
+    [{ models: {} }, 'models needs "names" or "labels"'],
+    [{ models: { names: [] } }, 'models.names allows no model at all'],
+    [{ models: { names: ['**'] } }, 'models.names.0 allows every model'],
+    [{ models: { names: ['two words'] } }, 'models.names.0 is one word'],
+    [{ sources: {} }, ' Unrecognized key: "sources"'],
+  ])('%j is refused, with its place', (rules, says) => expect(problems(rules).join('\n')).toContain(says))
+
+  test('a million characters is the most', () => {
+    const own = Array.from({ length: 12 }, (_, rule) => ({ name: `List ${rule}`, words: Array.from({ length: 500 }, (_, word) => `${rule}-${word}-`.padEnd(190, 'x')) }))
+    expect(problems({ content: { own } })).toEqual([' has more than 1,000,000 characters'])
+    expect(problems({ content: { own: own.slice(0, 5) } })).toEqual([])
+  })
+})
+
+describe('which models may be asked', () => {
+  test.each<[string[] | undefined, string, boolean]>([
+    [undefined, 'anything', true],
+    [['claude-*'], 'claude-opus-made-up', true],
+    [['claude-*'], 'Claude-Made-Up', true],
+    [['claude-*'], 'eu.anthropic.claude-made-up', false],
+    [['*claude-*'], 'eu.anthropic.claude-made-up', true],
+    [['made-up'], 'made-up', true],
+    [['made-up'], 'made-up-2', false],
+    [['made-up'], 'a-made-up', false],
+    // only the star is a sign, everything else is what it looks like
+    [['made.up'], 'made-up', false],
+    [['a+b(c)'], 'a+b(c)', true],
+    [['one', 'two'], 'two', true],
+  ])('%j and %s: %p', (names, model, may) => expect(allowsModel({ labels: ['eu'], ...(names && { names }) }, model)).toBe(may))
+})
+
+describe('a version with words that a program does not know yet', () => {
+  test('what is known stays as it was written', () => {
+    expect(readKnownRules(WHOLE)).toEqual({ rules: WHOLE as never, notKnown: [] })
+    expect(readKnownRules({})).toEqual({ rules: {}, notKnown: [] })
+  })
+
+  test('it says which, with their places as they were written, and everything else holds', () => {
+    const written = {
+      sources: { answers: 'refuse' },
+      content: {
+        places: { input: { card: 'hide', retina: 'refuse', iban: 'burn' }, to_voice: { card: 'hide' } },
+        own: [
+          { name: 'New way', looksLike: 'a letter' },
+          { name: 'Known', words: ['Falcon'], then: 'burn', until: '2028' },
+          { name: 'Spoken', words: ['Heron'], places: { to_voice: 'refuse', input: 'refuse' } },
+        ],
+        topics: [
+          { name: 'Spoken only', about: 'What somebody says aloud.', places: ['to_voice'] },
+          { name: 'Both', about: 'What somebody says or writes.', places: ['to_voice', 'input'] },
+          { name: 'Usual', about: 'What somebody asks a lawyer.', then: 'whisper' },
+        ],
+        harm: { places: { input: { gambling: 'refuse', hate: { extreme: 'refuse', high: 'refuse' }, threats: 'refuse' } } },
+      },
+      checks: { opa: { away: 'later' }, voice: { places: ['to_voice'] } },
+      models: { names: ['claude-*'], countries: ['de'] },
+    }
+    const before = structuredClone(written)
+    const { rules, notKnown } = readKnownRules(written)
+    expect(written).toEqual(before)
+    expect(rules).toEqual({
+      content: {
+        places: { input: { card: 'hide' } },
+        own: [{ name: 'Known', words: ['Falcon'] }, { name: 'Spoken', words: ['Heron'], places: { input: 'refuse' } }],
+        topics: [{ name: 'Both', about: 'What somebody says or writes.', places: ['input'] }, { name: 'Usual', about: 'What somebody asks a lawyer.' }],
+        harm: { places: { input: { hate: { high: 'refuse' }, threats: 'refuse' } } },
+      },
+      checks: { opa: {} },
+      models: { names: ['claude-*'] },
+    })
+    expect(notKnown.toSorted()).toEqual([
+      'checks.opa.away', 'checks.voice', 'checks.voice.places: to_voice', 'content.harm.places.input.gambling', 'content.harm.places.input.hate.extreme', 'content.own[0]', 'content.own[0].looksLike', 'content.own[1].then',
+      'content.own[1].until', 'content.own[2].places.to_voice', 'content.places.input.iban', 'content.places.input.retina', 'content.places.to_voice', 'content.topics[0]', 'content.topics[0].places: to_voice',
+      'content.topics[1].places: to_voice', 'content.topics[2].then', 'models.countries', 'sources',
+    ])
+  })
+
+  test('of any mixture of known and unknown words, what is known is all there and can be read', () => {
+    let seed = 7
+    const next = (most: number) => (seed = (seed * 48_271) % 2_147_483_647) % most
+    for (let round = 0; round < 300; round++) {
+      const known: Record<string, Record<string, string>> = {}
+      const written: Record<string, Record<string, string>> = {}
+      for (const place of [...CONTENT_PLACES, 'to_voice']) {
+        for (const kind of [...CONTENT_SHAPES, 'retina']) {
+          if (next(4) > 0) continue
+          const rule = [...CONTENT_RULES, 'burn'][next(6)]!
+          ;(written[place] ??= {})[kind] = rule
+          if (place !== 'to_voice') known[place] ??= {}
+          if (place !== 'to_voice' && kind !== 'retina' && rule !== 'burn') known[place]![kind] = rule
+        }
+      }
+      const { rules, notKnown } = readKnownRules({ content: { places: written } })
+      expect(rules).toEqual({ content: { places: known } } as never)
+      const count = (all: Record<string, Record<string, string>>) => Object.entries(all).reduce((sum, [place, kinds]) => sum + (place === 'to_voice' ? 0 : Object.keys(kinds).length), 0)
+      expect(notKnown.length).toBe(count(written) - count(known) + ('to_voice' in written ? 1 : 0))
+    }
+  })
+
+  test.each([[null], ['text'], [[]], [7]])('%j is no set of rules: nothing of it is known', (written) => expect(readKnownRules(written)).toEqual({ rules: {}, notKnown: ['rules'] }))
+})
+
+test('a pattern of somebody is one that finds something and not everything', () => {
+  expect(whyNoPattern('K-[0-9]{6}')).toBeNull()
+  expect(whyNoPattern('.+')).toContain('fits in every text')
+  expect(whyNoPattern('(a')).not.toBeNull()
+})

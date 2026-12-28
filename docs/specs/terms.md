@@ -84,6 +84,48 @@ A term leads to the code (LNG-4): the agent's search of all repositories and the
 term's **Name in the code** too, when what they look for has the term, another word for it or a word not to use. So "customer
 number" finds `KUNDNR`. Several names stand in the field with commas between them. A proposed term is not used.
 
+## Change a word everywhere
+
+The experts say "contract", and the rules that an agent read from an old system say "policy". On **What the old system does**
+([old-systems.md](old-systems.md)), **Change the words and run again** puts one word in the place of another in all rules of the project, and
+runs only what follows from it (OLD-6). Editors and above change words; everyone who reads the project sees what was changed.
+
+**What to change.** Name the word, the word that is to stand there, and, if you like, what it means. Up to 20 words change at once, also two that
+are exchanged for each other. There are two ways:
+
+| Way | What happens |
+| --- | --- |
+| Only the word | Each rule keeps its sentence. The new word gets the form of the old one ("policies" becomes "contracts", "a policy" becomes "a contract"). A quick agent can read the sentences afterwards and puts the grammar in order, nothing else |
+| Write the rules again | An agent writes each rule again with your words, or as you say that rules are to be written ("amounts in euros with two digits"). Another agent reads each beside its code, as in the step Check. It costs more |
+
+**What it finds.** While you type, the page says how many rules use the word, how many need a person, how many names and test cases have it, and what
+the agents may cost. A word is found in all its forms and in any case, and never inside another word: "policyholder" stays. What stands in a
+quotation, in code or in a name in braces stays too. A rule that says the new word already waits for a person: "a policy is a contract" would say
+nothing any more.
+
+**First ten, then all.** Ten rules are done first and shown beside the old ones. If they are right, have the rest made, for at most the amount that you
+name. Nothing is in a document yet. When all words are there, the page shows those that wait for a person, with the reason: take the new words, write
+your own, or leave the rule as it is. Then put them into the documents.
+
+**What people said of a rule stays** as long as only the word is another one: its confirmation, the lines of code it rests on, what an agent
+found when it read it beside the code and what the comparison with the handbook found. A rule that somebody confirmed gets its new words as a
+suggestion, which a person accepts or rejects ([suggestions.md](suggestions.md)). A rule that was written again is another sentence: it is no longer
+confirmed, and the steps Check and Compare look at it again.
+
+**What follows.** Afterwards the page says how many names (the titles of features and the headings in them) and test cases have the old word. Each is
+changed with a button of its own, or not at all. With **Also for what is written from now on**, the new word goes on the project's list of terms, with
+the old one as a word not to use.
+
+**What stays as it is.** Only words that are still what they were are changed. A rule that somebody edited meanwhile, a document that is approved, or
+words on which a suggestion waits are left alone, and the page names them. Open an approved document for editing and press again to change the rest.
+
+**Go back** brings the old words back, in the documents, the names, the test cases and the list of terms, except where somebody wrote something else
+since. One change of a project is under way at a time. You can stop it at any moment; what is in the documents then can go on or go back.
+A project keeps its last 50 changes.
+
+The kill switch `specs.word_changes` ([kill-switches.md](../runbooks/kill-switches.md#specsword_changes)) turns this off. What was changed stays, and can
+still be taken back.
+
 ## `glossary.md`
 
 An export writes the agreed terms of the project, with the organisation's that it uses, to `glossary.md` in the

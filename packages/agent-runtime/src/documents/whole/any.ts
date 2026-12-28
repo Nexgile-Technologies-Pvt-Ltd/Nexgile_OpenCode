@@ -1,5 +1,5 @@
 /** The files that an area reads: those of before, or every kind where `files` is among its features (FIL-3). For whoever needs the text alone. */
-import { noteOfScans, type ReadFile, type Unreadable, unreadable } from '@nexgile/agent-spec/documents'
+import { type Cutting, noteOfScans, type ReadFile, type Unreadable, unreadable } from '@nexgile/agent-spec/documents'
 import { kindOfBytes, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { formOf, type Form } from '../convert.ts'
 import type { DocumentReader } from '../reader.ts'
@@ -26,15 +26,15 @@ export function cannotRead({ name, type }: NamedFile, everyKind: boolean): Unrea
 }
 
 /** Pages that are pictures are named in the notes. */
-export async function readAny(reader: Pick<DocumentReader, 'read' | 'readWhole'>, file: NamedFile & { bytes: Uint8Array }, everyKind: boolean, signal?: AbortSignal): Promise<ReadFile> {
+export async function readAny(reader: Pick<DocumentReader, 'read' | 'readWhole'>, file: NamedFile & { bytes: Uint8Array }, everyKind: boolean, signal?: AbortSignal, cutting?: Cutting): Promise<ReadFile> {
   const { name, bytes } = file
   if (!everyKind) {
     const why = cannotRead(file, false)
-    return why === null ? reader.read((file.type && FORM_BY_TYPE[file.type]) || formOf(name)!, bytes, signal) : unreadable(why)
+    return why === null ? reader.read((file.type && FORM_BY_TYPE[file.type]) || formOf(name)!, bytes, signal, cutting) : unreadable(why)
   }
   const type = readerTypeOf({ name, type: file.type ?? (await kindOfBytes(bytes, name)).type })
   if (type === null) return unreadable('other_file')
-  const { scans, about: _, files: __, papers = [], ...read } = await reader.readWhole(type, bytes, signal)
+  const { scans, about: _, files: __, papers = [], ...read } = await reader.readWhole(type, bytes, signal, cutting)
   if (read.kind !== 'text') return read
   const pictures = papers.flatMap((paper) => paper.scans.map((page) => nameOfPage(paper, page)))
   if (read.parts.length === 0 && pictures.length > 0) return unreadable('scan')

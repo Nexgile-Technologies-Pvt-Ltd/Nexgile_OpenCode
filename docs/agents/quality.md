@@ -116,6 +116,8 @@ All of them stand below `/api/v1/areas/<area>`.
 
 **Who reads the words.** A judge says why, and its reason can name a customer. So the words of judges and of people are shown to operators and auditors, as the values of a case are. Builders and administrators get the scores and are told that there are words. The same holds for everybody when something in the run was [read with the access of another person](person-access.md). The own words everybody reads.
 
+A run with a low score becomes a [test in Studio](case-tests.md), so that the same mistake is found before the next release.
+
 ## What it keeps
 
 [The tables](database.md) have a row for each judged run and each judgement. The words are encrypted with the key of the case. When the personal data of a case is deleted, or the record of a run ends, its scores, its words and its marks go with it. Whoever [looks for a person](record.md) finds them there too, and a copy of a case has them (`opinion`).

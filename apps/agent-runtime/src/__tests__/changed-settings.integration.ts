@@ -10,7 +10,7 @@ import { forBookings, type OutsideOfBookings, startOutsideOfBookings } from './a
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { type OpenCases, openCases } from './open-cases.ts'
 import { SOUND } from './sound-settings.ts'
-import { settingsError, type TestInstallation } from './test-program.ts'
+import { settingsError, type TestInstallation, withFeatures } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 setDefaultTimeout(60_000)
@@ -190,3 +190,25 @@ test.each([
   expect(outside.arrived).toBe(4)
   expect(outside.booked.get('INV-large')).toBe('900.00')
 })
+
+test('the mistake was made and repaired on a page: the case that waits takes what is saved then, and one of before the mistake never sees it', async () => {
+  await program.stop()
+  program = await start(withFeatures('settings', 'models'))
+  const save = async (value: object, replaces: number | null): Promise<void> => {
+    const { status, body } = await call(program, otto, 'PUT', '/api/v1/areas/sales/settings/models.main', { value, replaces, reason: 'Another model' })
+    expect([status, body.state]).toEqual([200, 'changed'])
+  }
+  const { value } = (await call(program, otto, 'GET', '/api/v1/areas/sales/models')).body.roles.find(({ role }: { role: string }) => role === 'main').setting
+  const { prices, ...withoutPrice } = value
+  await save(withoutPrice, null)
+  const id = await begin('mail', { invoiceId: 'INV-page', amount: '10.00' })
+  const codes = async (): Promise<string[]> => (await call(program, otto, 'GET', '/api/v1/areas/sales/troubles')).body.troubles.map(({ code }: { code: string }) => code)
+  await until('the operators hear of it', async () => (await codes()).includes('model.no_price'))
+  const stateOf = async () => (await t.owner`select state from runs where id = ${id}`)[0].state
+  expect(await stateOf()).toBe('running')
+  await save({ ...withoutPrice, prices }, 1)
+  // it asks again after ten seconds, and else after a minute more
+  await until('it is done', async () => (await stateOf()) === 'done', 80_000)
+  expect(outside.booked.get('INV-page')).toBe('10.00')
+  await goOn()
+}, 120_000)

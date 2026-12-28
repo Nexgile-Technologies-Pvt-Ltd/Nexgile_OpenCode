@@ -211,6 +211,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.guest.invite.notAllowed': 'otherSpace',
   'specs.codeAreas.whoCan': 'team',
   'specs.codeOwners.whoCan': 'team',
+  'specs.feedback.connect.whoCan': 'team',
   'specs.members.addTitle': 'team',
   'specs.members.descriptionProgrammeReadOnly': 'team',
   'specs.members.invite': 'team',

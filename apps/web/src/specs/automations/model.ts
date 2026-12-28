@@ -1511,6 +1511,20 @@ export function isEmptyField(d: AutomationDraft, key: FieldKey): boolean {
   return typeof value === 'string' ? value.trim() === '' : Array.isArray(value) && value.length === 0
 }
 
+/**
+ * The marked fields after a change of the draft: one that the check found, and finds no more, loses its mark at once.
+ * One that only the server found keeps it until the next save: nothing here can tell whether it is right now.
+ */
+export function stillWrong(marked: readonly FieldKey[], before: AutomationDraft, after: AutomationDraft): FieldKey[] {
+  if (marked.length === 0) return []
+  const wrong = (d: AutomationDraft): ReadonlySet<FieldKey> => {
+    const checked = bodyOf(d)
+    return new Set(checked.ok ? [] : checked.fields)
+  }
+  const [was, is] = [wrong(before), wrong(after)]
+  return marked.filter((field) => is.has(field) || !was.has(field))
+}
+
 /** The body the draft sends, checked with platform-client's shapes, or the fields that fail (in the form's order). */
 export function bodyOf(d: AutomationDraft): DraftCheck {
   const bad = new Set<FieldKey>()

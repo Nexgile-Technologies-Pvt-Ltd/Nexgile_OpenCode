@@ -229,7 +229,9 @@ describe('with the switch on', () => {
         studio.rule([{ unit: 'Europe', packages: null, models, connections: { only: null, not: [] }, content: [] }])
         await until('the program has the rules', () => (program!.runtime.studioRules!.whyNotModelIn('finance', vendor.called) === null) === (models === null))
       }
-      await activated()
+      const { id, digest } = await installed()
+      await isRead(digest)
+      expect(await activate(id)).toMatchObject({ status: 200 })
       await says(['another-model'])
       const sent = [vendor.calls.length, vendor.questions.length]
       const { found, notes } = await ask('When is the Erstattung?')
@@ -238,7 +240,13 @@ describe('with the switch on', () => {
       const next = await installed({ documents: { ...HANDBOOK, parcels: '---\nid: parcels\ntitle: Parcels\n---\n\n# Parcels\n\nDer Versand kostet 7 Euro.\n' } })
       await until('the operators read why', async () => (await program!.runtime.store.inArea('finance', (tx) => listTroubles(tx))).some(({ code, message }) => code === 'search.model_away' && message.includes('The rules of "Europe" in Studio do not allow it.')))
       expect([vendor.calls.length, vendor.questions.length]).toEqual(sent)
+      // and for the model that reads the best parts of a knowledge base again (#1997)
+      const read: string[] = []
+      ;(program!.runtime.search.models as ReturnType<typeof madeUpModels>).sorter = { name: 'vendor/reader', called: ['reader'], isHere: false, labels: [], reads: 50, letters: null, withinMs: 5_000, scores: async (question, texts) => (read.push(question), texts.map(() => 0.5)) }
+      const sorted = async () => (await program!.runtime.search.search.ask({ areaId: 'finance', shelf: { kind: 'release', owner: digest }, question: 'Erstattung vacation', by: 'words', limit: 5, how: { meaning: 0.6, least: 0, once: false, sort: true } }))!
+      expect([(await sorted()).notSorted, read]).toEqual(['away', []])
       await says(null)
+      expect([(await sorted()).sortedBy, read]).toEqual(['vendor/reader', ['Erstattung vacation']])
       await until('it goes on by itself', () => program!.runtime.search.indexer.untilReady('finance', next.digest, 1_000))
       expect((await ask('When is the Erstattung?')).notes).toEqual([])
     } finally {

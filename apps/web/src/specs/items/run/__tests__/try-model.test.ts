@@ -1,7 +1,7 @@
 /** CWK-4: which try the page of a run shows, what became of it, and the time in a recording. */
 import { describe, expect, test } from 'bun:test'
 import { clockTime, shownTry, wayKey } from '../try-model'
-import { cloudRun, finishedRun, step, triedLine, triedOut } from './fixtures'
+import { cloudRun, finishedRun, PR_URL, step, triedLine, triedOut } from './fixtures'
 
 describe('shownTry', () => {
   test('nothing before a line was tried, and nothing when the application did not start', () => {
@@ -19,11 +19,22 @@ describe('shownTry', () => {
     // the application of the new round did not start: what held before says nothing of it
     expect(shownTry(cloudRun({ round: 2, tries: [first, triedOut({ round: 2, state: 'not_started', lines: [] })] }))).toBeNull()
   })
+  test('an address names a round: that one, when lines were tried in it, and whether a later one was made', () => {
+    const run = cloudRun({ round: 3, tries: [triedOut({ round: 1 }), triedOut({ round: 2, state: 'not_started', lines: [] }), triedOut({ round: 3 })] })
+    expect(shownTry(run, 1)).toMatchObject({ tried: { round: 1 }, isOfBefore: true, isLast: false })
+    for (const asked of [null, 2, 3, 9]) expect(shownTry(run, asked)).toMatchObject({ tried: { round: 3 }, isOfBefore: false, isLast: true })
+  })
   test('what does not hold is repaired only while the run goes on and its step has not ended', () => {
     const tries = [triedOut({ lines: [triedLine(1, 'does_not_hold')] })]
     const of = (status: 'running' | 'stopped' | 'finished', state: 'waits' | 'running' | 'failed' | 'stopped') => shownTry(cloudRun({ status, tries, steps: [step('try', state)] }))?.isRepaired
     expect([of('running', 'waits'), of('running', 'running'), of('running', 'failed'), of('stopped', 'stopped'), of('stopped', 'waits'), of('finished', 'failed')]).toEqual([true, true, false, false, false, false])
     expect(shownTry(cloudRun({ tries: [triedOut()], steps: [step('try', 'running')] }))?.isRepaired).toBe(false)
+  })
+  test('the pull request says so once the step is over, and of the last one alone', () => {
+    const of = (state: 'running' | 'waits' | 'done' | 'failed' | 'not_possible' | 'stopped', prUrl: string | null = PR_URL) => shownTry(finishedRun({ tries: [triedOut()], steps: [step('try', state)], prUrl }))?.toldIn
+    expect((['running', 'waits', 'done', 'failed', 'not_possible', 'stopped'] as const).map((state) => of(state))).toEqual([null, null, PR_URL, PR_URL, PR_URL, null])
+    expect(of('done', null)).toBeNull()
+    expect(shownTry(finishedRun({ round: 2, tries: [triedOut(), triedOut({ round: 2 })], steps: [step('try', 'done'), step('try', 'done', { round: 2 })] }), 1)?.toldIn).toBeNull()
   })
   test('files that were changed after it', () => {
     expect(shownTry(finishedRun({ tries: [triedOut()], steps: [step('try', 'not_possible', { reason: 'try_outdated' })] }))?.isOutdated).toBe(true)

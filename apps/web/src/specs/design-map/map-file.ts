@@ -2,7 +2,7 @@
 import { saveAs } from '../../studio/save-as'
 
 /** What a picture outside of the page has to say itself, since it cannot read the styles of the page. */
-const STYLES = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin', 'font-family', 'unicode-bidi', 'paint-order'] as const
+const STYLES = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linejoin', 'stroke-linecap', 'font-family', 'unicode-bidi', 'paint-order'] as const
 /** The longest side of a saved picture: a browser draws none that is larger. */
 const PIXELS_MAX = 8_000
 

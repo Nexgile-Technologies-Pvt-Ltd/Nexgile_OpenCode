@@ -72,7 +72,7 @@ export interface MadeUpBase {
   inUse: number
   latest: number
   may: { search: boolean; change: boolean; set: boolean; give: boolean; approve: boolean }
-  documents: Map<string, { title: string; text: string }>
+  documents: Map<string, { title: string; text: string; fields?: Record<string, string[]> }>
 }
 export const STOP = '0199d2c4-7a51-7c3e-9b7e-0000000000aa'
 
@@ -121,7 +121,10 @@ function answerBases(contents: Contents, path: string, { method, json }: Asked, 
   }
   const isEmpty = ({ text }: { text: string }) => text.replace(/<!--.*?-->/g, '').trim() === ''
   if (what === 'documents') return { status: 200, body: { version: base.latest, documents: [...base.documents].filter(([one, { title }]) => `${one} ${title}`.includes(query.get('search')!)).map(([one, { title }]) => ({ name: one, title })), next: null } }
-  if (what === 'document') return { status: 200, body: { texts: partsOfDocument({ body: base.documents.get(query.get('name')!)!.text }).parts } }
+  if (what === 'document') {
+    const { text, fields = {} } = base.documents.get(query.get('name')!)!
+    return { status: 200, body: { texts: partsOfDocument({ body: text }).parts, fields } }
+  }
   if (what === 'unreadable') return { status: 200, body: { documents: [...base.documents].filter(([, one]) => isEmpty(one)).map(([one]) => ({ name: one, why: 'empty' })) } }
   if (what !== 'changes') return null
   if (method === 'POST') {

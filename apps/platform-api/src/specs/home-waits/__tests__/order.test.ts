@@ -37,6 +37,8 @@ describe('the order', () => {
     expect(weighed('difference')).toEqual({ weight: 'differs', action: 'decide' })
     expect(weighed('difference', { isBetweenDocuments: true })).toEqual({ weight: 'differs', action: 'settle' })
     expect(weighed('expert_question', { isOnlyToRead: true })).toEqual({ weight: 'stops_others', action: 'read' })
+    expect(weighed('meeting')).toEqual({ weight: 'proposed', action: 'review' })
+    expect(weighed('meeting', { isAsked: true })).toEqual({ weight: 'stops_others', action: 'review' })
     expect(weighed('contract_clause', { isUrgent: true })).toEqual({ weight: 'urgent', action: 'read' })
   })
 })

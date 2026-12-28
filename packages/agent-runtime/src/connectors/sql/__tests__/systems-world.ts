@@ -85,7 +85,7 @@ export interface SystemShop extends Manner {
   tablesLike(begin: string): Promise<number>
   reader: string
   secret: string
-  settings: SqlSettings
+  settings: SqlSettings & { database?: string; user?: string }
   connections: Record<string, { settings: JsonObject; password: string }>
   connector: SqlConnector
   /** Lets the account of the connection read a table, or the one that is named. */

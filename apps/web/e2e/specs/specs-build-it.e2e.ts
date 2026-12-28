@@ -105,6 +105,9 @@ test('CWK-6: the settings of the label: what starts it, who may, the limits of a
 
   // the owners, and Eddie by name: added, removed (the focus stays), added again
   await field(page, 'labels').fill('build it')
+  // right again: its mark goes at once, the others stay
+  await expect(field(page, 'labels')).not.toHaveAttribute('aria-invalid', 'true')
+  await expect(field(page, 'maxCostUsdPerDay')).toHaveAttribute('aria-invalid', 'true')
   await field(page, 'phaseId').selectOption(phase.id)
   await roles.getByRole('checkbox').first().check()
   const eddieId = await userIdOf(team, EDDIE)
@@ -120,6 +123,8 @@ test('CWK-6: the settings of the label: what starts it, who may, the limits of a
   await field(page, 'maxAtOnce').fill('2')
   await field(page, 'hoursTo').fill('18:00')
   await field(page, 'hoursTimezone').fill('Europe/Berlin')
+  await expect(page.locator('[data-automation-field-error]')).toHaveCount(0)
+  await expect(page.getByText(en('specs.automations.editor.fix'))).toHaveCount(0)
   await page.locator('[data-automation-save]').click()
   await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}$/)
   const automationId = page.url().split('/').at(-1)!

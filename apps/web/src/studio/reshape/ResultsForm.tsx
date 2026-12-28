@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CalendarDays, Combine, Pencil, Sigma, Trash2, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Combine, FileSpreadsheet, Pencil, Sigma, Trash2, type LucideIcon } from 'lucide-react'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt } from '@nexgile/agent-spec/files'
 import { resultsNow } from '@nexgile/agent-spec/forms'
@@ -23,12 +23,14 @@ import type { Editing } from '../edit/use-editing'
 import { typeWord } from '../form/ValueChoice'
 import { SUMMARY } from '../layout'
 import { isGroup, keepUnsent, unsentOf } from '../unsent'
+import { expressionWords } from '../words'
 import { Outcome } from './Outcome'
 import { RecipeForm, type Draft } from './RecipeForm'
-import { NEW, RECIPE_KINDS, recipeOf, type RecipeKind, type Written } from './recipes'
+import { NEW, RECIPE_KINDS, recipeOf, type Recipe, type RecipeKind, type Written } from './recipes'
+import { rowsOfExamples, useExamples } from './use-examples'
 import { useValues, type TriesOf } from './use-values'
 
-const ICONS: Readonly<Record<RecipeKind, LucideIcon>> = { merge: Combine, sums: Sigma, days: CalendarDays }
+const ICONS: Readonly<Record<RecipeKind, LucideIcon>> = { merge: Combine, sums: Sigma, days: CalendarDays, rows: FileSpreadsheet }
 /** One that this version of the page has kept. */
 const isDraft = (kept: unknown): kept is Draft =>
   isGroup(kept) && typeof kept.name === 'string' && isGroup(kept.recipe) && Object.hasOwn(NEW, String(kept.recipe.kind)) && Object.entries(NEW[kept.recipe.kind as RecipeKind]).every(([name, value]) => typeof (kept.recipe as Record<string, unknown>)[name] === typeof value)
@@ -47,7 +49,7 @@ export interface ResultsFormProps {
 
 export function ResultsForm({ editing, context, step, at, file, tries, onOpen, onNew }: ResultsFormProps) {
   const { t } = useTranslation()
-  const { files, model, run, isLocked } = editing
+  const { files, model, run, isLocked, hasFiles } = editing
   const id = useId()
   const section = useRef<HTMLElement>(null)
   const title = step.title || t('studio.canvas.noTitle')
@@ -58,12 +60,15 @@ export function ResultsForm({ editing, context, step, at, file, tries, onOpen, o
   const zone = useMemo(() => (lookAt(files, file)?.value as { time_zone?: unknown } | undefined)?.time_zone, [files, file])
   const values = useValues(tries, workflow, model, zone)
   const path = step.path.join('.')
+  const examples = useExamples()
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the path is a new list each time
-  const seen = useMemo(() => resultsNow(files, file, step.path, { values: values.now }), [files, file, path, values.now])
+  const seen = useMemo(() => resultsNow(files, file, step.path, { values: values.now, examples: rowsOfExamples(examples.files) }), [files, file, path, values.now, examples.files])
 
+  /** The rows of a file have a form only where files are switched on. */
+  const formOf = <One extends { recipe: Recipe | null } | null>(one: One): One | null => (one?.recipe?.kind === 'rows' && !hasFiles ? null : one)
   // What somebody has chosen and not put in yet is there again after another page or a new sign-in
   const kept = `reshape.${tries.projectId}.${workflow}.${step.id}`
-  const [draft, setDraft] = useState<Draft | null>(() => unsentOf(kept, isDraft))
+  const [draft, setDraft] = useState<Draft | null>(() => formOf(unsentOf(kept, isDraft)))
   const [byHand, setByHand] = useState<string | null>(null)
   const change = (next: Draft | null) => {
     keepUnsent(kept, next)
@@ -85,7 +90,7 @@ export function ResultsForm({ editing, context, step, at, file, tries, onOpen, o
     focusForm()
   }
   const open = (name: string) => {
-    const recipe = recipeOf(results[name])
+    const recipe = formOf({ recipe: recipeOf(results[name]) })?.recipe ?? null
     setByHand(recipe ? null : name)
     change(recipe && { was: name, name, from: JSON.stringify(results[name]), recipe })
     if (recipe) focusForm()
@@ -97,7 +102,7 @@ export function ResultsForm({ editing, context, step, at, file, tries, onOpen, o
     focusOn(back)
   }
   const put = (name: string, result: Written): boolean => {
-    const done = run({ do: 'setField', file, step: at, path: ['results', name], value: result }, t('studio.edit.did.changed', { field: name, title }))
+    const done = run({ do: 'setField', file, step: at, path: ['results', name], value: result as Json }, t('studio.edit.did.changed', { field: name, title }))
     if (done === null) return false
     // Below the pointer stands something else now, and a double click would press it
     dropSecondClick(window)
@@ -112,7 +117,7 @@ export function ResultsForm({ editing, context, step, at, file, tries, onOpen, o
     if (draft?.was === name) change(null)
     focusOn(next === undefined ? '[data-new-recipe]' : `[data-result="${CSS.escape(next)}"] [data-change-result]`)
   }
-  const form = draft && <RecipeForm editing={editing} context={context} file={file} path={step.path} step={step.id} results={results} values={values} draft={draft} onDraft={change} onDone={put} onClose={close} />
+  const form = draft && <RecipeForm editing={editing} context={context} file={file} path={step.path} step={step.id} results={results} values={values} examples={examples} draft={draft} onDraft={change} onDone={put} onClose={close} />
   /** The result that is changed may be gone meanwhile: what the person has chosen is still there then. */
   const isWithResult = draft?.was != null && Object.hasOwn(results, draft.was)
   const texts = JSON.stringify([results, draft?.recipe ?? null])
@@ -125,6 +130,7 @@ export function ResultsForm({ editing, context, step, at, file, tries, onOpen, o
         {values.state === 'reading' && <p>{t('studio.reshape.reading')}</p>}
         {values.state === 'none' && <p>{t('studio.reshape.noTry')} <ShellLink href={tries.hrefOf(null)} className={LINK} data-to-try="">{t('studio.reshape.tryIt')}</ShellLink></p>}
         {values.state === 'there' && <p>{t('studio.reshape.withTry', { time: formatDateTime(values.last!.startedAt) })} <ShellLink href={tries.hrefOf(values.last!.tryId)} className={LINK} data-to-try="">{t('studio.reshape.openTry')}</ShellLink></p>}
+        {[...examples.files].map(([one, { name }]) => one !== '' && <p key={one} className="wrap-anywhere" data-with-example={name}>{t('studio.reshape.rows.with', { file: expressionWords(t, one, context.titles), name })}</p>)}
         {cut.map((one) => <p key={one} className="wrap-anywhere" data-cut-step={one}>{t('studio.reshape.cut', { title: context.titles.get(one) ?? one })}</p>)}
       </div>
       {values.state === 'failed' && <Problem error={values.error} onRetry={values.again} />}
@@ -161,7 +167,7 @@ export function ResultsForm({ editing, context, step, at, file, tries, onOpen, o
       {draft === null && (
         <div role="group" aria-label={t('studio.reshape.add')} className="flex min-w-0 flex-col gap-2 border-t border-border pt-3">
           <p className="text-label-sm font-medium text-secondary">{t('studio.reshape.add')}</p>
-          {RECIPE_KINDS.map((kind) => {
+          {RECIPE_KINDS.filter((kind) => kind !== 'rows' || hasFiles).map((kind) => {
             const Icon = ICONS[kind]
             return (
               <button key={kind} type="button" disabled={isLocked} onClick={(event) => { if (event.detail < 2) begin(kind) }} className={`${PANEL_BUTTON} !justify-start text-start`} data-new-recipe={kind}>

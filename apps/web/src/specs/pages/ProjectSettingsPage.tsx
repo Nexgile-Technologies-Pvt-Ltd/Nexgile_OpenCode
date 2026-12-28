@@ -76,6 +76,7 @@ import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
 import { GuestsSettings } from '../guests/GuestsSettings'
 import { DesignCategoriesSettings } from '../design-docs/DesignCategoriesSettings'
+import { searchOfPlace } from '../feedback/connect/model'
 import { FeedbackFormSettings } from '../feedback/FeedbackFormSettings'
 import { FigmaSettings } from '../figma/FigmaSettings'
 import { PullRequestSettings } from '../prs/PullRequestSettings'
@@ -99,7 +100,7 @@ import { useNewScreens } from '../hooks/useNewScreens'
 import { archivedProjectsStore, projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { setHomeNotice } from '../home-notice'
 import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
-import { projectHistoryPath, projectPath, projectSettingsPath, specsHomePath, type SettingsTab } from '../paths'
+import { feedbackConnectPath, projectHistoryPath, projectPath, projectSettingsPath, specsHomePath, type SettingsTab } from '../paths'
 import { projectAllows, visibleSettingsTabs } from '../permissions'
 import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type ProjectValues } from '../project-form'
 import { useProjectPeople } from '../project-people'
@@ -210,6 +211,12 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
     if (tab === null && first) navigateShell(projectSettingsPath(org.slug, project.key, first), { replace: true })
   }, [first, org.slug, project.key, tab])
 
+  // BTN-3: on the new screens the form is one of the ways of the page Connect, and the tab with its old links leads there
+  const isAtConnect = newScreens && tab === 'feedback-form' && allowed.includes(tab)
+  useEffect(() => {
+    if (isAtConnect) navigateShell(feedbackConnectPath(org.slug, project.key, searchOfPlace({ sender: null, open: 'form' })), { replace: true })
+  }, [isAtConnect, org.slug, project.key])
+
   useEffect(() => {
     const list = navList.current
     const current = list?.querySelector('[aria-current="page"]')
@@ -223,6 +230,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
 
   if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} /> : <NotFoundPage />
   if (!allowed.includes(tab)) return <NotFoundPage />
+  if (isAtConnect) return <ProjectLoading orgSlug={org.slug} />
   // the address of a part that is switched off for now: it is there, and nobody has to ask for access
   if (off[tab]) return <FeatureDisabledPage flag={off[tab]} />
 

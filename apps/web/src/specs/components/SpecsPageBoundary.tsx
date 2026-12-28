@@ -20,7 +20,7 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   items: 'items', epics: 'items', item: 'items', itemRun: 'items', projectRequests: 'items', projectRequest: 'items', urgentFixes: 'items', urgentFix: 'items',
   tests: 'tests', testCase: 'tests', testRuns: 'tests', testRun: 'tests', testBugs: 'tests', testBug: 'tests',
   testLinks: 'tests', aiTestSets: 'tests', aiTestSet: 'tests', testData: 'tests', testDataSet: 'tests',
-  feedback: 'feedback', feedbackItem: 'feedback', themes: 'feedback', theme: 'feedback', compareCases: 'feedback',
+  feedback: 'feedback', feedbackItem: 'feedback', themes: 'feedback', theme: 'feedback', compareCases: 'feedback', feedbackConnect: 'feedback',
   product: 'product', projectDoc: 'product', goals: 'product',
   features: 'features', feature: 'features', secondLook: 'features', parity: 'features', merge: 'features', cutover: 'features',
   ruleChecks: 'features', ruleCheckProgress: 'features', expertInterview: 'features', measurements: 'features', places: 'features',

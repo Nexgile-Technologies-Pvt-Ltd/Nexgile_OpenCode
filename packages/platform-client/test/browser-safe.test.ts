@@ -1134,6 +1134,7 @@
  *
  * CWK-6 (2026-12-28): the trigger "a label is added", who may start it, its hours and limits and what came of a label add 3,193 bytes
  * minified and 904 gzip, inside the budget of MAP-4.
+ * OLD-6 (2026-12-28): changes of words add about 7,900 bytes: within that budget.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

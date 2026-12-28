@@ -12,7 +12,7 @@ import { VALUE_LIMIT } from '../schema/limits.ts'
 import type { DataResult, DataStep, FileTable } from '../schema/workflows.ts'
 import { MOST_FILE_ROWS, type RowsRead } from './rows.ts'
 
-export { MOST_FILE_ROWS, rowsOfFile, type FileCell, type FileRow, type RowsRead } from './rows.ts'
+export { MOST_FILE_ROWS, noSheet, rowsOfFile, type FileCell, type FileRow, type RowsRead } from './rows.ts'
 
 /** Where an expression of the step stands in it: `['results', 'priced', 'fields', 'total']`. */
 export type ResultPath = readonly string[]

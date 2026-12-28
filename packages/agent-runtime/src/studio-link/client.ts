@@ -4,9 +4,10 @@
  */
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import {
-  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, studioLinkSignedText, StudioLinkNews, StudioLinkPaired, StudioLinkTold,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkDay, type StudioLinkPair, type TryProgress,
+  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkPaired, StudioLinkTold,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkPair, type TryProgress,
 } from '@nexgile/agent-spec/studio-link'
+import { RULES_FILE_MOST_BYTES } from '@nexgile/agent-spec/content-rules'
 import type { Clock } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import { codeOf } from '../telemetry/post.ts'
@@ -16,7 +17,7 @@ const TIMEOUT_MS = 30_000
 /** On top of the time for which Studio holds a question that has no answer yet. */
 const WAIT_MORE_MS = 15_000
 const FILE_TIMEOUT_MS = 10 * 60_000
-const MOST = { short: 64 * 1024, news: 48 * 1024 * 1024, file: 64 * 1024 * 1024 } as const
+const MOST = { short: 64 * 1024, news: 48 * 1024 * 1024, rules: RULES_FILE_MOST_BYTES, file: 64 * 1024 * 1024 } as const
 /** The clocks of two servers are never the same. Below this, nothing has to be said or corrected. */
 export const CLOCK_FINE_MS = 60_000
 
@@ -176,9 +177,22 @@ export class StudioClient {
     return told.data?.leftOut ?? 0
   }
 
+  /** Gives a test out of a real case. Null: Studio has it, also when it had it before. An older Studio knows no such message: `not_found`. */
+  async giveCase(one: StudioLinkCase, signal?: AbortSignal): Promise<string | null> {
+    const taken = StudioLinkCaseTaken.safeParse(json(await this.signed('POST', '/cases', { body: JSON.stringify(one), ...(signal && { signal }) })))
+    // a page of a proxy that says 200 has not taken it
+    if (!taken.success) throw new StudioAway('not_studio')
+    return taken.data.problem
+  }
+
   /** The file of a release that stands in Studio's list. The caller checks its bytes and its signature. */
   release(digest: string, signal?: AbortSignal): Promise<Uint8Array> {
     return this.signed('GET', `/releases/${digest}`, { most: MOST.file, timeoutMs: FILE_TIMEOUT_MS, ...(signal && { signal }) })
+  }
+
+  /** The signed file of a version of the organisation's content rules. The caller checks its signature. */
+  contentRules(digest: string, signal?: AbortSignal): Promise<Uint8Array> {
+    return this.signed('GET', `/content-rules/${digest}`, { most: MOST.rules, ...(signal && { signal }) })
   }
 
   /** The draft of an order. */

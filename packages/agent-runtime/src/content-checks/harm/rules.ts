@@ -2,15 +2,13 @@
  * What an area does with texts that can hurt people (SAF-4): for each subject from which level on, in each of the four places. It stands under
  * `content.harm` in the settings of the area. Without it, nobody looks for such texts.
  */
-import { CONTENT_HARMS, CONTENT_PLACES, type ContentHarm, type ContentPlace, HARM_LEVELS, HARM_RULES, type HarmLevel, type HarmRule } from '../../contracts/index.ts'
+import { HARM_ANSWERS, type HarmAnswer, harmLevels, type HarmLevels, isInOrder } from '@nexgile/agent-spec/content-rules'
+import { CONTENT_HARMS, CONTENT_PLACES, type ContentHarm, type ContentPlace, HARM_LEVELS, HARM_RULES, type HarmRule } from '../../contracts/index.ts'
 import type { Json } from '../../contracts/json.ts'
 
-export type HarmLevels = Readonly<Record<HarmLevel, HarmRule>>
+export { HARM_ANSWERS, type HarmAnswer, harmLevels, type HarmLevels, isInOrder }
 export type HarmPlaces = Readonly<Record<ContentPlace, Readonly<Record<ContentHarm, HarmLevels>>>>
 
-/** What whoever waits reads: `self_harm` when their own text says that they are not well, and `refused` when a text does not get in. */
-export const HARM_ANSWERS = ['self_harm', 'refused'] as const
-export type HarmAnswer = (typeof HARM_ANSWERS)[number]
 /** One sentence or more by language, as `de` and `en`. `any`: for everybody who writes in another one. */
 export type AnswerTexts = Readonly<Record<string, string>>
 
@@ -39,16 +37,6 @@ export const DEFAULT_HARM_POLICY: HarmPolicy = { places: eachPlace(missing), awa
 
 const strictness = (rule: HarmRule): number => HARM_RULES.indexOf(rule)
 export const stricterHarm = (a: HarmRule, b: HarmRule): HarmRule => (strictness(a) >= strictness(b) ? a : b)
-
-/** One rule for every level, or one from a level on: `{ medium: refuse }` lets a low one through and stops the others. */
-export function harmLevels(written: HarmRule | Partial<Record<HarmLevel, HarmRule>>): HarmLevels {
-  if (typeof written === 'string') return levels(written)
-  let rule: HarmRule = 'let_through'
-  return Object.fromEntries(HARM_LEVELS.map((level) => [level, (rule = written[level] ?? rule)])) as Record<HarmLevel, HarmRule>
-}
-
-/** A worse text is never treated with less care. */
-export const isInOrder = (of: HarmLevels): boolean => HARM_LEVELS.every((level, i) => i === 0 || strictness(of[level]) >= strictness(of[HARM_LEVELS[i - 1]!]))
 
 const own = (value: unknown, key: string): unknown => (typeof value === 'object' && value !== null && Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined)
 const isRule = (value: unknown): value is HarmRule => HARM_RULES.includes(value as HarmRule)

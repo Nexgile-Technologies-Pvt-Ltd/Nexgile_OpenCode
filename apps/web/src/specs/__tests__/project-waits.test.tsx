@@ -35,6 +35,7 @@ const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
   restricted_text: { ...every('restricted_text'), kind: 'restricted_text', action: 'decide', person: null, waiting: 1 },
   contract_clause: { ...every('contract_clause'), kind: 'contract_clause', action: 'read', title: 'The shop hands over its data.', dueOn: '2026-12-31', demandId: ID(9), listId: ID(8), listName: 'Contract with Acme', number: '2.4', delivery: 'not_started' },
   difference: { ...every('difference'), kind: 'difference', weight: 'differs', action: 'decide', title: 'How long is a basket kept?', person: null, byAgent: true, number: 41, sides: [{ kind: 'requirement', value: '90 days' }, { kind: 'code', value: '60 days' }], document: inSpec('requirements', 'Requirements'), anchor: '1.1', threadId: ID(9), pullRequest: 214 },
+  meeting: { ...every('meeting'), kind: 'meeting', weight: 'proposed', action: 'review', title: 'Weekly, 12 December', person: null, byAgent: true, fileId: ID(9), waiting: 4 },
   suggestion: { ...every('suggestion'), kind: 'suggestion', weight: 'proposed', action: 'review', title: 'Saved baskets', byAgent: true, document: inSpec('design', 'Design'), suggestionId: ID(9), pending: 1 },
   status_proposal: { ...every('status_proposal'), kind: 'status_proposal', weight: 'proposed', action: 'review', title: 'Keep the basket', byAgent: true, proposalId: ID(9), jobId: ID(7), key: 'NEX-3', verdict: 'done' },
   skill_proposal: { ...every('skill_proposal'), kind: 'skill_proposal', weight: 'proposed', action: 'read', title: 'Write requirements', person: null, byAgent: true, proposalId: ID(9), change: 'change_skill', saw: 'People asked for the case that it fails.', seen: [{ kind: 'chat', places: 8, of: 11 }] },
@@ -54,6 +55,7 @@ describe('the words of a line', () => {
     restricted_text: ['Restricted', '1 text', 'Written for you 3 hours ago, from files that not everybody may read', 'Decide'],
     contract_clause: ['Contract', '2.4 The shop hands over its data.', 'Due Dec 31, 2026 · Not started · Contract with Acme', 'Read'],
     difference: ['Code differs', 'How long is a basket kept?', 'The requirement says 90 days, the code says 60 days · Found in pull request 214 3 hours ago', 'Decide'],
+    meeting: ['Meeting', 'Weekly, 12 December', '4 decisions are on no page yet · The agent read it 3 hours ago', 'Review'],
     suggestion: ['Suggestion', 'Saved baskets › Design', 'The agent proposed 1 change 3 hours ago', 'Review'],
     status_proposal: ['Status', 'NEX-3 Keep the basket', '3 hours ago', 'Review'],
     skill_proposal: ['Improve', 'The agent proposes a better skill: Write requirements', 'People asked for the case that it fails. Seen in 8 of 11 shared chats. · 3 hours ago', 'Read'],
@@ -88,6 +90,7 @@ describe('the words of a line', () => {
     expect(said({ ...WAITS.blocked_item, byAgent: true })).toContain('the agent blocked it 3 hours ago')
     expect(said({ ...WAITS.difference, sides: [{ kind: 'requirement', value: null }], pullRequest: null })).toBe('Found 3 hours ago')
     expect(waitTitle({ ...WAITS.expert_question, waiting: 0, toRead: 2 }, en)).toContain('2 sentences')
+    expect(said({ ...WAITS.meeting, byAgent: false, person: { name: 'Mia Member' }, waiting: 1 })).toBe('1 decision is on no page yet · Mia Member asked 3 hours ago')
     expect(said({ ...WAITS.suggestion, byAgent: false, pending: 4 })).toBe('Eddie Editor proposed 4 changes, the first 3 hours ago')
     expect(said({ ...WAITS.suggestion, byAgent: false, person: null, pending: 2 })).toBe('2 changes were proposed, the first 3 hours ago')
   })
@@ -123,6 +126,7 @@ describe('where a button leads', () => {
     restricted_text: '/o/acme/specs/NEX/waiting-texts',
     contract_clause: `/o/acme/specs/NEX/demands?list=${ID(8)}&demand=${ID(9)}`,
     difference: '/o/acme/specs/NEX/differences/41',
+    meeting: `/o/acme/specs/NEX/knowledge/${ID(9)}?panel=meeting`,
     suggestion: `/o/acme/specs/NEX/s/saved-baskets/design?suggestion=${ID(9)}`,
     status_proposal: `/o/acme/specs/NEX/items?check=${ID(7)}&proposal=${ID(9)}`,
     skill_proposal: `/o/acme/specs/NEX/automations?sheet=proposal:${ID(9)}`,

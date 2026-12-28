@@ -63,6 +63,7 @@ import {
   runReasonWords,
   RUNS_PAGE_SIZE,
   runsReadAgain,
+  stillWrong,
   type RunsShown,
   loadKnowledgeFileOptions,
   triggersOf,
@@ -437,6 +438,14 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     replace(a, orgPause)
   }
   const setDraft = (d: AutomationDraft) => setForm((f) => (f ? { ...f, draft: d } : f))
+  /** What a person changed in the form: a field that is right again loses its mark, and the sentence above the form goes with the last one. */
+  const change = (patch: Partial<AutomationDraft>) => {
+    setForm((f) => (f ? { ...f, draft: { ...f.draft, ...patch } } : f))
+    if (!draft || fields.length === 0) return
+    const left = stillWrong(fields, draft, { ...draft, ...patch })
+    setFields(left)
+    if (left.length === 0) setProblem((p) => (p?.key === 'specs.automations.editor.fix' ? null : p))
+  }
 
   useEffect(() => {
     const selector = focusAfterEdit.current
@@ -598,7 +607,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
             {draft && (
               <AutomationForm
                 draft={draft}
-                onChange={(patch) => setForm((f) => (f ? { ...f, draft: { ...f.draft, ...patch } } : f))}
+                onChange={change}
                 fields={fields}
                 canManage={rights.canManage}
                 canSetRisky={rights.canSetRisky}

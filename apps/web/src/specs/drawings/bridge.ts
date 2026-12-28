@@ -46,7 +46,7 @@ export interface DrawingWish {
 
 export type DrawingMessage =
   /** `endless`: a loop of the page did not end by itself. */
-  | { op: 'begun' | 'alive' | 'printed' | 'escape' | 'endless' }
+  | { op: 'begun' | 'alive' | 'printed' | 'escape' | 'endless' | 'gone' }
   | { op: 'ready'; marks: string[]; slides: number }
   /** The part that was pressed carries these criteria. */
   | { op: 'pressed'; ids: string[] }
@@ -114,6 +114,8 @@ export function runDrawingBridge(win: Window, config: BridgeConfig): void {
     const words = what && typeof what === 'object' && 'message' in what ? String((what as { message: unknown }).message) : String(what)
     say({ op: 'failed', words: words.slice(0, 300) })
   }
+  // it is about to go to another page
+  win.addEventListener('beforeunload', () => say({ op: 'gone' }))
   win.addEventListener('error', (event) => fail(event.message || event.error))
   win.addEventListener('unhandledrejection', (event) => fail(event.reason))
 
@@ -345,6 +347,7 @@ export function readDrawingMessage(data: unknown): DrawingMessage | null {
     case 'printed':
     case 'escape':
     case 'endless':
+    case 'gone':
       return { op: said.op }
     case 'ready':
       return { op: 'ready', marks: ids(said.marks, 200), slides: isCount(said.slides, MAX_SLIDES) ? said.slides : 0 }

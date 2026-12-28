@@ -1,6 +1,6 @@
 /** A model for the search by meaning that knows some things by several names, in two languages: a test asks for one of them and finds the other. */
 import { wordsOf } from '@nexgile/agent-spec/documents'
-import { type Made, ofLengthOne, passageText, type PassageText, type VectorModel, type VectorModels } from '../search/index.ts'
+import { type Made, ofLengthOne, passageText, type PassageText, type SortingModel, type VectorModel, type VectorModels } from '../search/index.ts'
 
 /** One thing in each line. */
 const THINGS = [
@@ -38,17 +38,18 @@ export interface MadeUpVectorsOptions {
   isHere?: boolean
   labels?: readonly string[]
   least?: number | null
+  scale?: VectorModel['scale']
   atOnce?: number
   sideBySide?: number
   /** Before each answer: waits, or throws. */
   before?(kind: 'question' | 'passage', texts: readonly string[], signal: AbortSignal): Promise<void> | void
 }
 
-export function madeUpVectorModel({ name = 'made-up@1:384', size = SIZE, isHere = true, labels = [], least = 0.5, atOnce = 4, sideBySide = 2, before }: MadeUpVectorsOptions = {}): MadeUpVectorModel {
+export function madeUpVectorModel({ name = 'made-up@1:384', size = SIZE, isHere = true, labels = [], least = 0.5, scale = null, atOnce = 4, sideBySide = 2, before }: MadeUpVectorsOptions = {}): MadeUpVectorModel {
   const questions: string[] = []
   const calls: PassageText[][] = []
   return {
-    name, called: [name], isHere, labels, least, atOnce, sideBySide, questions, calls,
+    name, called: [name], isHere, labels, least, scale, atOnce, sideBySide, questions, calls,
     async question(text, signal) {
       questions.push(text)
       await before?.('question', [text], signal)
@@ -63,10 +64,12 @@ export function madeUpVectorModel({ name = 'made-up@1:384', size = SIZE, isHere 
 }
 
 /** All areas have this model, until a test says another one. A model that was there before can still be asked. */
-export function madeUpModels(first: VectorModel | null): VectorModels & { now: VectorModel | null } {
+export function madeUpModels(first: VectorModel | null): VectorModels & { now: VectorModel | null; /** Whoever sorts what was found. */ sorter: SortingModel | null } {
   const known = new Map<string, VectorModel>()
-  const models = {
+  const models: ReturnType<typeof madeUpModels> = {
     now: first,
+    sorter: null as SortingModel | null,
+    sorting: () => models.sorter,
     of() {
       if (models.now) known.set(models.now.name, models.now)
       return models.now && { model: models.now, uses: { connection: 'made-up', model: models.now.name } }
@@ -74,6 +77,6 @@ export function madeUpModels(first: VectorModel | null): VectorModels & { now: V
     again: (_area: string, name: string) => known.get(name) ?? null,
     close: async () => {},
   }
-  models.of()
+  if (first) known.set(first.name, first)
   return models
 }

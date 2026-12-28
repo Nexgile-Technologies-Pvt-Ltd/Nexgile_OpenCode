@@ -90,6 +90,7 @@ import { SPECS_OLD_SPECS_ROUTES } from './schemas/specs-old-specs.ts'
 import { SPECS_CODE_SORTS_ROUTES } from './schemas/specs-code-sorts.ts'
 import { SPECS_RULE_VERDICT_ROUTES } from './schemas/specs-rule-verdicts.ts'
 import { SPECS_RULE_SAMPLE_ROUTES } from './schemas/specs-rule-samples.ts'
+import { SPECS_WORD_CHANGE_ROUTES } from './schemas/specs-word-changes.ts'
 import { SPECS_OLD_SYSTEM_ROUTES } from './schemas/specs-old-system.ts'
 import { SPECS_FORK_ROUTES } from './schemas/specs-forks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
@@ -188,6 +189,7 @@ import { SPECS_CONFIG_TABLE_ROUTES } from './schemas/specs-config-tables.ts'
 import { SPECS_UNUSED_CODE_ROUTES } from './schemas/specs-unused-code.ts'
 import { SPECS_RULE_WHY_ROUTES } from './schemas/specs-rule-why.ts'
 import { SPECS_REVIEW_WALK_ROUTES } from './schemas/specs-review-walk.ts'
+import { SPECS_MEETINGS_ROUTES } from './schemas/specs-meetings.ts'
 import { SPECS_SECOND_LOOK_ROUTES } from './schemas/specs-second-look.ts'
 import { SPECS_EXPERT_INTERVIEWS_ROUTES } from './schemas/specs-expert-interviews.ts'
 import { SPECS_LINE_TEST_ROUTES } from './schemas/specs-line-tests.ts'
@@ -268,6 +270,7 @@ export const ROUTES = {
   ...SPECS_CODE_SORTS_ROUTES,
   ...SPECS_RULE_VERDICT_ROUTES,
   ...SPECS_RULE_SAMPLE_ROUTES,
+  ...SPECS_WORD_CHANGE_ROUTES,
   ...SPECS_OLD_SYSTEM_ROUTES,
   ...SPECS_FORK_ROUTES,
   ...SPECS_COMPARISON_ROUTES,
@@ -339,6 +342,7 @@ export const ROUTES = {
   ...SPECS_FEATURE_DESIGN_ROUTES,
   ...SPECS_OFFER_ROUTES,
   ...SPECS_REVIEW_WALK_ROUTES,
+  ...SPECS_MEETINGS_ROUTES,
   ...SPECS_APPROVAL_ROUTES,
   ...SPECS_SIGNATURE_ROUTES,
   ...SPECS_APPROVAL_TEMPLATE_ROUTES,

@@ -72,7 +72,13 @@ test('each answer is judged with what was said before it, without what the area 
     expect(runs).toHaveLength(1)
     expect(runs[0]).toMatchObject({ run: second.run, score: 1, isLow: true, words: who === people.olga || who === people.audra ? 'others_data' : 'hidden', judges: [{ result: 1, reason: null }, { result: 1, reason: null }] })
     expect(JSON.stringify(runs)).not.toMatch(/Jonas|sends|post\.test/)
+    // and nobody makes a test of it for Studio (QUA-3)
+    expect(runs[0]).toMatchObject({ caseTest: null, mayMakeTest: false })
   }
+  const make = (who: TestCaller) => call(program, who, 'POST', `/api/v1/areas/finance/runs/${second.run}/case-test`, {})
+  expect(await make(people.olga)).toMatchObject({ status: 403, body: { error: { code: 'forbidden', reason: 'others_data' } } })
+  expect(await make(jonas)).toMatchObject({ status: 403 })
+  expect((await t.owner`select 1 from case_tests`).length).toBe(0)
   // the reason is there for the copy that a person asks for, and in the database nobody reads it
   const [kept] = (await t.owner`select string_agg(encode(reason, 'escape'), ' ') as all from quality_scores`) as [{ all: string }]
   expect(kept.all).not.toContain('Jonas')
@@ -85,7 +91,7 @@ test('the person who asked marks the answer, sees their own mark and nothing tha
   await talker.answer(asked)
   const path = `/runs/${asked.run}`
   await until('the run is over', async () => (await get(jonas, `${path}/quality`)).mayMark)
-  expect(await get(jonas, `${path}/quality`)).toEqual({ judged: [], marks: [], mayMark: true })
+  expect(await get(jonas, `${path}/quality`)).toEqual({ judged: [], marks: [], mayMark: true, caseTest: null, mayMakeTest: false })
   expect((await call(program, jonas, 'PUT', `/api/v1/areas/finance${path}/mark`, { good: false, why: 'I asked for the day' })).status).toBe(204)
   expect(await get(jonas, `${path}/quality`)).toMatchObject({ judged: [], marks: [{ good: false, why: 'I asked for the day', isMine: true }] })
   // an operator hears that somebody was not content, and not in which words
@@ -124,4 +130,14 @@ test('of a long conversation a judge reads what the agent has heard: the summary
   }
   // the first ones had room for all, and the last ones have not: what was said later stands in none of them
   expect([summed.has(3), summed.has(15), summed.size > 1]).toEqual([false, true, true])
+})
+
+test('whoever operates the area and asks an agent makes no test of the answer either: a test begins with a workflow', async () => {
+  const nora = await addPerson(program, 'Nora', { finance: ['employee', 'operator'] }, { endsAt: new Date('2027-06-01') })
+  const talker = new Talker(() => program, nora)
+  desk.script = () => 'INV-3 is open.'
+  const asked = await talker.begin('Is INV-3 paid?')
+  await talker.answer(asked)
+  await until('the run is over', async () => (await get(nora, `/runs/${asked.run}/quality`)).mayMark)
+  expect(await call(program, nora, 'POST', `/api/v1/areas/finance/runs/${asked.run}/case-test`, {})).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'conversation' } } })
 })

@@ -23,7 +23,7 @@ import { currentSigner, marksOf, signersOf } from '../../record/signing.ts'
 import { openSecret, sealSecret, type SealedPlace } from '../../secrets/stored.ts'
 import { SecretUnreadable } from '../../secrets/unreadable.ts'
 import {
-  addAttempt, addChannelMessage, addOutside, addQuestion, addSetting, addSignIn, addStudioLink, addWebhook, askWorkers, getAreaAccess, getChannelSecret, getNewestSetting, getPersonAccess, getStudioLink, holdSettings, keepChannelEvent, getFile, listKnownKeys, putAreaAccess, putChannelSecret, putConnection, putPerson, putPersonAccess, putSecret, putWebhookSecret, setChannels, type Store,
+  addAttempt, addChannelMessage, addOutside, addQuestion, addSetting, addSignIn, addStudioLink, addWebhook, askWorkers, getAreaAccess, getChannelSecret, getNewestSetting, getPersonAccess, getSecret, getStudioLink, holdSettings, keepChannelEvent, getFile, listKnownKeys, putAreaAccess, putChannelSecret, putConnection, putPerson, putPersonAccess, putSecret, putWebhookSecret, setChannels, type Store,
 } from '../../store/index.ts'
 import { checkKeys, isKeyAway, keyNotHere, type KeyInUse, keysInUse, type NotOpened, renewOnce, takeFirstKey, useKeyOfPrograms } from '../index.ts'
 
@@ -184,6 +184,24 @@ describe('everything goes over to the first key', () => {
     expect([await textsOf(later, keysOf('third')), await readAll(scope, keysOf('third'))]).toEqual([['Bo Other'], readWith('third')])
     expect((await renew(keysOf('test', 'third'))).renewed).toBe(16)
     expect(await readAll(scope, OLD)).toEqual(readWith('test'))
+  })
+
+  test('a secret and the one before it, which goes on for a while, have the keys of their times', async () => {
+    await everything(OLD)
+    const [at, until] = [w.clock.now(), new Date(w.clock.now().getTime() + 86_400_000)]
+    await store.inArea('finance', (tx) => putSecret(tx, { name: 'desk-key', source: 'stored', ...sealSecret(BOTH, ['secret', 'finance', 'desk-key'], 'the next password'), by: 'ada', at, endsAt: until, oldUntil: until }))
+    const secretsIn = async () => (await inUse(BOTH)).map(([name, , { secret }]) => [name, secret])
+    // the bot of the chat and the caller of the webhook have one too
+    expect(await secretsIn()).toEqual([['next', 1], ['test', 3]])
+    expect((await renew(BOTH)).notOpened).toEqual([])
+    expect(await secretsIn()).toEqual([['next', 4], ['test', undefined]])
+    const row = (await store.inArea('finance', (tx) => getSecret(tx, 'desk-key')))!
+    const opened = [{ ciphertext: row.ciphertext!, keyId: row.keyId! }, row.old!].map((sealed) => openSecret(NEW, ['secret', 'finance', 'desk-key'], sealed))
+    expect([opened, row.version, row.changedBy, row.endsAt, row.oldUntil]).toEqual([['the next password', 'the password of the desk'], 2, 'ada', until, until])
+    // one that cannot be opened is named, and the other one goes over
+    await w.sql`update secrets set old_ciphertext = '\\x0102', old_key_id = 'test' where name = 'desk-key'`
+    expect((await renew(BOTH)).notOpened).toEqual([{ areaId: 'finance', use: 'secret', id: 'the old one of desk-key' }])
+    expect(await secretsIn()).toEqual([['next', 3], ['test', 1]])
   })
 
   test('each part of a call of a function has the key of its time', async () => {

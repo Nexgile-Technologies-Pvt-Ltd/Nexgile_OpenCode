@@ -20,6 +20,7 @@ import { ApiError } from '../src/http/errors.ts'
 import { FILM_ARRIVES_MS } from '../src/handoff/films/store.ts'
 import { sweepFilms } from '../src/handoff/films/keep.ts'
 import type { RunRow } from '../src/handoff/store.ts'
+import { TRIED_JOB } from '../src/handoff/tries.ts'
 import type { RunnerControl } from '../src/modules/runners/control.ts'
 import { createObjectsService } from '../src/modules/storage/objects-service.ts'
 import { createMemoryStore } from '../src/modules/storage/local-stores.ts'
@@ -556,6 +557,60 @@ describe('the picture in a pull request', () => {
     // the run is told without the address: whoever may see it has the pictures by their own right
     expect(JSON.stringify((await get(h.P.dana, run.id)).body)).not.toContain(token)
     expect(JSON.stringify(await filmOf(run, id))).not.toContain(token)
+  })
+
+  test('the pull request is written when the change was tried out, and again when the film came: with the minutes, the picture and where to watch', async () => {
+    let n = 700
+    const told = async (o: { film?: Film; before?: (run: RunRow) => Promise<unknown> } = {}) => {
+      const { run, at } = await triedRun({ film: null })
+      const number = ++n
+      h.pulls.set(number, { state: 'open', branch: run.branch!, body: 'What was done' })
+      await h.steps(run, { steps: [{ step: 'try', state: 'done', seconds: 60, costUsd: 0 }], spentUsd: 0 })
+      await h.event(run, { state: 'working', pr: h.pr(number) })
+      expect((await h.jobs(TRIED_JOB, run.id)).filter(Boolean)).toEqual([])
+      const first = h.pulls.get(number)!.body
+      await o.before?.(run)
+      const id = await send(run, { at, ...o.film })
+      expect((await h.jobs(TRIED_JOB, run.id)).filter(Boolean)).toEqual([])
+      const [{ token }] = (await h.w.t.admin`select picture_token as token from work_item_run_films where id = ${id}`) as [{ token: string }]
+      return { run, number, first, text: h.pulls.get(number)!.body, link: `${h.env.publicUrl}/run/${run.id}?round=1`, picture: `${h.env.publicUrl}/api/v1/orgs/${h.A}/run-pictures/${token}.jpg` }
+    }
+    const it = await told()
+    expect(it.first).toContain(`[See what was tried](${it.link})`)
+    expect(it.first).toContain('| The basket stays | Holds | none |')
+    expect(it.first).not.toContain('![')
+    expect(it.text).toContain(`[Watch the agent use it](${it.link})\n\n[![What the agent saw](${it.picture})](${it.link})\n`)
+    expect(it.text).toContain(`| The basket stays | Holds | none | [0:01](${it.link}&at=1) |\n| A code counts once | **Does not hold** | none | [0:14](${it.link}&at=14) |`)
+    expect(it.text).toEndWith('What was done')
+    // the address of the picture is the one that is served
+    const { pathname } = new URL(it.picture)
+    expect((await app.fetch(`${BASE}${pathname}`)).status).toBe(200)
+    // the same report again writes nothing
+    const { writes } = h.pulls
+    await h.jobs(TRIED_JOB, it.run.id)
+    expect(h.pulls.writes).toBe(writes)
+
+    const none = await told({ film: { video: null } })
+    expect(none.text).toContain(`[See what was tried](${none.link})\n\n[![What the agent saw](${none.picture})]`)
+    expect(none.text).not.toContain('In the video')
+
+    await settings({ pictureInPullRequest: false })
+    const plain = await told()
+    expect(plain.text).toContain(`[Watch the agent use it](${plain.link})\n\n| "Done when" |`)
+    expect(plain.text).not.toContain('run-pictures')
+    await settings({ pictureInPullRequest: true })
+
+    await h.w.t.admin`update repositories set private = false where id = ${h.repoId}`
+    try {
+      const open = await told()
+      expect(open.text).toContain(`| Line 1 | Holds | none | [0:01](${open.link}&at=1) |`)
+      for (const word of ['run-pictures', 'basket', 'It counted twice']) expect(open.text).not.toContain(word)
+    } finally {
+      await h.w.t.admin`update repositories set private = true where id = ${h.repoId}`
+    }
+    // merged before the film came: it stays as it was
+    const merged = await told({ before: async (run) => { for (const [k, pr] of h.pulls) if (k === n) h.pulls.set(k, { ...pr, state: 'merged' }); expect(run.id).toBeTruthy() } })
+    expect(merged.text).toBe(merged.first)
   })
 
   test('the first one that came, also when the first line has none', async () => {

@@ -3,6 +3,7 @@
  * this folder: nothing else calls a business system.
  */
 import type { ToolConnector } from '../contracts/index.ts'
+import type { SecretsToTry } from '../secrets/index.ts'
 import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
 import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFile, type HttpConnector, isBelow } from './http/index.ts'
 import { type AppConnector, createAppConnector } from './app/index.ts'
@@ -10,6 +11,7 @@ import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAllowed } from './mcp/index.ts'
 import { baseOfAccount } from './knowledge/account.ts'
+import { mayGoOn } from './secret-look.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { areaSignInOf, personSignInOf, settingsAt } from './sign-in.ts'
@@ -17,8 +19,8 @@ import { createSqlConnector, type SqlConnector } from './sql/index.ts'
 
 export interface ConnectorsParts {
   store: Store
-  /** The value of a secret of the area, for the one connector that needs it now. Rejects when it cannot be read. */
-  secretOf(areaId: string, name: string): Promise<string>
+  /** A secret of the area, for the one connector that needs it now, with the one before while that one goes on. Rejects when it cannot be read. */
+  secretOf(areaId: string, name: string): Promise<SecretsToTry>
   /** The access of a person with their own account. Without it, nothing is done for a person. */
   people?: Pick<PersonAccess, 'tokenOf'>
   /** The accounts of the area to which an administrator agreed. Without it, nothing signs in with one. */
@@ -78,7 +80,7 @@ export interface Connectors {
 
 export { type CertificateEndsDeps, tellCertificateEnds } from './certificate-ends.ts'
 export { type ShownCertificate, showsCertificate } from './certificates.ts'
-export { certificateIn, lookAtSecret, partsOf, type SecretLook, secretText } from './secret-look.ts'
+export { certificateIn, lookAtSecret, mayGoOn, partsOf, type SecretLook, secretText } from './secret-look.ts'
 export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt } from './sign-in.ts'
@@ -94,11 +96,17 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
     const row = await store.inArea(areaId, (tx) => getConnection(tx, name), 'connectors.connection')
     return row && url !== undefined ? { ...row, settings: settingsAt(row.settings, url) } : row
   }
+  /** The one before may have been for another way to sign in, which the settings do not say any more. */
+  const secretsOf = async (areaId: string, row: ConnectionRow, name: string): Promise<SecretsToTry> => {
+    const { value, old } = await secretOf(areaId, name)
+    return { value, old: old && mayGoOn(row) ? old : null }
+  }
   const sql = createSqlConnector({
     async connectionOf(areaId, name) {
       const row = await rowOf(areaId, name)
       if (row?.kind !== 'sql' || row.secret === null) return null
-      return { settings: row.settings, password: await secretOf(areaId, row.secret) }
+      const { value, old } = await secretsOf(areaId, row, row.secret)
+      return { settings: row.settings, password: value, old }
     },
     addressOf: async (areaId, person) => (await store.inArea(areaId, (tx) => getPersonInArea(tx, person), 'connectors.person'))?.email ?? null,
     fetch,
@@ -113,15 +121,17 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
       if (!personSignInOf(settings) || forPerson === null || !people) return { settings, secret: null }
       const secret = await people.tokenOf(areaId, name, forPerson)
       // the line needs the certificate of the connection, whoever the call is for
-      const own = settings.client_certificate === true && row.secret !== null ? await secretOf(areaId, row.secret) : null
-      return { settings, secret, own, renew: () => people.tokenOf(areaId, name, forPerson, secret) }
+      const own = settings.client_certificate === true && row.secret !== null ? await secretsOf(areaId, row, row.secret) : null
+      return { settings, secret, own: own?.value ?? null, old: own?.old ?? null, renew: () => people.tokenOf(areaId, name, forPerson, secret) }
     }
     if (areaSignInOf(settings)) {
       if (!accounts) return { settings, secret: null }
       const { token, scope } = await accounts.accessOf(areaId, name)
       return { settings, secret: token, scope, renew: async () => (await accounts.accessOf(areaId, name, token)).token }
     }
-    return { settings: row.settings, secret: row.secret === null ? null : await secretOf(areaId, row.secret) }
+    if (row.secret === null) return { settings, secret: null }
+    const { value, old } = await secretsOf(areaId, row, row.secret)
+    return { settings, secret: value, old }
   }
   const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch, now })
   const fileFetcher = createFileFetcher({ connectionOf: connectionsOf('http'), fetch, now })

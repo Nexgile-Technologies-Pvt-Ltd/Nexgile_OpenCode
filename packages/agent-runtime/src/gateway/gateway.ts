@@ -34,7 +34,7 @@ import { NoRoom, onlyReads } from '../engine/large.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
 import { awayWords, CheckAway } from '../content-checks/check-away.ts'
 import { notPutBack } from '../content-checks/signs.ts'
-import { approvalsIn, isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
+import { approvalsIn, isStillApproved, notesFor, operationFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
 import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, type LedgerAttempt, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
 import { Eyes, Later, questionOf } from '../observations/index.ts'
 import { approvalDigest, askedWords, type AskedWords, OPERATOR_ROLE } from '../people/index.ts'
@@ -379,8 +379,11 @@ export class Gateway implements ActionGateway {
     const connection = p.accounts.get(tool.connection.name)!
     // the input of a read comes from the model when an agent asks, and no model says which pages are approved for the case
     const here = { day: this.today(p), about: about ?? (agentId === null ? p.request.input : {}) }
+    // and no model says in which documents of a base this case may look
+    const fixed = operationFor(tool.operation, here)
+    if ('problem' in fixed) return { kind: 'refused', code: 'not_for_case', message: fixed.problem }
     const approvals = (await pages?.of(areaId, connection)) ?? []
-    const seen = await this.systems.read(asking, tool, input, forPerson, tool.use === 'decide' ? usableOf(approvals, here) : undefined)
+    const seen = await this.systems.read(asking, { ...tool, operation: fixed.operation }, input, forPerson, tool.use === 'decide' ? usableOf(approvals, here) : undefined)
     if (seen.kind !== 'done') return seen
     const sources = sourcesOf(seen.documents, [...approvals, ...approvalsIn(seen.documents)], tool.use, here)
     // the answer has nothing of another version, so it stays right when this cannot be noted. The next read notes it

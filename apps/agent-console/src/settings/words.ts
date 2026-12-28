@@ -23,6 +23,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   observationDays: 'setting.observationDays',
   pageOwners: 'setting.pageOwners',
   quality: 'setting.quality',
+  testsFromCases: 'setting.testsFromCases',
   work: 'setting.work',
 }
 const isNamed = (name: string): boolean => Object.hasOwn(NAMES, name.split('.')[0]!)
@@ -43,6 +44,7 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
   const { t, language } = texts
   if (value === null || value === undefined) return t('changes.value.nothing')
   if (typeof value === 'number') return new Intl.NumberFormat(language).format(value)
+  if (typeof value === 'boolean' && isNamed(name)) return t(value ? 'changes.value.yes' : 'changes.value.no')
   if (isPicture(value)) return t('changes.value.picture', { size: sizeOf(language, sizeOfPicture(value)) })
   if (isPlain(value)) return visible(String(value)) || '“”'
   if (isPlainList(value)) return value.length === 0 ? t('changes.value.emptyList') : value.length <= 5 ? value.map((one) => visible(String(one))).join(', ') : t('changes.value.list', { count: value.length })

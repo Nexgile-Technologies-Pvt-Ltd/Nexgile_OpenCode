@@ -13,6 +13,7 @@ import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
 import { inviteOutside, openedBy } from './asked-outside.ts'
+import { caseOut, refundThatWas } from './cases-out.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { fileOfRun, handedIn, photoOfRun } from './handed-in.ts'
@@ -86,6 +87,10 @@ const ofHook = (deed: string, body: (hook: WebhookRow) => object) => async (prog
   const hook = await hookIn(program)
   return { path: `/api/v1/areas/finance/webhooks/${hook.id}${deed}`, body: body(hook) }
 }
+const ofCase = (state: 'draft' | 'asked', deed: string, more: object = {}) => async (program: Program) => {
+  const { path, revision } = await caseOut(program, state)
+  return { path: `${path}${deed}`, body: { revision, ...more } }
+}
 const lastDay = ({ runtime }: Program) => new Date(runtime.clock.now().getTime() + 30 * 86_400_000).toISOString().slice(0, 10)
 const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
 /** An approval that waits for `approver`: these can do so, and those two read everything. */
@@ -136,10 +141,11 @@ const anybody = (program: Program): ReturnType<typeof addPerson> => {
 }
 
 /** A connection in the area whose secret an administrator has given. */
-async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program): Promise<string> {
+async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program, { withOld = false } = {}): Promise<string> {
   const name = `ledger-${crypto.randomUUID()}`
   await store.inArea('finance', (tx) => putConnection(tx, { name, kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'bearer' }, secret: name, by: 'test', at: clock.now() }))
   await keptSecrets.put('finance', name, 'made-up', { kind: 'person', id: 'mia' })
+  if (withOld) await keptSecrets.put('finance', name, 'made-up too', { kind: 'person', id: 'mia' }, { oldUntil: new Date(clock.now().getTime() + 3_600_000) })
   return name
 }
 
@@ -341,10 +347,34 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'quality.runs': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/runs?low=true') },
   'quality.choices': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/choices') },
   'quality.run': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/quality` }) },
+  'case_tests.make': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await refundThatWas(program)}/case-test`, body: {} }) },
+  'case_tests.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/case-tests') },
+  'case_tests.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: (await caseOut(program, 'asked')).path }) },
+  'case_tests.replace': {
+    who: ['operator'], keys: false, status: 200,
+    async request(program) {
+      const { path, revision } = await caseOut(program, 'draft', await refundThatWas(program, { input: { invoiceId: 'INV-1', reason: 'The gate to the yard is broken' } }))
+      return { path: `${path}/replace`, body: { revision, text: 'gate to the yard' } }
+    },
+  },
+  'case_tests.ask': { who: ['operator'], keys: false, status: 200, request: ofCase('draft', '/ask', { right: { asItWas: true } }) },
+  'case_tests.return': { who: ['operator'], keys: false, status: 200, request: ofCase('asked', '/return', { why: 'The amount is missing.' }) },
+  'case_tests.agree': { who: ['operator'], keys: false, status: 200, request: ofCase('asked', '/agree') },
+  'case_tests.withdraw': {
+    who: ['operator'], keys: false, status: 204,
+    async request(program) {
+      const { path, revision } = await caseOut(program)
+      return { path: `${path}?revision=${revision}` }
+    },
+  },
   'quality.mark': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/mark`, body: { good: false, why: 'Not polite' } }) },
   'quality.unmark': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/mark` }) },
   'budgets.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/budgets') },
   'budgets.give': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, limit, until } = await newBudget(program); return { path: `/api/v1/areas/finance/budgets/${id}/more`, body: { amount: '5', reason: 'The end of the month', limit, until } } } },
+  'organization_rules.get': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/organization-rules') },
+  // the rules hold in every area, and nobody here administers both: organization-rules.integration.ts
+  'organization_rules.take': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/versions', body: new Blob(['{}'], { type: 'application/json' }) }) },
+  'organization_rules.choose': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/from-studio', body: { takes: true, reason: 'We follow the organization' } }) },
   'studio.releases': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/studio/releases') },
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },
@@ -358,6 +388,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.uses': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/uses` }) },
   'connections.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/changes` }) },
   'connections.put_secret': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret`, body: { value: 'made-up' } }) },
+  'connections.set_secret_end': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret/end`, body: { endsAt: null } }) },
+  'connections.end_old_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program, { withOld: true })}/secret/old` }) },
   'connections.remove_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret` }) },
   'connections.connect': { who: ['administrator'], keys: false, status: 303, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await areaAccount(program)}/connect` }) },
   'connections.take_back_account': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await areaAccount(program, { isConnected: true })}/account` }) },
@@ -575,6 +607,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.get_change': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/changes/1` }) },
   'knowledge_bases.unreadable': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/unreadable` }) },
   'knowledge_bases.versions': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: `${(await sameBase(program)).path}/versions` }) },
+  'knowledge_bases.settings': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: `${(await sameBase(program)).path}/settings` }) },
+  'knowledge_bases.set_settings': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program)).path}/settings`, body: { limit: 8, sort: true } }) },
+  'knowledge_bases.stop_rebuild': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program)).path}/settings/rebuild` }) },
   'knowledge_bases.approve': { who: 'any_role', keys: false, status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { needsApproval: true })).path}/approve`, body: { version: 1, until: '2099-12-31', note: 'Read.' } }) },
   'knowledge_bases.refuse': { who: 'any_role', keys: false, status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program, { needsApproval: true })).path}/refuse`, body: { note: 'The amount is wrong.' } }) },
   'knowledge_bases.withdraw': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await approvedBase(program)}/withdraw`, body: { note: 'It is old.' } }) },

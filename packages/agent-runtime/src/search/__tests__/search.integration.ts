@@ -106,6 +106,41 @@ describe('the words', () => {
   })
 })
 
+describe('in the order of the settings of a base (KBS-4)', () => {
+  const how = { meaning: 0.6, least: 0, once: false, sort: false }
+  let shelf: SearchQuestion['shelf']
+  beforeAll(async () => {
+    shelf = await shelve('ordered', [...HANDBOOK, document('times', 'Times', 'Missing entries are reported on the next morning.'), document('night', 'Night', 'The night watch opens the door.', 'The night bell rings twice.')])
+  })
+  const asked = async (question: string, more: Partial<SearchQuestion> = {}, search = searchWith()) => (await search.ask({ areaId: 'finance', shelf, question, by: 'words', limit: 5, how, ...more }))!
+  const scoreOf = async (question: string) => (await asked(question)).parts[0]?.score ?? 0
+
+  test('a rare word of the question says more than one that is in many parts, and one that nobody has written says the most', async () => {
+    // both have one of two words, and the other word is in no document
+    expect(await scoreOf('weather morning')).toBeGreaterThan(0)
+    expect(await scoreOf('weather morning')).toBeLessThan(0.5)
+    expect(await scoreOf('weather night')).toBeLessThan(await scoreOf('weather morning'))
+    expect(await scoreOf('missing morning')).toBe(1)
+    expect((await asked('night warranty P-20')).parts[0]).toMatchObject({ place: 'P-20' })
+  })
+
+  test('the model of a vendor that reads the best parts again gets only what the rules of the area let through', async () => {
+    const read: Array<{ question: string; texts: readonly string[] }> = []
+    const sorting = { name: 'vendor-1', isHere: false, labels: [], reads: 50, letters: null, withinMs: 500, scores: async (question: string, texts: readonly string[]) => (read.push({ question, texts }), texts.map((_, at) => at)) }
+    const all = Object.assign(madeUpModels(model), { sorter: sorting })
+    const sorted = { how: { ...how, sort: true }, limit: 10 }
+    expect(await asked('night warranty', sorted, searchWith({ models: all, forVendor: async () => null }))).toMatchObject({ sortedBy: null, notSorted: 'kept' })
+    expect(read).toEqual([])
+    const hidden = await asked('night warranty', sorted, searchWith({ models: all, forVendor: async (_area, what) => JSON.parse(JSON.stringify(what).replaceAll('two years', '[hidden]')) as typeof what }))
+    expect(hidden).toMatchObject({ sortedBy: 'vendor-1', notSorted: null })
+    expect(JSON.stringify(read)).toContain('[hidden]')
+    expect(JSON.stringify(read)).not.toContain('two years')
+    // who asked still gets the text itself: it is theirs
+    expect(JSON.stringify(hidden.parts)).toContain('two years')
+    expect(await asked('night warranty', sorted, searchWith({ models: all, forVendor: async () => { throw new VectorProblem('away', 'The check does not answer.') } }))).toMatchObject({ notSorted: 'away' })
+  })
+})
+
 describe.each([['with pgvector', false], ['without pgvector', true]] as const)('%s', (_name, neverPgvector) => {
   const skips = !neverPgvector && !hasVector
   const search = () => searchWith({ neverPgvector })
@@ -334,7 +369,7 @@ describe('without the meaning, the words answer', () => {
     const models = madeUpModels(vendor)
     expect(await asked(searchWith({ models, forVendor: async () => null }))).toMatchObject({ first: 'Absence#1', without: 'kept' })
     expect(vendor.questions).toEqual([])
-    expect(await asked(searchWith({ models, forVendor: async (_area, text) => text.replace('annual', '[own]') }))).toMatchObject({ without: null })
+    expect(await asked(searchWith({ models, forVendor: async (_area, what) => JSON.parse(JSON.stringify(what).replace('annual', '[own]')) as typeof what }))).toMatchObject({ without: null })
     expect(vendor.questions).toEqual(['[own] leave'])
   })
   test('a model that is not ready yet leaves the questions to the one before', async () => {

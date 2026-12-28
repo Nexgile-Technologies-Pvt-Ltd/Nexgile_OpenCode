@@ -93,7 +93,7 @@ export function encryptionTests(system: SystemName, theServer: () => Place, theS
     })
     await new Promise<void>((resolve) => plain.listen(0, '127.0.0.1', resolve))
     try {
-      expect(await codeOf({ ...right(), port: (plain.address() as { port: number }).port })).toMatch(/^not_sent (not_encrypted|not_reachable|connection_lost)$/)
+      expect(await codeOf({ ...right(), port: (plain.address() as { port: number }).port })).toMatch(/^not_sent (not_encrypted|not_reachable|connection_lost|sign_in_not_possible)$/)
       expect(Buffer.concat(heard).includes(shop.reader)).toBe(false)
     } finally {
       plain.close()

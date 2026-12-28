@@ -160,13 +160,13 @@ const asked = async (p: Project, who: Person): Promise<Array<Record<string, unkn
 describe('ten marks', () => {
   /** The files of each, the boxes it stands at, and the design documents that say it: whether it is about them, and at which of their components. */
   const TEN: ReadonlyArray<[files: string[], boxes: string[], documents: Record<string, [isOfDocument: boolean, components: string[]]>]> = [
-    [['services/checkout/src/clearing.ts'], ['Clearing job'], { 'clearing-job': [true, ['ClearingJob']] }],
+    [['services/checkout/src/clearing.ts'], ['Clearing job'], { 'clearing-job': [true, []] }],
     [['services/checkout/src/orders.ts'], ['Checkout service'], { 'checkout-service': [true, []] }],
     [['services/checkout/src/prices.ts'], ['Price check'], { 'checkout-service': [false, ['PriceCheck']] }],
     [['services/payments/src/charge.ts'], ['Payment gateway'], { 'payment-gateway': [true, []] }],
     [['services/payments/src/refund.ts'], ['Payment gateway'], { 'payment-gateway': [true, []] }],
-    [['apps/web/src/pages/basket.tsx'], ['Web shop'], { 'web-shop': [true, ['WebShop']] }],
-    [['apps/web/src/pages/home.tsx'], ['Web shop'], { 'web-shop': [true, ['WebShop']] }],
+    [['apps/web/src/pages/basket.tsx'], ['Web shop'], { 'web-shop': [true, []] }],
+    [['apps/web/src/pages/home.tsx'], ['Web shop'], { 'web-shop': [true, []] }],
     [['services/checkout/src/orders.ts', 'services/payments/src/charge.ts'], ['Checkout service', 'Payment gateway'], { 'checkout-service': [true, []], 'payment-gateway': [true, []] }],
     [['scripts/release.sh'], [], { 'whole-system': [true, []] }],
     [['apps/web/src/index.ts'], [], { 'whole-system': [true, []] }],

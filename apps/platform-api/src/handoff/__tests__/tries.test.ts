@@ -6,7 +6,8 @@ import { describe, expect, test } from 'bun:test'
 import { CLOUD_RUN_TRY_LIMITS, type CloudRunTryLine } from '@nexgile/platform-client'
 import { workItemSyncText } from '@nexgile/shared/threads/work-items'
 import type { AcceptanceLine } from '../../specs/work-items/records.ts'
-import { isLine, sourcesOf, verdictsOf } from '../tries.ts'
+import { isLine, sourcesOf } from '../asked.ts'
+import { verdictsOf } from '../tries.ts'
 
 const item = (words: string): AcceptanceLine => ({ text: words, of: { itemId: 'i1', words } })
 const tried = (line: number, text: string, result: CloudRunTryLine['result'] = 'holds', sentence = `Saw ${line}.`): CloudRunTryLine => ({ line, text, result, sentence })

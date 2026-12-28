@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { fitting, partsOfDocument, searchWords, tellingWords } from '@nexgile/agent-spec/documents'
 import type { PackageDocument } from '@nexgile/agent-spec/schema'
 import type { ToolConnector, ToolOutcome } from '../../contracts/index.ts'
-import type { ReleaseIndex, ShelvedDocument } from '../../search/index.ts'
+import { type ReleaseIndex, type ShelvedDocument, USUAL_PARTS } from '../../search/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
 import { answerOf, type Document, foundOf, type ReadDocument } from '../found-documents.ts'
 import { type AboutRow, fromIndex, notesOf } from '../from-index.ts'
@@ -69,7 +69,7 @@ export function createOwnDocuments(source: FactSource, { now = () => new Date(),
           const { documents: said, ...answer } = answerFacts(source, call.operation, call.input, schema, documentOf)
           return { kind: 'done', at: now().toISOString(), version: null, ...answer, output: fitted(schema, answer.output, SYSTEM), documents: said.map((id) => foundOf(documentOf(id), null)) }
         }
-        const { search, by = 'words', limit } = operationOf(call.operation)
+        const { search, by = 'words', limit = USUAL_PARTS } = operationOf(call.operation)
         const question = questionOf(search, call.input)
         const words = searchWords(question)
         if (words.length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')

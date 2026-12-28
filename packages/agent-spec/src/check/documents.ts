@@ -1,5 +1,5 @@
 /** Agents that search in documents: what the Runtime makes of their answer and of their actions, said before the release (docs/agents/knowledge.md). */
-import { type Agent, comparablePaths, filePath, type PackageTest, type Read, type Step, toolOf, useOf } from '../schema/index.ts'
+import { type Agent, comparablePaths, type DataSchema, filePath, type ObjectData, type PackageTest, type Read, type Step, toolOf, useOf } from '../schema/index.ts'
 import { closest } from '../expr/problem.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known, PlacedStep } from './known.ts'
@@ -23,6 +23,7 @@ export function checkDocuments(known: Known, add: Add): void {
     checkOwn(known, read, add)
     checkWay(known, read, add)
   }
+  checkCases(known, add)
   for (const test of Object.values(known.pkg.tests)) checkTest(known, test, add)
   for (const workflow of Object.values(known.pkg.workflows)) checkSteps(known, filePath('workflows', workflow.id), known.stepsOf(workflow), add)
 }
@@ -83,14 +84,73 @@ function checkOwn(known: Known, read: Read, add: Add): void {
 
 /** The meaning is compared in the index of the Runtime, and only the documents of the package and the knowledge bases of the area are in there. Another system searches in its own way. */
 function checkWay(known: Known, { id, connection, call }: Read, add: Add): void {
-  if (!('search' in call) || call.by === undefined) return
-  const connections = known.pkg.connections?.connections ?? {}
-  if (!Object.hasOwn(connections, connection) || leadsToOwn(known, connection) || connections[connection]!.kind === 'knowledge') return
-  add({
-    code: 'WRONG_CONNECTION', file: filePath('reads', id), path: ['call', 'by'],
-    message: `The read "${id}" says how the question is compared ("by: ${call.by}"), and the connection "${connection}" leads to a system that searches in its own way.`,
-    fix: `Take out "by" ${HERE}. Or put the documents into this package, under documents/, or into a knowledge base of the area.`,
-  })
+  const kind = known.connection(connection)?.kind
+  if (!('search' in call) || kind === undefined || kind === 'knowledge') return
+  const file = filePath('reads', id)
+  const leads = kind === 'documents' ? 'leads to the documents of this package' : 'leads to a system that searches in its own way'
+  if (call.by !== undefined && kind !== 'documents') {
+    add({
+      code: 'WRONG_CONNECTION', file, path: ['call', 'by'],
+      message: `The read "${id}" says how the question is compared ("by: ${call.by}"), and the connection "${connection}" ${leads}.`,
+      fix: `Take out "by" ${HERE}. Or put the documents into this package, under documents/, or into a knowledge base of the area.`,
+    })
+  }
+  if (call.where !== undefined) {
+    add({
+      code: 'WRONG_CONNECTION', file, path: ['call', 'where'],
+      message: `The read "${id}" searches only in documents with certain fields ("where"), and the connection "${connection}" ${leads}. Only the documents of a knowledge base of the area have fields.`,
+      fix: `Take out "where" ${HERE}. Or put the documents into a knowledge base of the area, and write "kind: knowledge" to the connection.`,
+    })
+  }
+  if (call.limit === undefined) {
+    add({
+      code: 'WRONG_CONNECTION', file, path: ['call'],
+      message: `The read "${id}" does not say how many parts of documents it wants, and the connection "${connection}" ${leads}. Only a knowledge base of the area has settings that say it.`,
+      fix: `Write "limit: 5" ${HERE}.`,
+    })
+  }
+}
+
+/** Who looks something up in the documents that fit the case: the case is the input of the step, and no model says it. So it has to be in there. */
+function checkCases(known: Known, add: Add): void {
+  const reads = Object.values(known.pkg.reads).flatMap((read) => ('search' in read.call ? (read.call.where ?? []).flatMap((one, index) => (one.case === undefined ? [] : [{ read, index, path: one.case }])) : []))
+  if (reads.length === 0) return
+  const steps = Object.values(known.pkg.workflows).flatMap((workflow) => known.stepsOf(workflow).map(({ step }) => step))
+  const agents = Object.values(known.pkg.agents)
+  const inSteps = new Set(steps.flatMap((step) => (step.kind === 'agent' ? [step.agent] : [])))
+  const asked = new Set(agents.flatMap(({ id, team }) => (team?.helpers ?? []).flatMap(({ agent }) => (agent === id ? [] : [agent]))))
+  // a helper works on the case of the agent that asks it
+  const leads = agents.filter(({ id, chat }) => inSteps.has(id) || chat !== undefined || !asked.has(id))
+  for (const { read, index, path } of reads) {
+    const say = (where: string, input: ObjectData | undefined, file: string) => {
+      const problem = input === undefined ? `is not there, so it has no field "${path}"` : problemWith(input, path)
+      if (problem === null) return
+      add({
+        code: 'CASE_WITHOUT_FIELD', file: filePath('reads', read.id), path: ['call', 'where', index, 'case'],
+        message: `The read "${read.id}" searches only in the documents that fit "${path}" of the case, and the input of ${where} ${problem}. Nothing would ever be searched there.`,
+        fix: `Add "${path}" to "input" in ${file}, or name a field ${HERE} that is in there.`,
+      })
+    }
+    if (steps.some((step) => step.kind === 'read' && step.read === read.id)) say('the read itself, which a step asks,', read.input, filePath('reads', read.id))
+    for (const lead of leads) {
+      const asker = known.teamOf(lead).find(({ tools }) => tools.includes(`read:${read.id}`))
+      if (asker) say(asker === lead ? `the agent "${lead.id}"` : `the agent "${lead.id}", whose helper "${asker.id}" asks it,`, lead.input, filePath('agents', lead.id))
+    }
+  }
+}
+
+/** Why this field cannot be compared with a field of a document, or null. */
+function problemWith(input: ObjectData, path: string): string | null {
+  let shape: DataSchema = input
+  const names = path.split('.')
+  for (const [at, name] of names.entries()) {
+    const outer = names.slice(0, at).join('.')
+    if (shape.type !== 'object') return `has no fields in "${outer}"`
+    if (!Object.hasOwn(shape.properties, name)) return `has no field "${names.slice(0, at + 1).join('.')}"`
+    shape = shape.properties[name]!
+  }
+  const one = shape.type === 'array' ? shape.items : shape
+  return one.type === 'object' || one.type === 'array' || (one.type === 'string' && one.format === 'file') ? `has something in "${path}" that is no text, no number and no list of them` : null
 }
 
 function checkAgent(known: Known, agent: Agent, add: Add): void {

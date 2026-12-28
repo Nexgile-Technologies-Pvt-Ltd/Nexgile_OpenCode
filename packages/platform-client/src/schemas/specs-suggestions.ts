@@ -139,6 +139,8 @@ export const SuggestionSourceRef = z.strictObject({
   answerTo: z.string().max(200).optional(),
   answer: z.string().max(120).optional(),
   because: z.string().max(120).optional(),
+  /** KNW-4: a decision of a meeting that a person took over; its source has the words and the minute. */
+  meeting: z.boolean().optional(),
   /** SRC-18: somebody changed the published page there. The person of the record stands in for them, and is not shown. */
   publishedPage: z.boolean().optional(),
 })

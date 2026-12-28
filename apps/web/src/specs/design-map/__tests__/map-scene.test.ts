@@ -1,12 +1,13 @@
 /** The boxes of the map with their words (MAP-2): what is written on them, how large they are, and the way from one to the next. */
 import { describe, expect, test } from 'bun:test'
-import { box, CHECKOUT, SHOP, system } from './a-system'
+import { box, CHECKOUT, mark, SHOP, system } from './a-system'
 import { overlaps, type Rect } from '../map-layout'
 import { shownMap, type ShownItem } from '../map-model'
-import { LINE, NAME, nextBox, outlineOf, padOf, sceneOfMap, STATE, type BoxWords, type Scene } from '../map-scene'
+import { LINE, LINE_HEIGHT, NAME, nextBox, outlineOf, padOf, sceneOfMap, MARK, STATE, type BoxWords, type Scene } from '../map-scene'
 import { estimate, isRightToLeft, linesOf } from '../map-text'
 
-const wordsOf = (item: ShownItem): BoxWords => (item.is === 'group' ? { name: `${item.count} more`, line: null, state: null } : { name: item.box.name, line: item.box.line, state: item.box.state === 'differs' ? { is: 'differs', words: '1 difference' } : item.box.state === 'matches' ? { is: 'matches', words: 'Matches the code' } : null })
+const signOf = (item: ShownItem) => (item.marks === 0 ? null : item.marks === 1 ? 'Do not touch' : `Do not touch: ${item.marks} things`)
+const wordsOf = (item: ShownItem): BoxWords => (item.is === 'group' ? { name: `${item.count} more`, line: null, state: null, mark: signOf(item) } : { mark: signOf(item), name: item.box.name, line: item.box.line, state: item.box.state === 'differs' ? { is: 'differs', words: '1 difference' } : item.box.state === 'matches' ? { is: 'matches', words: 'Matches the code' } : null })
 const sceneOf = (map = SHOP, part: string | null = null) => sceneOfMap(shownMap(map, part ? CHECKOUT : null, { part, groups: [] }), wordsOf, estimate)
 const boxOf = (scene: Scene, id: string) => scene.boxes.find((b) => b.id === `name:${id}`)!
 const holds = (outer: Rect, inner: Rect) => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
@@ -36,6 +37,20 @@ describe('the words of a box', () => {
   test('what is known of the code has a line of its own', () => {
     const scene = sceneOf(system([box('Known', { state: 'matches' }), box('Other', { at: [1, 'middle'] })]))
     expect(boxOf(scene, 'known').height).toBeGreaterThanOrEqual(boxOf(scene, 'other').height + STATE.size)
+  })
+  test('the sign "Do not touch" has a line of its own, below what is known of the code, and room for its words', () => {
+    const scene = sceneOf(system([box('Known', { state: 'matches' }), box('Kept', { state: 'matches', at: [1, 'middle'] }), box('Many', { at: [2, 'middle'] })], [], { marks: [mark(1, ['kept']), mark(2, ['many']), mark(3, ['many'])] }))
+    const [known, kept, many] = [boxOf(scene, 'known'), boxOf(scene, 'kept'), boxOf(scene, 'many')]
+    expect([known.mark, kept.mark?.words, many.mark?.words]).toEqual([null, 'Do not touch', 'Do not touch: 2 things'])
+    expect(kept.height).toBe(known.height + LINE_HEIGHT.state)
+    for (const b of [kept, many]) expect(b.mark!.width + MARK.size + MARK.gap).toBeLessThanOrEqual(b.width - 2 * padOf(b.shape))
+  })
+  test('an open part has the sign for its own code only, above its pieces', () => {
+    const [plain, marked] = [[], [mark(1, ['checkoutservice']), mark(2, ['clearingjob'])]].map((marks) => sceneOf({ ...SHOP, marks }, 'name:checkoutservice'))
+    expect(boxOf(marked!, 'checkoutservice').mark?.words).toBe('Do not touch')
+    expect(boxOf(marked!, 'clearingjob').mark?.words).toBe('Do not touch')
+    const above = (scene: Scene) => boxOf(scene, 'basketmerge').y - boxOf(scene, 'checkoutservice').y
+    expect(above(marked!)).toBe(above(plain!) + LINE_HEIGHT.state)
   })
   test('text is written from the right only when its first letter is', () => {
     expect(isRightToLeft('12 — سلة')).toBe(true)

@@ -4,7 +4,7 @@ import { Sparkles, SquareKanban } from 'lucide-react'
 import { navigateShell } from '../../shell/router'
 import { openSheet, type SheetRef } from '../components/sheet-address'
 import { headOf, pathOf } from './map-layout'
-import { LINE, LINE_HEIGHT, NAME, outlineOf, PAD, padOf, STATE, WORD, type Scene, type SceneArrow, type SceneBox } from './map-scene'
+import { LINE, LINE_HEIGHT, MARK, NAME, outlineOf, PAD, padOf, STATE, WORD, type Scene, type SceneArrow, type SceneBox } from './map-scene'
 
 /** In the style, which a sheet on paper leaves alone. */
 const STATE_STYLE = { fontSize: STATE.size, fontWeight: STATE.weight } as const
@@ -22,9 +22,22 @@ function Lines({ lines, x, y, height, font, anchor, className }: { lines: readon
   ))
 }
 
+/** "Do not touch", with its sign before it on the side where its words begin. */
+function MarkWords({ words, width, x, anchor, top }: { words: string; width: number; x: number; anchor: 'middle' | 'end' | undefined; top: number }) {
+  const beside = MARK.size + MARK.gap
+  const sign = anchor === 'middle' ? x - (width + beside) / 2 : anchor === 'end' ? x - MARK.size : x
+  const r = MARK.size / 2
+  return (
+    <g className="map-mark" data-map-mark="">
+      <path transform={`translate(${sign} ${top + (LINE_HEIGHT.state - MARK.size) / 2})`} d={`M${r} .75a${r - 0.75} ${r - 0.75} 0 1 0 .01 0ZM${r} 3.6V7.1M${r} 9.4v.01`} />
+      <text x={anchor === 'end' ? x - beside : sign + beside} y={top + base(STATE, LINE_HEIGHT.state)} style={STATE_STYLE} textAnchor={anchor === 'end' ? 'end' : undefined}>{words}</text>
+    </g>
+  )
+}
+
 /** What is drawn of one box, from its own upper left corner. */
 export const BoxDrawing = memo(function BoxDrawing({ box }: { box: SceneBox }) {
-  const { shape, width, state } = box
+  const { shape, width, state, mark } = box
   const pad = padOf(shape)
   /** Above its first line, as the size of the box counts it (`map-scene.ts`). */
   const above = shape === 'open' ? PAD : PAD - 1
@@ -34,6 +47,8 @@ export const BoxDrawing = memo(function BoxDrawing({ box }: { box: SceneBox }) {
   const text = { x, ...(anchor ? { anchor } : {}) }
   const lineTop = above + box.name.length * LINE_HEIGHT.name
   const stateTop = lineTop + box.line.length * LINE_HEIGHT.line
+  // the state of an open part stands beside its name
+  const markTop = stateTop + (state && shape !== 'open' ? LINE_HEIGHT.state : 0)
   const outline = outlineOf(box)
   const chipAt = box.isRightToLeft ? pad : width - pad - (state?.width ?? 0) - 16
   return (
@@ -50,6 +65,9 @@ export const BoxDrawing = memo(function BoxDrawing({ box }: { box: SceneBox }) {
       ) : (
         <text className="map-state" x={x} y={stateTop + base(STATE, LINE_HEIGHT.state)} style={STATE_STYLE} textAnchor={anchor} data-state={state.is}>{state.words}</text>
       ))}
+      {/* who reads the words one after the other reads whole words */}
+      {' '}
+      {mark && <MarkWords words={mark.words} width={mark.width} x={x} anchor={anchor} top={markTop} />}
     </>
   )
 })

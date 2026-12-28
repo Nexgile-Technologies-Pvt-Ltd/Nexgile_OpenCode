@@ -7,7 +7,7 @@ import { changeOf, fieldFor, firstValues } from '../MapForm'
 import { inOrder, shownMap } from '../map-model'
 import { spokenWords } from '../map-words'
 import { partsThatRun, sharedPieces } from '../MapTree'
-import { arrow, box, CHECKOUT, many, SHOP, system } from './a-system'
+import { arrow, box, CHECKOUT, many, mark, SHOP, system } from './a-system'
 
 let t: TFunction
 beforeAll(async () => {
@@ -23,6 +23,11 @@ describe('a box says', () => {
     expect(say(SHOP, 'name:checkoutservice', null)).toBe('Checkout service. Basket, prices and orders. 1 difference. Service. Has 4 pieces. Sends to Payment gateway (takes the money), Baskets and orders, and Card provider. Used by Web shop')
     expect(say(SHOP, 'name:orders')).toBe('Orders. Makes the order once. Piece. Sends to Baskets and orders and Card provider')
     expect(say(SHOP, 'name:webshop', null)).toBe('Web shop. Pages of the shop. Matches the code. Application. Sends to Checkout service. Used by Customer')
+  })
+  test('that something of it must not be touched, after what is known of the code', () => {
+    const marked = { ...SHOP, marks: [mark(1, ['clearingjob']), mark(2, ['orders'])] }
+    expect(say(marked, 'name:clearingjob')).toBe('Clearing job. Removes old baskets every night. 1 difference. Do not touch. Job. Sends to Baskets and orders')
+    expect(say(marked, 'name:checkoutservice', null)).toStartWith('Checkout service. Basket, prices and orders. 1 difference. Do not touch: 2 things. Service. ')
   })
   test('a line that ends in a full stop has one', () => {
     expect(say(system([box('Shop', { line: 'Sells things.' })]), 'name:shop', null)).toBe('Shop. Sells things. Not checked. Service')

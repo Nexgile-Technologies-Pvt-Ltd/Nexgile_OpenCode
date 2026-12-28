@@ -46,6 +46,8 @@ export interface Work {
   cancel(): void
 }
 
+interface State { pid: number | null; isCanceled: boolean }
+
 const AS_TEXT = { getTypeParser: () => (text: string) => text } as unknown as pg.CustomTypesConfig
 const MOST_ROWS = 200_000
 
@@ -53,7 +55,9 @@ export interface Store {
   readonly vendor: Vendor
   /** For what no warehouse has: to look at the truth behind it. */
   query(text: string, values?: unknown[]): Promise<Array<Record<string, unknown>>>
-  begin(statement: Pick<Translated, 'text' | 'verb'> & Partial<Pick<Translated, 'columns' | 'target'>>, as: RunAs): Work
+  /** How many questions the database behind it still works on. */
+  working(): Promise<number>
+  begin(statement: Pick<Translated, 'text' | 'verb'> & Partial<Pick<Translated, 'columns' | 'target' | 'renamed'>>, as: RunAs): Work
   /** The name of the role in the server, whose roles are those of every database. */
   roleOf(name: string): string
   makeRole(name: string): Promise<void>
@@ -85,13 +89,13 @@ export async function openStore({ url, vendor, more = '' }: { url: string; vendo
     ${FUNCTIONS[vendor].replaceAll('$s.', `wh_${vendor}.`)}
     ${more}`)
 
-  async function work(statement: Parameters<Store['begin']>[0], { role, context = {}, rows = MOST_ROWS, zone = 'UTC' }: RunAs, onPid: (pid: number) => void): Promise<Answer> {
+  async function work(statement: Parameters<Store['begin']>[0], { role, context = {}, rows = MOST_ROWS, zone = 'UTC' }: RunAs, state: State): Promise<Answer> {
     const client = await pool.connect()
     let failure: Error | undefined
     try {
       await client.query('begin')
       const { rows: [[pid]] } = await client.query({ text: 'select pg_backend_pid()', rowMode: 'array' }) as unknown as { rows: [[string]] }
-      onPid(Number(pid))
+      state.pid = Number(pid)
       const settings = { TimeZone: zone, DateStyle: 'ISO, YMD', extra_float_digits: '1', bytea_output: 'hex', ...Object.fromEntries(Object.entries(context).map(([key, value]) => [`wh.${key}`, value])) }
       await client.query(`select ${Object.entries(settings).map(([key, value]) => `set_config(${textLiteral(key)}, ${textLiteral(value)}, true)`).join(', ')}`)
       if (role !== null) await client.query(`set local role ${quotedName(roleOf(role))}`)
@@ -104,6 +108,10 @@ export async function openStore({ url, vendor, more = '' }: { url: string; vendo
         for (const { name: column, said, written } of statement.columns) {
           await client.query('insert into wh.said select attrelid, attnum, $3, $4 from pg_attribute where attrelid = $1::regclass and attname = $2 on conflict (rel, num) do update set type = excluded.type', [`${quotedName(statement.target.schema)}.${quotedName(statement.target.name)}`, column, said, written])
         }
+      }
+      if (statement.target && statement.renamed) {
+        const { name: column, written } = statement.renamed
+        await client.query('update wh.said set written = $3 where rel = $1::regclass and num = (select attnum from pg_attribute where attrelid = $1::regclass and attname = $2)', [`${quotedName(statement.target.schema)}.${quotedName(statement.target.name)}`, column, written])
       }
       const ofTables = fields.filter(({ tableID }) => tableID !== 0)
       const said = new Map<string, { type: string; written: string }>()
@@ -125,7 +133,8 @@ export async function openStore({ url, vendor, more = '' }: { url: string; vendo
       await client.query('rollback').catch(() => {})
       throw error
     } finally {
-      client.release(failure && !('code' in failure) ? failure : undefined)
+      // the end of this one must not reach the next one
+      client.release(state.isCanceled || (failure !== undefined && !('code' in failure)))
     }
   }
 
@@ -136,15 +145,20 @@ export async function openStore({ url, vendor, more = '' }: { url: string; vendo
       // several statements in one text have several answers, and the last one counts
       return ((Array.isArray(result) ? result.at(-1) : result).rows ?? []) as Array<Record<string, unknown>>
     },
+    async working() {
+      const { rows } = await pool.query<{ n: string }>("select count(*) as n from pg_stat_activity where datname = current_database() and state = 'active' and query like 'fetch %'")
+      return Number(rows[0]!.n)
+    },
     begin(statement, as) {
-      let [pid, isCanceled]: [number | null, boolean] = [null, false]
-      const end = (at: number) => void pool.query('select pg_cancel_backend($1)', [at]).catch(() => {})
-      const answer = work(statement, as, (at) => {
-        pid = at
-        if (isCanceled) end(at)
-      }).finally(() => { pid = null })
+      const state: State = { pid: null, isCanceled: false }
+      let isOver = false
+      const answer = work(statement, as, state).finally(() => { isOver = true })
       answer.catch(() => {})
-      return { answer, cancel: () => { isCanceled = true; if (pid !== null) end(pid) } }
+      // one that comes between two statements ends neither of them, so it is said until it is heard
+      const end = async () => {
+        for (; !isOver; await Bun.sleep(30)) if (state.pid !== null) await server.query('select pg_cancel_backend($1)', [state.pid]).catch(() => {})
+      }
+      return { answer, cancel: () => { if (!state.isCanceled) { state.isCanceled = true; void end() } } }
     },
     roleOf,
     async makeRole(role) {

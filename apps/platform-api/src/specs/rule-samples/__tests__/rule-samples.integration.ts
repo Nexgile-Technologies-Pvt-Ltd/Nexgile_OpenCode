@@ -313,6 +313,30 @@ describe('the draw', () => {
     expect(answered(await w.call(P.editor, 'GET', `${base(billing)}?system=${billing.system}&sample=${two.id}`))).toEqual([404, 'not_found', null])
   })
 
+  test('a rule that somebody has just changed is drawn with its new words; one whose repository went is still a rule of the only system', async () => {
+    const project = await aProject()
+    const f = await aFeature(project, 'INV', [money(1), money(2)])
+    const letters = await aFeature(project, 'LET', [plain(1)], { repository: project.shipping })
+    const s = await aSystem(project)
+    expect((await plan(s)).population).toBe(3)
+    const next = 'The clerk calls the customer first.'
+    await write(f.id, markdown({ ...f, texts: [next, money(2)] }))
+    for (const end = Date.now() + 10_000; ; await Bun.sleep(20)) {
+      const [doc] = (await w.t.admin`select markdown from spec_documents where id = ${f.id}`) as Array<{ markdown: string }>
+      if (doc!.markdown.includes(next)) break
+      expect(Date.now()).toBeLessThan(end)
+    }
+    // the same line decides the new sentence too
+    await evidence(project, { ...f, texts: [next] }, project.billing)
+    await w.t.admin`update requirement_source_code set repository_id = null where source_id in (select id from requirement_sources where document_id = ${letters.id})`
+    expect((await plan(s)).population).toBe(3)
+    await drawn(s, [P.anna])
+    expect((await kept(s)).map((r) => r.text).toSorted()).toEqual([next, money(2), plain(1)].toSorted())
+    // with a repository that is in no system nobody can say whose rule that is
+    await w.t.admin`delete from old_system_repositories where project_id = ${project.id} and repository_id = ${project.shipping}`
+    expect((await plan(s)).population).toBe(2)
+  })
+
   test('without a rule there is no sample, and nobody who may not grade is asked', async () => {
     const project = await aProject()
     await aFeature(project, 'IDE', [plain(1)], { repository: null })

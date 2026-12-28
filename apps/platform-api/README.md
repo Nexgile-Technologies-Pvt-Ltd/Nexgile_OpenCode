@@ -828,6 +828,27 @@ Tests: `packages/spec-model/src/__tests__/features.test.ts` (the prompt), `src/s
 off, a feature or spec deleted or reopened before the job, another job running, a link made after the finish, the
 create route per role and other organisation).
 
+**What a meeting decided (KNW-4, `src/specs/meetings/`, migration `0498_meeting_points.sql`;
+[docs/specs/knowledge.md](../../docs/specs/knowledge.md#what-a-meeting-decided)).**
+
+- **The reading.** `spec_meeting_readings` holds one row for a file and a project. The agent job `meeting_points` reads one part of the text (32,000
+  characters) with the pages that share its words, and answers a list; `kind.ts` checks each point against the words of the part and the place it
+  names, and leaves out what nobody said. The next part is a job of its own, started by the system for the person who asked for the first.
+- **The points.** `spec_meeting_points` is only what was found. Row-level security shows a point to whoever may open its file.
+- **A press** (`take.ts`) writes each point while its row is held: a suggestion with its source, a comment of the kind `contradicts`, the draft of a
+  new page, the note of a phase or a work item. The point is looked at once more there: whether the statement still stands, whether the words
+  are still in the file, and whether the person may suggest on that page. Two presses at once make one result.
+- **Who may not suggest** on a page asks somebody who may: the points wait on that person's home (`meeting`) with one notice (`specs.meeting.asked`).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects/:projectId/meetings/:fileId` | `specs.meetings.get` (how far the reading is, and the points as the person may see them) | `specs.project.view` and the file |
+| `POST …/read` | `specs.meetings.read` (`{ again }`; 409 when it has no text or only the person can open it; while it is being read nothing new starts) | `specs.document.suggest` in the project |
+| `PATCH …/points/:pointId` | `specs.meetings.update` (a tick, or another place) | as `suggest` |
+| `POST …/suggest` | `specs.meetings.suggest` (`{ points }`, at most 100) | `specs.document.suggest` on each page; asks somebody else where it is missing |
+
+Tests: `src/specs/meetings/__tests__` and `packages/spec-model/src/__tests__/meeting-points.test.ts` with three made-up meetings.
+
 **A finished spec updates designs (MAP-4, `src/specs/feature-designs/`, migrations `0483_feature_designs.sql` and `0484_feature_design_indexes.sql`;
 [docs/specs/features.md](../../docs/specs/features.md#how-a-feature-works-inside)).**
 
@@ -1290,6 +1311,31 @@ stop a run of the kind `check`, too.
   kept, and only while the rule has the words of the draw.
 - **Events** `specs.rule_sample.changed`: ids, counts and codes. Kill switch `specs.rule_samples`. Tests: `rule-samples/__tests__/`,
   `packages/spec-model/src/__tests__/rule-samples.test.ts` (1,000 simulated samples).
+
+**One word instead of another in all rules (OLD-6, `src/specs/word-changes/`, migration `0499_word_changes.sql`).** What people read about it:
+[docs/specs/terms.md](../../docs/specs/terms.md#change-a-word-everywhere). All paths are under `/spec-projects/:projectId/word-changes`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` | `specs.wordChanges.list` | `specs.document.read` |
+| `POST …/look` | `specs.wordChanges.look` | `specs.document.read`; stores nothing; what it may cost only for who may start agents |
+| `POST …` | `specs.wordChanges.create` | `specs.document.edit`; makes the trial of ten |
+| `GET …/:changeId` | `specs.wordChanges.get` | `specs.document.read` |
+| `GET …/:changeId/texts?kind=&show=&cursor=` | `specs.wordChanges.texts` | `specs.document.read` |
+| `POST …/:changeId/make` | `specs.wordChanges.make` | `specs.document.edit`; with `budgetUsd` when agents are asked |
+| `POST …/:changeId/put` | `specs.wordChanges.put` | `specs.document.edit` |
+| `POST …/:changeId/follow` | `specs.wordChanges.follow` | `specs.document.edit`; the names, or the test cases (only with the caller's `tests.write`) |
+| `POST …/:changeId/decide` | `specs.wordChanges.decide` | `specs.document.edit` |
+| `POST …/:changeId/stop`, `…/back` | `specs.wordChanges.stop`, `.back` | `specs.document.edit`, also while the switch is off |
+
+- **Which words change** is pure, in `packages/spec-model/src/word-changes.ts` (`wordExchange`, on the forms of `terms.ts`): never a word in a word, in a
+  quotation, in code or in a name in braces. The prompts and what counts as an answer are in `word-changes-prompt.ts`.
+- `look.ts` collects the texts, for the preview and for the change alike. `work.ts` starts the agents (`kind.ts` reads their answers, `course.ts` says
+  what an answer makes of a text, `estimate.ts` what the rest costs). Until a person presses, nothing is in a document.
+- `put.ts` writes, as the person who pressed, one document after the other, and only over words that still are what they were (`document.ts`). A
+  confirmed rule gets a suggestion. `moved.ts` carries over what was said of a rule when only a word is another one; `terms.ts` keeps the list of terms.
+- **Events** `specs.word_change.changed`: ids, counts and codes, never a word. Kill switch `specs.word_changes`. Tests: `word-changes/__tests__/`,
+  `packages/spec-model/src/__tests__/word-changes.test.ts`.
 
 **An old system on one page, with its seven steps (OLD-1, `src/specs/old-system/`, migration `0435_old_systems.sql`).** What people
 read about it: [docs/specs/old-systems.md](../../docs/specs/old-systems.md). All paths are under `/spec-projects/:projectId/old-system`.
@@ -2300,6 +2346,22 @@ stands in a page and can only send, a list of addresses (origins) and an optiona
   `feedback_form_request_seconds{route="send"|"file"}`; `feedback.application_rejected` (reason, status),
   `feedback.application_file_no_room`. Audit: `feedback.sender_*`, and `feedback.item_created` with the actor `anonymous`. Kill switch
   `specs.feedback_button`.
+
+**The page Connect (BTN-3, #1928; migration `0494_feedback_connect.sql`, `src/feedback/connect.ts`, `src/feedback/mail/`; guide
+[docs/specs/feedback.md](../../docs/specs/feedback.md#connect))**: what a sender's button looks like, a work item for Cowork that adds it, tests, and
+feedback by email.
+
+| Route | Id | Who |
+|---|---|---|
+| `GET /spec-projects/:projectId/feedback-tests` | `specs.feedbackSenders.tests` (the newest 10 of the project) | `feedback.read` |
+| `POST /feedback-senders/:senderId/work-item` | `specs.feedbackSenders.workItem` (200 `{ sender, workItem }`; the open item of before, with the text of now, or a new one) | `feedback.triage` |
+| `GET`, `POST` `{ replace? }`, `DELETE /spec-projects/:projectId/feedback-mail` | `specs.feedbackMail.get`, `.make`, `.remove` | `feedback.read`; `feedback.triage` |
+
+- **The text of the work item** is `agentTask` of `@nexgile/feedback-button/prompt`, the one that the page copies. The address of the app, the key and the
+  settings come from the database, never from the request.
+- **A test** (`test: true` of `specs.feedback.send`) is stored in `feedback_tests` and nowhere else; the job `feedback.tests_sweep` deletes it after a day. From the
+  app's own origin only tests are taken.
+- **An email** comes through `POST /api/v1/webhooks/mail` (SRC-13) and goes to the project's inbox when its address is one of `feedback_mail_addresses`.
 
 **Alarms from production (BTN-4, #1929; migration `0466_feedback_alarms.sql`, `src/feedback/alarms/`; guide
 [docs/specs/feedback.md](../../docs/specs/feedback.md#alarms-from-production))**: a monitoring tool posts to a project's address, and the same alarm

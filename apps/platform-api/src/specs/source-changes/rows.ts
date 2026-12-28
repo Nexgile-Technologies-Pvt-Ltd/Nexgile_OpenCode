@@ -30,6 +30,7 @@ import { replacesIt } from '../../knowledge/needs.ts'
 import { sourcesDue } from '../../knowledge/version-texts.ts'
 import { asksNow } from '../../knowledge/withdrawals/store.ts'
 import { asksOfShared } from '../shared-requirements/open.ts'
+import { pathWithoutNames } from '../speaker-names.ts'
 import { codeChangesShown, configChangesShown, fileChangesShown, frameChangesShown, measurementChangesShown, sharedChangesShown, validityShown, withdrawalsShown } from './switch.ts'
 import { asksOfValidity, asksSince } from './validity.ts'
 
@@ -65,10 +66,10 @@ export async function changesOf(tx: OrgTx, sourceIds: readonly string[]): Promis
 }
 
 /** A change as a reader sees it: `nameOf` answers the name of a file they may open. */
-export function changeJson(change: StoredChange | undefined, nameOf: (fileId: string) => string | undefined): RequirementSourceChange | null {
+export function changeJson(change: StoredChange | undefined, nameOf: (fileId: string) => string | undefined, hasSpeakers = true): RequirementSourceChange | null {
   if (!change) return null
   const name = change.now ? nameOf(change.now.fileId) : undefined
-  return { state: change.state, changedAt: change.changedAt.toISOString(), readBetter: change.readBetter, was: change.was, now: change.now && name !== undefined ? { ...change.now, fileName: name } : null }
+  return { state: change.state, changedAt: change.changedAt.toISOString(), readBetter: change.readBetter, was: change.was, now: change.now && name !== undefined ? { ...change.now, ...(hasSpeakers ? {} : { headingPath: pathWithoutNames(change.now.headingPath) }), fileName: name } : null }
 }
 
 /**

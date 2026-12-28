@@ -34,6 +34,19 @@ const accept = (r: ToolResult) => call(P.editor, 'POST', orgPath(`/suggestions/$
 const markdownOf = async (doc: Doc) => ((await world.w.t.admin`select markdown from spec_documents where id = ${doc.id}`) as Array<{ markdown: string }>)[0]!.markdown
 const criteriaOf = async (doc: Doc) => parseRequirementsMd(await markdownOf(doc)).requirements[0]!.criteria.map((c) => c.id)
 
+describe('a text that goes on in the quoted line', () => {
+  // Found in the walk through #1854: "They are read once …" stood behind the sentence that was suggested after it, and "they" was another thing
+  test('two sentences for one quote stand in the order they were suggested, whichever is accepted first', async () => {
+    for (const last of [false, true]) {
+      const doc = await newDoc(3)
+      const turn = await writer()
+      const made = [await suggest(turn, doc, ' The owner hears of it.'), await suggest(turn, doc, ' They can open it again.')]
+      for (const one of last ? made.reverse() : made) good(await accept(one))
+      expect(await markdownOf(doc)).toContain(`3. ${LAST} The owner hears of it. They can open it again.`)
+    }
+  })
+})
+
 describe('a text with lines of its own', () => {
   test('a criterion after a quoted one is a criterion of its own once it is accepted', async () => {
     const doc = await newDoc(3)

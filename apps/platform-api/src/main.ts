@@ -98,6 +98,7 @@ import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
 import { startRuleVerdicts } from './specs/rule-verdicts/env.ts'
+import { registerWordChangesJobs, startWordChanges } from './specs/word-changes/env.ts'
 import { registerOldSystemJobs, watchOldSystems } from './specs/old-system/index.ts'
 import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
 import { registerProductForkJobs, startProductForks } from './specs/product-forks/index.ts'
@@ -173,6 +174,7 @@ import { startCodeOwners } from './specs/code-owners/service.ts'
 import { startCommentChecks } from './specs/comment-checks/env.ts'
 import { startFeatureDesigns } from './specs/feature-designs/env.ts'
 import { registerDesignUpdateJobs } from './specs/feature-designs/updates.ts'
+import { startMeetings } from './specs/meetings/env.ts'
 import { startReviewWalks } from './specs/review-walk/env.ts'
 import { startSecondLooks } from './specs/second-look/env.ts'
 import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
@@ -749,6 +751,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.code_sorts', async () => stopCodeSorts())
     const stopRuleVerdicts = startRuleVerdicts(deps)
     deps.lifecycle.onShutdown('specs.rule_verdicts', async () => stopRuleVerdicts())
+    const stopWordChanges = startWordChanges(deps)
+    deps.lifecycle.onShutdown('specs.word_changes', async () => stopWordChanges())
     // DFT-4: what follows from the answer to a difference between code and documents, until it is carried out
     const stopDifferenceWork = startDifferenceWork(deps)
     deps.lifecycle.onShutdown('drift.differences.work', async () => stopDifferenceWork())
@@ -761,6 +765,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RVW-5: the agent writes a question with answers for each finding of a review
     const stopReviewWalks = startReviewWalks(deps)
     deps.lifecycle.onShutdown('specs.review_walk', async () => stopReviewWalks())
+    // KNW-4: the agent says what a meeting decided, one part of it after the other
+    const stopMeetings = startMeetings(deps)
+    deps.lifecycle.onShutdown('specs.meetings', async () => stopMeetings())
     // RVW-6: a person asks the agent whether a comment is right
     const stopCommentChecks = startCommentChecks(deps)
     deps.lifecycle.onShutdown('specs.comment_checks', async () => stopCommentChecks())
@@ -1234,6 +1241,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFeatureRecheckJobs(registry, deps)
     registerOldSpecsJobs(registry, deps)
     // OLD-2: the code cut into pieces, again after each push, and the agents that sort them
+    registerWordChangesJobs(registry, deps)
     const removeCodeSortPushes = registerCodeSortsJobs(registry, deps)
     deps.lifecycle.onShutdown('specs.code_sorts.pushes', async () => removeCodeSortPushes())
     registerOldSystemJobs(registry, deps)

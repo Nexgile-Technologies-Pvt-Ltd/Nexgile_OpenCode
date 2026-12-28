@@ -14,7 +14,7 @@ import { CONNECTION_NAME } from '../connectors-part.ts'
 import { hasFeature } from '../features.ts'
 import { actorOf } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { Id, reason, Right, Time } from '../http/fields.ts'
+import { GivenTime, Id, reason, Right, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { settingRefusal } from './area-settings.ts'
@@ -25,6 +25,10 @@ const Kept = z.object({
   changedAt: Time,
   /** It is encrypted with an older key of `encryptionKeys`, which has to stay in the settings until `keys renew` has encrypted it anew. */
   hasOldKey: z.boolean(),
+  /** When it ends, as an administrator or its certificate says. Null: nobody has said so. */
+  endsAt: Time.nullable(),
+  /** Until then the one before goes on beside it. Null: there is none. */
+  oldUntil: Time.nullable(),
 })
 const Secret = z.object({ source: z.enum(['stored', 'file', 'environment', 'vault', 'aws', 'azure']), kept: Kept.nullable() })
 const params = z.object({ area: z.string(), connection: Id })
@@ -61,7 +65,7 @@ const agreedBy = (standing: readonly Standing[]): string[] => standing.flatMap((
 
 const Named = z.object({ id: z.string(), title: z.string() })
 /** What the record of the area says about a connection: `connection.<one of these>`. */
-const CONNECTION_CHANGES = ['account_connected', 'account_taken_back', 'secret_stored', 'secret_removed'] as const
+const CONNECTION_CHANGES = ['account_connected', 'account_taken_back', 'secret_stored', 'secret_removed', 'secret_end_set', 'old_secret_ended'] as const
 const CHANGES = 50
 const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
 
@@ -181,6 +185,12 @@ export const connectionRoutes = [
       /** With which one it signs in. Null: with none, or `certificateProblem` says why nobody knows. */
       certificate: z.object({ name: z.string().nullable(), issuer: z.string().nullable(), from: Time, until: Time }).nullable(),
       certificateProblem: z.string().nullable(),
+      /** When its secret ends, as an administrator or the certificate says. Of a worker, the first one. */
+      endsAt: Time.nullable(),
+      /** Until then the secret of before goes on beside it. */
+      oldUntil: Time.nullable(),
+      /** Whether the secret of before may go on beside a new one for a while: the system can take two. */
+      mayGoOn: z.boolean(),
       timeZone: z.string(),
     }),
     async handle({ runtime, area, params: { connection } }) {
@@ -203,6 +213,8 @@ export const connectionRoutes = [
       settings: Settings,
       /** By the names of its parts. Null: what is kept stays, as long as the connection leads to the same place in the same way. */
       secret: GivenParts.nullable(),
+      /** When this secret ends, as the page of the system says. The operators hear of it 14 days before. */
+      secretEndsAt: GivenTime.nullable().optional(),
       /** Tests of packages and drafts may reach it. */
       test: z.boolean(),
       /** The number of its newest change. Null: there is no connection with this name. */
@@ -334,7 +346,14 @@ export const connectionRoutes = [
     summary: 'Gives the Runtime the secret of a connection with `secret: stored`, or another one in its place. The next call signs in with it. Nobody can read it back.',
     params,
     /** The whole secret, or its parts by their names. Of a worker, a part that is not here stays as it is. */
-    body: z.strictObject({ value: z.string().optional(), parts: GivenParts.optional() }).superRefine(({ value, parts }, ctx) => {
+    body: z.strictObject({
+      value: z.string().optional(),
+      parts: GivenParts.optional(),
+      /** When it ends, as the page of the system says. The operators hear of it 14 days before. */
+      endsAt: GivenTime.nullable().optional(),
+      /** So long the one before goes on: it is tried when the system refuses the new one. At most 90 days. Without it, the one before is forgotten at once. */
+      oldUntil: GivenTime.nullable().optional(),
+    }).superRefine(({ value, parts }, ctx) => {
       if ((value === undefined) === (parts === undefined)) ctx.addIssue({ code: 'custom', path: ['value'], message: value === undefined ? 'is missing' : 'stands beside "parts": write one of the two' })
     }),
     /** `wasCut`: it ended with a line break, which was cut. */
@@ -342,20 +361,56 @@ export const connectionRoutes = [
     answer: z.object({ wasCut: z.boolean() }),
     async handle({ runtime, area, caller, params: { connection }, body }) {
       const actor = personOf(caller)
+      const times = { endsAt: body.endsAt ?? null, oldUntil: body.oldUntil ?? null }
+      for (const [field, time] of Object.entries(times)) if (time !== null && !hasFeature(runtime.settings, area, 'connections')) throw new HttpError('bad_request', 'The time of a secret needs the part "connections", which is off in this area.', { fields: [{ field, message: 'needs the part "connections"' }] })
       const given = body.value !== undefined ? { value: body.value } : await runtime.savedConnections.textOf(area, connection, body.parts!)
       if (!given) throw notThere()
       if ('part' in given) throw wrongSecret(`parts.${given.part}`, given.message)
       const { value } = given
-      const result = await runtime.keptSecrets.put(area, connection, value, actor)
+      const result = await runtime.keptSecrets.put(area, connection, value, actor, times)
       if (result.kind === 'refused') {
-        const field = result.part === undefined ? 'value' : `parts.${result.part}`
+        const field = result.time ?? (result.part === undefined ? 'value' : `parts.${result.part}`)
         if (result.code === 'no_connection') throw new HttpError('not_found', result.message)
         if (result.code === 'not_right') throw wrongSecret(field, result.message)
+        if (result.code === 'wrong_time') throw wrongTime(field, result.message)
         if (result.code === 'not_stored') throw new HttpError('conflict', result.message, { reason: result.code })
         throw new HttpError('bad_request', `The value ${result.message}.`, { fields: [{ field, message: result.message }] })
       }
       runtime.log.info('secret_stored', { area, connection, by: actor.id })
       return { wasCut: result.wasCut }
+    },
+  }),
+  route({
+    id: 'connections.set_secret_end',
+    method: 'PUT',
+    path: '/api/v1/areas/:area/connections/:connection/secret/end',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    feature: 'connections',
+    summary: 'Says when the secret of a connection ends, or that nobody knows it. The operators hear of it 14 days before. A certificate says its last day itself, and no later one counts.',
+    params,
+    /** `part`: of a worker, the name of the secret. */
+    body: z.strictObject({ endsAt: GivenTime.nullable(), part: z.string().max(100).optional() }),
+    answer: null,
+    async handle({ runtime, area, caller, params: { connection }, body: { endsAt, part = null } }) {
+      const actor = personOf(caller)
+      const result = await runtime.keptSecrets.setEnd(area, connection, endsAt, actor, part)
+      if (result.kind === 'refused') throw result.code === 'wrong_time' ? wrongTime('endsAt', result.message) : new HttpError('not_found', result.message)
+      runtime.log.info('secret_end_set', { area, connection, by: actor.id })
+    },
+  }),
+  route({
+    id: 'connections.end_old_secret',
+    method: 'DELETE',
+    path: '/api/v1/areas/:area/connections/:connection/secret/old',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    feature: 'connections',
+    summary: 'The secret of before does not go on beside the new one any more. The Runtime forgets it, and the next call uses the new one alone.',
+    params,
+    answer: null,
+    async handle({ runtime, area, caller, params: { connection } }) {
+      const actor = personOf(caller)
+      if (!(await runtime.keptSecrets.endOld(area, connection, actor))) throw new HttpError('not_found', 'No secret of before goes on for this connection.')
+      runtime.log.info('old_secret_ended', { area, connection, by: actor.id })
     },
   }),
   route({
@@ -376,6 +431,7 @@ export const connectionRoutes = [
   }),
 ]
 
+const wrongTime = (field: string, message: string): HttpError => new HttpError('bad_request', `"${field}" ${message}.`, { fields: [{ field, message }] })
 /** `message`: what is wrong with a part, or a whole sentence about all of it. None of them holds what was given. */
 const wrongSecret = (field: string, message: string): HttpError => new HttpError('bad_request', /^[A-Z]/.test(message) ? message : `The field "${field}" ${message}.`, { reason: 'wrong_secret', fields: [{ field, message }] })
 

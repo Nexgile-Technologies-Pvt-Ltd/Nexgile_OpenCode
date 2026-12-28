@@ -3,7 +3,7 @@
  * is exact, and good for up to 50,000 parts (docs/agents/search.md). A document never changes, so what is kept is never old.
  */
 import { Turns } from '../clock/index.ts'
-import { documentsWithVectors, type AreaTx, type NearPart, type PartKey, type Reader, readVectors } from '../store/index.ts'
+import { documentsWithVectors, type AreaTx, type FieldsWhere, type NearPart, type PartKey, type Reader, readVectors } from '../store/index.ts'
 
 /** All that is kept, over all areas: 50,000 vectors of 1,536 numbers. The shelf that was asked for the longest time ago goes first. */
 const MOST_KEPT_BYTES = 320_000_000
@@ -23,9 +23,9 @@ export class OneByOne {
   private readonly shelves = new Map<string, KeptShelf>()
 
   /** `vector` and the kept ones have the length 1, so the product is their likeness. */
-  async nearest(tx: AreaTx, { shelf, edition, model, vector, most, reader = null, signal }: { shelf: string; edition: number; model: string; vector: Float32Array; most: number; reader?: Reader; signal?: AbortSignal }): Promise<NearPart[]> {
+  async nearest(tx: AreaTx, { shelf, edition, model, vector, most, reader = null, where = [], signal }: { shelf: string; edition: number; model: string; vector: Float32Array; most: number; reader?: Reader; where?: FieldsWhere; signal?: AbortSignal }): Promise<NearPart[]> {
     // all of the edition is kept, whoever asks: what this one may read is another part of it than for the next one
-    const wanted = await documentsWithVectors(tx, { shelf, edition, model, reader })
+    const wanted = await documentsWithVectors(tx, { shelf, edition, model, reader, where })
     const kept = await this.keep(tx, `${tx.area}/${shelf}/${model}`, wanted.map(({ id }) => id), model)
     const turns = new Turns(signal)
     const best: NearPart[] = []

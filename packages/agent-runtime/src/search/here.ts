@@ -3,11 +3,17 @@ import { availableParallelism } from 'node:os'
 import { EmbedUnavailable, type KnowledgeEmbedder, processEmbedder } from '@nexgile/text-vectors/embedder'
 import { freeMemoryBytes } from '@nexgile/text-vectors/memory'
 import { EMBEDDING_MODEL, hasModelFiles } from '@nexgile/text-vectors/model'
+import type { Scale } from './order.ts'
 import { passageText, type VectorModel, VectorProblem } from './vectors.ts'
 
 export const HERE = EMBEDDING_MODEL.name
 /** Measured with the questions of Specs: the right part has 0.813 or more, the nearest one of a question without an answer 0.79 in the middle (ADR 0021). */
 const LEAST = 0.81
+/**
+ * Measured with the 60 questions of #944 and 20 that no document answers: even the nearest part of one of those has 0.756, and nine of ten right
+ * parts have 0.916 or less. Two passages say the same from 0.9 on: one rule in other words has 0.906, two rules about one thing have at most 0.891.
+ */
+const SCALE: Scale = { from: 0.756, to: 0.916, alike: 0.9 }
 /** One process holds the model once: 1.4 GB at the most, and it is started again above that. */
 const MOST_MB = 1_400
 
@@ -52,6 +58,7 @@ export function modelHere({ folder, command, freeBytes, processes = processesFor
     isHere: true,
     labels: [],
     least: LEAST,
+    scale: SCALE,
     atOnce: 8,
     sideBySide: processes,
     async question(text, signal) {

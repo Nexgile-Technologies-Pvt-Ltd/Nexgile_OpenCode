@@ -258,11 +258,11 @@ export function skill(name: string, spec: { /** When this know-how is needed. Th
  * @example
  * export const returns = document('returns', { title: 'Returns of the shop', source: 'returns.pdf', body: '# Returns\n\nA lamp can be returned within 30 days.' })
  */
-export function document(id: string, spec: { /** What an answer names as its source. */ title: string; /** Where it comes from: the name of the file, or an address. */ source?: string; /** From which day the text is. */ date?: Day; /** The text, in Markdown. */ body: string }): Entry<'documents'> {
+export function document(id: string, spec: { /** What an answer names as its source. */ title: string; /** Where it comes from: the name of the file, or an address. */ source?: string; /** From which day the text is. */ date?: Day; /** What is known about it beside its text, such as { country: ['DE', 'AT'] }: for a read with `where` whose knowledge base it stands in for. */ fields?: { readonly [name: string]: string | number | boolean | readonly (string | number | boolean)[] }; /** The text, in Markdown. */ body: string }): Entry<'documents'> {
   return makeEntry('documents', id, {}, () => {
     needs(spec, 'title', 'body')
-    only(spec, 'A document', ['title', 'source', 'date', 'body'])
-    return said({ id, title: spec.title, source: spec.source, date: spec.date, body: spec.body })
+    only(spec, 'A document', ['title', 'source', 'date', 'fields', 'body'])
+    return said({ id, title: spec.title, source: spec.source, date: spec.date, fields: spec.fields, body: spec.body })
   })
 }
 

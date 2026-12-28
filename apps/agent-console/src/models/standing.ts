@@ -10,27 +10,40 @@ export interface Line {
   known: ModelOfRole | null
   test: Test | null
   isTesting: boolean
-  /** Why it steps in for nobody. Of the first one, that nothing is known of it: it works all the same. */
+  /** Why it steps in for nobody. Of the first one, `not_tested` says only that nothing is known of it: it works all the same. */
   staysOut: StaysOut | null
   price: { input: string; output: string } | null
+  /** Nobody can say yet whether the list that comes with the Runtime has a price: it is new, and no test has shown it. */
+  isPriceOpen: boolean
 }
 
 /** `tests`: those that this person has made on this page, by `testKey`. */
 export function linesOf(draft: Draft, role: Role, tests: ReadonlyMap<string, Test>, running: ReadonlySet<string>): Line[] {
   const known = new Map(role.models.map((one) => [keyOf(one), one]))
-  const priceOf = (one: OneModel): Line['price'] => one.prices ?? known.get(keyOf(one))?.price ?? null
-  const isPriced = draft.models.length > 0 && priceOf(draft.models[0]!) !== null
+  const savedOf = (one: OneModel): ModelOfRole | null => {
+    const saved = known.get(keyOf(one)) ?? null
+    return saved !== null && saved.knownAs === (one.knownAs ?? null) ? saved : null
+  }
+  const priceOf = (one: OneModel): Line['price'] => one.prices ?? savedOf(one)?.price ?? null
+  /** Null: nobody can say it here. A good test of this page has counted what it cost, or had no price to count with. */
+  const hasPrice = (one: OneModel): boolean | null => {
+    if (priceOf(one) !== null) return true
+    if (savedOf(one) !== null) return false
+    const test = tests.get(testKey({ ...one, ...draft.values }))
+    return test?.problem === null ? test.costUsd !== null : null
+  }
+  const isPriced = draft.models.length > 0 && hasPrice(draft.models[0]!) === true
   return draft.models.map((one, index) => {
     const saved = known.get(keyOf(one)) ?? null
     const key = testKey({ ...one, ...draft.values })
-    const isAsSaved = saved !== null && key === testKey({ ...one, thinking: role.thinking, temperature: role.temperature, topP: role.topP })
+    const isAsSaved = saved !== null && savedOf(one) !== null && key === testKey({ ...one, thinking: role.thinking, temperature: role.temperature, topP: role.topP })
     const test = newest(tests.get(key) ?? null, isAsSaved ? saved.test : null)
     const price = priceOf(one)
     return {
       one, known: saved, test, price,
+      isPriceOpen: role.writes && hasPrice(one) === null,
       isTesting: running.has(key) || (isAsSaved && saved.isTesting),
-      // of a new one, only the server knows whether the list that comes with the Runtime has a price
-      staysOut: index > 0 && isPriced && saved !== null && price === null ? 'no_price' : test === null ? 'not_tested' : test.problem ? 'test_failed' : null,
+      staysOut: role.writes && hasPrice(one) === false && (index === 0 || isPriced) ? 'no_price' : test === null ? 'not_tested' : test.problem ? 'test_failed' : null,
     }
   })
 }
@@ -40,7 +53,9 @@ const newest = (a: Test | null, b: Test | null): Test | null => (a === null || b
 /** How the last column says it: the worst thing first. `plain`: nothing is known, and nothing is wrong with that. */
 export function toneOf({ known, staysOut, isTesting }: Line, index: number): Tone {
   if (isTesting) return 'waiting'
-  if (staysOut === 'test_failed' || known?.stopped) return 'bad'
+  if (staysOut === 'test_failed' || known?.stopped || known?.notAllowed) return 'bad'
   if (staysOut === 'not_tested') return index === 0 ? 'plain' : 'waiting'
+  // without the first one, no agent works
+  if (staysOut === 'no_price' && index === 0) return 'bad'
   return staysOut !== null || known?.away || (known?.notFor.length ?? 0) > 0 ? 'waiting' : 'good'
 }

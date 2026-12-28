@@ -2,10 +2,10 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { readRuntimeKeys } from '../../record/index.ts'
-import { deleteConnection, listAreaEvents, putConnection, putSecret } from '../../store/index.ts'
+import { deleteConnection, getSecret, listAreaEvents, listTroubles, putConnection, putSecret } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/index.ts'
-import { AreaSecrets, KeptSecrets, MOST_BYTES } from '../index.ts'
+import { AreaSecrets, KeptSecrets, MOST_BYTES, MOST_OLD_DAYS, type SecretTimes } from '../index.ts'
 
 const [NEW, OLD] = [{ id: 'k-2027', key: Buffer.alloc(32, 7).toString('base64') }, { id: 'k-2026', key: Buffer.alloc(32, 6).toString('base64') }]
 const KEYS = readRuntimeKeys([NEW, OLD])
@@ -28,7 +28,7 @@ afterAll(async () => {
   await t.drop()
 })
 beforeEach(async () => {
-  await sql.unsafe('delete from connections; delete from secrets')
+  await sql.unsafe('delete from connections; delete from secrets; delete from troubles')
   await inFinance(async (tx) => {
     const at = clock.now()
     const person = { authorize_url: 'https://desk.example.com/a', token_url: 'https://desk.example.com/t', client_id: 'agents' }
@@ -59,7 +59,7 @@ test('a value goes in, holds at once, and what is shown says only who gave it an
   expect(await kept.put('finance', 'ledger', 'second-MARKER\r\n', { kind: 'person', id: 'adam' })).toEqual({ kind: 'kept', wasCut: true })
   expect(await read('ledger')).toEqual({ value: 'second-MARKER', wasCut: false })
   const shown = await kept.list('finance')
-  expect(shown.connections[2]).toEqual({ name: 'ledger', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: { changedBy: 'adam', changedAt: clock.now(), hasOldKey: false } }, functionSecrets: [] })
+  expect(shown.connections[2]).toEqual({ name: 'ledger', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: { changedBy: 'adam', changedAt: clock.now(), hasOldKey: false, endsAt: null, oldUntil: null } }, functionSecrets: [] })
 
   const written = await events()
   expect(written.map(({ type, actor, details }) => [type, actor, details])).toEqual([
@@ -118,7 +118,151 @@ test('an administrator sees which values still need an old key, and which ones n
     await deleteConnection(tx, 'crm')
   })
   // the place of the settings is no value that lies here
-  expect((await make().list('finance')).unused).toEqual([{ name: 'ledger', changedBy: 'olivia', changedAt: clock.now(), hasOldKey: false }])
+  expect((await make().list('finance')).unused).toEqual([{ name: 'ledger', changedBy: 'olivia', changedAt: clock.now(), hasOldKey: false, endsAt: null, oldUntil: null }])
   expect(await make().remove('finance', 'ledger', OLIVIA)).toBe(true)
   expect((await make().list('finance')).unused).toEqual([])
+})
+
+// ── When it ends, and the one before beside it (CNX-1) ──────────────────────────────────────────────────────────────
+
+const DAY = 86_400_000
+const inDays = (days: number) => new Date(clock.now().getTime() + days * DAY)
+/** The system of `ledger` takes two keys at a time, and a value that says so ends on that day, like a certificate. */
+const overlapping = () =>
+  new KeptSecrets({
+    store: t.store, clock, keys: KEYS, mayGoOn: ({ name }) => name === 'ledger',
+    look: async (_, value) => (value === 'broken' ? { problem: 'It is broken.' } : { problem: null, endsAt: value.startsWith('until ') ? new Date(value.slice(6)) : null }),
+  })
+const secrets = () => new AreaSecrets({ store: t.store, clock, keys: KEYS, env: {}, services: {}, log: { warn: () => {} } })
+/** Both values that a connector would try now. */
+const both = async (from = secrets()) => { const { value, old } = await from.toTry('finance', 'ledger'); return [value, old?.value ?? null] }
+const timesOf = async (kept = overlapping()) => { const { endsAt, oldUntil } = (await kept.list('finance')).connections.find(({ name }) => name === 'ledger')!.secret!.kept!; return [endsAt, oldUntil] }
+
+test('a new one with the one before beside it: both are there until the time is over, and then the old one is used by nobody and is deleted', async () => {
+  const kept = overlapping()
+  await kept.put('finance', 'ledger', 'first', OLIVIA)
+  expect([await both(), await timesOf()]).toEqual([['first', null], [null, null]])
+  const [endsAt, oldUntil] = [inDays(365), inDays(7)]
+  expect(await kept.put('finance', 'ledger', 'second', OLIVIA, { endsAt, oldUntil })).toEqual({ kind: 'kept', wasCut: false })
+  expect([await both(), await timesOf()]).toEqual([['second', 'first'], [endsAt, oldUntil]])
+  // the same once more, such as after a lost answer, does not push the first one out
+  await kept.put('finance', 'ledger', 'second', OLIVIA, { endsAt, oldUntil })
+  expect(await both()).toEqual(['second', 'first'])
+  // a third one: the second is the one before now, and the first is gone
+  await kept.put('finance', 'ledger', 'third', OLIVIA, { oldUntil: inDays(1) })
+  expect(await both()).toEqual(['third', 'second'])
+  await kept.endOldOnes('finance')
+  expect(await both()).toEqual(['third', 'second'])
+
+  await clock.advance(DAY)
+  // over at this second, before anybody has cleaned up
+  expect([await both(), await timesOf()]).toEqual([['third', null], [null, null]])
+  expect(await sql`select old_ciphertext is null as gone from secrets where name = 'ledger'`).toEqual([{ gone: false }] as never)
+  await kept.endOldOnes('sales')
+  await kept.endOldOnes('finance')
+  await kept.endOldOnes('finance')
+  expect(await sql`select old_ciphertext is null and old_key_id is null and old_until is null as gone from secrets where name = 'ledger'`).toEqual([{ gone: true }] as never)
+  expect((await events()).filter(({ type }) => type !== 'connection.secret_end_set').slice(-4).map(({ type, actor, details }) => [type, actor, details])).toEqual([
+    ['connection.secret_stored', OLIVIA, { connection: 'ledger', version: 1 }],
+    ['connection.secret_stored', OLIVIA, { connection: 'ledger', version: 2, endsAt: endsAt.toISOString(), oldUntil: oldUntil.toISOString() }],
+    ['connection.secret_stored', OLIVIA, { connection: 'ledger', version: 3, oldUntil: expect.any(String) }],
+    ['connection.old_secret_ended', { kind: 'system' }, { connection: 'ledger' }],
+  ])
+})
+
+test('without a word about it the one before ends at once, and an administrator can end it sooner', async () => {
+  const kept = overlapping()
+  await kept.put('finance', 'ledger', 'first', OLIVIA)
+  await kept.put('finance', 'ledger', 'second', OLIVIA)
+  expect(await both()).toEqual(['second', null])
+  await kept.put('finance', 'ledger', 'third', OLIVIA, { oldUntil: inDays(30) })
+  expect(await both()).toEqual(['third', 'second'])
+  expect([await kept.endOld('sales', 'ledger', OLIVIA), await kept.endOld('finance', 'nothing', OLIVIA), await kept.endOld('finance', 'ledger', OLIVIA), await kept.endOld('finance', 'ledger', OLIVIA)]).toEqual([false, false, true, false])
+  expect(await both()).toEqual(['third', null])
+  expect((await events()).at(-1)).toMatchObject({ type: 'connection.old_secret_ended', actor: OLIVIA, details: { connection: 'ledger' } })
+  // a new one after a leak: the leaked one is gone in the same moment
+  await kept.put('finance', 'ledger', 'fourth', OLIVIA, { oldUntil: inDays(30) })
+  await kept.put('finance', 'ledger', 'fifth', OLIVIA)
+  expect(await both()).toEqual(['fifth', null])
+  await kept.put('finance', 'ledger', 'sixth', OLIVIA, { oldUntil: inDays(30) })
+  await kept.remove('finance', 'ledger', OLIVIA)
+  await expect(both()).rejects.toMatchObject({ code: 'not_there' })
+})
+
+test('times that cannot be are refused with the field, and nothing changes', async () => {
+  const kept = overlapping()
+  await kept.put('finance', 'desk', 'first', OLIVIA)
+  const refused = async (name: string, times: SecretTimes, value = 'second') => { const answer = await kept.put('finance', name, value, OLIVIA, times); return answer.kind === 'refused' ? [answer.code, answer.time ?? null] : answer.kind }
+  expect(await refused('ledger', { oldUntil: inDays(7) })).toEqual(['wrong_time', 'oldUntil'])
+  await kept.put('finance', 'ledger', 'first', OLIVIA)
+  expect(await refused('ledger', { endsAt: clock.now() })).toEqual(['wrong_time', 'endsAt'])
+  expect(await refused('ledger', { oldUntil: inDays(-1) })).toEqual(['wrong_time', 'oldUntil'])
+  expect(await refused('ledger', { oldUntil: new Date(inDays(MOST_OLD_DAYS).getTime() + 1) })).toEqual(['wrong_time', 'oldUntil'])
+  // an account with a password has one, and too many wrong ones lock it
+  expect(await refused('desk', { oldUntil: inDays(7) })).toEqual(['wrong_time', 'oldUntil'])
+  expect(await refused('ledger', { oldUntil: inDays(7) }, 'broken')).toEqual(['not_right', null])
+  expect([await both(), await timesOf()]).toEqual([['first', null], [null, null]])
+  expect(await refused('ledger', { oldUntil: inDays(MOST_OLD_DAYS) })).toBe('kept')
+})
+
+test('its end can be written later, and one that says its own end holds no longer than that', async () => {
+  const kept = overlapping()
+  const setEnd = async (endsAt: Date | null, name = 'ledger') => { const answer = await kept.setEnd('finance', name, endsAt, OLIVIA); return answer.kind === 'refused' ? answer.code : answer.kind }
+  expect([await setEnd(inDays(9)), await setEnd(inDays(9), 'crm'), await setEnd(inDays(9), 'nothing')]).toEqual(['no_connection', 'no_connection', 'no_connection'])
+  await kept.put('finance', 'ledger', 'first', OLIVIA)
+  await kept.put('finance', 'ledger', 'second', OLIVIA, { oldUntil: inDays(7) })
+  expect([await setEnd(inDays(90)), await timesOf()]).toEqual(['kept', [inDays(90), inDays(7)]])
+  const count = (await events()).length
+  // nothing is new, so nothing is written down
+  expect([await setEnd(inDays(90)), (await events()).length - count]).toEqual(['kept', 0])
+  expect([await setEnd(inDays(-1)), await timesOf()]).toEqual(['wrong_time', [inDays(90), inDays(7)]])
+  expect([await setEnd(null), await timesOf()]).toEqual(['kept', [null, inDays(7)]])
+  expect((await events()).slice(count - 1).map(({ type, details }) => [type, details])).toEqual([
+    ['connection.secret_end_set', { connection: 'ledger', endsAt: inDays(90).toISOString() }],
+    ['connection.secret_end_set', { connection: 'ledger', endsAt: null }],
+  ])
+  // the value itself, and who gave it, did not change
+  expect(await inFinance((tx) => getSecret(tx, 'ledger'))).toMatchObject({ version: 2, changedBy: 'olivia' })
+
+  const own = inDays(20)
+  await kept.put('finance', 'ledger', `until ${own.toISOString()}`, OLIVIA, { endsAt: inDays(400) })
+  expect(await timesOf()).toEqual([own, null])
+  expect([await setEnd(inDays(10)), await timesOf()]).toEqual(['kept', [inDays(10), null]])
+  expect([await setEnd(null), await timesOf()]).toEqual(['kept', [own, null]])
+})
+
+test('two administrators give a new one at the same moment: one of them is there whole, and the one before it is the other one or the first', async () => {
+  const kept = overlapping()
+  for (let round = 0; round < 10; round++) {
+    await kept.put('finance', 'ledger', 'first', OLIVIA)
+    const until = inDays(7)
+    const answers = await Promise.all(['olivia', 'adam'].map((id) => overlapping().put('finance', 'ledger', `of ${id}`, { kind: 'person', id }, { oldUntil: until })))
+    expect(answers.map(({ kind }) => kind)).toEqual(['kept', 'kept'])
+    const [value, old] = await both()
+    expect([['of olivia', 'of adam'], ['of adam', 'of olivia']]).toContainEqual([value!, old!])
+    expect(await inFinance((tx) => getSecret(tx, 'ledger'))).toMatchObject({ changedBy: value!.slice(3) })
+  }
+})
+
+test('the operators hear once that the system does not take the new one, and by when it has to', async () => {
+  const kept = overlapping()
+  await kept.put('finance', 'ledger', 'first-MARKER', OLIVIA)
+  await kept.put('finance', 'ledger', 'second-MARKER', OLIVIA, { oldUntil: new Date('2027-04-06T10:30:00Z') })
+  const from = secrets()
+  for (let i = 0; i < 3; i++) (await from.toTry('finance', 'ledger')).old!.used()
+  await Bun.sleep(50)
+  const troubles = await inFinance((tx) => listTroubles(tx))
+  expect(troubles).toMatchObject([{ code: 'secret.new_refused', about: { secret: 'ledger' } }])
+  expect(JSON.stringify(troubles)).not.toContain('MARKER')
+  // in the time of the area
+  expect(troubles[0]!.message).toContain('ledger')
+  expect(troubles[0]!.message).toMatch(/2027/)
+})
+
+test('one whose old key is gone from the settings: the new one works, and the old one is as good as ended', async () => {
+  await new KeptSecrets({ store: t.store, clock, keys: readRuntimeKeys([OLD]), mayGoOn: () => true }).put('finance', 'ledger', 'first', OLIVIA)
+  await new KeptSecrets({ store: t.store, clock, keys: KEYS, mayGoOn: () => true }).put('finance', 'ledger', 'second', OLIVIA, { oldUntil: inDays(7) })
+  expect(await both()).toEqual(['second', 'first'])
+  const without = new AreaSecrets({ store: t.store, clock, keys: readRuntimeKeys([NEW]), env: {}, services: {}, log: { warn: () => {} } })
+  expect(await both(without)).toEqual(['second', null])
 })

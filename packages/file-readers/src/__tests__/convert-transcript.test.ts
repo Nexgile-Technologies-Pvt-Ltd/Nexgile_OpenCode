@@ -1,7 +1,7 @@
 /** Transcripts of meetings, `.vtt` and `.srt` (DRD-14). */
 import { describe, expect, test } from 'bun:test'
 import { convertTranscript } from '../transcript.ts'
-import { BLOCK_CHARS, clock, saidIn, speakerName, speakersIn, transcriptMarkdown, withSpeakerNames, type SpokenLine } from '../transcript-text.ts'
+import { BLOCK_CHARS, clock, headingWithoutName, saidIn, speakerName, speakersIn, transcriptMarkdown, withSpeakerNames, type SpokenLine } from '../transcript-text.ts'
 
 const vtt = (...lines: string[]) => convertTranscript(['WEBVTT', '', ...lines, ''].join('\n'), 'text/vtt')
 const srt = (...lines: string[]) => convertTranscript([...lines, ''].join('\n'), 'application/x-subrip')
@@ -196,6 +196,11 @@ describe('who said a sentence, and when', () => {
     expect(saidIn(talk!.heading, talk!.text, 'We never said this.')).toMatchObject({ speaker: null, second: 750 })
     expect(saidIn(talk!.heading, null, 'How long may it stay?')).toMatchObject({ speaker: null, second: 750 })
     expect(saidIn('00:16:40 Anna', null, 'A long time later.')).toMatchObject({ speaker: 'Anna', second: 1000 })
+  })
+
+  test('the heading of a block without the names: the time stays, and every other heading is as it was', () => {
+    for (const [heading, time] of [['00:12:30 Anna Schmidt, Ben', '00:12:30'], ['100:00:01 Anna', '100:00:01'], ['00:12:30', '00:12:30']] as const) expect(headingWithoutName(heading)).toBe(time)
+    for (const heading of ['Rules', '', '10:30 Agenda', '1:02:03 Anna', 'At 00:12:30 Anna']) expect(headingWithoutName(heading)).toBe(heading)
   })
 
   test('any other heading is no meeting', () => {

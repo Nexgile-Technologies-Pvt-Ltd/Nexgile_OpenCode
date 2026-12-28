@@ -54,6 +54,7 @@ import { noteRuleIds } from './rule-ids.ts'
 import { handbookOfRules } from './old-specs/of-rules.ts'
 import { codeChecksOf } from './rule-verdicts/marks.ts'
 import { getSpecRow, limitReached, type SpecsChangeActor, type SpecsContext } from './store.ts'
+import { movedTo, movedWords } from './word-changes/moved.ts'
 import { uuidArray } from './work-items/rules.ts'
 
 export const FEATURE_RULES_FLAG = 'specs.rule_states'
@@ -252,7 +253,9 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   const present = rows.filter((r) => r.goneAt === null)
   const absent = rows.filter((r) => r.goneAt !== null)
   const takenAway = new Set(present.flatMap((r, i) => (waitingOf(r.id).some((l) => l.action !== 'change') ? [i] : [])))
-  const matched = matchFeatureRules(present, parsed, takenAway)
+  // OLD-6: a rule whose words were exchanged for others that mean the same is found by those
+  const moved = movedTo(present.length > 0 ? await movedWords(tx, documentId) : new Map(), present, parsed.map((r) => wordingKey(r.text)))
+  const matched = matchFeatureRules(present.map((r) => ({ ...r, text: moved.get(r.id)?.text ?? r.text })), parsed, takenAway)
 
   const writes = new Map<string, RuleWrite>()
   const landed = new Set<string>()
@@ -280,7 +283,9 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
     // a row from before a rule was kept with its values says the same as its line now
     const isRekeyed = row.textKey === null && row.text !== line.text && ruleKey(row.text) === ruleKey(ruleWords(line.text))
     if (isRekeyed) rekeyed.push({ id: row.id, old: wordingKey(row.text), key: place.text_key, text: line.text })
-    const before = isRekeyed ? line.text : row.text
+    const hasMoved = moved.get(row.id)?.to === place.text_key
+    if (hasMoved) rekeyed.push({ id: row.id, old: row.textKey!, key: place.text_key, text: line.text, ref: line.ref })
+    const before = isRekeyed || hasMoved ? line.text : row.text
     const candidates = waitingOf(row.id).filter((l) => l.action !== 'remove')
     const lands = candidates.filter((l) => says(line.text, wording(l)) || wordingLanded({ before, after: line.text, wording: wording(l) }))
     if (lands.length > 0) {

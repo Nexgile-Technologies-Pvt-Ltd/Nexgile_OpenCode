@@ -47,7 +47,7 @@ export class ModelKeys implements GivenModelKeys {
   }
 
   /** For which connections of an area there is one, who gave it, and when. */
-  async list(areaId: string): Promise<Map<string, KeptSecret>> {
+  async list(areaId: string): Promise<Map<string, Pick<KeptSecret, 'changedBy' | 'changedAt' | 'hasOldKey'>>> {
     const rows = await this.deps.store.inArea(areaId, listSecrets, 'model_keys.list')
     return new Map(rows.flatMap(({ name, source, changedBy, changedAt, keyId }) => (connectionOfModelKey(name) !== null && source === 'stored' ? [[connectionOfModelKey(name)!, { changedBy, changedAt, hasOldKey: keyId !== this.deps.keys.current }] as const] : [])))
   }

@@ -2,15 +2,17 @@
  * Documents of a package in place of a knowledge base of the area (`test_documents` of its connection): whoever tries a draft shall not search in
  * the real base, and has none of their own. Only words are compared, as in a package whose documents nobody has read for the index. Pure.
  */
-import { fitting, partsOfDocument, searchWords, tellingWords } from '@nexgile/agent-spec/documents'
+import { comparableFields, fitsAll, fitting, partsOfDocument, searchWords, tellingWords, valuesOf } from '@nexgile/agent-spec/documents'
 import type { PackageDocument } from '@nexgile/agent-spec/schema'
 import type { ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
 import { answerOf, bestParts, type Document, foundOf, type ReadDocument } from '../found-documents.ts'
 import { notesOf } from '../from-index.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
+import { USUAL_PARTS } from '../../search/settings.ts'
 import { operationOf, questionOf } from '../search.ts'
 import { KNOWLEDGE, numberOfDocument } from './account.ts'
+import { conditionsOf, whichDocuments } from './where.ts'
 
 /** Nobody has to approve them: whoever tries a draft wants to see what it does with an approved text. */
 const AS_LONG_AS = '9999-12-31'
@@ -25,26 +27,29 @@ export function createStandIn({ base, documents, owner }: { base: string; docume
     return text.parts.length > 0 ? { ...about, ...text } : { ...about, unread: 'There is no text in it.' }
   }))
   const readable = (): ReadDocument[] => all().flatMap((one) => ('parts' in one ? [one] : []))
+  const fields = new Map(documents.map((one) => [numberOfDocument(base, one.id), comparableFields(Object.fromEntries(Object.entries(one.fields ?? {}).map(([name, value]) => [name, valuesOf(value) ?? []])))]))
   return {
     kind: KNOWLEDGE,
     async read(call, outer): Promise<ToolOutcome> {
       const signal = AbortSignal.any([AbortSignal.timeout(call.timeoutMs), ...(outer ? [outer] : [])])
       const schema = outputSchemaOf(call.outputSchema)
-      const { search, by = 'words', limit } = operationOf(call.operation)
+      const { search, by = 'words', where = [], limit = USUAL_PARTS } = operationOf(call.operation)
       try {
+        const at = new Date().toISOString()
+        const only = conditionsOf(where, at.slice(0, 10))
         const words = searchWords(questionOf(search, call.input))
         if (words.length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const telling = tellingWords(words)
         const question = telling.join(' ')
-        const fits = await fitting(telling, readable(), signal)
+        const fits = await fitting(telling, readable().filter(({ page }) => fitsAll(fields.get(page)!, only)), signal)
         // a search that was ended has looked at a part of them, and must not say that it found nothing
         signal.throwIfAborted()
         const isForDecision = call.onlyPages !== undefined
         const found = await answerOf(question, fits, limit, schema, { isForDecision, signal })
         const told = await Promise.all((isForDecision ? fits : [...found.shown]).map(async (one) => ({ ...foundOf(one, found.shown.has(one) ? null : 'no_room', isForDecision ? await bestParts(question, one as ReadDocument, signal) : [], found), approved })))
         return {
-          kind: 'done', at: new Date().toISOString(), version: null, output: fitted(schema, found.output, system), more: found.more, documents: told,
-          notes: [`Read in ${system}.`, ...notesOf(`Nothing was found in ${system}.`, by, null, found)],
+          kind: 'done', at, version: null, output: fitted(schema, found.output, system), more: found.more, documents: told,
+          notes: [`Read in ${system}.`, ...notesOf(`Nothing was found in ${system}.`, by, null, found), ...whichDocuments(where.map(({ field }) => field), system)],
         }
       } catch (error) {
         if (error instanceof CallFailure) return outcomeOf(error, 'read')

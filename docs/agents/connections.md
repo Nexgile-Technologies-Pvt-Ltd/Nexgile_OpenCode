@@ -40,15 +40,33 @@ It goes in and never comes out: the page shows who gave it and when, and no rout
 - **It was given for one place.** When the connection leads elsewhere or signs in in another way, the stored secret is deleted, and somebody gives one for the new place. So nobody can send a secret that they do not know to an address of their own.
 - A `worker` has none itself, but each of its functions can have some ([workers.md](workers.md#secrets-for-a-function)). They are given and replaced one by one. When a function no longer needs one, it is deleted.
 
+### When it ends
+
+Most systems let a key, a token or a client end after a year, and say so on the page where you make it. Give this day with the secret, or later. The operators of the area read it 14 days before, or in the last third of a short life (`connection.secret_ends`), and once more when it is over. A certificate says its own last day, so nobody types it, and no later one counts. The day is only for people: the Runtime goes on using the secret for as long as the system takes it.
+
+### A new one, while the one before goes on
+
+A new key often needs a while: somebody has to let it in at the system, or a cache there has to end. So a new secret can come with a day until which the one before goes on, at most 90 days away (`oldUntil`).
+
+- **Each call takes the new one first.** When the system refuses it, the same call goes out once more with the one before, and that one goes first for the next five minutes. A write happens once: a system that refuses the sign-in has not done it.
+- The operators read that the system does not take the new one, and until when the one before goes on (`secret.new_refused`).
+- When the day comes, nobody uses the one before any more, and within an hour it is deleted. An administrator can end it sooner. A third secret takes the place of the second one, and the first is gone.
+- Without `oldUntil` the one before is forgotten at once. This is right after a leak.
+- **Not for the password of an account.** An account has one password, and too many wrong ones lock it. So `basic`, `soap_header`, and the passwords of PostgreSQL and SQL Server have none beside them. MySQL and Oracle can [hold two passwords](https://dev.mysql.com/doc/refman/8.4/en/password-management.html) of one account, and there it works. The secrets of a worker have none either: its functions get one value.
+
+It works in the same way for a key, a token, a client of OAuth (also the one with which people connect their accounts), a signed token, the signature of AWS, a signature over what is sent, a certificate, the [two keys of a user](https://docs.snowflake.com/en/user-guide/key-pair-auth) of Snowflake, an MCP server, and for the signature on events that a system sends.
+
 ## For other programs
 
 | Request | Does | Who |
 | --- | --- | --- |
 | `GET /api/v1/areas/<area>/connections` | All connections with their kind, where the secret lies, and who gave it | Builder, operator, auditor, administrator |
 | `GET /api/v1/areas/<area>/connection-forms` | The fields of every kind and of every way to sign in, with their words in English and German. They are made from the schema that also reads the file | Administrator |
-| `GET /api/v1/areas/<area>/connections/<name>` | The settings of one, and which parts of its secret are missing | Operator, auditor, administrator |
-| `PUT /api/v1/areas/<area>/connections/<name>` | Saves one: `kind`, `settings`, `secret` with its parts, `test`, `reason`, and `replaces`, the number of the change that you have seen | Administrator, signed in as a person |
-| `PUT …/connections/<name>/secret` | Gives another secret: `{ "value": "…" }`, or `{ "parts": { … } }` where there are several and for a worker | Administrator, signed in as a person |
+| `GET /api/v1/areas/<area>/connections/<name>` | The settings of one, which parts of its secret are missing, when it ends (`endsAt`), until when the one before goes on (`oldUntil`), and whether that is possible here (`mayGoOn`) | Operator, auditor, administrator |
+| `PUT /api/v1/areas/<area>/connections/<name>` | Saves one: `kind`, `settings`, `secret` with its parts, `secretEndsAt`, `test`, `reason`, and `replaces`, the number of the change that you have seen | Administrator, signed in as a person |
+| `PUT …/connections/<name>/secret` | Gives another secret: `{ "value": "…" }`, or `{ "parts": { … } }` where there are several and for a worker. With the switch `connections` also `endsAt`, when it ends, and `oldUntil`, so long the one before goes on: moments such as `2027-04-01T00:00:00Z` | Administrator, signed in as a person |
+| `PUT …/connections/<name>/secret/end` | Says when the secret ends: `{ "endsAt": "…" }`, or `null` when nobody knows it. For a worker with `"part"` | Administrator, signed in as a person |
+| `DELETE …/connections/<name>/secret/old` | Ends the one before now | Administrator, signed in as a person |
 | `DELETE …/connections/<name>/secret` | Forgets it. `?part=<name>` forgets one of a worker | Administrator, signed in as a person |
 
 A saved connection is taken away by going back to the settings file: `POST /api/v1/areas/<area>/settings/connections.<name>/back` with `"to": 0` ([area-settings.md](area-settings.md#over-the-api)).

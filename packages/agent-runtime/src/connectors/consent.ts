@@ -12,17 +12,19 @@ import type { Fetch } from '../http/index.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import { untilItAnswers } from '../ledger/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { openSecret, type SealedPlace, sealSecret, SecretUnreadable } from '../secrets/index.ts'
+import { openSecret, type SealedPlace, sealSecret, type SecretsToTry, SecretUnreadable } from '../secrets/index.ts'
 import { type AccessRow, type AreaTx, type ConnectionRow, getConnection, isAway, type Store } from '../store/index.ts'
 import { CallFailure, SETTINGS_AWAY, whyNoSettings } from './failure.ts'
 import { Gate } from './http/gate.ts'
 import type { HttpSettings } from './http/settings.ts'
-import { showing, trusting } from './http/sign-ins/certificate.ts'
+import { breaksLine, showing, trusting } from './http/sign-ins/certificate.ts'
 import { clientCertificate, partsIn } from './http/sign-ins/secret.ts'
 import { issuerProblem } from './mcp/sign-in/answer.ts'
+import { mayGoOn } from './secret-look.ts'
 import { type ConsentSignIn, needsNoSecret } from './settings.ts'
 import { addressOf } from './sign-in.ts'
 import { askForTokens, type GivenTokens, lifeOf, type Signer, TokenRefused } from './token-service.ts'
+import { ifUsable, WhichFirst } from './which-first.ts'
 
 /** A renewal keeps a connection to the database while the service is asked. A slow service must not take them all. */
 const RENEWALS = { atOnce: 2, perSecond: null }
@@ -33,8 +35,8 @@ const SERVICE_WITHIN_MS = 10_000
 export interface ConsentDeps {
   store: Store
   keys: RuntimeKeys
-  /** `AreaSecrets.read`: the secret of the client at the service. */
-  secretOf(areaId: string, name: string): Promise<string>
+  /** `AreaSecrets.toTry`: the secret of the client at the service, with the one before while that one goes on. */
+  secretOf(areaId: string, name: string): Promise<SecretsToTry>
   fetch: Fetch
   clock: Clock
   /** Where the service sends the browser back to. It has to be registered there. */
@@ -88,6 +90,8 @@ interface Renewed {
 interface Asking {
   secret: string | null
   fetch: Fetch
+  /** The same with the other one of two secrets, when the service does not take this one. */
+  other?: () => Asking
 }
 
 /** A connection on which somebody agrees, with the service where they do it. */
@@ -120,8 +124,11 @@ export class Consents {
   private readonly renewing = new Map<string, Promise<Kept>>()
   private readonly exchanging = new Map<string, Promise<Exchanged>>()
   private readonly renewals = new Gate('the sign-in of people')
+  private readonly whichFirst: WhichFirst
 
-  constructor(private readonly deps: ConsentDeps) {}
+  constructor(private readonly deps: ConsentDeps) {
+    this.whichFirst = new WhichFirst(() => deps.clock.now())
+  }
 
   async find(tx: AreaTx, { connection, signInOf }: Pick<Holder, 'connection' | 'signInOf'>): Promise<Found | null> {
     const row = await getConnection(tx, connection)
@@ -305,22 +312,47 @@ export class Consents {
     const fetch = typeof row.settings.url === 'string' ? trusting(this.deps.fetch, row.settings as Pick<HttpSettings, 'url' | 'ca'>) : this.deps.fetch
     if (needsNoSecret(row.settings)) return { secret: null, fetch }
     if (row.secret === null) throw new CallFailure('not_sent', 'no_secret', `The connection "${row.name}" needs the secret of its client, and none is stored.`)
-    let secret: string
+    let secrets: SecretsToTry
     try {
-      secret = await this.deps.secretOf(areaId, row.secret)
+      secrets = await this.deps.secretOf(areaId, row.secret)
     } catch (error) {
       // why stays out of the message: it can name where the secret is
       const { code, mayPass } = whyNoSettings(error)
       throw new CallFailure('not_sent', code, `The secret of the connection "${row.name}" cannot be read at the moment.`, mayPass)
     }
-    if (row.settings.client_certificate !== true) return { secret, fetch }
-    const system = `"${row.name}"`
-    const parts = partsIn(row.settings, secret, system)
-    return { secret: parts.secret ?? null, fetch: showing(fetch, clientCertificate(parts, system)) }
+    const withOne = (secret: string): Asking => {
+      if (row.settings.client_certificate !== true) return { secret, fetch }
+      const system = `"${row.name}"`
+      const parts = partsIn(row.settings, secret, system)
+      return { secret: parts.secret ?? null, fetch: showing(fetch, clientCertificate(parts, system)) }
+    }
+    const { value, old } = secrets
+    const before = old && mayGoOn(row) ? ifUsable(() => withOne(old.value)) : null
+    if (!old || !before) return withOne(value)
+    const key = WhichFirst.keyOf(row.name, value, old)
+    const isOldFirst = this.whichFirst.isOld(key)
+    const other = (): Asking => {
+      this.whichFirst.refused(key, isOldFirst ? 'old' : 'new', old)
+      return isOldFirst ? withOne(value) : before
+    }
+    return { ...(isOldFirst ? before : withOne(value)), other }
   }
 
-  private asked({ row, signIn }: Found, { secret, fetch }: Asking, grant: Record<string, string>): Promise<GivenTokens> {
-    return askForTokens({ settings: signIn, secret, system: `"${row.name}"` }, grant, { fetch, now: () => this.deps.clock.now(), sign: this.deps.sign, withinMs: SERVICE_WITHIN_MS })
+  private async asked(found: Found, { secret, fetch, other }: Asking, grant: Record<string, string>): Promise<GivenTokens> {
+    const { row, signIn } = found
+    let isLineBroken = false
+    const line: Fetch = (input, init) =>
+      fetch(input, init).catch((error: unknown) => {
+        isLineBroken = row.settings.client_certificate === true && breaksLine(error)
+        throw error
+      })
+    try {
+      return await askForTokens({ settings: signIn, secret, system: `"${row.name}"` }, grant, { fetch: line, now: () => this.deps.clock.now(), sign: this.deps.sign, withinMs: SERVICE_WITHIN_MS })
+    } catch (error) {
+      // a service looks at the client first, so nothing of the grant is used up
+      if (!other || !(isLineBroken || (error instanceof TokenRefused && error.isOfClient))) throw error
+      return this.asked(found, other(), grant)
+    }
   }
 }
 

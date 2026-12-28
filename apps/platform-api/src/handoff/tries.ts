@@ -20,11 +20,10 @@ import { workItemSyncText } from '@nexgile/shared/threads/work-items'
 import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext } from '../jobs/registry.ts'
-import type { AcceptanceLine } from '../specs/work-items/records.ts'
 import { mayOnTests } from '../testing/authz.ts'
 import { activeCasesOf } from '../testing/line-tests.ts'
 import { createTestRun, endTestRun, updateTestExecution } from '../testing/runs.ts'
-import { askedOf } from './asked.ts'
+import { askedOf, sourcesOf } from './asked.ts'
 import { endedTry, tellPullRequest, toTell } from './pull-request-text.ts'
 import { handoffEnv, IN_TX, type HandoffEnv } from './service.ts'
 import { applyRunSteps, type RunStepsInput, type RunStepsResult } from './steps.ts'
@@ -97,25 +96,6 @@ export async function triedJob(payload: Record<string, unknown>, ctx: JobContext
   if (!orgId || !isUuid(runId) || !Number.isInteger(round)) return
   await recordTry(env, orgId, runId, round)
   await tellPullRequest(env, orgId, runId, ctx.attempt > 1)
-}
-
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
-
-/** Whether a line that was tried is `line` as it is worded now: the runner tells it in one line, cut when it is long, with secrets masked. */
-export function isLine(told: string, line: string): boolean {
-  const [a, b] = [oneLine(told), oneLine(workItemSyncText(line, 10_000))]
-  const cut = a.endsWith('…') ? a.slice(0, -1).trimEnd() : [...a].length >= CLOUD_RUN_TRY_LIMITS.lineChars ? a : null
-  return a === b || (!!cut && b.startsWith(cut))
-}
-
-/** For each line that was tried, what it is of: by its number while its words still fit, else by its words when only one fits. */
-export function sourcesOf(tried: readonly Pick<CloudRunTryLine, 'line' | 'text'>[], lines: readonly AcceptanceLine[]): Array<AcceptanceLine['of']> {
-  return tried.map(({ line, text }) => {
-    const there = lines[line - 1]
-    if (there && isLine(text, there.text)) return there.of
-    const alike = lines.filter((l) => isLine(text, l.text))
-    return alike.length === 1 ? alike[0]!.of : null
-  })
 }
 
 type Verdict = { result: 'pass' | 'fail'; comment: string }

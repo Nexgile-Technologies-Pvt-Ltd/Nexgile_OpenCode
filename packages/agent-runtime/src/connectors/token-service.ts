@@ -2,7 +2,7 @@
 import { isHeaderValue } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import { retryAfterOf } from '../models/failures.ts'
-import { CallFailure, clockWords, networkFailure } from './failure.ts'
+import { CallFailure, clockWords, networkFailure, SIGN_IN_NEEDED } from './failure.ts'
 import { readJson, textOf } from './json.ts'
 import type { TokenServiceSettings } from './settings.ts'
 
@@ -47,8 +47,10 @@ export class TokenRefused extends CallFailure {
     /** What the person agreed to does not hold any more: they have to sign in there again. Otherwise the settings and the service do not fit together. */
     readonly isOver: boolean,
     message: string,
+    /** Whether another secret of the client can change it. */
+    readonly isOfClient = !isOver,
   ) {
-    super('not_sent', 'sign_in_needed', message)
+    super('not_sent', SIGN_IN_NEEDED, message)
   }
 }
 
@@ -125,7 +127,7 @@ export async function askForTokens({ settings, secret, system, proof }: Client, 
     // what the Runtime has signed itself was never given by anybody, so nobody has to sign in again
     const isOver = !isOwnGrant && code !== null && (OVER.has(code) || (grant.grant_type === 'refresh_token' && (saysNoToAnyone(status, code) || wantsMore(code))))
     const why = isOver ? 'This access is over, or was used before.' : proof ? 'The client, its key, or what "signed" says in the settings of the connection may be wrong.' : 'The client or its secret in the settings of the connection may be wrong.'
-    throw new TokenRefused(isOver, `${service} gives no access (HTTP ${status}${code === null ? '' : `, ${code}`}). ${why}${clock}`)
+    throw new TokenRefused(isOver, `${service} gives no access (HTTP ${status}${code === null ? '' : `, ${code}`}). ${why}${clock}`, isOwnGrant || code === null || !OVER.has(code))
   }
   if (typeof access_token !== 'string' || !isHeaderValue(access_token) || (token_type !== undefined && String(token_type).toLowerCase() !== 'bearer')) throw failed(`${service} gave an answer without an access token that can be used.`)
   // some services write the number as a text

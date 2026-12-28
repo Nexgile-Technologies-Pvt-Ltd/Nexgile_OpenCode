@@ -33,7 +33,20 @@ export const afterSending = (error: unknown): unknown => (error instanceof SqlFa
 /** What went wrong before the question was sent. A statement on the way to it changes nothing and costs nothing. */
 export const beforeAsking = (error: unknown): unknown => (error instanceof SqlFailure && error.kind === 'not_known' ? new SqlFailure('not_sent', error.code, error.message, error.mayPass) : error)
 
-export const stillAsleep = (title: string, name: string): SqlFailure => new SqlFailure('not_sent', 'too_many_calls', `The warehouse "${name}" of ${title} was asleep, and it needs longer to wake up than this call may take. Nothing was asked yet.`)
+const stillAsleep = (title: string, name: string): SqlFailure => new SqlFailure('not_sent', 'too_many_calls', `The warehouse "${name}" of ${title} was asleep, and it needs longer to wake up than this call may take. Nothing was asked yet.`)
+
+const isTimeout = (reason: unknown): boolean => (reason as { code?: unknown } | null)?.code === 'timeout' || (reason as { name?: unknown } | null)?.name === 'TimeoutError'
+
+/** Wakes a warehouse up with `ask`, a question that reads nothing. Whoever cannot wait so long is told that nothing was asked. */
+export async function wokenUp({ title, warehouse, mayWaitMs }: { title: string; warehouse: string; mayWaitMs: number }, signal: AbortSignal, ask: (signal: AbortSignal) => Promise<unknown>): Promise<void> {
+  const late = AbortSignal.timeout(mayWaitMs)
+  try {
+    await ask(AbortSignal.any([signal, late]))
+  } catch (error) {
+    if (signal.aborted && !isTimeout(signal.reason)) throw signal.reason
+    throw signal.aborted || late.aborted || isTimeout(error) ? stillAsleep(title, warehouse) : error
+  }
+}
 
 export function tooManyBytes(title: string, stated: number, most: number): SqlFailure {
   return new SqlFailure('refused', 'too_expensive', `${title} says that this question would read ${megabytes(stated)}, and the connection allows ${megabytes(most)} for one question. It was not asked. Ask for fewer days or fewer columns, or let an administrator raise "most_megabytes".`)
@@ -43,8 +56,10 @@ const MEGABYTE = 1_000_000
 export const bytesOf = (megabytes: number): number => megabytes * MEGABYTE
 const megabytes = (bytes: number): string => `${(bytes / MEGABYTE).toLocaleString('en-US', { maximumFractionDigits: bytes < 10 * MEGABYTE ? 1 : 0 })} MB`
 
-/** One line of JSON, for a system that keeps a text beside each question. It names no person and nothing of a case. */
-export const labelText = ({ area, agent, run }: ReadLabel): string => JSON.stringify({ by: 'nexgile', area, ...(agent !== null && { agent }), ...(run === null ? { for: 'catalogue' } : { run }) })
+/** What stands beside each question over there. It names no person and nothing of a case. */
+export const labelParts = ({ area, agent, run }: ReadLabel): Record<string, string> => ({ by: 'nexgile', area, ...(agent !== null && { agent }), ...(run === null ? { for: 'catalogue' } : { run }) })
+/** The same as one line of JSON, for a system that keeps one text. */
+export const labelText = (label: ReadLabel): string => JSON.stringify(labelParts(label))
 
 /** What is kept for the sessions of one connection. */
 export async function keptFor<T>(kept: Map<string, unknown>, key: string, { now, forMs, isFresh = false }: { now: number; forMs: number; isFresh?: boolean }, ask: () => Promise<T>): Promise<T> {

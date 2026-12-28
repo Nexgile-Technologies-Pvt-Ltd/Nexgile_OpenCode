@@ -221,6 +221,7 @@ describe("prefix registry", () => {
       "studio.ready.group.*": "apps/web/src/studio/ready/ReadyDialog.tsx",
       "studio.reshape.days.*": "apps/web/src/studio/reshape/RecipeForm.tsx",
       "studio.reshape.merge.*": "apps/web/src/studio/reshape/RecipeForm.tsx",
+      "studio.reshape.rows.*": "apps/web/src/studio/reshape/RecipeForm.tsx",
       "studio.reshape.sums.*": "apps/web/src/studio/reshape/RecipeForm.tsx",
       "studio.judges.check.*": "apps/web/src/studio/changes/values.ts",
       "studio.judges.lines.*": "apps/web/src/studio/judges/JudgeForm.tsx",

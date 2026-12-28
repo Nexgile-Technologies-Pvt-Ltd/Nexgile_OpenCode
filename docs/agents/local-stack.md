@@ -36,12 +36,12 @@ Everything listens on `127.0.0.1` only and holds made-up data only.
 
 At each start the command writes the Runtime's settings to `infra/.data/agents-runtime.yaml` and starts `apps/agent-runtime/src/main.ts run --settings` with it. To change a setting, change `runtimeSettings` in `scripts/agents-dev.ts`.
 
-- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)). It takes no key and has the price 0. It plays the agents of the examples `packages/adk/examples/returned-goods`, `packages/agent-runtime/examples/refund` and `packages/agent-runtime/examples/helpdesk` with a few rules (`infra/dev/made-up-agents.ts`), so that these examples run from the letter to the refund, and answers every other question with one fixed sentence. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks both models. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
+- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)). It takes no key and has the price 0. It plays the agents of the examples `packages/adk/examples/returned-goods`, `packages/agent-runtime/examples/refund` and `packages/agent-runtime/examples/helpdesk` with a few rules (`infra/dev/made-up-agents.ts`), so that these examples run from the letter to the refund, passes the [test of a model](models.md) on the page Models, and answers every other question with one fixed sentence. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks both models. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
 
   ```sh
   AGENTS_DATABASE_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_DATABASE_OWNER_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_CLIENT_SECRET=made-up \
     bun apps/agent-runtime/src/main.ts try-models --settings infra/.data/agents-runtime.yaml
-  # ok     scripted on "scripted" (finance.main, support.main): answers, and did not call the tool that it was asked to call. …
+  # ok     scripted on "scripted" (finance.main, support.main): answers and calls tools. …
   ```
 
 - **Calls to this machine never go to a proxy.** The settings name `127.0.0.1` and `localhost` under `network.noProxy`, so the Runtime reaches the scripted model and the made-up systems also from a shell that sends everything else to a proxy.

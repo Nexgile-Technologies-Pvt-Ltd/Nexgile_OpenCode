@@ -848,6 +848,17 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **Command and back on**: `kill specs.rule_samples`, then `set specs.rule_samples --enabled true`. Grading goes on where it was.
   Guide: [../specs/rule-checks.md](../specs/rule-checks.md#how-sure-can-we-be).
 
+### specs.word_changes
+
+- **When**: a change of words (OLD-6) misbehaves: words that nobody asked for in documents, agents that cost more than was said, or a look at a
+  large project that slows the database down.
+- **What stops**: nobody looks at what a change would do, makes one, has it go on or writes it into the documents (403 `feature_disabled`). No agent
+  starts, and what one at work answers then is not used. Writing that is under way ends after the document at hand.
+- **What stays**: every change, with the old and the new words. Anybody who may edit can still stop one and take one back. Words that are in the
+  documents stay there.
+- **Command and back on**: `kill specs.word_changes`, then `set specs.word_changes --enabled true`. What was made goes on when somebody presses the
+  button again. Guide: [../specs/terms.md](../specs/terms.md#change-a-word-everywhere).
+
 ### specs.gitlab_code
 
 - **When**: reading the files of GitLab repositories (RPO-2.1) goes wrong: link checks give wrong statuses for them, their
@@ -1402,6 +1413,18 @@ down on our own servers and then deleted.
 - **Command and back on**: `kill specs.overlaps`, then `set specs.overlaps --enabled true`. The pairs found before are
   back at once; those of specs that changed meanwhile are found with the next change of one of them. Per organisation
   with a rule. Guide: [../specs/overlaps.md](../specs/overlaps.md).
+
+### specs.meeting_points
+
+- **When**: reading meetings for decisions (KNW-4) misbehaves: decisions land on the wrong pages, what was only talked about is
+  called decided, or the readings cost too much.
+- **What people see**: the panel **From this meeting** is gone, its routes answer 403 `feature_disabled`, a reading that is at work
+  ends without a result, and no line about a meeting waits at home. **Keeps working**: files, their text and the players of
+  recordings, asking about a file in a chat, and every suggestion, comment, page and work item that was made from a meeting. What
+  was found stays stored.
+- **Command and back on**: `kill specs.meeting_points` (or `set specs.meeting_points --deny-org <slug>` for one organisation), then
+  `set specs.meeting_points --enabled true`: the cards are as they were, and a reading that stopped goes on when somebody presses.
+  Guide: [knowledge.md](../specs/knowledge.md#what-a-meeting-decided).
 
 ### specs.rule_checks
 

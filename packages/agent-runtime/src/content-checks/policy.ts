@@ -1,14 +1,14 @@
 /**
  * What an area does with each kind in each place, and with the marks. It stands in the settings of the area; what is missing
- * or not known gets the value of `DEFAULT_CONTENT_POLICY`, which is the careful one.
+ * or not known gets the value of `DEFAULT_CONTENT_POLICY`, which is the careful one. The rules of an organisation have the same form.
  */
 
+import { MARK_RULES, type MarkRule, OUTSIDE_FAILS, type OutsideFails, SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
 import { type HarmPolicy, looksForHarm, parseHarmPolicy } from './harm/rules.ts'
 import type { OwnRule } from './own-rules.ts'
 
-/** `approval`: the next action of the case that changes something waits for a person. `note`: it only stands in the record. */
-export type MarkRule = 'approval' | 'note'
+export { type MarkRule, SHAPES_FOR_PEOPLE, TOPIC_RULES, type TopicRule }
 
 /** A subject that the area does not want to hear or speak about. The model with the role `judge` says whether a text is about it. */
 export interface Topic {
@@ -18,9 +18,6 @@ export interface Topic {
   places: readonly ContentPlace[]
   then: TopicRule
 }
-/** `refuse`: the text does not go on. `approval` and `note` are those of a mark. */
-export const TOPIC_RULES = ['refuse', 'approval', 'note'] as const
-export type TopicRule = (typeof TOPIC_RULES)[number]
 
 export interface ContentPolicy {
   places: Readonly<Record<ContentPlace, Readonly<Record<ContentShape, ContentRule>>>>
@@ -35,7 +32,7 @@ export interface ContentPolicy {
   /** Hate, threats, sexual content and self-harm. Null: nobody looks for them. */
   harm: HarmPolicy | null
   /** What follows when an outside check cannot be reached or takes too long. */
-  outsideCheckFails: 'approval' | 'note' | 'refuse'
+  outsideCheckFails: OutsideFails
 }
 
 /**
@@ -44,8 +41,6 @@ export interface ContentPolicy {
  */
 const HIDDEN = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, ['card', 'iban', 'us_ssn', 'secret'].includes(kind) ? 'hide' : 'let_through'])) as Readonly<Record<ContentShape, ContentRule>>
 
-/** What people may see behind a sign. A key or a token never: nobody has to read one to decide. */
-export const SHAPES_FOR_PEOPLE = CONTENT_SHAPES.filter((kind) => kind !== 'secret')
 /** Nobody can decide about a letter to `[person 1]`. Of the kinds that were there before SAF-3 people see the sign, until an area says so. */
 const SHOWN_AT_FIRST = SHAPES_FOR_PEOPLE.filter((kind) => !['card', 'iban', 'us_ssn', 'email', 'phone'].includes(kind))
 
@@ -58,6 +53,15 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   harm: null,
   shownToPeople: SHOWN_AT_FIRST,
   outsideCheckFails: 'approval',
+}
+
+/** What the rules of an organisation leave to its areas: everything that they do not name (SAF-1). */
+const LET_THROUGH = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, 'let_through'])) as Readonly<Record<ContentShape, ContentRule>>
+export const NOTHING_ASKED: ContentPolicy = {
+  ...DEFAULT_CONTENT_POLICY,
+  places: { input: LET_THROUGH, from_outside: LET_THROUGH, to_model: LET_THROUGH, to_system: LET_THROUGH },
+  marks: { speaks_to_model: 'note', invisible_characters: 'note', unseen_text: 'note', coded_part: 'note', foreign_sign: 'note' },
+  outsideCheckFails: 'note',
 }
 
 /** Whether a text of the area is looked at for what can hurt people, somewhere. */
@@ -81,16 +85,17 @@ const own = (value: unknown, key: string): unknown => (Object.hasOwn(record(valu
 
 const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [])
 
-export function parseContentPolicy(stored: unknown): ContentPolicy {
-  const pick = <T extends string>(value: unknown, known: readonly T[], otherwise: T): T => (known.includes(value as T) ? (value as T) : otherwise)
+/** `otherwise`: what holds for a kind, a mark and an outside check that `stored` does not name. */
+export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolicy, 'places' | 'marks' | 'outsideCheckFails'> = DEFAULT_CONTENT_POLICY): ContentPolicy {
+  const pick = <T extends string>(value: unknown, known: readonly T[], missing: T): T => (known.includes(value as T) ? (value as T) : missing)
   return {
     places: Object.fromEntries(
       CONTENT_PLACES.map((place) => [
         place,
-        Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, pick(own(own(own(stored, 'places'), place), kind), CONTENT_RULES, DEFAULT_CONTENT_POLICY.places[place][kind])])),
+        Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, pick(own(own(own(stored, 'places'), place), kind), CONTENT_RULES, otherwise.places[place][kind])])),
       ]),
     ) as ContentPolicy['places'],
-    marks: Object.fromEntries(ORDER_MARKS.map((mark) => [mark, pick(own(own(stored, 'marks'), mark), ['approval', 'note'] as const, DEFAULT_CONTENT_POLICY.marks[mark])])) as ContentPolicy['marks'],
+    marks: Object.fromEntries(ORDER_MARKS.map((mark) => [mark, pick(own(own(stored, 'marks'), mark), MARK_RULES, otherwise.marks[mark])])) as ContentPolicy['marks'],
     own: list(own(stored, 'own')).map((rule): OwnRule => ({
       name: String(own(rule, 'name')),
       words: list(own(rule, 'words')).map(String),
@@ -106,7 +111,7 @@ export function parseContentPolicy(stored: unknown): ContentPolicy {
     readable: list(own(stored, 'readable')).filter((entry) => typeof entry === 'string'),
     harm: parseHarmPolicy(own(stored, 'harm')),
     shownToPeople: own(stored, 'shownToPeople') === undefined ? SHOWN_AT_FIRST : SHAPES_FOR_PEOPLE.filter((kind) => list(own(stored, 'shownToPeople')).includes(kind)),
-    outsideCheckFails: pick(own(stored, 'outsideCheckFails'), ['approval', 'note', 'refuse'] as const, DEFAULT_CONTENT_POLICY.outsideCheckFails),
+    outsideCheckFails: pick(own(stored, 'outsideCheckFails'), OUTSIDE_FAILS, otherwise.outsideCheckFails),
   }
 }
 

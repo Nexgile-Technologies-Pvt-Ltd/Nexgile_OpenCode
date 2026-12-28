@@ -201,6 +201,7 @@ interface PhaseRow {
   position: number
   startDate: string | null
   targetDate: string | null
+  note: string | null
   itemCount: number
   doneCount: number
   openCount: number
@@ -217,6 +218,7 @@ export function phaseJson(p: PhaseRow): WorkItemPhase {
     position: p.position,
     startDate: p.startDate,
     targetDate: p.targetDate,
+    ...(p.note === null ? {} : { note: p.note }),
     itemCount: p.itemCount,
     doneCount: p.doneCount,
     openCount: p.openCount,
@@ -227,7 +229,7 @@ export function phaseJson(p: PhaseRow): WorkItemPhase {
 }
 
 const PHASE_COLUMNS = (tx: OrgTx) => tx.fragment`
-  ph.id, ph.project_id as "projectId", ph.name, ph.position, ph.start_date::text as "startDate", ph.target_date::text as "targetDate",
+  ph.id, ph.project_id as "projectId", ph.name, ph.position, ph.start_date::text as "startDate", ph.target_date::text as "targetDate", ph.note,
   n.items as "itemCount", n.done as "doneCount", n.open as "openCount",
   case when n.open = 0 and n.done > 0 then (
     select max(coalesce((select max(e.at) from work_item_events e where e.org_id = w.org_id and e.item_id = w.id and e.field = 'status'), w.created_at))
@@ -269,7 +271,7 @@ async function nameTaken(tx: OrgTx, projectId: string, name: string, except: str
 
 const phaseNameTaken = () => new ApiError('conflict', 'The project has a phase with this name.', { details: { reason: 'phase_name_taken' } })
 
-type PhaseField = 'name' | 'position' | 'startDate' | 'targetDate'
+type PhaseField = 'name' | 'position' | 'startDate' | 'targetDate' | 'note'
 
 async function recordPhase(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, phaseId: string, verb: 'specs.phase.created' | 'specs.phase.updated' | 'specs.phase.deleted', data: Record<string, unknown>): Promise<void> {
   await recordSpecsEvent(tx, c, { projectId, verb, objectType: 'phase', objectId: phaseId, ...eventActor(actor), data: data as never, meta: actor.meta })
@@ -286,9 +288,9 @@ export async function createPhase(tx: OrgTx, c: WorkItemsContext, actor: WorkIte
   const id = Bun.randomUUIDv7()
   const at = new Date(c.now())
   await tx.named('specs.phases.insert')`
-    insert into spec_project_phases (id, org_id, project_id, name, position, start_date, target_date, created_by, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${projectId}, ${body.name}, ${position}, ${body.startDate ?? null}::date, ${body.targetDate ?? null}::date, ${actor.userId}, ${at}, ${at})`
-  const fields: PhaseField[] = ['name', 'position', ...(body.startDate ? (['startDate'] as const) : []), ...(body.targetDate ? (['targetDate'] as const) : [])]
+    insert into spec_project_phases (id, org_id, project_id, name, position, start_date, target_date, note, created_by, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${projectId}, ${body.name}, ${position}, ${body.startDate ?? null}::date, ${body.targetDate ?? null}::date, ${body.note ?? null}, ${actor.userId}, ${at}, ${at})`
+  const fields: PhaseField[] = ['name', 'position', ...(body.startDate ? (['startDate'] as const) : []), ...(body.targetDate ? (['targetDate'] as const) : []), ...(body.note ? (['note'] as const) : [])]
   await recordPhase(tx, c, actor, projectId, id, 'specs.phase.created', { phaseId: id, fields })
   return (await readPhase(tx, id)) as PhaseRow
 }
@@ -310,6 +312,7 @@ export async function updatePhase(tx: OrgTx, c: WorkItemsContext, actor: WorkIte
   }
   if (body.startDate !== undefined && body.startDate !== phase.startDate) fields.push('startDate')
   if (body.targetDate !== undefined && body.targetDate !== phase.targetDate) fields.push('targetDate')
+  if (body.note !== undefined && body.note !== phase.note) fields.push('note')
   let position = phase.position
   if (body.position !== undefined && body.position !== phase.position) {
     const [{ n }] = (await tx.named('specs.phases.count')<{ n: number }>`select count(*)::int as n from spec_project_phases where org_id = ${tx.orgId} and project_id = ${projectId}`) as [{ n: number }]
@@ -323,7 +326,7 @@ export async function updatePhase(tx: OrgTx, c: WorkItemsContext, actor: WorkIte
   }
   if (fields.length === 0) return phase
   await tx.named('specs.phases.update')`
-    update spec_project_phases set name = ${body.name ?? phase.name}, position = ${position}, start_date = ${start}::date, target_date = ${target}::date, updated_at = ${new Date(c.now())}
+    update spec_project_phases set name = ${body.name ?? phase.name}, position = ${position}, start_date = ${start}::date, target_date = ${target}::date, note = ${body.note === undefined ? phase.note : body.note}, updated_at = ${new Date(c.now())}
     where id = ${phaseId} and org_id = ${tx.orgId}`
   await recordPhase(tx, c, actor, projectId, phaseId, 'specs.phase.updated', { phaseId, fields })
   return (await readPhase(tx, phaseId)) as PhaseRow

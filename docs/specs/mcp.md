@@ -2936,6 +2936,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   connections, and shows the person what could do a sentence that needs a system which the project does not have.
 - **2026-12 (#1767):** `read_test_report`: which tests of a Studio project did not pass, and why, for the assistant. And
   `propose_package_change` takes `tests_because`, without which no test and no judge of the project changes.
+- **2026-12 (#2021):** `read_package_format` takes the part `xml`: what a call sends as XML or SOAP, how an answer in XML becomes a value, and
+  a table or a text as the answer of a read.
 - **2026-12 (#1769):** `read_package_format` takes the part `lists`: how one expression filters, orders, cuts and adds up a list, and what a
   condition in a decision table can say. (The part came with #1769; this entry and the snapshot followed in the test of #1118, which found
   the snapshot test failing on main.)

@@ -1,5 +1,5 @@
 /** CWK-2 test data: a cloud run with steps, as the platform answers it. */
-import type { CloudRun, CloudRunStep, CloudRunStepName, CloudRunStepState, CloudRunTry, CloudRunTryLine, LabelStart } from '@nexgile/platform-client'
+import type { CloudRun, CloudRunFilm, CloudRunFilmNote, CloudRunStep, CloudRunStepName, CloudRunStepState, CloudRunTry, CloudRunTryLine, LabelStart } from '@nexgile/platform-client'
 import { ME } from '../../__tests__/fixtures'
 
 export const NOW = Date.parse('2026-12-28T12:00:00.000Z')
@@ -54,6 +54,18 @@ export const triedLine = (n: number, result: CloudRunTryLine['result'] = 'holds'
 export const triedOut = (overrides: Partial<CloudRunTry> = {}): CloudRunTry => ({
   round: 1, time: 1, state: 'tried', kind: 'web', why: null, lines: [triedLine(1), triedLine(2), triedLine(3)], extras: [], phone: false, refused: [], recordingSeconds: 72, at: before(6), ...overrides,
 })
+/** CWK-5: what the run says of the film of that try, and the film. */
+export const FILM_ID = '00000000-0000-4000-8000-00000000ee01'
+export const filmNote = (overrides: Partial<CloudRunFilmNote> = {}): CloudRunFilmNote => ({ id: FILM_ID, video: 'there', noRoom: false, until: new Date(NOW + 90 * 86_400_000).toISOString(), pictures: 3, ...overrides })
+export const film = (overrides: Partial<CloudRunFilm> = {}): CloudRunFilm => {
+  const { pictures: _, ...note } = filmNote()
+  return {
+    ...note, id: FILM_ID, runId: RUN_ID, round: 1, width: 1280, height: 800, seconds: 72,
+    pictures: [1, 2, 3].map((line, place) => ({ place, line, extra: null })),
+    steps: [{ second: 2, did: 'open', what: '/sign-in' }, { second: 14, did: 'open', what: '/basket' }, { second: 16, did: 'click', what: 'Merge' }, { second: 40, did: 'fill', what: 'Number' }],
+    ...overrides,
+  }
+}
 /** The step of a try. */
 export const TRIED_STEP = step('try', 'done', { seconds: 7 * 60, numbers: { lines: 3, held: 3, findings: 0 }, summary: 'Signed in on two devices.' })
 

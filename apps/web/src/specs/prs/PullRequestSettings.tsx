@@ -3,12 +3,12 @@
  * requests; Done on merge; the PR comment, with the note that it puts item keys and titles there), when a Git host last
  * sent something, and each connected repository with whether the comment can be posted there and Re-scan (its open pull
  * requests and those merged in the last 30 days read again, once per 10 minutes). A Git server that Nexgile only
- * clones from has no pull requests to follow, and says so.
+ * clones from has no pull requests to follow, and says so. How long the videos of runs are kept is RunVideos.tsx.
  *
  * The switches need `project.manage` (shown read-only otherwise); Re-scan needs `repositories.manage`. A switch saves
  * when it is pressed and goes back if the save fails.
  */
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectSettings, PrSyncRepository, PrSyncSettings, SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -21,6 +21,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { isPullRequestHost, rescanWaitMinutes } from './model'
+import { RunVideos } from './RunVideos'
 import { serverNow } from '../../server-clock'
 
 const SWITCHES = [
@@ -44,6 +45,8 @@ export interface PullRequestSettingsViewProps {
   /** The repository whose re-scan was just queued. */
   rescanned?: string | null
   problem?: SpecsProblem | null
+  /** CWK-5's card about the videos of runs. */
+  videos?: ReactNode
   onToggle(key: keyof PrSyncSettings, on: boolean): void
   onRescan(repositoryId: string): void
 }
@@ -73,7 +76,7 @@ function Switch({ id, name, on, label, hint, disabled, onChange, note }: { id: s
   )
 }
 
-export function PullRequestSettingsView({ settings, canManage, canRescan, now, busy = false, rescanned = null, problem = null, onToggle, onRescan }: PullRequestSettingsViewProps) {
+export function PullRequestSettingsView({ settings, canManage, canRescan, now, busy = false, rescanned = null, problem = null, videos = null, onToggle, onRescan }: PullRequestSettingsViewProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
   const locale = i18n.language || 'en'
@@ -117,6 +120,7 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
         )}
         {!canManage && <p className="col-span-full text-label-sm text-muted-foreground" data-pr-read-only="">{t('specs.prs.settings.readOnly')}</p>}
       </section>
+      {videos}
       <section aria-labelledby={`${uid}-repos`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>
         <h3 id={`${uid}-repos`} className="text-label font-semibold">{t('specs.prs.settings.repositories')}</h3>
         {hasLinked && (
@@ -218,6 +222,17 @@ export function PullRequestSettings({ org, project, client, onNotAllowed }: { or
       busy={busy}
       rescanned={rescanned}
       problem={problem}
+      videos={settings.runVideos && (
+        <RunVideos
+          settings={settings.runVideos}
+          canManage={projectAllows(project, 'project.manage')}
+          onSave={async (runVideos) => {
+            const saved = await client.call('specs.projects.updateSettings', { params, body: { runVideos } })
+            setState({ status: 'ready', settings: saved })
+            return saved.runVideos ?? { ...settings.runVideos!, ...runVideos }
+          }}
+        />
+      )}
       onToggle={(key, on) => void run(async () => {
         // shown at once; the answer (or a reload after a failure) sets what the server holds
         setState({ status: 'ready', settings: { ...settings, prSync: { ...settings.prSync, [key]: on } } })

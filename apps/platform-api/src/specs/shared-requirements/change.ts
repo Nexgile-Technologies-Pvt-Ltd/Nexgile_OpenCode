@@ -98,7 +98,7 @@ export function mergedText(old: string, now: string, here: string): string | nul
 }
 
 /** The blocks of the requirement `anchor` in a live document, without a rule at their end; null when it has none. */
-function sectionOf(doc: LiveDoc, anchor: string): LiveBlock[] | null {
+export function sectionOf(doc: LiveDoc, anchor: string): LiveBlock[] | null {
   const { id, nth } = writtenAnchorId(anchor)
   const blocks = written(doc)
   const index = blocks.flatMap((b, i) => (requirementOf(b) === id ? [i] : []))[nth - 1]

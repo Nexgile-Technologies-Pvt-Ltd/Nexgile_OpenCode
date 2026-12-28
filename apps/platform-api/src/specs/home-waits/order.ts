@@ -24,6 +24,7 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   restricted_text: { weight: 'stops_others', action: 'decide' },
   contract_clause: { weight: 'stops_others', action: 'read' },
   difference: { weight: 'differs', action: 'decide' },
+  meeting: { weight: 'proposed', action: 'review' },
   suggestion: { weight: 'proposed', action: 'review' },
   status_proposal: { weight: 'proposed', action: 'review' },
   skill_proposal: { weight: 'proposed', action: 'read' },
@@ -39,12 +40,14 @@ export interface Special {
   isBetweenDocuments?: boolean
   /** Nothing to answer is left, only what was made of the answers. */
   isOnlyToRead?: boolean
+  /** Somebody who may not do it themselves asked for it. */
+  isAsked?: boolean
 }
 
 export function weighed(kind: ProjectWaitKind, is: Special = {}): Said {
   const { weight, action } = WAIT_TABLE[kind]
   return {
-    weight: is.isUrgent ? 'urgent' : is.isFlag ? 'differs' : weight,
+    weight: is.isUrgent ? 'urgent' : is.isAsked ? 'stops_others' : is.isFlag ? 'differs' : weight,
     action: is.isFlag || is.isBetweenDocuments ? 'settle' : is.isOnlyToRead ? 'read' : action,
   }
 }

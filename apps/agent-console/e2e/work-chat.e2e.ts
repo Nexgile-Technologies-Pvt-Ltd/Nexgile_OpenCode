@@ -372,3 +372,49 @@ test('a thousand conversations: the page is there within a second, and older one
   await page.getByRole('button', { name: 'Older conversations' }).click()
   await expect(talks.nth(79)).toBeVisible()
 })
+
+test('a conversation with 500 messages: it opens at its end, the older ones come above without moving what is read, and it scrolls smoothly', async ({ bench, context }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-six', name: 'Long' })
+  await say(page, 'The first one')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  await bench.tell('longTalk', { area: 'desk-six', conversation: page.url().split('/').at(-1), turns: 250 })
+  const from = performance.now()
+  await page.reload()
+  const newest = messages(page).getByText('Answer 250.')
+  await expect(newest).toBeInViewport()
+  await expect(field(page)).toBeInViewport()
+  const took = performance.now() - from
+  const older = page.getByRole('button', { name: 'Show earlier messages' })
+  for (let presses = 0; (await older.count()) > 0; presses++) {
+    expect(presses).toBeLessThan(20)
+    const questions = messages(page).getByText(/^Question \d+ about/)
+    await older.scrollIntoViewIfNeeded()
+    const [words, before, count] = [await questions.first().innerText(), (await questions.first().boundingBox())!.y, await questions.count()]
+    await older.click()
+    await expect.poll(() => questions.count()).toBeGreaterThan(count)
+    // what the person was reading stays where it was
+    expect(Math.abs((await messages(page).getByText(words, { exact: true }).boundingBox())!.y - before)).toBeLessThan(60)
+  }
+  await expect(messages(page).getByText('The first one')).toBeVisible()
+  await expect(messages(page).getByText(/^Answer \d+\.$/)).toHaveCount(249)
+  const frames = await page.evaluate(async () => {
+    const all: number[] = []
+    const step = document.documentElement.scrollHeight / 120
+    let last = await new Promise<number>(requestAnimationFrame)
+    for (let n = 0; n <= 120; n++) {
+      scrollTo(0, n * step)
+      const now = await new Promise<number>(requestAnimationFrame)
+      all.push(now - last)
+      last = now
+    }
+    return all.sort((a, b) => a - b)
+  })
+  const [middle, nearly] = [frames[60]!, frames[114]!]
+  console.log(`500 messages: there after ${Math.round(took)} ms, a frame takes ${Math.round(middle)} ms, 95 of 100 at most ${Math.round(nearly)} ms`)
+  expect(nearly).toBeLessThan(50)
+  await expect(newest).toBeInViewport()
+  // and writing is not slow either
+  const typed = performance.now()
+  await field(page).pressSequentially('When will it come?')
+  expect((performance.now() - typed) / 18).toBeLessThan(60)
+})

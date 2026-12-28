@@ -1,0 +1,92 @@
+# From a real case to a test
+
+An agent has paid back an invoice of somebody else. The best test for that is this very case, and it is full of the data of real people, which may not leave the company. So the Runtime makes a test out of the case with made-up data in the place of people, one person looks through it and says what would have been right, a second person agrees, and only then does it go to [Studio](connect-studio.md) as a proposal (QUA-3, #2043).
+
+It is a [test from a real case](tests.md#from-a-real-case): what the business systems answered stands in it as `recorded`, so it reaches no system and runs anywhere.
+
+It needs the part `quality` in the [`features`](runtime.md) of the area, a Runtime that is [paired with Studio](connect-studio.md), and no `testsFromCases: false`.
+
+## What is replaced
+
+| What | How it is found | What takes its place |
+| --- | --- | --- |
+| Names, email addresses, telephone numbers, postal addresses, accounts, cards, days of birth, numbers of a person | By the [content checks](content-checks.md), all of them and as strictly as they can, whatever the area does with them otherwise. Its own words and patterns count too | Something of the same form from ranges that nobody has: `nadia.sample@example.com` |
+| The people of the company who had to do with the case | By their names and addresses | Other names |
+| Ids: of a customer, an order, an invoice, a letter | Fields that are named so, and what stands behind a word such as "order" | Another id with the same form. In a list or a rule of the package the same value stays: there it is of the package and not of a person |
+| Days and times | Everywhere | They move together, by whole weeks and about a year. The time between two days of the case stays, a Monday stays a Monday, and no day comes to the other side of one that the package names. Where that leaves no room, they stay |
+| Keys and passwords | By their form | Something that opens nothing |
+
+- **The same value gets the same made-up one**, in every field, every text and every answer of a system, also in another spelling. So a rule that compares the customer with the payer still does.
+- **Amounts stay**, because the decision hangs on them.
+- **What nobody can find by its form**, such as "the man with the red van", a person has to see. Whoever makes the test marks it, and it is replaced everywhere. When it asks for the second look, the Runtime looks through the whole text once more, and what still has the form of data of a person holds it back.
+- **A file** comes as its text. One whose text nobody could read has its name alone, and the page says so.
+
+What stood there is never shown and never leaves the Runtime: no answer of its API has it.
+
+## The way to Studio
+
+1. **Make a test.** An operator does so at a run that is over. Nothing leaves yet: it is a draft.
+2. **Look through it.** Everything that is made up is marked. What is still of a person is marked and replaced.
+3. **Say what would have been right:** with which result it had to end, which action had to be done or not to be done, with which values, or that a judge had to be content. Or that everything was right, and has to stay so.
+4. **Ask for the second look.** Now the [servers of the company](company-checks.md) are asked, and the [rules for texts](content-checks.md) that say no hold.
+5. **Another person agrees**, or sends it back and says why. Whoever asked cannot agree: the database refuses it too.
+6. **It goes to Studio** as a proposal for the project of the package. There somebody who may edit takes it over into the package, or declines it.
+
+Studio is away: it waits, and goes once when Studio is there. An answer that got lost has it come again with the same number, and Studio takes it once. The page says for what it waits:
+
+| It waits because | What helps |
+| --- | --- |
+| `away` | Studio does not answer. It goes by itself |
+| `off` | The area allows no tests of its cases any more |
+| `stopped` | Somebody has [stopped](stops.md) the area. It goes when that is lifted |
+| `studio_too_old` | This Studio does not know such messages, or the part is off there |
+| `package_unknown` | No project of the organisation has made this package |
+| `full` | Very many proposals wait there. Somebody has to look at them |
+
+Until Studio has it, everybody who may make a test can take it back. After that it is Studio's: there it can be declined or deleted.
+
+## Who may do it
+
+| | Operator | Auditor | Builder, approver, administrator |
+| --- | --- | --- | --- |
+| See the list and what each test says | yes | yes | no |
+| Make, change, agree, send back, take back | yes, signed in as a person | no | no |
+
+An access key can read and never makes one. When something in the case was [read with the access of another person](person-access.md), nobody else reads it, so nobody else makes a test of it either. An answer in a [conversation](conversations.md) makes no test: a test begins with a workflow.
+
+## What the record says
+
+The [record](record.md) of the run gets an event `case.given_out` with the second yes: who asked, who agreed, how many values of which kind were replaced, and the whole file, word for word. `case.kept_back` says that somebody took it back before Studio had it, and whether it could have left by then.
+
+[The tables](database.md) hold the draft and what stands behind each made-up value, encrypted with the key of the case. When the personal data of the case is deleted, a draft goes with it. Of a test that Studio has stays who gave it out and when. What is in Studio has no personal data. Whoever [looks for a person](record.md#when-a-person-asks-for-their-data) finds the drafts too, and a copy of the case has them (`case-test`).
+
+## Switch it off
+
+```yaml
+areas:
+  finance:
+    testsFromCases: false      # no test of a case of this area leaves the Runtime
+```
+
+Without it an area allows it. On the page [Changes](area-settings.md) an administrator can switch it off, and never on where the file says no. On again needs a second administrator. What is on its way stays and waits.
+
+## Over the API
+
+All of them stand below `/api/v1/areas/<area>` and are in the [description of the API](runtime.md).
+
+| Request | |
+| --- | --- |
+| `POST …/runs/<run>/case-test` | Makes a draft, or finds the one that is there |
+| `GET …/case-tests?state=asked` | The list, 50 at a time, and how many there are |
+| `GET …/case-tests/<test>` | One, with its marks, and with what the caller may do |
+| `POST …/case-tests/<test>/replace` | Replaces something by hand, everywhere |
+| `POST …/case-tests/<test>/ask` | Says what would have been right, and asks for the second look. `left` names what still has the form of personal data |
+| `POST …/case-tests/<test>/agree` | The second yes |
+| `POST …/case-tests/<test>/return` | Sends it back, with the reason |
+| `DELETE …/case-tests/<test>?revision=…` | Takes it back |
+
+Each change names the `revision` that the person has seen. When somebody else was faster, it answers 409 with the reason `changed`.
+
+## For developers
+
+`packages/agent-runtime/src/case-tests`: `seen.ts` reads the run with everything that belongs to its case, `build.ts` makes the test of it, `replace.ts` replaces, `desk.ts` is the way from the draft to Studio. `apps/agent-runtime/src/routes/case-tests.ts` has the routes. The message to Studio is `StudioLinkCase` in `packages/agent-spec/src/studio-link`.
