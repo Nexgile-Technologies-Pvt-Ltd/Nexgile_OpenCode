@@ -20,7 +20,7 @@ import { editorSpec, openDocument, seedDocument, type EditorSpec } from './suppo
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { downloadMenu, specDownload } from './support/spec-download.ts'
 import { askedChat, callTool, turnClient, turnToken } from './support/turn-tools.ts'
-import { openPanel } from './support/side-panel.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -113,6 +113,7 @@ test('what an agent wrote from a file that only its person may read waits for th
       await expectNoSeriousViolations(editor)
       await nobodyHasIt()
       await openDocument(viewer, team, target, 'requirements')
+      await showTab(viewer, 'connections')
       await expect(mark(viewer)).toHaveCount(0)
     })
 
@@ -124,7 +125,8 @@ test('what an agent wrote from a file that only its person may read waits for th
       await held(editor).filter({ hasText: 'an invoice within 47 days' }).locator('[data-held-send]').click()
       await expect(held(editor)).toHaveCount(1)
       await expect(editor.locator('[data-held-outcome]')).toContainText(r('outcome.sent_one'))
-      await reloadShown(viewer, team, mark(viewer))
+      await reloadShown(viewer, team, viewer.locator('[data-editor-ready="true"]'))
+      await showTab(viewer, 'connections')
       await expect(mark(viewer)).toContainText(r('mark.title', { label: r('internal') }))
       await expect(mark(viewer)).toContainText(r('says.project_one', { readers: 1, people: 3 }))
       await expect(viewer.getByText(FILE)).toHaveCount(0)
@@ -188,7 +190,10 @@ test('what an agent wrote from a file that only its person may read waits for th
 
     await test.step('who manages the project takes the mark away and has to say why', async () => {
       await openDocument(owner, team, target, 'requirements')
-      await mark(owner).locator('[data-document-mark-remove]').click()
+      // on the new screens a card beside the text asks who can do something about it
+      const card = owner.locator('[data-document-alert="restricted-sources"]')
+      await expect(mark(owner).or(card)).toContainText(r('says.project_one', { readers: 1, people: 3 }))
+      await mark(owner).locator('[data-document-mark-remove]').or(card.getByRole('button', { name: r('mark.remove') })).click()
       const dialog = owner.locator('dialog[data-settings-dialog="remove-document-mark"]')
       await dialog.getByRole('button', { name: r('mark.remove') }).click()
       await expect(dialog).toContainText(r('mark.reasonMissing'))
@@ -196,8 +201,10 @@ test('what an agent wrote from a file that only its person may read waits for th
       await dialog.getByLabel(r('mark.reason')).fill('Agreed with <b>legal</b> 日本語')
       await dialog.getByRole('button', { name: r('mark.remove') }).click()
       await expect(dialog).toHaveCount(0)
+      await showTab(owner, 'connections')
       await expect(owner.locator('[data-document-mark-removed]')).toContainText('Agreed with <b>legal</b> 日本語')
       await reloadShown(viewer, team, viewer.locator('[data-editor-ready="true"]'))
+      await showTab(viewer, 'connections')
       await expect(mark(viewer)).toHaveCount(0)
       await expect(viewer.getByText('Agreed with')).toHaveCount(0)
     })

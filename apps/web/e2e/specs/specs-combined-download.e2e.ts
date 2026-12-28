@@ -171,7 +171,7 @@ test('the Specs page with its filter and the Product page, as an Editor and a Vi
   await seedDocument(team, bug.documents.find(d => d.kind === 'bugfix')!.id, '# Bugfix Requirements Document\n\n## Introduction\n\nSaving a draft crashes.\n')
 
   const viewer = team.people[VIEWER]!.page
-  await viewer.goto(specsPaths.project(team.orgSlug, 'CS'))
+  await viewer.goto(`${specsPaths.project(team.orgSlug, 'CS')}/requirements`)
   await expect(viewer.locator('[data-spec-list][data-ready]')).toBeVisible()
   const group = viewer.locator('[data-combined-download-group="specs"]')
   await expect(group).toContainText(en('specs.repo.combined.specsAll'))
@@ -233,9 +233,9 @@ test('corner cases: slow, double click, keyboard, refusals, a project archived m
   // the refusals below are answers the page shows
   consoleGuard.allow(combinedRoute)
   // once the project is archived, the open Design page's own reads (the list, the event stream, whether to offer
-  // the drift check, the numbers of the menu and the first steps) get 404 too; the stream reconnects with
+  // the drift check, the numbers of the menu, the first steps, the map and what differs) get 404 too; the stream reconnects with
   // `?lastEventId=` once it has had an event (#814)
-  consoleGuard.allow(/\/spec-projects\/[^/]+\/(design-documents|design-components|events|code-drift-offer|code-imports|new-code|menu-counts|first-steps)(\?|$)|\/spec-projects\/by-key\/CE$/)
+  consoleGuard.allow(/\/spec-projects\/[^/]+\/(design-documents|design-components|events|code-drift-offer|code-imports|new-code|menu-counts|first-steps|design-map|differences\/counts)(\?|$)|\/spec-projects\/by-key\/CE$/)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Edge', key: 'CE', visibility: 'private' })
   await designDocs(team, project.id)

@@ -79,8 +79,9 @@ import { sayWhoWasFaster, usePutOffs } from '../home/use-waits'
 import { WaitsForYou } from '../home/WaitsForYou'
 import { FAILED_STAGES } from '../home/stages'
 import { StagesRow } from '../home/StagesRow'
-import { GET_STARTED_HASH, projectPath, specsHomePath } from '../paths'
+import { GET_STARTED_HASH, projectPath, searchPath, specsHomePath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
+import { useSearchShortcut } from '../search/search-shortcut'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
@@ -291,11 +292,25 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   )
 }
 
-/** The project's page while it loads or when it failed (the key is known, the project not yet). */
-export function ProjectLoading({ orgSlug, problem, onRetry }: { orgSlug: string; problem?: ReturnType<typeof specsProblem> | null; onRetry?: () => void }) {
+/** On the new screens: the place of the bar, whose keys for the search work already. A search box would go again when the project is there, with what was typed in it. */
+function LoadingBelowBar({ orgSlug, projectKey }: { orgSlug: string; projectKey: string }) {
   const { t } = useTranslation()
+  useSearchShortcut(() => navigateShell(searchPath(orgSlug, `project:${projectKey} `)))
+  return (
+    <div className={SPECS_PAGE} data-project-loading="">
+      <header className="specs-project-header" data-bar=""><div data-bar-place="" /></header>
+      <SkeletonRows rows={4} label={t('specs.project.loadingProject')} />
+    </div>
+  )
+}
+
+/** The project's page while it loads or when it failed (the key is known, the project not yet). */
+export function ProjectLoading({ orgSlug, projectKey, problem, onRetry }: { orgSlug: string; projectKey: string; problem?: ReturnType<typeof specsProblem> | null; onRetry?: () => void }) {
+  const { t } = useTranslation()
+  const newScreens = useNewScreens()
   const placeholder = useContext(ProjectPlaceholder)
   if (placeholder && !problem) return placeholder
+  if (newScreens && !problem) return <LoadingBelowBar orgSlug={orgSlug} projectKey={projectKey} />
   return (
     <div className={SPECS_PAGE}>
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -348,11 +363,11 @@ export function WithProject({ projectKey, client = platform, render }: { project
     })
   }, [publish, org, state, denied, client])
   if (state.status === 'notFound' || denied) return <NotFoundPage />
-  if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} />
+  if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} />
   if (state.status === 'error') {
     const problem = specsProblem(state.error)
     if (isHidden(problem)) return <NotFoundPage />
-    return <ProjectLoading orgSlug={org.slug} problem={problem} onRetry={() => void reload()} />
+    return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} problem={problem} onRetry={() => void reload()} />
   }
   return <OpenPagesContext.Provider value={pages}>{render(org, state.project, { reload, replace })}</OpenPagesContext.Provider>
 }

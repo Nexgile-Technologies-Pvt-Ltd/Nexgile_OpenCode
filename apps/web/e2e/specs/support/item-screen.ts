@@ -62,7 +62,7 @@ export async function itemBox(at: ItemPlace, what: string, box = `[data-item-fie
   return found
 }
 
-/** Unfolds a section under the talk; on the screens of before it is always open. */
+/** Unfolds a section of an item where it is folded; on the screens of before each is open. */
 export async function unfoldInItem(at: ItemPlace, name: string): Promise<void> {
   const fold = at.locator(`[data-item-fold="${name}"]:not([data-open])`).getByRole('button').first()
   if ((await fold.count()) > 0) await fold.click()
@@ -72,6 +72,23 @@ export async function unfoldInItem(at: ItemPlace, name: string): Promise<void> {
 export async function itemHistory(at: ItemPlace): Promise<Locator> {
   await unfoldInItem(at, 'history')
   return at.locator('[data-item-history]')
+}
+
+/** The same with the keyboard: to the menu, down to the entry, Enter. */
+export async function inItemMenuByKey(at: ItemPlace, entry: string): Promise<void> {
+  const page = pageOf(at)
+  const menu = at.locator('[data-item-menu], [data-page-bar-menu]')
+  if ((await menu.count()) === 0) return void (await at.locator(entry).press('Enter'))
+  await menu.press('Enter')
+  const all = page.locator('[data-page-bar-entries] [role^="menuitem"]')
+  await expect(all.first()).toBeFocused()
+  const steps = await all.evaluateAll((every, wanted) => every.findIndex((one) => one.matches(wanted)), entry)
+  expect(steps, `the menu of the item has ${entry}`).toBeGreaterThanOrEqual(0)
+  for (let at = 1; at <= steps; at++) {
+    await page.keyboard.press('ArrowDown')
+    await expect(all.nth(at)).toBeFocused()
+  }
+  await page.keyboard.press('Enter')
 }
 
 /** Chooses something in the menu of the line above the item; on the screens of before it is a button of the page. */

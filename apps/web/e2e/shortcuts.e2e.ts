@@ -24,7 +24,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 import { documentText, editorSpec, openDocument } from './specs/support/spec-editor.ts'
-import { specsPaths, test as specsTest } from './specs/support/specs-fixtures.ts'
+import { HAS_NEW_SCREENS, specsPaths, test as specsTest } from './specs/support/specs-fixtures.ts'
 
 /** The engines Aryan named for this check. */
 const ENGINES = ['chromium', 'webkit']
@@ -130,7 +130,9 @@ specsTest.describe('Specs: the agent key', () => {
 
     await page.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items`)
     await expect(toggle).toHaveAttribute('aria-keyshortcuts', 'Alt+J', { timeout: 30_000 })
-    await expect(toggle).toContainText(mac ? '⌥J' : 'Alt+J')
+    // the bar of the new screens has only the words on the button: the key stands in its tip
+    if (HAS_NEW_SCREENS) await expect(toggle).toHaveAttribute('title', new RegExp(mac ? '⌥J' : 'Alt\\+J'))
+    else await expect(toggle).toContainText(mac ? '⌥J' : 'Alt+J')
     await focusPage(page)
     await page.keyboard.press('Alt+KeyJ')
     await expect(drawer).toBeVisible()

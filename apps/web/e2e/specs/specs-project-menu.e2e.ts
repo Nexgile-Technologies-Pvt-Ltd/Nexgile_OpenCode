@@ -824,7 +824,7 @@ const ADDRESSES: Record<string, string> = {
   '/oddities': 'openPoints', '/question-sets': 'questionSets', '/question-sets/new': 'questionSets', '/question-sets/answers': 'questionSets', '/topics': 'topics', '/sources-to-check': 'sourcesToCheck',
   '/questions': 'sourcesToCheck', '/demands': 'demands', '/scope': 'scope', '/releases': 'releases', '/changes': 'changes', '/changes/new': 'changes', '/history': 'history', '/parity': 'parity', '/recovery': 'recovery',
   '/settings': 'settings', '/settings/general': 'settings', '/settings/members': 'settings', '/settings/repositories': 'settings', '/settings/drift-checks': 'settings', '/differences': 'differences',
-  '/items/SHOP-1': 'items', '/s/pay-by-card': 'specs', '/s/pay-by-card/requirements': 'specs', '/s/pay-by-card/design': 'specs', '/s/pay-by-card/tasks': 'specs', '/s/pay-by-card/impact': 'specs', '/s/pay-by-card/plan': 'specs',
+  '/items/SHOP-1': 'items', '/s/pay-by-card': 'specs', '/s/pay-by-card/requirements': 'specs', '/s/pay-by-card/design': 'design', '/s/pay-by-card/tasks': 'specs', '/s/pay-by-card/impact': 'specs', '/s/pay-by-card/plan': 'specs',
 }
 
 test('every address of before opens its page, with its question and its anchor, and the menu says where it is', async ({ page, browser, specsTeam }) => {

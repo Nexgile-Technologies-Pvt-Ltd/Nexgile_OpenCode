@@ -8,7 +8,7 @@
  * (`project:`, `spec:`, `kind:`, `status:`) has a chip that removes it. The address keeps the whole query, so a search
  * can be shared. Up and Down move between the results, Enter opens one.
  */
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent as ReactKeyboardEvent, type Ref, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecsSearchResult } from '@nexgile/platform-client'
 import { Check, ChevronDown, CircleHelp, FileText, Filter, FlaskConical, ListTodo, MessageSquareText, Search, SearchX, X } from 'lucide-react'
@@ -26,6 +26,7 @@ import { PlaceOptions } from '../places/parts'
 import { useVersionTimes } from '../versions/parts'
 import { openSearchResult } from './jump'
 import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, hasOnlyFilters, PAGE_RESULTS, queryFilters, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
+import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
 import { usePlaceChoice, type PlaceChoice } from './usePlaceChoice'
 import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
@@ -35,6 +36,7 @@ export interface SearchPageViewProps {
   value: string
   state: SpecsSearchState
   onChange(value: string): void
+  field?: Ref<HTMLInputElement>
   onOpen(result: SpecsSearchResult): void
   onMore(): void
   onRetry(): void
@@ -104,7 +106,7 @@ function moveBetweenResults(event: ReactKeyboardEvent<HTMLElement>) {
 const ALL_ON = { tests: true, openPoints: true }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SearchPageView({ orgSlug, value, state, onChange, onOpen, onMore, onRetry, on = ALL_ON, place = null }: SearchPageViewProps) {
+export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen, onMore, onRetry, on = ALL_ON, place = null }: SearchPageViewProps) {
   const { t } = useTranslation()
   const query = searchableQuery(value)
   const present = queryFilters(value)
@@ -136,6 +138,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, onOpen, onMore
           <div className="relative">
             <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
+              ref={field}
               id="specs-search-page-input"
               type="search"
               autoComplete="off"
@@ -269,6 +272,18 @@ export default function SearchPage({ client = platform }: { client?: SpecsClient
   const state = useSpecsSearch(org.orgId, query, { limit: PAGE_RESULTS, client, place: place?.chosen ?? null })
   const on = { tests: useFlag('specs.tests', org.orgId), openPoints: useFlag('specs.open_points', org.orgId) }
   const written = useRef(query)
+  const field = useRef<HTMLInputElement>(null)
+  // The search of a project's page leads here with the project alone filled in: the words come next, so the cursor stands after it
+  useEffect(() => {
+    const input = field.current
+    if (!input || !hasOnlyFilters(input.value)) return
+    input.focus()
+    input.setSelectionRange(input.value.length, input.value.length)
+  }, [])
+  useSearchShortcut(() => {
+    field.current?.focus()
+    field.current?.select()
+  })
   // the address follows the words (replaced, so Back leaves the page rather than stepping through each key)
   useEffect(() => {
     if (written.current === query) return
@@ -285,5 +300,5 @@ export default function SearchPage({ client = platform }: { client?: SpecsClient
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  return <SearchPageView orgSlug={org.slug} value={value} state={state} onChange={setValue} onOpen={result => openSearchResult(result)} onMore={state.more} onRetry={state.retry} on={on} place={place} />
+  return <SearchPageView orgSlug={org.slug} value={value} state={state} onChange={setValue} field={field} onOpen={result => openSearchResult(result)} onMore={state.more} onRetry={state.retry} on={on} place={place} />
 }

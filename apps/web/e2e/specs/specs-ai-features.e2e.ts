@@ -15,6 +15,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { chooseMode, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
+import { openNewSpec } from './support/project-tabs.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 import { clientOf, expect, guardOf, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
@@ -74,8 +75,8 @@ test('from a new spec to a target with a test set: the checks say what is missin
   }
 
   await test.step('a new spec starts from “Feature that uses AI”', async () => {
-    await openShown(eddie, team, specsPaths.project(team.orgSlug, project.key), eddie.locator('[data-new-spec]').first())
-    await eddie.locator('[data-new-spec]').first().click()
+    await openShown(eddie, team, `${specsPaths.project(team.orgSlug, project.key)}/requirements`, eddie.locator('[data-new-spec]').first())
+    await openNewSpec(eddie)
     await eddie.locator('[data-new-spec-fields] input').first().fill('Support assistant')
     await eddie.locator('[data-spec-template="ai_feature"]').check()
     await eddie.locator('[data-create-spec]').click()

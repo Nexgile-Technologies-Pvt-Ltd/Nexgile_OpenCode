@@ -12,7 +12,10 @@ import type { Locator, Page } from '@playwright/test'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { inDocumentMenu } from './support/document-actions.ts'
+import { inItemMenu, inItemMenuByKey, unfoldInItem } from './support/item-screen.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { aboveList } from './support/work-items.ts'
 
 const ANN = 'editor@acme.test'
 const BEN = 'member@acme.test'
@@ -37,6 +40,15 @@ async function twoProjects(team: SpecsTeam): Promise<{ orders: SpecProjectDetail
   await addProjectMember(team, orders.id, ANN, 'editor')
   await addProjectMember(team, customers.id, BEN, 'editor')
   return { orders, customers }
+}
+
+/** The page of an item is there. */
+const itemPage = (page: Page): Locator => page.locator('[data-item-title], [data-item-requests-section]').first()
+
+/** The page of an item with its requests in sight. */
+async function openItem(page: Page, team: SpecsTeam, projectKey: string, key: string): Promise<void> {
+  await openShown(page, team, specsPaths.item(team.orgSlug, projectKey, key), page.locator('[data-item-fold="requests"], [data-item-requests-section]').first())
+  await unfoldInItem(page, 'requests')
 }
 
 async function fillAsk(page: Page, toProjectId: string, title: string, neededBy: string): Promise<void> {
@@ -67,9 +79,8 @@ test('SGN-5: asked from a work item, accepted with a date on both items, a later
 
   // Ann asks from the item that needs it, with the keyboard
   const item = await clientOf(team, ann).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: orders.id }, body: { title: 'Show the address' } })
-  await openShown(ann, team, specsPaths.item(team.orgSlug, 'ORD', item.key), ann.locator('[data-item-requests-section]'))
-  await ann.locator('[data-request-ask]').focus()
-  await ann.keyboard.press('Enter')
+  await openShown(ann, team, specsPaths.item(team.orgSlug, 'ORD', item.key), itemPage(ann))
+  await inItemMenuByKey(ann, '[data-request-ask]')
   const ask = dialog(ann, 'ask-project')
   await expect(ask.locator('[data-request-to] option')).toHaveText([en('specs.projectRequests.ask.choose'), 'Customers'])
   await ask.locator('[data-request-send]').click()
@@ -80,6 +91,7 @@ test('SGN-5: asked from a work item, accepted with a date on both items, a later
   await expectNoSeriousViolations(ann)
   await ask.locator('[data-request-needed-by]').press('Enter')
   await expect(ask).toHaveCount(0)
+  // what was just asked is seen at once, on the new screens too, where the section is folded otherwise
   const waiting = ann.locator('[data-item-requests="asked"] [data-item-request="ORD-R1"]')
   await expect(waiting).toContainText('Look up <b>customers</b>')
   await expect(waiting.locator('[data-request-state="sent"]')).toBeVisible()
@@ -125,7 +137,7 @@ test('SGN-5: asked from a work item, accepted with a date on both items, a later
   await expectNoSeriousViolations(ann)
 
   // the item it became has the same date and says what it is for
-  await openShown(ben, team, specsPaths.item(team.orgSlug, 'CUS', answer), ben.locator('[data-item-requests="answers"]'))
+  await openItem(ben, team, 'CUS', answer)
   await expect(ben.locator(`[data-item-requests="answers"] [data-item-request-promised="${day(20)}"]`)).toBeVisible()
   expect((await clientOf(team, ben).call('specs.workItems.get', { params: { orgId: team.orgId, key: answer }, query: {} })).dueDate).toBe(day(20))
 
@@ -134,7 +146,8 @@ test('SGN-5: asked from a work item, accepted with a date on both items, a later
   await expect(clientOf(team, ann).call('specs.workItems.get', { params: { orgId: team.orgId, key: answer }, query: {} })).rejects.toMatchObject({ status: 404 })
 
   // done there is done here
-  await openShown(ann, team, specsPaths.item(team.orgSlug, 'ORD', item.key), waiting)
+  await openItem(ann, team, 'ORD', item.key)
+  await expect(waiting).toBeVisible()
   const read = await clientOf(team, ben).call('specs.workItems.get', { params: { orgId: team.orgId, key: answer }, query: {} })
   await clientOf(team, ben).call('specs.workItems.update', { params: { orgId: team.orgId, key: answer }, body: { version: read.version, status: 'done' } })
   await expect(waiting.locator('[data-request-state="done"]')).toBeVisible({ timeout: FOLLOW_MS })
@@ -159,8 +172,8 @@ test('SGN-5: a circle names both projects; refused, changed, withdrawn, from a s
   team.owner.consoleGuard.allow(/\/requests\/[0-9a-f-]+\/accept$/)
 
   // a project that takes no requests is not offered, and says so on its own list
-  await openShown(ann, team, `${specsPaths.project(team.orgSlug, 'ORD')}/items`, ann.locator('[data-project-requests-link]'))
-  await ann.locator('[data-project-requests-link]').click()
+  await openShown(ann, team, `${specsPaths.project(team.orgSlug, 'ORD')}/items`, ann.locator(HAS_NEW_SCREENS ? '[data-page-bar-menu]' : '[data-project-requests-link]'))
+  await (await aboveList(ann, '[data-project-requests-link]')).click()
   await expect(ann.locator('[data-request-empty="open"]')).toBeVisible()
   await ann.locator('[data-request-ask]').click()
   await expect(dialog(ann, 'ask-project')).toContainText(en('specs.projectRequests.ask.noProjects'))
@@ -206,8 +219,8 @@ test('SGN-5: a circle names both projects; refused, changed, withdrawn, from a s
   await dialog(ben, 'request-accept').locator('[data-request-accept-confirm]').click()
   await expect(thePage(ben).locator(`[data-request-our-item="${theirs.key}"]`)).toBeVisible()
 
-  await openShown(ben, team, specsPaths.item(team.orgSlug, 'CUS', theirs.key), ben.locator('[data-request-ask]'))
-  await ben.locator('[data-request-ask]').click()
+  await openShown(ben, team, specsPaths.item(team.orgSlug, 'CUS', theirs.key), itemPage(ben))
+  await inItemMenu(ben, '[data-request-ask]')
   await fillAsk(ben, orders.id, 'The address of each order', day(9))
   await dialog(ben, 'ask-project').locator('[data-request-send]').click()
   await expect(ben.locator('[data-item-request="CUS-R1"]')).toBeVisible()
@@ -237,8 +250,8 @@ test('SGN-5: a circle names both projects; refused, changed, withdrawn, from a s
 
   // for a spec: named in its header, and no work item waits for it
   const spec = await createSpec(team, orders.id, { name: 'Address book', type: 'feature' })
-  await openShown(ann, team, specsPaths.spec(team.orgSlug, 'ORD', spec.slug), ann.locator('[data-spec-requests="0"]'))
-  await ann.locator('[data-spec-requests] [data-request-ask]').click()
+  await openShown(ann, team, specsPaths.spec(team.orgSlug, 'ORD', spec.slug), ann.locator('[data-editor-ready="true"]'))
+  await (await inDocumentMenu(ann, '[data-request-ask]')).click()
   await expect(dialog(ann, 'ask-project').locator('[data-request-subject="spec"]')).toContainText('Address book')
   await fillAsk(ann, customers.id, 'A list of countries', day(30))
   await dialog(ann, 'ask-project').locator('[data-request-send]').click()
