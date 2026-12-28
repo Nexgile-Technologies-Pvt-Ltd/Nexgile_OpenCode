@@ -48,6 +48,8 @@ export interface DifferenceRow {
   decidedBy: string | null
   decidedAt: Date | null
   decideReason: string | null
+  /** The position of the place that is right, when somebody named one. */
+  rightPosition: number | null
   workItemId: string | null
   suggestionIds: string[]
   endedAt: Date | null
@@ -66,7 +68,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   d.pr_repository_id as "prRepositoryId", d.pr_number as "prNumber", d.pr_title as "prTitle", d.pr_author as "prAuthor", d.pr_merged_at as "prMergedAt",
   d.responsible_user_id as "responsibleId", d.responsible_why as "responsibleWhy", d.opinion_side as "opinionSide", d.opinion_reason as "opinionReason",
   d.asked_user_id as "askedId", d.asked_by as "askedBy", d.asked_at as "askedAt", d.asked_words as "askedWords",
-  d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.decide_reason as "decideReason", d.work_item_id as "workItemId", d.suggestion_ids::text[] as "suggestionIds",
+  d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.decide_reason as "decideReason", d.right_position as "rightPosition", d.work_item_id as "workItemId", d.suggestion_ids::text[] as "suggestionIds",
   d.ended_at as "endedAt", d.ended_why as "endedWhy", d.ended_repository_id as "endedRepositoryId", d.ended_commit as "endedCommit", d.ended_document_id as "endedDocumentId",
   d.ended_revision::int as "endedRevision", d.same_as as "sameAs", d.version, d.updated_at as "updatedAt"`
 

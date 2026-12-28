@@ -37,15 +37,15 @@ export interface WaitReader {
   userId: string
   role: SpecsRole
   allowed: ReadonlySet<SpecsAction>
-  /** They have a role on parts of the project (SGN-7): no code is of a part. */
-  isForParts: boolean
+  /** No code is of a part of the project (SGN-7), and none is a guest's (SGN-10). */
+  seesNoCode: boolean
   deputies: DeputiesAt
   now: Date
   /** The kinds that are switched on for them. */
   offers: ReadonlySet<ProjectWaitKind>
 }
 
-export function waitReader(deps: Pick<AppDeps, 'flags' | 'now'>, orgId: string, who: { userId: string; role: SpecsRole; allowed: ReadonlySet<SpecsAction>; isForParts: boolean }): WaitReader {
+export function waitReader(deps: Pick<AppDeps, 'flags' | 'now'>, orgId: string, who: { userId: string; role: SpecsRole; allowed: ReadonlySet<SpecsAction>; seesNoCode: boolean }): WaitReader {
   const at = { orgId, userId: who.userId }
   const may = (action: SpecsAction) => who.allowed.has(action)
   const offered: Record<ProjectWaitKind, boolean> = {
@@ -366,7 +366,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       select x.difference_id as id, x.position, x.thread_id as "threadId"
       from drift_difference_places x join spec_comment_threads t on t.org_id = x.org_id and t.id = x.thread_id and t.status = 'open'
       where x.org_id = ${tx.orgId} and x.difference_id = any(${uuidArray(rows.map((r) => r.id))}::uuid[])`
-    const readsCode = !reader.isForParts && !(await orgGitSettings(tx)).agentReadsPersonAccess
+    const readsCode = !reader.seesNoCode && !(await orgGitSettings(tx)).agentReadsPersonAccess
     return found(rows, (r) => {
       const own = places.get(r.id) ?? []
       const markOf = (p: { position: number }) => marks.find((m) => m.id === r.id && m.position === p.position)?.threadId ?? null
