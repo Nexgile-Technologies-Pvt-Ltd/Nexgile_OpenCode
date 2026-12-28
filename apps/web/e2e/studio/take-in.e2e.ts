@@ -246,10 +246,14 @@ test('on a phone, with the keyboard: a file is chosen and taken in, and nothing 
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 780 })
     await page.goto(projectPath(org, project))
+    // asked for before the key: the browser takes a moment to hand a chooser over, and a single key is faster than that
+    const chosen = page.waitForEvent('filechooser')
     await open(page, 'takeIn')
     const choose = page.locator('[data-take-in-choose]')
     await choose.focus()
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')])
+    await expect(choose).toBeFocused()
+    await page.keyboard.press('Enter')
+    const chooser = await chosen
     await chooser.setFiles({ name: 'next.zip', mimeType: 'application/zip', buffer: Buffer.from(archive(changed(REFUND, path, 'title: ', `title: On ${width} `))) })
     await ready(page)
     await expectNoSidewaysScroll(page, `take in at ${width}`)

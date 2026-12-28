@@ -260,14 +260,22 @@ test('200 notes on one picture, 100 closed ones, one whose step is gone and one 
   expect(ofNotes.flatMap((a, n) => [...ofSteps, ...ofNotes.slice(n + 1)].filter((b) => covers(a, b)))).toEqual([])
   await expect(card(page, 'step-gone')).toHaveAttribute('data-note-gone', 'true')
   await shot(page, 'many')
-  const times: number[] = []
-  for (let n = 0; n < 5; n++) {
-    await page.reload()
-    await expect(cards(page).first()).toBeVisible()
-    times.push(await page.evaluate(() => performance.now()))
+  // The project page takes its time without a note too, and a slow computer more of it: what the notes add to it is judged.
+  const middleOf = async (path: string, isThere: () => Promise<void>) => {
+    const times: number[] = []
+    for (let n = 0; n < 5; n++) {
+      await page.goto(path)
+      await page.reload()
+      await isThere()
+      times.push(await page.evaluate(() => performance.now()))
+    }
+    return times.sort((a, b) => a - b)[2]!
   }
-  console.log(`[notes] 200 notes are there after ms: ${times.map(Math.round).join(', ')}`)
-  if (await budgetCounts(page)) expect(Math.max(...times)).toBeLessThan(2_000)
+  const plain = await makeProject(page.request, org, 'Refund without notes', REFUND)
+  const without = await middleOf(projectPath(org, plain), () => expect(page.locator('[data-step]').first()).toBeVisible())
+  const withThem = await middleOf(projectPath(org, project), () => expect(cards(page)).toHaveCount(199))
+  console.log(`[notes] the page is there after ${Math.round(without)} ms, and with 200 notes after ${Math.round(withThem)} ms`)
+  if (await budgetCounts(page)) expect(withThem - without).toBeLessThan(1_000)
 
   await page.locator('[data-notes-open]').click()
   await expect(page.locator('[data-note-row]:visible')).toHaveCount(200)
