@@ -23,6 +23,8 @@
  *   'knowledge/<documentId>'             a knowledge note in the editor (KB-3), by its document's id: a project's
  *                                        note or one of the organisation's own
  *   '<KEY>'                           the project home: specs and recent activity
+ *   '<KEY>/requirements'                 the project's specs, on the new screens (SHL-1); on those of before, its home
+ *   '<KEY>/tools'                        All tools (SHL-1): the places that do not stand in the side menu
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05), templates (DOC-5), approvals (SGN-1), design-categories (DOC-3),
  *                                        test-accounts (#793), security-contacts (IMP-10), standards (DSI-2),
@@ -166,6 +168,9 @@ export type SpecsRoute =
   /** KB-3: a knowledge note in the editor, by its document's id (a UUID). */
   | { page: 'knowledgeNote'; documentId: string }
   | { page: 'project'; key: string }
+  /** SHL-1: the specs of the project, and the places that are not in its menu. */
+  | { page: 'requirements'; key: string }
+  | { page: 'tools'; key: string }
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
   | { page: 'spec'; key: string; specSlug: string; documentKind: SpecDocKind | null }
@@ -401,6 +406,8 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (!isProjectKey(first)) return NOT_FOUND
   const key = first
   if (second === undefined) return { page: 'project', key }
+  if (second === 'requirements') return third === undefined ? { page: 'requirements', key } : NOT_FOUND
+  if (second === 'tools') return third === undefined ? { page: 'tools', key } : NOT_FOUND
   if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
   if (second === 'knowledge') {
     if (third === undefined) return { page: 'knowledge', key }
@@ -702,6 +709,12 @@ export function programmeWeeksPath(orgSlug: string, key: string, weekId?: string
 export function projectPath(orgSlug: string, key: string): string {
   return `${specsHomePath(orgSlug)}/${enc(key)}`
 }
+
+/** SHL-1: the project's specs. Its home stands at `projectPath`. */
+export const requirementsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/requirements`
+
+/** SHL-1: All tools. */
+export const toolsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/tools`
 
 /** The complete index of the project's specification, or of one of its folders (DOC-7). */
 export function contentsPath(orgSlug: string, key: string, folderId: string | null = null): string {

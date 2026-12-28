@@ -206,6 +206,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'knowledgeNote':
       return <KnowledgeNotePage key={route.documentId} documentId={route.documentId} />
     case 'project':
+    case 'requirements':
+    case 'tools':
       return <ProjectHomePage key={route.key} projectKey={route.key} />
     case 'settings':
       return <ProjectSettingsPage key={route.key} projectKey={route.key} tab={route.tab} />

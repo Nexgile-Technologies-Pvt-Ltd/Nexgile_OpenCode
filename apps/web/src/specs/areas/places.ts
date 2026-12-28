@@ -4,11 +4,11 @@
  * for somebody without a role (the server answers its requests the same way: `authz/area-routes.ts` of platform-api).
  */
 import { createContext } from 'react'
-import type { ProjectTab } from '../components/ProjectFrame'
+import type { ProjectTab } from '../components/project-places'
 import type { SpecsRoute } from '../paths'
 
 export const PART_PAGES: ReadonlySet<SpecsRoute['page']> = new Set<SpecsRoute['page']>([
-  'project', 'contents', 'spec', 'contract', 'specPlan', 'features', 'feature', 'items', 'epics', 'item', 'tests', 'testCase', 'knowledge', 'knowledgeFile', 'documentFile', 'ask',
+  'project', 'requirements', 'contents', 'spec', 'contract', 'specPlan', 'features', 'feature', 'items', 'epics', 'item', 'tests', 'testCase', 'knowledge', 'knowledgeFile', 'documentFile', 'ask',
 ])
 
 export const PART_TABS: ReadonlySet<ProjectTab> = new Set<ProjectTab>(['specs', 'items', 'tests', 'features', 'knowledge', 'ask'])

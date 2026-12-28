@@ -1,7 +1,7 @@
 import { Suspense, useMemo, useState, type ReactNode } from 'react'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import type { SpecsRoute } from '../paths'
-import type { ProjectTab } from './ProjectFrame'
+import type { ProjectTab } from './project-places'
 import { ProjectPlaceholder, PublishFrame, type LoadingFrame } from './project-frame-context'
 import { SkeletonRows } from './parts'
 import { SPECS_PAGE } from './specs-styles'
@@ -10,7 +10,7 @@ import { SPECS_PAGE } from './specs-styles'
 // Standalone file viewers have no project tabs.
 type ProjectPage = Extract<SpecsRoute, { key: string }>['page']
 const pageTabs: Record<ProjectPage, ProjectTab | null> = {
-  project: 'specs', contents: 'specs', spec: 'specs', contract: 'specs', specImpact: 'specs', specPlan: 'specs',
+  project: 'specs', requirements: 'specs', tools: 'specs', contents: 'specs', spec: 'specs', contract: 'specs', specImpact: 'specs', specPlan: 'specs',
   programme: 'programme', programmeReleases: 'programme', programmeRelease: 'programme', programmeWeeks: 'programme', programmeWeek: 'programme',
   items: 'items', epics: 'items', item: 'items', projectRequests: 'items', projectRequest: 'items', urgentFixes: 'items', urgentFix: 'items',
   tests: 'tests', testCase: 'tests', testRuns: 'tests', testRun: 'tests', testBugs: 'tests', testBug: 'tests',

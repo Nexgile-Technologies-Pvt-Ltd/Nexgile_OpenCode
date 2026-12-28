@@ -234,6 +234,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   review: 'specs',
   // UIK-1: the one line at the top of a page (components/PageBar.tsx)
   pageBar: 'specs',
+  // SHL-1: the side menu of a project and All tools.
+  menu: 'specs',
   workItems: 'specs',
   // Specs product: SPC epic.
   approvals: 'specs',

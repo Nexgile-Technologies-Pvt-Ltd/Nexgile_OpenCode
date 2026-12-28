@@ -13,7 +13,7 @@
  *   the web app never hides a feature because it could not ask (a failed refresh keeps the last
  *   answer). A 401 is the session's (`platform.ts`).
  */
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { FlagKey, Me, PlatformClient } from '@nexgile/platform-client'
 import { platform } from './platform'
 
@@ -192,6 +192,15 @@ export function useFlag(key: FlagKey, orgId: string | null, store: FlagsStore = 
   useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   useEffect(() => store.watch(scope), [store, scope])
   return store.isOn(scope, key)
+}
+
+/** `useFlag` for somebody who asks for many flags: what it answers changes when an answer does. */
+export function useFlags(orgId: string | null, store: FlagsStore = flagsStore): (key: FlagKey) => boolean {
+  const scope: FlagScope = orgId ?? 'me'
+  const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => store.watch(scope), [store, scope])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's version says when its answers changed
+  return useCallback((key: FlagKey) => store.isOn(scope, key), [store, scope, version])
 }
 
 /**
