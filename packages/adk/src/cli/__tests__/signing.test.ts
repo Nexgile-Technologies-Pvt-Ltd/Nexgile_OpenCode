@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -7,6 +7,9 @@ import { unpackPackage } from '@nexgile/agent-spec/release'
 import { readReport, withDecisions, writeReport } from '@nexgile/agent-spec/test-report'
 import { buildCli, type TestCli } from './cli.ts'
 import { refund } from './exit-codes.ts'
+
+// each command starts a program of its own, and some tests need several, which takes seconds on a busy machine
+setDefaultTimeout(60_000)
 
 const onUnix = test.skipIf(process.platform === 'win32')
 const BY = ['--released-by', 'person:mia@acme.test']
