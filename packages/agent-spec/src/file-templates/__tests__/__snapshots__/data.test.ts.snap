@@ -1,0 +1,24 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`a value is written as each language writes it 1`] = `
+[
+  "en: 9 Mar 2026 1,234.50 yes no",
+  "de: 09.03.2026 1.234,50 ja nein",
+  "de-AT: 09.03.2026 1~234,50 ja nein",
+  "de-CH: 09.03.2026 1’234.50 ja nein",
+  "fr: 09/03/2026 1~234,50 oui non",
+  "es: 09/03/2026 1234,50 sí no",
+  "it: 09/03/2026 1234,50 sì no",
+  "nl: 09-03-2026 1.234,50 ja nee",
+  "pl: 09.03.2026 1234,50 tak nie",
+  "pt: 09/03/2026 1.234,50 sim não",
+  "cs: 09.03.2026 1~234,50 ano ne",
+  "hu: 2026.03.09. 1234,50 igen nem",
+  "ro: 09.03.2026 1.234,50 da nu",
+  "da: 09.03.2026 1.234,50 ja nej",
+  "sv: 2026-03-09 1~234,50 ja nej",
+  "nb: 09.03.2026 1~234,50 ja nei",
+  "fi: 09.03.2026 1~234,50 kyllä ei",
+  "tr: 09.03.2026 1.234,50 evet hayır",
+]
+`;
