@@ -9,6 +9,8 @@ export function withAt(value: Json | undefined, place: Place | undefined, put: J
     const [first, ...rest] = steps as [string | number, ...Array<string | number>]
     const name = String(first).replace(/\$\{run\.(\w+)\}/g, (_, one: string) => run[one] ?? '')
     if (Array.isArray(inside)) return inside.map((one, index) => (first === '*' || String(index) === name ? at(one, rest) : one))
+    // a number on a way that is not there yet stands for a list
+    if (inside === undefined && typeof first === 'number') return Array.from({ length: first + 1 }, (_, index) => (index === first ? at(undefined, rest) : {}))
     const fields = (typeof inside === 'object' && inside !== null ? inside : {}) as JsonObject
     return { ...fields, [name]: at(Object.hasOwn(fields, name) ? fields[name] : undefined, rest) }
   }

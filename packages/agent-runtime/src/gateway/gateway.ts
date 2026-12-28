@@ -27,7 +27,7 @@ import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
 import {
-  ASKS_BACK, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type AskedBack, type ContentAnswer, type Exchange, type FoundDocument, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
+  ASKS_BACK, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type AskedBack, type ContentAnswer, type Exchange, type FoundDocument, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type SourceDocument, type Stop, undoKey,
   type ContentAbout,
   type CheckFinding,
 } from '../contracts/index.ts'
@@ -948,7 +948,7 @@ export class Gateway implements ActionGateway {
         if (seen.code === NO_WORKER) await this.worker(p, again, question, true)
         // the system says no, or the area lets nobody of this package use it any more
         if (seen.kind === 'refused' || seen.code === 'no_access') return null
-        if (seen.code === TOO_MANY_CALLS) throw notNow(seen.message)
+        if (isBusy(seen.code)) throw notNow(seen.message)
         throw this.noAnswer(again.id, seen.code)
       },
     })
@@ -1013,7 +1013,7 @@ export class Gateway implements ActionGateway {
     }
     if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(connection, reader!)
     if (seen.kind === 'refused' || seen.code === 'no_access') return null
-    if (seen.code === TOO_MANY_CALLS) throw notNow(seen.message)
+    if (isBusy(seen.code)) throw notNow(seen.message)
     throw this.noAnswer(tool.id, seen.code)
   }
 

@@ -16,6 +16,16 @@ test('the example is taken as it is', () => {
   expect(said(() => {})).toBe('taken')
 })
 
+function withLook(a: Record<string, any>): void {
+  Object.assign(a.actions['finish-task'], { repeat: 'look', look: { request: { method: 'GET', path: '/tasks', query: { mark: '${run.attempt}' } }, answer: { list: 'results' } } })
+  a.actions['finish-task'].request.body = { mark: '${run.attempt}' }
+}
+function withOwnFields(a: Record<string, any>): void {
+  a.fields_of = { docs: 'https://docs.example.com/fields', right: 'data:read', kinds: { task: { en: 'Task', de: 'Aufgabe' } } }
+  a.actions['read-task'].output.properties.own = { type: 'object', title: 'Own fields', properties: {} }
+  a.actions['read-task'].own_fields = { of: { kind: 'task' }, output: 'own' }
+}
+
 const REFUSED: Array<[string, Change, string]> = [
   ['a word in one language only', (a) => { delete a.actions['make-task'].title.de }, 'actions.make-task.title.de'],
   ['an address without encryption', (a) => { a.addresses.api = 'http://api.todoist.com' }, 'Write a full address that begins with "https:".'],
@@ -35,7 +45,20 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a read with DELETE', (a) => { a.actions['read-task'].request.method = 'DELETE' }, 'A "DELETE" may change something.'],
   ['a key that is not sent', (a) => { a.actions['finish-task'].request.body.commands[0].uuid = 'fixed' }, 'The request sends no key.'],
   ['a key that is sent and not said', (a) => { a.actions['finish-task'].repeat = 'never' }, 'The request sends a key, so write "repeat: key".'],
-  ['a look without a mark', (a) => { a.actions['finish-task'].repeat = 'look' }, 'Nothing marks what is made.'],
+  ['a look without a mark', (a) => { a.actions['finish-task'].repeat = 'look'; a.actions['finish-task'].request.body = { id: 'fixed' } }, 'Nothing marks what is made.'],
+  ['a look for something with a key', (a) => { a.actions['finish-task'].repeat = 'look'; a.actions['finish-task'].request.body = { a: '${run.attempt}', b: '${run.key}' } }, 'The request sends a key, so write "repeat: key".'],
+  ['a mark in one entry', (a) => { withLook(a); a.actions['finish-task'].look.mark = 'note'; a.actions['finish-task'].look.answer = { value: 'task' } }, 'Only the entries of a list have a mark.'],
+  ['something made that nobody makes', (a) => { a.actions['read-task'].request.query = { q: '${made.question}' } }, 'Nothing here has the name "made.question".'],
+  ['a function whose work nobody takes', (a) => { a.actions['read-task'].prepare = 'question' }, 'Nothing in the request takes what it makes.'],
+  ['two functions', (a) => { delete a.actions['read-task'].request; Object.assign(a.actions['read-task'], { code: 'read', prepare: 'question' }) }, 'It makes values for a request.'],
+  ['something made in a header', (a) => { a.actions['read-task'].prepare = 'question'; a.actions['read-task'].request.headers = { 'X-Task': '${made.question}' } }, 'cannot stand in a header'],
+  ['own fields that nobody can name', (a) => { withOwnFields(a); delete a.fields_of }, 'Nobody can say which fields there are.'],
+  ['own fields of a kind that is not there', (a) => { withOwnFields(a); a.actions['read-task'].own_fields.of = { kind: 'boat' } }, '"fields_of" has no kind "boat".'],
+  ['own fields of a kind that nobody has to name', (a) => { withOwnFields(a); a.actions['read-task'].own_fields.of = { field: 'kind' } }, 'The input needs a text "kind" that has to be there'],
+  ['own fields in a field that has fields of ours', (a) => { withOwnFields(a); a.actions['read-task'].output.properties.own.properties = { a: { type: 'string', title: 'A' } } }, '"own" has to be a field of the output'],
+  ['own fields that neither go in nor come out', (a) => { withOwnFields(a); delete a.actions['read-task'].own_fields.output }, 'Say which field takes them ("input") or gives them ("output").'],
+  ['fields that need a right nobody explains', (a) => { withOwnFields(a); a.fields_of.right = 'fields' }, '"rights" does not say what "fields" is.'],
+  ['a meaning that nobody knows', (a) => { a.refusals = { code: 'error', codes: { X: 'too_late' } } }, 'refusals.codes.X'],
   ['a mark without a look', (a) => { a.actions['finish-task'].repeat = 'look'; a.actions['finish-task'].request.body = { mark: '${run.attempt}' } }, 'Beside "repeat: look" stands "look"'],
   ['a field that the input does not have', (a) => { a.actions['finish-task'].request.body.commands[0].args.id = '${input.taks}' }, 'Nothing here has the name "input.taks".'],
   ['a name in a path that is not there', (a) => { a.actions['read-task'].request.path = '/tasks/{id}' }, 'Nothing here has the name "input.id".'],
@@ -77,7 +100,12 @@ const TAKEN: Array<[string, Change]> = [
   ['a read that searches with POST', (a) => { a.actions['read-task'].request = { method: 'POST', path: '/search', body: { task: '${input.task}' } } }],
   ['an address with a setting', (a) => { a.settings = { site: { title: { en: 'Site', de: 'Seite' }, example: 'acme' } }; a.addresses.api = 'https://${settings.site}.example.com/api' }],
   ['a function in place of a request', (a) => { delete a.actions['find-tasks'].request; a.actions['find-tasks'].code = 'find' }],
-  ['a mark with a look', (a) => { Object.assign(a.actions['finish-task'], { repeat: 'look', look: { request: { method: 'GET', path: '/tasks', query: { mark: '${run.attempt}' } }, answer: { list: 'results' } } }); a.actions['finish-task'].request.body = { mark: '${run.attempt}' } }],
+  ['a mark with a look', withLook],
+  ['a mark among others', (a) => { withLook(a); a.actions['finish-task'].look.mark = 'labels' }],
+  ['a record that gets its number from us', (a) => { withLook(a); a.actions['finish-task'].request.body = { id: '${run.uuid}' }; a.actions['finish-task'].look.request = { method: 'GET', path: '/tasks', query: { id: '${run.uuid}' } } }],
+  ['fields that a company has added', withOwnFields],
+  ['a function that makes a question', (a) => { a.actions['read-task'].prepare = 'question'; a.actions['read-task'].request = { method: 'POST', path: '/search', body: '${made.question}', as: 'text' } }],
+  ['codes that say more than the status', (a) => { a.refusals = { code: ['*', 'code'], codes: { X: 'day_used_up' } } }],
   ['an older start beside the new one', (a) => { a.older_starts = { 'task-finished': [structuredClone(a.starts['task-finished'])] }; a.starts['task-finished'].version = '2' }],
   ['a start that only hears that something is new', (a) => { delete a.starts['task-finished'].event.value; a.starts['task-finished'].event.tells_only = true }],
   ['an older version beside the new one', (a) => { a.older = { 'read-task': [structuredClone(a.actions['read-task'])] }; a.actions['read-task'].version = '2' }],

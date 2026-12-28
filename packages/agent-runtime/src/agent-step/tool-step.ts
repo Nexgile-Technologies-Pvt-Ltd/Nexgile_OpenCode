@@ -13,16 +13,16 @@ import {
   type ActionResult,
   approvalSignal,
   busyPauseMs,
+  isBusy,
+  longestBusyMs,
   type DurableContext,
   type Json,
-  LONGEST_BUSY_MS,
   NOBODY_ANSWERED,
   NotNow,
   notNowPauseMs,
   questionSignal,
   type SourceDocument,
   type Stops,
-  TOO_MANY_CALLS,
   workerSignal,
 } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
@@ -40,7 +40,7 @@ const pauseWhileAway = (times: number, awayMs: number): number => (awayMs < 3_60
 function longestWaitMs(result: ActionResult): number {
   if (result.kind === 'refused') return result.isSilent ? LONGEST_AWAY_MS : 0
   if (result.kind !== 'failed') return 0
-  return result.code === TOO_MANY_CALLS ? LONGEST_BUSY_MS : NOBODY_ANSWERED.has(result.code) ? LONGEST_AWAY_MS : 0
+  return isBusy(result.code) ? longestBusyMs(result.code) : NOBODY_ANSWERED.has(result.code) ? LONGEST_AWAY_MS : 0
 }
 
 /** What the model is told, and what the step needs to know about it. */
@@ -57,7 +57,7 @@ type SavedAct =
   /** What the gateway needs for its checks is away. The model hears nothing of it: without what it wanted to read, it would decide with less. */
   | { kind: 'away'; ms: number }
   /** The same for a system that takes no more calls for now, or that does not answer. */
-  | { kind: 'later'; ms: number }
+  | { kind: 'later'; ms: number; code?: string }
 
 /** Something waits until a person has approved it or has answered a question, or no longer. The same again is told once. */
 export type HearsWaits = (kind: 'approval' | 'question', id: string, state: 'open' | 'over') => Promise<void>
@@ -93,7 +93,7 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
       const isStopped = saved.kind === 'stopped'
       if (saved.kind === 'stopped') await untilContinued(ctx, saved.stopId, key, until)
       else {
-        const pauseMs = saved.kind === 'later' ? busyPauseMs(++later, `${request.scope.runId}/${key}`) : pauseWhileAway(++away, awayMs)
+        const pauseMs = saved.kind === 'later' ? busyPauseMs(++later, `${request.scope.runId}/${key}`, saved.code) : pauseWhileAway(++away, awayMs)
         if (saved.kind === 'later') laterMs += pauseMs
         else awayMs += pauseMs
         const next = new Date(ctx.now().getTime() + pauseMs)
@@ -152,7 +152,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       // An earlier try of this call may have sent it, and a gateway that can check nothing does not know that. "Nothing happened" could be wrong
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new (result.isAway ? NotNow : Error)(`[${result.code}] ${result.message}`)
       if (result.kind === 'refused' && result.isAway) return { kind: 'away', ms: 0 }
-      if (waitedMs < longestWaitMs(result)) return { kind: 'later', ms }
+      if (waitedMs < longestWaitMs(result)) return { kind: 'later', ms, ...(result.kind === 'failed' && isBusy(result.code) && { code: result.code }) }
       const stop = result.kind === 'refused' && result.code === 'stopped' ? await holding() : null
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
       if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access' || result.kind === 'needs_worker') return { ...result, ms }

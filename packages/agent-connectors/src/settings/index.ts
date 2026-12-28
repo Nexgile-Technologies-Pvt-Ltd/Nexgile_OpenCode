@@ -1,4 +1,5 @@
 /** What an administrator fills in for a system, such as the name of the site: whether it is right, and the addresses that it makes. */
+import { withSettings } from '../calls/fill.ts'
 import { type AppDescription, referencesIn, USUAL_SETTING } from '../schema/index.ts'
 
 export interface FieldProblem {
@@ -37,6 +38,16 @@ export interface ExampleSettings {
 export function exampleSettings({ id, sign_in, settings = {} }: Pick<AppDescription, 'id' | 'sign_in' | 'settings'>, way: SignInWay = sign_in.key ? 'key' : sign_in.program ? 'program' : 'person'): ExampleSettings {
   const fields = Object.entries(settings).map(([field, { example }]) => [field, example] as const)
   return { app: id, sign_in: way === 'key' ? 'key' : { [way]: { client_id: 'the-id-of-your-program' } }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
+}
+
+/**
+ * The page of the system on which somebody makes a key, or registers a program and gives it its rights. At some systems it is one of the
+ * company's own (`isExample`): before anybody has said the name of the site, its address can only be shown with an example.
+ */
+export function setUpPage(app: Pick<AppDescription, 'id' | 'sign_in' | 'settings' | 'rights_page'>, way: SignInWay): { address: string; isExample: boolean } {
+  const page = way === 'key' && app.sign_in.key ? app.sign_in.key.from : app.rights_page
+  const address = withSettings(page, exampleSettings(app, way).fields ?? {}).replaceAll('{client}', '')
+  return { address, isExample: referencesIn(page).length > 0 }
 }
 
 /** The same as somebody writes it into the settings file of the Runtime, below `connections` of the area. The secret lies outside, and the file names the place. */

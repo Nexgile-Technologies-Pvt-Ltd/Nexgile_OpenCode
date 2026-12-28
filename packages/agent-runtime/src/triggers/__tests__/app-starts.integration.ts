@@ -202,6 +202,21 @@ describe('when something goes wrong', () => {
     expect(await orders()).toEqual(['A-1'])
   })
 
+  test('a system that takes no more calls today is told at its connection and not for each start, and what happened until then starts when it works again', async () => {
+    await area.activate(waits())
+    await round()
+    system.problem = { code: 'day_used_up', message: 'Todoist takes no more calls today.' }
+    system.happens('A-1')
+    const before = system.asked.length
+    for (let count = 0; count < 20; count++) await later(60 * MINUTE)
+    expect([await troubles(), (await row()).problem?.code]).toEqual([[], 'day_used_up'])
+    // it is asked again all the time, but never in a rush
+    expect(system.asked.length - before).toBeWithin(10, 41)
+    system.problem = null
+    await later(120 * MINUTE)
+    expect([await orders(), await troubles(), (await row()).problem]).toEqual([['A-1'], [], null])
+  })
+
   test('an entry that can start no run is told once, and holds up no other', async () => {
     await area.activate(waits({ input: '{ order: "${output.title}", note: "${output.text}" }', more: { more: '    size: { type: integer }\n', needs: 'order' } }))
     await round()

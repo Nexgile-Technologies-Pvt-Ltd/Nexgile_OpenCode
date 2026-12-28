@@ -327,7 +327,7 @@ describe('retries', () => {
   describe('a system that takes no more calls for now', () => {
     const BOOK = (amount = '40.00', more = '') => `- { id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: R-1, amount: "${amount}" }${more} }`
     /** Takes none until this time. `isAsked`: only these requests are sent away. */
-    const busyFor = (ms: number, real = bank(), isAsked: (request: ActionRequest) => boolean = () => true) => {
+    const busyFor = (ms: number, real = bank(), isAsked: (request: ActionRequest) => boolean = () => true, codeAt: (nth: number) => string = () => 'too_many_calls') => {
       const at: number[] = []
       const of: { workflows?: MemoryWorkflows } = {}
       const now = () => of.workflows!.clock.now().getTime()
@@ -335,7 +335,7 @@ describe('retries', () => {
         act: async (request, signal) => {
           if (!isAsked(request)) return real.act(request, signal)
           at.push(now())
-          return now() - at[0]! < ms ? { kind: 'failed', code: 'too_many_calls', message: 'Ledgerly takes no more calls for now.' } : real.act(request, signal)
+          return now() - at[0]! < ms ? { kind: 'failed', code: codeAt(at.length), message: 'Ledgerly takes no more calls for now.' } : real.act(request, signal)
         },
       }
       return { at, real, now, make: (steps: string, more?: string, options: MemoryWorkflowsOptions = {}) => (of.workflows = make(steps, more, { gateway, ...options })) }
@@ -382,6 +382,24 @@ describe('retries', () => {
       expect(now() - at[0]!).toBeWithin(HOUR, HOUR + 100_000)
       // the last two are those of "retry"
       expect([at.at(-2)! - at.at(-3)!, at.at(-1)! - at.at(-2)!]).toEqual([10_000, 20_000])
+    })
+
+    test('a system whose calls of the day are used up is waited for until its next day, and asked a few times an hour', async () => {
+      const { at, real, now, make } = busyFor(23 * HOUR, bank(), undefined, () => 'day_used_up')
+      const workflows = make(BOOK(), 'deadline: 3d')
+      expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+      expect(real.calls).toHaveLength(1)
+      expect(now() - at[0]!).toBeWithin(23 * HOUR, 23.3 * HOUR)
+      for (const [index, time] of at.slice(1).entries()) expect(time - at[index]!).toBeWithin(7.5 * 60_000, 15 * 60_000 + 1)
+    })
+
+    test('after more than a day the step has failed, and a short pause in between is a short one', async () => {
+      const { at, now, make } = busyFor(9 * 24 * HOUR, bank(), undefined, (nth) => (nth === 2 ? 'too_many_calls' : 'day_used_up'))
+      const workflows = make(BOOK(), 'deadline: 9d')
+      expect(await workflows.run('flow')).toMatchObject({ result: 'failed' })
+      expect(problemOf(workflows, 'book')).toMatchObject({ code: 'day_used_up' })
+      expect(now() - at[0]!).toBeWithin(26 * HOUR, 26.3 * HOUR)
+      expect(at[2]! - at[1]!).toBeLessThanOrEqual(20_000)
     })
 
     test('the time of the run is over meanwhile: nothing more begins', async () => {

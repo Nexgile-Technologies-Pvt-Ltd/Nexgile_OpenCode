@@ -2,8 +2,10 @@
  * One request to a system, as a description writes it. A value comes in with a reference:
  *
  * - `${input.x}` a field of the input. One that is only a reference to something missing is left out.
- * - `${run.key}` the key against repeats, `${run.uuid}` the same as a UUID, `${run.attempt}` the number of the attempt, `${run.version}` the
- *   version that the record must still have, `${run.since}` and `${run.until}` the time that a start asks about
+ * - `${run.key}` the key against repeats, `${run.uuid}` the same as a UUID, `${run.uuid4}` as one that looks drawn by chance, for a system that
+ *   takes no other, `${run.attempt}` the number of the attempt, `${run.version}` the version that the record must still have, `${run.since}` and
+ *   `${run.until}` the time that a start asks about
+ * - `${made.x}` a value that the function in `prepare` has made from the input
  * - `${settings.x}` a field that an administrator filled in, such as the name of the site
  *
  * In a path, `{x}` is the field `x` of the input, and nothing of it can climb out of its part.
@@ -12,7 +14,7 @@ import { z } from 'zod'
 import { HeaderNameSchema, IdSchema, JsonSchema, PathSchema, text } from '@nexgile/agent-spec/schema'
 
 /** What `${run.…}` can name. */
-export const RUN_NAMES = ['key', 'uuid', 'attempt', 'version', 'since', 'until'] as const
+export const RUN_NAMES = ['key', 'uuid', 'uuid4', 'attempt', 'version', 'since', 'until'] as const
 export type RunName = (typeof RUN_NAMES)[number]
 
 const REFERENCE = /\$\{([^{}]*)\}/g
@@ -44,6 +46,6 @@ export const RequestSchema = z
     if (body === undefined && as !== undefined) ctx.addIssue({ code: 'custom', path: ['as'], message: 'There is no body to write.' })
     if (as?.startsWith('form') && (typeof body !== 'object' || body === null || Array.isArray(body))) ctx.addIssue({ code: 'custom', path: ['body'], message: 'A form has fields: write an object.' })
     if (as === 'text' && typeof body !== 'string') ctx.addIssue({ code: 'custom', path: ['body'], message: 'Write a text.' })
-    if (referencesIn(headers).some(([root]) => root === 'input')) ctx.addIssue({ code: 'custom', path: ['headers'], message: 'What comes from an input or a model cannot stand in a header.' })
+    if (referencesIn(headers).some(([root]) => root === 'input' || root === 'made')) ctx.addIssue({ code: 'custom', path: ['headers'], message: 'What comes from an input or a model cannot stand in a header.' })
   })
 export type AppRequest = z.infer<typeof RequestSchema>

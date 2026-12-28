@@ -56,6 +56,18 @@ describe('the gate of a system', () => {
     }
   })
 
+  test('when the day of the system is used up, everybody hears that, for as long as the pause lasts', async () => {
+    const gate = new Gate('the system "ledger"')
+    const missed = () => gate.enter(open, never).catch((error: unknown) => error)
+    gate.pause(10 * 60_000, 'day_used_up')
+    expect(await missed()).toMatchObject({ kind: 'not_sent', code: 'day_used_up', message: 'The system "ledger" takes no more calls today, so it was not called. It is asked again in 10 minutes.' })
+    // a short pause within it changes nothing, and a longer one has its own reason
+    gate.pause(60_000)
+    expect(await missed()).toMatchObject({ code: 'day_used_up' })
+    gate.pause(11 * 60_000)
+    expect(await missed()).toMatchObject({ code: 'too_many_calls' })
+  })
+
   test('whoever does not come to the turn in time is told so, and takes no place', async () => {
     const gate = new Gate('the system "ledger"')
     const two = { atOnce: 2, perSecond: null }

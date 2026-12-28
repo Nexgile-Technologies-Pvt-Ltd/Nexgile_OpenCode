@@ -80,8 +80,13 @@ describe('an entry', () => {
 })
 
 test('a start is found in the version that a package was tested with', () => {
-  const app = { starts: { done: { version: '2' } }, older_starts: { done: [{ version: '1' }], gone: [{ version: '1' }] } } as unknown as AppDescription
+  const ask = { answer: {} }
+  const app = { starts: { done: { version: '2', fields: { link: { text: 'https://${settings.site}.made-up.test/{id}' } }, ask } }, older_starts: { done: [{ version: '1', ask }], gone: [{ version: '1', ask }] } } as unknown as AppDescription
   expect([startIn(app, { start: 'done', version: '2' })?.version, startIn(app, { start: 'done', version: '1' })?.version]).toEqual(['2', '1'])
   for (const other of [{ start: 'done', version: '3' }, { start: 'constructor', version: '1' }, { start: 'gone', version: '1' }]) expect(startIn(app, other)).toBeNull()
   expect(startIn({}, { start: 'done', version: '1' })).toBeNull()
+  // a link names the site of the company, and so does the page where the address for events is written down
+  const told = { starts: { done: { version: '1', event: { page: 'https://${settings.site}.made-up.test/hooks', signature: { of: '{body}' } }, ask } } } as unknown as AppDescription
+  expect(startIn(told, { start: 'done', version: '1' }, { site: 'acme' })?.event).toEqual({ page: 'https://acme.made-up.test/hooks', signature: { of: '{body}' } } as never)
+  expect(startIn(app, { start: 'done', version: '2' }, { site: 'acme' })?.fields).toEqual({ link: { text: 'https://acme.made-up.test/{id}' } })
 })

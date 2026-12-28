@@ -42492,6 +42492,7 @@
   "studio.runtimes.trouble.check.away": "A check of your company does not answer",
   "studio.runtimes.trouble.connection.account": "The account of a business system is missing, or may not do enough",
   "studio.runtimes.trouble.connection.certificate_ends": "A certificate for a business system ends soon, or has ended",
+  "studio.runtimes.trouble.connection.day_used_up": "A business system takes no more calls today",
   "studio.runtimes.trouble.connection.refused": "A business system refuses the sign-in of its connection",
   "studio.runtimes.trouble.connection.secret_ends": "The secret of a connection ends soon, or has ended",
   "studio.runtimes.trouble.content.harm": "A text that can hurt people",

@@ -238,6 +238,11 @@ test('without a made-up copy, every address is the one of the vendor', () => {
   const { url, sign_in, hosts, at_once } = openApp({ app: 'odd', sign_in: { program: { client_id: 'c' } }, fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: ODD })!
   expect(url).toBe('https://acme.odd.example.test/api/v2')
   expect(sign_in).toEqual({ oauth: { token_url: 'https://login.odd.example.test/token', client_id: 'c', scope: 'records.all', audience: 'odd' } })
+  // a program that says itself what it wants asks for the rights of what the area allows, each once
+  const { program } = ODD.sign_in
+  const asks = (scope?: string) => openApp({ app: 'odd', sign_in: { program: { client_id: 'c' } }, actions: ['read-record', 'delete-record'], fields: { site: 'acme', mail: 'mia@acme.test' } }, { odd: { ...ODD, sign_in: { program: { ...program!, scope, asks_rights: true } } } })!.sign_in
+  expect(asks()).toMatchObject({ oauth: { scope: 'records.write' } })
+  expect(asks('records.read')).toMatchObject({ oauth: { scope: 'records.read records.write' } })
   expect(hosts.files).toEqual({ url: 'https://files.odd.example.test', real: 'https://files.odd.example.test' })
   expect(at_once).toBe(50)
 })

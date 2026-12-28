@@ -11,6 +11,7 @@ const actionFacts = (action: ActionDescription, rights: AppDescription['rights']
   undo: action.undo ?? null,
   input: action.input,
   output: action.output,
+  ...(action.own_fields && { own: { of: action.own_fields.of, ...(action.own_fields.input !== undefined && { input: action.own_fields.input }), ...(action.own_fields.output !== undefined && { output: action.own_fields.output }) } }),
   rights: rightsOf(action).map((right) => ({ name: right, title: rights[right]?.title.en ?? right })),
 })
 const startFacts = (start: StartDescription, rights: AppDescription['rights']): AppStartFacts => ({

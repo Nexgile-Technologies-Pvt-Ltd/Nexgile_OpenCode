@@ -166,7 +166,7 @@ function packageOf(map: BusinessMap, known: readonly Known[], connections: CallO
 // ── What a system said ──────────────────────────────────────────────────────
 
 /** The system has answered, and what it says is about the connection: it speaks neither for the entry nor against it. */
-const ABOUT_THE_CONNECTION = new Set(['too_many_calls', 'sign_in_needed', 'no_login', 'no_server', 'session_over', 'other_version', 'too_many_rights', 'redirected'])
+const ABOUT_THE_CONNECTION = new Set(['too_many_calls', 'day_used_up', 'sign_in_needed', 'no_login', 'no_server', 'session_over', 'other_version', 'too_many_rights', 'redirected'])
 /** The input fits what the entry says, and no call can be made of it, or none whose answer fits. */
 const ABOUT_THE_ENTRY = new Set(['wrong_shape', 'bad_answer', 'bad_input', 'bad_operation'])
 

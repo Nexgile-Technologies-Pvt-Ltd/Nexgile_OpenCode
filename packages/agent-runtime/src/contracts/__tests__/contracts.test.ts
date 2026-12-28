@@ -184,4 +184,7 @@ test('the pauses for a system that takes no more calls grow up to a minute, are 
     for (const part of parts) expect(part).toBeWithin(60, 141)
   }
   expect(busyPauseMs(1_000, 'run-1/book')).toBeWithin(30_000, 60_001)
+  // a system whose day is over is asked a few times an hour from the first time on
+  const ofDay = Array.from({ length: 1_000 }, (_, run) => busyPauseMs(1, `run-${run}/book`, 'day_used_up'))
+  expect([Math.min(...ofDay) >= 450_000, Math.max(...ofDay) <= 900_000, Math.max(...ofDay) - Math.min(...ofDay) > 400_000]).toEqual([true, true, true])
 })

@@ -12,6 +12,7 @@ import { type Lacking, openApp, type OpenApp, rightsLackingIn } from '../app/set
 import type { AppConnector } from '../app/connector.ts'
 import { digestOf } from '../sign-in.ts'
 import type { AreaAccess, AreaAccount } from './access.ts'
+import { forgetOldDays } from './day-limit.ts'
 
 /** So long the program believes what it found out the last time. */
 const LOOK_AGAIN_MS = 24 * 60 * 60_000
@@ -120,7 +121,11 @@ export class ReadyConnections {
     const { store, clock, isOn } = this.deps
     if (!isOn(areaId)) return
     const old = clock.now().getTime() - LOOK_AGAIN_MS
-    const due = (await store.inArea(areaId, (tx) => this.known(tx), 'ready_connections.round')).filter(({ row, standing: { way, account, look } }) => way !== 'person' && row.pausedAt === null && (account === null || account.state === 'ready') && (look === null || look.at.getTime() <= old))
+    const known = await store.inArea(areaId, async (tx) => {
+      await forgetOldDays(tx, clock.now())
+      return this.known(tx)
+    }, 'ready_connections.round')
+    const due = known.filter(({ row, standing: { way, account, look } }) => way !== 'person' && row.pausedAt === null && (account === null || account.state === 'ready') && (look === null || look.at.getTime() <= old))
     for (const { row } of due) await this.look(areaId, row.name, signal)
     if (due.length === 0) await this.tell(areaId)
   }

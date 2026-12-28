@@ -549,6 +549,35 @@ It follows these documents, read on 2026-12-28: [developer.todoist.com/api/v1](h
 | `POST /_dev/todoist/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime (3600 at the start) |
 | `POST /_dev/todoist/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### Zendesk: tickets, answers, notes and macros
+
+`zendesk`, at `/acme.zendesk.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that is unknown, ended or taken back | 401 invalid_token | [developer.zendesk.com](https://developer.zendesk.com/documentation/ticketing/working-with-oauth/creating-and-using-oauth-tokens-with-the-api/) |
+| A call that needs a scope the token does not have, or somebody without a seat | 403 Forbidden | [developer.zendesk.com](https://developer.zendesk.com/api-reference/introduction/security-and-auth/) |
+| A change with "safe_update" and the time of an older state | 409 UpdateConflict | [developer.zendesk.com](https://developer.zendesk.com/documentation/ticketing/managing-tickets/creating-and-updating-tickets/) |
+| A change of a closed ticket, a choice that a field does not have, a text in a field for numbers | 422 RecordInvalid | [developer.zendesk.com](https://developer.zendesk.com/api-reference/ticketing/tickets/tickets/) |
+| A search for something that is less than two minutes old | 200, without it | [developer.zendesk.com](https://developer.zendesk.com/api-reference/ticketing/ticket-management/search/) |
+| An export by somebody who is no administrator | 403 | [developer.zendesk.com](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/) |
+| An export from a time that is less than a minute ago | 400 StartTimeTooRecent | [developer.zendesk.com](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/) |
+| More than 400 calls in a minute, 100 searches or 10 exports | 429 with Retry-After | [developer.zendesk.com](https://developer.zendesk.com/api-reference/introduction/rate-limits/) |
+| A webhook that answers 409, 429 or 503, or not at all | it comes again, three times | [developer.zendesk.com](https://developer.zendesk.com/api-reference/webhooks/introduction/) |
+
+It does not play: the other hosts: only the site "acme" is there; files, forms, brands, custom statuses, followers, side conversations and merged tickets; the search of anything but tickets, and other properties than status, priority, requester, assignee, organization, tags, updated and created; triggers other than the mail to the customer about a public comment.
+
+It follows these documents, read on 2026-12-28: [developer.zendesk.com/api-reference/ticketing/tickets/tickets](https://developer.zendesk.com/api-reference/ticketing/tickets/tickets/), [developer.zendesk.com/api-reference/ticketing/ticket-management/search](https://developer.zendesk.com/api-reference/ticketing/ticket-management/search/), [developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/), [developer.zendesk.com/api-reference/ticketing/business-rules/macros](https://developer.zendesk.com/api-reference/ticketing/business-rules/macros/), [developer.zendesk.com/api-reference/webhooks/event-types/ticket-events](https://developer.zendesk.com/api-reference/webhooks/event-types/ticket-events/), [developer.zendesk.com/documentation/webhooks/verifying](https://developer.zendesk.com/documentation/webhooks/verifying/), [developer.zendesk.com/api-reference/introduction/rate-limits](https://developer.zendesk.com/api-reference/introduction/rate-limits/).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/zendesk/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go. An empty text: nowhere |
+| `POST /_dev/zendesk/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes, a new ticket or once more to one |
+| `POST /_dev/zendesk/change` | { "person": "mia", "ticket": "<number or subject>", "status"?, "priority"?, "answer"?: "…", "note"?: "…" }: a colleague works in Zendesk |
+| `POST /_dev/zendesk/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/zendesk/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/zendesk/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove
