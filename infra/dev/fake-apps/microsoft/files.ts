@@ -63,7 +63,9 @@ export interface FilesArea extends Area {
   /** Writes a file anew. */
   write(item: Item, bytes: Uint8Array, by: By): void
   site(c: GraphCall, need: 'read' | 'write'): Site
-  refused(): GraphError
+  sites(): readonly Site[]
+  /** Takes resource units of SharePoint: null, or the seconds to wait. */
+  pay(units: number): number | null
   who(by: By): Record<string, unknown>
 }
 
@@ -316,6 +318,14 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     }))
   }
 
+  /** The costs of a call: one unit for one item, two for a list or a change, five for permissions; 1,250 a minute for one app. */
+  function pay(units: number): number | null {
+    for (let i = 0; i < units; i++) {
+      const wait = around.limits.take('sharepoint/app', 1250, 1250 / 60)
+      if (wait !== null) return wait
+    }
+    return null
+  }
   /** For a command: a person puts a file there, or changes it. */
   function put(input: Input, bytes: Uint8Array): { item: Item; id: string; drive: string; web_url: string } {
     const drive = driveNamed(input)
@@ -345,20 +355,13 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
 
   return {
     speaks: 'files',
-    item, itemRoutes, write, site, refused, who,
+    item, itemRoutes, write, site, who, pay,
+    sites: () => sites,
     put(input, bytes) {
       const { item: _item, ...where } = put(input, bytes)
       return where
     },
-    // The costs of a call: one for one item, two for a list or a change, five for permissions; 1,250 a minute for one app
-    limit(c) {
-      const cost = /\/(permissions|invite|createLink)/i.test(c.path) ? 5 : c.call.method !== 'GET' || /\/(children|search\(.*|drives|items)$|\/sites$/i.test(c.path) ? 2 : 1
-      for (let i = 0; i < cost; i++) {
-        const wait = around.limits.take('sharepoint/app', 1250, 1250 / 60)
-        if (wait !== null) return wait
-      }
-      return null
-    },
+    limit: c => pay(/\/(permissions|invite|createLink)/i.test(c.path) ? 5 : c.call.method !== 'GET' || /\/(children|search\(.*|drives|items)$|\/sites$/i.test(c.path) ? 2 : 1),
     routes: [
       ...DRIVES.map((on): Route => ({ on: `GET ${on}`, ...READ, run(c) {
         const drive = driveIn(c)

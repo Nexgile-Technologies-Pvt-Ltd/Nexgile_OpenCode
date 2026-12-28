@@ -40,7 +40,7 @@ const CARD = {
 const OTHER_CARDS = ['hero', 'thumbnail', 'signin', 'receipt', 'animation', 'audio', 'video'].map(name => `application/vnd.microsoft.card.${name}`)
 
 type Scope = 'personal' | 'groupChat' | 'channel'
-interface Message {
+export interface Message {
   id: string
   /** A person, or null for the bot. */
   by: Person | null
@@ -57,8 +57,11 @@ interface Message {
   only: Person | null
   /** What the client shows after an answer to a press. */
   note?: string
+  /** Of a message that came over Microsoft Graph: its HTML and its mentions, as they were written. */
+  html?: string
+  mentions?: Record<string, unknown>[]
 }
-interface Place {
+export interface Place {
   id: string
   scope: Scope
   name: string
@@ -67,9 +70,11 @@ interface Place {
   members: Member[]
   installed: boolean
   messages: Message[]
+  /** A chat of two people, which `name` does not name. */
+  oneOnOne?: boolean
 }
-interface Team { id: string; groupId: string; name: string; channels: Place[]; installed: boolean }
-interface Member { id: string; name: string; email: string; oid: string; person: Person | null; guest: boolean }
+export interface Team { id: string; groupId: string; name: string; channels: Place[]; installed: boolean }
+export interface Member { id: string; name: string; email: string; oid: string; person: Person | null; guest: boolean }
 interface Stream { id: string; sequence: number; text: string; at: number; closed: boolean; writing: boolean; place: string }
 
 class No extends Error {
@@ -146,7 +151,20 @@ function inputsOf(value: unknown): Record<string, unknown> {
 const FORGED = ['other_bot', 'other_tenant', 'wrong_issuer', 'other_service_url', 'not_endorsed', 'ran_out', 'none', 'no_bearer'] as const
 type Forged = (typeof FORGED)[number]
 
-export function createTeams(around: Around): AppService {
+/** What a person writes over Microsoft Graph. */
+export interface Written { content: string; html: boolean; mentions: Record<string, unknown>[]; attachments: Record<string, unknown>[]; parent: Message | null; toBot: boolean }
+export interface TeamsService extends AppService {
+  /** For Microsoft Graph: the same teams and chats, as the people have them. */
+  readonly rooms: {
+    teams(): readonly Team[]
+    /** The chats of people: not the ones with the bot. */
+    chats(): Place[]
+    chat(people: readonly Person[], topic: string | null): Place
+    write(place: Place, person: Person, message: Written): Message
+  }
+}
+
+export function createTeams(around: Around): TeamsService {
   const { now, at } = around
   const microsoft = () => around.service<MicrosoftService>('microsoft')
   const serviceUrl = () => `${at(SERVICE_HOST)}/${REGION}/${DEV_ENTRA.tenantId}/`
@@ -353,6 +371,24 @@ export function createTeams(around: Around): AppService {
       return { id: message.id, conversation: shown.conversation.id, sent: bot.endpoint !== null }
     }
     return { id: message.id, conversation: shown.conversation.id, ...outcome(await post(kind, body, forged)) }
+  }
+
+  const plainText = (value: string) => value.replace(/<br\s*\/?>|<\/p>|<\/div>/gi, '\n').replace(/<attachment[^>]*>(<\/attachment>)?/gi, '').replace(/<(?!\/?at\b)[^>]*>/g, '').replace(/<at [^>]*>/g, '<at>').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&nbsp;', ' ').replaceAll('&amp;', '&').trim()
+  /** Over Microsoft Graph. The bot hears it as it hears what a person types: when it is mentioned, or when it hears everything. */
+  function write(place: Place, person: Person, { content, html, mentions, attachments, parent, toBot }: Written): Message {
+    const text = html ? plainText(content) : content
+    const entities: Record<string, unknown>[] = [...(toBot ? [{ type: 'mention', mentioned: { id: DEV_TEAMS_BOT.id, name: DEV_TEAMS_BOT.name }, text: `<at>${DEV_TEAMS_BOT.name}</at>` }] : []), clientInfo]
+    const message = add(place, { by: person, text, attachments, entities, ...(html ? { html: content } : {}), mentions, ...(parent ? { root: parent.root, replyTo: parent.root } : {}) })
+    if (!parent) message.root = message.id
+    if (place.installed && (toBot || bot.allMessages)) around.later(() => post(`message/${place.scope}`, { ...activity(place, 'message', message.id, person, message.root), textFormat: 'plain', text, attachments, entities, ...(parent ? { replyToId: message.root } : {}) }), 0)
+    return message
+  }
+  function chat(members: readonly Person[], topic: string | null): Place {
+    // "Only one one-on-one chat can exist between two members. If a one-on-one chat already exists, this operation returns the existing chat"
+    const id = topic === null ? `19:${members.map(entraId).sort().join('_')}@unq.gbl.spaces` : `19:${randomUUID().replaceAll('-', '')}@thread.v2`
+    const place: Place = places.get(id) ?? { id, scope: 'groupChat', name: topic ?? members.map(p => p.name).join(' and '), team: null, members: members.map(memberOf), installed: false, messages: [], ...(topic === null ? { oneOnOne: true } : {}) }
+    places.set(id, place)
+    return place
   }
 
   /** A person changes, deletes or brings back what they wrote. */
@@ -743,6 +779,7 @@ export function createTeams(around: Around): AppService {
     name: 'teams',
     label: 'Microsoft Teams, for a bot',
     hosts: [SERVICE_HOST, METADATA_HOST],
+    rooms: { teams: () => teams, chats: () => [...places.values()].filter(p => p.scope === 'groupChat'), chat, write },
     handle(call) {
       if (call.host === METADATA_HOST) return call.method === 'GET' ? metadata(call.path) : { status: 405 }
       try {
