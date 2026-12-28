@@ -306,6 +306,13 @@ export const projectsOfPackages = (tx: OrgTx): Promise<Array<{ package: string; 
     select distinct on (r.package) r.package, r.project_id as "projectId" from studio_releases r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
     where r.org_id = ${tx.orgId} and r.state in ('published', 'taken_back') order by r.package, r.for_tests, r.published_at desc, r.id desc`)
 
+/** The projects of some people at which the reader of the transaction may only look (ORG-1). */
+export async function lookedAt(tx: OrgTx): Promise<Set<string>> {
+  const rows = await tx.named('studio.registry.looked_at')<{ id: string }>`
+    select p.id::text as id from studio_projects p join studio_project_rights(${tx.orgId}, studio_reader()) r on r.project_id = p.id where p.org_id = ${tx.orgId} and p.access = 'people' and r.may = 1`
+  return new Set(rows.map(({ id }) => id))
+}
+
 // ── the page of one agent ────────────────────────────────────────────────────
 
 export interface VersionRow {

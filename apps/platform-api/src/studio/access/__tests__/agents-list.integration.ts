@@ -62,7 +62,10 @@ test('the agents of a project that is shut to somebody are in no line, number, c
   await r.note(['Clerk'], { takeTags: ['SALARIES'] })
 
   // whoever may look sees it, and changes nothing, also not beside an agent that they may change
-  expect(names(await r.list({}, r.admin))).toEqual(['Clerk', 'Paymaster'])
+  const looks = await r.list({}, r.admin)
+  expect(looks.items.map((item) => [names({ ...looks, items: [item] })[0], item.onlyLooks])).toEqual([['Clerk', false], ['Paymaster', true]])
+  expect((await r.call(r.admin, 'GET', `/agents/${payroll}/b`)).body.item.onlyLooks).toBe(true)
+  expect((await r.list({}, r.editor)).items.map(({ onlyLooks }) => onlyLooks)).toEqual([false, false])
   const clerk = refOf((await r.list({ search: 'Clerk' })).items[0]!)
   for (const agents of [[paymaster], [clerk, paymaster]]) {
     const refused = await r.call(r.admin, 'POST', '/notes', { agents, addTags: ['Mine'] })

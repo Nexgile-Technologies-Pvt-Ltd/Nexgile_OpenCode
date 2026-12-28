@@ -133,6 +133,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
+  'studio.registry.refused.owner': 'team',
   // The connected Runtimes: what somebody below admin is told
   'studio.runtimes.emptyView': 'team',
   // An email that only somebody who leaves an organisation can cause

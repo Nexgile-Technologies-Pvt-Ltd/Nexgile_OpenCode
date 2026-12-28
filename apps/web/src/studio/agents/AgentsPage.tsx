@@ -1,8 +1,8 @@
 /**
  * Every agent of every project, `/o/:orgSlug/studio/agents` (#1770, docs/agents/agents-list.md): "do we have one for invoices already?" What it
- * is for, what it may do, and where it works. The words and the filters stand in the address.
+ * is for, what it may do, and where it works. The words and the filters stand in the address. With `studio.gaps.lib` on it is `register/RegistryPage.tsx` (LIB-1).
  */
-import { useId, type ReactNode } from 'react'
+import { lazy, Suspense, useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Bot, Eye, FileWarning, Gavel, MessageSquareText, Search, Zap, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
@@ -10,6 +10,7 @@ import { roleAllows, STUDIO_AGENT_DOES, STUDIO_AGENT_STAGES, STUDIO_AGENTS_LIMIT
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { LoadingRows } from '../../shell/LoadingState'
+import { useFlagOffByDefault } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -23,8 +24,11 @@ import { STUDIO_PAGE } from '../layout'
 import { FIELD } from '../ontology/parts'
 import { studioPath, studioProjectPath, studioStorePath } from '../paths'
 import { useWhileOn } from '../while-on'
+import type { RegistryClient } from './register/RegistryPage'
 import { useAgents, type Agents } from './use-agents'
 import { isFiltered, keyOf, pathOfAgent, wantedOf, wantedPath, type Wanted } from './wanted'
+
+const RegistryPage = lazy(() => import('./register/RegistryPage'))
 
 const DOES: Readonly<Record<StudioAgentDoes, { label: string; icon: LucideIcon }>> = {
   acts: { label: 'studio.agents.does.acts', icon: Zap },
@@ -124,7 +128,7 @@ export interface AgentsViewProps {
   mayEdit: boolean
 }
 
-export function AgentsView({ list: { said, agents, error, reading, readingMore, again, more }, wanted, onWanted, orgSlug, mayEdit }: AgentsViewProps) {
+export function AgentsView({ list: { said, items: agents, error, reading, readingMore, again, more }, wanted, onWanted, orgSlug, mayEdit }: AgentsViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const heading = usePageHeadingFocus()
@@ -191,6 +195,11 @@ function OpenAgents({ client }: { client: StudioClient }) {
 }
 
 /** Another organisation starts anew: nothing of the one before shows. */
-export default function AgentsPage({ client = platform }: { client?: StudioClient }) {
-  return <OpenAgents key={useCurrentOrg().orgId} client={client} />
+export default function AgentsPage({ client = platform }: { client?: RegistryClient }) {
+  const { t } = useTranslation()
+  const { orgId } = useCurrentOrg()
+  const state = useFlagOffByDefault('studio.gaps.lib', orgId)
+  if (state === 'off') return <OpenAgents key={orgId} client={client} />
+  const loading = <LoadingRows className="p-4 sm:p-8" label={t('studio.agents.loading')} />
+  return state === 'wait' ? loading : <Suspense fallback={loading}><RegistryPage client={client} /></Suspense>
 }

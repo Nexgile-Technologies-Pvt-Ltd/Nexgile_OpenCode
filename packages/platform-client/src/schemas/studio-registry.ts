@@ -164,6 +164,8 @@ const noted = {
   lastUsedAt: Timestamp.nullable(),
   /** It works, and has done nothing for `unusedDays` days. */
   isUnused: z.boolean(),
+  /** The person may only look at its project (ORG-1), so they note nothing about it. What their role allows is not in it. */
+  onlyLooks: z.boolean(),
 }
 export const StudioRegistryOwn = z.strictObject({ kind: z.literal('own'), agent: StudioAgentItem, ...noted })
 export type StudioRegistryOwn = z.infer<typeof StudioRegistryOwn>
