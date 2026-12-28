@@ -32,6 +32,7 @@ function row(over: Partial<AgentChatMessageRow>): AgentChatMessageRow {
     modelFallback: false,
     keptFiles: [],
     givenFiles: [],
+    privateFiles: [],
     agentModel: null,
     repositoriesNotRead: [],
     codeRead: null,

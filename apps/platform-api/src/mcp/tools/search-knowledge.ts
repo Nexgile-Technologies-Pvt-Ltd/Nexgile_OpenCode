@@ -21,6 +21,8 @@
  * person that nothing is written about it.
  * Fewer hits than asked for say that only passages with every word of the query are among them: agents took one file found for the
  * only file about a thing, and said so.
+ * KNW-3: what the caller keeps for themselves in the project is found too, where the answer goes to nobody else (`answersItsPersonAlone`):
+ * such a hit has `private`, and its `projectId` is the project's.
  * SRC-15: files whose label keeps them from the model that asks are left out, and counted without their names (`keptByLabel`).
  */
 import { KNOWLEDGE_SEARCH_MAX_HITS, type KnowledgeHit } from '@nexgile/platform-client'
@@ -98,7 +100,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     for (const source of found.notChecked) late.add(source)
     keptByLabel += found.kept.length
     await noteKept(deps, ctx, org.id, found.kept)
-    for (const { readingReport, ...h } of found.hits) hits.push({ ...h, organisation: org.slug, ...(readingReport ? { readingNotes: readingNoteTexts(readingReport) } : {}) })
+    for (const { readingReport, ...h } of found.hits) hits.push({ ...h, ...(h.private ? { projectId: projectId! } : {}), organisation: org.slug, ...(readingReport ? { readingNotes: readingNoteTexts(readingReport) } : {}) })
   }
   const after = (h: (typeof hits)[number]) => (h.replacedBy ? 3 : h.withdrawn ? 2 : h.validity && h.validity.holds !== 'now' ? 1 : 0)
   hits.sort((a, b) => after(a) - after(b) || b.score - a.score)
@@ -107,7 +109,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     kept.length === 0
       ? `No knowledge file ${projectId ? '' : 'of the organisation itself '}matches. Try other words, or fewer of them${projectId ? '' : ', or name a project to search its files too'}.`
       : kept
-          .map((h) => `- ${h.trust ? `${knowledgeTrustLabel(h.trust)} ` : ''}**${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${originOfHit(h) ? ` ${knowledgeOriginLine(originOfHit(h))}` : ''}${h.replacedBy || !knowledgeStateLine(h.documentState) ? '' : ` ${knowledgeStateLine(h.documentState)}`}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`)
+          .map((h) => `- ${h.trust ? `${knowledgeTrustLabel(h.trust)} ` : ''}**${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}${h.private ? ', only the person who asks sees it' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${originOfHit(h) ? ` ${knowledgeOriginLine(originOfHit(h))}` : ''}${h.replacedBy || !knowledgeStateLine(h.documentState) ? '' : ` ${knowledgeStateLine(h.documentState)}`}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`)
           .join('\n') + (kept.some((h) => h.match === 'meaning') ? '\n\nA passage found by meaning may hold none of the words of the query and be about something else: read it with read_knowledge_file before you quote it.' : '')
   const { replaced, withdrawn } = leftOut
   const notChecked = [...late].slice(0, KNOWLEDGE_SEARCH_MAX_HITS)

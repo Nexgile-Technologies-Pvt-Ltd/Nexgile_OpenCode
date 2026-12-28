@@ -7,6 +7,10 @@
  * (`spec_held_texts`) and the agent is told that a person decides (`needs_person`). An agent that calls again, or that takes another
  * tool to say the same, is asked again: there is no way for it to answer by itself.
  *
+ * KNW-3: what goes to a page in the person's own private area does not wait, since nobody else reads it. The page keeps what it rests on
+ * (`carried`), so that it has the mark once it is published. What the person keeps for themselves is such a file for everybody else, so
+ * a text from it into the project waits as any other.
+ *
  * Nothing waits here when it waits elsewhere: a chat's proposals are cards that only its person sees, and Create asks
  * (agent-chat/service.ts, `applyProposal`).
  */
@@ -19,8 +23,9 @@ import { fileIdsIn, NAMED_MAX, peopleOf, restrictedAmong, saidOf, type Restricte
 import { keepText, PROGRAM_READS_MS, type HeldRow, type IdName } from '../specs/restricted/held.ts'
 import { RESTRICTED_FLAG } from '../specs/restricted/switch.ts'
 import { callerKeyOf, type McpClientInfo, type McpPrincipal } from './actor.ts'
+import { isPlaceOf, privateAmong, projectOfArea } from '../specs/private-areas/store.ts'
 import type { AgentTurnRef } from './agent-turn.ts'
-import { modelOfCall, type HeldCallAnswer, type McpToolContext, type McpToolDeps } from './tools/define.ts'
+import { modelOfCall, type CarriedCall, type HeldCallAnswer, type McpToolContext, type McpToolDeps } from './tools/define.ts'
 import { findOne, findVisibleDocument, findVisibleItem, findVisibleProject, organisationsOf, projectUrl } from './tools/lookup.ts'
 
 /**
@@ -132,6 +137,8 @@ interface Asking {
   projectKey: string
   documentId: string | null
   fileIds: string[]
+  /** KNW-3: it goes to the caller's own private area, whose id is `projectId`. */
+  isPrivate: boolean
 }
 
 /** The conversation's files and its place. Null: nothing to ask, or the call itself says why it is refused. */
@@ -146,26 +153,27 @@ async function ofTurn(deps: McpToolDeps, ctx: McpToolContext, turn: AgentTurnRef
           join spec_agent_chat_messages m on m.org_id = c.org_id and m.id = ${turn.messageId} and m.chat_id = c.id
         where c.org_id = ${tx.orgId} and c.id = ${turn.chatId} and c.deleted_at is null`
       if (!chat) return null
-      const documentId = await documentIn(tx, chat.projectId, input.document)
-      return { ...chat, documentId, named: await namedIn(tx, ctx, input) }
+      const document = await documentIn(tx, chat.projectId, ctx.principal.userId, input.document)
+      return { ...chat, document, named: await namedIn(tx, ctx, input) }
     },
     { userId: ctx.principal.userId, name: 'mcp.restricted.chat' },
   )
   if (!row || row.status !== 'streaming') return null
   // no such document in the chat's project: the call says so itself
-  if (row.documentId === null && typeof input.document === 'string' && UUID.test(input.document)) return null
+  if (row.document === null && typeof input.document === 'string' && UUID.test(input.document)) return null
   const leftOut = new Set(row.leftOut)
-  return { orgId: turn.orgId, orgSlug: row.orgSlug, projectId: row.projectId, projectKey: row.projectKey, documentId: row.documentId, fileIds: [...new Set([...(row.given ?? []), ...row.named])].filter((id) => !leftOut.has(id)) }
+  return { orgId: turn.orgId, orgSlug: row.orgSlug, projectId: row.document?.projectId ?? row.projectId, projectKey: row.projectKey, documentId: row.document?.id ?? null, isPrivate: row.document !== null && row.document.projectId !== row.projectId, fileIds: [...new Set([...(row.given ?? []), ...row.named])].filter((id) => !leftOut.has(id)) }
 }
 
 /** The files that a call names. One that the agent may not read is the call's to refuse: that it is there, and restricted, is not said here. */
 const namedIn = async (tx: OrgTx, ctx: McpToolContext, input: Record<string, unknown>): Promise<string[]> =>
   tx.readForModel(modelOfCall(ctx), async () => [...(await readableKnowledgeFiles(tx, ctx.principal.userId, [...fileIdsIn(input)])).keys()])
 
-async function documentIn(tx: OrgTx, projectId: string, document: unknown): Promise<string | null> {
+/** The document that a call names, when it is one of the project, or of the person's own private area in it. */
+async function documentIn(tx: OrgTx, projectId: string, userId: string, document: unknown): Promise<{ id: string; projectId: string } | null> {
   if (typeof document !== 'string' || !UUID.test(document)) return null
-  const [row] = await tx.named('mcp.restricted.document')<{ id: string }>`select id from spec_documents where org_id = ${tx.orgId} and id = ${document} and project_id = ${projectId} and deleted_at is null`
-  return row?.id ?? null
+  const [row] = await tx.named('mcp.restricted.document')<{ id: string; projectId: string }>`select id, project_id as "projectId" from spec_documents where org_id = ${tx.orgId} and id = ${document} and deleted_at is null`
+  return row && (await isPlaceOf(tx, row.projectId, projectId, userId)) ? row : null
 }
 
 /** Where a program's call would write: the place of the document, the item, the project or the file that it names. */
@@ -173,7 +181,7 @@ async function ofProgram(deps: McpToolDeps, ctx: McpToolContext, tool: string, i
   const caller = callerKeyOf(ctx.principal)
   const since = new Date(deps.app.now() - PROGRAM_READS_MS)
   const orgs = await organisationsOf(deps, ctx, typeof input.organisation === 'string' ? input.organisation : undefined)
-  const { hit, org } = await findOne(deps, ctx, orgs, tool, 'What the call names', async (tx): Promise<{ projectId: string; documentId: string | null; projectKey: string; fileIds: string[] } | null> => {
+  const { hit, org } = await findOne(deps, ctx, orgs, tool, 'What the call names', async (tx): Promise<{ projectId: string; documentId: string | null; projectKey: string; fileIds: string[]; isPrivate: boolean } | null> => {
     let place: { projectId: string; documentId: string | null } | null = null
     if (typeof input.document === 'string') {
       const doc = UUID.test(input.document) ? await findVisibleDocument(deps, tx, ctx.actor, input.document) : null
@@ -192,7 +200,7 @@ async function ofProgram(deps: McpToolDeps, ctx: McpToolContext, tool: string, i
     if (!place) return null
     const [project] = await tx.named('mcp.restricted.project')<{ key: string }>`select key from spec_projects where org_id = ${tx.orgId} and id = ${place.projectId}`
     const read = await tx.named('mcp.restricted.program')<{ id: string }>`select file_id as id from program_given_files where org_id = ${tx.orgId} and caller = ${caller} and given_at > ${since}`
-    return { ...place, projectKey: project?.key ?? '', fileIds: [...new Set([...read.map((r) => r.id), ...(await namedIn(tx, ctx, input))])] }
+    return { ...place, isPrivate: (await projectOfArea(tx, place.projectId)) !== null, projectKey: project?.key ?? '', fileIds: [...new Set([...read.map((r) => r.id), ...(await namedIn(tx, ctx, input))])] }
   })
   return { orgId: org.id, orgSlug: org.slug, ...hit }
 }
@@ -206,10 +214,10 @@ function programOf(principal: McpPrincipal, client: McpClientInfo | null): Recor
 }
 
 /**
- * Keeps a call whose text rests on a restricted file (its input checked). Null: it can be made now. The refusals of the call itself
+ * Keeps a call whose text rests on a restricted file (its input checked), or says what a private page has to keep of it. Null: it can be made now. The refusals of the call itself
  * (a document that is not there, an answer that ended) are the call's to say.
  */
-export async function askBefore(deps: McpToolDeps, ctx: McpToolContext, tool: string, input: Record<string, unknown>, check: () => Promise<void | IdName[]> = async () => {}): Promise<HeldCallAnswer | null> {
+export async function askBefore(deps: McpToolDeps, ctx: McpToolContext, tool: string, input: Record<string, unknown>, check: () => Promise<void | IdName[]> = async () => {}): Promise<HeldCallAnswer | CarriedCall | null> {
   const turn = ctx.agentTurn ?? null
   if (ctx.testTurn || ctx.programTurn || ctx.studioTurn || turn?.approved || !waits(tool, input, turn)) return null
   const asking = turn ? await ofTurn(deps, ctx, turn, input) : await ofProgram(deps, ctx, tool, input).catch(notFound)
@@ -218,20 +226,25 @@ export async function askBefore(deps: McpToolDeps, ctx: McpToolContext, tool: st
   const isOn = (flag: typeof RESTRICTED_FLAG | 'specs.agent_writes') => deps.app.flags.isEnabled(flag, { orgId: asking.orgId, userId })
   if (!isOn(RESTRICTED_FLAG) || (turn && !isOn('specs.agent_writes'))) return null
   ctx.scope.orgId = asking.orgId
-  ctx.scope.projectId = asking.projectId
+  if (!asking.isPrivate) ctx.scope.projectId = asking.projectId
   const { requestId: _again, ...args } = input
   const found = await deps.app.db.withOrg(
     asking.orgId,
     async (tx) => {
       const people = await peopleOf(tx, asking.projectId)
       const files = await restrictedAmong(tx, asking.projectId, people, asking.fileIds)
-      return files.length === 0 ? null : { files, said: await saidOf(tx, people, files) }
+      if (!asking.isPrivate) return files.length === 0 ? null : { files, said: await saidOf(tx, people, files) }
+      // KNW-3: a private page may rest on another one of the same person: that is nothing to be marked for
+      const own = new Set((await privateAmong(tx, files.map((f) => f.id))).map((f) => f.id))
+      const others = files.filter((f) => !own.has(f.id))
+      return others.length === 0 ? null : { files: others, said: null }
     },
     { userId, name: 'mcp.restricted.files' },
   )
   if (!found) return null
-  const names = await check()
   const { files, said } = found
+  if (said === null) return { kind: 'carried', files }
+  const names = await check()
   return deps.app.db.withOrg(
     asking.orgId,
     async (tx): Promise<HeldCallAnswer> => {

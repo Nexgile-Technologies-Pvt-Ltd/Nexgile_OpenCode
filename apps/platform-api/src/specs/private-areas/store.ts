@@ -7,6 +7,7 @@
  * `privateAccess` in `../authz.ts`; that the database shows it to nobody else: the policy `private_area`.
  */
 import type { OrgTx } from '@nexgile/db'
+import { textArray } from '../../modules/oauth/clients.ts'
 import { findLiveProject } from '../authz.ts'
 import { privateAreaKey } from './keys.ts'
 
@@ -25,6 +26,20 @@ export async function findPrivateArea(tx: OrgTx, projectId: string, userId: stri
     select id, private_of as "projectId" from spec_projects
     where org_id = ${tx.orgId} and private_of = ${projectId} and private_to = ${userId} and kind = 'private'`
   return row ?? null
+}
+
+/** Of these files and documents, those that are in private areas this transaction sees: what of an answer only its person can open. */
+export async function privateAmong(tx: OrgTx, ids: readonly string[]): Promise<Array<{ id: string; documentId: string | null; projectId: string; areaId: string }>> {
+  if (ids.length === 0 || tx.privateAreas === 'nobody') return []
+  const named = textArray([...new Set(ids)])
+  return tx.named('specs.private_area.files')<{ id: string; documentId: string | null; projectId: string; areaId: string }>`
+    select f.id, f.document_id as "documentId", p.private_of as "projectId", p.id as "areaId" from knowledge_files f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id and p.kind = 'private'
+    where f.org_id = ${tx.orgId} and (f.id = any(${named}::uuid[]) or f.document_id = any(${named}::uuid[])) and f.status <> 'deleted'`
+}
+
+/** Whether what is kept at `placeId` counts in the project for this person: it is the project itself, or their own area in it. */
+export async function isPlaceOf(tx: OrgTx, placeId: string, projectId: string, userId: string): Promise<boolean> {
+  return placeId === projectId || (await findPrivateArea(tx, projectId, userId))?.id === placeId
 }
 
 /** The project a private area belongs to, or null when `projectId` is no area that this transaction sees. */

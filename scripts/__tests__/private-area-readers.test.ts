@@ -31,7 +31,10 @@ const SEES_EVERY_AREA: Record<string, string> = {
   'knowledge/recordings/store.ts': 'how many recordings of the organisation wait, for the limit: the same number for everyone',
 }
 
-const LETS_A_MODEL_READ_IT: Record<string, string> = {}
+const LETS_A_MODEL_READ_IT: Record<string, string> = {
+  'mcp/tools/define.ts': 'a tool that is called for a person who alone reads the answer: a chat of theirs, or a program they connected (`answersItsPersonAlone`)',
+  'specs/agent-chat/turns.ts': 'what a person gives to their own question to the agent; an answer of an automation is shut out',
+}
 
 const uses = (pattern: RegExp): string[] =>
   [...new Bun.Glob('**/*.ts').scanSync({ cwd: resolve(ROOT, API) })]

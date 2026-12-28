@@ -5,9 +5,12 @@
  *
  * On an answer of Ask the agent, and on an agent job, is noted which files gave words and which were kept from it
  * (knowledge/labels/kept.ts).
+ *
+ * KNW-3: an answer that gives words of a page in the caller's private area says so, for the agent to say it too (`saidPrivate`).
  */
 import { mayOnKnowledgeFile } from '../knowledge/authz.ts'
 import { keptAmong, keptNotes, keptSentence, noteFiles } from '../knowledge/labels/kept.ts'
+import { privateAmong } from '../specs/private-areas/store.ts'
 import { McpToolFailure, toolErrorOf } from './errors.ts'
 import { noteProgramReads } from './restricted.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
@@ -42,6 +45,27 @@ export async function noteKept(deps: McpToolDeps, ctx: McpToolContext, orgId: st
   const reader = readerOf(ctx, orgId)
   if (!reader || fileIds.length === 0) return
   await deps.app.db.withOrg(orgId, (tx) => noteFiles(tx, reader, { kept: fileIds }), { userId: ctx.principal.userId, name: 'mcp.files_kept' })
+}
+
+/** KNW-3: before the words of a page that only the caller sees. */
+export const PRIVATE_SAID = 'This page is private: only the person who asks sees it ("Only you"). Say so in your answer when you use it, and do not write what it says where others read it unless they ask for that.'
+
+/**
+ * `answer`, which gives words of these files (a note may be named by its document), and says of a private one that it is: before its
+ * text, and in the result as `private` (a search has it at each hit).
+ */
+export async function saidPrivate<A extends { result: object; text: string }>(deps: McpToolDeps, ctx: McpToolContext, ids: readonly string[], answer: A): Promise<A> {
+  if (ids.length === 0) return answer
+  const orgIds = ctx.scope.orgId ? [ctx.scope.orgId] : (await organisationsOf(deps, ctx)).map((org) => org.id)
+  for (const orgId of orgIds) {
+    const [own] = await deps.app.db.withOrg(orgId, (tx) => privateAmong(tx, ids), { userId: ctx.principal.userId, name: 'mcp.private_files' })
+    if (!own) continue
+    // the call acted in the project that the person knows, not in the area behind it
+    if (ctx.scope.projectId === own.areaId) ctx.scope.projectId = own.projectId
+    if ('hits' in answer.result) return { ...answer, text: `${answer.text}\n\nThose marked "only the person who asks sees it" are private pages. Say so in your answer when you use one, and do not write what it says where others read it unless they ask for that.` }
+    return { ...answer, result: { ...answer.result, private: true }, text: `_${PRIVATE_SAID}_\n\n${answer.text}` }
+  }
+  return answer
 }
 
 /** `err`, or in its place `kept_by_label` where the file (or the note, by its document) that a call names is there and a label keeps it. */

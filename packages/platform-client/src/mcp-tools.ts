@@ -3440,9 +3440,13 @@ const ApiCallersNote = z.strictObject({
 })
 export type ApiCallersNote = z.infer<typeof ApiCallersNote>
 
+/** KNW-3: only the person who asks sees the page: it is in their private area of the project ("Only you"). Absent for every other one. */
+const OnlyTheCaller = z.literal(true).optional()
+
 const ReadSpecDocumentOutput = z.strictObject({
   id: Id,
   kind: SpecDocumentKindSchema,
+  private: OnlyTheCaller,
   revision: z.number().int().min(1),
   markdown: z.string().max(SPECS_MCP_LIMITS.documentPageChars),
   offset: z.number().int().min(0),
@@ -3522,6 +3526,7 @@ const SearchKnowledgeOutput = z.strictObject({
 const KnowledgeOutlineOutput = z.strictObject({
   fileId: Id,
   name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
+  private: OnlyTheCaller,
   /** The version the sections are of. */
   version: z.number().int().min(1),
   /** Characters of the text (of the section, when one was asked), about. */
@@ -3556,6 +3561,7 @@ const KnowledgeOutlineOutput = z.strictObject({
 const ReadKnowledgeFileOutput = z.strictObject({
   fileId: Id,
   name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
+  private: OnlyTheCaller,
   /** KB-2: the names of the folders the file is in, from the top; empty when it is in none. */
   folderPath: z.array(z.string().max(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)).max(KNOWLEDGE_FOLDER_MAX_DEPTH),
   /**
@@ -3618,6 +3624,7 @@ export const KNOWLEDGE_IMAGE_NOT_SHOWN = ['not_image', 'not_ready', 'refused', '
 const ViewKnowledgeImageOutput = z.strictObject({
   fileId: Id,
   name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS),
+  private: OnlyTheCaller,
   /** The version shown: the file's current one. */
   version: z.number().int().min(1),
   contentType: z.enum(KNOWLEDGE_FILE_CONTENT_TYPES),

@@ -25,6 +25,7 @@ import { bugCases, readBug } from '../../testing/bug-store.ts'
 import { knowledgeFileText } from '../../knowledge/text.ts'
 import { ApiError } from '../../http/errors.ts'
 import { documentAccess } from '../authz.ts'
+import { isPlaceOf, privateAmong } from '../private-areas/store.ts'
 import { findItem, keyOf, readItem as readWorkItem } from '../work-items/records.ts'
 
 export type ChatContext = AgentChatContext
@@ -46,6 +47,8 @@ export interface ContextReader {
   knowledgeOn: boolean
   /** TST-7: `specs.tests` is on (a bug context needs it). Off when not given. */
   testsOn?: boolean
+  /** KNW-3: also what the person keeps for themselves in the project. Only for their own chat, whose answers go to nobody else: a job's result does. */
+  ownArea?: true
 }
 
 /** A chat's stored context: a typed one, `{ documentId }` from before AGT-1 as a document, anything else none. */
@@ -84,7 +87,8 @@ async function readableDocument(tx: OrgTx, who: ContextReader, documentId: strin
   const rows = await tx.named('specs.agent_chat.context_document')<{ projectId: string }>`
     select d.project_id as "projectId" from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.id = ${documentId} and d.org_id = ${tx.orgId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
-  if (rows[0]?.projectId !== who.projectId) return false
+  const placeId = rows[0]?.projectId
+  if (placeId !== who.projectId && !(who.ownArea && placeId && (await isPlaceOf(tx, placeId, who.projectId, who.userId)))) return false
   if ((await documentAccess(tx, { userId: who.userId }, documentId)) === 'none') return false
   // KNW-3: a question about a page opens it
   await noteDocumentOpened(tx, who.userId, documentId)
@@ -93,8 +97,9 @@ async function readableDocument(tx: OrgTx, who: ContextReader, documentId: strin
 
 async function readableKnowledgeFile(tx: OrgTx, who: ContextReader, fileId: string, whenUnchecked: WhenUnchecked): Promise<boolean> {
   if (!who.knowledgeOn) return false
-  // a file of this project, or of the organisation that counts in it
-  if (!(await tx.readFilesAs({ userId: who.userId }, () => filesInProject(tx, who.projectId, [fileId]))).has(fileId)) return false
+  // a file of this project, of the organisation that counts in it, or of the person's own private area in it (KNW-3)
+  const counts = async () => (await filesInProject(tx, who.projectId, [fileId])).has(fileId) || (who.ownArea === true && (await privateAmong(tx, [fileId])).some((f) => f.id === fileId && f.projectId === who.projectId))
+  if (!(await tx.readFilesAs({ userId: who.userId }, counts))) return false
   return mayOnKnowledgeFile(tx, who.userId, fileId, 'knowledge.read', whenUnchecked)
 }
 

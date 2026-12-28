@@ -90,6 +90,8 @@ export interface AgentChatMessageRow {
   keptFiles: string[]
   /** SRC-15: the files whose words the answer got, and the AI connection it got them on (null: from before SRC-15). */
   givenFiles: string[]
+  /** KNW-3: those of them that are in the private area of the person whose transaction read the message. */
+  privateFiles: Array<{ id: string; documentId: string | null }>
   agentModel: string | null
   /** AGT-1: a question's context (null: none; undefined: asked before AGT-1, the chat's applies). */
   context: MessageContext | null | undefined
@@ -165,6 +167,7 @@ const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, knowledge
   skillIds: Array.isArray(r.skillIds) ? r.skillIds : [],
   keptFiles: Array.isArray(r.keptFiles) ? r.keptFiles : [],
   givenFiles: Array.isArray(r.givenFiles) ? r.givenFiles : [],
+  privateFiles: Array.isArray(r.privateFiles) ? r.privateFiles : [],
   skills: Array.isArray(r.skills) ? (r.skills as AgentChatMessageSkill[]) : [],
 })
 
@@ -181,6 +184,9 @@ const messageColumns = (tx: OrgTx) =>
     tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, model_fallback as "modelFallback", context, refs,
     questions, answers, attachments, skill_ids as "skillIds", repositories_not_read as "repositoriesNotRead", code_read as "codeRead", knowledge_read as "knowledgeRead",
     kept_files as "keptFiles", given_files as "givenFiles", agent_model as "agentModel",
+    case when cardinality(given_files) > 0 then coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'documentId', f.document_id)) from knowledge_files f
+        join spec_projects a on a.org_id = f.org_id and a.id = f.project_id and a.kind = 'private'
+      where f.org_id = spec_agent_chat_messages.org_id and f.id = any(spec_agent_chat_messages.given_files) and f.status <> 'deleted'), '[]'::jsonb) else '[]'::jsonb end as "privateFiles",
     coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', coalesce(d.name, ''), 'title', d.title, 'deleted', d.deleted_at is not null)
                                order by array_position(spec_agent_chat_messages.skill_ids, d.id))
               from spec_documents d
@@ -441,6 +447,13 @@ export function shownProposals(proposals: readonly AgentChatProposal[]): AgentCh
   })
 }
 
+/** KNW-3: the links with a sign on those that lead to a page only its person sees now; one that was published since has none. */
+function withPrivate(citations: AgentChatCitation[], files: AgentChatMessageRow['privateFiles']): AgentChatCitation[] {
+  if (files.length === 0) return citations
+  const own = new Set(files.flatMap((f) => (f.documentId ? [f.id, f.documentId] : [f.id])))
+  return citations.map((c) => ((c.kind === 'kb' && own.has(c.fileId)) || (c.kind === 'doc' && own.has(c.documentId)) ? { ...c, private: true as const } : c))
+}
+
 /** A message for the API; `changes` is what an answer changed (AGT-2.4, `turnChanges`), left out when it is empty. */
 export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChatTurnChange[]): AgentChatMessage {
   return {
@@ -452,7 +465,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     status: m.status === 'steering' ? 'queued' : m.status,
     errorCode: m.errorCode,
     seq: m.seq,
-    citations: m.citations,
+    citations: withPrivate(m.citations, m.privateFiles),
     proposals: shownProposals(m.proposals),
     toolsUnreachable: m.toolsUnreachable,
     ...(m.context !== undefined ? { context: m.context } : {}),
@@ -469,6 +482,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'agent' && m.codeRead ? { codeRead: m.codeRead } : {}),
     ...(m.role === 'agent' && m.knowledgeRead.length > 0 ? { knowledgeRead: m.knowledgeRead } : {}),
     ...(m.role === 'agent' && m.keptFiles.length > 0 ? { keptFiles: m.keptFiles.length } : {}),
+    ...(m.role === 'agent' && m.privateFiles.length > 0 ? { privateFiles: m.privateFiles.length } : {}),
     ...(m.role === 'agent' && m.todo ? { todo: m.todo } : {}),
     ...(m.role === 'agent' && m.stepCount > 0 ? { stepCount: m.stepCount } : {}),
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),

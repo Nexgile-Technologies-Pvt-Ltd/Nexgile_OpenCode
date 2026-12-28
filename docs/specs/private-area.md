@@ -60,6 +60,29 @@ and it does not follow the original. A file that a source limits to some people 
 
 Publishing, keeping and copying are decisions of a person: they take a session, not a token.
 
+## Search and agents
+
+The search of a project's knowledge finds what its reader keeps there for themselves too, in one list by rank with the rest, with `private: true` at each
+such hit. `limit` counts both together, and what does not count any more comes last over both. For everybody else the same question has the same answer as before the page
+was there.
+
+An agent reads the area of the person it works for in two cases, because that person alone reads the answer:
+
+- the person's own question in **Ask the agent**, also when they go on with the chat of an automation;
+- a program that the person connected with their own access (MCP), or with a personal token.
+
+It reads nobody's area in the run of an automation, in a job (a draft, a review, a check), in a test run, in a session through a program without source, in Studio, in
+the answer that ends a chat which broke off, and for a service token. Such an area is then not there: the search finds nothing in it, and an id from it answers as an unknown one.
+
+| What an agent does with a private page | What happens |
+|---|---|
+| It reads one | The text begins with a line that only the person who asks sees the page, and the result has `private: true` |
+| It answers in the chat | The answer has its source with the sign **Only you** (`private` at the citation) and says how many such pages it read (`privateFiles`) |
+| It writes into the project (a suggestion, a comment, a work item, a note) | The text waits for its person as one from a [restricted file](restricted-sources.md) does: Send anyway, Leave out or Cancel |
+| It writes into a private page | It is there at once. Marks of restricted files it read stay with the page and go along when it is published |
+
+Somebody who shares such a chat is asked first, as for a restricted file: the people it is shared with can read what the answers say, and not the page.
+
 ## The rule in the database
 
 A private area is a project that nobody sees: a row of `spec_projects` with the kind `private`, whose `private_of` is the project it belongs to and

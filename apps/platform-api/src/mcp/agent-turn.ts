@@ -45,6 +45,7 @@
 import type { ModelReader } from '@nexgile/db'
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
 import { releaseTurnWrite, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
+import { isPlaceOf } from '../specs/private-areas/store.ts'
 import type { RecoveryTurn } from '../specs/recovery/work-store.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
 import { isChatOnlyTool, isConfirmOnlyTool, isWebTool, isWorkflowTool, NOTE_FOR_NEXT_RUN, REPORT_SECURITY_FINDING } from './client-tools.ts'
@@ -235,13 +236,15 @@ export async function checkTurnPlace(deps: McpToolDeps, ctx: McpToolContext, tar
         select c.project_id as "projectId", m.status
         from spec_agent_chat_messages m join spec_agent_chats c on c.id = m.chat_id and c.org_id = m.org_id
         where m.org_id = ${tx.orgId} and m.id = ${turn.messageId} and c.id = ${turn.chatId} and c.deleted_at is null`
-      return rows[0] ?? null
+      const [row] = rows
+      // KNW-3: the person's own private area in the project counts as the chat's place, in a chat that only they get answers in
+      return row ? { ...row, isHere: await isPlaceOf(tx, target.projectId, row.projectId, ctx.principal.userId) } : null
     },
     { userId: ctx.principal.userId, name: 'mcp.agent_turn.chat' },
   )
   // AUTO-1.2: an approved call of an automation runs after its turn's answer ended
   if (!chat || (chat.status !== 'streaming' && !isLetThrough(turn))) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
-  if (chat.projectId !== target.projectId) throw new McpToolFailure('forbidden', 'You may change only the project of this chat.')
+  if (!chat.isHere) throw new McpToolFailure('forbidden', 'You may change only the project of this chat.')
 }
 
 /** AGT-2.3: the per-turn limits of the configuration. */

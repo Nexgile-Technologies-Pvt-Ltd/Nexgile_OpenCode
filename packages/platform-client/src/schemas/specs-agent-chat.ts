@@ -321,6 +321,8 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     /** The document's kind (`requirements`, `design`, …) and its title, for the chip. */
     documentKind: z.string().max(40),
     title: z.string().max(300),
+    /** KNW-3: only the person of the chat sees it now: it is in their private area. */
+    private: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal('kb'),
@@ -331,6 +333,8 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     /** TRC-6: the version that was read and the passage in it (`specs.knowledge.text`). Absent when it was not found, and in answers from before. */
     version: z.number().int().min(1).optional(),
     passage: Id.optional(),
+    /** KNW-3: only the person of the chat sees it now: it is in their private area. */
+    private: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal('code'),
@@ -1090,6 +1094,8 @@ export const AgentChatMessage = z.strictObject({
   knowledgeRead: z.array(KnowledgeRead).max(KNOWLEDGE_READ_FILES_MAX).optional(),
   /** SRC-15: how many knowledge files the answer did not get because of their labels. */
   keptFiles: z.number().int().min(1).optional(),
+  /** KNW-3: how many pages the answer read that only its person sees now (their private area). Absent for none (and on questions). */
+  privateFiles: z.number().int().min(1).optional(),
   /**
    * GRN-7: a question sent with **Plan first**, and the answer to it: that turn read only. Absent on any other message
    * (the answers to a plan's card are not: their turn may write).

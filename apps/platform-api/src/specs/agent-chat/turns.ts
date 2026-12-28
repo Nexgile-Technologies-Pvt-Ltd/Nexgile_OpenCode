@@ -37,7 +37,7 @@
  * - AGT-9: in the conversation a new session gets, a message that waits or could not start is left out, and a steer
  *   comes right before the answer that read it.
  */
-import { asReader, forModel, isDbUnavailable, throughOutage, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
+import { asReader, forModel, isDbUnavailable, throughOutage, withoutFiles, withoutPrivateArea, withPrivateArea, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules } from '../../code-index/submodules.ts'
 import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type AgentChatTask, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -488,7 +488,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const contracts = contractsOn && !planOnly && !narrow
       const feedbackAvailable = feedbackOn && !planOnly && !narrow
       // AGT-1: what the question is about (a question from before AGT-1 has the chat's), read again as the person now
-      const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }) }
+      const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }), ownArea: true }
       const asked = question.context === undefined ? chat.context : question.context
       const loaded = asked ? await promptContextOf(tx, reader, asked) : null
       const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, loaded?.kind === 'document' ? loaded.documentId : null, deps.toolFlag('specs.rule_states', { orgId: turn.orgId, userId: turn.userId })) : { context: null, others: [] }
@@ -754,8 +754,14 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     { userId: turn.userId, name: 'specs.agent_chat.prepare' },
   )
   // TRC-9: the person of the chat may have left files out: neither the prompt nor the conversation holds what they say
-  const leftOut = await env.db.withOrg(turn.orgId, async (tx) => (await leftOutOf(tx, turn.chatId)).files, { userId: turn.userId, name: 'specs.agent_chat.left_out' })
-  return withoutFiles(leftOut, () => forModel(connection.model, read))
+  const before = await env.db.withOrg(
+    turn.orgId,
+    async (tx) => ({ leftOut: (await leftOutOf(tx, turn.chatId)).files, isRun: (await readChat(tx, turn.chatId))?.automationMessageId === turn.messageId }),
+    { userId: turn.userId, name: 'specs.agent_chat.left_out' },
+  )
+  const forTheModel = () => withoutFiles(before.leftOut, () => forModel(connection.model, read))
+  // KNW-3: the answer goes to the person of the chat alone, so it may rest on what they keep for themselves; an automation's run never does
+  return before.isRun ? withoutPrivateArea(forTheModel) : withPrivateArea(forTheModel)
 }
 
 /** What people pointed at in a chat, and what its answers read, that a label keeps from the model of `tx` (SRC-15), or that the person left out (TRC-9). */
@@ -848,7 +854,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
     },
     { userId: turn.userId, name: 'specs.recovery.prepare' },
   )
-  return forModel(connection.model, read)
+  return withoutPrivateArea(() => forModel(connection.model, read))
 }
 
 // ── the turn ────────────────────────────────────────────────────────────────

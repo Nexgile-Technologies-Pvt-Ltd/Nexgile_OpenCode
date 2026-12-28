@@ -19,22 +19,26 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
-import { asReader, forModel, isDbUnavailable, UNKNOWN_MODEL, withoutFiles, type ModelReader } from '@nexgile/db'
+import { asReader, forModel, isDbUnavailable, UNKNOWN_MODEL, withoutFiles, withoutPrivateArea, withPrivateArea, type ModelReader } from '@nexgile/db'
 import type { z } from 'zod'
 import type { CoworkCall } from '../../cowork/access.ts'
+import { COWORK_CLIENT_ID } from '../../modules/oauth/cowork-client.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
+import { withRestricted } from '../../specs/restricted/carry.ts'
+import type { RestrictedFile } from '../../specs/restricted/files.ts'
 import type { IdName } from '../../specs/restricted/held.ts'
 import { callerKeyOf, tokenOrgOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
 import { automationHoldsCall, automationRefusalScope, confirmUnavailable, turnCallerKey, turnToolRefusal, type AgentTurnRef } from '../agent-turn.ts'
 import { AREA_TOOLS } from '../area-tools.ts'
+import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRealLineBreaks } from '../line-breaks.ts'
 import { withRequestId } from '../idempotency.ts'
-import { keptByLabel, noteGiven } from '../kept-files.ts'
+import { keptByLabel, noteGiven, saidPrivate } from '../kept-files.ts'
 import type { McpStore } from '../store.ts'
 import { programTurnKeyOf, type ProgramTurnRef } from '../program-turn.ts'
 import type { StudioTurnRef } from '../studio-turn.ts'
@@ -85,9 +89,10 @@ export interface McpToolContext {
   /**
    * TRC-9: keeps a write whose text rests on a restricted file for its person; null: it can be made now (restricted.ts). Absent for a
    * call that the person let through. `check` refuses what would be refused anyway, while the agent can still correct it, and answers
-   * the names of ids in the call that nothing in the project says later.
+   * the names of ids in the call that nothing in the project says later. KNW-3: what goes to a page that only its person sees does not
+   * wait: it is made, and the page keeps what it rests on (`CarriedCall`).
    */
-  askBefore?: (tool: string, input: Record<string, unknown>, call: McpToolContext, check: () => Promise<void | IdName[]>) => Promise<HeldCallAnswer | null>
+  askBefore?: (tool: string, input: Record<string, unknown>, call: McpToolContext, check: () => Promise<void | IdName[]>) => Promise<HeldCallAnswer | CarriedCall | null>
 }
 
 /** SRC-15: the AI connection that gets what a call answers; one of somebody else's program is not known. */
@@ -100,6 +105,22 @@ export const modelOfCall = (ctx: Pick<McpToolContext, 'agentTurn' | 'agentJob'>)
  */
 export const callOrgOf = (ctx: Pick<McpToolContext, 'principal' | 'agentTurn' | 'agentJob' | 'testTurn' | 'programTurn' | 'studioTurn' | 'cowork'>): string | null =>
   tokenOrgOf(ctx.principal) ?? (ctx.agentTurn ?? ctx.agentJob ?? ctx.testTurn ?? ctx.programTurn ?? ctx.studioTurn ?? ctx.cowork)?.orgId ?? null
+
+/**
+ * KNW-3: whether what a call answers goes to the caller alone: to a program that asks with their own access, or to their own chat with
+ * the agent. Then it may rest on their private area. An automation's run, an agent job, a test, a session through a program, Studio's
+ * assistant and a Cowork workspace work on what others get too, and so may a token of the platform that is bound to nothing (any more).
+ */
+export function answersItsPersonAlone(ctx: Pick<McpToolContext, 'principal' | 'agentTurn' | 'agentJob' | 'testTurn' | 'programTurn' | 'studioTurn' | 'cowork'>): boolean {
+  if (ctx.agentTurn) return !ctx.agentTurn.automation && !ctx.agentTurn.recovery
+  return !(ctx.agentJob ?? ctx.testTurn ?? ctx.programTurn ?? ctx.studioTurn ?? ctx.cowork) && ctx.principal.clientId !== SPECS_AGENT_CLIENT_ID && ctx.principal.clientId !== COWORK_CLIENT_ID
+}
+
+/** A write that is made now, into a document that keeps these files as what it rests on (KNW-3, TRC-9). */
+export interface CarriedCall {
+  kind: 'carried'
+  files: readonly RestrictedFile[]
+}
 
 /** What `holdCall` answers: the pending call's id and expiry, or why it could not be kept. */
 export type HeldCallAnswer = { kind: 'held'; id: string; expiresAt: Date; message: string } | { kind: 'refused'; message: string }
@@ -193,8 +214,10 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(
                 asReader(reader, async () => {
                   try {
                     const answer = await handler(deps, input as SpecsMcpToolInput<N>, call)
-                    if (opts.files) await noteGiven(deps, call, opts.files(answer.result))
-                    return answer
+                    if (!opts.files) return answer
+                    const files = opts.files(answer.result)
+                    await noteGiven(deps, call, files)
+                    return answersItsPersonAlone(call) ? await saidPrivate(deps, call, files, answer) : answer
                   } catch (err) {
                     throw await keptByLabel(deps, call, input, err)
                   }
@@ -240,7 +263,11 @@ export function registerSpecsTool(
   beforeHold?: ToolBeforeHold,
   timeoutMs: number = TOOL_TIMEOUT_MS,
 ): void {
-  const call: ToolCall = (args) => runTool(name, def, run, args, ctx, timeoutMs, beforeHold)
+  // KNW-3: all of the call, also what it asks before it writes, with the caller's private area or with nobody's
+  const call: ToolCall = (args) => {
+    const made = () => runTool(name, def, run, args, ctx, timeoutMs, beforeHold)
+    return answersItsPersonAlone(ctx) ? withPrivateArea(made) : withoutPrivateArea(made)
+  }
   server.registerTool(
     name,
     {
@@ -324,11 +351,13 @@ export async function runTool(
     throw new McpError(ErrorCode.InternalError, `The server could not complete ${name}. Request id ${ctx.requestId}.`)
   }
   // TRC-9: a text that rests on a restricted file waits for its person, whatever else would hold it
+  let carried: CarriedCall['files'] = []
   if (def.access === 'write' && ctx.askBefore) {
     try {
       const asked = await ctx.askBefore(name, input, call, async () => beforeHold?.(input, call))
-      if (asked?.kind === 'refused') return finish('limit_reached', toolError('limit_reached', asked.message))
-      if (asked) return finish('needs_person', toolError('needs_person', asked.message, { heldTextId: asked.id, expiresAt: asked.expiresAt.toISOString() }))
+      if (asked?.kind === 'carried') carried = asked.files
+      else if (asked?.kind === 'refused') return finish('limit_reached', toolError('limit_reached', asked.message))
+      else if (asked) return finish('needs_person', toolError('needs_person', asked.message, { heldTextId: asked.id, expiresAt: asked.expiresAt.toISOString() }))
     } catch (err) {
       return failed(err)
     }
@@ -352,7 +381,8 @@ export async function runTool(
   }
   let answer: { result: unknown; text: string; images?: ToolImage[] }
   try {
-    answer = await withTimeout(run(parsed.data, call), timeoutMs)
+    // a call that a person let through carries its own (approved-call.ts)
+    answer = await withTimeout(carried.length > 0 ? withRestricted(carried, () => run(parsed.data, call)) : run(parsed.data, call), timeoutMs)
   } catch (err) {
     if (err instanceof ToolTimeout) {
       ctx.log.warn('MCP tool timed out', { event: 'mcp.tool_failed', tool: name, code: 'timeout' })

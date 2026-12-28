@@ -2713,6 +2713,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (KNW-3):** the outputs of `read_spec_document`, `read_knowledge_outline`, `read_knowledge_file` and `view_knowledge_image`, and each
+  hit of `search_knowledge`, may have `private: true`: only the person who asks sees that page
+  ([Only you](private-area.md#search-and-agents)).
 - **2026-12 (RVW-2):** `list_document_comments` answers `notAProblem` of each thread: why a person resolved the finding as not a problem.
 - **2026-12 (FDB-1):** `triage_feedback` takes `also`, the further wishes of one message, and answers the themes they went to.
   `get_feedback_theme` answers `verdict`, what the theme is and what that rests on, and `list_feedback_themes` its word. The three

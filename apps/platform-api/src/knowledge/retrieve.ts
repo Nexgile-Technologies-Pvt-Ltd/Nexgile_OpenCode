@@ -35,6 +35,9 @@
  *   (`validity`): both can be what was asked for.
  * - SRC-15: a search for a model finds no file whose label keeps it from that model (the policy `kept_from_model`), and says
  *   which files would have been there (`kept`), so that they can be counted.
+ * - KNW-3: somebody who searches in a project also finds what they keep for themselves in it (their private area, specs/private-areas/),
+ *   marked `private`. It is a second search beside the first one, only for a reader whose own area the transaction sees and who has one: for
+ *   everybody else the search is what it was, and what a model reads for others, a job and a service token find none of it.
  * - Each snippet is at most `maxChars / limit` characters, of a table the rows that were asked for (`snippet.ts`), and
  *   passes `redactSecretsInText` before it leaves, a second guard after the ingest's secret check.
  */
@@ -59,10 +62,12 @@ import { keepsAny, keptAmong } from './labels/kept.ts'
 import { originFields, originsOf } from './origins.ts'
 import { noteFilesOpened } from './private/opened.ts'
 import { unchecked } from './readers/fresh.ts'
+import type { KnowledgeReadScopes } from './shared/rule.ts'
 import { stateMarksOf } from './states/read.ts'
 import { trustOf } from './trust/read.ts'
 import { validityMarksOf } from './validity/store.ts'
 import { hasWithdrawn, withdrawnOf } from './withdrawals/store.ts'
+import { findPrivateArea } from '../specs/private-areas/store.ts'
 import { numberMarks } from '../text-search/numbers.ts'
 import { anyWordQueries, questionQueries, type QuestionQueries } from '../text-search/store.ts'
 import { anyRun, plainWords, readQuestion } from '../text-search/words.ts'
@@ -155,19 +160,38 @@ interface HitRow {
   match?: KnowledgeMatch
 }
 
-/** The hits with the rows they were made of, in the same order. */
+/** One place that a search looks in; `isPrivate`: the reader's own private area. */
+interface Place {
+  scopes: KnowledgeReadScopes
+  isPrivate: boolean
+}
+
+/** What is asked in each place, read once. */
+interface Question {
+  query: string
+  limit: number
+  maxChars: number
+  prefer: readonly string[]
+  any: boolean
+  words: QuestionQueries | null
+  languages: boolean
+  /** What the model makes of the question; null: it is not asked by meaning. */
+  meaning: ReturnType<QuestionReader['read']> | null
+}
+
+/** The hits of one place with the rows they were made of, in the same order. */
 interface Found {
   hits: KnowledgeHit[]
   leftOut: FoundCounting['leftOut']
   rows: readonly HitRow[]
-  /** What was asked of PostgreSQL; null when nothing was. */
-  asked: MatchesAsked | null
+  /** What was asked of PostgreSQL. */
+  asked: MatchesAsked
   notChecked: string[]
   kept: string[]
 }
 
 interface AskInput {
-  scopes: { org: boolean; projectId: string | null }
+  scopes: KnowledgeReadScopes
   prefer: readonly string[]
   languages: boolean
   /** What sets a file aside here, and which files are asked for: those that count, or those of one kind; null: all of them. */
@@ -235,23 +259,66 @@ export function knowledgeRetrieverOf(deps: Pick<AppDeps, 'metrics' | 'flags' | '
   })
 }
 
+/**
+ * Where the search looks: what the viewer may read of the organisation and the project (`knowledgeReadScopes`), and then their own private
+ * area in it (KNW-3), where this transaction shows it to them (`OrgTx.privateAreas`).
+ */
+async function placesOf(tx: OrgTx, { viewerId, projectId }: Pick<KnowledgeSearchInput, 'viewerId' | 'projectId'>): Promise<Place[]> {
+  const scopes = await knowledgeReadScopes(tx, viewerId, projectId)
+  const places: Place[] = scopes.org || scopes.projectId ? [{ scopes, isPrivate: false }] : []
+  const reader = readerOfCaller(viewerId)
+  if (!projectId || typeof reader !== 'object' || typeof tx.privateAreas !== 'object' || tx.privateAreas.userId !== reader.userId) return places
+  const area = await findPrivateArea(tx, projectId, reader.userId)
+  if (!area) return places
+  // the area's own right: who left the project does not find what they kept in it
+  const own = await knowledgeReadScopes(tx, viewerId, area.id)
+  return own.projectId ? [...places, { scopes: { org: false, projectId: own.projectId }, isPrivate: true }] : places
+}
+
+/** In which part of a place's list a hit stands: `find` puts them in this order. */
+function partOf(hit: KnowledgeHit, preferred: ReadonlySet<string>): number {
+  if (hit.replacedBy) return 4
+  if (hit.withdrawn) return 3
+  if (hit.validity && hit.validity.holds !== 'now') return 2
+  return preferred.has(hit.fileId) ? 0 : 1
+}
+
+/** The places' lists as one, each in its own order: of the hits that are next in line, the better one comes first. */
+function oneList<Hit extends KnowledgeHit>(lists: readonly Hit[][], { limit, preferFileIds }: Pick<KnowledgeSearchInput, 'limit' | 'preferFileIds'>): Hit[] {
+  if (lists.length < 2) return lists[0] ?? []
+  const preferred = new Set(preferFileIds)
+  const rest = lists.map((list) => [...list])
+  const out: Hit[] = []
+  while (out.length < hitsAsked(limit)) {
+    const next = rest.filter((list) => list.length > 0).sort(([a], [b]) => partOf(a!, preferred) - partOf(b!, preferred) || b!.score - a!.score)[0]?.shift()
+    if (!next) break
+    out.push(next)
+  }
+  return out
+}
+
+const hitsAsked = (limit: number | undefined): number => Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(limit ?? DEFAULT_SEARCH_LIMIT)))
+const sourcesOf = (found: readonly Found[]): string[] => [...new Set(found.flatMap((f) => f.notChecked))].sort((a, b) => a.localeCompare(b, 'en'))
+
 export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): KnowledgeRetriever {
-  async function find(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found> {
-    const nothing: Found = { hits: [], rows: [], leftOut: { replaced: 0, withdrawn: 0 }, asked: null, notChecked: [], kept: [] }
+  /** The question as each place is asked it; null for one without words. */
+  async function questionOf(tx: OrgTx, input: KnowledgeSearchInput): Promise<Question | null> {
     // PostgreSQL's text takes no NUL
     const query = input.query.replaceAll('\0', ' ').trim().slice(0, QUERY_MAX_CHARS)
-    const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(input.limit ?? DEFAULT_SEARCH_LIMIT)))
+    if (!query) return null
+    const limit = hitsAsked(input.limit)
     const maxChars = Math.max(limit, Math.trunc(input.maxChars ?? DEFAULT_SEARCH_MAX_CHARS))
-    if (!query) return nothing
-    const scopes = await knowledgeReadScopes(tx, input.viewerId, input.projectId)
-    if (!scopes.org && !scopes.projectId) return nothing
     const prefer = (input.preferFileIds ?? []).filter((id) => UUID.test(id)).slice(0, 100)
     const any = input.match === 'any'
     const { meaning } = options
     // the model reads the question while PostgreSQL looks for its words
     const asked = meaning?.enabled(tx.orgId) && asksForMeaning(query, any ? 'any' : 'all') && (await meaning.questions.ready(tx)) ? meaning.questions.read(query) : null
-    const questions = any ? await anyWordQueries(tx, breakTags(`${plainWords(query) ?? query} ${numberMarks(query).join(' ')}`), anyRun(query)) : await questionQueries(tx, readQuestion(query), { asWritten: false })
-    const languages = options.languages?.(tx.orgId) ?? true
+    const words = any ? await anyWordQueries(tx, breakTags(`${plainWords(query) ?? query} ${numberMarks(query).join(' ')}`), anyRun(query)) : await questionQueries(tx, readQuestion(query), { asWritten: false })
+    return { query, limit, maxChars, prefer, any, words, languages: options.languages?.(tx.orgId) ?? true, meaning: asked }
+  }
+
+  async function find(tx: OrgTx, viewerId: KnowledgeSearchInput['viewerId'], { query, limit, maxChars, prefer, any, words: questions, languages, meaning: asked }: Question, { scopes, isPrivate }: Place, include: readonly SetAside[]): Promise<Found> {
+    const { meaning } = options
     const has: Record<SetAside, boolean> = { replaced: await hasReplaced(tx, scopes), withdrawn: await hasWithdrawn(tx, scopes) }
 
     const aside = SET_ASIDE.filter((kind) => has[kind])
@@ -267,7 +334,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     // with something to leave out, first everything: to say how much was, and mostly that is the answer
     const counts = aside.some((kind) => !include.includes(kind))
     let rows = await read(aside.length > 0 && !counts ? 'counts' : null, limit)
-    const { leftOut } = nothing
+    const leftOut: FoundCounting['leftOut'] = { replaced: 0, withdrawn: 0 }
     let replacements = new Map<string, KnowledgeFileRef>()
     if (counts) {
       const fileIds = [...new Set(rows.map((r) => r.fileId))]
@@ -287,9 +354,6 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       if (kind === 'replaced') replacements = await replacementsOf(tx, more.map((r) => r.fileId))
       rows = [...rows, ...more]
     }
-    const vector = await asked
-    if (vector) meaning!.results?.inc({ route: options.route ?? 'rest', result: 'vector' in vector ? 'used' : vector.without })
-
     // SRC-15: the same search without the model, for the ids of what it does not get
     const kept = (await keepsAny(tx)) ? await keptAmong(tx, (await tx.readForModel(null, () => read(counts ? 'counts' : null, limit))).map((r) => r.fileId)) : []
 
@@ -297,7 +361,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     const late = await unchecked(tx, rows.map((r) => r.fileId))
     rows = rows.filter((r) => !late.has(r.fileId))
     // KNW-3: who is shown words of a file has opened it
-    const reader = readerOfCaller(input.viewerId)
+    const reader = readerOfCaller(viewerId)
     await noteFilesOpened(tx, typeof reader === 'string' ? null : reader.userId, [...new Set(rows.map((r) => r.fileId))])
 
     const each = Math.max(1, Math.floor(maxChars / limit))
@@ -322,14 +386,23 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       ...(states.has(r.fileId) ? { documentState: states.get(r.fileId)! } : {}),
       ...(levels.has(r.fileId) ? { trust: levels.get(r.fileId)! } : {}),
       ...originFields(origins.get(r.fileId)),
+      ...(isPrivate ? { private: true as const } : {}),
     }))
     return { hits, leftOut, rows, asked: { questions, languages, scopes }, notChecked: [...new Set(late.values())].sort((a, b) => a.localeCompare(b, 'en')), kept }
   }
 
-  async function timed(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found> {
+  /** What each place answers, one after the other in the reader's transaction, and how long all of it took. */
+  async function timed(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found[]> {
     const started = performance.now()
     try {
-      return await find(tx, input, include)
+      const places = await placesOf(tx, input)
+      const question = places.length === 0 ? null : await questionOf(tx, input)
+      if (!question) return []
+      const found: Found[] = []
+      for (const place of places) found.push(await find(tx, input.viewerId, question, place, include))
+      const vector = await question.meaning
+      if (vector) options.meaning!.results?.inc({ route: options.route ?? 'rest', result: 'vector' in vector ? 'used' : vector.without })
+      return found
     } finally {
       options.seconds?.observe({ route: options.route ?? 'rest' }, (performance.now() - started) / 1000)
     }
@@ -338,30 +411,38 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
   // SRC-6: whoever asks, a search reads as its viewer
   const answer: KnowledgeRetriever['answer'] = (tx, input) =>
     tx.readFilesAs(readerOfCaller(input.viewerId), async () => {
-      const { hits, rows, notChecked } = await timed(tx, input, SET_ASIDE)
-      const passages = passagesOn(tx.orgId) ? await hitPassages(tx, rows) : []
-      return { hits: hits.map((hit, i) => (passages[i] ? { ...hit, passage: passages[i] } : hit)), notChecked }
+      const found = await timed(tx, input, SET_ASIDE)
+      const lists: KnowledgeHit[][] = []
+      for (const { hits, rows } of found) {
+        const passages = passagesOn(tx.orgId) ? await hitPassages(tx, rows) : []
+        lists.push(hits.map((hit, i) => (passages[i] ? { ...hit, passage: passages[i] } : hit)))
+      }
+      return { hits: oneList(lists, input), notChecked: sourcesOf(found) }
     })
+
+  /** TRC-8: the first hit of each file with how many of its passages match beyond those shown. */
+  async function withMore(tx: OrgTx, { hits, rows, asked }: Found): Promise<FoundCounting['hits']> {
+    if (hits.length === 0) return []
+    const passages = await hitPassages(tx, rows)
+    const more = await moreHits(tx, asked, rows.map((r, i) => ({ fileId: r.fileId, passage: passages[i] })))
+    const first = new Set<string>()
+    return hits.map((hit) => {
+      const beyond = first.has(hit.fileId) ? undefined : more.get(hit.fileId)
+      first.add(hit.fileId)
+      return beyond ? { ...hit, moreHits: beyond } : hit
+    })
+  }
+
   return {
     answer,
     search: async (tx, input) => (await answer(tx, input)).hits,
     searchCounting: (tx, input) =>
       tx.readFilesAs(readerOfCaller(input.viewerId), async () => {
-        const { hits, leftOut, rows, asked, notChecked, kept } = await timed(tx, input, input.include ?? [])
-        if (!input.more || !asked || hits.length === 0 || !outlinesOn(tx.orgId)) return { hits, leftOut, notChecked, kept }
-        const passages = await hitPassages(tx, rows)
-        const more = await moreHits(tx, asked, rows.map((r, i) => ({ fileId: r.fileId, passage: passages[i] })))
-        const first = new Set<string>()
-        return {
-          hits: hits.map((hit) => {
-            const beyond = first.has(hit.fileId) ? undefined : more.get(hit.fileId)
-            first.add(hit.fileId)
-            return beyond ? { ...hit, moreHits: beyond } : hit
-          }),
-          leftOut,
-          notChecked,
-          kept,
-        }
+        const found = await timed(tx, input, input.include ?? [])
+        const lists: Array<FoundCounting['hits']> = []
+        for (const place of found) lists.push(input.more && outlinesOn(tx.orgId) ? await withMore(tx, place) : place.hits)
+        const leftOut = (kind: SetAside) => found.reduce((n, f) => n + f.leftOut[kind], 0)
+        return { hits: oneList(lists, input), leftOut: { replaced: leftOut('replaced'), withdrawn: leftOut('withdrawn') }, notChecked: sourcesOf(found), kept: found.flatMap((f) => f.kept) }
       }),
   }
 }

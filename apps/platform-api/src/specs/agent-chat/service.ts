@@ -314,9 +314,9 @@ export function refused(env: AgentChatEnv, orgId: string, limit: AgentLimit): vo
 
 // ── context ─────────────────────────────────────────────────────────────────
 
-/** Who reads a chat's context: its owner, in its project. */
-function readerOf(env: AgentChatEnv, orgId: string, userId: string, projectId: string): ContextReader {
-  return { userId, projectId, knowledgeOn: env.flagEnabled('specs.knowledge', { orgId, userId }), testsOn: env.flagEnabled('specs.tests', { orgId, userId }) }
+/** Who reads a chat's context: its owner, in its project and in their own private area there (KNW-3); an automation's run only in the project. */
+function readerOf(env: AgentChatEnv, orgId: string, userId: string, projectId: string, by: 'person' | 'automation'): ContextReader {
+  return { userId, projectId, knowledgeOn: env.flagEnabled('specs.knowledge', { orgId, userId }), testsOn: env.flagEnabled('specs.tests', { orgId, userId }), ...(by === 'person' ? { ownArea: true as const } : {}) }
 }
 
 /** A create body's context: a typed one, or `{ documentId }` as chats were made before AGT-1. */
@@ -334,7 +334,7 @@ export async function startChat(env: AgentChatEnv, tx: OrgTx, actor: ChatActor, 
   if (!(await findLiveProject(tx, projectId))) throw new ApiError('not_found')
   // AGT-1: a target the person cannot read is not found, a forged one alike
   const context = bodyContext(body.context)
-  if (context) await requireReadableContext(tx, readerOf(env, tx.orgId, actor.userId, projectId), context)
+  if (context) await requireReadableContext(tx, readerOf(env, tx.orgId, actor.userId, projectId, 'person'), context)
   // AGT-7: a model the project's agent may use (models.ts), while choosing one is on
   const model = body.model ?? null
   if (model !== null) {
@@ -567,7 +567,7 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       const typed = await enforceText(tx, written, AGENT_CHAT_LIMITS.messageChars)
       // AGT-1: the question's context, checked as the person (404 for one they cannot read); the chat's own when none
       // is given and they may still read it
-      const reader = readerOf(env, orgId, actor.userId, chat.projectId)
+      const reader = readerOf(env, orgId, actor.userId, chat.projectId, 'person')
       let context: AgentChatMessageContext | null
       if (opts.context === undefined) context = chat.context && (await readableContext(tx, reader, chat.context)) ? chat.context : null
       else if (opts.context === null) context = null
@@ -726,7 +726,7 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
     throw dayCostRefusal("The organisation's agents reached today's cost limit.", spend, day.raisable)
   }
   if (ready.hostedModel) await refusePastHostedPlanCap(env, tx, input.maxCostUsd, null)
-  const context = input.context && (await readableContext(tx, readerOf(env, tx.orgId, input.userId, input.projectId), input.context)) ? input.context : null
+  const context = input.context && (await readableContext(tx, readerOf(env, tx.orgId, input.userId, input.projectId, 'automation'), input.context)) ? input.context : null
   const stored = JSON.stringify(storedChatContext(context))
   const chatId = Bun.randomUUIDv7()
   const questionId = Bun.randomUUIDv7()
@@ -791,7 +791,7 @@ export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, 
     throw dayCostRefusal("The organisation's agents reached today's cost limit.", spend, day.raisable)
   }
   if (hosted) await refusePastHostedPlanCap(env, tx, input.maxCostUsd, null)
-  const context = chat.context && (await readableContext(tx, readerOf(env, tx.orgId, input.userId, input.projectId), chat.context)) ? chat.context : null
+  const context = chat.context && (await readableContext(tx, readerOf(env, tx.orgId, input.userId, input.projectId, 'automation'), chat.context)) ? chat.context : null
   const questionId = Bun.randomUUIDv7()
   const answerId = Bun.randomUUIDv7()
   const at = new Date(nowMs)

@@ -2914,6 +2914,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               ],
               "type": "object",
             },
+            "private": {
+              "const": true,
+              "type": "boolean",
+            },
             "release": {
               "additionalProperties": false,
               "properties": {
@@ -3983,6 +3987,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "maxLength": 40,
                     "type": "string",
                   },
+                  "private": {
+                    "const": true,
+                    "type": "boolean",
+                  },
                   "projectId": {
                     "anyOf": [
                       {
@@ -4337,6 +4345,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 },
               ],
             },
+            "private": {
+              "const": true,
+              "type": "boolean",
+            },
             "version": {
               "minimum": 1,
               "type": "integer",
@@ -4485,6 +4497,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "format": "date-time",
               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "type": "string",
+            },
+            "private": {
+              "const": true,
+              "type": "boolean",
             },
             "readingNotes": {
               "items": {
@@ -5043,6 +5059,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "type": "null",
                 },
               ],
+            },
+            "private": {
+              "const": true,
+              "type": "boolean",
             },
             "shown": {
               "type": "boolean",
