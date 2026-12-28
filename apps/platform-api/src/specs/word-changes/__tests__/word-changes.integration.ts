@@ -626,6 +626,24 @@ describe('words', () => {
     expect(suggestions.map((one) => one.status)).toEqual(['pending', 'pending'])
   })
 
+  test('new words after which a line would be no rule any more are not written into its document; the other documents get them', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The policy ends.'])
+    // a paragraph that ends with a colon only introduces what follows
+    const g = await feature(s, ['A letter is sent.'], { more: '\nThe fee stands in the policy\n' })
+    expect((await rulesOf(s, g.id)).map((r) => r.text)).toEqual(['A letter is sent.', 'The fee stands in the policy'])
+    const done = await put(s, await madeAll(s, exchange([{ from: 'policy', to: 'contract:' }])))
+    expect([done.rules, done.reasons]).toEqual([count({ all: 2, changed: 1, person: 1 }), [{ reason: 'in_the_way', rules: 1 }]])
+    expect((await rulesOf(s, f.id)).map((r) => r.text)).toEqual(['The contract: ends.'])
+    expect(await markdownOf(g.id)).toBe(g.markdown)
+    // the same words, typed by a person
+    const [left] = await texts(s, done.id, '?show=person')
+    ok(await act(s, done.id, 'decide', { textId: left!.id, decision: 'take', text: 'The fee stands in the contract:' }), WordChangeText)
+    await settle()
+    expect((await get(s, done.id)).reasons).toEqual([{ reason: 'in_the_way', rules: 1 }])
+    expect(await markdownOf(g.id)).toBe(g.markdown)
+  })
+
   test('wrong input is told at its field, and nothing is made', async () => {
     const s = await scene()
     await feature(s, ['The policy ends.'])
