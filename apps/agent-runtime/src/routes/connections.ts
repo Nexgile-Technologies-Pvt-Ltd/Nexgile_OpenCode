@@ -107,7 +107,16 @@ export const ConnectionForms = z.object({
       /** What says who signs in, whatever the way. */
       account: Fields,
       /** `way`: its name in `sign_in`. `isOne`: what stands behind the name is the value of the one field. `isUsual`: the settings need not name it. None at all: nothing signs in there. */
-      signIn: z.array(z.object({ way: z.string(), isOne: z.boolean(), isUsual: z.boolean(), fields: Fields })),
+      signIn: z.array(
+        z.object({
+          way: z.string(),
+          isOne: z.boolean(),
+          isUsual: z.boolean(),
+          /** The fields stand beside `sign_in` in the settings, and not in it. */
+          isBeside: z.boolean().optional(),
+          fields: Fields,
+        }),
+      ),
     }),
   ),
   /** Microsoft Entra is the way `oauth` with these settings: `{tenant}` stands for what a person writes, and `signed` is for a certificate in place of a secret. */
@@ -205,14 +214,23 @@ export const WasSaved = z.object({
   secret: z.enum(['kept', 'missing', 'none']),
 })
 
+/** Of a database, whose account must be able to read and to do nothing else. */
+const notRight = ({ code, message }: ConnectionTest): HttpError =>
+  new HttpError('conflict', `Nothing was kept, because the test of this database went wrong. ${message ?? ''}`.trimEnd(), { reason: code === 'too_many_rights' ? 'too_many_rights' : 'test_failed', fields: [{ field: 'settings', message: message ?? 'does not work' }] })
+const inFile = (): HttpError => new HttpError('conflict', 'In this area only the settings file of the installation names connections: the part "settings" is off.', { reason: 'only_in_file' })
+
 /** Saves a connection and its secret, for each kind that a page saves with its settings as a whole. */
 export async function saveConnection(runtime: Runtime, area: string, connection: ConnectionToSave): Promise<z.infer<typeof WasSaved>> {
-  if (!hasFeature(runtime.settings, area, 'settings')) throw new HttpError('conflict', 'In this area only the settings file of the installation names connections: the part "settings" is off.', { reason: 'only_in_file' })
+  if (!hasFeature(runtime.settings, area, 'settings')) throw inFile()
   const answer = await runtime.savedConnections.save(area, connection)
   if (answer.kind === 'wrong_secret') throw wrongSecret(answer.field, answer.message)
+  if (answer.kind === 'not_right') throw notRight(answer.test)
   if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))
   const { name, kind, by } = connection
   const { number, proposal, secret } = answer.saved
+  // it was asked a moment ago, so its test stands there from the beginning
+  const { test } = answer
+  if (test) await runtime.repairs.tested({ areaId: area, connection: name }, by, () => Promise.resolve(test))
   runtime.log.info('connection_saved', { area, connection: name, kind, by, waits: proposal !== null, secret })
   return { state: proposal === null ? 'changed' : 'waits', number, proposal, secret }
 }
@@ -333,6 +351,28 @@ export const connectionRoutes = [
     },
   }),
   route({
+    id: 'connections.try',
+    method: 'POST',
+    path: '/api/v1/areas/:area/connections/:connection/try',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    feature: 'connections',
+    summary: 'Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.',
+    params: NameToSave,
+    body: ToSave.pick({ settings: true, secret: true, test: true, replaces: true }).extend({ kind: z.enum(['sql']) }),
+    errors: ['conflict', 'too_large'],
+    answer: z.object(Test),
+    async handle({ runtime, area, caller, params: { connection }, body: { settings, secret, test, replaces } }) {
+      if (!hasFeature(runtime.settings, area, 'settings')) throw inFile()
+      const by = personOf(caller).id
+      const answer = await runtime.savedConnections.tryOut(area, { name: connection, settings: settings as JsonObject, secret, test, replaces, by })
+      if (answer.kind === 'wrong_secret') throw wrongSecret(answer.field, answer.message)
+      if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))
+      const { ok, code } = answer.test
+      runtime.log.info('connection_tried', { area, connection, by, ok, ...(code !== undefined && { code }) })
+      return answer.test
+    },
+  }),
+  route({
     id: 'connections.uses',
     method: 'GET',
     path: '/api/v1/areas/:area/connections/:connection/uses',
@@ -417,6 +457,8 @@ export const connectionRoutes = [
       if (!given) throw notThere()
       if ('part' in given) throw wrongSecret(`parts.${given.part}`, given.message)
       const { value } = given
+      const test = typeof value === 'string' ? await runtime.savedConnections.testOf(area, connection, value) : null
+      if (test?.ok === false) throw notRight(test)
       const result = await runtime.keptSecrets.put(area, connection, value, actor, times)
       if (result.kind === 'refused') {
         const field = result.time ?? (result.part === undefined ? 'value' : `parts.${result.part}`)
@@ -426,6 +468,7 @@ export const connectionRoutes = [
         if (result.code === 'not_stored') throw new HttpError('conflict', result.message, { reason: result.code })
         throw new HttpError('bad_request', `The value ${result.message}.`, { fields: [{ field, message: result.message }] })
       }
+      if (test) await runtime.repairs.tested({ areaId: area, connection }, actor.id, () => Promise.resolve(test))
       runtime.log.info('secret_stored', { area, connection, by: actor.id })
       return { wasCut: result.wasCut }
     },

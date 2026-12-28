@@ -480,7 +480,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       },
       mayGoOn,
     })
-    const savedConnections = new SavedConnections({ now: connectionsNow, store, desk: settingsDesk, secrets, kept: keptSecrets, clock })
+    const savedConnections = new SavedConnections({ now: connectionsNow, store, desk: settingsDesk, secrets, kept: keptSecrets, connectors, clock })
     const otherAgents = new OtherAgentPages({ settings, now: connectionsNow, rules, connectors, kept: keptSecrets, clock })
     const savedChannels = new SavedChannels({ settings, areaSettings, store, desk: settingsDesk, secrets, channels, clock })
     const modelConnections = new ModelConnections({ settings, areaSettings, desk: settingsDesk, store, keys: modelKeys, azure, clock })

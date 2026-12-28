@@ -117,3 +117,11 @@ const PARTS: Readonly<Record<string, Words>> = {
 }
 const PRIVATE_KEY = words('connect.part.private_key', 'connect.part.private_key.hint')
 export const partWords = ({ name, isLong }: { name: string; isLong: boolean }): Words => (name === 'key' && isLong ? PRIVATE_KEY : (PARTS[name] ?? NONE))
+
+/** The words of one form. A page for something that is no service has its own for some of them. */
+export interface FormWords {
+  way(way: string): Words
+  field(place: string): Words
+  part(part: { name: string; isLong: boolean }): Words
+}
+export const OF_SERVICE: FormWords = { way: wayWords, field: fieldWords, part: partWords }

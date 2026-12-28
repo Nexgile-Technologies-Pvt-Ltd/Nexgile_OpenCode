@@ -13,7 +13,7 @@ import { parseArgs } from 'node:util'
 import { stringify } from 'yaml'
 import { personSignInOf, rightsLacking } from '@nexgile/agent-runtime/connectors'
 import { type A2aSettings, notAllowed, skillsSeen, type SignatureState, USUAL_SECONDS } from '@nexgile/agent-runtime/connectors/a2a'
-import type { ConnectionTest, JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
+import { type ConnectionTest, type JsonObject, type ToolConnector, WAKE_WITHIN_MS } from '@nexgile/agent-runtime/contracts'
 import { skillKey } from '@nexgile/agent-spec/a2a'
 import { ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
 import { checkPlace, placesOfRead } from '@nexgile/agent-spec/places'
@@ -102,7 +102,7 @@ async function run(args: string[], output: Output, env: Record<string, string | 
     if (!(await look())) return 1
     if (!read) return 0
 
-    const answer = await connector.read({ areaId: '', connection: 'connection', operation: { ...(read.call as JsonObject), ...own }, input, outputSchema: (read.output ?? null) as unknown as JsonObject | null, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs }, signal)
+    const answer = await connector.read({ areaId: '', connection: 'connection', operation: { ...(read.call as JsonObject), ...own }, input, outputSchema: (read.output ?? null) as unknown as JsonObject | null, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs, wakeMs: WAKE_WITHIN_MS }, signal)
     if (answer.kind !== 'done') {
       output.err(`${answer.message} (${answer.code})`)
       return 1
@@ -110,12 +110,15 @@ async function run(args: string[], output: Output, env: Record<string, string | 
     output.out(JSON.stringify(answer.output, null, 2))
     const rows = Array.isArray(answer.output) ? answer.output.length : answer.output === null ? 0 : 1
     output.err(`${count(rows, 'row')}, read at ${answer.at}.${answer.more ? ' There are more.' : ''}`)
+    if (answer.used) output.err(`Said before: ${bytes(answer.used.statedBytes)}. Read: ${bytes(answer.used.readBytes)}. Time: ${(answer.used.ms / 1000).toFixed(1)} s.`)
     for (const note of answer.notes) output.err(`Note: ${note}`)
     return 0
   } finally {
     await connector.close?.()
   }
 }
+
+const bytes = (of: number | null): string => (of === null ? 'unknown' : of === 1 ? '1 byte' : `${of.toLocaleString('en-US')} bytes`)
 
 /** The file, when it is of this kind. */
 type Opened<Kind extends OpenedConnection['kind']> = Extract<OpenedConnection, { kind: Kind }>

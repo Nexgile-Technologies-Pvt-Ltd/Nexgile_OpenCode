@@ -715,7 +715,7 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example · amount 300.00
     Result: Ada Example
-    What it used: Said before unknown · Read unknown · Time 0.1 s"
+    What it used: Said before unknown · Read unknown · Time 0.08 s"
 ,
   
 "action.done: “Refund to the customer” had been done already and was not done a second time. Receipt: R-1.
@@ -1993,7 +1993,7 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example · amount 300.00
     Ergebnis: Ada Example
-    Was es verbraucht hat: Vorher angegeben unbekannt · Gelesen unbekannt · Zeit 0,1 s"
+    Was es verbraucht hat: Vorher angegeben unbekannt · Gelesen unbekannt · Zeit 0,08 s"
 ,
   
 "action.done: „Refund to the customer“ war schon ausgeführt worden und geschah kein zweites Mal. Beleg: R-1.

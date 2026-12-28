@@ -599,6 +599,7 @@ export interface ApiRoutes {
           way: string
           isOne: boolean
           isUsual: boolean
+          isBeside?: boolean
           fields: Array<{
             name: string
             type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
@@ -783,6 +784,40 @@ export interface ApiRoutes {
         usedAt: string | null
         fields: Record<string, string>
         isMadeUp: boolean
+      }
+    }
+  }
+  /** Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account. */
+  'connections.try': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secret: Record<string, string> | null
+      test: boolean
+      replaces: number | null
+      kind: "sql"
+    }
+    answer: {
+      ok: boolean
+      version: string | null
+      steps: Array<{
+        question: "reached" | "certificate" | "sign_in" | "can_read" | "no_write"
+        state: "yes" | "no" | "not_tested"
+        code?: string
+        message: string
+        ms?: number
+        count?: number
+      }>
+      warnings: Array<string>
+      code?: string
+      message?: string
+      old?: {
+        works: boolean
+        until: string | null
       }
     }
   }
@@ -1223,6 +1258,7 @@ export interface ApiRoutes {
             way: string
             isOne: boolean
             isUsual: boolean
+            isBeside?: boolean
             fields: Array<{
               name: string
               type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
@@ -11937,6 +11973,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'connections.get': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}', roles: ['operator', 'auditor', 'administrator'] },
   'connections.save': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}', roles: ['administrator'] },
   'connections.test': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/test', roles: ['operator', 'administrator'] },
+  'connections.try': { method: 'POST', path: '/api/v1/areas/{area}/connections/{connection}/try', roles: ['administrator'] },
   'connections.uses': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}/uses', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'connections.changes': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}/changes', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'connections.put_secret': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },

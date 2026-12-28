@@ -408,6 +408,26 @@ async function httpService(bench: Bench, context: BrowserContext, { isThere = fa
   return { ...opened, connection, soap, signIn, secret, one, secrets, delivery: (): Promise<string> => bench.tell('delivery', { area: 'hopyard', connection }) }
 }
 
+/** A made-up Snowflake (#2004), with its page filled in. `isTested`: it can be kept. */
+async function database(bench: Bench, context: BrowserContext, { isTested = false } = {}) {
+  const connection = unique('stock').toLowerCase()
+  const { snowflake: { reads: { settings, secret } } } = await bench.tell('databases')
+  const opened = await at(bench, context, 'smeltery', 'connections/new-database?system=snowflake', ['administrator'])
+  const { page } = opened
+  await settled(page)
+  const field = (label: string): Locator => main(page).getByLabel(label, { exact: true })
+  await main(page).getByText('More: port, encryption').click()
+  for (const [label, name] of Object.entries({ Account: 'host', Warehouse: 'warehouse', Database: 'database', 'Role, only with SELECT': 'role', User: 'user', Port: 'port', 'Name of the account': 'account' })) await field(label).fill(String(settings[name]))
+  await field('Encryption').selectOption({ value: 'off' })
+  await field('Private key, never shown again').fill(secret.private_key)
+  await field('Name of the connection').fill(connection)
+  if (isTested) {
+    await main(page).getByRole('button', { name: 'Test it' }).click()
+    await expect(main(page)).toContainText('You can keep it now.')
+  }
+  return { ...opened, field, connection, user: String(settings.user), isThere: async (): Promise<boolean> => (await opened.get('connections')).connections.some(({ name }: { name: string }) => name === connection) }
+}
+
 const DAYS = 'Days to confirm an entry of the business map'
 /** The page of the changed settings, and the changes that somebody has made there: each has its own reason. */
 async function settings(bench: Bench, context: BrowserContext, changes: readonly string[] = []) {
@@ -960,6 +980,25 @@ export const BUTTONS: Record<string, PressedButton> = {
       const value = ((await now()) % 80) + 1
       await dialog(page).getByLabel('The new value').fill(String(value))
       return { page, ...form, shows: () => expect(row).toContainText(new RegExp(`map${value}Set here`)), count: async () => (await count()) - before }
+    },
+  },
+  'the test of a database before it is kept': {
+    route: 'connections.try',
+    hears: /^Everything is right: the account can read, and it cannot write\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, field, connection, user } = await database(bench, context)
+      const isTried = async (): Promise<number> => ((await bench.tell('tried', { connection })).isTried ? 1 : 0)
+      return { page, button: () => main(page).getByRole('button', { name: 'Test it' }), shows: () => expect(main(page).getByRole('button', { name: 'Keep it' })).toBeVisible(), written: () => field('User'), words: user, count: isTried }
+    },
+  },
+  'a database that is kept': {
+    route: 'connections.save',
+    hears: /^It is saved, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, connection, isThere } = await database(bench, context, { isTested: true })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Keep it' }), 'Reason, for the record', 'Save now')
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: connection })).toBeVisible(), count: async () => ((await isThere()) ? 1 : 0) }
     },
   },
   'the test of a model': {

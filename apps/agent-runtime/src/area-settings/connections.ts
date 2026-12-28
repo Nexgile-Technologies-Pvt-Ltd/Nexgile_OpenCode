@@ -4,8 +4,10 @@
  * it are stricter than for the file, because whoever writes the file runs the machine, and an administrator of an area does not. What each kind
  * means for them stands in connection-kinds.ts:
  *
- * - No place of a secret, no identity of the machine, and no address in the network of the Runtime, unless the file names the host
- *   (`connectionHosts`, and `mcpServers` for those servers alone).
+ * - No place of a secret, and no address in the network of the Runtime, unless the file names the host (`connectionHosts`, and `mcpServers` for
+ *   those servers alone).
+ * - The Runtime signs in as its own machine only at a warehouse that the file names in `connectionHosts`: what this identity may read is a right of
+ *   the whole installation.
  * - A name of the file stays with the file.
  * - Where an existing connection leads and how it signs in changes only with a second administrator, also over "take away" and "make anew".
  * - A stored secret was given for one server. It is deleted before the connection leads to another one.
@@ -99,7 +101,7 @@ export function connectionsKind({ areas, development }: Pick<Settings, 'areas' |
     isThere: (id) => SWITCHES_OF_PAGES.some((name) => areaOf(id).features.includes(name)),
     ofFile: (id) => ofFile.get(id) ?? NONE,
     read(id, value, key) {
-      const { features, mcpServers } = areaOf(id)
+      const { features, mcpServers, connectionHosts } = areaOf(id)
       const reading = readValue(connectionsSchema.superRefine((connections, ctx) => checkSwitches({ connections, features }, ctx)), { [key!]: value })
       if (!reading.ok) return { ok: false, problems: reading.problems.map(({ path, message }) => ({ path: path.slice(path.indexOf(key!) + 1), message })) }
       const connection = reading.value[0]!
@@ -111,6 +113,8 @@ export function connectionsKind({ areas, development }: Pick<Settings, 'areas' |
       if (elsewhere) return wrong(elsewhere, 'is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place')
       if (connection.test !== undefined && connection.test !== true) return wrong(['test'], 'is true. Only the settings file can name systems that are made for each test')
       if (isOfMachine(settings)) return wrong(['settings', 'sign_in', 'aws', 'access'], 'is "keys" on a page: only the settings file says that the Runtime signs in as its own machine')
+      const asMachine = kindOfPages(kind).machineAt?.(settings) ?? null
+      if (asMachine !== null && development === null && !connectionHosts.includes(asMachine.toLowerCase())) return wrong(['settings', 'sign_in'], `is the identity of the installation, so the settings file says where it signs in. Whoever runs the Runtime can name the host "${asMachine}" there, under "connectionHosts" of the area`)
       const problems = addressesOf(connection).map((one, at) => problemOf(id, one, kind, at === 0 && kind === 'mcp' ? mcpServers : null)).filter(isProblem)
       return problems.length > 0 ? { ok: false, problems } : { ok: true, value: { ...connection, forTests: development !== null || connection.forTests } }
     },

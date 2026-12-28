@@ -109,6 +109,10 @@ class Translation {
     else if (['create', 'drop'].includes(verb) && ['view', 'table'].includes(this.word(1))) {
       this.at += 2
       this.out.push(verb, this.word(-1))
+      if (verb === 'drop' && this.word() === 'if' && this.word(1) === 'exists') {
+        this.at += 2
+        this.out.push('if exists')
+      }
       this.result.target = this.target()
     }
     else if (verb === 'alter') this.alterTable()

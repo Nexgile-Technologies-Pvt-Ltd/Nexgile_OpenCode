@@ -394,7 +394,7 @@ function usedFact({ statedBytes, readBytes, ms }: NonNullable<Extract<EventOf<'a
   return named(words, 'runs.fact.used', [
     { name: words.t('runs.used.stated'), value: bytes(statedBytes) },
     { name: words.t('runs.used.read'), value: bytes(readBytes) },
-    { name: words.t('runs.used.time'), value: words.t('runs.code.seconds', { seconds: new Intl.NumberFormat(words.texts.language, { maximumFractionDigits: 1 }).format(ms / 1000) }) },
+    { name: words.t('runs.used.time'), value: words.t('runs.code.seconds', { seconds: new Intl.NumberFormat(words.texts.language, ms < 1000 ? { maximumSignificantDigits: 1 } : { maximumFractionDigits: 1 }).format(ms / 1000) }) },
   ])
 }
 

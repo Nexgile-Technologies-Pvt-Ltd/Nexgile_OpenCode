@@ -152,7 +152,6 @@ const RedshiftSettings = z.strictObject({
 const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings, DatabricksSettings, BigQuerySettings, RedshiftSettings] as const
 const NAMES = ALL.map(({ shape }) => `"${shape.system.value}"`)
 
-/** Fields that belong to one way to sign in alone. `true`: this way does not work without it. */
 /** `asks.abc123.eu-central-1.redshift.amazonaws.com`, or with the number of the account for a workgroup. Behind an address of one's own network nobody sees it. */
 const USUAL_ADDRESS = /^([a-z0-9-]+)\.[a-z0-9]+\.([a-z]{2}(?:-[a-z]+)+-\d)\.redshift(-serverless)?\.amazonaws\.com(?:\.cn)?$/i
 
@@ -165,6 +164,7 @@ export function placeInAws({ host, region, cluster, workgroup }: Pick<z.infer<ty
 }
 
 const OF_AWS = { region: false, cluster: false, workgroup: false, role: false, external_id: false, credentials_url: false, sts_url: false }
+/** Fields that belong to one way to sign in alone. `true`: this way does not work without it. */
 export const FIELDS_OF_WAYS: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, boolean>>>>>> = {
   snowflake: { key_pair: { user: true }, oauth: { token_url: true, client_id: true, scope: false } },
   redshift: { password: { user: true }, machine: OF_AWS, access_key: OF_AWS },

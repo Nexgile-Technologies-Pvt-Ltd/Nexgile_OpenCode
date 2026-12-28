@@ -49,6 +49,7 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_AGENTS_BOXES_PORT', default: 4155, label: 'service of the sealed boxes of the agent stack (SBX-1)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENTS_MCP_PORT', default: 4156, label: 'made-up MCP servers of the agent stack (CNX-11)', profile: 'agents' },
   { env: 'NEXGILE_DEV_BUSINESS_TLS_PORT', default: 4157, label: 'made-up systems of the agent stack, over TLS with a client certificate (CNX-13)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_WAREHOUSES_PORT', default: 4160, label: 'made-up warehouses of the agent stack, with the five ports after it (DAT-2)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENT_CONSOLE_PORT', default: 5182, label: 'agent console (AFD-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENTS_PG_PORT', default: 5443, label: 'PostgreSQL of the agent stack (AFD-5)', profile: 'agents' },
 ]

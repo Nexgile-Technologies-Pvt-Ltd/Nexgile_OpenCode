@@ -1,14 +1,17 @@
 /**
  * How an administrator sets up a connection of any kind on a page (CNX-1, #2009, and CNX-13, #2021): its settings with their rules, and its secret
  * in the same step. The secret is held to the settings before anything is saved, so nobody finds out from an agent's failure that a key does not
- * fit. docs/agents/connections.md is the page.
+ * fit. A database is asked too, and is kept only when it answers and refuses every change of its account (DAT-2, #2004). docs/agents/connections.md is
+ * the page.
  */
+import { createHmac, randomBytes } from 'node:crypto'
 import type { SettingAnswer, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
-import { certificateIn, lookAtSecret, mayGoOn, partsOf, secretText, showsCertificate, type ShownCertificate } from '@nexgile/agent-runtime/connectors'
-import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
+import { certificateIn, type Connectors, lookAtSecret, mayGoOn, partsOf, secretText, showsCertificate, type ShownCertificate } from '@nexgile/agent-runtime/connectors'
+import type { Clock, ConnectionTest, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type AreaSecrets, type KeptSecrets, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import type { AreaTx, Store } from '@nexgile/agent-runtime/store'
 import type { SecretPart } from '@nexgile/agent-connectors/secrets'
+import { otherWay } from './area-settings/connection-kinds.ts'
 import type { ConnectionSettings, ConnectionsNow } from './connectors-part.ts'
 
 export interface ConnectionToSave {
@@ -38,7 +41,15 @@ interface SecretToKeep {
   value: string
   endsAt: Date | null
 }
-export type ConnectionAnswer = { kind: 'saved'; saved: ConnectionSaved } | { kind: 'wrong_secret'; field: string; message: string } | (SettingAnswer & { kind: 'refused' })
+interface WrongSecret {
+  kind: 'wrong_secret'
+  field: string
+  message: string
+}
+type Refused = SettingAnswer & { kind: 'refused' }
+/** `not_right`: the system was asked, and `test` says what is wrong. `saved` with a `test`: what was asked before it was kept. */
+export type ConnectionAnswer = { kind: 'saved'; saved: ConnectionSaved; test?: ConnectionTest } | WrongSecret | { kind: 'not_right'; test: ConnectionTest } | Refused
+export type TriedAnswer = { kind: 'tried'; test: ConnectionTest } | WrongSecret | Refused
 
 export interface ShownConnectionSettings {
   kind: string
@@ -71,10 +82,18 @@ export interface SavedConnectionsOptions {
   desk: Pick<SettingsDesk, 'one' | 'change' | 'wouldBe'>
   secrets: Pick<AreaSecrets, 'read'>
   kept: Pick<KeptSecrets, 'list' | 'putWith' | 'problemOfTimes'>
+  connectors: Pick<Connectors, 'tryDatabase'>
   clock: Pick<Clock, 'now'>
 }
 
+/** So long a test that found nothing wrong counts for the same settings with the same secret: a person reads it, and then keeps the connection. */
+const COUNTS_MS = 5 * 60_000
+
 export class SavedConnections {
+  /** What was tested and found right, and when. Nobody can find a secret in it. */
+  private readonly right = new Map<string, { at: number; test: ConnectionTest }>()
+  private readonly own = randomBytes(32)
+
   constructor(private readonly options: SavedConnectionsOptions) {}
 
   /** What the settings say about one. Null: there is none. */
@@ -107,29 +126,95 @@ export class SavedConnections {
     return 'part' in own ? own : { value: own.values }
   }
 
+  /**
+   * Asks a database with what a person has typed, before any of it is kept. The rules for its settings come first, so nothing is sent to an address
+   * that no page may name. Without a secret the one that is kept is tried, when it was given for the same place and the same account.
+   */
+  async tryOut(areaId: string, { name, settings, secret, test, replaces, by }: Pick<ConnectionToSave, 'name' | 'settings' | 'secret' | 'test' | 'replaces' | 'by'>): Promise<TriedAnswer> {
+    const { now, desk, clock, secrets } = this.options
+    await now.look()
+    const asked = { kind: 'sql' as const, name, settings }
+    const before = now.of(areaId).all.find((one) => one.name === name)
+    const isSame = before?.kind === 'sql' && Bun.deepEquals(before.settings, settings) && (before.test !== undefined) === test
+    if (!isSame) {
+      const tried = await desk.wouldBe(areaId, { name: `connections.${name}`, value: valueOf(asked, test), replaces: this.newest(areaId, name, replaces), reason: 'A test', by })
+      if (tried.kind === 'refused') return tried
+    }
+    let text = ''
+    if (secret !== null) {
+      const given = await this.toKeep(asked, secret, clock.now())
+      if ('kind' in given) return given
+      text = given.values[0]!.value
+    } else if (partsOf(asked).length > 0) {
+      const holds = before?.kind === 'sql' && before.secret === 'stored' && otherWay(before, { ...before, settings }).length === 0
+      if (!holds || (await this.stateOfSecret(areaId, name)).secret !== 'kept') return { kind: 'wrong_secret', field: `secret.${partsOf(asked).find(({ isRequired }) => isRequired)!.name}`, message: 'is missing' }
+      text = await secrets.read(areaId, name)
+    }
+    return { kind: 'tried', test: await this.ask(areaId, name, settings, text) }
+  }
+
+  /** What a database that a page has saved says to a secret that is given alone, before it is kept. Null: nobody asks for this kind, or it is no secret. */
+  async testOf(areaId: string, name: string, text: string): Promise<ConnectionTest | null> {
+    const { now } = this.options
+    const connection = now.of(areaId).all.find((one) => one.name === name)
+    if (connection?.kind !== 'sql' || now.savedBy(areaId, name) === null) return null
+    // what is no secret of this kind has its own words
+    if (!(await lookAtSecret(connection, text, this.options.clock.now())).ok) return null
+    return this.isRight(areaId, name, connection.settings, text)
+  }
+
+  private async ask(areaId: string, name: string, settings: JsonObject, secret: string): Promise<ConnectionTest> {
+    const test = await this.options.connectors.tryDatabase({ areaId, name, settings, secret })
+    const at = this.options.clock.now().getTime()
+    for (const [key, one] of this.right) if (at - one.at > COUNTS_MS) this.right.delete(key)
+    if (test.ok) this.right.set(this.keyOf(areaId, name, settings, secret), { at, test })
+    return test
+  }
+
+  /** As `ask`, and what was found right a moment ago is not asked again. */
+  private async isRight(areaId: string, name: string, settings: JsonObject, secret: string): Promise<ConnectionTest> {
+    const found = this.right.get(this.keyOf(areaId, name, settings, secret))
+    if (found && this.options.clock.now().getTime() - found.at <= COUNTS_MS) return found.test
+    return this.ask(areaId, name, settings, secret)
+  }
+
+  private keyOf(areaId: string, name: string, settings: JsonObject, secret: string): string {
+    const inOrder = Object.entries(settings).sort(([a], [b]) => (a < b ? -1 : 1))
+    return createHmac('sha256', this.own).update(JSON.stringify([areaId, name, inOrder, secret])).digest('hex')
+  }
+
+  /** On which change a new one is made. */
+  private newest(areaId: string, name: string, given: number | null): number | null {
+    const { value, change } = this.options.desk.one(areaId, `connections.${name}`)
+    // somebody has taken away the one that had this name. A new one writes over nobody
+    return given ?? (value === null ? (change?.row.number ?? null) : null)
+  }
+
   async save(areaId: string, { name, kind, settings, secret, secretEndsAt = null, test, reason, by, ...given }: ConnectionToSave): Promise<ConnectionAnswer> {
     const { now, store, desk, kept, clock } = this.options
     const setting = `connections.${name}`
     await now.look()
-    const { value: before, change: last } = desk.one(areaId, setting)
-    // somebody has taken away the one that had this name. A new one writes over nobody
-    const replaces = given.replaces ?? (before === null ? last?.row.number ?? null : null)
     const connection = { kind, name, settings }
     // settings that are not right have none, and the desk says what is wrong with them
-    const parts = partsOf(connection)
-    const needsSecret = parts.length > 0
-    const secrets: JsonObject = kind === 'worker' ? { secrets: Object.fromEntries(parts.map((part) => [part.name, 'stored'])) } : { secret: 'stored' }
-    const value: Json = { kind, settings, ...(needsSecret && secrets), ...(test && { test: true }) }
-    const change = { name: setting, value, replaces, reason, by }
+    const needsSecret = partsOf(connection).length > 0
+    const change = { name: setting, value: valueOf(connection, test), replaces: this.newest(areaId, name, given.replaces), reason, by }
 
     let values: SecretToKeep[] = []
-    if (secret !== null) {
+    let found: ConnectionTest | undefined
+    // whoever signs in without a secret is asked when a page names another place
+    const before = now.of(areaId).all.find((one) => one.name === name)
+    const isElsewhere = !needsSecret && (before === undefined || otherWay(before, { ...before, kind, settings }).length > 0)
+    if (secret !== null || (kind === 'sql' && isElsewhere)) {
       const wrongTime = kept.problemOfTimes({ endsAt: secretEndsAt })
       if (wrongTime) return { kind: 'wrong_secret', field: 'secretEndsAt', message: wrongTime.message }
       const tried = await desk.wouldBe(areaId, change)
       if (tried.kind === 'refused') return tried
-      const toKeep = await this.toKeep(connection, secret, clock.now())
+      const toKeep = secret === null ? { values: [] } : await this.toKeep(connection, secret, clock.now())
       if ('kind' in toKeep) return toKeep
+      if (kind === 'sql') {
+        found = await this.isRight(areaId, name, settings, toKeep.values[0]?.value ?? '')
+        if (!found.ok) return { kind: 'not_right', test: found }
+      }
       values = toKeep.values.map((one) => ({ ...one, endsAt: one.endsAt && secretEndsAt && secretEndsAt > one.endsAt ? one.endsAt : (secretEndsAt ?? one.endsAt) }))
     }
 
@@ -147,12 +232,13 @@ export class SavedConnections {
     const number = answer.kind === 'changed' ? answer.number : null
     // what waits for a second person gets its secret when that one has agreed: it was given for what does not hold yet
     const proposal = answer.kind === 'waits' ? answer.proposal : null
-    if (!needsSecret) return { kind: 'saved', saved: { number, proposal, secret: 'none' } }
-    return { kind: 'saved', saved: { number, proposal, secret: (await this.stateOfSecret(areaId, name)).secret === 'kept' ? 'kept' : 'missing' } }
+    const tested = found && proposal === null ? { test: found } : {}
+    if (!needsSecret) return { kind: 'saved', saved: { number, proposal, secret: 'none' }, ...tested }
+    return { kind: 'saved', ...tested, saved: { number, proposal, secret: (await this.stateOfSecret(areaId, name)).secret === 'kept' ? 'kept' : 'missing' } }
   }
 
   /** What is written into the database for it, or what is wrong. */
-  private async toKeep(connection: Pick<ConnectionSettings, 'kind' | 'name' | 'settings'>, secret: Readonly<Record<string, string>>, at: Date): Promise<{ values: SecretToKeep[] } | (ConnectionAnswer & { kind: 'wrong_secret' })> {
+  private async toKeep(connection: Pick<ConnectionSettings, 'kind' | 'name' | 'settings'>, secret: Readonly<Record<string, string>>, at: Date): Promise<{ values: SecretToKeep[] } | WrongSecret> {
     const wrong = (field: string, message: string) => ({ kind: 'wrong_secret' as const, field, message })
     if (connection.kind === 'worker') {
       const own = ofWorker(connection, secret)
@@ -192,6 +278,14 @@ export class SavedConnections {
       throw error
     }
   }
+}
+
+/** As the settings file writes it, with each secret kept in the Runtime. */
+function valueOf(connection: Pick<ConnectionSettings, 'kind' | 'name' | 'settings'>, test: boolean): Json {
+  const { kind, settings } = connection
+  const parts = partsOf(connection)
+  const secrets: JsonObject = kind === 'worker' ? { secrets: Object.fromEntries(parts.map((part) => [part.name, 'stored'])) } : { secret: 'stored' }
+  return { kind, settings, ...(parts.length > 0 && secrets), ...(test && { test: true }) }
 }
 
 /** Of a worker each secret stands for itself, so somebody can give one of them alone. */

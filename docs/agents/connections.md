@@ -20,7 +20,7 @@ These rules do not depend on a model. No agent can add, change or read the setti
 | `a2a` (with the switch `a2a`) | An agent of another platform | [other-agents.md](other-agents.md) | The address, the host of the agent, the way to sign in, a card without a signature, telling the other side more, and a skill that changes something becoming one that only reads |
 | `servicenow` | ServiceNow | [servicenow.md](servicenow.md) | The address, the way to sign in |
 | `sharepoint` | SharePoint and OneDrive | [sharepoint.md](sharepoint.md) | The address, the way to sign in |
-| `sql` | PostgreSQL, SQL Server, MySQL, Oracle | [databases.md](databases.md) | The machine, the database, the user, the way to sign in, `tls`, and under which name the database hears for whom it reads |
+| `sql` | A database or a warehouse, from PostgreSQL to Snowflake | [databases.md](databases.md#connect-a-database-on-a-page) | The machine, the database, the user, the way to sign in, `tls`, and under which name the database hears for whom it reads |
 | `worker` | Your own functions | [workers.md](workers.md) | Nothing. A worker comes to the Runtime with a key of its own |
 
 For every kind a second administrator also agrees before an existing connection gets `test: true`, because then [tests of packages and drafts](tests.md#business-systems-for-tests) reach the system, and before a name gets a connection of another kind. A new name needs one administrator, and so does another limit or description.
@@ -31,12 +31,12 @@ Whoever writes the settings file runs the machine. Whoever uses a page does not,
 
 - **It leads outside.** Only encrypted addresses are taken: `https:`, and for a database `tls` that is on. An address inside of your network is refused until the file names its host in `connectionHosts` of the area. So a page cannot lead agents to the machine itself or to the place where a cloud hands out its keys. Most databases and many own services stand inside, so name their hosts there: `connectionHosts: [db.internal.example.com]`.
 - **It names no place of a secret.** No file, no variable, no key service: the Runtime keeps the secret itself ([secrets.md](secrets.md#give-a-secret-to-the-runtime)).
-- **It never signs in as the machine** (`access: machine`), because then it could do what the machine may do in your cloud.
+- **It does not sign in as the machine** (`access: machine`), because then it could do what the machine may do in your cloud. For a database there is one way: when the file names its host in `connectionHosts`, a page may use the service account of the machine for BigQuery and its role for Redshift.
 - **A name of the file stays with the file.** When the file names a connection that a page has saved, the one of the file holds. The other one is there again when the file no longer names it.
 
 ## The secret
 
-It goes in and never comes out: the page shows who gave it and when, and no route answers with it. Before it is kept, it is held to the settings: a certificate that has ended, a key of another certificate or a text with too few parts is refused with a sentence at its field.
+It goes in and never comes out: the page shows who gave it and when, and no route answers with it. Before it is kept, it is held to the settings: a certificate that has ended, a key of another certificate or a text with too few parts is refused with a sentence at its field. The secret of a database is also [tried there](#a-database-is-tested-before-it-is-kept).
 
 - A connection and its secret can come in one request. Then both hold from the same moment, or neither does.
 - **It was given for one place.** When the connection leads elsewhere or signs in in another way, the stored secret is deleted, and somebody gives one for the new place. So nobody can send a secret that they do not know to an address of their own.
@@ -79,6 +79,16 @@ The answer to each is `yes`, `no` or `not_tested`, with a sentence and, where so
 - No answer holds a secret, also when the system repeats it.
 - A `worker` answers when a program of it is connected. The test counts the functions that it offers, and calls none.
 
+### A database is tested before it is kept
+
+An account that can change something must never be used for reads, so nothing of a database is kept before its test went well: no address, and no secret.
+
+- `POST …/connections/<name>/try` takes what [`PUT`](#for-other-programs) takes, without a reason, and answers like the test above. It keeps nothing. Without a secret it takes the stored one, and only when the database, the account and the way to sign in are those for which it was given.
+- `PUT …/connections/<name>` and `PUT …/connections/<name>/secret` run the same test before they keep a secret. When it goes wrong, they answer 409 with the `reason` `too_many_rights` or `test_failed`, and what the test found. A test that went well counts for five minutes for the same settings and the same secret, so nobody waits twice.
+- A change that leads elsewhere comes without a secret and waits for a second administrator. The test comes when somebody gives the new secret. A connection that signs in as the machine has no secret, so it is tested when its settings change.
+- Another limit, another name for the default schema or `test: true` asks the database nothing.
+- A connection of the settings file is not held back. [Its test](#the-test) says what is wrong with it, and each read with an account that has too many rights is refused.
+
 ## Runs wait until it is repaired
 
 With `features: [connections]` in the area, a run does not fail because a key ran out. When a system refuses the sign-in of a call, the Runtime tests the connection once. When the test says the same, the connection counts as refused, and every step that needs it waits. The run says for which connection, the list of connections says how many wait, and the operators of the area have one entry (`connection.refused`).
@@ -104,6 +114,7 @@ A connection of the kind `http` tells apart "the key is wrong" and "this address
 | `GET /api/v1/areas/<area>/connection-forms` | The fields of every kind and of every way to sign in, with their words in English and German. They are made from the schema that also reads the file | Administrator |
 | `GET /api/v1/areas/<area>/connections/<name>` | The settings of one, which parts of its secret are missing, when it ends (`endsAt`), until when the one before goes on (`oldUntil`), and whether that is possible here (`mayGoOn`) | Operator, auditor, administrator |
 | `PUT /api/v1/areas/<area>/connections/<name>` | Saves one: `kind`, `settings`, `secret` with its parts, `secretEndsAt`, `test`, `reason`, and `replaces`, the number of the change that you have seen | Administrator, signed in as a person |
+| `POST …/connections/<name>/try` | [Tests a database](#a-database-is-tested-before-it-is-kept) with settings and a secret that are not kept. Needs the switch `connections` | Administrator, signed in as a person |
 | `POST …/connections/<name>/test` | [Tests](#the-test) one. Needs the switch `connections` | Operator, administrator |
 | `PUT …/connections/<name>/secret` | Gives another secret: `{ "value": "…" }`, or `{ "parts": { … } }` where there are several and for a worker. With the switch `connections` also `endsAt`, when it ends, and `oldUntil`, so long the one before goes on: moments such as `2027-04-01T00:00:00Z` | Administrator, signed in as a person |
 | `PUT …/connections/<name>/secret/end` | Says when the secret ends: `{ "endsAt": "…" }`, or `null` when nobody knows it. For a worker with `"part"` | Administrator, signed in as a person |

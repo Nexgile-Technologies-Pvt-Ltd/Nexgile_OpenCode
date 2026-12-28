@@ -2,6 +2,7 @@
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import { type Group, GROUPS } from '@nexgile/agent-connectors/schema'
 import { memo, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { databasePath } from '../../databases/address.ts'
 import { httpPath, mayConnect } from '../../http-services/address.ts'
 import { OwnConnections } from '../../http-services/pages/OwnConnections.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -74,9 +75,12 @@ export function CataloguePage({ area, above }: { area: AreaOfMe; above?: ReactNo
         <div className="flex flex-wrap gap-3">
           <AskForSystem suggested={cards.length === 0 ? text : ''} />
           {mayConnect(area) && (
-            <LinkButton look="main" to={httpPath(area.id, null)}>
-              {t('connect.new')}
-            </LinkButton>
+            <>
+              <LinkButton to={databasePath(area.id, null)}>{t('connect.newDatabase')}</LinkButton>
+              <LinkButton look="main" to={httpPath(area.id, null)}>
+                {t('connect.new')}
+              </LinkButton>
+            </>
           )}
         </div>
       }

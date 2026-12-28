@@ -60,6 +60,8 @@ export interface SqlConnector extends ToolConnector {
    * account read, and is a write refused. For the page of an administrator, before a connection is kept, and for the command line.
    */
   test(asked: Pick<TestAsked, 'areaId' | 'connection' | 'byItself'>): Promise<ConnectionTest>
+  /** The same with settings and a secret that a page has not saved yet. Nothing of them stays. */
+  tryOut(asked: { areaId: string; name: string; settings: JsonObject; secret: string }): Promise<ConnectionTest>
   /** For the watch: what the database says now about the tables, columns and queries that entries of the map rest on. No row is read. */
   look(areaId: string, connection: string, questions: DatabaseQuestions, signal?: AbortSignal): Promise<DatabaseLook>
   /**
@@ -89,6 +91,14 @@ const LOOK_MS = 120_000
 const QUESTION_MS = 15_000
 const WAY_MS = 10_000
 
+/** The settings and the secret of a connection, read and found right. `secrets`: what must stand in no message. */
+interface Usable {
+  settings: SqlSettings
+  secret: DatabaseSecret
+  secrets: string[]
+  old: { secret: DatabaseSecret; from: OldSecret; key: string } | null
+}
+
 class OverError extends Error {
   constructor(readonly code: 'timeout' | 'canceled') {
     super(code)
@@ -103,7 +113,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
 
   const aroundOf = (area: string): Around => ({ fetch, now, kept: new Map(), area })
 
-  async function settingsOf(areaId: string, name: string): Promise<{ settings: SqlSettings; secret: DatabaseSecret; secrets: string[]; old: { secret: DatabaseSecret; from: OldSecret; key: string } | null }> {
+  async function settingsOf(areaId: string, name: string): Promise<Usable> {
     let connection: SqlConnection | null
     try {
       connection = await connectionOf(areaId, name)
@@ -112,6 +122,10 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       throw new SqlFailure('not_sent', code, message, mayPass)
     }
     if (!connection) throw new SqlFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
+    return usable(name, connection)
+  }
+
+  function usable(name: string, connection: SqlConnection): Usable {
     const problem = settingsProblem(connection.settings)
     if (problem !== null) throw new SqlFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
     const settings = SqlSettingsSchema.parse(connection.settings)
@@ -222,9 +236,9 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     }
   }
 
-  async function test(areaId: string, name: string, mayWrite: boolean): Promise<ConnectionTest> {
+  async function test(areaId: string, find: () => Usable | Promise<Usable>, mayWrite: boolean): Promise<ConnectionTest> {
     try {
-      const { settings, secret, secrets, old } = await settingsOf(areaId, name)
+      const { settings, secret, secrets, old } = await find()
       const result = await testConnection(settings, secret, aroundOf(areaId), { old: old && (async () => ({ works: await takesSecret(settings, old.secret, aroundOf(areaId)), until: old.from.until ?? null })), mayWrite })
       const { message } = result
       return { ...result, ...(message !== undefined && { message: withoutSecrets(message, secrets) }), steps: result.steps.map((step) => ({ ...step, message: withoutSecrets(step.message, secrets) })) }
@@ -261,10 +275,11 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     },
     test({ areaId, connection: name, byItself = false }) {
       const key = JSON.stringify([areaId, name, byItself])
-      const running = tests.get(key) ?? test(areaId, name, !byItself).finally(() => tests.delete(key))
+      const running = tests.get(key) ?? test(areaId, () => settingsOf(areaId, name), !byItself).finally(() => tests.delete(key))
       tests.set(key, running)
       return running
     },
+    tryOut: ({ areaId, name, settings, secret }) => test(areaId, () => usable(name, { settings, password: secret }), true),
     async look(areaId, name, questions, outer) {
       const time = AbortSignal.timeout(LOOK_MS)
       const signal = outer ? AbortSignal.any([outer, time]) : time

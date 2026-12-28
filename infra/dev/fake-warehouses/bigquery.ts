@@ -547,6 +547,13 @@ export async function startBigQuery({ url, project = 'acme-world', location = 'E
       }
       return await store.query(`grant usage on schema ${quotedName(placeOf(path).schema)} to ${name}; grant ${rights} on ${targetOf(path)} to ${name}`)
     }
+    found = new RegExp(`^revoke \`roles/bigquery\\.(?:metadataViewer|dataViewer)\` on (schema|table) ${PATH} from "serviceAccount:([^"]+)"$`, 'i').exec(line)
+    if (found) {
+      const [, on, path, from] = found as unknown as [string, string, string, string]
+      if (on.toLowerCase() === 'table') return await store.query(`revoke select on ${targetOf(path)} from ${quotedName(store.roleOf(from))}`)
+      looks.delete(`${from} ${path.replaceAll('`', '')}`)
+      return []
+    }
     found = new RegExp(`^alter table ${PATH} alter column (\\w+|\`[^\`]+\`) set options \\(description = '([^']*)'\\)$`, 'i').exec(line)
     if (found) return await store.query(`comment on column ${targetOf(found[1]!)}.${quotedName(found[2]!.replaceAll('`', '').toLowerCase())} is ${textLiteral(found[3]!)}`)
     const given = new Map(Object.entries(values).map(([name, value]) => [name, { type: null, value: value === null ? null : String(value) }]))

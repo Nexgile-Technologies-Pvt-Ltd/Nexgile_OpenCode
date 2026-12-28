@@ -360,7 +360,7 @@ export async function openRedshiftShop(fake: FakeRedshift): Promise<WarehouseSho
     fake, manner: redshiftManner, settings, login,
     place: (at) => `$${at}`,
     bytes: "from_hex('00ff')",
-    grant: (table, right, who) => fake.run(`grant ${right} on ${t(table)} to ${who}`),
+    grant: (table, right, who) => fake.run(`grant usage on schema ${q(table.split('.')[0]!)} to ${who}; grant ${right} on ${t(table)} to ${who}`),
     makeSchema: (name) => fake.run(`create schema ${q(name)}`),
     dropSchema: (name) => fake.run(`drop schema ${q(name)} cascade`),
     tablesLike: (begin) => `select count(*) as n from pg_class where left(relname, ${begin.length}) = '${begin}'`,

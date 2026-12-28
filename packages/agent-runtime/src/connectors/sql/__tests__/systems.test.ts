@@ -284,3 +284,21 @@ describe('the test of a connection', () => {
     expect(lost).toMatchObject({ ok: false, question: 'no_write', state: 'no', code: 'connection_lost' })
   })
 })
+
+test('the key file of a service account leads to Google or to the machine of the settings, and nowhere else', () => {
+  const settings = (more: object = {}) => SqlSettingsSchema.parse({ system: 'bigquery', project: 'acme-sales', location: 'EU', sign_in: 'key', ...more })
+  const file = (token_uri?: string) => JSON.stringify({ client_email: 'reader@acme-sales.iam.gserviceaccount.com', private_key: '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n', ...(token_uri && { token_uri }) })
+  const takes = (token_uri?: string, more?: object): boolean => {
+    try {
+      return secretOf(settings(more), file(token_uri)).key !== undefined
+    } catch (error) {
+      expect([token_uri, error]).toEqual([token_uri, expect.objectContaining({ kind: 'not_sent', code: 'bad_connection' })])
+      return false
+    }
+  }
+  expect(['https://oauth2.googleapis.com/token', 'https://accounts.google.com/o/oauth2/token', undefined].map((one) => takes(one))).toEqual([true, true, false])
+  // the machine that hands out the keys of a cloud, a machine inside, names that look like Google's, and a line that others read
+  for (const other of ['http://169.254.169.254/token', 'https://10.0.0.5/token', 'https://googleapis.com.acme.example/token', 'https://oauth2-googleapis.com/token', 'https://oauth2.googleapis.com@acme.example/token', 'http://oauth2.googleapis.com/token']) expect([other, takes(other)]).toEqual([other, false])
+  expect(takes('https://bigquery.house.example/token', { host: 'bigquery.house.example' })).toBe(true)
+  expect(takes('https://other.house.example/token', { host: 'bigquery.house.example' })).toBe(false)
+})
