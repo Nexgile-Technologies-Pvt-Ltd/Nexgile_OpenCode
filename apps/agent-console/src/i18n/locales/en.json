@@ -2544,6 +2544,8 @@
   "setting.models": "Model “{{key}}”",
   "setting.observationDays": "Days that measurements of runs are kept",
   "setting.pageOwners": "Roles that say which documents agents decide with",
+  "shell.again": "Try again",
+  "shell.again.same": "The Runtime made the same mistake again.",
   "shell.area": "Area",
   "shell.asOf": "This is from {{time}} ({{ago}}).",
   "shell.away": "The Runtime has not answered since {{time}}",

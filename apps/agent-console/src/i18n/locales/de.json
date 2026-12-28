@@ -2544,6 +2544,8 @@
   "setting.models": "Modell „{{key}}“",
   "setting.observationDays": "Tage, die Messwerte von Läufen bleiben",
   "setting.pageOwners": "Rollen, die sagen, mit welchen Dokumenten Agenten entscheiden",
+  "shell.again": "Noch einmal versuchen",
+  "shell.again.same": "In der Runtime ist noch einmal dasselbe schiefgegangen.",
   "shell.area": "Bereich",
   "shell.asOf": "Das ist der Stand von {{time}} Uhr ({{ago}}).",
   "shell.away": "Die Runtime antwortet seit {{time}} Uhr nicht",

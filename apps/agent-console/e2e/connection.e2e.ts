@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { heardOn, listen } from './support/heard.ts'
 import { saidByFrame } from './support/said.ts'
 
 /** The person at the page of the development sign-in. */
@@ -88,6 +89,39 @@ test('while the Runtime is away, the page says since when, keeps what it shows w
   await expect(page.getByText(/^This is from/)).toHaveCount(0)
   await expect(page.getByRole('main').getByText('Ada', { exact: true })).toBeVisible()
   expect(await isMarked(page)).toBe(true)
+})
+
+test('a page that the Runtime makes a mistake about says so, and "Try again" asks at once, with the keyboard too', async ({ page, context, bench }) => {
+  await listen(context)
+  await bench.signInAs(context, 'Ada', { finance: ['administrator'], sales: ['auditor'] })
+  let next: { status: number; code: string } | null = { status: 500, code: 'internal' }
+  let asked = 0
+  await page.route('**/api/v1/areas/finance/people**', (route) => {
+    asked++
+    return next ? route.fulfill({ status: next.status, json: { error: { code: next.code, message: 'x', requestId: `r-${asked}` } } }) : route.continue()
+  })
+  await page.goto(`${bench.address}/areas/finance/access`)
+  const main = page.getByRole('main')
+  const again = main.getByRole('button', { name: 'Try again' })
+  await expect(main.getByRole('alert')).toHaveText(/Something went wrong in the Runtime\..*r-1$/s)
+  await expectAccessible(page)
+  await again.focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'voice').map(({ text }) => text)).toEqual(['The Runtime made the same mistake again.'])
+  expect(asked).toBe(2)
+  await expect(again).toBeFocused()
+
+  next = null
+  await page.keyboard.press('Enter')
+  await expect(main.getByText('Ada', { exact: true })).toBeVisible()
+  await expect(again).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'People', exact: true })).toBeFocused()
+
+  // what a role does not allow will not be allowed by asking again
+  next = { status: 403, code: 'forbidden' }
+  await page.reload()
+  await expect(main.getByRole('alert')).toContainText('Your role does not allow this.')
+  await expect(again).toHaveCount(0)
 })
 
 test('a new version while the page is open: a notice, and a page whose code is gone loads everything again', async ({ page, context, bench }) => {
