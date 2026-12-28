@@ -7,14 +7,13 @@
  *
  * A name that cannot exist is WEB-01's not-found page at once (`paths.ts`); a name the project does not have (or no
  * longer has, after a delete) is the same page after the request. A document that somebody else renames while it is
- * open here is still the project's: the page follows it to its new name (`projectDocOfName`).
+ * open here is still the project's: the page follows it to its new name (`projectDocOfName`). With the new screens the
+ * page itself is `ProjectDocScreen.tsx` (PGE-5).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, FileText } from 'lucide-react'
 import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
-import { featureFilePath } from '@nexgile/spec-model/features'
-import { skillFilePath } from '@nexgile/spec-model/skills'
 import { nameProps } from '../../shell/display'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -26,43 +25,26 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { PartPlace } from '../contents/PartPlace'
-import { LooksAfterThis } from '../differences/LooksAfterThis'
 import { useOpenAtText } from '../editor/open-at-text'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import { useUnsentHold } from '../editor/unsent-hold'
-import { HowItWorksInside } from '../feature-designs/HowItWorksInside'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
-import { MarksBeside } from '../do-not-touch/MarksBeside'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { PointsOfDocument } from '../open-points/PointsOfDocument'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designDocPath, designPath, featurePath, productPath, projectDocPath, skillPath } from '../paths'
-import { onPartsOnly, seesLess } from '../permissions'
+import { designPath, productPath } from '../paths'
+import { seesLess } from '../permissions'
 import { FeaturePlacesPanel } from '../places/FeaturePlacesPanel'
 import { RetirementPanel } from '../retirement/RetirementPanel'
 import { specsProblem } from '../specs-errors'
+import { ProjectDocScreen } from './ProjectDocScreen'
+import { PROJECT_DOC_KIND_KEYS, projectDocFile, TAB_KIND, TAB_PATH, type ProjectDocTab } from './project-doc'
 import './product-document.css'
 // every tab, button and bar of a document
 import '../editor/document-parts'
 
-export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
-  product: 'specs.productDocs.kind.product',
-  steering: 'specs.productDocs.kind.steering',
-  system_design: 'specs.productDocs.kind.systemDesign',
-  skill: 'specs.productDocs.kind.skill',
-  feature: 'specs.productDocs.kind.feature',
-}
-
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
-
-/** The project document kind listed under each tab: the Product tab's default list, system design, skills (SSK-1). */
-const TAB_KIND = { product: undefined, design: 'system_design', skills: 'skill', features: 'feature' } as const
-
-export type ProjectDocTab = keyof typeof TAB_KIND
-
-/** The page of a document under each tab. */
-const TAB_PATH: Record<ProjectDocTab, (orgSlug: string, key: string, name: string) => string> = { product: projectDocPath, design: designDocPath, skills: skillPath, features: featurePath }
 
 /**
  * The document a page shows: the one called `name`. When no document has that name any more but the one the page
@@ -74,13 +56,6 @@ export function projectDocOfName<T extends { id: string; name: string }>(items: 
   if (doc) return { doc }
   const renamed = shownId === null ? undefined : items.find(item => item.id === shownId)
   return renamed ? { renamedTo: renamed.name } : null
-}
-
-/** Where a document is exported, as the page shows it. */
-export function projectDocFile(doc: Pick<ProjectDocumentSummary, 'kind' | 'name' | 'design'>): string {
-  if (doc.design?.exportPath) return doc.design.exportPath
-  if (doc.kind === 'feature') return featureFilePath(doc.name)
-  return doc.kind === 'skill' ? skillFilePath(doc.name) : `${doc.name}.md`
 }
 
 /** `tab`: the project tab the page is under (`design` for a system design document, SPC-09; `skills` for a skill, SSK-1; `features` for a feature, DOC-1). */
@@ -137,13 +112,15 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
   useProjectEvents(org.orgId, project.id, () => void load(true))
 
   const page = useRef<HTMLDivElement>(null)
-  useOpenAtText(page, doc.status === 'ready' ? doc.value.id : null)
+  // the page of the new screens has its text at the top
+  useOpenAtText(page, !isNew && doc.status === 'ready' ? doc.value.id : null)
 
   if (doc.status === 'notFound') return <NotFoundPage />
+  if (isNew) return <ProjectDocScreen org={org} project={project} client={client} tab={tab} doc={doc} onReload={load} onRightsChanged={onRightsChanged} onUnsent={hold.onUnsent} />
+  // from here on the screen of before; it goes with the switch (#1883)
   const ready = doc.status === 'ready' ? doc.value : null
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.productDocs.document.loading')
   const collection = tab === 'product' || tab === 'design' ? tab : null
-  const insideOf = ready?.kind === 'feature' ? ready.id : ready?.design?.featureId
   const body = (
     <>
       {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
@@ -190,11 +167,6 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
               </div>
             )}
           </div>
-          {isNew && (ready.kind === 'feature' || ready.kind === 'system_design') && <LooksAfterThis client={client} orgId={org.orgId} project={project} documentId={ready.id} />}
-          {/* MAP-5: what must not be touched in the code of the part or the piece that it is about */}
-          {isNew && ready.kind === 'system_design' && !onPartsOnly(project) && <MarksBeside key={`marks:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} project={project} of={{ documentId: ready.id }} />}
-          {/* MAP-4: the design that says how a feature works inside, and on that design the feature */}
-          {insideOf && <HowItWorksInside key={`inside:${insideOf}`} client={client} orgId={org.orgId} orgSlug={org.slug} project={project} featureId={insideOf} on={ready.kind === 'feature' ? 'feature' : 'design'} />}
           {/* RPL-7: where a feature is live, and what counts in the place the reader is about */}
           {ready.kind === 'feature' && !seesLess(project) && <FeaturePlacesPanel key={`places:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} />}
           {/* IMP-11: its way out of the product */}

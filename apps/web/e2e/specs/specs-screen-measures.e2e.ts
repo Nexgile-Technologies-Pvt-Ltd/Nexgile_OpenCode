@@ -39,6 +39,8 @@ import { isNew, pagesOfRun, problemsOf, SIZES, TARGET, type Measured, type Row, 
 const DOCUMENT = '[data-spec-editor-content]'
 /** PGE-1: the column of the text, which begins with the document's name. */
 const PAPER = '[data-spec-page]'
+/** PGE-5: the same column of a page that belongs to no spec. */
+const PROJECT_PAPER = '[data-project-doc]'
 const spec = (tab: string) => (shop: BigProject) => `/s/${shop.specs[0]!.slug}/${tab}`
 
 const PAGES: Record<string, Row> = {
@@ -78,9 +80,9 @@ const PAGES: Record<string, Row> = {
   'spec beside the agent': { path: spec('requirements'), content: PAPER, reached: ['first', 'controls'], today: { wide: [825, 69], laptop: [880, 57] }, target: [160, 20], agent: true, live: '[data-presence="2"]' },
   'design of a spec': { path: spec('design'), content: PAPER, reached: ['first', 'controls'], today: { wide: [615, 63], laptop: [630, 62], phone: [956, 38] } },
   'tasks of a spec': { path: spec('tasks'), content: PAPER, reached: ['first', 'controls'], today: { wide: [615, 65], laptop: [630, 64], phone: [956, 37] } },
-  'feature': { path: '/features/saved-basket', content: DOCUMENT, today: { wide: [538, 67], laptop: [570, 67], phone: [818, 36] } },
-  'design document': { path: '/design/checkout-service', content: DOCUMENT, today: { wide: [397, 37], laptop: [444, 37], phone: [668, 23] } },
-  'product document': { path: '/product/who-buys-here', content: DOCUMENT, today: { wide: [514, 48], laptop: [512, 47], phone: [800, 28] } },
+  'feature': { path: '/features/saved-basket', content: PROJECT_PAPER, reached: ['first', 'controls'], today: { wide: [538, 67], laptop: [570, 67], phone: [818, 36] } },
+  'design document': { path: '/design/checkout-service', content: PROJECT_PAPER, reached: ['first', 'controls'], today: { wide: [397, 37], laptop: [444, 37], phone: [668, 23] } },
+  'product document': { path: '/product/who-buys-here', content: PROJECT_PAPER, reached: ['first', 'controls'], today: { wide: [514, 48], laptop: [512, 47], phone: [800, 28] } },
   'knowledge file': { path: shop => `/knowledge/${shop.files[0]}`, content: DOCUMENT, reached: ['first', 'controls'], today: { wide: [251, 9], laptop: [251, 9], phone: [233, 6] } },
   // The pages of one thing
   'board': { path: '/items/board', content: '[data-board-region]', today: { wide: [398, 35], laptop: [398, 35], phone: [836, 28] } },

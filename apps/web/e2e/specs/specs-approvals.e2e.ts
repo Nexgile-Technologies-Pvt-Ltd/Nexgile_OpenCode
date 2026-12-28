@@ -116,7 +116,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   // someone who read to the end of the document finds the bar again, with what comes next
   const size = owner.viewportSize()!
   // on the new screens the phases are in the panel, which scrolls by itself under its two tabs (PGE-1)
-  const panel = owner.locator('[data-frame-page]')
+  const panel = owner.locator('[data-frame-page]').filter({ visible: true })
   const isInFrame = await panel.isVisible()
   await owner.setViewportSize({ ...size, height: isInFrame ? 420 : 260 })
   // as far as the page goes: how much of it is below the bar differs between browsers

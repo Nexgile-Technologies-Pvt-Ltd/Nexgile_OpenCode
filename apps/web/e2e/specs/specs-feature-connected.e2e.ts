@@ -190,7 +190,7 @@ test('DOC-6: the Checkout feature’s Connected tab lists its two specs, their d
   await client.call('specs.shares.put', { params: { orgId: team.orgId, documentId: checkout.id, userId: team.people[MIA]!.userId }, body: { role: 'viewer' } })
   await mia.goto(`${specsPaths.home(team.orgSlug)}/shared/${checkout.id}`)
   await expect(mia.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await expect(mia.locator('[data-side-panel-tab]').first()).toBeVisible()
+  await expect(mia.locator('[data-side-panel-tab], [data-frame-tab]').first()).toBeVisible()
   await expect(tab(mia)).toHaveCount(0)
 
   // "Everything connected" (LNK-2, with the new screens on) holds what the tab holds, takes its place while it is open, and gives it back

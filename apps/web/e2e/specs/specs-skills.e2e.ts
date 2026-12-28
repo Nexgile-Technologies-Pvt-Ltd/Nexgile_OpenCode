@@ -48,7 +48,7 @@ import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { canAdd, doWithSkill, openAdd, openSkillOf, saysRules, skillDeeds, skillRow } from './support/skills-page.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { openPanel } from './support/side-panel.ts'
+import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -142,7 +142,7 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   await openPanel(editor, 'skill')
   await expect(skillField(editor, 'description')).toHaveValue('Use when an endpoint answers 4xx or 5xx.')
   await expect(skillField(editor, 'category')).toHaveValue('tests')
-  await expectNoSeriousViolations(owner, { include: '[data-side-panel]' })
+  await expectNoSeriousViolations(owner, { include: SIDE_PANEL })
   // an empty description is said in the panel
   await skillField(owner, 'description').fill('')
   await skillField(owner, 'description').press('Tab')
@@ -166,7 +166,7 @@ test('an Editor creates "Write API errors" in Design; it opens in the editor; tw
   await openPanel(owner, 'suggestions')
   await expect(owner.locator('[data-suggestions-pending] > li')).toHaveCount(1, { timeout: 15_000 })
   await openPanel(owner, 'comments')
-  await expect(owner.locator('[data-side-panel]')).toContainText('Should this cover 429?', { timeout: 15_000 })
+  await expect(owner.locator(SIDE_PANEL)).toContainText('Should this cover 429?', { timeout: 15_000 })
 })
 
 test('upload: three .md files make three skills; a .pdf and a file over 256 KB are refused; a taken name is said and sent again alone', async ({ page, browser, specsTeam, consoleGuard }) => {

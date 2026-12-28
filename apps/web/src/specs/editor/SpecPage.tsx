@@ -38,7 +38,6 @@ import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { usePageHeadingFocus } from '../../shell/page-heading'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
@@ -80,6 +79,7 @@ import { DOCUMENT_NAME_KEYS, flowWords, phaseOf, TYPE_KEYS, workflowState } from
 import { specsProblem } from '../specs-errors'
 import { useCurrentTabInSight, useOpenAtText } from './open-at-text'
 import { CopyLinkEntry } from './CopyLinkEntry'
+import { DocumentName, isSameName } from './DocumentName'
 import { DocumentFrame, InFrame } from './DocumentFrame'
 import { InDocumentMenu, type DocumentMenuEntry } from './document-menu'
 import { DocumentPageBar, type DocumentBar } from './DocumentPageBar'
@@ -653,12 +653,4 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       </WithFeatureNavigator>
     </ProjectFrame>
   )
-}
-
-const isSameName = (one: string, other: string): boolean => one.trim().toLowerCase() === other.trim().toLowerCase()
-
-/** PGE-1: the name of the document over its text. A text that begins with the same words shows them itself; a screen reader finds the page's heading here all the same. */
-function DocumentName({ title, isInText }: { title: string; isInText: boolean }) {
-  const heading = usePageHeadingFocus()
-  return <h1 ref={heading} tabIndex={-1} className={isInText ? 'sr-only' : 'document-name'} data-document-name="" data-names-page=""><span {...nameProps(title, 200)} /></h1>
 }
