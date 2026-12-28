@@ -303,7 +303,9 @@ test('where nobody talks with agents there is no such address, and the program d
   const listens = async () => ((await t.owner`select count(*)::int as n from pg_stat_activity where application_name = 'agent-conversations' and datname = current_database()`) as [{ n: number }])[0].n
   await until('both programs listen', async () => (await listens()) === 2)
   const off = await t.start({ fetch: world.fetch, parts: ({ conversations }) => [conversations] }, t.settings((text) => text.replace(/^ *features: .*\n/gm, '')))
-  expect(await listens()).toBe(2)
   for (const [method, path, body] of [['GET', '/events'], ['POST', '/stop', {}]] as const) expect((await call(off, mia.who, method, pathOf({ conversation: 'any' }, path), body)).status).toBe(404)
+  // it would begin to listen a moment after its start
+  await Bun.sleep(500)
+  expect(await listens()).toBe(2)
   await off.stop()
 })
