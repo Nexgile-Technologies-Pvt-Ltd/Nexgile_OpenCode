@@ -154,6 +154,8 @@ export const ProjectAutomationRunsQuery = PageQuery.extend({
 export const ProjectAutomationRuns = Page(
   z.strictObject({
     run: AutomationRun,
+    /** It waits for a person now: its status is `waiting`, or it runs in the cloud and the coding agent there asked something. */
+    waits: z.boolean(),
     automation: z.strictObject({ id: Id, name: z.string() }),
   }),
 ).extend({

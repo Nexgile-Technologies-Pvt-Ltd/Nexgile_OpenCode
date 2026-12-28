@@ -14,7 +14,8 @@ import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-part
 import { AlertCard } from '../components/AlertCard'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
-import { automationPath, automationRunPath, automationRunsPath } from '../paths'
+import { listSearchOf } from '../differences/list-model'
+import { automationPath, automationRunPath, automationRunsPath, differencesPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import {
   barDay,
@@ -36,8 +37,8 @@ import {
 
 // ── the numbers ─────────────────────────────────────────────────────────────
 
-/** The numbers of the month; each opens the runs that it counts. */
-export function Figures({ overview, orgSlug, projectKey }: { overview: Pick<AutomationOverview, 'figures'>; orgSlug: string; projectKey: string }) {
+/** The numbers of the month; each opens the list of what it counts. */
+export function Figures({ overview, orgSlug, projectKey }: { overview: Pick<AutomationOverview, 'figures' | 'month'>; orgSlug: string; projectKey: string }) {
   const { t } = useTranslation()
   const figures = figuresOf(overview)
   return (
@@ -54,16 +55,14 @@ export function Figures({ overview, orgSlug, projectKey }: { overview: Pick<Auto
             </span>
           </>
         )
-        const look = 'flex min-w-0 flex-1 flex-col gap-0.5 px-4 py-3 sm:px-5'
+        const href = 'runs' in f.counts
+          ? automationRunsPath(orgSlug, projectKey, { of: f.counts.runs })
+          : differencesPath(orgSlug, projectKey, listSearchOf({ show: 'all', by: 'kind', found: f.counts.foundIn }))
         return (
           <li key={f.id} className="-mb-px flex min-w-0 border-b border-e border-border" data-automation-figure={f.id}>
-            {f.runs ? (
-              <ShellLink href={automationRunsPath(orgSlug, projectKey, { of: f.runs })} className={`${look} text-foreground no-underline outline-none hover:bg-sunken focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent`}>
-                {inside}
-              </ShellLink>
-            ) : (
-              <div className={look}>{inside}</div>
-            )}
+            <ShellLink href={href} className="flex min-w-0 flex-1 flex-col gap-0.5 px-4 py-3 text-foreground no-underline outline-none hover:bg-sunken focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-5">
+              {inside}
+            </ShellLink>
           </li>
         )
       })}
