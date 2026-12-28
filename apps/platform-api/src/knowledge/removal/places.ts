@@ -78,12 +78,12 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'comment',
-    // RVW-5: and the question that an agent wrote about a finding
+    // RVW-5: and the question that an agent wrote about a finding. RVW-6: and the words that an answer of the agent rests on
     tables: ['spec_comment_threads', 'spec_comments', 'spec_review_questions'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.comments')<ScanRow>`
       select t.id::text as id, t.id::text as object, t.project_id as "projectId", t.document_id as "documentId",
-        jsonb_build_array(t.anchor, t.offer, t.other, (select jsonb_agg(c.body) from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id),
+        jsonb_build_array(t.anchor, t.offer, t.other, (select jsonb_agg(jsonb_build_array(c.body, c.read_places)) from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id),
           (select jsonb_build_array(q.question, q.why, q.answers, q.anchor, q.other_anchor) from spec_review_questions q where q.org_id = t.org_id and q.thread_id = t.id)) as text
       from spec_comment_threads t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
   },

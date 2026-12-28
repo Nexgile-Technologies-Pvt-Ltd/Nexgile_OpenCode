@@ -166,6 +166,7 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   rewrite_rules: 'specs.agent.panel.kindRewriteRules',
   // RVW-5: the agent writes a question with answers for each finding of a review
   review_questions: 'specs.agent.panel.kindReviewQuestions',
+  comment_checks: 'specs.agent.panel.kindCommentChecks',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {
@@ -297,4 +298,10 @@ export function agentProblem(error: unknown): AgentProblem {
   if (code === 'network' || code === 'timeout') return { key: 'specs.agent.errors.offline', retryable: true }
   if (code === 'unavailable' || status === 503) return { key: 'specs.agent.errors.unavailable', retryable: true }
   return { key: 'specs.agent.errors.unexpected', retryable: true }
+}
+
+/** Why a job left nothing: its `errorCode`, or the code that a request for it was refused with. */
+export function jobProblem({ code, reason }: { code: string; reason: string | null }): AgentProblem {
+  if (Object.hasOwn(AGENT_JOB_ERRORS, code) && code !== 'agent_not_ready') return { key: AGENT_JOB_ERRORS[code as keyof typeof AGENT_JOB_ERRORS] }
+  return agentProblem({ code, details: { reason, limitKey: reason } })
 }

@@ -566,6 +566,14 @@ export const ReviewQuestionsJobReport = z.object({
 })
 export type ReviewQuestionsJobReport = z.infer<typeof ReviewQuestionsJobReport>
 
+/** RVW-6's `comment_checks` report: how many comments the agent looked at, and what it said. The answers are in the threads (`SpecComment.check`). */
+export const CommentChecksJobReport = z.object({
+  kind: z.literal('comment_checks'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type CommentChecksJobReport = z.infer<typeof CommentChecksJobReport>
+
 /** RPO-16's `compare_features` report (the same capability in several systems): counts. The table is in `specs.comparisons.get`, for who may read every one of them. */
 export const CompareFeaturesJobReport = z.object({
   kind: z.literal('compare_features'),
@@ -605,7 +613,7 @@ export const RuleVerdictJobReport = z.object({
 })
 export type RuleVerdictJobReport = z.infer<typeof RuleVerdictJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, DifferenceChangesJobReport])
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, CommentChecksJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

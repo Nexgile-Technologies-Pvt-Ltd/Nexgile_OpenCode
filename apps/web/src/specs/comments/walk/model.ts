@@ -1,9 +1,8 @@
 /**
  * RVW-5: going through the findings of a document one question at a time, without React: which finding comes next, what the numbers above the
- * card say, the answers that a card offers, and the sentence that says why the agent wrote none.
+ * card say, and the answers that a card offers.
  */
-import { AGENT_JOB_ERRORS, REVIEW_WALK_LIMITS, type FindingKind, type ReviewWalk, type ReviewWalkQuestion, type ReviewWalkStep, type SpecCommentThread } from '@nexgile/platform-client'
-import { agentProblem, type AgentProblem } from '../../agent/model'
+import { REVIEW_WALK_LIMITS, type FindingKind, type ReviewWalk, type ReviewWalkQuestion, type ReviewWalkStep, type SpecCommentThread } from '@nexgile/platform-client'
 import { changeOn, type OfferedChange } from '../offers'
 
 export const WALK_PARAM = 'walk'
@@ -124,10 +123,4 @@ export function paragraphsOf(body: string, plain: (body: string, max?: number) =
   const all = body.split(/\n[^\S\n]*\n/).map((part) => plain(part, max)).filter(Boolean).join('\n\n')
   const letters = [...all]
   return letters.length > max ? `${letters.slice(0, max - 1).join('').trimEnd()}…` : all
-}
-
-/** Why the agent wrote no questions: the sentence of a job that ended, or of a refusal. */
-export function writingProblem({ code, reason }: { code: string; reason: string | null }): AgentProblem {
-  if (Object.hasOwn(AGENT_JOB_ERRORS, code) && code !== 'agent_not_ready') return { key: AGENT_JOB_ERRORS[code as keyof typeof AGENT_JOB_ERRORS] }
-  return agentProblem({ code, details: { reason, limitKey: reason } })
 }

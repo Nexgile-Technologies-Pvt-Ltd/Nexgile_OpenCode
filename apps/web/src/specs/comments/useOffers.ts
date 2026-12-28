@@ -176,7 +176,8 @@ export function useOffers(client: Pick<PlatformClient, 'call'>, ctx: SpecDocumen
     onUndo: () => void goBackTo(desk.undo()),
     onPutAway: desk.putAway,
     // the agent writes the change of a finding of its own again, never that of a person's comment
-    mayWriteAgain: (finding) => mayAsk && finding.byAgent && finding.suggestion === null,
+    // (RVW-6: a comment without a kind has "Ask agent" for that)
+    mayWriteAgain: (finding) => mayAsk && finding.byAgent && finding.kind !== null && finding.suggestion === null,
     onWriteAgain: (finding, change) => {
       const from = document.activeElement
       const place = store.placed().get(finding.id)

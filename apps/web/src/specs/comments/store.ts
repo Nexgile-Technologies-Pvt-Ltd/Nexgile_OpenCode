@@ -170,9 +170,13 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
     emit()
   }
 
-  /** Whether the event is about these threads: one of them changed, or (RVW-4) a suggestion where one that is open offers a change. */
+  /**
+   * Whether the event is about these threads: one of them changed, (RVW-6) the agent looks at some of them or is done, or (RVW-4) a suggestion
+   * where one that is open offers a change.
+   */
   const tellsOf = ({ type, documentId: changed }: ProjectEvent): boolean => {
     if (type === 'comment.changed') return changed === undefined || changed === documentId
+    if (type === 'agent_job.changed') return changed === documentId
     if (type !== 'suggestion.changed') return false
     return [...threads.values()].some(({ status, offer, other }) => status === 'open' && ((offer !== null && changed === documentId) || (other?.readable === true && other.offer !== null && other.document?.id === changed)))
   }

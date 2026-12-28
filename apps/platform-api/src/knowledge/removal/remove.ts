@@ -95,6 +95,11 @@ export async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise
   // RVW-1: a comment that says that these words contradict a document keeps what it says, without the words
   await tx.named('knowledge.removal.comment_places')`
     update spec_comment_threads set other = other - 'quote' where org_id = ${tx.orgId} and other ->> 'type' = 'file' and other ->> 'fileId' = ${fileId}`
+  // RVW-6: so does an answer of the agent about a comment, whose places are in the same form
+  await tx.named('knowledge.removal.comment_checks')`
+    update spec_comments c set read_places = (
+      select jsonb_agg(case when p ->> 'type' = 'file' and p ->> 'fileId' = ${fileId} then p - 'quote' else p end order by i) from jsonb_array_elements(c.read_places) with ordinality as x(p, i))
+    where c.org_id = ${tx.orgId} and c.read_places @> jsonb_build_array(jsonb_build_object('type', 'file', 'fileId', ${fileId}::text))`
   // the sections of a customer's list that were read from it: their headings are its words
   await tx.named('knowledge.removal.sections')`update demand_sections set title = '', heading_path = '{}' where org_id = ${tx.orgId} and file_id = ${fileId}`
   // IMP-9: the names that a vendor's notes gave a component. That there was one stays, as for a file that the reader cannot open

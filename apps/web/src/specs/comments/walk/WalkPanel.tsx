@@ -13,14 +13,15 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { LoadingStatus } from '../../../shell/LoadingState'
+import { jobProblem } from '../../agent/model'
 import type { SpecDocumentContext } from '../../editor/registries'
 import { showThreadText } from '../attach'
+import { COMMENT_BUTTON } from '../buttons'
 import { isOpenFinding } from '../kinds'
 import type { CommentPeople } from '../model'
-import { FINDING_BUTTON } from '../NotAProblem'
 import type { CommentStore } from '../store'
 import type { Offers } from '../useOffers'
-import { countSteps, paragraphsOf, waitsFor, writingProblem } from './model'
+import { countSteps, paragraphsOf, waitsFor } from './model'
 import type { WalkSaid, WalkState, WalkStore } from './store'
 import type { Walk } from './useWalk'
 import { StopButton, WalkCard } from './WalkCard'
@@ -79,7 +80,7 @@ export function WalkPanel(props: WalkPanelProps) {
           <span className="flex flex-col items-start gap-1.5">
             <span>{t('specs.comments.walk.notLoaded')}</span>
             <span className="flex gap-1.5">
-              <SecondaryButton className={FINDING_BUTTON} onClick={() => void store.load()} data-walk-retry="">
+              <SecondaryButton className={COMMENT_BUTTON} onClick={() => void store.load()} data-walk-retry="">
                 {t('specs.comments.panel.retry')}
               </SecondaryButton>
               <StopButton onStop={store.stop} />
@@ -144,7 +145,7 @@ function Said({ said, isUndoing, isLocked, onUndo }: { said: WalkSaid | null; is
         {words && t(words, { name: said.name })} {said?.reason && <span className={isProblem ? 'text-destructive' : ''}>{t(said.reason)}</span>} {said && said.dropped > 0 && <span data-walk-dropped="">{t('specs.comments.walk.said.dropped', { count: said.dropped })}</span>}
       </p>
       {(said?.undo || isUndoing) && (
-        <SecondaryButton className={`shrink-0 ${FINDING_BUTTON}`} disabled={isLocked} aria-busy={isUndoing || undefined} onClick={onUndo} data-walk-undo="">
+        <SecondaryButton className={`shrink-0 ${COMMENT_BUTTON}`} disabled={isLocked} aria-busy={isUndoing || undefined} onClick={onUndo} data-walk-undo="">
           {t(isUndoing ? 'specs.comments.offers.undoing' : 'specs.comments.offers.undo')}
         </SecondaryButton>
       )}
@@ -168,7 +169,7 @@ function Writing({ store }: { store: WalkStore }) {
         {t('specs.comments.walk.writing.hint')}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <SecondaryButton className={FINDING_BUTTON} onClick={store.goOnWithout} data-walk-without="">
+        <SecondaryButton className={COMMENT_BUTTON} onClick={store.goOnWithout} data-walk-without="">
           {t('specs.comments.walk.writing.without')}
         </SecondaryButton>
         <StopButton onStop={store.stop} />
@@ -199,7 +200,7 @@ function Done({ step, draft, store, userId }: { step: ReviewWalkStep; draft: str
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <PrimaryButton className={FINDING_BUTTON} onClick={store.goOn} data-walk-go-on="">
+        <PrimaryButton className={COMMENT_BUTTON} onClick={store.goOn} data-walk-go-on="">
           {t('specs.comments.walk.start.goOn')}
         </PrimaryButton>
         <StopButton onStop={store.stop} />
@@ -224,16 +225,16 @@ function End({ state, store, userId }: { state: WalkState; store: WalkStore; use
       </ul>
       <div className="flex flex-wrap items-center gap-2">
         {skipped > 0 && (
-          <PrimaryButton className={FINDING_BUTTON} disabled={isBusy} onClick={() => void store.start({ again: true })} data-walk-again="">
+          <PrimaryButton className={COMMENT_BUTTON} disabled={isBusy} onClick={() => void store.start({ again: true })} data-walk-again="">
             {t('specs.comments.walk.end.again', { count: skipped })}
           </PrimaryButton>
         )}
         {walk.others > 0 && skipped === 0 && (
-          <PrimaryButton className={FINDING_BUTTON} disabled={isBusy} onClick={() => void store.start()} data-walk-others="">
+          <PrimaryButton className={COMMENT_BUTTON} disabled={isBusy} onClick={() => void store.start()} data-walk-others="">
             {t('specs.comments.walk.start.goOn')}
           </PrimaryButton>
         )}
-        <SecondaryButton className={FINDING_BUTTON} onClick={store.stop} data-walk-close="">
+        <SecondaryButton className={COMMENT_BUTTON} onClick={store.stop} data-walk-close="">
           {t('specs.comments.walk.end.close')}
         </SecondaryButton>
       </div>
@@ -250,7 +251,7 @@ function Card({ ctx, comments, walk: { store, state }, offers, people, placeAt, 
   if (!finding || !isOpenFinding(finding)) return <LoadingStatus>{t('specs.comments.panel.loading')}</LoadingStatus>
   const { writing } = state.walk!
   const isGone = finding.orphanedAt !== null && !comments.placed().has(finding.id)
-  const problem = writing.state === 'failed' && writing.problem ? writingProblem(writing.problem) : null
+  const problem = writing.state === 'failed' && writing.problem ? jobProblem(writing.problem) : null
   const [first, ...replies] = finding.comments.filter((one) => !one.deletedAt)
   const last = replies.at(-1)
   return (

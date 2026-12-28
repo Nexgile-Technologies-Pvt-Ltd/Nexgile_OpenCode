@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import type { FindingKind } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { shownText } from '../editor/shown-text'
+import { COMMENT_BUTTON } from './buttons'
 import { KindField } from './KindField'
 import { CommentComposer, type SendAgain } from './MentionPicker'
 import { draftKey, type DraftStore, type MentionCandidate } from './model'
@@ -18,6 +19,8 @@ import type { NewThreadDraft } from './store'
 export interface NewCommentPopoverProps {
   documentId: string
   draft: NewThreadDraft
+  /** RVW-6: `@agent` in the comment asks the agent about it. */
+  hasAgent?: boolean
   people: readonly MentionCandidate[]
   drafts: DraftStore
   busy: boolean
@@ -58,11 +61,11 @@ export function NewCommentPopover(props: NewCommentPopoverProps) {
             <span className="flex flex-col items-start gap-1.5">
               <span>{t(props.error)}</span>
               {props.onExisting ? (
-                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onExisting} data-comment-existing="">
+                <SecondaryButton className={COMMENT_BUTTON} onClick={props.onExisting} data-comment-existing="">
                   {t('specs.comments.kinds.openExisting')}
                 </SecondaryButton>
               ) : (
-                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} disabled={props.busy} data-comment-retry="">
+                <SecondaryButton className={COMMENT_BUTTON} onClick={props.onRetry} disabled={props.busy} data-comment-retry="">
                   {t('specs.comments.panel.retry')}
                 </SecondaryButton>
               )}
@@ -94,6 +97,7 @@ export function NewCommentPopover(props: NewCommentPopoverProps) {
         onSend={props.onPost}
         onCancel={props.onCancel}
         sendAgain={props.sendAgain}
+        hasAgent={props.hasAgent}
       />
     </section>
   )

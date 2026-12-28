@@ -485,6 +485,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.codeUses.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-uses/start) | person | 6 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-4 |
 | `specs.collab.socket` (GET /api/v1/orgs/:orgId/collab) | — | none | — | exempt: opens only with a single-use ticket of `specs.collab.ticket`; the socket limits connections and messages (Specs, below) | SPC-02 |
 | `specs.collab.ticket` (POST /api/v1/orgs/:orgId/documents/:documentId/collab-ticket) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
+| `specs.commentChecks.ask` (POST /api/v1/orgs/:orgId/documents/:documentId/comment-threads/ask-agent) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.comments.counts` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/comment-counts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.createThread` (POST /api/v1/orgs/:orgId/documents/:documentId/comment-threads) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.delete` (DELETE /api/v1/orgs/:orgId/comments/:commentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |

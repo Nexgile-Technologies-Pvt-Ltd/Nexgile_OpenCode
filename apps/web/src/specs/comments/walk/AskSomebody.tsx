@@ -5,8 +5,8 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { PersonInput } from '../../components/PersonPicker'
 import type { Pickable } from '../../org-people'
+import { COMMENT_BUTTON } from '../buttons'
 import type { MentionCandidate } from '../model'
-import { FINDING_BUTTON } from '../NotAProblem'
 
 export interface AskSomebodyProps {
   people: readonly MentionCandidate[]
@@ -84,10 +84,10 @@ export function AskSomebody({ people, userId, isBusy, onAsk, onCancel }: AskSome
         </p>
       )}
       <div className="flex flex-wrap gap-1.5">
-        <PrimaryButton type="submit" className={FINDING_BUTTON} disabled={isBusy} aria-busy={isBusy || undefined} data-walk-ask-send="">
+        <PrimaryButton type="submit" className={COMMENT_BUTTON} disabled={isBusy} aria-busy={isBusy || undefined} data-walk-ask-send="">
           {t('specs.comments.walk.ask.send')}
         </PrimaryButton>
-        <SecondaryButton className={FINDING_BUTTON} disabled={isBusy} onClick={onCancel} data-walk-ask-cancel="">
+        <SecondaryButton className={COMMENT_BUTTON} disabled={isBusy} onClick={onCancel} data-walk-ask-cancel="">
           {t('specs.comments.kinds.cancel')}
         </SecondaryButton>
       </div>

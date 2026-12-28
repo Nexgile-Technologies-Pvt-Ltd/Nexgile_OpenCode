@@ -144,6 +144,7 @@ import { HANDOFF_ROUTES } from './schemas/handoff.ts'
 import { CODE_INDEX_ROUTES } from './schemas/code-index.ts'
 import { CODE_REPOSITORIES_ROUTES } from './schemas/specs-code-repositories.ts'
 import { SPECS_CHECKS_ROUTES } from './schemas/specs-checks.ts'
+import { SPECS_COMMENT_CHECK_ROUTES } from './schemas/specs-comment-checks.ts'
 import { SPECS_COMMENTS_ROUTES } from './schemas/specs-comments.ts'
 import { SPECS_OFFER_ROUTES } from './schemas/specs-offers.ts'
 import { SPECS_APPROVAL_TEMPLATE_ROUTES } from './schemas/specs-approval-templates.ts'
@@ -325,6 +326,7 @@ export const ROUTES = {
   ...SPECS_DEPUTY_ROUTES,
   ...SPECS_CHECKS_ROUTES,
   ...SPECS_COMMENTS_ROUTES,
+  ...SPECS_COMMENT_CHECK_ROUTES,
   ...SPECS_OFFER_ROUTES,
   ...SPECS_REVIEW_WALK_ROUTES,
   ...SPECS_APPROVAL_ROUTES,

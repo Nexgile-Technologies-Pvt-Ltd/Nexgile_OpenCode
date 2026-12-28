@@ -1845,6 +1845,12 @@ The base tables:
   `spec_agent_chat_messages`). They tell `agents_at_work` that the list of a project changed, never what: only when the state or the step is
   another one, not for each word of an answer. No table changes.
 - `0472_agents_at_work_index.sql` (SHL-4) adds two indexes to `automation_runs`: what ended lately, and what waits for a decision.
+- `0473_comment_checks.sql` (RVW-6, [comments.md](../specs/comments.md#ask-the-agent)) lets a person ask the agent whether a comment is
+  right. `spec_comment_threads` gets `asked_by`, `asked_at` and `asked_job` (who asked, when, and the job that looks at it; empty again
+  once its answer is written), `asked_problem` (why that job left no answer) and `offer_by` (which comment of the thread offers its
+  change). `spec_comments` gets `verdict` (`right`, `not_right` or `cannot_tell`: the comment is such an answer), `read_places` (the
+  documents, files and code it rests on, at most 6) and `might_know` (the person who might know). People are set to null. Two checks,
+  added `not valid` and then validated. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

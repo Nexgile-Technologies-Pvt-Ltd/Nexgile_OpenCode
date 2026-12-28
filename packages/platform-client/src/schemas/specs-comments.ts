@@ -79,6 +79,9 @@ export const COMMENT_LIMITS = {
   reasonChars: 200,
   /** RVW-1: documents with open findings one answer counts. */
   countedDocuments: 10_000,
+  /** RVW-6: comments that the agent is asked about at once, and the places that one answer of it names. */
+  asksAtOnce: 20,
+  checkPlaces: 6,
 } as const
 
 /** A mention in a body: `@[Display Name](user:<uuid>)`. The name is what the writer saw; the id decides. */
@@ -206,6 +209,33 @@ export const CommentSuggestion = z.strictObject({
 })
 export type CommentSuggestion = z.infer<typeof CommentSuggestion>
 
+/**
+ * RVW-6: what the agent said when a person asked it about a comment: the comment is right, it is not, or nothing that the agent read
+ * says so.
+ */
+export const COMMENT_VERDICTS = ['right', 'not_right', 'cannot_tell'] as const
+export type CommentVerdict = (typeof COMMENT_VERDICTS)[number]
+
+/** `read`: the places that the answer rests on, as the reader may see them. `mightKnow`: with `cannot_tell`, the person to ask next. */
+export const CommentCheck = z.strictObject({
+  verdict: z.enum(COMMENT_VERDICTS),
+  read: z.array(CommentPlace).max(COMMENT_LIMITS.checkPlaces),
+  mightKnow: z.strictObject({ userId: Id, name: z.string().max(200).nullable() }).nullable(),
+})
+export type CommentCheck = z.infer<typeof CommentCheck>
+
+/** RVW-6: the agent looks at the comment (`asking`), or gave no answer (`failed`) for the reason `problem`: until it is asked again, or for a day. */
+export const ThreadAsked = z.strictObject({
+  state: z.enum(['asking', 'failed']),
+  /** Who asked. */
+  by: Id.nullable(),
+  byName: z.string().max(200).nullable(),
+  at: Timestamp,
+  /** The `errorCode` of the agent's job with its detail, or one of `COMMENT_CHECK_PROBLEMS`. */
+  problem: z.strictObject({ code: z.string().max(60), reason: z.string().max(200).nullable() }).nullable(),
+})
+export type ThreadAsked = z.infer<typeof ThreadAsked>
+
 export const SpecComment = z.strictObject({
   id: Id,
   threadId: Id,
@@ -222,6 +252,8 @@ export const SpecComment = z.strictObject({
   createdAt: Timestamp,
   /** Its ready attachments, oldest first (SPC-17; none once the comment is deleted). */
   attachments: z.array(AttachmentSummary).max(ATTACHMENT_LIMITS.perComment),
+  /** RVW-6: it is the agent's answer to "is this comment right?". Absent for any other comment. */
+  check: CommentCheck.optional(),
 })
 export type SpecComment = z.infer<typeof SpecComment>
 
@@ -272,6 +304,8 @@ export const SpecCommentThread = z.strictObject({
   notAProblem: Id.nullable(),
   /** RVW-4: the suggestion that waits for an open thread, or that settled a resolved one. */
   suggestion: CommentSuggestion.nullable(),
+  /** RVW-6: a person asked the agent about it, and its answer is not there. Absent otherwise. */
+  asked: ThreadAsked.optional(),
   /** In the order they arrived. */
   comments: z.array(SpecComment).max(COMMENT_LIMITS.commentsPerThread),
 })
