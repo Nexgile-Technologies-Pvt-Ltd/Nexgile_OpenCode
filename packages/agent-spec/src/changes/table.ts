@@ -433,6 +433,10 @@ const AGENT: Shape = {
     role: text,
     instructions: text,
     model: value(),
+    // each label keeps some models away from what this agent reads
+    model_labels: { as: 'set', one: guards(), optional: true },
+    temperature: value(neutral, { ...optional, ...sameAmount }),
+    top_p: value(neutral, { ...optional, ...sameAmount }),
     mode: value(more(rank('read', 'act'))),
     tools: { as: 'set', one: more(writes) },
     knows: { as: 'set', one: neutral, optional: true },

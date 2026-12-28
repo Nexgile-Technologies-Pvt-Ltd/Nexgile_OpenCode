@@ -12,6 +12,7 @@ interface Installed {
   /** Not there in a Runtime of an older version. */
   missingAccess?: MissingAccess[]
   /** Only there when the release uses a part that is switched off in the area. */
+  missingLabels?: Array<{ role: string; agent: string; labels: string[] }>
   missingFeatures?: string[]
   /** Only there when an account at a business system is missing, or may not do enough. */
   missingAccounts?: MissingAccount[]
@@ -46,12 +47,13 @@ export const install: Command = {
       if (err instanceof CommandError && err.more.reason === 'package_invalid') return mistakes(err)
       throw err
     }
-    const { release, missingConnections, missingModels, missingReserves, missingAccess, missingAccounts, missingFeatures = [] } = installed
+    const { release, missingConnections, missingModels, missingReserves, missingAccess, missingAccounts, missingLabels = [], missingFeatures = [] } = installed
     const { name } = runtime.area
     const is = `${release.package} ${release.version} is installed in ${name}`
     const lacks = [
       ...(missingConnections.length > 0 ? [`Before it can be activated, ${name} needs ${listed(missingConnections, 'connection')}.`] : []),
       ...(missingModels.length > 0 ? [`Before it can be activated, the settings of the Runtime have to name a model for ${listed(missingModels, 'role')} in ${name}.`] : []),
+      ...missingLabels.map(({ role, agent, labels }) => `Before it can be activated, the role "${role}" in ${name} needs a model of a connection with ${listed(labels, 'label')}: the agent "${agent}" asks for ${labels.length === 1 ? 'it' : 'them'}.`),
       ...(missingFeatures.length > 0 ? [`Before it can be activated, the settings of the Runtime have to switch on ${listed(missingFeatures, 'part')} in ${name}: "features: [${missingFeatures.join(', ')}]".`] : []),
     ]
     return {

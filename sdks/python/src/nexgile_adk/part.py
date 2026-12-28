@@ -65,6 +65,10 @@ def amount_text(value: Amount) -> str:
     return value if isinstance(value, str) else str(literal(value))
 
 
+def maybe_amount(value: Amount | None) -> str | None:
+    return None if value is None else amount_text(value)
+
+
 def duration_text(value: Duration) -> str:
     if isinstance(value, str):
         return value

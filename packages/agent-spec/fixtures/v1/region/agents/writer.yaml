@@ -1,0 +1,27 @@
+id: writer
+title: Writes letters
+role: You write letters to customers of a shop in Europe.
+instructions: |
+  Write a friendly letter that answers the question. Let your helper translate it.
+model: main
+model_labels: [eu]
+temperature: "0.2"
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    question: { type: string, maxLength: 20000 }
+  required: [question]
+output:
+  type: object
+  properties:
+    letter: { type: string, maxLength: 5000 }
+  required: [letter]
+team:
+  helpers:
+    - agent: translator
+budget:
+  money: { amount: "0.10", currency: EUR }
+max_model_calls: 5
+timeout: 5m

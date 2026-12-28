@@ -222,6 +222,9 @@ timeout: 5m
 | `role` | yes | text | Who the agent is, in a few sentences. |
 | `instructions` | yes | text | What the agent has to do, and what it must not do. |
 | `model` | yes | text | The role of the model in models.yaml, such as "main". |
+| `model_labels` |  | list: text | Labels that each model of this agent and of its helpers must have, such as "eu". An administrator of the area says which connection has them. A model without one of them never answers for this agent, also when all others are away. |
+| `temperature` |  | text | How different the answers of the model may be, in quotes: "0" nearly always gives the same one, "1" more than one. An area says how far an agent may go. Without it, the setting of the area holds. A model that does not know it answers without it. |
+| `top_p` |  | text | From how many of the likely next words the model chooses, in quotes: "0.9" leaves out the most unlikely ones. Without it, the setting of the area holds. Choose this or "temperature": many models take only one of them. |
 | `mode` | yes | `read`, `act` | "read": it can only look. "act": it may also use the actions in its list. |
 | `tools` | yes | list: text | Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible. |
 | `knows` |  | list: text | Objects and rules that the agent is told about: "object:invoice". |

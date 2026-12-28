@@ -37,7 +37,7 @@ const PLAIN: How = { as: v.plain }
 
 const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // names, titles, versions and references by their id
-  ...all('action.connection action.object action.depends_on.value agent.model agent.skills agent.title branch.title', PLAIN),
+  ...all('action.connection action.object action.depends_on.value agent.model agent.model_labels agent.skills agent.temperature agent.top_p agent.title branch.title', PLAIN),
   ...all('fact.from fact.link fact.to thing.about thing.also thing.kind thing.name', PLAIN),
   ...all('call.action call.columns call.digest call.function call.method call.path call.resource call.table call.tool call.version check.read connection.app connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
   ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),

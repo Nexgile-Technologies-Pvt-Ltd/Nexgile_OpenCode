@@ -27,6 +27,8 @@ export const PACKAGE_LIMITS = {
   connections: 100,
   models: 20,
   skills: 100,
+  /** Labels that the models of one agent must have. */
+  modelLabels: 20,
   /** Prompts of servers in the instructions of one agent. */
   promptsOfAgent: 10,
   /** Characters of the text of one skill. */

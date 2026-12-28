@@ -17,7 +17,7 @@ from typing import Literal, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.errors import WrongPackage
-from nexgile_adk.part import Amount, amount_text, written
+from nexgile_adk.part import Amount, maybe_amount, written
 
 __all__ = [
     "ColumnRight", "Fields", "Group", "Shape", "boolean", "choice", "date", "decimal", "email", "field", "file", "integer", "list", "moment", "object", "openapi", "sql", "text", "time", "uri",
@@ -85,7 +85,7 @@ def decimal(
     """
     return _shape(
         "string", optional, title, description, nullable, format="decimal",
-        minimum=None if minimum is None else amount_text(minimum), maximum=None if maximum is None else amount_text(maximum),
+        minimum=maybe_amount(minimum), maximum=maybe_amount(maximum),
         currency=currency, currency_field=currency_field, sent_as="number" if sent_as_number else None,
     )  # fmt: skip
 

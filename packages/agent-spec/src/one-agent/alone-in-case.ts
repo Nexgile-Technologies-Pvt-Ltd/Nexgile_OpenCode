@@ -11,7 +11,7 @@ import { policyHeads, type PolicyScope } from '../policy/index.ts'
 import { type Agent, type AgentPackage, type AskStep, type DataSchema, formShape, listsInside, type Money, type ObjectData, type Rule, type Step, type Workflow } from '../schema/index.ts'
 import { helpersOf } from './at-work.ts'
 import { Impossible } from './impossible.ts'
-import { limitsOf, modelOf, notesOnModel, partFor, type Share, toolsOf, words } from './join.ts'
+import { labelsOf, limitsOf, modelOf, notesOnModel, partFor, type Share, toolsOf, words } from './join.ts'
 
 /** When no `end` was reached, and when something failed for good. */
 const NO_END = 'no-end'
@@ -40,7 +40,8 @@ export function aloneInCase(pkg: AgentPackage, workflow: Workflow): Alone {
     id,
     title: workflow.title,
     ...words('You do a whole case of a company alone, from its start to its end. You are exact, and you never say that something is done when no tool has done it.', instructionsOf(workflow, work, agents)),
-    model,
+    ...model,
+    ...labelsOf(agents),
     ...toolsOf(agents, [...work.tools]),
     input: workflow.input,
     output: {
@@ -76,7 +77,7 @@ export function aloneInCase(pkg: AgentPackage, workflow: Workflow): Alone {
   return {
     step,
     steps: work.steps,
-    notes: [...notesOnModel(model, agents), ...work.notes],
+    notes: [...notesOnModel(model.model, agents), ...work.notes],
     into: (into) => ({
       ...into,
       agents: { ...into.agents, [id]: agent },

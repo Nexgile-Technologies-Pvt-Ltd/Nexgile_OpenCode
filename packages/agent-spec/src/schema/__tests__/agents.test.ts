@@ -35,6 +35,26 @@ describe('an agent', () => {
     for (const [field, value, place] of over) expect(places(AgentSchema, { ...largestAgent, [field]: value })).toEqual([place])
   })
 
+  test('how different the answers may be is a number in quotes, and labels are names that stand there once', () => {
+    for (const temperature of ['0', '0.0', '0.25', '1', '1.99', '2', '2.0', '2.00']) valid(AgentSchema, agent({ temperature }))
+    for (const top_p of ['0', '0.05', '0.9', '1', '1.0', '1.00']) valid(AgentSchema, agent({ top_p }))
+    valid(AgentSchema, agent({ model_labels: Array.from({ length: L.modelLabels }, (_, index) => `label-${index}`) }))
+    expect(onlyProblem(AgentSchema, agent({ temperature: 0.2 }), 'temperature')).toBe('Here stands the number 0.2, but it has to be a text. Put it in quotes: "0.2".')
+    const range = 'with at most two digits after the point'
+    for (const wrong of ['2.01', '3', '-0.1', '0.123', '.5', '1.', '1e0', '0,5', '', ' 1', 'hot', '00.1']) expect(onlyProblem(AgentSchema, agent({ temperature: wrong }), 'temperature')).toBe(`Write a number from 0 to 2 in quotes, ${range}: "0.2".`)
+    for (const wrong of ['1.01', '2', '-0', '0.999']) expect(onlyProblem(AgentSchema, agent({ top_p: wrong }), 'top_p')).toBe(`Write a number from 0 to 1 in quotes, ${range}: "0.9".`)
+    const labels: [unknown, string][] = [
+      [[], 'model_labels wrong_value'],
+      ['eu', 'model_labels wrong_type'],
+      [['EU'], 'model_labels[0] wrong_value'],
+      [['eu', 'eu'], 'model_labels[1] wrong_value'],
+      [Array.from({ length: L.modelLabels + 1 }, (_, index) => `label-${index}`), 'model_labels too_large'],
+    ]
+    for (const [value, place] of labels) expect(places(AgentSchema, agent({ model_labels: value }))).toEqual([place])
+    // which models step in is for the area to say
+    expect(places(AgentSchema, agent({ next: ['another'] }))).toEqual(['next unknown_field'])
+  })
+
   test('a sign of life is one short question and nothing else', () => {
     valid(AgentSchema, agent({ sign_of_life: { question: 'Which refunds do you take care of?' } }))
     expect(onlyProblem(AgentSchema, agent({ sign_of_life: {} }), 'sign_of_life.question')).toStartWith('The field "question" is missing.')
@@ -89,7 +109,8 @@ describe('an agent', () => {
 
   test('an unknown field is named, with the one that was meant', () => {
     expect(onlyProblem(AgentSchema, agent({ max_modelcalls: 3 }), 'max_modelcalls')).toContain('Did you mean "max_model_calls"?')
-    expect(onlyProblem(AgentSchema, agent({ temprature: 3 }), 'temprature')).toContain('Possible here: id, title')
+    expect(onlyProblem(AgentSchema, agent({ temprature: 3 }), 'temprature')).toContain('Did you mean "temperature"?')
+    expect(onlyProblem(AgentSchema, agent({ creativity: 3 }), 'creativity')).toContain('Possible here: id, title')
     expect(places(AgentSchema, agent({ foo: 1, bar: 2 }))).toEqual(['foo unknown_field', 'bar unknown_field'])
     expect(onlyProblem(AgentSchema, agent({ budget: { ...smallestAgent.budget, usd: 1 } }), 'budget.usd')).toContain('"usd"')
   })
