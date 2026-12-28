@@ -136,7 +136,7 @@ The lists come out of that file. After a change of it: `bun scripts/agent-new-pa
 
 Each field of the new step is [a new field](#a-new-field) too: `bun scripts/agent-new-parts.ts field <name>` says what is left for it.
 
-Then run `cd packages/agent-spec && bun run docs`, and the tests of `packages/agent-spec`, `packages/agent-runtime`, `packages/adk`, `apps/agent-runtime`, `apps/agent-console` and `apps/web/src/studio`, with those of the Python kit. Some tests count the kinds, and fail until the number in them is right: `src/hints/__tests__/hints.test.ts` of `packages/agent-spec`, `src/kit/__tests__/examples.test.ts` and `editor.test.ts` of `packages/adk`. Two keep pictures of all forms, which `bun test -u <file>` writes again: `src/forms/__tests__/forms.test.ts` of `packages/agent-spec`, and `edit/__tests__/new-things.test.ts` in `apps/web/src/studio`.
+Then run `cd packages/agent-spec && bun run docs`, and the tests of `packages/agent-spec`, `packages/agent-runtime`, `packages/adk`, `apps/agent-runtime`, `apps/agent-console` and `apps/web/src/studio`, with those of the Python kit. Some tests count the kinds, and fail until the number in them is right: `src/hints/__tests__/hints.test.ts` of `packages/agent-spec`, `src/kit/__tests__/examples.test.ts` and `editor.test.ts` of `packages/adk`, `canvas/__tests__/picture.test.ts` of `apps/web/src/studio`. Its `__tests__/data-words.test.ts` names one step of the package `everything` by its place, so put yours behind that one or write the new place. Two keep pictures of all forms, which `bun test -u <file>` writes again: `src/forms/__tests__/forms.test.ts` of `packages/agent-spec`, and `edit/__tests__/new-things.test.ts` in `apps/web/src/studio`.
 
 ### A new kind of connection
 
