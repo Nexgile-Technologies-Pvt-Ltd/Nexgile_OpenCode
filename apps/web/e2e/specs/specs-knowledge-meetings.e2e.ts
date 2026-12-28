@@ -20,7 +20,7 @@ import { literal, systemSql } from './support/chat-turns.ts'
 import { connectModel } from './support/connect-model.ts'
 import { barAction, DESK, dialogOf, fileOf, noWiderThanScreen } from './support/knowledge-shop.ts'
 import { cardLines, cardOf, cards, keepRecording, meetingOf, meetingShop, panelOf, PRICES_MEETING, putFound, RETURNS_MEETING, uploadFile, uploadMeeting, WEEKLY_MEETING, type MeetingShop } from './support/meeting.ts'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -166,6 +166,38 @@ test('another page for a decision, a contradiction with both sides, and what was
     await expect(line(page, 202)).toHaveAttribute('data-spoken-shown', '')
     await expect(page.locator('[data-knowledge-player]')).toHaveCount(0)
     await expectNoSeriousViolations(page)
+  })
+
+  await test.step('what nobody decided stays as an open point, once, and says where it comes from', async () => {
+    const open = panelOf(page).locator('[data-meeting-talked] li').first()
+    const keep = open.locator('[data-meeting-keep-open]')
+    const points = async () => (await clientOf(team).call('specs.openPoints.list', { params: shop.params, query: {} })).items
+    // an answer that does not come is said, and the same press tries it again
+    await page.route(/\/open-points$/, (route) => route.abort())
+    team.people[EDITOR]!.consoleGuard.allow(/ERR_FAILED/)
+    await keep.click()
+    await expect(open.getByRole('alert')).toBeVisible()
+    await page.unroute(/\/open-points$/)
+    await keep.click()
+    await expect(open.locator('[data-meeting-kept]')).toContainText(words('keptOpen'))
+    await expect(keep).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+    const [kept, ...more] = await points()
+    expect(more).toEqual([])
+    expect(kept).toMatchObject({ kind: 'assumption', state: 'open', assumed: null, ownerId: userIdOf(team, EDITOR) })
+
+    // after a reload the page does not know of it, and leads to the one that is there
+    await reloadShown(page, team, panelOf(page))
+    team.people[EDITOR]!.consoleGuard.allow(/status of 409/)
+    await keep.focus()
+    await page.keyboard.press('Enter')
+    await expect(open.locator('[data-meeting-open-point]')).toHaveText(words('openPoint', { number: kept!.number }))
+    expect(await points()).toHaveLength(1)
+    await open.locator('[data-meeting-open-point]').click()
+    await expect(page.getByRole('heading', { name: kept!.title })).toBeVisible()
+    await expect(page.locator('main')).toContainText('It was not decided:')
+    await page.goBack()
+    await expect(cards(page)).toHaveCount(5)
   })
 
   await test.step('Put them elsewhere: a page that is there, and one that is not', async () => {

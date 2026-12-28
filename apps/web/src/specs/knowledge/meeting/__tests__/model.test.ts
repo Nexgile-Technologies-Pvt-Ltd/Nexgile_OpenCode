@@ -1,9 +1,9 @@
 /** KNW-4: which files are a meeting, what the cards say and link to, what one press sends, and which lines of a text decided something. */
 import { describe, expect, test } from 'bun:test'
-import type { KnowledgeFile, MeetingPoint, SpecTree } from '@nexgile/platform-client'
+import { CreateOpenPointBody, OPEN_POINT_LIMITS, type KnowledgeFile, type MeetingPoint, type SpecTree } from '@nexgile/platform-client'
 import { shownLines } from '@nexgile/file-readers/transcript-text'
 import { en } from '../../../__tests__/fixtures'
-import { canMove, canTake, changeWords, decidedIn, decisionsIn, foldersOf, isMarkedWhole, isTranscript, matchingPages, mayBeMeeting, outcomeWords, pageHref, pagesOf, partAt, placeWords, pointsAtLine, resultHref, secondOfHeading, talkedAbout, timeWords, todosIn, toSuggest } from '../model'
+import { canMove, canTake, changeWords, decidedIn, decisionsIn, foldersOf, isMarkedWhole, isTranscript, matchingPages, mayBeMeeting, openPointOf, outcomeWords, pageHref, pagesOf, partAt, placeWords, pointsAtLine, resultHref, secondOfHeading, talkedAbout, timeWords, todosIn, toSuggest } from '../model'
 import { countWords, takenWords } from '../MeetingPanel'
 import { ADDRESS, ME, OLIVIA, page, point } from './fixtures'
 
@@ -170,5 +170,24 @@ describe('another place', () => {
   test('a project with nothing in it', () => {
     const empty = { specs: [], documents: [], features: [], tree: { version: 1, folders: [], places: [] } } as unknown as SpecTree
     expect([pagesOf(empty), foldersOf(empty)]).toEqual([[], []])
+  })
+})
+
+describe('what nobody decided, kept as an open point', () => {
+  const asked = point({ kind: 'discussed', text: 'What happens with\na basket that nobody touched?', short: 'old baskets', quote: 'What do we do with it?', second: 160, speaker: 'Rosa', place: null })
+
+  test('the question without an answer, and who asked it, where', () => {
+    expect(openPointOf(t, asked, 'talk.vtt')).toEqual({ kind: 'assumption', title: 'What happens with a basket that nobody touched?', note: 'Rosa at 2:40 in talk.vtt. It was not decided:\nWhat do we do with it?' })
+    expect(openPointOf(t, { ...asked, speaker: null }, 'talk.vtt').note).toStartWith('A participant at 2:40')
+    expect(openPointOf(t, { ...asked, second: null, speaker: null }, 'notes.md').note).toBe('Talked about in notes.md, not decided:\nWhat do we do with it?')
+    expect(openPointOf(t, { ...asked, text: '' }, 'talk.vtt').title).toBe('old baskets')
+  })
+  test('of a file that not everybody can open only the question goes on', () => {
+    expect(openPointOf(t, asked, null)).toEqual({ kind: 'assumption', title: 'What happens with a basket that nobody touched?' })
+  })
+  test('the server takes the longest question and quote', () => {
+    const body = openPointOf(t, { ...asked, text: '\u{1F9FA}'.repeat(2000), quote: 'x'.repeat(1000) }, 'a'.repeat(255))
+    expect(Array.from(body.title)).toHaveLength(OPEN_POINT_LIMITS.titleChars)
+    expect(CreateOpenPointBody.safeParse(body).success).toBe(true)
   })
 })

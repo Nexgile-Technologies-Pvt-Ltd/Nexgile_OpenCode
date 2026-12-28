@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { MeetingPoint, MeetingPoints, MeetingReading } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { useFlag } from '../../../shell/flags'
 import { LoadingStatus } from '../../../shell/LoadingState'
 import { sessionStore } from '../../../shell/session'
 import { wordingOfSpace } from '../../../shell/space-wording'
@@ -19,6 +20,7 @@ import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { LINK, MeetingCard, MinuteButton, Said } from './MeetingCard'
 import { canMove, canTake, decisionsIn, outcomeWords, resultHref, talkedAbout, todosIn, toSuggest, type PageAddress } from './model'
 import type { MeetingAt, MeetingClient, MeetingProblem } from './store'
+import { TalkedAbout } from './TalkedAbout'
 import type { OpenMeeting } from './useMeeting'
 
 const MeetingPlaceDialog = lazy(() => import('./MeetingPlaceDialog'))
@@ -35,6 +37,8 @@ interface MeetingPanelProps {
   at: MeetingAt
   address: PageAddress
   client: MeetingClient
+  /** The name of the file. */
+  fileName: string
   /** What was said in it is its text: without a press the panel says what it can do. */
   isTranscript: boolean
   /** The recording is kept, and a minute can be played. */
@@ -148,13 +152,14 @@ type FoundProps = MeetingPanelProps & { meeting: MeetingPoints; reading: Meeting
 
 function Found(props: FoundProps) {
   const { t } = useTranslation()
-  const { open, meeting, reading, at, address, client, hasRecording } = props
+  const { open, meeting, reading, at, address, client, fileName, hasRecording } = props
   const { store, state } = open
   const { points, mayTake } = meeting
   const me = sessionStore.snapshot().session?.user.id ?? ''
   const decisions = decisionsIn(points)
   const todos = todosIn(points)
   const talked = talkedAbout(points)
+  const mayKeep = useFlag('specs.open_points', at.orgId) && mayTake
   const chosen = toSuggest(points)
   const isBusy = state.busy !== null
   const [isMoving, setMoving] = useState(false)
@@ -243,13 +248,9 @@ function Found(props: FoundProps) {
         {talked.length > 0 && (
           <section aria-label={t('specs.knowledge.meeting.talked')} className="flex min-w-0 flex-col gap-2" data-meeting-talked="">
             <h3 className="font-semibold">{t('specs.knowledge.meeting.talked')}</h3>
+            {meeting.isRestricted && mayKeep && <p className={QUIET} data-meeting-open-restricted="">{t('specs.knowledge.meeting.restrictedOpen')}</p>}
             <ul className="flex min-w-0 flex-col gap-2">
-              {talked.map((point) => (
-                <li key={point.id} className="flex min-w-0 items-start gap-2 text-label-sm" data-meeting-talked-about={point.state}>
-                  <span className="min-w-0 flex-1 wrap-anywhere"><span dir="auto">{point.short}</span>{point.state === 'dropped' && <span className="text-foreground/70"> {point.droppedSecond === null ? t('specs.knowledge.meeting.dropped') : t('specs.knowledge.meeting.droppedAt', { time: clockOf(point.droppedSecond) })}</span>}</span>
-                  {point.second !== null && <MinuteButton second={point.second} hasRecording={hasRecording} onShow={open.show} />}
-                </li>
-              ))}
+              {talked.map((point) => <TalkedAbout key={point.id} point={point} at={at} address={address} client={client} file={meeting.isRestricted ? null : fileName} mayKeep={mayKeep} hasRecording={hasRecording} onShow={open.show} />)}
             </ul>
           </section>
         )}

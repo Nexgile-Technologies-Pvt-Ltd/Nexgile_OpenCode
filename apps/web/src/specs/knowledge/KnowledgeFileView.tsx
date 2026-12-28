@@ -222,6 +222,7 @@ function MeetingOf(p: KnowledgeFileViewProps & { meeting: OpenMeeting | null }) 
           at={{ orgId: actions.orgId, projectId: p.projectId, fileId: file.id }}
           address={{ orgSlug: p.orgSlug, projectKey: p.projectKey }}
           client={p.client}
+          fileName={file.name}
           isTranscript={isTranscript(file)}
           hasRecording={canListen(file)}
           onDescribe={isImageFile(file) && actions.canManage ? describe : null}
