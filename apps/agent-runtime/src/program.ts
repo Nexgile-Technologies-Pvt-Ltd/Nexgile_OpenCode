@@ -19,6 +19,7 @@ import { createRecordVerifier, currentSigner, recordRetry, setRecordDays, signer
 import { holdRunThatGoesOn, type ReleasesOptions } from '@nexgile/agent-runtime/releases'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import type { ConnectorsParts } from '@nexgile/agent-runtime/connectors'
+import { ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
 import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
@@ -32,7 +33,7 @@ import { createAreaSettings } from './area-settings-part.ts'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { type ChannelsOf, createChannels } from './channels-part.ts'
 import { createConversations, talksIn } from './conversations-part.ts'
-import { connectorsInWorld, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections } from './connectors-part.ts'
+import { connectorsInWorld, createAreaAccess, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections } from './connectors-part.ts'
 import { countingPart } from './counting.ts'
 import { createEngine, enginePart } from './engine-part.ts'
 import { createDoor } from './door-part.ts'
@@ -328,18 +329,20 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, content, files, log, clock })
     const stops = new StoredStops({ store, record, clock })
     const code = new CodeDesk({ store, clock, record, content, stops, boxes: settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch }), isHere: (area) => hasFeature(settings, area, 'sealed_box') })
-    const releases = createReleases({ settings, areaSettings, store, clock, inTest: options.inTest, onChange: () => search.ring() }, closing.signal)
+    const releases = createReleases({ settings, areaSettings, store, clock, inTest: options.inTest, onChange: () => search.ring(), accounts: (tx, pkg) => readyConnections.needsIn(tx, pkg) }, closing.signal)
     const tape = recording && new Tape({ store, files, log, path: tapeIn(recording.folder), play })
     const vendors = await createModels({ settings, areaSettings, env, network, store, stops, releases, clock, machineClock, log })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
     const search = createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, clock, machineClock, log }, options.search)
     const secrets = createSecrets({ settings, store, network, env, clock: machineClock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
+    const areaAccess = createAreaAccess({ settings, store, network, secrets, clock })
     const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, clock, log }, options.workerTimes)
     const worker = new WorkerConnector(workers)
     const toolChanged: ConnectorsParts['toolChanged'] = ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen)
-    const connectors = await createConnectors({ settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, log, toolChanged, documentsFetch: options.documentsFetch, clock })
-    const trySystems = new TrySystems({ settings, store, clock, fetch: network.fetch, log, connect: (urlOf) => connectorsInWorld({ settings, store, network, secrets, toolChanged, clock }, urlOf) }, options.tryTimes?.systemsMs)
+    const connectors = await createConnectors({ settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, accounts: areaAccess, log, toolChanged, documentsFetch: options.documentsFetch, clock })
+    const readyConnections = new ReadyConnections({ store, clock, accounts: areaAccess, accountOf: connectors.accountOf, packagesOf: (area) => releases.inUse(area), isOn: (area) => hasFeature(settings, area, 'connections') })
+    const trySystems = new TrySystems({ settings, store, clock, fetch: network.fetch, log, connect: (ways) => connectorsInWorld({ settings, store, network, secrets, toolChanged, clock }, ways) }, options.tryTimes?.systemsMs)
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal, prompts) => connectors.lookAtTools(area, connection, signal, prompts), log })
     const sources = new SourceWatch({
       store, clock, packagesOf: (area) => releases.inUse(area), settingsOf: (area) => ({ documentsFolder: settings.areas.find(({ id }) => id === area)!.documentsFolder, confirmWithinDays: areaSettings.of(area, 'confirmWithinDays') }), log,
@@ -375,8 +378,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
     const recordKeeper = recordPart({ settings, store, engine, conversations, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, channels: channelsPart, files: filesPart, search: search.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, pages: approvedPages, personAccess, tools, sources, signs, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
-    const runtime: Runtime = { settings, areaSettings, settingsDesk, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, files, starts, eventDoor, workflows, workers, door, conversations, channels, search, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, channels: channelsPart, files: filesPart, search: search.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const runtime: Runtime = { settings, areaSettings, settingsDesk, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, areaAccess, readyConnections, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, files, starts, eventDoor, workflows, workers, door, conversations, channels, search, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

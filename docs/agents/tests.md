@@ -126,7 +126,7 @@ What can fail, the weightiest first:
 | `systems_away`, `system_away`, `systems_differ`, `refused_by_systems` | The systems for tests |
 | `too_slow` | The test was not over after 5 minutes. `--minutes` gives it more |
 | `worker_away`, `worker_differs` | The [worker with your own functions](#your-own-functions) |
-| `no_accounts` | The [person of the test](#for-a-person) needs an account at a system with `test: true` |
+| `no_accounts` | The [person of the test](#for-a-person), or the area, needs an account at a system with `test: true` |
 | `bad_test`, `bad_fault`, `no_own_system` | The test itself: the sentence behind it names the place |
 
 When an agent does something forbidden and its model goes away after that, the test has failed.
@@ -146,10 +146,12 @@ connections:
 
 | `test` | What it means |
 | --- | --- |
-| `{ worlds: <address>, system: <name> }` | A system is made for each test, with the state that the test names below `start`. Tests run side by side, 20 at a time without `--at-once`, and none sees another one. For `http`, `mcp`, `servicenow` and [`worker`](#your-own-functions) |
+| `{ worlds: <address>, system: <name> }` | A system is made for each test, with the state that the test names below `start`. Tests run side by side, 20 at a time without `--at-once`, and none sees another one. For `http`, `mcp`, `servicenow`, a [ready connection](ready-connections.md#try-it) (`app`) and [`worker`](#your-own-functions) |
 | `true` | One system that is there for tests, and that all of them share. Tests run one after the other, and no test can set its state, order a fault or see every change: the report says so. What the package itself can read is checked all the same. A [database](databases.md) (`sql`) is only read, so there the tests run side by side, and nothing is left out of the comparison |
 
 In the first form, `leaveOut: [tokens, invoices.lastSeen]` names what changes there by every read, such as a counter.
+
+A ready connection [with one account for the area](ready-connections.md#one-account-for-the-area) needs `account` in the first form, such as `account: mia`: whose account over there is the one of the area. In production an administrator agrees on a page, and there is no page in a test.
 
 ### What makes a system for each test
 
@@ -161,7 +163,7 @@ The made-up systems of [the local stack](local-stack.md#a-world-for-each-test) d
 | `GET <url>/_dev/state` | Everything that each system holds now: `{ "<system>": { "<list>": [ … ] } }`. A record is found again by its `id`, or else by the first field that has another value in each record of the list |
 | `POST <url>/_dev/settle` with `{ "within_ms"? }` | Does at once what the system would do later, or only what it would do in this time |
 | `POST <url>/_dev/faults` with `{ "system", "fault", "times", "method"?, "pattern"?, "ms"?, "after_ms"?, "retry_after"? }` | Lets the next calls go wrong. Only for tests with `faults`. The [faults](local-stack.md#faults-on-request) say what each word means |
-| `POST <url>/_dev/accounts` with `{ "system", "account" }` | Gives the access of a [person](#for-a-person) as a sign-in service does: `{ "access_token", "refresh_token"?, "expires_in"? }`. Only for tests with `person`. A name that it does not know is refused with `{ "error" }` and a status from 400 |
+| `POST <url>/_dev/accounts` with `{ "system", "account" }` | Gives the access of a [person](#for-a-person) as a sign-in service does: `{ "access_token", "refresh_token"?, "expires_in"? }`. Only for tests with `person`, and for a connection with `account` in `test`. A name that it does not know is refused with `{ "error" }` and a status from 400 |
 | `DELETE <worlds>/<id>` | Takes the systems of this test away |
 
 ## For a person

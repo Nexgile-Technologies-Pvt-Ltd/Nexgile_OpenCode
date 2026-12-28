@@ -48,15 +48,19 @@ export const McpProgramSignInSchema = McpTokenServiceSchema
 /** Each person signs in with their own account of the system, on a page of its service. */
 const page = { authorize_url: addressSchema('https://login.example.com/oauth2/authorize').describe('The page on which a person agrees.') }
 export const PersonSignInSchema = TokenServiceSchema.extend(page)
-/** `extra`: more for the address of the page, which only the catalogue of ready connections names. */
-type Extra = { extra?: Readonly<Record<string, string>> }
-export type AppPersonSignIn = z.infer<typeof PersonSignInSchema> & Extra
+/**
+ * What only the catalogue of ready connections says. `extra`: more for the address of the page. `saysNoRights`: what the service writes beside a
+ * token about its rights cannot be used.
+ */
+type OfCatalogue = { extra?: Readonly<Record<string, string>>; saysNoRights?: true }
+export type AppConsentSignIn = z.infer<typeof PersonSignInSchema> & OfCatalogue
 export const McpPersonSignInSchema = McpTokenServiceSchema.extend({
   ...page,
   /** Whether each answer of the page has to name the service (RFC 9207). */
   tells_issuer: z.boolean().optional(),
 })
-export type PersonSignIn = z.infer<typeof McpPersonSignInSchema> & Extra
+/** Somebody agrees on a page of the service: each person for their own account, or an administrator for the account of the area. */
+export type ConsentSignIn = z.infer<typeof McpPersonSignInSchema> & OfCatalogue
 
 /** Headers that say who calls, from where, or how the request is written. None of them comes from whoever starts a run. */
 const NOT_PASSED_ON = /^(authorization|proxy-.*|cookie2?|set-cookie|host|origin|referer|forwarded|via|x-forwarded-.*|x-real-ip|x-api-key|content-.*|accept|accept-encoding|transfer-encoding|te|trailer|upgrade|connection|keep-alive|expect|date|user-agent|mcp-.*|idempotency-key|if-.*|sec-.*|.*(token|secret|password|api-?key|session).*)$/i
@@ -86,7 +90,7 @@ export function signInAddresses(signIn: unknown): Array<[string[], string]> {
 export function proofProblem(signIn: unknown): [string[], string] | null {
   if (typeof signIn !== 'object' || signIn === null) return null
   for (const [way, given] of Object.entries(signIn)) {
-    const { client_in, issuer, tells_issuer } = (typeof given === 'object' && given !== null ? given : {}) as Partial<PersonSignIn>
+    const { client_in, issuer, tells_issuer } = (typeof given === 'object' && given !== null ? given : {}) as Partial<ConsentSignIn>
     if (client_in === 'signed' && issuer === undefined) return [['sign_in', way, 'issuer'], 'What the program signs is for one service alone. Write its name: "issuer".']
     if (tells_issuer === true && issuer === undefined) return [['sign_in', way, 'issuer'], 'Write the name of the service, so that its answer can be compared with it: "issuer".']
     if (way === 'oauth' && client_in === 'none') return [['sign_in', way, 'client_in'], 'A program that signs in for itself has to prove who it is: "header", "body" or "signed".']

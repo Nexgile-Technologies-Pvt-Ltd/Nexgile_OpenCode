@@ -4,7 +4,7 @@ A ready connection is a system that many companies have, such as Todoist, with e
 
 The first part of this page is for whoever connects a system. The second one, from [What lies where](#what-lies-where), is for developers who add a system or change one.
 
-> **Being built** (issue #2011). A package can use a ready connection, and a Runtime works with it, in an area that has the [switch](new-parts.md) `connections`. The pages that connect a system and choose its actions are not there yet.
+> **Being built** (issue #2011). A package can use a ready connection, and a Runtime works with it, in an area that has the [switch](new-parts.md) `connections`. The page that connects an account is there. The catalogue in the Console and in Studio, where somebody chooses a system and its actions, and the starts are not there yet.
 
 ## Set one up
 
@@ -43,18 +43,45 @@ areas:
 | Setting | What it says |
 | --- | --- |
 | `app` | The system, by its id in the catalogue. The package names the same one. Otherwise nothing is called |
-| `sign_in` | `key`: with a key or a token, which is the `secret`. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once on a page of the system. The `secret` is again the one of the program |
+| `sign_in` | `key`: with a key or a token, which is the `secret`. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program |
 | `actions` | The only actions that this area allows, whatever a package wants. Persons are asked for the rights of these actions and no others. Without it, all are allowed |
 | `only` | Which values a field may have, for the fields that the description names under `bounds` |
 | `fields` | What the system needs to know beside that, such as the name of the site |
 | `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
-| `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test: true` |
+| `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
 
 The addresses, the way to sign in and the requests stand in the description. The settings refuse an address of your own, so a key can go nowhere else.
 
 **Two accounts of one system** are two connections with two names, each with its own secret: `support-desk` and `sales-desk`. A package says which of them an action uses. They share no token and no line.
 
-**The rights.** When the system says no because a right is missing, the answer names the right and the page where an administrator gives it. When the system tells which rights a person has given, that is looked at before a call leaves.
+### One account for the area
+
+With `sign_in: { area: … }` everything that the area does over there happens with one account, to which an administrator of the area has agreed. It is best an account that belongs to the work, such as `purchasing@example.com`: the account of a person ends when they leave.
+
+1. Register the Runtime as a program at the system, with the address `https://<address of the Runtime>/connect/callback`. It is the same one as for [the accounts of people](person-access.md#settings). Write the `client_id` into the settings, and the secret of the program below `secret`.
+2. An administrator of the area opens `/connect?area=<area>&connection=<connection>&for=area`. The page says which system it is and that every agent of the area works with this account.
+3. They sign in over there **with the account that the area gets**, and agree. When they come back, the Runtime asks the system whose account it is, and says so on the page. It also says when a right is missing.
+
+| What happens | Then |
+| --- | --- |
+| A token is near its end, or the system does not take it any more | It is renewed by itself. Several programs on one database renew it once |
+| The access is over: somebody ended it over there, or the service does not renew it | The steps fail with `sign_in_needed`, and the operators get the entry `connection.account` until an administrator connects it again |
+| An administrator takes it back: `DELETE …/connections/<connection>/account` | The tokens are deleted here, and the next call is refused with `no_secret`. On its own page, the system usually lists the programs that may use the account. There you end it too |
+| The administrator who agreed leaves | Nothing: the account is the one of the area |
+| The system or the `client_id` in the settings is another one | Somebody agreed to something else, so the account has to be connected again |
+
+The tokens lie encrypted in the table `area_access`, bound to the area and the connection. No route, no log and no record has them. The record of the area says who connected the account and who took it back (`connection.account_connected`, `connection.account_taken_back`).
+
+### What is missing, before the first run
+
+A connection asks for the rights of the actions that its area allows, and no others. The Runtime finds out what the account may do when an administrator connects it, when somebody tests it, and once a day by itself. This changes nothing over there. So a missing right shows before an agent needs it:
+
+- **When a release is installed or activated**, the answer has `missingAccounts`, the command prints them, and the page of the release shows them: the connection, whether an account is missing, is over or lacks a right, the right in words, and the page of the system where its administrator gives it. The release can be activated all the same, because the other steps work.
+- **The operators have the entry `connection.account`** for as long as a release that is in use needs what is missing. It goes by itself when it is repaired.
+- **The test of a connection** (`POST /api/v1/areas/<area>/connections/<connection>/test`) asks at once. It answers `ok`, whose account it is, and `code`: `rights_missing`, or why the system could not be asked. `GET …/connections` shows what the last test has found.
+- **In a run**, a call for which a right is missing does not leave when the system has told which rights there are. The step says the right and the page.
+
+Some systems do not say which rights a key has. Then nothing is named before, and the step says it when the system refuses.
 
 An older Runtime, without this kind, refuses a package that uses it when somebody installs the package. It never runs half of it.
 
@@ -74,9 +101,9 @@ try-read --connection to-do.yaml                    # Connected. The account is 
 try-read --connection to-do.yaml --read ontology/reads/open-tasks.yaml --input '{"order":"LO-4711"}'
 ```
 
-When each person uses their own account, the secret in this file is an access token of one person.
+When an account is connected on a page (`area` or `person`), the secret in this file is an access token of that account.
 
-[`nexgile-agents dev`](dev.md) takes the same lines in `.nexgile-dev.yaml`, and prints them when they are missing. In [tests of a package](tests.md), `test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist }` gives each test a Todoist of its own. A test can let one call go wrong by the action that makes it. Where a system has one address for all changes, as Todoist has, the fault meets the next change of any kind.
+[`nexgile-agents dev`](dev.md) takes the same lines in `.nexgile-dev.yaml`, and prints them when they are missing. In [tests of a package](tests.md), `test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist }` gives each test a Todoist of its own. With `sign_in: { area: … }`, write `account: mia` beside `system`: nobody can agree on a page during a test, so the place that makes the system gives this account. A test can let one call go wrong by the action that makes it. Where a system has one address for all changes, as Todoist has, the fault meets the next change of any kind.
 
 ## What lies where
 
@@ -91,6 +118,8 @@ When each person uses their own account, the secret in this file is an access to
 | `packages/agent-connectors/src/calls/` | How a request is made from a description, and an answer is read. Pure functions: nothing here calls anybody |
 | `packages/agent-connectors/src/run/` | Functions for the few actions that HTTP alone cannot say |
 | `packages/agent-runtime/src/connectors/app/` | The way to the system: it sends what the description says, with the sign-in of the area or of the person |
+| `packages/agent-runtime/src/connectors/area/` | The account of the area (`AreaAccess`), and how each ready connection stands (`ReadyConnections`) |
+| `packages/agent-runtime/src/connectors/consent.ts` | What the accounts of areas and of people have in common: the way through the service, renewing, one renewal at a time |
 | `packages/agent-runtime/src/connectors/app/__tests__/app-tests.ts` | The list of tests that every system passes, from its description and its examples |
 
 ## Add a system

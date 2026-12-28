@@ -7,7 +7,7 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
-import { activateRelease, addRunView, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, markRecoveryTold, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
+import { activateRelease, addRunView, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
@@ -57,6 +57,17 @@ async function ownAccounts({ runtime: { store, clock } }: Program, more: { conne
   await store.inArea('finance', async (tx) => {
     await putConnection(tx, { name, kind: 'http', settings: { url: 'https://desk.example.com', sign_in: { person } }, by: 'test', at })
     if (more.connectedBy) for (const { id } of await listPeopleFor(tx, { roles: more.connectedBy, people: [] })) await putPersonAccess(tx, { connection: name, personId: id, sealed: { ciphertext: new Uint8Array(40), keyId: 'key-1' }, at })
+  })
+  return name
+}
+
+/** A ready connection on which an administrator agrees for the whole area. */
+async function areaAccount({ runtime: { store, clock } }: Program, { isConnected = false } = {}): Promise<string> {
+  const name = `to-dos-${crypto.randomUUID()}`
+  const at = clock.now()
+  await store.inArea('finance', async (tx) => {
+    await putConnection(tx, { name, kind: 'app', settings: { app: 'todoist', sign_in: { area: { client_id: 'agents' } } }, by: 'test', at })
+    if (isConnected) await putAreaAccess(tx, { connection: name, agreedBy: 'mia', sealed: { ciphertext: new Uint8Array(40), keyId: 'key-1' }, at })
   })
   return name
 }
@@ -232,6 +243,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.test': { who: ['operator', 'administrator'], status: 409, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/test` }) },
   'connections.put_secret': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret`, body: { value: 'made-up' } }) },
   'connections.remove_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret` }) },
+  'connections.connect': { who: ['administrator'], keys: false, status: 303, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await areaAccount(program)}/connect` }) },
+  'connections.take_back_account': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await areaAccount(program, { isConnected: true })}/account` }) },
   'my_connections.list': { who: 'any_role', keys: false, status: 200, request: async (program) => (await ownAccounts(program), { path: '/api/v1/areas/finance/my-connections' }) },
   'my_connections.connect': { who: 'any_role', keys: false, status: 303, request: async (program) => ({ path: `/api/v1/areas/finance/my-connections/${await ownAccounts(program)}/connect` }) },
   'my_connections.take_back': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `/api/v1/areas/finance/my-connections/${await ownAccounts(program, { connectedBy: roles })}` }) },

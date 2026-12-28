@@ -42,3 +42,5 @@ export const Name = z.string().trim().min(1).max(200).regex(/^[^\p{Cc}\p{Cf}\p{C
 export const RoleName = z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')
 /** Why a person does something, for the record. It may have several lines. */
 export const reason = (missing: string) => z.string().trim().min(1, missing).max(2000)
+/** A right at a business system: its name there, and what it is called for people. */
+export const Right = z.object({ right: z.string(), title: z.object({ en: z.string(), de: z.string() }) })

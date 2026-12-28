@@ -10,7 +10,7 @@ import type { Fetch } from '../../http/index.ts'
 import { checkWay, cleaned, readable, usableSecret } from '../access.ts'
 import { Deadline, paused, within } from '../deadline.ts'
 import { CallFailure, mayWriteAgain, networkFailure, outcomeOf } from '../failure.ts'
-import { problemIn } from '../settings.ts'
+import { type ConsentSignIn, problemIn } from '../settings.ts'
 import type { Client } from '../token-service.ts'
 import { failureIn } from './answer.ts'
 import { Gate, MOST_WAIT_MS } from './gate.ts'
@@ -20,9 +20,9 @@ import { Tokens } from './tokens.ts'
 
 export interface HttpConnection {
   settings: JsonObject
-  /** What the connection signs in with; null when it needs nothing. For a person, this person's own access token. */
+  /** What the connection signs in with; null when it needs nothing. Where somebody has agreed, the access token: of the person or of the area. */
   secret: string | null
-  /** For a person: another token, after the system did not accept this one. */
+  /** Where somebody has agreed: another token, after the system did not accept this one. */
   renew?(): Promise<string>
   /** What the secret may do, when it is a token and its service has said so. */
   scope?: string | null
@@ -39,8 +39,8 @@ export interface HttpWayOptions {
   now?: () => Date
 }
 
-/** What the settings of every kind of connection over HTTP say. */
-type WaySettings = Pick<HttpSettings, 'url' | 'sign_in' | 'at_once' | 'per_second'>
+/** What the settings of every kind of connection over HTTP say. `area`: an administrator has agreed once for the whole area. */
+type WaySettings = Pick<HttpSettings, 'url' | 'at_once' | 'per_second'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } }
 
 /** `secrets`: what must not stand in a message that quotes the answer. */
 type Take<T> = (response: Response, at: Date, secrets: readonly string[]) => Promise<T>
@@ -212,7 +212,7 @@ export class HttpWay<S extends WaySettings> {
     if (sign_in === 'bearer') return fixed('authorization', usable, 'Bearer ')
     if ('header' in sign_in) return fixed(sign_in.header, usable)
     if ('basic' in sign_in) return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${usable}`, 'utf8').toString('base64'), 'Basic ')
-    if ('person' in sign_in) {
+    if ('person' in sign_in || 'area' in sign_in) {
       let token = usable
       let renewing: Promise<void> | null = null
       return async (refused) => {

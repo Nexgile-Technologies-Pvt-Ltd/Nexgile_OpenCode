@@ -1,10 +1,12 @@
 /**
  * What the program looks at by itself. Once an hour: the tools of the MCP servers, whether somebody still answers for each agent, which
- * access keys and approved documents end soon, and whose access to a business system has to be deleted. Once a minute: which sources of the business map are due, which each of them is once a day, and which
+ * access keys and approved documents end soon, whose access to a business system has to be deleted, and once a day of each ready connection
+ * whether its account still works. Once a minute: which sources of the business map are due, which each of them is once a day, and which
  * agents are asked whether they answer (`signs` of an area).
  * Several programs may do it at the same time.
  */
 import { pause } from '@nexgile/agent-runtime/clock'
+import type { ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Identities } from '@nexgile/agent-runtime/identity'
@@ -19,7 +21,7 @@ import type { Settings } from './settings.ts'
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 
-export function watchPart({ settings, identities, accessKeys, pages, personAccess, tools, sources, signs, clock, log }: { settings: Settings; identities: Identities; accessKeys: { round(area: string): Promise<void> }; pages: Pick<StoredPages, 'round'>; personAccess: PersonAccess; tools: ToolWatch; sources: SourceWatch; signs: Pick<SignsOfLife, 'round'>; clock: Clock; log: Log }): Part {
+export function watchPart({ settings, identities, accessKeys, pages, personAccess, readyConnections, tools, sources, signs, clock, log }: { settings: Settings; identities: Identities; accessKeys: { round(area: string): Promise<void> }; pages: Pick<StoredPages, 'round'>; personAccess: PersonAccess; readyConnections: Pick<ReadyConnections, 'round'>; tools: ToolWatch; sources: SourceWatch; signs: Pick<SignsOfLife, 'round'>; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
   let loops: Promise<unknown> = Promise.resolve()
 
@@ -31,6 +33,7 @@ export function watchPart({ settings, identities, accessKeys, pages, personAcces
       accessKeys.round(area).catch((err: unknown) => log.warn('access_keys_not_looked_at', { area, ...errorWords(err) })),
       pages.round(area).catch((err: unknown) => log.warn('pages_not_looked_at', { area, ...errorWords(err) })),
       personAccess.round(area).catch((err: unknown) => log.warn('person_access_not_looked_at', { area, ...errorWords(err) })),
+      readyConnections.round(area, signal).catch((err: unknown) => signal.aborted || log.warn('ready_connections_not_looked_at', { area, ...errorWords(err) })),
       tools.round(area, { isStart, signal }).then(
         ({ changed }) => {
           if (changed > 0) log.warn('tools_changed', { area, entries: changed })
