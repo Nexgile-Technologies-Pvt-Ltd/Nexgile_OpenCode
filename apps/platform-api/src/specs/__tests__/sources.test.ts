@@ -1148,6 +1148,7 @@ describe('the specs module sources', () => {
         'specs.workItems.groups specs.project.view spec_project',
         'specs.workItems.move specs.workItem.write spec_work_item',
         'specs.workItems.myWork org.read -',
+        'specs.workItems.next specs.project.view spec_project',
         'specs.workItems.plan specs.project.view spec',
         'specs.views.create specs.project.view spec_project',
         'specs.views.delete org.read -',
