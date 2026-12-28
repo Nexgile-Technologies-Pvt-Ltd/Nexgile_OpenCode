@@ -7,7 +7,7 @@ import { readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { storedHiddenValues } from '../../content-checks/stored-hidden-values.ts'
 import type { Json, RunScope } from '../../contracts/index.ts'
-import { addQuestion, addQuestionFile, addRun, endTriggerEvent, getRun, keepTriggerEvent, putTrigger, sha256 } from '../../store/index.ts'
+import { addQuestion, addQuestionFile, addRun, changeRunTags, endTriggerEvent, getRun, keepTriggerEvent, putTrigger, sha256 } from '../../store/index.ts'
 import { addAreaEvent } from '../area-record.ts'
 import { type CaseCopy, exportCase, fileNameFor } from '../case-copy.ts'
 import { deletePersonalData } from '../deletion.ts'
@@ -81,7 +81,7 @@ describe('the search for a person', () => {
     expect((await find(['Example'])).cases.map((one) => [one.caseId, one.openRuns]).sort()).toEqual([[ada.caseId, 0], [bo.caseId, 1]].sort())
   })
 
-  test('finds it in the key of the case, the name of a run, the name of an event and of a file, and behind the sign of a hidden value', async () => {
+  test('finds it in the key of the case, the name of a run, a tag, the name of an event and of a file, and behind the sign of a hidden value', async () => {
     const scope = await w.newRun()
     await w.sql`update cases set key = 'mail of ada@example.test' where id = ${scope.caseId}`
     const inside = await runOf(scope, 'Bo Example')
@@ -95,12 +95,14 @@ describe('the search for a person', () => {
     })
 
     await w.sql`insert into event_waits (area_id, run_id, step, event, key, until, created_at) values ('finance', ${scope.runId}, 'parcel', 'parcel-came', 'parcel for Di Example', now(), now())`
+    await w.t.store.inArea('finance', (tx) => changeRunTags(tx, scope.runId, { add: ['a first one', 'call Ed Example'], remove: [], by: 'sam', at: w.clock.now() }))
 
     expect(await placesOf('ada@example.test')).toEqual([{ in: 'key' }])
     expect(await placesOf('Di Example')).toEqual([{ in: 'row', runId: scope.runId, what: 'wait', name: 'parcel' }])
     expect(await placesOf('Bo Example')).toEqual([{ in: 'name', runId: inside.runId }])
     expect(await placesOf('DE89 3704 0044 0532 0130 00')).toEqual([{ in: 'hidden', sign: sign! }])
     expect(await placesOf('Cy Example')).toEqual([{ in: 'row', runId: scope.runId, what: 'file', name: 'file-1' }])
+    expect(await placesOf('Ed Example')).toEqual([{ in: 'row', runId: scope.runId, what: 'tag', name: '2' }])
     expect(await placesOf('170 1234567')).toEqual([{ in: 'row', runId: scope.runId, what: 'sender', name: 'event-1' }])
     // one case and not one for each run or each text
     expect((await find(['ada@example.test', 'Bo Example', IBAN, 'Cy Example', '170 1234567'])).cases).toMatchObject([{ caseId: scope.caseId, runs: 2, openRuns: 2, texts: [0, 1, 2, 3, 4], morePlaces: 0 }])

@@ -75,7 +75,9 @@ let count = 0
 export async function addEvents(program: Program, scope: RunScope, events: ReadonlyArray<RunEvent | [Actor, RunEvent]>): Promise<void> {
   for (const each of events) {
     const [actor, event] = Array.isArray(each) ? each : [{ kind: 'workflow', id: 'refund' } as Actor, each]
-    await program.runtime.record.append({ scope, eventKey: `event ${++count}`, actor, event })
+    count++
+    // the end of a call finds its beginning by this key
+    await program.runtime.record.append({ scope, eventKey: event.type === 'action.asked' ? `${event.requestKey}/asked` : `event ${count}`, actor, event })
   }
 }
 

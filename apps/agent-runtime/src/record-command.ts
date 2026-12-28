@@ -256,6 +256,7 @@ function linesOf(one: FoundCase, isOneOfSeveral: boolean): string[] {
 
 const ROWS: Record<Extract<FoundPlace, { in: 'row' }>['what'], string> = {
   run: 'what the run was given or gave', step: 'the step', action: 'the action', approval: 'the approval', question: 'the question', answer: 'the answer of a person', file: 'the name of the file', read: 'the question of the read', wait: 'what this step waits for',
+  tag: 'the tag that a person gave, number',
   sender: 'the event or request that a sender named so', note: 'a note about two sources, for',
 }
 

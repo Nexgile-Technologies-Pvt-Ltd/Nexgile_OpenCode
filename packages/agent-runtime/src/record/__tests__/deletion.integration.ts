@@ -16,6 +16,7 @@ import {
   addRun,
   addStart,
   askWorkers,
+  changeRunTags,
   deleteRunRecords,
   endApproval,
   endQuestion,
@@ -153,6 +154,7 @@ async function fullRun(): Promise<RunScope> {
     // both cases write into one memory, each an entry of its own
     const memory = await holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['c-17'], tryCase: null }, `memory-${runId}`)
     await addMemoryEntry(tx, memory!.id, { text: `${ADA} wants letters on paper`, by: { runId, requestKey: 'remember/1' }, at, until: new Date(at.getTime() + 1000 * DAY_MS) }, null)
+    await changeRunTags(tx, runId, { add: [`call ${ADA}`], remove: [], by: 'sam', at })
   })
   await end(scope)
   return scope
@@ -173,6 +175,9 @@ const TABLES: Record<string, string> = {
   observations: 'x.run_id = $run',
   worker_calls: 'x.run_id = $run',
   agent_memory_entries: 'x.run_id = $run',
+  run_facts: 'x.run_id = $run',
+  run_uses: 'x.run_id = $run',
+  run_tags: 'x.run_id = $run',
   approvals: 'x.run_id = $run',
   questions: 'x.run_id = $run',
   trigger_events: 'x.run_id = $run',
@@ -227,6 +232,8 @@ const NOT_PERSONAL: Record<string, string> = {
   'runs.door_keys': 'the ids of the access keys that asked in it: who did something',
   'runs.cleanup_due': 'a word of ours',
   'runs.output_rests': 'numbers of observations, whose own rows are emptied',
+  'run_facts.*': 'what the row of the run has, and names of the package and of models',
+  'run_uses.*': 'names of the package and of models, and how often, how long and for how much',
   'run_steps.key': 'the names of steps, of the package',
   'run_steps.step': 'as the key',
   'run_steps.kind': 'a word of ours',
@@ -318,6 +325,7 @@ describe('the personal data of a case', () => {
     expect(rows.question_files).toEqual([])
     expect(rows.worker_calls).toEqual([])
     expect(rows.agent_memory_entries).toEqual([])
+    expect(rows.run_tags).toEqual([])
     const files = await filesWith('Ada')
     expect(files.filter((file) => file.includes(scope.runId))).toEqual([])
     expect(await readdir(join(w.t.folder, 'finance', 'runs'))).toEqual([other.runId])
@@ -353,8 +361,8 @@ describe('the personal data of a case', () => {
 
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
-    // the rows of these four go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'worker_calls', 'agent_memory_entries'].includes(table))
+    // the rows of these go as a whole
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'worker_calls', 'agent_memory_entries', 'run_tags'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -508,7 +516,7 @@ describe('the time that records stay', () => {
 
     const rows = await rowsOf(old)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_entries', 'case_signs', 'cases', 'record_list_runs', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_entries', 'case_signs', 'cases', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
     // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
     const { agent_memory_entries: remembered, ...others } = rows
     expect(remembered).toHaveLength(1)

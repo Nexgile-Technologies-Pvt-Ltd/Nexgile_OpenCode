@@ -1,0 +1,123 @@
+/**
+ * OBS-1: the list of the runs and all numbers above it answer in under 800 milliseconds, whatever is asked, and to count costs a run under 5.
+ * `FIND_RUNS=1000000` measures an area with a million runs in 90 days; to make them takes a minute.
+ */
+import { SQL } from 'bun'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import {
+  addRun, type AreaTx, factsOfRuns, findRuns, listRunChoices, listRuns, moveRun, numbersOfRuns, type RunFinder, sumRunUses, takeCase,
+} from '../index.ts'
+import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
+
+const RUNS = Number(process.env.FIND_RUNS ?? 100_000)
+const TIMES = 8
+const DAY = 86_400_000
+const from = new Date('2026-09-20T00:00:00Z')
+const to = new Date(from.getTime() + 90 * DAY)
+
+let t: TestStore
+let owner: SQL
+let releaseId: string
+beforeAll(async () => {
+  t = await createTestStore()
+  owner = new SQL(t.ownerUrl, { max: 1 })
+  releaseId = await addTestRelease(t.store, 'finance')
+  await owner.begin(async (sql) => {
+    // the rows are written as they stand at last, and triggers ask for the way to there
+    await sql`set local session_replication_role = replica`
+    await sql`create temporary table made on commit drop as
+      select 'old-' || i as id, ${from}::timestamptz + i * (interval '90 days' / ${RUNS}::int) as at, (array['refund', 'letters', 'credit'])[1 + i % 3] as workflow,
+        case when i % 53 = 0 then 'failed' when i % 211 = 0 then 'overdue' when i > ${RUNS}::int - 200 then 'waiting' else 'done' end as state, 200 + (i * 7919::bigint) % 20000 as ms, i
+      from generate_series(1, ${RUNS}::int) i`
+    await sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select 'finance', id, 'refunds', workflow, 'INV-' || i, id, at, at from made`
+    await sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at)
+      select 'finance', id, id, ${releaseId}, 'refunds', workflow, state, 'event', 'trigger-1', '{}', at, at, case when state <> 'waiting' then at + ms * interval '1 millisecond' end from made`
+    await sql`insert into run_facts (area_id, run_id, case_id, at, package, workflow, release_id, state, started_by_kind, started_by, error, cost_usd, worked_ms, uses)
+      select 'finance', id, id, at, 'refunds', workflow, ${releaseId}, state, 'event', 'trigger-1', case when state = 'failed' then (array['unavailable', 'invalid_output'])[1 + i % 2] end, (i % 90)::numeric / 1000, ms,
+        array['agent:reader', 'model:claude/large'] || case when i % 4 = 0 then array['tool:list-invoices', 'tool:book-refund'] else array['tool:list-invoices'] end from made`
+    await sql`insert into run_uses (area_id, run_id, kind, name, times, errors, took_ms, cost_usd)
+      select 'finance', id, kind, name, 1, case when state = 'failed' then 1 else 0 end, ms / 3, case when kind = 'model' then (i % 90)::numeric / 1000 else 0 end
+      from made cross join (values ('model', 'claude/large'), ('read', 'list-invoices'), ('action', 'book-refund')) used (kind, name) where kind <> 'action' or i % 4 = 0`
+  })
+  await owner`vacuum analyze`
+}, 300_000)
+afterAll(async () => {
+  await owner?.close()
+  await t?.drop()
+})
+
+const inArea = <T>(work: (tx: AreaTx) => Promise<T>): Promise<T> => t.store.inArea('finance', work)
+async function timesOf(work: () => Promise<unknown>, times: number): Promise<{ half: number; most: number }> {
+  const all: number[] = []
+  for (let time = 0; time < times; time++) {
+    const began = performance.now()
+    await work()
+    all.push(performance.now() - began)
+  }
+  all.sort((a, b) => a - b)
+  return { half: all[Math.floor(times / 2)]!, most: all.at(-1)! }
+}
+
+const days = Array.from({ length: 91 }, (_, n) => new Date(from.getTime() + n * DAY))
+const FILTERS: Array<[string, RunFinder]> = [
+  ['nothing', {}],
+  ['the time', { longerThanMs: 10_000 }],
+  ['a tool', { tool: 'book-refund' }],
+  ['a workflow, a state and the cost', { package: 'refunds', workflow: 'credit', states: ['failed'], dearerThanUsd: '0.05' }],
+  ['a model, an agent and the error', { model: 'claude/large', agent: 'reader', error: 'invalid_output' }],
+  ['a case', { text: 'INV-4' }],
+  ['what none has', { tool: 'nothing' }],
+]
+
+test.each(FILTERS)(`the first answer with a filter for %s, over ${RUNS} runs of 90 days`, async (name, filter) => {
+  // as the page asks: the list and the charts at once
+  const { half, most } = await timesOf(async () => {
+    const [list, numbers] = await Promise.all([
+      inArea(async (tx) => {
+        const ids = await findRuns(tx, { ...filter, from, to, limit: 50 })
+        return [await listRuns(tx, { ids }), await factsOfRuns(tx, ids)] as const
+      }),
+      inArea((tx) => numbersOfRuns(tx, filter, days)),
+    ])
+    expect(list[0].length).toBe(Math.min(50, numbers.total.runs))
+    expect(list[1].size).toBe(list[0].length)
+    expect(numbers.all).toBe(RUNS - 1)
+  }, TIMES)
+  console.log(`[speed] ${RUNS} runs, a filter for ${name}: ${half.toFixed(0)} ms in the middle, ${most.toFixed(0)} ms at most`)
+  expect(most).toBeLessThan(800)
+}, 60_000)
+
+test('the numbers of tools and models, and the choices of the filter', async () => {
+  const uses = await timesOf(async () => expect(await inArea((tx) => sumRunUses(tx, { from, to }))).toHaveLength(3), TIMES)
+  const choices = await timesOf(async () => expect((await inArea((tx) => listRunChoices(tx, { from, to }))).workflows).toHaveLength(3), TIMES)
+  console.log(`[speed] ${RUNS} runs, tools and models: ${uses.half.toFixed(0)} ms in the middle, ${uses.most.toFixed(0)} ms at most; choices: ${choices.half.toFixed(0)} and ${choices.most.toFixed(0)} ms`)
+  // they come after the list, each in a place of its own
+  expect(Math.max(uses.half, choices.half)).toBeLessThan(2_000)
+}, 60_000)
+
+test('to count costs the end of a run under 5 milliseconds', async () => {
+  const ends = async (name: string): Promise<number> => {
+    const ids = Array.from({ length: 200 }, (_, n) => `${name}-${n}`)
+    const at = new Date('2026-12-20T10:00:00Z')
+    await inArea(async (tx) => {
+      for (const id of ids) {
+        const { caseId } = await takeCase(tx, { package: 'refunds', workflow: 'refund', key: id, caseId: id, runId: id, until: at, at })
+        await addRun(tx, { id, caseId, releaseId, package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'event', id: 'trigger-1' }, input: { inline: {} }, at })
+      }
+    })
+    const all: number[] = []
+    for (const id of ids) {
+      const began = performance.now()
+      await inArea((tx) => moveRun(tx, id, { from: ['running'], to: 'done', output: { inline: {} }, at }))
+      all.push(performance.now() - began)
+    }
+    return all.sort((a, b) => a - b)[100]!
+  }
+  await ends('warm')
+  const counted = await ends('counted')
+  await owner`alter table runs disable trigger runs_facts`
+  const plain = await ends('plain')
+  await owner`alter table runs enable trigger runs_facts`
+  console.log(`[speed] the end of a run: ${counted.toFixed(2)} ms, and ${plain.toFixed(2)} ms without its facts`)
+  expect(counted - plain).toBeLessThan(5)
+}, 60_000)

@@ -49,7 +49,7 @@ export async function countRuns(tx: AreaTx): Promise<number> {
   return one(await sqlOf(tx)<{ runs: number }>`select count(*)::float8 as runs from runs where area_id = ${tx.area}`)!.runs
 }
 
-export type HeldIn = 'run' | 'step' | 'action' | 'approval' | 'question' | 'answer' | 'file' | 'read' | 'wait'
+export type HeldIn = 'run' | 'step' | 'action' | 'approval' | 'question' | 'answer' | 'file' | 'read' | 'wait' | 'tag'
 
 export interface HeldValue {
   in: HeldIn
@@ -89,6 +89,8 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
         from asked a join decisions d on d.area_id = ${tx.area} and ((a.held = 'approval' and d.approval_id = a.id) or (a.held = 'question' and d.question_id = a.id))
       union all
       select 'file', f.id, to_jsonb(f.name), '[]' from asked a join question_files f on a.held = 'question' and f.area_id = ${tx.area} and f.question_id = a.id
+      union all
+      select 'tag', (row_number() over (order by tag collate "C"))::text, to_jsonb(tag), '[]' from run_tags where area_id = ${tx.area} and run_id = ${runId}
     )
     select held as "in", name, vals::text as values, large::text as large, held || ' ' || name as place from held
     where held || ' ' || name > ${page.after ?? ''} order by place limit ${pageSize(page.limit, 1000, 100)}`

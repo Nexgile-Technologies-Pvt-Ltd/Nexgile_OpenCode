@@ -1,0 +1,491 @@
+/** Finding runs by everything (OBS-1, #2047): the facts of each run, the numbers above a list, the runs from before, tags and views. */
+import { SQL } from 'bun'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { Actor, RunEvent } from '../../contracts/index.ts'
+import { windowOf } from '../../ledger/index.ts'
+import { StoredRunRecord } from '../../record/index.ts'
+import { randomFrom } from '../../testing/random.ts'
+import * as store from '../index.ts'
+import type { AreaTx, RunFinder, RunNumbers, RunState } from '../index.ts'
+import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
+import { readsInside } from '../testing/history.ts'
+
+const KEYS = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
+
+let t: TestStore
+let owner: SQL
+let releases: { one: string; two: string }
+beforeAll(async () => {
+  t = await createTestStore()
+  owner = new SQL(t.ownerUrl, { max: 1 })
+  releases = { one: await addTestRelease(t.store, 'finance', '1.0.0'), two: await addTestRelease(t.store, 'finance', '2.0.0') }
+  await t.store.asAdministrator(async (tx) => {
+    for (const id of ['ada', 'ben']) await store.putPerson(tx, { id, issuer: 'https://id.example.com', subject: id, email: `${id}@acme.test`, name: id, at: new Date('2026-12-01T08:00:00Z') })
+  })
+}, 30_000)
+afterAll(async () => {
+  await owner?.close()
+  await t?.drop()
+})
+
+const inFinance = <T>(work: (tx: AreaTx) => Promise<T>): Promise<T> => t.store.inArea('finance', work)
+
+interface MadeUp {
+  id: string
+  at: string
+  key?: string
+  workflow?: string
+  releaseId?: string
+  startedBy?: { kind: store.StarterKind; id: string }
+  parentRunId?: string
+  subject?: string
+}
+async function addRun({ id, at, key = `case of ${id}`, workflow = 'refund', releaseId = releases.one, startedBy = { kind: 'event', id: 'letters' }, parentRunId, subject }: MadeUp): Promise<string> {
+  const made = new Date(at)
+  await inFinance(async (tx) => {
+    const { caseId } = await store.takeCase(tx, { package: 'refunds', workflow, key, caseId: `case-${id}`, runId: id, until: new Date(made.getTime() + 1000), at: made })
+    await store.addRun(tx, { id, caseId, releaseId, package: 'refunds', workflow, state: 'queued', startedBy, input: { inline: {} }, at: made, ...(parentRunId && { parentRunId }), ...(subject && { subject }) })
+  })
+  return id
+}
+const move = (id: string, to: RunState, at: string, error?: store.RunError) => inFinance((tx) => store.moveRun(tx, id, { from: ['queued', 'running', 'waiting', 'paused', 'failed'], to, at: new Date(at), ...(error && { error }) }))
+
+/** Writes events of a run as the Runtime does, each at its moment. */
+async function tell(runId: string, events: ReadonlyArray<{ key: string; at: string; event: RunEvent; actor?: Actor }>): Promise<void> {
+  const { caseId, releaseDigest } = await inFinance(async (tx) => {
+    const run = (await store.getRun(tx, runId))!
+    return { caseId: run.caseId, releaseDigest: (await store.getRelease(tx, run.releaseId))!.digest }
+  })
+  for (const { key, at, event, actor = { kind: 'agent', id: 'clerk' } as const } of events) {
+    await new StoredRunRecord({ store: t.store, clock: { now: () => new Date(at) }, keys: KEYS }).append({ scope: { areaId: 'finance', runId, caseId, releaseDigest }, eventKey: key, actor, event })
+  }
+}
+const asked = (requestKey: string, id: string, kind: 'read' | 'action' = 'read', step = 'look'): RunEvent => ({ type: 'action.asked', v: 1, requestKey, step, tool: { kind, id }, agentId: 'clerk', forPerson: null, input: {}, undoes: null })
+const done = (requestKey: string): RunEvent => ({ type: 'action.done', v: 3, requestKey, receipt: `receipt of ${requestKey}`, output: null, allowedBy: [], saw: null, notes: [], documents: [] })
+const problem = (code: string) => ({ code, by: null, message: 'No.' })
+const called = (step: string, model: string | null, costUsd: string | null, failure: string | null = null): RunEvent => ({
+  type: 'model.called', v: 1, step, role: 'main', model: model === null ? null : { connection: 'house', model, version: null }, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd, failure,
+})
+const factsOf = async (id: string) => (await inFinance((tx) => store.factsOfRuns(tx, [id]))).get(id)
+const use = (kind: store.RunUse['kind'], name: string, more: Partial<store.RunUse> = {}): store.RunUse => ({ kind, name, times: 1, errors: 0, refused: 0, tookMs: 0, costUsd: '0', ...more })
+
+describe('the facts of a run', () => {
+  test('cost eight more calls few reads, also when 2,000 events are there and PostgreSQL still believes that a run has few', async () => {
+    const id = await addRun({ id: 'long', at: '2026-01-05T09:00:00Z' })
+    await owner.begin(async (sql) => {
+      await sql`set local session_replication_role = replica`
+      const events = (run: SQL.Query<unknown>, count: number) => sql`insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, release_digest, details, previous_digest, digest)
+        select 'finance', ${run}, i, 'event ' || i, now(), 'step.started', 1, 'system', 'x', '{}', case when i > 1 then repeat('a', 64) end, repeat('a', 64) from generate_series(1, ${count}::int) i`
+      await events(sql`'other ' || i`, 400)
+      await sql`analyze run_events`
+      await sql`delete from run_events where run_id like 'other %'`
+      await events(sql`${id}`, 2000)
+      await sql`update runs set event_count = 2000, event_digest = repeat('a', 64) where id = ${id}`
+    })
+    const { caseId, releaseId: release } = await inFinance(async (tx) => (await store.getRun(tx, id))!)
+    const releaseDigest = (await inFinance((tx) => store.getRelease(tx, release)))!.digest
+    const record = new StoredRunRecord({ store: t.store, clock: { now: () => new Date() }, keys: KEYS })
+    const { reads } = await readsInside(1_000, t.store, 'finance', async (tx) => {
+      // after five times PostgreSQL can keep one plan for all
+      for (let n = 0; n < 8; n++)
+        for (const [eventKey, event] of [[`pay/${n}/asked`, asked(`pay/${n}`, 'pay', 'action')], [`pay/${n}/unknown/1`, { type: 'action.unknown', v: 2, requestKey: `pay/${n}`, attemptId: '1', problem: problem('timeout'), allowedBy: [] }], [`pay/${n}/done/1`, done(`pay/${n}`)]] as Array<[string, RunEvent]>)
+          await record.appendIn(tx, { scope: { areaId: 'finance', runId: id, caseId, releaseDigest }, eventKey, actor: { kind: 'agent', id: 'clerk' }, event })
+    })
+    expect(reads).toEqual({})
+    expect((await factsOf(id))!.uses).toEqual([expect.objectContaining({ kind: 'action', name: 'pay', times: 8, errors: 0 })])
+  })
+
+  test('hold the time in which it worked, without the time for which it waited', async () => {
+    const id = await addRun({ id: 'works', at: '2026-01-05T09:00:00Z' })
+    expect(await factsOf(id)).toEqual({ version: '1.0.0', workedMs: 0, isWorking: false, uses: [], tags: [] })
+    await move(id, 'running', '2026-01-05T09:00:01Z')
+    await Bun.sleep(60)
+    const atWork = (await factsOf(id))!
+    expect(atWork.isWorking).toBe(true)
+    expect(atWork.workedMs!).toBeGreaterThanOrEqual(50)
+    await owner`update runs set state = 'waiting' where id = ${id}`
+    const { workedMs } = (await factsOf(id))!
+    await Bun.sleep(60)
+    // it waits: the time stands still
+    expect(await factsOf(id)).toMatchObject({ workedMs, isWorking: false })
+    await owner`update runs set state = 'running' where id = ${id}`
+    await Bun.sleep(30)
+    await move(id, 'done', '2026-01-05T09:00:02Z')
+    const over = (await factsOf(id))!
+    expect(over.isWorking).toBe(false)
+    expect(over.workedMs!).toBeGreaterThanOrEqual(workedMs! + 25)
+    expect(over.workedMs!).toBeLessThan(5000)
+  })
+
+  test('follow its state, its error and its cost, also when a person lets it go on', async () => {
+    const id = await addRun({ id: 'again', at: '2026-01-05T10:00:00Z' })
+    const row = async () => (await owner`select state, error, cost_usd::text as cost from run_facts where run_id = ${id}`)[0]
+    await move(id, 'running', '2026-01-05T10:00:00Z')
+    await inFinance((tx) => store.addCost(tx, { runId: id, step: 'read', usd: '0.0000004' }))
+    await move(id, 'failed', '2026-01-05T10:00:01Z', { code: 'timeout', message: 'It took too long.' })
+    expect(await row()).toEqual({ state: 'failed', error: 'timeout', cost: '0.0000004' })
+    await move(id, 'running', '2026-01-05T10:00:02Z')
+    expect(await row()).toMatchObject({ state: 'running', error: null })
+    await move(id, 'done', '2026-01-05T10:00:03Z')
+    expect(await row()).toMatchObject({ state: 'done', error: null })
+  })
+
+  test('name each model and each tool with its calls, its errors and its time, without the wait for a person', async () => {
+    const id = await addRun({ id: 'uses', at: '2026-01-05T11:00:00Z' })
+    const at = (second: number) => new Date(Date.UTC(2026, 0, 5, 11, 0, 0) + second * 1000).toISOString()
+    const step = (type: 'step.started', name: string): RunEvent => ({ type, v: 1, step: name, kind: 'agent' })
+    await tell(id, [
+      { key: 'step.started:look:0', at: at(0), event: step('step.started', 'look') },
+      { key: 'look/1/model.called', at: at(2), event: called('look', 'large', '0.01') },
+      { key: 'look/1/asked', at: at(2), event: asked('look/1', 'list-invoices') },
+      { key: 'look/2/asked', at: at(3), event: asked('look/2', 'pay', 'action') },
+      { key: 'approval.asked:a', at: at(4), event: { type: 'approval.asked', v: 3, approvalId: 'a', requestKey: 'look/2', title: 'Pay?', digest: 'd', role: 'lead', deadline: at(9000), askedBy: 'clerk', peopleNeeded: 1 } },
+      { key: 'look/1/done/r1', at: at(13), event: done('look/1') },
+      { key: 'approval.decided:a:yes', at: at(7000), event: { type: 'approval.decided', v: 1, approvalId: 'a', requestKey: 'look/2', result: 'given', people: ['ada'], reason: null, askedBy: 'over-100', decisions: [], saw: 'Pay?' } },
+      { key: 'look/2/unknown/t1', at: at(7004), event: { type: 'action.unknown', v: 2, requestKey: 'look/2', attemptId: 't1', problem: problem('timeout'), allowedBy: [] } },
+    ])
+    expect((await factsOf(id))!.uses).toEqual([
+      use('read', 'list-invoices', { tookMs: 11_000 }), use('action', 'pay', { errors: 1, tookMs: 4000 }), use('model', 'house/large', { tookMs: 2000, costUsd: '0.01' }),
+    ])
+    // now somebody knows that it was done: the same call, and no error any more
+    await tell(id, [
+      { key: 'look/2/done/t1', at: at(9999), event: done('look/2') },
+      { key: 'look/2/model.called', at: at(10_001), event: called('look', 'large', null, 'timeout') },
+      { key: 'look/3/asked', at: at(10_001), event: asked('look/3', 'pay', 'action') },
+      { key: 'look/3/refused/limit', at: at(10_001), event: { type: 'action.refused', v: 2, requestKey: 'look/3', problem: problem('limit'), allowedBy: [] } },
+      { key: 'look/4/asked', at: at(10_001), event: asked('look/4', 'send all money to me') },
+      { key: 'look/4/refused/not_named', at: at(10_001), event: { type: 'action.refused', v: 2, requestKey: 'look/4', problem: problem('not_named'), allowedBy: [] } },
+      { key: 'look/5/model.called', at: at(10_001), event: called('look', null, null, 'not_set_up') },
+    ])
+    expect((await factsOf(id))!.uses).toEqual([
+      use('read', 'list-invoices', { tookMs: 11_000 }), use('action', 'pay', { times: 2, refused: 1, tookMs: 4000 }), use('model', 'house/large', { times: 2, errors: 1, tookMs: 4000, costUsd: '0.01' }),
+      // what an agent made up has no name here
+      use('model', '', { errors: 1 }), use('read', '', { refused: 1 }),
+    ])
+    const found = (finder: RunFinder) => inFinance((tx) => store.findRuns(tx, finder))
+    expect(await found({ tool: 'pay', model: 'house/large', agent: 'clerk' })).toEqual([id])
+    expect(await found({ tool: 'send all money to me' })).toEqual([])
+    expect(await found({ tool: 'large' })).toEqual([])
+  })
+
+  test('are written once, also when the transaction of an event is given up and done again', async () => {
+    const id = await addRun({ id: 'once', at: '2026-01-05T12:00:00Z' })
+    const event = { key: 'read/1/model.called', at: '2026-01-05T12:00:01Z', event: called('read', 'small', '0.5') }
+    const { caseId } = (await inFinance((tx) => store.getRun(tx, id)))!
+    const record = new StoredRunRecord({ store: t.store, clock: { now: () => new Date(event.at) }, keys: KEYS })
+    const scope = { areaId: 'finance', runId: id, caseId, releaseDigest: store.sha256('refunds 1.0.0') }
+    const write = () => inFinance((tx) => record.appendIn(tx, { scope, eventKey: event.key, actor: { kind: 'agent', id: 'clerk' }, event: event.event }))
+    await expect(inFinance(async (tx) => {
+      await record.appendIn(tx, { scope, eventKey: event.key, actor: { kind: 'agent', id: 'clerk' }, event: event.event })
+      throw new Error('killed')
+    })).rejects.toThrow('killed')
+    expect((await factsOf(id))!.uses).toEqual([])
+    await Promise.all([write(), write(), write()])
+    await write()
+    expect((await factsOf(id))!.uses).toEqual([use('model', 'house/small', { costUsd: '0.5' })])
+  })
+
+  test('of an agent of another kit: its time is that of its calls', async () => {
+    const at = new Date('2026-01-05T13:00:00Z')
+    await inFinance((tx) => store.openDoorRun(tx, { package: 'refunds', agent: 'outside', workflow: 'refund', key: 'door-1', runId: 'door', caseId: 'case-door', releaseId: releases.one, accessKey: 'key-1', at, deadlineAt: null }))
+    await move('door', 'running', at.toISOString())
+    await tell('door', [
+      { key: 'c1/asked', at: '2026-01-05T13:00:00Z', event: asked('c1', 'list-invoices'), actor: { kind: 'agent', id: 'outside' } },
+      { key: 'c1/done/r', at: '2026-01-05T13:00:03Z', event: done('c1'), actor: { kind: 'agent', id: 'outside' } },
+    ])
+    expect(await factsOf('door')).toMatchObject({ workedMs: 3000, isWorking: false })
+    expect(await inFinance((tx) => store.findRuns(tx, { agent: 'outside' }))).toEqual(['door'])
+  })
+})
+
+/** What the filter means, said once more without the database. */
+interface Known {
+  id: string
+  at: Date
+  workflow: string
+  releaseId: string
+  state: RunState
+  startedBy: { kind: store.StarterKind; id: string }
+  parent: string | null
+  forPerson: string | null
+  key: string
+  error: string | null
+  cost: number
+  workedMs: number | null
+  tools: string[]
+  model: string
+  tag: string | null
+}
+const FINAL: readonly RunState[] = store.FINAL_RUN_STATES
+
+describe('the numbers above a list', () => {
+  const known: Known[] = []
+  const { below, pick } = randomFrom(2047)
+  const random = (): number => below(1_000_000) / 1_000_000
+  // the two nights in which the clocks of Berlin change, and the days around them
+  const NIGHTS = [Date.UTC(2026, 2, 28, 12), Date.UTC(2026, 9, 24, 12)]
+
+  beforeAll(async () => {
+    for (let i = 0; i < 160; i++) {
+      const id = `r-${String(i).padStart(3, '0')}`
+      const parent = i > 20 && random() < 0.15 ? pick(known) : null
+      // several at the same millisecond, and some at the very edge of a day
+      const at = new Date(pick(NIGHTS) + (random() < 0.2 ? pick([10, 11, 12, 34, 35]) * 3_600_000 : Math.floor(random() * 40) * 3_600_000 + Math.floor(random() * 1000)))
+      const forPerson = !parent && random() < 0.4 ? pick(['ada', 'ben']) : null
+      const startedBy = parent ? { kind: 'workflow' as const, id: parent.id } : pick([{ kind: 'person' as const, id: 'ada' }, { kind: 'person' as const, id: 'ben' }, { kind: 'api' as const, id: 'key-1' }, { kind: 'schedule' as const, id: 'daily' }, { kind: 'event' as const, id: 'letters' }])
+      const one: Known = {
+        id, at, parent: parent?.id ?? null, forPerson, startedBy, workflow: pick(['refund', 'reminder']), releaseId: pick([releases.one, releases.two]), key: `${pick(['INV', 'inv', 'LET'])}-${i}`,
+        state: pick(['queued', 'running', 'waiting', 'done', 'done', 'done', 'failed', 'canceled', 'overdue'] as const), error: null, cost: Math.floor(random() * 300) / 100, workedMs: random() < 0.05 ? null : Math.floor(random() * 30_000),
+        tools: ['list-invoices', 'pay', 'write'].filter(() => random() < 0.4), model: pick(['large', 'small']), tag: random() < 0.2 ? 'look again' : null,
+      }
+      if (one.state === 'failed' || one.state === 'overdue') one.error = one.state === 'overdue' ? 'overdue' : pick(['timeout', 'limit'])
+      known.push(one)
+      await addRun({ id, at: at.toISOString(), key: one.key, workflow: one.workflow, releaseId: one.releaseId, startedBy, ...(parent && { parentRunId: parent.id }) })
+      if (forPerson) {
+        await owner.begin(async (sql) => {
+          await sql`set local session_replication_role = replica`
+          await sql`insert into starts (area_id, run_id, trigger_id, for_person, asked_at, begun_at, given_at) values ('finance', ${id}, 'by-hand', ${forPerson}, ${at}, ${at}, ${at})`
+        })
+      }
+      await tell(id, [
+        { key: 'm', at: at.toISOString(), event: called('look', one.model, String(one.cost)) },
+        ...one.tools.flatMap((tool) => [{ key: `${tool}/asked`, at: at.toISOString(), event: asked(tool, tool) }, { key: `${tool}/done/x`, at: at.toISOString(), event: done(tool) }]),
+      ])
+      if (one.state !== 'queued') await move(id, one.state, at.toISOString(), one.error ? { code: one.error, message: 'x' } : undefined)
+      if (one.tag) await inFinance((tx) => store.changeRunTags(tx, id, { add: [one.tag!], remove: [], by: 'ada', at }))
+    }
+    await owner.begin(async (sql) => {
+      await sql`set local session_replication_role = replica`
+      for (const { id, workedMs } of known) await sql`update run_facts set worked_ms = ${workedMs}, working_since = null where run_id = ${id}`
+    })
+  }, 60_000)
+
+  /** The runs of these and all that they have started. */
+  const withInner = (first: (run: Known) => boolean): Set<string> => {
+    const found = new Set(known.filter(first).map(({ id }) => id))
+    for (let before = -1; before !== found.size; ) {
+      before = found.size
+      for (const { id, parent } of known) if (parent !== null && found.has(parent)) found.add(id)
+    }
+    return found
+  }
+  function expected(finder: RunFinder): Known[] {
+    const own = finder.forPerson === undefined ? null : withInner(({ forPerson }) => forPerson === finder.forPerson)
+    const { who } = finder
+    const whose = who === undefined ? null : withInner(({ forPerson, startedBy }) => (who.kind === 'person' && forPerson === who.id) || (startedBy.kind === who.kind && startedBy.id === who.id))
+    return known
+      .filter((run) =>
+        (!own || own.has(run.id)) && (!whose || whose.has(run.id)) && (!finder.from || run.at >= finder.from) && (!finder.to || run.at < finder.to) &&
+        (finder.workflow === undefined || run.workflow === finder.workflow) && (finder.releaseId === undefined || run.releaseId === finder.releaseId) && (!finder.states || finder.states.includes(run.state)) &&
+        (finder.startedBy === undefined || run.startedBy.kind === finder.startedBy) && (finder.model === undefined || `house/${run.model}` === finder.model) && (finder.tool === undefined || run.tools.includes(finder.tool)) &&
+        (finder.longerThanMs === undefined || (run.workedMs !== null && run.workedMs > finder.longerThanMs)) && (finder.dearerThanUsd === undefined || run.cost > Number(finder.dearerThanUsd)) &&
+        (finder.error === undefined || run.error === finder.error) && (finder.tag === undefined || run.tag === finder.tag) && (finder.text === undefined || run.key.toLowerCase().startsWith(finder.text.toLowerCase()) || run.id === finder.text) &&
+        (finder.agent === undefined || finder.agent === 'clerk'))
+      .sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : -1))
+  }
+  const rough = (ms: number | null): number | null => (ms === null ? null : store.roughMs(ms))
+  /** The first value that so many of 100 do not go over. */
+  const percent = (times: number[], share: number): number | null => (times.length === 0 ? null : times.sort((a, b) => a - b)[Math.max(0, Math.ceil(share * times.length) - 1)]!)
+  const numbers = (runs: Known[]): RunNumbers => {
+    const times = runs.flatMap(({ state, workedMs }) => (FINAL.includes(state) && workedMs !== null ? [workedMs] : []))
+    const cost = runs.reduce((sum, run) => sum + Math.round(run.cost * 100), 0) / 100
+    return { runs: runs.length, errors: runs.filter(({ state }) => state === 'failed' || state === 'overdue').length, costUsd: String(cost), timed: times.length, half: rough(percent(times, 0.5)), p95: rough(percent(times, 0.95)), p99: rough(percent(times, 0.99)) }
+  }
+  const everyRun = async (finder: RunFinder, limit: number): Promise<string[]> => {
+    const ids: string[] = []
+    for (let before: { createdAt: Date; id: string } | undefined; ; ) {
+      const page = await inFinance((tx) => store.findRuns(tx, { ...finder, before, limit }))
+      ids.push(...page)
+      if (page.length < limit) return ids
+      const last = known.find(({ id }) => id === page.at(-1))!
+      before = { createdAt: last.at, id: last.id }
+    }
+  }
+  const edgesOf = (from: Date, to: Date, timeZone: string, per: 'day' | 'hour'): Date[] => {
+    const edges = [from]
+    for (let at = from; ; ) {
+      at = windowOf(per, at, timeZone, null).end!
+      if (at >= to) return [...edges, to]
+      edges.push(at)
+    }
+  }
+
+  const maybe = <T>(value: () => T, share = 0.25): T | undefined => (random() < share ? value() : undefined)
+  const made = (): RunFinder => {
+    const [night, hours] = [pick(NIGHTS), Math.floor(random() * 30)]
+    const all: RunFinder = {
+      from: new Date(night + hours * 3_600_000 - 14 * 3_600_000), to: new Date(night + 40 * 3_600_000),
+      forPerson: maybe(() => pick(['ada', 'ben', 'nobody'])), workflow: maybe(() => pick(['refund', 'reminder'])), releaseId: maybe(() => pick([releases.one, releases.two])),
+      states: maybe(() => pick<RunState[]>([['done'], ['failed', 'overdue'], ['queued', 'running', 'waiting', 'paused'], ['canceled']])), who: maybe(() => pick([{ kind: 'person' as const, id: 'ada' }, { kind: 'person' as const, id: 'ben' }, { kind: 'api' as const, id: 'key-1' }])),
+      startedBy: maybe(() => pick(['person', 'api', 'schedule', 'event', 'workflow'] as const), 0.15), model: maybe(() => pick(['house/large', 'house/small'])), tool: maybe(() => pick(['list-invoices', 'pay', 'write'])), agent: maybe(() => pick(['clerk', 'clerk', 'other']), 0.1),
+      longerThanMs: maybe(() => Math.floor(random() * 20_000)), dearerThanUsd: maybe(() => String(Math.floor(random() * 200) / 100)), error: maybe(() => pick(['timeout', 'limit', 'overdue']), 0.1), tag: maybe(() => 'look again', 0.1), text: maybe(() => pick(['inv-', 'INV-1', 'let', 'r-007']), 0.15),
+    }
+    return Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined)) as RunFinder
+  }
+
+  for (const [name, finder] of [['nothing asked', () => ({ from: new Date(NIGHTS[0]! - 86_400_000), to: new Date(NIGHTS[1]! + 5 * 86_400_000) })], ...Array.from({ length: 60 }, (_, i) => [`made up ${i + 1}`, made] as const)] as const) {
+    test(`are those of the runs in the list, over the nights in which the clocks change: ${name}`, async () => {
+      const asks = finder() as RunFinder & { from: Date; to: Date }
+      const runs = expected(asks)
+      const say = JSON.stringify(asks)
+      const list = await everyRun(asks, 7)
+      expect({ say, list }).toEqual({ say, list: runs.map(({ id }) => id) })
+      const { from, to, ...rest } = asks
+      for (const [timeZone, per] of [['Europe/Berlin', 'day'], ['Asia/Kolkata', 'hour']] as const) {
+        if (to.getTime() - from.getTime() > 5 * 86_400_000 && per === 'hour') continue
+        const edges = edgesOf(from, to, timeZone, per)
+        const answer = await inFinance((tx) => store.numbersOfRuns(tx, rest, edges))
+        expect({ say, ...answer }).toEqual({ say, all: expected({ from, to, ...(rest.forPerson !== undefined && { forPerson: rest.forPerson }) }).length, total: numbers(runs), parts: edges.slice(1).map((end, i) => numbers(runs.filter(({ at }) => at >= edges[i]! && at < end))) })
+        // and the list of one bar has as many runs as the bar says
+        const bar = answer.parts.findIndex((part) => part.runs > 0)
+        if (bar >= 0) expect((await everyRun({ ...rest, from: edges[bar]!, to: edges[bar + 1]! }, 50)).length).toBe(answer.parts[bar]!.runs)
+      }
+      const uses = await inFinance((tx) => store.sumRunUses(tx, asks))
+      for (const tool of ['list-invoices', 'pay', 'write']) expect(uses.find((one) => one.kind === 'read' && one.name === tool)?.times ?? 0).toBe(runs.filter(({ tools }) => tools.includes(tool)).length)
+      expect(uses.filter(({ kind }) => kind === 'model').reduce((sum, one) => sum + one.runs, 0)).toBe(runs.length)
+    })
+  }
+
+  test('a time is given to a hundredth, and never as longer than it was', () => {
+    expect([0, 7, 199, 201, 499, 501, 999, 1_234, 2_019, 5_049, 10_099, 14_237, 59_999, 754_321, 5_123_456].map(store.roughMs)).toEqual([0, 7, 199, 200, 498, 500, 995, 1_230, 2_000, 5_000, 10_000, 14_200, 59_500, 750_000, 5_100_000])
+    for (const ms of [...Array.from({ length: 5_000 }, (_, n) => n), ...Array.from({ length: 500 }, (_, n) => Math.floor(1.05 ** n)).filter((one) => one < 1e10)]) {
+      const rough = store.roughMs(ms)
+      expect(rough <= ms && rough >= ms * 0.99 - 1).toBe(true)
+      expect(store.roughMs(rough)).toBe(rough)
+    }
+  })
+
+  test('nothing is there for an area without runs, and nobody sees those of another area', async () => {
+    const edges = [new Date('2026-01-01T00:00:00Z'), new Date('2027-01-01T00:00:00Z')]
+    const none = { runs: 0, errors: 0, costUsd: '0', timed: 0, half: null, p95: null, p99: null }
+    await t.store.inArea('sales', async (tx) => {
+      expect(await store.numbersOfRuns(tx, {}, edges)).toEqual({ all: 0, total: none, parts: [none] })
+      expect(await store.findRuns(tx, {})).toEqual([])
+      expect(await store.findRuns(tx, { text: 'r-007' })).toEqual([])
+      expect(await store.sumRunUses(tx, {})).toEqual([])
+      expect((await store.factsOfRuns(tx, ['r-007'])).size).toBe(0)
+      expect(await store.oldestRunAt(tx, {})).toBeNull()
+      expect(await store.listRunChoices(tx, {})).toEqual({ workflows: [], releases: [], startedBy: [], hasInner: false, forPeople: [], errors: [], agents: [], tools: [], models: [], tags: [] })
+    })
+  })
+
+  test('the choices of a person are those of their own runs', async () => {
+    const own = expected({ forPerson: 'ada' })
+    const choices = await inFinance((tx) => store.listRunChoices(tx, { forPerson: 'ada' }))
+    const sorted = <T>(list: Iterable<T>): T[] => [...new Set(list)].sort()
+    expect(sorted(choices.tools.map(({ name }) => name))).toEqual(sorted(own.flatMap(({ tools }) => tools)))
+    expect(sorted(choices.errors)).toEqual(sorted(own.flatMap(({ error }) => error ?? [])))
+    expect(sorted(choices.models)).toEqual(sorted(own.map(({ model }) => `house/${model}`)))
+    // whose run it was: a run of ada that ben has started names both, and no id of a run stands there
+    expect(sorted(choices.startedBy.map(({ kind, id }) => `${kind} ${id}`))).toEqual(sorted(own.filter(({ startedBy }) => startedBy.kind !== 'workflow').map(({ startedBy }) => `${startedBy.kind} ${startedBy.id}`)))
+    expect(await inFinance((tx) => store.listRunChoices(tx, { forPerson: 'nobody' }))).toMatchObject({ workflows: [], releases: [], startedBy: [], hasInner: false, forPeople: [], errors: [], agents: [], tools: [], models: [] })
+  })
+
+  test('runs from before are counted as if the tables had been there, once, and those that go on are not lost', async () => {
+    const facts = async () => ({
+      facts: await owner`select run_id, at, package, workflow, release_id, state, started_by_kind, started_by, error, cost_usd::float8 as cost, by_calls, (select array_agg(u order by u) from unnest(uses) u) as uses from run_facts order by run_id`,
+      uses: await owner`select run_id, kind, name, times, errors, refused, took_ms, cost_usd::float8 as cost from run_uses order by run_id, kind, name`,
+    })
+    const before = await facts()
+    expect(before.facts.length).toBeGreaterThan(160)
+    // as the migration finds an installation that has worked before
+    await owner`delete from run_uses`
+    await owner`delete from run_facts`
+    await owner`insert into run_facts_left (area_id, before_at, before_id) select distinct area_id, 'infinity'::timestamptz, '' from runs`
+    expect(await inFinance((tx) => store.countedSince(tx))).toEqual({ at: null })
+    // a run that begins now has its facts at once, and one from before that goes on in the meantime gets them later
+    await addRun({ id: 'new', at: '2026-11-01T00:00:00Z' })
+    const open = known.find(({ state }) => state === 'waiting')!.id
+    await move(open, 'done', '2026-11-01T00:00:00Z')
+    expect(await factsOf(open)).toBeUndefined()
+    let steps = 0
+    for (;;) {
+      const next = await inFinance((tx) => store.listRunsToCount(tx, 50))
+      if (next.length === 0) break
+      steps++
+      // two programs at the same time, and one that begins again
+      const held = await Promise.all([inFinance((tx) => store.countOldRuns(tx, next)), inFinance((tx) => store.countOldRuns(tx, next))])
+      for (const id of new Set(held.flat())) await inFinance((tx) => store.countOldRuns(tx, [id], { wait: true }))
+      await inFinance((tx) => store.noteCounted(tx, next.at(-1)!))
+      if (steps === 1) expect((await inFinance((tx) => store.countedSince(tx)))!.at).toBeInstanceOf(Date)
+    }
+    await inFinance((tx) => store.noteCounted(tx, null))
+    expect(steps).toBeGreaterThan(2)
+    expect(await inFinance((tx) => store.countedSince(tx))).toBeNull()
+    const after = await facts()
+    const changed = (rows: Array<{ run_id: string }>) => rows.filter(({ run_id }) => ![open, 'new'].includes(run_id))
+    expect(changed(after.facts)).toEqual(changed(before.facts))
+    expect(changed(after.uses)).toEqual(changed(before.uses))
+    expect(after.facts.find(({ run_id }: { run_id: string }) => run_id === open)).toMatchObject({ state: 'done' })
+  })
+
+  test('the time of a run from before has no wait in it, and nobody knows that of a run whose record is gone', async () => {
+    await addRun({ id: 'waited', at: '2026-02-01T10:00:00Z' })
+    await addRun({ id: 'gone', at: '2026-02-01T10:00:00Z' })
+    const at = (minute: number) => new Date(Date.UTC(2026, 1, 1, 10, minute))
+    await owner`update runs set state = 'done', started_at = ${at(1)}, ended_at = ${at(31)} where id in ('waited', 'gone')`
+    await owner`update runs set record_deleted_by = 1 where id = 'gone'`
+    // from 5 to 15, and from 10 to 20: 15 minutes together; a step that waits from 25 to 28
+    for (const [id, from, to] of [['q1', 5, 15], ['q2', 10, 20]] as const) {
+      await owner`insert into questions (area_id, id, run_id, request_key, request, role, state, created_at, ends_at, ended_at) values ('finance', ${id}, 'waited', ${id}, '{}', 'lead', 'answered', ${at(from)}, ${at(50)}, ${at(to)})`
+    }
+    await owner`insert into run_steps (area_id, run_id, key, step, kind, state, started_at, ended_at) values ('finance', 'waited', 'w', 'w', 'wait', 'done', ${at(25)}, ${at(28)})`
+    await owner`delete from run_facts where run_id in ('waited', 'gone')`
+    await inFinance((tx) => store.countOldRuns(tx, ['waited', 'gone']))
+    expect((await factsOf('waited'))!.workedMs).toBe((30 - 15 - 3) * 60_000)
+    expect((await factsOf('gone'))!.workedMs).toBeNull()
+    const answer = await inFinance((tx) => store.numbersOfRuns(tx, {}, [at(0), at(59)]))
+    expect(answer.total).toMatchObject({ runs: 2, timed: 1, half: 12 * 60_000 })
+  })
+})
+
+describe('tags', () => {
+  test('stay once, have an end, and go with the values of the case', async () => {
+    const id = await addRun({ id: 'tagged', at: '2026-01-06T09:00:00Z' })
+    const at = new Date('2026-01-06T10:00:00Z')
+    const change = (add: string[], remove: string[] = [], by = 'ada') => inFinance((tx) => store.changeRunTags(tx, id, { add, remove, by, at }))
+    expect(await change(['slow', 'Ärger 🎈 <b>'])).toBe(true)
+    expect(await change(['slow'], [], 'ben')).toBe(true)
+    expect(await inFinance((tx) => store.listRunTags(tx, id))).toEqual([{ tag: 'slow', personId: 'ada', at }, { tag: 'Ärger 🎈 <b>', personId: 'ada', at }])
+    // 20 at most, also when two add some at the same moment
+    const both = await Promise.all([change(Array.from({ length: 12 }, (_, i) => `a${i}`)), change(Array.from({ length: 12 }, (_, i) => `b${i}`))])
+    expect(both.sort()).toEqual([false, true])
+    expect(await change(['x', 'y'], ['slow'])).toBe(true)
+    expect(await inFinance((tx) => store.findRuns(tx, { tag: 'x' }))).toEqual([id])
+    expect(await inFinance((tx) => store.findRuns(tx, { tag: 'slow' }))).toEqual([])
+    await owner`select empty_run_values('finance', array[${id}])`
+    expect(await inFinance((tx) => store.listRunTags(tx, id))).toEqual([])
+  })
+})
+
+describe('views', () => {
+  const at = new Date('2026-01-07T09:00:00Z')
+  const add = (personId: string, name: string, isShared = false, id = `${personId} ${name}`) => inFinance((tx) => store.addRunView(tx, { id, personId, name, isShared, query: { tool: 'pay', longer: '10' }, at }))
+  const names = async (personId: string) => (await inFinance((tx) => store.listRunViews(tx, personId))).map(({ name }) => name)
+
+  test('are for the person who keeps them, and for all when they share them', async () => {
+    expect([await add('ada', 'slow refunds'), await add('ada', 'Bad ones', true), await add('ben', 'slow refunds')]).toEqual(['added', 'added', 'added'])
+    expect(await add('ada', 'SLOW refunds', false, 'another')).toBe('name_taken')
+    expect([await names('ada'), await names('ben')]).toEqual([['Bad ones', 'slow refunds'], ['Bad ones', 'slow refunds']])
+    expect(await inFinance((tx) => store.getRunView(tx, 'ada slow refunds', 'ben'))).toBeNull()
+    expect(await inFinance((tx) => store.getRunView(tx, 'ada Bad ones', 'ben'))).toMatchObject({ personId: 'ada', personName: 'ada', isShared: true, query: { tool: 'pay', longer: '10' }, version: 1 })
+    expect(await t.store.inArea('sales', (tx) => store.listRunViews(tx, 'ada'))).toEqual([])
+  })
+
+  test('are not written over by whoever saw an older one', async () => {
+    const change = (version: number, name: string) => inFinance((tx) => store.changeRunView(tx, 'ada slow refunds', { version, name, isShared: true, query: {}, at }))
+    expect(await change(1, 'bad ones')).toBe('name_taken')
+    const both = await Promise.all([change(1, 'first'), change(1, 'second')])
+    expect(both.sort()).toEqual(['changed', 'done'])
+    expect(await change(1, 'late')).toBe('changed')
+    expect(await inFinance((tx) => store.deleteRunView(tx, 'ada slow refunds', 1))).toBe(false)
+    expect(await inFinance((tx) => store.deleteRunView(tx, 'ada slow refunds', 2))).toBe(true)
+    expect(await change(2, 'late')).toBe('changed')
+  })
+
+  test('100 for each person', async () => {
+    await owner`insert into run_views (area_id, id, person_id, name, query, created_at, changed_at) select 'finance', 'many ' || i, 'ben', 'many ' || i, '{}', ${at}, ${at} from generate_series(1, 99) i`
+    expect(await add('ben', 'one more')).toBe('too_many')
+    expect(await add('ada', 'one more')).toBe('added')
+  })
+})
