@@ -157,6 +157,16 @@ describe('a call', () => {
     expect(there.got).toHaveLength(3)
   })
 
+  test('names the role that is asked, and nobody who is asked by name', async () => {
+    await hook()
+    const run = await w.newRun()
+    await w.tell(run, { ...asked, role: 'role:finance-lead' })
+    await w.tell(run, { ...asked, approvalId: 'approval-2', requestKey: 'pay/2', role: 'person:ada@acme.test' })
+    await w.settle(p)
+    expect(there.got.map(({ body }) => [body.type, body.data.id, body.data.role])).toEqual([['run.waits', 'approval-1', 'finance-lead'], ['run.waits', 'approval-2', null]])
+    expect(there.got[1]!.text).not.toContain('ada')
+  })
+
   test('says why a run failed by its code alone, and brings what it brought out only when an administrator said so', async () => {
     await hook({ address: there.address('with'), withOutput: true })
     await hook({ address: there.address('without') })

@@ -243,17 +243,18 @@ describe('whoever may no longer', () => {
     await program.stop()
   })
 
-  test('see the area, because the role was taken, hears nothing more either', async () => {
-    const pat = await addPerson(works, 'Pat', { finance: ['operator'] })
+  test.each(['the role was taken', 'the key was revoked'])('see the area, because %s, hears nothing of what happens 15 seconds later', async (why) => {
+    const isKey = why === 'the key was revoked'
+    const who = isKey ? await addKey(works, 'finance', 'operator') : await addPerson(works, 'Pat', { finance: ['operator'] })
     let isLater = false
     const { clock } = shows.runtime
     const now = clock.now.bind(clock)
     clock.now = () => new Date(now().getTime() + (isLater ? 20_000 : 0))
-    const one = reader(`${FOLLOWS}?of=all`, { who: pat })
+    const one = reader(`${FOLLOWS}?of=all`, { who })
     await one.open()
     await start()
     await until('they hear of it', () => one.types().includes('run.done'))
-    await works.runtime.store.inArea('finance', (tx) => takeRole(tx, { personId: pat.id, role: 'operator' }))
+    await works.runtime.store.inArea('finance', async (tx) => void (isKey ? await revokeAccessKey(tx, who.id, { at: new Date(), by: 'test' }) : await takeRole(tx, { personId: who.id, role: 'operator' })))
     isLater = true
     const before = one.events.length
     await start()
