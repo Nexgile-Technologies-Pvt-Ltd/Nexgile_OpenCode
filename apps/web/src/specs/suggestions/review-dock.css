@@ -170,6 +170,16 @@
   @media (forced-colors: active) { border-color: ButtonText; }
 }
 
+/* With room it is one line: the name of a document that is too long for it is cut, and stands whole in the button's tooltip and in the
+   agent's box */
+@container review-dock (min-width: 42rem) {
+  .review-dock:not([data-dock-done]) {
+    & .review-dock-row { flex-wrap: nowrap; }
+    & :is(.review-dock-steps, .review-dock-all, .review-dock-place) { flex: none; }
+    & .review-dock-button[data-look=next] > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  }
+}
+
 /* On a phone the way through this document is one line, and the way to the next one another */
 @container review-dock (max-width: 26rem) {
   .review-dock-row { gap: .375rem; }

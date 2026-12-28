@@ -556,6 +556,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     const timer = setTimeout(() => setStuck((ids) => new Set([...ids, ...decidedIds])), MARKS_GO_MS)
     return () => clearTimeout(timer)
   }, [decidedIds, isSettled])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- it ends itself: what it waited for is forgotten first
   useEffect(() => {
     if (settling === null || gone === null || !isSettled) return
     isAtWork.current = false
@@ -601,6 +602,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     })
   }
   const isBack = returning !== null && list.some((r) => returning.ids.includes(r.id))
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- it ends itself: what it waited for is forgotten first
   useEffect(() => {
     if (returning === null || !isBack) return
     setReturning(null)

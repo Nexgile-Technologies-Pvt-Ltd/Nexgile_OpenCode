@@ -3,13 +3,14 @@
  * while the agent works and after it, the numbers of the open document from its text, what a decision about every document did for Undo,
  * and the box as drawn for people who decide and who do not. How it fills while the agent works is in `e2e/specs/specs-review-dock.e2e.ts`.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { AgentChatChangedDocument, AgentChatChanges, DecideAgentChatChangesResult } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { changedDocumentName } from '../../../suggestions/dock-model'
 import { AgentChangesCardView, documentState, linesOf, type AgentChangesCardViewProps } from '../AgentChangesCard'
 import { counted, createChangesStore, decidedParts, outcomeWords, withOpenDocument, type ChangesClient } from '../changes'
+import { changesStoreFor, LIVE_SETTLE_MS, resetLiveChanges, watchChanges } from '../changes-live'
 import { writtenNow, writtenOf } from '../written-documents'
 import { ANSWER, answer, at, helper, PLACE, readDocument, searchCode, step } from './progress-fixtures'
 
@@ -120,6 +121,105 @@ test('deciding answers with what the server decided, and with nothing when it fa
   const nothing = store(() => answered, all(changed(1, { locked: true })))
   await nothing.reload()
   expect(await nothing.decide('accept', null)).toBeNull()
+})
+
+describe('kept up to date', () => {
+  /** The project's event stream and the window of a page, as far as the reading needs them. */
+  class Stream {
+    static made: Stream[] = []
+    readyState = 0
+    onopen: ((ev: unknown) => void) | null = null
+    onmessage: ((ev: { data: string; lastEventId?: string }) => void) | null = null
+    onerror: ((ev: unknown) => void) | null = null
+    constructor() {
+      Stream.made.push(this)
+    }
+    close() {
+      this.readyState = 2
+    }
+    says(id: number, type: string) {
+      this.onmessage?.({ data: JSON.stringify({ id: String(id), type, verb: 'specs.suggestion.created', objectType: 'suggestion', objectId: docId(1), at: at(1) }), lastEventId: String(id) })
+    }
+  }
+  const before = { EventSource: Object.getOwnPropertyDescriptor(globalThis, 'EventSource'), window: Object.getOwnPropertyDescriptor(globalThis, 'window') }
+  let page: EventTarget
+  beforeEach(() => {
+    page = new EventTarget()
+    Stream.made = []
+    Object.defineProperty(globalThis, 'EventSource', { value: Stream, configurable: true, writable: true })
+    Object.defineProperty(globalThis, 'window', { value: page, configurable: true, writable: true })
+  })
+  afterEach(() => {
+    resetLiveChanges()
+    for (const [name, was] of Object.entries(before)) {
+      if (was) Object.defineProperty(globalThis, name, was)
+      else Reflect.deleteProperty(globalThis, name)
+    }
+  })
+  const start = () => {
+    let reads = 0
+    const client = { call: async () => (reads++, all(changed(1, { suggestions: counts({ pending: reads }) }))) } as unknown as ChangesClient
+    const target = { orgId: 'o', chatId: CHAT }
+    const store = changesStoreFor(client, target)
+    return { store, target, reads: () => reads, waiting: () => store.snapshot().changes?.documents[0]?.suggestions.pending ?? null }
+  }
+  const settled = () => Bun.sleep(LIVE_SETTLE_MS + 60)
+
+  test('an event about a change is read soon; several of one decision are one read; an event about something else is none', async () => {
+    const box = start()
+    const stop = watchChanges(box.target, 'p')
+    await settled()
+    expect([box.reads(), box.waiting()]).toEqual([1, 1])
+    const stream = Stream.made[0]!
+    stream.says(11, 'suggestion.changed')
+    stream.says(12, 'suggestion.changed')
+    stream.says(13, 'comment.changed')
+    await settled()
+    expect([box.reads(), box.waiting()]).toEqual([2, 2])
+    stream.says(14, 'work_item.changed')
+    await settled()
+    expect(box.reads()).toBe(2)
+    stop()
+  })
+
+  test('read again when the window gets the focus back, and when the stream comes back after a drop', async () => {
+    const box = start()
+    const stop = watchChanges(box.target, 'p')
+    const stream = Stream.made[0]!
+    stream.readyState = 1
+    stream.onopen?.({})
+    await settled()
+    expect(box.reads()).toBe(1)
+    page.dispatchEvent(new Event('focus'))
+    await settled()
+    expect(box.reads()).toBe(2)
+    stream.readyState = 0
+    stream.onerror?.({})
+    await settled()
+    expect(box.reads()).toBe(2)
+    stream.readyState = 1
+    stream.onopen?.({})
+    await settled()
+    expect(box.reads()).toBe(3)
+    stop()
+  })
+
+  test('the box and the bar read once for both; when the last of them goes nothing is read any more', async () => {
+    const box = start()
+    const [first, second] = [watchChanges(box.target, 'p'), watchChanges(box.target, 'p')]
+    await settled()
+    expect([box.reads(), Stream.made.length]).toEqual([1, 1])
+    first()
+    Stream.made[0]!.says(21, 'suggestion.changed')
+    await settled()
+    expect(box.reads()).toBe(2)
+    Stream.made[0]!.says(22, 'suggestion.changed')
+    second()
+    page.dispatchEvent(new Event('focus'))
+    await settled()
+    expect(box.reads()).toBe(2)
+    expect(watchChanges({ orgId: 'o', chatId: 'nobody asked for it' }, 'p')()).toBeUndefined()
+  })
 })
 
 describe('the box as drawn', () => {

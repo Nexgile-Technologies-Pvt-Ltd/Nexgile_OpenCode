@@ -486,7 +486,7 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await viewer.keyboard.press('Alt+Enter')
   await viewer.keyboard.press('Alt+Backspace')
   await holds(async () => (await waitingIn(team, merge)).length, 4, 1_000, 'the changes that wait')
-  await expectNoSeriousViolations(viewer, 'the bar for who may not decide')
+  await expectNoSeriousViolations(viewer)
 
   await ana.setViewportSize({ width: 1440, height: 900 })
   await open(ana, team, shop, 'merge', `?chat=${agent.chatId}`)
@@ -506,7 +506,7 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   expect(await card(ana).getAttribute('data-change-card')).toBe(first)
   expect(await numbers(ana, merge)).toEqual(same(4))
   await expect(undo(ana)).toHaveCount(0)
-  await expectNoSeriousViolations(ana, 'a decision that failed')
+  await expectNoSeriousViolations(ana)
   if (process.env.LIV_PICTURES) await ana.screenshot({ path: `${process.env.LIV_PICTURES}/failed.png` })
   await ana.unroute(decisions)
   await dock(ana).locator('[data-dock-retry]').click()
@@ -564,7 +564,7 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await expect(counter(ana)).toHaveText(/ of 2 changes$/, { timeout: 15_000 })
   await expect(dock(ana).locator('[data-dock-who-decides]')).toBeVisible({ timeout: 15_000 })
   await expect(ana.locator('[data-change-decision]')).toHaveCount(0)
-  await expectNoSeriousViolations(ana, 'changes in an approved document')
+  await expectNoSeriousViolations(ana)
   if (process.env.LIV_PICTURES) await ana.screenshot({ path: `${process.env.LIV_PICTURES}/approved.png` })
   // the owner may, and is asked first; Cancel changes nothing and gives the button the focus back
   const owner = team.owner.page
@@ -758,7 +758,7 @@ test('LIV-5: Accept all and Reject all in every document: from the bar and from 
   await expect(box(ana).locator('[data-changed-outcome]')).toBeFocused({ timeout: 20_000 })
   await expect(box(ana).locator('[data-changed-sum]')).toHaveText('All decided')
   await expect.poll(waiting).toEqual([0, 0, 0])
-  await expectNoSeriousViolations(ana, 'the box after a decision about every document')
+  await expectNoSeriousViolations(ana)
   await box(ana).locator('[data-changed-undo]').click()
   await expect.poll(waiting, { timeout: 20_000 }).toEqual([4, 2, 3])
   await expect(box(ana).locator('[data-changed-outcome]')).toContainText('wait again')
@@ -797,7 +797,7 @@ test('LIV-5: 320 to 1440 pixels, a zoom of 200 %, light and dark, a finger: noth
       }
       expect(await sideways(ana), `${what}: no sideways scroll`).toBeLessThanOrEqual(1)
       expect(await cut(ana), `${what}: nothing is cut`).toEqual([])
-      await expectNoSeriousViolations(ana, `${what}, ${colorScheme}`)
+      await expectNoSeriousViolations(ana)
       if (process.env.LIV_PICTURES) await ana.screenshot({ path: `${process.env.LIV_PICTURES}/${width}-${colorScheme}.png` })
     }
   }
@@ -883,9 +883,9 @@ test('LIV-5: a requirement, a design and work items in one answer: the bar leads
   await expect.poll(async () => Math.abs((await item.boundingBox())!.x - (await card.boundingBox())!.x)).toBeLessThan(1)
   await ana.keyboard.press('Enter')
   await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('4 accepted', { timeout: 10_000 })
-  expect(await editorMarkdown(ana)).toContain('- [ ] 1.1 Read both baskets in one go')
-  expect(await editorMarkdown(ana)).toContain('- [ ] 2. Show the merged basket with what was left out')
-  await expectNoSeriousViolations(ana, 'all decided in the tasks')
+  expect(await editorMarkdown(ana, 'tasks')).toContain('- [ ] 1.1 Read both baskets in one go')
+  expect(await editorMarkdown(ana, 'tasks')).toContain('- [ ] 2. Show the merged basket with what was left out')
+  await expectNoSeriousViolations(ana)
   await undo(ana).click()
   await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 10_000 })
   await expect.poll(async () => (await waitingIn(team, tasks)).length).toBe(1)

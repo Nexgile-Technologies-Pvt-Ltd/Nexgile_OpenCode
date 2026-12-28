@@ -54,7 +54,8 @@ export function changesStoreFor(client: ChangesClient, { orgId, chatId }: Change
   return entry.store
 }
 
-function watch({ orgId, chatId }: ChangesTarget, projectId: string): () => void {
+/** Keeps the store of a chat up to date until the returned function is called; several at once share one reading. */
+export function watchChanges({ orgId, chatId }: ChangesTarget, projectId: string): () => void {
   const entry = live.get(`${orgId}:${chatId}`)
   if (!entry) return () => undefined
   if (entry.watchers++ === 0) entry.stop = follow(entry.store, orgId, projectId)
@@ -78,7 +79,7 @@ const never = () => () => undefined
 /** The changes of a chat, kept up to date; without a chat there are none. */
 export function useChatChanges(client: ChangesClient, orgId: string, projectId: string, chatId: string | null): { store: ChangesStore | null; state: ChangesState } {
   const store = useMemo(() => (chatId === null ? null : changesStoreFor(client, { orgId, chatId })), [chatId, client, orgId])
-  useEffect(() => (chatId === null ? undefined : watch({ orgId, chatId }, projectId)), [chatId, orgId, projectId, store])
+  useEffect(() => (chatId === null ? undefined : watchChanges({ orgId, chatId }, projectId)), [chatId, orgId, projectId, store])
   const state = useSyncExternalStore(store?.subscribe ?? never, store?.snapshot ?? nothing, store?.snapshot ?? nothing)
   return { store, state }
 }
