@@ -1,5 +1,5 @@
 /**
- * LIV-3: the helpers of an answer of Ask the agent (`spec_agent_chat_helpers`, migration 0435). The agent asks them with its
+ * LIV-3: the helpers of an answer of Ask the agent (`spec_agent_chat_helpers`). The agent asks them with its
  * tool `ask_helpers`; the project's runner runs them (packages/server-core/src/handlers/rpc/agent-helpers.ts) and tells the
  * instance that holds the turn (turns.ts) of every change.
  *

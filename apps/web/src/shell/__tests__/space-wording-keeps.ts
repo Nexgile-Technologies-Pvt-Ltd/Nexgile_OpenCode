@@ -410,6 +410,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.ai.coworkSpecs.onReadOnly': 'team',
   'web.settings.ai.webSearch.offReadOnly': 'team',
   'web.settings.ai.webSearch.onReadOnly': 'team',
+  'web.settings.ai.helpers.readOnlyNone': 'team',
+  'web.settings.ai.helpers.readOnly_one': 'team',
+  'web.settings.ai.helpers.readOnly_other': 'team',
 
   // Emails a personal space never gets: an invitation, a new member, its own deletion, single sign-on
   'web.notifications.email.invitation.received.body': 'organisations',

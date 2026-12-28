@@ -2534,7 +2534,7 @@ the same as a chat that is not there, to project members, admins and other organ
   `org.specs_web_search_changed` once per change, `settings.specs.webSearch`, absent is on), and the kill switch
   `specs.agent_web_search` answer `feature_disabled`; a turn's prompt then says web search is turned off here. No query,
   address or page text is logged or audited.
-- **Helpers** (LIV-3, helpers.ts, migration `0435_agent_chat_helpers.sql`, [ask-the-agent.md](../../docs/specs/ask-the-agent.md#helpers)):
+- **Helpers** (LIV-3, helpers.ts, migration `0438_agent_chat_helpers.sql`, [ask-the-agent.md](../../docs/specs/ask-the-agent.md#helpers)):
   with the kill switch `specs.agent_helpers` on and what the organisation set (`GET`/`PUT /api/v1/orgs/:orgId/settings/agent-helpers`,
   `orgs.agentHelpers.get|set`: `org.read` and `org.update`, 300 and 60 a minute, audit `org.agent_helpers_changed`,
   `settings.specs.helpers` 0 to 4, absent is 3), a turn's request carries `helpers`: how many at once, what each is told, and a second
