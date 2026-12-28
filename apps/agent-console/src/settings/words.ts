@@ -10,6 +10,7 @@ export type Difference = Proposal['differences'][number]
 
 /** `{{key}}` is what stands behind the dot: `main` of `models.main`. */
 const NAMES: Readonly<Record<string, TextKey>> = {
+  budgets: 'setting.budgets',
   confirmWithinDays: 'setting.confirmWithinDays',
   connections: 'setting.connections',
   content: 'setting.content',

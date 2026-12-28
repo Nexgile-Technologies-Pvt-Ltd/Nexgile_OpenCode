@@ -6,6 +6,7 @@ export { costOf, highestCostOf, type ModelPrices, type TokenRates } from './pric
 export { sum } from './decimal.ts'
 export { localSecrets, SecretMissing, type SecretSource } from '../secrets/local.ts'
 export { withoutSecrets } from '../secrets/without.ts'
+export { dearestOf, type ModelsOfArea, mostTokensOf } from './of-budgets.ts'
 export { choiceProblems, type ConnectionKind, type ConnectionSettings, EMBEDDING_ROLE, dollarsFor, isSameReserve, labelProblems, labelsInWords, labelsOfModels, lacksInRole, lacksLabels, type ModelChoice, modelChoice, modelSettings, MOST_NEXT_MODELS, mostTemperature, PART_MODELS, type NextModel, problemsOf, readModelSettings, reportValuesOf, SAME_RESERVE, SLOW_AFTER_SECONDS, STEP_IN_REASONS, type StepInReason, type KeyPlace, type ModelSettings, type SettingsProblem, type SettingsReading } from './settings.ts'
 export { digestOfTest } from './test-of.ts'
 export { askOne, callsTheTool, modelsInOrder, ModelTests, type ModelTestsParts, TEST_QUESTION } from './tests.ts'

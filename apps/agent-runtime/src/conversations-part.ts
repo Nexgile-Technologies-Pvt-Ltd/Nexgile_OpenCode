@@ -1,4 +1,5 @@
 /** Conversations of people with the agents of an area (CHT-1, CHT-2): how the parts of the program take part in them. docs/agents/conversations.md is the page. */
+import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Talks } from '@nexgile/agent-runtime/channels'
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
@@ -43,14 +44,15 @@ export interface ConversationsBase {
   files: FileDesk
   live: LiveTalks
   log: Log
+  budgets: BudgetDesk
   /** There as soon as somebody asks for an answer once more. */
   runtime(): Runtime
 }
 
-export function createConversations({ settings, areaSettings, connectionsNow, store, releases, content, engine, workflows, line, clock, files, live, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
+export function createConversations({ settings, areaSettings, connectionsNow, store, releases, content, engine, workflows, line, clock, files, live, budgets, log, runtime }: ConversationsBase): { conversations: Conversations; part: Part } {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   const conversations = new Conversations({
-    store, releases, content, keys: settings.encryptionKeys, clock, engine, files, ...line,
+    store, releases, content, keys: settings.encryptionKeys, clock, engine, files, budgets, ...line,
     passesOn: headersPassedOn(connectionsNow),
     // an area that was closed keeps what it has until its time is over
     settingsOf: (id) => ({ releaseDays: areas.get(id)?.conversations.releaseDays ?? CONVERSATION_DAYS, recordDays: areas.get(id)?.recordDays ?? null, shownToPeople: areaSettings.of(id, 'content').shownToPeople }),

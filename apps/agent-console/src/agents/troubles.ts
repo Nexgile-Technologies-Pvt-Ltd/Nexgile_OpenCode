@@ -7,6 +7,8 @@ export type Trouble = Answer<'troubles.list'>['troubles'][number]
 /** Each has a text `problems.about.<code>`. One that is not here yet is shown too, with its code. */
 export const TROUBLES = [
   'area.recovering',
+  'budget.near',
+  'budget.used_up',
   'connection.account',
   'connection.refused',
   'event.refused',
@@ -63,6 +65,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { part
   const [group] = code.split('.')
   if (code === 'record.wrong' && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
+  if (group === 'budget') return { parts: ['cost'], text: 'problems.to.cost' }
   if (group === 'key') return { parts: ['access'], text: 'problems.to.access' }
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }

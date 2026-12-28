@@ -90,6 +90,11 @@ An area is a part of the company with its own agents, people, connections and li
 | `event_waits` | The steps that wait for an event from outside, with the key that it has to bring and the schema of what they take from it. Of a key that the area hides, or that is longer than 500 characters, it has the digest | Program | Until the step or its run is over |
 | `write_rights` | Which agent may change an object in a case, since which step of the workflow, and the helper to which it is given for one call ([teams](teams.md#one-writer)) | The gateway, agents that ask helpers | With the records of the run. A row counts until its step is over |
 | `budgets`, `budget_calls` | What the calls of models have taken from a budget that several agents share, and the calls at work, each with the most that it can cost ([teams](teams.md#one-budget)) | Agents of a case with such a budget | With the records of the run |
+| `budget_areas` | Since when an area with [budgets](budgets.md) is counted, and the price of its dearest model | Program | Always |
+| `budget_days` | What the runs of a day have used: money, tokens and runs, for the area, each package, each agent, each person and each access key. No content | Program and a trigger, in the transaction that adds the call of a model | 62 days |
+| `budget_runs` | For whom a run counts, the most that it may use, whether it has begun, and for which budget it waits | Program, in the transaction that writes the run | With the row of the run |
+| `budget_extras` | What administrators gave on top of a budget for a day, a week or a month: how much, who, why | Administrators | 62 days. The record of the area has it always |
+| `budget_marks` | When a budget reached 50, 80 and 100 %, and when it held a run back first | Program | 62 days |
 | `run_events` | The [record](record.md) of a run: what happened, in order, each with the digest of the event before it | Program, **only added** | With their run |
 | `area_events` | The record of the area: activations, roles, keys, stops | Program, **only added** | Always |
 | `receivers`, `unsent_events` | The customer's systems that hear of events ([telemetry](telemetry.md)), and which event each of them has not had yet. Only numbers, never a content | Program, a trigger with each event | Until the receiver has the event |

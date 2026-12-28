@@ -1,6 +1,7 @@
 /** What the routes and the parts of the program share. */
 import type { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
+import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
@@ -120,6 +121,7 @@ export interface Runtime {
   readonly workers: WorkerExchange
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
+  readonly budgets: BudgetDesk
   /** What people say to agents, and what these answer. */
   readonly conversations: Conversations
   /** Brings what is said there to the windows of people while it is written. */

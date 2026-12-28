@@ -1,6 +1,7 @@
 /** What people do with conversations (CHT-1), and what they get. docs/agents/conversations.md is the page. */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AnswerSource } from '../agent-step/index.ts'
+import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
 import type { Clock, ContentChecks, ContentKind, Decimal, ToolRef } from '../contracts/index.ts'
 import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
@@ -43,6 +44,8 @@ export type TalkRefusal =
   | 'result_unknown'
   /** The releases change all the time, or two do the same at this moment. */
   | 'busy'
+  /** A budget of the area has nothing free, and it says that new runs are refused then. */
+  | 'budget_over'
 
 export interface TalkRefused {
   kind: 'refused'
@@ -51,6 +54,8 @@ export interface TalkRefused {
   message: string
   /** Of files: `files.0` for the first one, with the same codes as a start with a file (../files/in-input.ts). */
   fields?: Array<{ field: string; code: string; message: string }>
+  /** Of `budget_over`. */
+  stop?: BudgetStopTold
 }
 
 /** A person, with the roles that they have in the area at this moment. */
@@ -140,7 +145,7 @@ export type MessagePart =
   | { kind: 'approval'; id: string; action: string | null; title: string | null; role: string; state: TurnApproval['state']; at: Date; until: Date }
 
 /**
- * - `in_line`: an earlier message is answered first
+ * - `in_line`: an earlier message is answered first, or a budget of the area has nothing free: `waitsFor`
  * - `works`: the answer is being made
  * - `waits`: a person has to decide or to answer something
  * - `held`: somebody has stopped the agent or the area, and it goes on when the stop is taken away
@@ -171,6 +176,8 @@ export type MessageView = {
       role: 'agent'
       state: AnswerState
       problem: AnswerProblem | null
+      /** Of an answer that waits for a budget. */
+      waitsFor: BudgetStopTold | null
       /** The person can let it be answered once more. */
       canTryAgain: boolean
       release: { version: string; digest: string }
@@ -212,6 +219,8 @@ export interface ConversationsOptions {
   /** Without it, no message brings a file. */
   files?: FilesOfPeople
   settingsOf(areaId: string): AreaOfTalks
+  /** The budgets of the areas (ORG-2). Left out: no area has one. */
+  budgets?: BudgetDesk
   /** The headers that the connections of an area pass on from a message (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
   /** Gets a run whose rows are written and that may begin now. */

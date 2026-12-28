@@ -2,6 +2,7 @@
 import { keyedKind, oneKind, type LiveSettings, type OneKind, type SettingKind } from '@nexgile/agent-runtime/area-settings'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { type Budget, BUDGET_ID, budgetSchema } from '@nexgile/agent-runtime/budgets'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { choiceProblems, isSameReserve, labelProblems, type ModelChoice, modelChoice, PART_MODELS, SAME_RESERVE } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
@@ -37,6 +38,16 @@ export function areaSettingKinds({ areas, models, development }: Pick<Settings, 
     })
 
   return {
+    // nobody has to ask for more or less: a budget gives no right, and whoever changes one says why
+    budgets: keyedKind<Budget>({
+      key: BUDGET_ID,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: (id) => byId.get(id)?.budgets ?? {},
+      read: (_id, value) => readValue(budgetSchema, value),
+      write: (value) => withoutMissing(value),
+    }),
     confirmWithinDays: oneKind<number>({
       console: { how: 'free' },
       second: 'never',

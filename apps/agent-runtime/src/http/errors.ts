@@ -1,4 +1,5 @@
 /** What a route answers when it cannot do what was asked: `{ "error": { "code", "message" } }`, or a page for whoever has opened the address in a browser (error-page.ts). */
+import type { BudgetStopTold } from '@nexgile/agent-runtime/budgets'
 import { MeaningsAway } from '@nexgile/agent-runtime/content-checks'
 import { keyNotHere } from '@nexgile/agent-runtime/keys'
 import { StoreError } from '@nexgile/agent-runtime/store'
@@ -24,12 +25,15 @@ export class HttpError extends Error {
   constructor(
     readonly code: HttpErrorCode,
     message: string,
-    /** `fields`: what is wrong with a request, by the name of its field, for some routes with a word for programs. `reason`: a word for programs that says more than the code, such as `unknown_key`. */
-    readonly more: { fields?: Array<{ field: string; message: string; code?: string }>; headers?: Record<string, string>; reason?: string } = {},
+    /** `fields`: what is wrong with a request, by the name of its field, for some routes with a word for programs. `reason`: a word for programs that says more than the code, such as `unknown_key`. `budget`: which budget of the area holds it back, with the reason `budget_over`. */
+    readonly more: { fields?: Array<{ field: string; message: string; code?: string }>; headers?: Record<string, string>; reason?: string; budget?: BudgetStopTold } = {},
   ) {
     super(message)
   }
 }
+
+/** What an answer says beside its words when a budget of the area holds something back. A part that is set aside for runs at work can be free again soon. */
+export const overBudget = (budget: BudgetStopTold): Pick<HttpError['more'], 'budget' | 'headers'> => ({ budget, headers: { 'retry-after': budget.isHeld ? '60' : new Date(budget.until).toUTCString() } })
 
 /** The answer to an error that a route threw. What is not ours is `internal`, without a word of its text. */
 export function httpError(err: unknown): HttpError {

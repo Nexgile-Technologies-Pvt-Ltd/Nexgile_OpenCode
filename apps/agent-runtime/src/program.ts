@@ -30,6 +30,7 @@ import { Installation, isNotOurs, OwnObjects } from '@nexgile/agent-runtime/reco
 import { closeArea, isDown, listAreas, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { serverRules } from './area-settings/connections.ts'
+import { createBudgets } from './budgets-part.ts'
 import { createAreaSettings } from './area-settings-part.ts'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { type ChannelsOf, createChannels } from './channels-part.ts'
@@ -148,6 +149,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'areaSettings' | 'store' | 'r
   watch: Part
   workers: Part
   door: Part
+  budgets: Part
   channels: Part
   conversations: Part
   files: Part
@@ -165,7 +167,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'areaSettings' | 'store' | 'r
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, base.areaSettingsPart, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.files, base.startKeeper, base.conversations, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch, ...(base.search ? [base.search] : [])]), countingPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
+  return [telemetry, base.areaSettingsPart, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.files, base.startKeeper, base.budgets, base.conversations, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch, ...(base.search ? [base.search] : [])]), countingPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
 }
 
 export interface Program {
@@ -369,13 +371,14 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, hashKeys: hashKeysOf(settings, secrets), live, files, clock, log, ...(tape ? { around: tape } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const [secretsOf, secretsOfConnection] = [eventSecrets(settings, secrets), connectionEventSecrets(settings, secrets)]
+    const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, clock, log, onMore: () => line.onWaits() })
     // the open door for agents of other kits (ADK-7): they act through the same gateway
-    const { door, part: doorPart } = createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, clock, log })
+    const { door, part: doorPart } = createDoor({ settings, areaSettings, store, record, gateway, approvals, releases, hidesInName, budgets, clock, log })
     await lookAtEventSecrets(settings, secretsOf, secretsOfConnection, log)
     await lookAtHashKeys(settings, secrets, log)
     const appEvents = createAppEvents({ store, secrets, eventSecretsOf: secretsOfConnection, readyConnections, clock })
-    const { part: startKeeper, starts, line, eventDoor, appAsker, appEventDoor } = createStarts({ settings, connectionsNow, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args) }, asks: !options.inTest && !play, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
-    const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, files, workflows, systems: trySystems, clock, log }, options.tryTimes)
+    const { part: startKeeper, starts, line, eventDoor, appAsker, appEventDoor } = createStarts({ settings, connectionsNow, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, apps: { happened: connectors.happened, lookAtAccount: (...args) => readyConnections.look(...args), read: (...args) => appEvents.read(...args) }, asks: !options.inTest && !play, budgets, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
+    const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, files, workflows, systems: trySystems, budgets, clock, log }, options.tryTimes)
     const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal) })
     const studio: StudioLink | null = createStudio({
       settings, areaSettings, store, network, releases, clock, log, runners: { try: tries.run, ...(tests && { tests }), judge: createStudioJudging({ areaSettings, models, content: contentRules, log }) },
@@ -385,7 +388,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       },
     })
     const signs = new SignsOfLife({ store, clock, models, stops, content, releasesOf: (area) => releases.activeReleases(area), log })
-    const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, connectionsNow, store, releases, content, engine, workflows, line, clock, files, live, log, runtime: () => runtime })
+    const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, connectionsNow, store, releases, content, engine, workflows, line, clock, files, live, budgets, log, runtime: () => runtime })
     const { part: channelsPart, channels } = createChannels({ settings, store, talks: talksIn(settings, conversations, files), clock, log }, options.channels)
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address
@@ -393,10 +396,10 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
     const recordKeeper = recordPart({ settings, store, engine, conversations, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, channels: channelsPart, conversations: conversationsPart, files: filesPart, search: search.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, budgets: budgetsPart, channels: channelsPart, conversations: conversationsPart, files: filesPart, search: search.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
     const keptSecrets = new KeptSecrets({ store, clock, keys: settings.encryptionKeys })
     const mcpServers = new McpServers({ settings, now: connectionsNow, rules, connectors, desk: settingsDesk, secrets, kept: keptSecrets, people: personAccess, fetch: network.fetch, log })
-    const runtime: Runtime = { settings, areaSettings, settingsDesk, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, personAccess, areaAccess, readyConnections, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, modelTests, files, starts, eventDoor, appAsker, appEventDoor, appEvents, workflows, workers, door, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), channels, search, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    const runtime: Runtime = { settings, areaSettings, settingsDesk, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, personAccess, areaAccess, readyConnections, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, modelTests, files, starts, eventDoor, appAsker, appEventDoor, appEvents, workflows, workers, door, budgets, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), channels, search, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

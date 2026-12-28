@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
+import { BUDGET_ID, type Budgets, budgetSchema } from '@nexgile/agent-runtime/budgets'
 import { LONGEST_READABLE, parseContentPolicy, READABLE_MOST, SHAPES_FOR_PEOPLE, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
@@ -82,6 +83,8 @@ export interface AreaSettings {
   doorRequestsPerMinute: number
   /** The roles that may say which documents agents may decide with. Empty: nobody may, and an agent that has to decide finds nothing. */
   pageOwners: string[]
+  /** How much the area, a package, an agent, each person or each access key may use in a day, a week or a month. They count where the feature `budgets` is on. */
+  budgets: Budgets
   /**
    * `textsFor`: the roles that may read what people and agents say in their conversations, beside each person their own. Each look stands in the
    * record of the area. `releaseDays`: for so long a conversation keeps the version of the agent with which it began.
@@ -362,6 +365,7 @@ export const AREA_VALUES = {
   pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
+  budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
 }
 
 function schemas({ folder, env }: SettingsSource) {
@@ -499,6 +503,7 @@ function schemas({ folder, env }: SettingsSource) {
     pageOwners: AREA_VALUES.pageOwners.nullish().transform((v) => v ?? []),
     confirmWithinDays: AREA_VALUES.confirmWithinDays.nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
+    budgets: AREA_VALUES.budgets.nullish().transform((v) => v ?? {}),
     conversations: z
       .strictObject({
         textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),

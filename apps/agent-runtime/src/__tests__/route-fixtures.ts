@@ -8,10 +8,10 @@
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
 import { activateRelease, addRunView, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
+import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
-import { hasFeature } from '../features.ts'
 import { inviteOutside, openedBy } from './asked-outside.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
@@ -133,6 +133,14 @@ async function changedSetting({ runtime: { settingsDesk, areaSettings } }: Progr
   const made = await settingsDesk.change('finance', { name, value: 1 + ((replaces ?? 0) % 300), replaces, reason: 'For a test', by: 'mia' })
   if (made.kind !== 'changed') throw new Error(JSON.stringify(made))
   return { name, replaces: made.number }
+}
+/** A budget of the area that nobody has used, as its page shows it. Without the part nobody sees one. */
+async function newBudget({ runtime: { settingsDesk, budgets } }: Program): Promise<{ id: string; limit: string; until: string }> {
+  const [id, runs] = [`test-${crypto.randomUUID().slice(0, 8)}`, 1_000_000]
+  const made = await settingsDesk.change('finance', { name: `budgets.${id}`, value: { for: 'area', per: 'month', runs, atEnd: 'warn' }, replaces: null, reason: 'For a test', by: 'mia' })
+  if (made.kind !== 'changed') throw new Error(JSON.stringify(made))
+  const shown = (await budgets.list('finance'))?.budgets.find((one) => one.id === id)
+  return { id, limit: String(runs), until: (shown?.window.end ?? new Date()).toISOString() }
 }
 async function waitingSetting({ runtime: { settingsDesk, areaSettings, store } }: Program): Promise<{ id: string; digest: string }> {
   const waits = await store.inArea('finance', (tx) => getSettingProposal(tx, { waitsFor: 'pageOwners' }))
@@ -257,6 +265,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     request: async (program) => (await activeRefund(program), { path: '/api/v1/areas/finance/agents/refund/letter-reader' }),
   },
   'costs.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/costs?from=2026-12-01&to=2026-12-31') },
+  'budgets.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/budgets') },
+  'budgets.give': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, limit, until } = await newBudget(program); return { path: `/api/v1/areas/finance/budgets/${id}/more`, body: { amount: '5', reason: 'The end of the month', limit, until } } } },
   'studio.releases': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/studio/releases') },
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },

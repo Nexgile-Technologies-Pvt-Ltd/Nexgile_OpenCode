@@ -1,6 +1,7 @@
 /** What a start needs, and what comes of it (RTM-7). docs/agents/starts.md is the page. */
 import type { PersonNeed } from '@nexgile/agent-spec/changes'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
+import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
 import type { HidesInName } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, JsonObject } from '../contracts/index.ts'
 import type { BroughtFiles, FileBeside, Files } from '../files/index.ts'
@@ -40,6 +41,8 @@ export type StartRefusal =
   | 'busy'
   /** The program that looks for viruses is away, or not done yet, and no run begins with a file that nobody has looked at. */
   | 'files_wait'
+  /** A budget of the area is used up, or the rest of it is set aside for runs at work, and it says that new runs are refused then. */
+  | 'budget_over'
 
 export interface StartRefused {
   kind: 'refused'
@@ -47,6 +50,8 @@ export interface StartRefused {
   message: string
   /** What is wrong in the input, by the way to the field: `customer.address`. */
   fields?: Array<{ field: string; message: string; code: FieldCode }>
+  /** Of `budget_over`. */
+  stop?: BudgetStopTold
 }
 
 /** What a page needs for a form of a start: the workflow in words for people, and its input. */
@@ -67,7 +72,13 @@ export interface StartForm {
 
 export type StartResult =
   /** `isNew: false`: the case has this run already, and nothing was started. */
-  | { kind: 'started'; runId: string; isNew: boolean }
+  | {
+      kind: 'started'
+      runId: string
+      isNew: boolean
+      /** The run is written down and waits for a budget of the area. */
+      waitsFor?: BudgetStopTold
+    }
   | StartRefused
 
 export interface StartRequest {
@@ -149,6 +160,8 @@ export interface StartsOptions {
     /** For the files that one event brings along. */
     broughtBy(areaId: string, by: FileGiver): BroughtFiles
   }
+  /** The budgets of the areas (ORG-2). Left out: no area has one. */
+  budgets?: BudgetDesk
   /** A run may begin now. Its rows are written, so nothing is lost when this is never called: the keeper finds it. */
   onReady(start: RunStart): void
   /** A start waits in line. */

@@ -9,9 +9,9 @@ import { conversationAsMarkdown, type ConversationView, EXPORT_LANGUAGES, type F
 import { namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { type Caller, noSuchArea } from '../http/caller.ts'
-import { HttpError, type HttpErrorCode } from '../http/errors.ts'
+import { HttpError, type HttpErrorCode, overBudget } from '../http/errors.ts'
 import type { StreamEvent } from '../http/event-streams.ts'
-import { Cursor, cursorOf, Id, Time } from '../http/fields.ts'
+import { BudgetStop, Cursor, cursorOf, Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { rolesOf } from '../runs/may-see.ts'
@@ -35,12 +35,13 @@ const CODES: Record<TalkRefusal, HttpErrorCode> = {
   not_failed: 'conflict',
   result_unknown: 'conflict',
   busy: 'unavailable',
+  budget_over: 'too_many',
 }
 
 const WAIT: Partial<Record<TalkRefusal, string>> = { busy: '1', files_wait: '10' }
-const refusedTalk = ({ reason, message, fields }: TalkRefused, field: 'text' | 'title' = 'text'): HttpError =>
+const refusedTalk = ({ reason, message, fields, stop }: TalkRefused, field: 'text' | 'title' = 'text'): HttpError =>
   new HttpError(CODES[reason], message, {
-    reason, ...(CODES[reason] === 'bad_request' && { fields: fields ?? [{ field: reason === 'files_wrong' ? 'files' : field, message, code: reason }] }), ...(WAIT[reason] && { headers: { 'retry-after': WAIT[reason] } }),
+    reason, ...(CODES[reason] === 'bad_request' && { fields: fields ?? [{ field: reason === 'files_wrong' ? 'files' : field, message, code: reason }] }), ...(WAIT[reason] && { headers: { 'retry-after': WAIT[reason] } }), ...(stop && overBudget(stop)),
   })
 
 /** Whoever has no role here either is not told that there is such an area. */
@@ -125,7 +126,7 @@ const Message = z.discriminatedUnion('role', [
     role: z.literal('agent'),
     ...said,
     /**
-     * - `in_line`: an earlier message is answered first
+     * - `in_line`: an earlier message is answered first, or a budget of the area has nothing free: `waitsFor`
      * - `works`: the answer is being made
      * - `waits`: a person has to decide or to answer something
      * - `held`: somebody has stopped the agent or the area. It goes on when the stop is taken away
@@ -134,6 +135,8 @@ const Message = z.discriminatedUnion('role', [
      */
     state: z.enum(['in_line', 'works', 'waits', 'held', 'answered', 'stopped', 'failed']),
     problem: z.object({ code: z.string(), message: z.string() }).nullable(),
+    /** Of an answer in the line that waits for a budget of the area, and begins by itself. */
+    waitsFor: BudgetStop.nullable(),
     /** `conversations.again` lets it be answered once more. */
     canTryAgain: z.boolean(),
     release: Release,
@@ -250,7 +253,7 @@ const EXAMPLE_MESSAGES = {
   messages: [
     { role: 'person', number: 1, turn: 1, at: '2027-01-04T08:00:00.000Z', isReadable: true, parts: [{ kind: 'text', text: 'Where is my new laptop?' }] },
     {
-      role: 'agent', number: 2, turn: 1, at: '2027-01-04T08:00:07.000Z', isReadable: true, state: 'answered', problem: null, canTryAgain: false, release: EXAMPLE_RELEASE, isNewer: false, tokens: 2050, costUsd: '0.0061', run: EXAMPLE_RUN,
+      role: 'agent', number: 2, turn: 1, at: '2027-01-04T08:00:07.000Z', isReadable: true, state: 'answered', problem: null, waitsFor: null, canTryAgain: false, release: EXAMPLE_RELEASE, isNewer: false, tokens: 2050, costUsd: '0.0061', run: EXAMPLE_RUN,
       parts: [
         { kind: 'tool', id: '0198b3c2-8c01-7d10-b6a3-0a4d9e1c7f55', tool: { kind: 'read', id: 'find-orders' }, title: 'Find orders', state: 'read', at: '2027-01-04T08:00:04.000Z' },
         { kind: 'text', text: 'It was sent on 2 January and arrives tomorrow [source 1].' },
@@ -283,7 +286,7 @@ export const conversationRoutes = [
     body: z.strictObject({ package: Id, agent: Id, ...Said }),
     example: { body: { package: 'helpdesk', agent: 'helper', text: 'Where is my new laptop?' }, answer: EXAMPLE_TAKEN },
     answer: TAKEN,
-    errors: ['conflict', 'unavailable'],
+    errors: ['conflict', 'too_many', 'unavailable'],
     async handle({ runtime, request, area, caller, body }) {
       const result = await runtime.conversations.begin({ areaId: area, person: talkerOf(caller, area), ...body, key: idempotencyKey(request), headers: request.headers })
       if (result.kind === 'refused') throw refusedTalk(result)
@@ -394,7 +397,7 @@ export const conversationRoutes = [
     body: z.strictObject(Said),
     example: { body: { text: 'And the screen?' }, answer: { ...EXAMPLE_TAKEN, turn: 2 } },
     answer: TAKEN,
-    errors: ['conflict', 'unavailable'],
+    errors: ['conflict', 'too_many', 'unavailable'],
     async handle({ runtime, request, area, caller, params, body }) {
       const result = await runtime.conversations.send({ areaId: area, person: talkerOf(caller, area), conversation: params.conversation, ...body, key: idempotencyKey(request), headers: request.headers })
       if (result.kind === 'refused') throw refusedNow(result, caller, area)

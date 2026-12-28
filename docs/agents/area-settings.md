@@ -18,6 +18,7 @@ Without it nothing here holds: its pages and routes are not there, and the file 
 
 | Setting | What it is | In the Console | Second administrator | A run that has begun |
 | --- | --- | --- | --- | --- |
+| `budgets.<name>` | What the area, a package, an agent, each person or each access key [may use in a day, a week or a month](budgets.md). Only with the switch `budgets` | Any value | No | Is not stopped. What waits is looked at again |
 | `confirmWithinDays` | So many days an entry of the business map stays in use while its owner is asked [whether it is still right](map-watch.md#what-a-change-means) | Any value | No | Gets the new value |
 | `connections.<name>` | [An MCP server](mcp.md#a-connection-that-a-page-saves) that agents may use, without its secret. Only with the switch `mcp` | Beside the file: a name of the file stays with the file | To lead an existing one to another address, to let it sign in in another way, or to let tests reach it | Gets the new value |
 | `content` | [What happens with personal data, keys and hidden orders in texts](content-checks.md) | Only stricter than the file, or than the usual rules where the file says nothing | To allow more than now | Gets the new value |

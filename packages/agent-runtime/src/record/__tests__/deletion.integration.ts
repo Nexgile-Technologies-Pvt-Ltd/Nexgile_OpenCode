@@ -236,6 +236,7 @@ const TABLES: Record<string, string> = {
   write_rights: 'x.run_id = $run',
   budgets: 'x.run_id = $run',
   budget_calls: 'x.run_id = $run',
+  budget_runs: 'x.run_id = $run',
   source_answers: 'x.run_id = $run',
   try_worlds: 'x.case_id = $case',
   limit_reservations: 'x.attempt_id in (select id from action_attempts where run_id = $run)',
@@ -353,6 +354,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'write_rights.*': 'names of agents, of steps and of an object of the business map, all of the package',
   'budgets.*': 'how much of a budget was used',
   'budget_calls.*': 'as budgets',
+  'budget_runs.*': 'names of the package, who started the run, which is what the record is for, and how much it may use',
 }
 /** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests. */
 const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']

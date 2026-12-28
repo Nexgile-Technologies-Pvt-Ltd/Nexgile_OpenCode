@@ -58,6 +58,7 @@ describe('the settings file', () => {
 
 describe('the kinds', () => {
   const samples: Record<keyof typeof SETTINGS_OF_PAGES, Json[]> = {
+    budgets: [{ for: 'area', per: 'day', money: '20.00', atEnd: 'wait' }, { for: 'agent', package: 'help-desk', agent: 'clerk', per: 'month', tokens: 1_000_000, atEnd: 'refuse' }, { for: 'person', per: 'week', runs: 1, atEnd: 'warn' }],
     confirmWithinDays: [1, 365],
     connections: [
       { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' } },

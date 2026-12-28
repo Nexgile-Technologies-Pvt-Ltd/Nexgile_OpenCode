@@ -6,9 +6,10 @@ import type { Decimal } from '../contracts/json.ts'
 import type { ToolRef } from '../contracts/scope.ts'
 import { addTalkEvents, holdTurnOfRun, type NewTalkEvent, tellOfConversation } from './conversation-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
-import type { AttemptState } from '../contracts/index.ts'
+import type { AttemptState, JsonObject } from '../contracts/index.ts'
 import type { ReleaseState } from './releases.ts'
 import type { RunState } from './runs.ts'
+import { type ClosedBudgets, waitsForNone } from './starts.ts'
 
 // --- Who can be talked with ------------------------------------------------------------------------------------------------------------------
 
@@ -318,19 +319,22 @@ export interface TurnRow {
   errorCode: string | null
   /** The run has not been let in, because an earlier one is at work. */
   isInLine: boolean
+  /** What the budget held for which it waits (`budgets.ts`). */
+  waitsForBudget: JsonObject | null
   waitsForPerson: boolean
   costUsd: Decimal
   endedAt: Date | null
 }
 
 const turnsWhere = async (tx: AreaTx, conversationId: string, which: ReturnType<ReturnType<typeof partOf>>): Promise<TurnRow[]> => {
-  const rows = await sqlOf(tx)<Omit<TurnRow, 'tokens'> & { tokens: string }>`
+  const rows = await sqlOf(tx)<Omit<TurnRow, 'tokens' | 'waitsForBudget'> & { tokens: string; waitsForBudget: string | null }>`
     select t.number, t.run_id as "runId", t.body, t.said, t.said_at as "saidAt", t.answered, t.answered_at as "answeredAt", t.stopped_at as "stoppedAt", t.shown, t.tokens::text as tokens, t.is_newer as "isNewer", l.version as "releaseVersion", l.digest as "releaseDigest", s.for_person is not null as "isInTheirName",
-      r.state, r.error->>'code' as "errorCode", s.begun_at is null and r.ended_at is null as "isInLine", (r.cost_usd + r.cost_rest)::text as "costUsd", r.ended_at as "endedAt",
+      r.state, r.error->>'code' as "errorCode", s.begun_at is null and r.ended_at is null as "isInLine", case when b.waits_budget is not null and s.begun_at is null and r.ended_at is null then b.waits::text end as "waitsForBudget", (r.cost_usd + r.cost_rest)::text as "costUsd", r.ended_at as "endedAt",
       r.ended_at is null and (exists (select 1 from approvals a where a.area_id = r.area_id and a.state = 'open' and a.run_id = r.id) or exists (select 1 from questions q where q.area_id = r.area_id and q.state = 'open' and q.run_id = r.id)) as "waitsForPerson"
     from conversation_turns t join runs r on r.area_id = t.area_id and r.id = t.run_id join starts s on s.area_id = r.area_id and s.run_id = r.id join releases l on l.area_id = r.area_id and l.id = r.release_id
+      left join budget_runs b on b.area_id = r.area_id and b.run_id = r.id
     where t.area_id = ${tx.area} and t.conversation_id = ${conversationId} ${which}`
-  return rows.map(({ tokens, said, answered, shown, ...row }) => ({ ...row, said: new Uint8Array(said), answered: answered && new Uint8Array(answered), shown: shown && new Uint8Array(shown), tokens: Number(tokens) }))
+  return rows.map(({ tokens, said, answered, shown, waitsForBudget, ...row }) => ({ ...row, waitsForBudget: waitsForBudget === null ? null : (JSON.parse(waitsForBudget) as JsonObject), said: new Uint8Array(said), answered: answered && new Uint8Array(answered), shown: shown && new Uint8Array(shown), tokens: Number(tokens) }))
 }
 
 /** In their order: the first ones after a number, or the last ones before one, or the newest. */
@@ -365,18 +369,37 @@ const atWork = (tx: AreaTx) => partOf(tx)`t.answered is null and t.stopped_at is
  */
 export async function letTurnsIn(tx: AreaTx, { most, now }: { most: number; now: Date }): Promise<{ letIn: string[]; waiting: number }> {
   const sql = sqlOf(tx)
-  await sql`
-    update starts s set given_at = ${now} from runs r
-    where s.area_id = ${tx.area} and s.trigger_id is null and s.begun_at is null and s.given_at is null and r.area_id = s.area_id and r.id = s.run_id and r.ended_at is not null`
+  await leaveLineOfTurns(tx, now)
   const rows = await sql<{ run_id: string }>`
     update starts set begun_at = ${now} where area_id = ${tx.area} and begun_at is null and run_id = any(array(
       select s.run_id from starts s join conversation_turns n on n.area_id = s.area_id and n.run_id = s.run_id
-      where s.area_id = ${tx.area} and s.trigger_id is null and s.begun_at is null and s.given_at is null
-        and not exists (select 1 from conversation_turns t where t.area_id = n.area_id and t.conversation_id = n.conversation_id and t.number < n.number and ${atWork(tx)})
-      order by s.asked_at, s.run_id limit ${most} for update of s skip locked)) returning run_id`
-  const [left] = await sql<{ n: number }>`select count(*)::int as n from starts where area_id = ${tx.area} and trigger_id is null and begun_at is null and given_at is null`
-  return { letIn: all(rows).map((row) => row.run_id), waiting: left!.n }
+      where ${turnsInLine(tx)} order by s.asked_at, s.run_id limit ${most} for update of s skip locked)) returning run_id`
+  return { letIn: all(rows).map((row) => row.run_id), waiting: await countWaitingTurns(tx) }
 }
+
+/** As `letTurnsIn`, for an area with budgets: the turns that may begin, the oldest first, without those that wait for a budget that is `closed`. */
+export async function turnsThatMayBegin(tx: AreaTx, { most, now, closed }: { most: number; now: Date; closed: ClosedBudgets }): Promise<string[]> {
+  await leaveLineOfTurns(tx, now)
+  const rows = await sqlOf(tx)<{ run_id: string }>`
+    select s.run_id from starts s join conversation_turns n on n.area_id = s.area_id and n.run_id = s.run_id
+    where ${turnsInLine(tx)} and ${waitsForNone(tx, closed)} order by s.asked_at, s.run_id limit ${most} for update of s skip locked`
+  return rows.map((row) => row.run_id)
+}
+
+export async function countWaitingTurns(tx: AreaTx): Promise<number> {
+  const [left] = await sqlOf(tx)<{ n: number }>`select count(*)::int as n from starts where area_id = ${tx.area} and trigger_id is null and begun_at is null and given_at is null`
+  return left!.n
+}
+
+async function leaveLineOfTurns(tx: AreaTx, now: Date): Promise<void> {
+  await sqlOf(tx)`
+    update starts s set given_at = ${now} from runs r
+    where s.area_id = ${tx.area} and s.trigger_id is null and s.begun_at is null and s.given_at is null and r.area_id = s.area_id and r.id = s.run_id and r.ended_at is not null`
+}
+
+/** The start `s` of the turn `n` waits, and no earlier turn of its conversation is at work. */
+const turnsInLine = (tx: AreaTx) => partOf(tx)`s.area_id = ${tx.area} and s.trigger_id is null and s.begun_at is null and s.given_at is null
+  and not exists (select 1 from conversation_turns t where t.area_id = n.area_id and t.conversation_id = n.conversation_id and t.number < n.number and ${atWork(tx)})`
 
 // --- What the agent did for its answers ------------------------------------------------------------------------------------------------------
 

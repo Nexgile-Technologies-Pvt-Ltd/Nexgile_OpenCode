@@ -76,7 +76,7 @@ export interface ApiRoutes {
           starts: boolean
           runs: boolean
         }
-        features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
       }>
       version: string
       development: boolean
@@ -211,7 +211,7 @@ export interface ApiRoutes {
         namesNotPossible: "too_little_memory" | "does_not_start" | "closed" | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words">
       }
-      features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -1469,6 +1469,110 @@ export interface ApiRoutes {
         connection: string | null
         model: string | null
       }>
+    }
+  }
+  /** The budgets of the area for the day, the week or the month that runs now: how much is used, how much is set aside for runs at work, and how many runs wait. A new budget and a change are settings with the name `budgets.<id>`. */
+  'budgets.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      locked: boolean
+      twoPeople: boolean
+      budgets: Array<{
+        id: string
+        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        package: string | null
+        packageTitle: string | null
+        agent: string | null
+        agentTitle: string | null
+        per: "day" | "week" | "month"
+        what: "money" | "tokens" | "runs"
+        limit: string
+        atEnd: "warn" | "wait" | "refuse"
+        locked: boolean
+        twoPeople: boolean
+        start: string
+        end: string
+        all: {
+          subject: {
+            id: string
+            name: string | null
+          } | null
+          limit: string
+          used: string
+          guessed: string
+          held: string
+          isFull: boolean
+          hasNothingFree: boolean
+          warnedAt: string | null
+          stoppedAt: string | null
+          waiting: number
+          waitingSince: string | null
+          given: Array<{
+            id: string
+            amount: string
+            reason: string
+            by: {
+              id: string
+              name: string | null
+            }
+            at: string
+            forAll: boolean
+          }>
+        } | null
+        each: {
+          count: number
+          those: Array<{
+            subject: {
+              id: string
+              name: string | null
+            } | null
+            limit: string
+            used: string
+            guessed: string
+            held: string
+            isFull: boolean
+            hasNothingFree: boolean
+            warnedAt: string | null
+            stoppedAt: string | null
+            waiting: number
+            waitingSince: string | null
+            given: Array<{
+              id: string
+              amount: string
+              reason: string
+              by: {
+                id: string
+                name: string | null
+              }
+              at: string
+              forAll: boolean
+            }>
+          }>
+        } | null
+      }>
+    }
+  }
+  /** Gives more of a budget for the day, the week or the month that runs now, with a reason that stands in the record. Runs that wait begin at once, as far as it goes. For good, the budget itself is changed. With the header Idempotency-Key, the same request can be sent again and gives once. */
+  'budgets.give': {
+    params: {
+      area: string
+      budget: string
+    }
+    query: undefined
+    body: {
+      subject?: string
+      amount: string
+      reason: string
+      limit: string
+      until: string
+    }
+    answer: {
+      isNew: boolean
     }
   }
   /** The installed releases, the newest first, with the number of their open runs, and the space that all of them take. */
@@ -3140,6 +3244,15 @@ export interface ApiRoutes {
     answer: {
       runId: string
       isNew: boolean
+      waitsFor?: {
+        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        package?: string
+        agent?: string
+        per: "day" | "week" | "month"
+        until: string
+        isHeld: boolean
+        message: string
+      }
     }
   }
   /** The same with the files in the request: a form (multipart/form-data) whose part `input` is the input as JSON, and in which each file has the name of its field. Several files for a list have the same name. For small programs; whoever has large files or a slow line sends them first, with files.begin. A release and a start are named with `package` and `trigger`, as in runs.start. */
@@ -3153,6 +3266,15 @@ export interface ApiRoutes {
     answer: {
       runId: string
       isNew: boolean
+      waitsFor?: {
+        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        package?: string
+        agent?: string
+        per: "day" | "week" | "month"
+        until: string
+        isHeld: boolean
+        message: string
+      }
     }
   }
   /** Takes an event of another system and starts the workflow that waits for it. When the answer comes, the run is written down. Signed as Standard Webhooks has it (webhook-id, webhook-timestamp, webhook-signature), or with an access key. */
@@ -3165,6 +3287,15 @@ export interface ApiRoutes {
     answer: {
       runId: string
       isNew: boolean
+      waitsFor?: {
+        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        package?: string
+        agent?: string
+        per: "day" | "week" | "month"
+        until: string
+        isHeld: boolean
+        message: string
+      }
     }
   }
   /** Takes what a ready connection tells by itself, and starts the workflows that wait for it. One address for each connection: the area and its name. An event that no workflow waits for is taken and forgotten. The same event again gives the same run. */
@@ -3718,6 +3849,15 @@ export interface ApiRoutes {
           code: string
           message: string
         } | null
+        waitsFor: {
+          for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+          package?: string
+          agent?: string
+          per: "day" | "week" | "month"
+          until: string
+          isHeld: boolean
+          message: string
+        } | null
         canTryAgain: boolean
         release: {
           version: string
@@ -4012,6 +4152,15 @@ export interface ApiRoutes {
           code: string
           message: string
         } | null
+        waitsFor: {
+          for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+          package?: string
+          agent?: string
+          per: "day" | "week" | "month"
+          until: string
+          isHeld: boolean
+          message: string
+        } | null
         canTryAgain: boolean
         release: {
           version: string
@@ -4177,6 +4326,15 @@ export interface ApiRoutes {
         state: "in_line" | "works" | "waits" | "held" | "answered" | "stopped" | "failed"
         problem: {
           code: string
+          message: string
+        } | null
+        waitsFor: {
+          for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+          package?: string
+          agent?: string
+          per: "day" | "week" | "month"
+          until: string
+          isHeld: boolean
           message: string
         } | null
         canTryAgain: boolean
@@ -4372,6 +4530,15 @@ export interface ApiRoutes {
           tookMs: number
         }>
         tags: Array<string>
+      } | null
+      budget?: {
+        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        package?: string
+        agent?: string
+        per: "day" | "week" | "month"
+        until: string
+        isHeld: boolean
+        message: string
       } | null
     }
   }
@@ -7158,6 +7325,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'agents.list': { method: 'GET', path: '/api/v1/areas/{area}/agents', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'agents.get': { method: 'GET', path: '/api/v1/areas/{area}/agents/{package}/{agent}', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'costs.list': { method: 'GET', path: '/api/v1/areas/{area}/costs', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'budgets.list': { method: 'GET', path: '/api/v1/areas/{area}/budgets', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'budgets.give': { method: 'POST', path: '/api/v1/areas/{area}/budgets/{budget}/more', roles: ['administrator'] },
   'releases.list': { method: 'GET', path: '/api/v1/areas/{area}/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'releases.install': { method: 'POST', path: '/api/v1/areas/{area}/releases', roles: ['operator'], file: 'application/gzip' },
   'releases.get': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },

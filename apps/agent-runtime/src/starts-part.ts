@@ -1,4 +1,5 @@
 /** How runs begin in the program (RTM-7), and the part that brings each of them to the engine. */
+import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import type { HidesInName } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
@@ -27,6 +28,7 @@ export interface StartsBase {
   apps: Pick<AppAskerOptions, 'happened' | 'lookAtAccount'> & Pick<AppEventDoorOptions, 'read'>
   /** Nobody asks a system in the tests of a package, where a test says what begins, and while a recording is played. */
   asks: boolean
+  budgets: BudgetDesk
   clock: Clock
   log: Log
   onNew?: StartsOptions['onNew']
@@ -35,9 +37,9 @@ export interface StartsBase {
 /** How a run gets to the engine whose rows are written, and how the keeper hears of one that has to wait for another. */
 export type StartLine = Pick<StartsOptions, 'onReady' | 'onWaits'>
 
-export function createStarts({ settings, connectionsNow, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, apps, asks, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; line: StartLine; eventDoor: EventDoor; appAsker: AppAsker; appEventDoor: AppEventDoor } {
+export function createStarts({ settings, connectionsNow, store, releases, content, hidesInName, engine, workflows, stops, files, secretsOf, apps, asks, budgets, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; line: StartLine; eventDoor: EventDoor; appAsker: AppAsker; appEventDoor: AppEventDoor } {
   const isTest = settings.development !== null
-  const keeper = new StartKeeper({ store, engine, clock, log, isTest, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
+  const keeper = new StartKeeper({ store, engine, clock, log, isTest, budgets, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
   let loops: Array<Promise<void>> = []
   const line: StartLine = {
@@ -55,6 +57,7 @@ export function createStarts({ settings, connectionsNow, store, releases, conten
     files,
     passesOn: headersPassedOn(connectionsNow),
     ...line,
+    budgets,
     isTest,
     onNew,
   })

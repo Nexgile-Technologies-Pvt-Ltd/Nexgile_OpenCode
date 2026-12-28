@@ -8,6 +8,7 @@
 import { personNeedOf } from '@nexgile/agent-spec/changes'
 import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
+import { OverBudget, toldOf } from '../budgets/index.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, withFilesBeside } from '../files/index.ts'
@@ -287,7 +288,7 @@ export class Starts {
   }
 
   /** The case, its key, the checks, and the rows. */
-  private async begin(asked: Asked, { row, start, trigger }: Opened, { input, run, at, files }: { input: JsonObject; run: NonNullable<ExprValues['run']>; at: Date; files: GivenFiles }): Promise<StartResult> {
+  private async begin(asked: Asked, { row, start, trigger, pkg }: Opened, { input, run, at, files }: { input: JsonObject; run: NonNullable<ExprValues['run']>; at: Date; files: GivenFiles }): Promise<StartResult> {
     const { store } = this.options
     const { areaId } = asked
     const { id: runId } = run
@@ -326,7 +327,10 @@ export class Starts {
       return checked.refusal
     }
     const kept = checked && (await store.keep(areaId, `runs/${runId}`, checked.input))
-    const waits = hasLimit(row)
+    const { budgets } = this.options
+    const budgetsNow = await budgets?.ready(areaId)
+    const isInLine = hasLimit(row)
+    let waits = isInLine
     const hidesName = asked.name?.text ? await this.options.hidesInName(areaId, asked.name.text) : false
     const result = await store.inArea(areaId, async (tx): Promise<StartResult> => {
       const release = await releaseForNewRun(tx, row.package)
@@ -341,17 +345,33 @@ export class Starts {
       const taken = await takeCase(tx, { ...place, caseId, runId, until: new Date(at.getTime() + start.keepMs), at })
       if (taken.isTaken) {
         if (!checked || taken.caseId !== caseId) throw new Again()
-        await this.write(tx, asked, { row, start, runId, caseId, at, input: kept!, content: checked.content, waits })
+        await this.write(tx, asked, { row, start, runId, caseId, at, input: kept!, content: checked.content, waits: isInLine || (budgets?.stops(areaId) ?? false) })
         // another start was faster with one of them, or its time was over just now
         if (!(await giveFilesToRun(tx, ofRun(files), { runId, caseId }))) throw new Again()
       }
       if (asked.name) await endTriggerEvent(tx, eventId, { runId: taken.runId, at })
+      // the last thing: all starts of the area come through here one after the other
+      if (taken.isTaken && budgetsNow) {
+        const personId = asked.forPerson ?? (asked.by.kind === 'person' ? asked.by.id : null)
+        const may = await budgets!.enter(tx, { runId, pkg, workflow: row.workflow, personId, accessKey: asked.accessKey, at, until: new Date(at.getTime() + start.deadlineMs) }, { isInLine })
+        if (may.kind === 'refused') throw new OverBudget(may.stop)
+        waits = may.kind === 'waits'
+        if (may.kind === 'waits' && may.stop) return { kind: 'started', runId, isNew: true, waitsFor: toldOf(may.stop, { timeZone: budgetsNow.timeZone, does: 'waits', isTheirs: asked.by.kind === 'person' }) }
+      }
       return { kind: 'started', runId: taken.runId, isNew: taken.isTaken }
     }, 'starts.begin').catch(async (error: unknown) => {
       await forget()
+      if (error instanceof OverBudget) return error
       throw error
     })
 
+    if (result instanceof OverBudget) {
+      const { stop } = result
+      if (kept && !('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
+      await budgets!.noteRefused(areaId, stop)
+      const told = toldOf(stop, { timeZone: budgetsNow!.timeZone, does: 'refused', isTheirs: asked.by.kind === 'person' })
+      return { ...(await this.refuse(asked, row.id, 'budget_over', told.message)), stop: told }
+    }
     if (result.kind !== 'started' || !result.isNew) {
       // Another start of the same case was faster
       await forget()

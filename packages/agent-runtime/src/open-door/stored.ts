@@ -6,6 +6,7 @@
  * run work for it as for every run.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { type BudgetDesk, OverBudget, toldOf } from '../budgets/index.ts'
 import type { HidesInName } from '../content-checks/index.ts'
 import type { ActionGateway, Approvals, Clock, RunScope } from '../contracts/index.ts'
 import { CannotRun, checkedWorkflow, type Journal } from '../interpreter/index.ts'
@@ -30,6 +31,8 @@ export interface StoredDoorOptions {
   keys: RuntimeKeys
   hidesInName: HidesInName
   clock: Pick<Clock, 'now'>
+  /** The budgets of the areas (ORG-2). Left out: no area has one. */
+  budgets?: BudgetDesk
 }
 
 export interface StoredDoor {
@@ -90,20 +93,33 @@ export function createStoredDoor(options: StoredDoorOptions): StoredDoor {
 class StoredDoorRuns implements DoorRuns {
   constructor(private readonly options: StoredDoorOptions) {}
 
-  async open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | null> {
-    const { store, clock, journal } = this.options
+  async open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | { overBudget: string } | null> {
+    const { store, clock, journal, budgets } = this.options
     const grant = { package: agent.package, agent: agent.agentId, workflow: agent.workflowId }
     // it can be read: without that the agent had no release, and so no door
     const { deadlineMs } = checkedWorkflow(release.pkg, agent.workflowId)
     // twice: the run that is there may be over its time, and then the next one begins
     for (let round = 0; round < 2; round++) {
       const at = clock.now()
-      const opened = await store.inArea(
-        agent.areaId,
-        (tx) => openDoorRun(tx, { ...grant, key: caseId, runId: Bun.randomUUIDv7(), caseId: Bun.randomUUIDv7(), releaseId: release.id, accessKey: agent.keyId, at, deadlineAt: new Date(at.getTime() + deadlineMs) }),
-        'door.open',
-      )
+      const until = new Date(at.getTime() + deadlineMs)
+      const there = await budgets?.ready(agent.areaId)
+      const opened = await store.inArea(agent.areaId, async (tx) => {
+        const found = await openDoorRun(tx, { ...grant, key: caseId, runId: Bun.randomUUIDv7(), caseId: Bun.randomUUIDv7(), releaseId: release.id, accessKey: agent.keyId, at, deadlineAt: until })
+        if (there && found !== 'taken' && found.isNew) {
+          // nobody can wait in a call: the agent hears it, and asks again later
+          const may = await budgets!.enter(tx, { runId: found.run.runId, pkg: release.pkg, workflow: agent.workflowId, personId: null, accessKey: agent.keyId, at, until, isOutside: true }, { mayWait: false })
+          if (may.kind === 'refused') throw new OverBudget(may.stop)
+        }
+        return found
+      }, 'door.open').catch((error: unknown) => {
+        if (error instanceof OverBudget) return error
+        throw error
+      })
       if (opened === 'taken') return null
+      if (opened instanceof OverBudget) {
+        await budgets!.noteRefused(agent.areaId, opened.stop)
+        return { overBudget: toldOf(opened.stop, { timeZone: there!.timeZone, does: 'refused' }).message }
+      }
       const { run } = opened
       if (!opened.isNew && run.deadlineAt !== null && run.deadlineAt <= at) {
         await this.end(agent.areaId, run.runId, 'overdue')

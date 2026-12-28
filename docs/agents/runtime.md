@@ -209,6 +209,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | Name | What it is |
 | --- | --- |
 | `a2a` | Agents of other companies |
+| `budgets` | [Budgets for a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
 | `chat` | [Conversations with agents](conversations.md) |
 | `connections` | Connections to more business systems, set up in the Console |

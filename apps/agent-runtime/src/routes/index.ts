@@ -7,6 +7,7 @@ import { apiFileRoute } from './api-file.ts'
 import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
 import { boxRoutes } from './box.ts'
+import { budgetRoutes } from './budgets.ts'
 import { channelRoutes } from './channels.ts'
 import { connectRoutes } from './connect.ts'
 import { connectionRoutes } from './connections.ts'
@@ -55,6 +56,7 @@ export const ROUTES: readonly Route[] = [
   ...accessKeyRoutes,
   ...identityRoutes,
   ...agentRoutes,
+  ...budgetRoutes,
   ...releaseRoutes,
   ...runTroubleRoutes,
   ...troubleRoutes,

@@ -16,6 +16,7 @@ const ROLES: Record<string, { name: TextKey; does: TextKey }> = {
 
 const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   a2a: { name: 'part.a2a', does: 'part.a2a.does' },
+  budgets: { name: 'part.budgets', does: 'part.budgets.does' },
   channels: { name: 'part.channels', does: 'part.channels.does' },
   chat: { name: 'part.chat', does: 'part.chat.does' },
   connections: { name: 'part.connections', does: 'part.connections.does' },
