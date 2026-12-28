@@ -1,8 +1,8 @@
 /**
  * What the Runtime does with an order of Studio (STU-12): it looks at its own settings first, whatever Studio looked at, fetches the draft,
- * and lets the part of the program that can run it do so. There are two kinds, `try` and `tests`, and both only in an area for tests.
+ * and lets the part of the program that can run it do so. There are three kinds, `try`, `tests` and `judge`, and all of them only in an area for tests.
  */
-import { readOrder, STUDIO_LINK_LIMITS, type StudioLinkAnswer, type StudioLinkFailure, type StudioLinkOrder, type StudioLinkOrderKind, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_LIMITS, type StudioLinkAnswer, type StudioLinkFailure, type StudioLinkOrder, type StudioLinkOrderKind, type StudioLinkTakes, takesOrder, type TryProgress } from '@nexgile/agent-spec/studio-link'
 
 export interface OrderInput<K extends StudioLinkOrderKind = StudioLinkOrderKind> {
   /**
@@ -10,7 +10,7 @@ export interface OrderInput<K extends StudioLinkOrderKind = StudioLinkOrderKind>
    * goes on with the work of the first time or answers with its result, and starts nothing twice.
    */
   order: Extract<StudioLinkOrder, { do: K }>
-  /** The draft as `packPackage` makes it. It is not signed, so nothing but this order may run it. */
+  /** The draft as `packPackage` makes it. It is not signed, so nothing but this order may run it. Empty for `judge`, which is about no draft. */
   archive: Uint8Array
   /** The bytes of a file that the order, or what somebody says to it, names. Null: Studio does not have it any more. */
   file(id: string): Promise<Uint8Array | null>
@@ -93,7 +93,7 @@ export const takesOf = ({ takes, runners }: Pick<OrderRules, 'takes' | 'runners'
 export function acceptedOrder(value: unknown, { takes, areas, runners }: OrderRules): { order: StudioLinkOrder; run: OrderRunner } {
   const { order } = readOrder(value)
   if (!order) throw new OrderFailed('not_understood', 'This Runtime does not know what this order means. Install a newer version of it.')
-  if (!takes.includes(order.do)) throw new OrderFailed('not_allowed', `The settings of this Runtime do not take "${order.do}" from Studio.`)
+  if (!takesOrder(takes, order.do)) throw new OrderFailed('not_allowed', `The settings of this Runtime do not take "${order.do}" from Studio.`)
   const area = areas.find(({ id }) => id === order.area)
   if (!area) throw new OrderFailed('area_unknown', `This Runtime has no area "${order.area}".`)
   if (!area.forTests) throw new OrderFailed('area_not_for_tests', `The area "${order.area}" is for real work. A draft runs only in one that the settings mark with "forTests".`)

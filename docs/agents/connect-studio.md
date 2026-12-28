@@ -134,7 +134,7 @@ areas:
 | Setting | What it means |
 | --- | --- |
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
-| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
+| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do), which only ask a model of an area for tests. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
 | `studio.testDatabase` | A PostgreSQL server for the [tests of a draft](#the-tests-of-a-draft). `tests` needs it |
 
@@ -233,7 +233,7 @@ run `studio leave` in the copy.
   newest first. A release that has no room is still in Studio, and its file can be installed by hand.
 - **Old Runtimes.** A field that one side does not know is left out and is no error. What changes the meaning of an order gets a new
   `STUDIO_LINK_VERSION`, and Studio gives no order to a Runtime that is too old for it. `messages-1.json` beside the tests holds the messages
-  of the first programs. The schemas have to read them for ever.
+  of the first programs, and `messages-2.json` the order for a judge. The schemas have to read them for ever.
 
 - **Tests.** `runtimes.integration.ts` has a made-up Runtime and every refusal. `real-runtime.integration.ts` starts real programs behind the
   proxy of a made-up company, lets them work a day with Studio and a day without it, and searches every byte that arrived for the words of

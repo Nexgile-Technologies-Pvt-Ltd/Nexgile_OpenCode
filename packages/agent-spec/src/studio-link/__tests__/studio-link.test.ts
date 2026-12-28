@@ -1,9 +1,10 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  readOrder, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, studioLinkSignedText, StudioLinkTested,
+  readOrder, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, studioLinkSignedText, StudioLinkTested, takesOrder,
 } from '@nexgile/agent-spec/studio-link'
 import first from './messages-1.json'
+import second from './messages-2.json'
 
 describe('the messages of the first programs', () => {
   test('are read as they were sent', () => {
@@ -41,8 +42,32 @@ describe('a newer program on the other side', () => {
   })
 })
 
-test('there are two orders, and none that approves, stops, activates or reads anything', () => {
-  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests'])
+test('there are three orders, and none that approves, stops, activates or reads anything', () => {
+  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge'])
+})
+
+describe('a judge and answers (QUA-1), the messages of the number 2', () => {
+  test('are read as they were sent', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(2)
+    expect(readOrder(second.order)).toEqual({ id: second.order.id, order: second.order as never })
+    expect(StudioLinkJudged.parse(second.judged)).toEqual(second.judged)
+  })
+
+  test('has no place for the marks of people: the judge is not to know them', () => {
+    const [answer] = second.order.answers
+    expect(readOrder({ ...second.order, answers: [{ ...answer, mark: 3 }] }).order).toEqual({ ...second.order, answers: [answer] } as never)
+  })
+
+  test('at most 500 answers, each at most ten times, and at least one', () => {
+    const [answer] = second.order.answers
+    const many = (count: number) => ({ ...second.order, answers: Array.from({ length: count }, (_, n) => ({ ...answer, id: `a${n}` })) })
+    expect([many(500), many(501), many(0), { ...second.order, times: 10 }, { ...second.order, times: 11 }].map((order) => readOrder(order).order !== null)).toEqual([true, false, false, true, false])
+  })
+
+  test('is taken by a Runtime that takes tries or tests, and by no other', () => {
+    expect([['try'], ['tests'], ['releases'], []].map((takes) => takesOrder(takes, 'judge'))).toEqual([true, true, false, false])
+    expect([takesOrder(['tests'], 'try'), takesOrder(['try'], 'tests')]).toEqual([false, false])
+  })
 })
 
 test('the tests of a draft come with the cases that are not in it, and with the release that they are compared with', () => {

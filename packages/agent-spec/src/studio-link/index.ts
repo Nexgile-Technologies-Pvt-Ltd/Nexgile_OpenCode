@@ -16,7 +16,7 @@
  * **Every request but the first is signed** (`STUDIO_LINK_HEADERS`) with the Runtime's own key (Ed25519), over `studioLinkSignedText`: the
  * method, the path, the time, a word that is used once and the SHA-256 of the body. So a recorded request cannot be sent again or changed.
  *
- * **There are two orders and one list, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`). Studio cannot approve, stop, activate
+ * **There are three orders and one list, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`). Studio cannot approve, stop, activate
  * or read anything in a Runtime: there is no message for it. The list says which releases exist; what is installed and activated, the
  * operators of the Runtime decide. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
  * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
@@ -37,8 +37,8 @@ import { StudioLinkFile, TRY_LIMITS } from './tries.ts'
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from './files.ts'
 export * from './tries.ts'
 
-/** The messages of this file. */
-export const STUDIO_LINK_VERSION = 1
+/** The messages of this file. 2: the order `judge`. */
+export const STUDIO_LINK_VERSION = 2
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -71,6 +71,9 @@ export const STUDIO_LINK_LIMITS = {
   resultBytes: 16 * 1024 * 1024,
   /** Characters of a sentence that says why an order was not done. */
   messageChars: 2_000,
+  /** Answers of one order `judge`, and how often each of them is judged. */
+  judgeAnswers: 500,
+  judgeTimes: 10,
 } as const
 const L = STUDIO_LINK_LIMITS
 
@@ -272,9 +275,30 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
     locked: z.array(z.record(z.string(), z.unknown())).max(10_000).optional(),
     before: StudioLinkRelease.pick({ version: true, digest: true, file: true }).optional(),
   }),
+  /**
+   * What a judge says about answers that people have marked (QUA-1). `judge` is a file of `judges/`. Nobody runs a package for it, so there is
+   * none to fetch: only the model of the area that has the role of the judge is asked. The marks stay in Studio. A Runtime that takes `try` or
+   * `tests` takes it, because it asks for less than either of them.
+   */
+  z.object({
+    do: z.literal('judge'), ...order, judge: z.record(z.string(), z.unknown()), times: z.int().min(1).max(L.judgeTimes),
+    answers: z.array(z.object({
+      /** Studio's own name for it. It comes back with the result. */
+      id: z.string().min(1).max(100),
+      answer: z.string(),
+      input: z.string().optional(),
+      /** What an agent would have been told, and what it would have read. */
+      told: z.string().optional(),
+      read: z.string().optional(),
+      known: z.string().optional(),
+    })).min(1).max(L.judgeAnswers),
+  }),
 ])
 export type StudioLinkOrder = z.infer<typeof StudioLinkOrder>
 export type StudioLinkOrderKind = StudioLinkOrder['do']
+/** What the settings of a Runtime have to take for an order of this kind: one of these. */
+export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
+export const takesOrder = (takes: readonly string[], kind: StudioLinkOrderKind): boolean => STUDIO_LINK_TAKEN_AS[kind].some((one) => takes.includes(one))
 
 export const StudioLinkNews = z.object({
   /** Each is read by itself (`readOrder`). */
@@ -320,3 +344,20 @@ export type StudioLinkAnswer = z.infer<typeof StudioLinkAnswer>
 /** What `tests` brings: the text of the report (docs/agents/test-report.md), also when the tests failed. */
 export const StudioLinkTested = z.object({ report: z.string().min(1) })
 export type StudioLinkTested = z.infer<typeof StudioLinkTested>
+
+/** What `judge` brings: for each answer that was judged what the judge said, each time. */
+export const StudioLinkJudged = z.object({
+  /** The model that judged, as the settings of the area name it. Null: a program judged, or nobody knows it. */
+  model: z.string().max(2_048).nullable(),
+  /** In US dollars. */
+  cost_usd: z.string().regex(/^\d{1,12}(?:\.\d{1,20})?$/),
+  answers: z.array(z.object({
+    id: z.string().min(1).max(100),
+    said: z.array(z.object({
+      /** On the scale of the judge. Null: there is no result, and the reason says why. */
+      result: z.int().min(0).max(100).nullable(),
+      reason: z.string().max(L.messageChars),
+    })).min(1).max(L.judgeTimes),
+  })).max(L.judgeAnswers),
+})
+export type StudioLinkJudged = z.infer<typeof StudioLinkJudged>

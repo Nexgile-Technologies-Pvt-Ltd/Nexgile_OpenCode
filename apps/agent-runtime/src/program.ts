@@ -71,6 +71,7 @@ import { createStarts } from './starts-part.ts'
 import { createSwitches } from './stops-part.ts'
 import { createSearch, type SearchOptions } from './search-part.ts'
 import { createStudio, studioPart } from './studio-part.ts'
+import { createStudioJudging } from './studio-judging.ts'
 import { createStudioTests } from './studio-tests.ts'
 import { telemetryPart } from './telemetry-part.ts'
 import { createTries } from './tries-part.ts'
@@ -318,7 +319,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const policyOf = (area: string): ContentPolicy => areaSettings.of(area, 'content')
     // the models come later, and nobody asks one before the Runtime is ready
     const askModel: ModelClient['call'] = (request, signal) => models.call(request, signal)
-    const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }), policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf })], meanings })
+    const contentRules = { policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf })], meanings }
+    const content = createContentChecks({ ...contentRules, values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }) })
     const hidesInName = hidesInNames(policyOf, meanings)
     await lookAtMeanings(settings.areas.map(({ id }) => id), areaSettings, meanings, log)
     areaSettings.onChange(({ areaId, names }) => void (names.includes('content') && lookAtMeanings([areaId], areaSettings, meanings, log)))
@@ -358,7 +360,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: triesPart, tries } = createTries({ settings, areaSettings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, files, workflows, systems: trySystems, clock, log }, options.tryTimes)
     const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal) })
     const studio: StudioLink | null = createStudio({
-      settings, areaSettings, store, network, releases, clock, log, runners: { try: tries.run, ...(tests && { tests }) },
+      settings, areaSettings, store, network, releases, clock, log, runners: { try: tries.run, ...(tests && { tests }), judge: createStudioJudging({ areaSettings, models, content: contentRules, log }) },
       async health() {
         const { ready, parts: states } = await readiness(runtime)
         return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }
