@@ -82,13 +82,18 @@ export function RolesField({ field, label, hint, chosen, without, choices: { rol
   const id = useId()
   const [other, setOther] = useState('')
   const [isWrong, setWrong] = useState(false)
-  const known = [...roles, ...chosen.filter((role) => !roles.some((one) => one.role === role)).map((role) => ({ role, people: 0 }))].filter(({ role }) => role !== without)
+  /** They stand at the top, where somebody sees them without looking for them. None of them moves when it is chosen or not. */
+  const [first, setFirst] = useState(chosen)
+  const known = [...roles, ...[...new Set([...first, ...chosen])].filter((role) => !roles.some((one) => one.role === role)).map((role) => ({ role, people: 0 }))]
+    .filter(({ role }) => role !== without)
+    .toSorted((one, other) => Number(first.includes(other.role)) - Number(first.includes(one.role)))
   const add = (): void => {
     const role = other.trim()
     if (role === '') return
     if (!isRole(role)) return setWrong(true)
     setWrong(false)
     setOther('')
+    setFirst([role, ...first.filter((one) => one !== role)])
     if (!chosen.includes(role)) onChoose([...chosen, role])
   }
   return (
