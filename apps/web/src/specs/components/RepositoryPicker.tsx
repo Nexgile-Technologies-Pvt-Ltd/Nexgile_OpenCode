@@ -231,22 +231,22 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
             </span>
           )}
           {/* on a phone the folders and the buttons stand under the name: beside it they broke it after every few letters */}
-          <RepositoryFolders repository={r} className="flex md:hidden" />
-          {actions(r, 'mt-2 flex md:hidden')}
+          <RepositoryFolders repository={r} className="flex @2xl:hidden" />
+          {actions(r, 'mt-2 flex @2xl:hidden')}
         </div>
       ),
     },
     {
       key: 'folders',
       header: t('specs.project.repositories.columnFolders'),
-      wideOnly: true,
-      cell: r => <RepositoryFolders repository={r} className="flex" />,
+      wideOnly: 'table',
+      cell: r => <RepositoryFolders repository={r} className="flex min-w-56" />,
     },
     {
       key: 'actions',
       header: <span className="sr-only">{t('specs.project.repositories.columnActions')}</span>,
       className: 'text-right',
-      wideOnly: true,
+      wideOnly: 'table',
       cell: r => actions(r, 'flex justify-end'),
     },
   ]

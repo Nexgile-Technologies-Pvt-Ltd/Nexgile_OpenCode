@@ -85,7 +85,7 @@ describe('the words of a state', () => {
     expect(codeReadVersion({ branch: null, commit: COMMIT }, en)).toBe('Commit 3f2a91c')
     expect(codeReadVersion({ branch: 'main', commit: null }, en)).toBe('Branch main')
     expect(codeReadVersion({ branch: null, commit: null }, en)).toBe('')
-    expect(textOf(drawn(ready))).toContain('Branch main, commit 3f2a91c. Read 1 hour ago')
+    expect(textOf(drawn(ready))).toContain('Branch main, commit 3f2a91c. Last read: 1 hour ago')
     expect(textOf(drawn(ready, readsWith(), 'line'))).not.toContain('Branch main')
   })
 })
@@ -142,7 +142,7 @@ describe('when it did not work', () => {
     expect(buttons(drawn(failed, null))).toEqual([])
     expect(drawn(failed, readsWith({ gitHref: '/o/acme/settings/git' }))).toContain('href="/o/acme/settings/git"')
     expect(drawn({ ...failed, error: 'clone_timeout' }, readsWith({ gitHref: '/o/acme/settings/git' }))).not.toContain('href=')
-    expect(textOf(drawn(failed))).toContain('Last try 1 hour ago.')
+    expect(textOf(drawn(failed))).toContain('Last try: 1 hour ago.')
   })
 
   test('an update that failed: the older code is read, which is said, and it can be tried again', () => {

@@ -74,15 +74,15 @@ export function ConnectedRepositoriesList({ project, connected, codeRead, onLoad
           {r.removed && <span className="text-destructive">{t('specs.project.repositories.removed')}</span>}
           {codeRead && !r.removed && <CodeReadCell {...codeRead} repositoryId={r.gitRepositoryId} />}
           {/* uploaded code and an imported database have no folders of ours */}
-          {r.provider !== 'import' && <RepositoryFolders repository={r} className="flex md:hidden" />}
+          {r.provider !== 'import' && <RepositoryFolders repository={r} className="flex @2xl:hidden" />}
         </div>
       ),
     },
     {
       key: 'folders',
       header: t('specs.project.repositories.columnFolders'),
-      wideOnly: true,
-      cell: r => r.provider !== 'import' && <RepositoryFolders repository={r} className="flex" />,
+      wideOnly: 'table',
+      cell: r => r.provider !== 'import' && <RepositoryFolders repository={r} className="flex min-w-56" />,
     },
   ], [t, codeRead])
   if (connected.status === 'ready' && connected.items.length === 0) {

@@ -113,7 +113,7 @@ export function ChecklistBlock({ items, place, rights, state, codeRead, onState,
   if (!shown || !items) return null
   const done = doneCount(items)
   return (
-    <section aria-labelledby={`${id}-heading`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-home-checklist="" data-checklist-state={state} data-checklist-done={done}>
+    <section aria-labelledby={`${id}-heading`} className={`${SPECS_PANEL} @container flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-home-checklist="" data-checklist-state={state} data-checklist-done={done}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2 id={`${id}-heading`} className="min-w-0 text-lg font-semibold tracking-tight">
           <button
@@ -153,7 +153,7 @@ export function ChecklistBlock({ items, place, rights, state, codeRead, onState,
       >
         <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round((done / items.length) * 100)}%` }} />
       </div>
-      <ol id={`${id}-steps`} hidden={!open} className="grid min-w-0 gap-2.5 md:grid-cols-2 xl:grid-cols-5" data-checklist-steps="">
+      <ol id={`${id}-steps`} hidden={!open} className="grid min-w-0 gap-2.5 @xl:grid-cols-2 @min-[60rem]:grid-cols-5" data-checklist-steps="">
         {items.map((item) => {
           const words = STEP_WORDS[item.step]
           const target = item.done ? null : stepTarget(item.step, place, rights)

@@ -290,7 +290,8 @@ test.describe('A project with twelve repositories, with runner containers', () =
     await openShown(page, team, settings, row(page, refused))
     for (const r of repositories) await expect(row(page, r.fullName)).toHaveAttribute('data-code-read-state', 'waiting')
     await page.getByRole('button', { name: `Read it now: ${repositories[0]!.fullName}` }).click()
-    await expect(row(page, refused)).toContainText('The agent starts and tries it now.')
+    // one press for all three: none of them waits for a question any more
+    for (const r of repositories) await expect(row(page, r.fullName)).not.toContainText('with the next question')
 
     // without a reload: two are ready, one is refused and says so
     const good = [repositories[0]!, repositories[2]!]
@@ -328,6 +329,56 @@ test.describe('A project with twelve repositories, with runner containers', () =
     await ask(page, 'Is all of the code read?')
     await expect(answer(page)).toHaveAttribute('data-answer-status', 'done', { timeout: 120_000 })
     await expect(answer(page).locator('[data-answer-code-line="notWhole"]')).toHaveCount(0)
+  })
+
+  test('an empty repository, one with only pictures, one that is read in part, and one whose access is taken away later', async ({ browser, specsTeam, scriptedModel, fakeGithub }) => {
+    test.setTimeout(600_000)
+    const team = await specsTeam(browser, [])
+    await setNewScreens(team, true)
+    await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
+    const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['hello-world', 'billing-demo', 'shop-demo', 'specs-demo'] })
+    const [empty, pictures, mixed, changing] = repositories.map((r) => r.fullName) as [string, string, string, string]
+    await fakeGithub.pushCommit(empty, { '.gitkeep': '' }, 'nothing yet', { replace: true })
+    await fakeGithub.pushCommit(pictures, { 'logo.png': 'x', 'img/a.png': 'y', 'img/b.jpg': 'z' }, 'only pictures', { replace: true })
+    await fakeGithub.pushCommit(
+      mixed,
+      { ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`src/rule${i}.ts`, `export const RULE_${i} = ${i}\n`])), ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`old/part${i}.qzx`, 'WHATEVER\n'])), 'big.txt': 'a line of words\n'.repeat(50_000), 'logo.png': 'x' },
+      'code, and what the agent does not read',
+      { replace: true },
+    )
+    await fakeGithub.pushCommit(changing, { 'main.ts': 'export const DAYS = 30\n' }, 'one file', { replace: true })
+    const project = await createProject(team, { name: 'Shop', key: 'SHOP', visibility: 'organisation' })
+    for (const r of repositories) await clientOf(team).call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: r.id } })
+
+    const page = team.owner.page
+    const row = (fullName: string) => page.getByRole('table').first().getByRole('row').filter({ hasText: fullName }).locator('[data-code-read]')
+    const settings = specsPaths.settings(team.orgSlug, project.key, 'repositories')
+    await openShown(page, team, settings, row(empty))
+    await page.getByRole('button', { name: `Read it now: ${empty}` }).click()
+    for (const name of [empty, pictures, changing]) await expect(row(name)).toHaveAttribute('data-code-read-state', 'ready', { timeout: 300_000 })
+    await expect(row(mixed)).toHaveAttribute('data-code-read-state', 'partly', { timeout: 60_000 })
+    await expect(row(empty)).toContainText('Nothing in it is code or text.')
+    await expect(row(pictures)).toContainText('Nothing in it is code or text.')
+    await expect(row(pictures)).toContainText('What was left out: 3 files')
+    await expect(row(mixed).locator('[data-code-read-numbers]')).toHaveText('20 files')
+    await expect(row(mixed)).toContainText('Not read: 1 file that is too large and 6 files of types that the agent does not know (.qzx).')
+    await expect(row(changing).locator('[data-code-read-numbers]')).toHaveText('1 file')
+
+    // the access is taken away, and something new is pushed: the agent goes on with the code from before, and the page says so
+    await fakeGithub.pushCommit(changing, { 'other.ts': 'export const MORE = 1\n' }, 'a second file')
+    await fakeGithub.setFault(changing, 403)
+    expect((await fakeGithub.sendWebhook('push', undefined, { repo: changing })).status).toBe(202)
+    await expect(row(changing)).toContainText('the agent answers from the older code', { timeout: 90_000 })
+    await expect(row(changing)).toHaveAttribute('data-code-read-state', 'ready')
+    await expect(row(changing).locator('[data-code-read-numbers]')).toHaveText('1 file')
+    // pressed while it is still refused: it stays, with the same words
+    await page.getByRole('button', { name: `Try again: ${changing}` }).click()
+    await expect(row(changing)).toContainText('The Git host refused access to what changed since then', { timeout: 60_000 })
+    await fakeGithub.clearFaults()
+    await page.getByRole('button', { name: `Try again: ${changing}` }).click()
+    await expect(row(changing).locator('[data-code-read-numbers]')).toHaveText('2 files', { timeout: 60_000 })
+    await expect(row(changing)).not.toContainText('older code')
+    await expect(row(changing).getByRole('button')).toHaveCount(0)
   })
 })
 
@@ -430,6 +481,9 @@ test('how much of the code is read: the same words in four places at the same ti
   ;[ofShop, ofBilling] = [{ state: 'indexing', files: 214, total: 542 }, { waits: 'turn' }]
   await everywhere('reading', '214 of 542 files', 40_000)
   await expect(codeLine(owner)).toHaveText('Code the agent reads: 1 being read and 1 waiting')
+  // a reload in the middle shows the same
+  await reloadShown(settings, team, settingsState(shop!.fullName))
+  await everywhere('reading', '214 of 542 files', 10_000)
   ;[ofShop, ofBilling] = [read, { state: 'failed', error: 'auth_failed', files: 0, triedAt: new Date().toISOString() }]
   const since = Date.now()
   await everywhere('ready', '542 files', 10_000)
@@ -437,6 +491,14 @@ test('how much of the code is read: the same words in four places at the same ti
 
   // one ready, one failed: the failed one says what to do, and Try again asks for that one alone
   const failed = settingsState(billing!.fullName)
+  // beside the open agent panel (which this tab shows too) the table is narrow: folders and buttons stand under the name, once
+  const columns = () => rows.getByRole('columnheader').evaluateAll((all) => all.filter((one) => one.checkVisibility()).length)
+  for (const wide of [1, 3, 1]) {
+    await expect.poll(columns).toBe(wide)
+    await expect(rows.locator('[data-repository-folders]').filter({ visible: true })).toHaveCount(2)
+    await expect(rows.getByRole('button', { name: /^Disconnect/ }).filter({ visible: true })).toHaveCount(2)
+    await settings.getByRole('button', { name: /Ask the agent/ }).click()
+  }
   await expect(failed).toContainText('The Git host refused access. Sign in to it again, or give access to this repository there, then try again.')
   await expect(failed.getByRole('link', { name: 'Open the Git connections' })).toHaveAttribute('href', `/o/${team.orgSlug}/settings/git`)
   await expectNoSeriousViolations(settings)
