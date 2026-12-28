@@ -135,7 +135,7 @@ export interface DoorTool {
  * - `done`: it happened. `receipt` is its number in the ledger, or of what was seen.
  * - `refused`: a rule said no, and this call did nothing. `message` says what helps to go on.
  * - `waits_for_approval`: a person has to say yes. Ask with `approvalId` later; nothing is held open until then.
- * - `needs_access`: a person has to connect their account first.
+ * - `needs_access`: a person has to connect their account first, or to answer what the business system asks before it does the work.
  * - `failed`: proven that this call did nothing. It can be asked again.
  * - `not_known_yet`: it could not be checked now. An earlier call for the same may have done it, and after an error inside the door this
  *   call may have: only the same call again, later, says how it stands. It never means that nothing happened. The server of the protocol
@@ -366,6 +366,7 @@ function answerOf(result: ActionResult): DoorAnswer {
     case 'waiting':
       return { state: 'waits_for_approval', approvalId: result.approvalId, message: 'A person has to say yes first. Nothing has happened yet. Ask later how it stands, with this approvalId.' }
     case 'needs_access':
+      if (result.isAsked) return { state: 'needs_access', message: 'The business system asks something before it does this, and a person was asked to answer. This call has done nothing yet. Ask again later with the same input.' }
       return { state: 'needs_access', message: 'A person has to connect their account first. They were asked. This call has done nothing yet. Ask again later with the same input.' }
     case 'failed':
       return { state: 'failed', code: result.code, message: result.message }

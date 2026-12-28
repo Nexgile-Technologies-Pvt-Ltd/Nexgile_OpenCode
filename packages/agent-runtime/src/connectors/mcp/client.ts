@@ -4,10 +4,10 @@
  * Our own, and small: the ledger has to know whether a call has left. A library that connects again or repeats by itself takes this away.
  */
 import { setTimeout } from 'node:timers/promises'
-import { isDeepStrictEqual } from 'node:util'
 import { type ReadPrompt, readPrompt, type ReadResource, readResource, readTool, type ReadTool } from '@nexgile/agent-spec/mcp'
-import type { AnsweredBack, Json, JsonObject } from '../../contracts/index.ts'
+import type { AnsweredBack, AskedBack, Json, JsonObject } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
+import { inputDigest } from '../../ledger/index.ts'
 import { usableSecret } from '../access.ts'
 import { CallFailure } from '../failure.ts'
 import { AsksBack, asksBack, CAPABILITY_MISSING, failureIn, HEADER_MISMATCH, nothingThere, saysNothingThere, VERSION_NOT_SUPPORTED, wantsModel } from './failures.ts'
@@ -51,6 +51,8 @@ export interface CallOptions {
   extra?: Record<string, string>
   /** For a call that the server has asked something about before: all rounds, the first one first. */
   rounds?: readonly AnsweredBack[]
+  /** The rounds are those of another call that is over, so the server asks anew. What it asked then has its answer already. */
+  isAskedAnew?: boolean
 }
 
 /** What a server says about itself. Nobody believes it: it is shown to whoever chooses. */
@@ -202,16 +204,27 @@ export class McpClient {
    * One request that a server may answer with a question. With the rounds before it, their answers go along: to a newer server those of the last
    * one, and to an older one each when it asks for it again.
    */
-  private async askInRounds(message: Message, name: string, { hasLeft, extra = {}, rounds = [], signal }: CallOptions, send = (message: Message, options: Sending): Promise<JsonObject> => this.ask(message, options)): Promise<JsonObject> {
-    let last = rounds.at(-1)
-    for (let alone = 0; ; alone++) {
+  private async askInRounds(message: Message, name: string, { hasLeft, extra = {}, rounds = [], isAskedAnew = false, signal }: CallOptions, send = (message: Message, options: Sending): Promise<JsonObject> => this.ask(message, options)): Promise<JsonObject> {
+    let last = isAskedAnew ? undefined : rounds.at(-1)
+    let known = isAskedAnew ? rounds.length : 0
+    for (let alone = 0; ; ) {
       hasLeft?.()
       try {
         return await send(message, { signal, maxBytes: MAX_ANSWER_BYTES, headers: extra, name, rounds, last })
       } catch (error) {
-        if (!(error instanceof AsksBack) || Object.keys(error.asked.requests).length > 0) throw error
+        if (!(error instanceof AsksBack)) throw error
+        const asked = Object.entries(error.asked.requests)
+        if (asked.length > 0) {
+          const responses = asked.flatMap(([key, { params }]): Array<[string, JsonObject]> => {
+            const response = isObject(params) ? answered(rounds, params) : null
+            return response ? [[key, response]] : []
+          })
+          if (known-- <= 0 || responses.length < asked.length) throw error
+          last = { ...error.asked, responses: Object.fromEntries(responses) }
+          continue
+        }
         // it only wants to be asked again, with what it gave
-        if (alone === MOST_ROUNDS_ALONE) throw new CallFailure('refused', 'bad_answer', `${this.options.system} has asked ${MOST_ROUNDS_ALONE} times to come again, and gave no answer.`)
+        if (alone++ === MOST_ROUNDS_ALONE) throw new CallFailure('refused', 'bad_answer', `${this.options.system} has asked ${MOST_ROUNDS_ALONE} times to come again, and gave no answer.`)
         last = { ...error.asked, responses: {} }
       }
     }
@@ -327,7 +340,7 @@ export class McpClient {
     // the tool was in the middle of its work, so it may have done a part of it
     if (wanted !== null && (answer.error || answer.result?.isError === true)) throw new CallFailure('unusable', (wanted as CallFailure).code, (wanted as CallFailure).message)
     // whatever it says without the answer of the person is not what was asked for
-    if (Object.keys(open).length > 0) throw new AsksBack(system, { requests: open, state: null }, 'unusable')
+    if (Object.keys(open).length > 0) throw new AsksBack(system, askedOf(open, null), 'unusable')
     return answer
   }
 
@@ -343,7 +356,7 @@ export class McpClient {
       const methods = Object.values(requests).map((request) => (isObject(request) && isForm(request.params) ? request.method : null))
       if (Object.values(requests).some((request) => isObject(request) && (request.method === 'sampling/createMessage' || request.method === 'roots/list'))) throw wantsModel(system)
       if (methods.some((method) => method !== 'elicitation/create') || (methods.length > 0 && !mayAsk) || (methods.length === 0 && state === null)) throw asksBack(system)
-      throw new AsksBack(system, { requests: requests as Record<string, JsonObject>, state }, 'refused')
+      throw new AsksBack(system, askedOf(requests as Record<string, JsonObject>, state), 'refused')
     }
     if (resultType !== undefined && resultType !== 'complete') throw new CallFailure('unusable', 'bad_answer', `${system} gave an answer of a kind that is not known here.`)
     return result
@@ -376,10 +389,13 @@ function aboutOf({ capabilities, instructions }: JsonObject, info: unknown, prot
 
 /** The answer of a person to the same question, when the server asked it in a call before this one. */
 function answered(rounds: readonly AnsweredBack[], asked: JsonObject): JsonObject | null {
-  const isSame = (request: JsonObject | undefined): boolean => isObject(request?.params) && request.params.message === asked.message && isDeepStrictEqual(request.params.requestedSchema, asked.requestedSchema)
-  for (const { requests, responses } of rounds) for (const [key, response] of Object.entries(responses)) if (isSame(requests[key])) return response
+  const digest = digestOfAsked(asked)
+  for (const { digests, responses } of rounds) for (const [key, response] of Object.entries(responses)) if (digests[key] === digest) return response
   return null
 }
+/** The words and the fields of a question. Its number and the like are other ones each time. */
+const digestOfAsked = ({ message = null, requestedSchema = null }: JsonObject): string => inputDigest([message, requestedSchema])
+const askedOf = (requests: Record<string, JsonObject>, state: string | null): AskedBack => ({ requests, state, digests: Object.fromEntries(Object.entries(requests).map(([key, { params }]) => [key, digestOfAsked(isObject(params) ? params : {})])) })
 
 /** Only a server of the newer version says what kind of result it gives, and has these errors. */
 const isNewer = ({ result, error }: Answer): boolean => result?.resultType !== undefined || error?.code === HEADER_MISMATCH || error?.code === CAPABILITY_MISSING

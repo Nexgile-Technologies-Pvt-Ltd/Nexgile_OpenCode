@@ -67,9 +67,9 @@ export type ActionResult =
   | { kind: 'waiting'; approvalId: string }
   /**
    * A person has to do something first, and was asked: to connect their own account of the system, or, after a restore from a backup, to say
-   * whether this was done already. When the signal `questionSignal(questionId)` came, ask again with the same request.
+   * whether this was done already. `isAsked`: to answer what the system itself has asked before it does the work. When the signal `questionSignal(questionId)` came, ask again with the same request.
    */
-  | { kind: 'needs_access'; questionId: string }
+  | { kind: 'needs_access'; questionId: string; isAsked?: true }
   /**
    * The system is a function of the customer, and no action worker is there that can do it now. Nothing happened. When the signal
    * `workerSignal(waitId)` came, ask again with the same request. The operators hear of it when it takes long.
@@ -113,6 +113,7 @@ export const REFUSALS = {
   not_the_writer: 'Another agent holds the right to change this object in this case',
   key_reused: 'The same key was used with another input',
   approval_refused: 'The approval was refused, is over, or belongs to something else',
+  not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',
   over_limit: 'The limit does not leave this amount',
   unavailable: 'A check could not be made, so nothing is allowed',

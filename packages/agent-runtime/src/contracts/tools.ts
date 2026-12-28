@@ -4,6 +4,8 @@ import type { Json, JsonObject, Time } from './json.ts'
 /** What a system asks before it does the work: each question under a name of the system, and a text that only the system can read. */
 export interface AskedBack {
   requests: Record<string, JsonObject>
+  /** By which the connector knows each of them again when the system asks the same: in `requests`, values can be hidden meanwhile. */
+  digests: Record<string, string>
   /** It goes back exactly as it came. Null: there is none. */
   state: string | null
 }
@@ -38,6 +40,8 @@ export interface ToolCall {
   from?: { runId: string; requestKey: string }
   /** What the system asked about this same work in calls before, with the answers, the first one first. */
   answers?: readonly AnsweredBack[]
+  /** The answers belong to another call that is over, such as the same read a while ago. The system asks once more, and hears the same. */
+  isAskedAnew?: true
   /** Headers from the start of the run, for a connection whose settings take them. The connector sends those that its settings name, and no other one. */
   passOn?: Readonly<Record<string, string>>
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
@@ -53,6 +57,8 @@ export interface ToolCall {
 /** Whether this can be the value of a header. One with a line break would be two headers. */
 export const isHeaderValue = (text: string): boolean => /^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(text)
 
+/** The code of an outcome when the system asks something back before it does the work. `asks` has it, when a person can answer. */
+export const ASKS_BACK = 'asks_back'
 /** The code of an outcome when the system takes no more calls for now, or this one did not come to its turn. It has looked at nothing. */
 export const TOO_MANY_CALLS = 'too_many_calls'
 /** For so long a case waits for a system that takes no more calls. Then this work has failed, and the package says what comes next. */
@@ -101,7 +107,7 @@ export type ToolOutcome =
   | { kind: 'not_known'; code: string; message: string; asks?: AskedBack }
 
 /**
- * `asks`, for the code `asks_back`: a person can answer this, and then the same call is sent again with `answers`.
+ * `asks`, for the code `ASKS_BACK`: a person can answer this, and then the same call is sent again with `answers`.
  *
  * `ofAttempt`: said of a write by a system that takes each `attemptId` once and gives a repeat the end of the first call. So it holds for all
  * calls of this attempt, and the ledger need not look what an earlier one did. Without it, a no to a repeat says nothing about the first call.

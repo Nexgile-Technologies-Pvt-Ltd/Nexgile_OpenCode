@@ -113,7 +113,8 @@ export class PostgresQuestions implements Questions {
     if (seen.no) return told(seen.row, seen.no)
     const asked = await askedIn(this.deps, areaId, seen.row)
     const files = seen.files.filter(f => f.personId === person)
-    const fits = checkAnswer(asked.form as unknown as ObjectData, input.answer, files, asked.details)
+    // what a business system asks need not be answered, and it hears that
+    const fits = asked.system !== undefined && input.answer === null ? { ok: true as const, answer: null } : checkAnswer(asked.form as unknown as ObjectData, input.answer, files, asked.details)
     if (!fits.ok) return refusedAnswer(fits.problems)
     // Only what the area lets in is kept: the answer goes into its row, into the record and to the engine (SHP-3)
     const { value: answer, ...note } = await content.check({ areaId, caseId: seen.row.caseId, place: 'input', value: fits.answer })

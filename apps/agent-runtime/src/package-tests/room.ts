@@ -58,7 +58,7 @@ export interface RoomParts {
   close(): Promise<void>
 }
 
-type Asked = { kind: 'approval'; row: ApprovalRow } | { kind: 'question'; row: QuestionRow }
+type Asked = { isOfSystem: boolean } & ({ kind: 'approval'; row: ApprovalRow } | { kind: 'question'; row: QuestionRow })
 
 export class ProgramRoom implements Room {
   readonly areaId: string
@@ -133,20 +133,23 @@ export class ProgramRoom implements Room {
 
   /** What people were asked and have not answered. */
   private async asks(runs: readonly RunSummary[]): Promise<OpenAsk[]> {
-    const { runtime: { store }, areaId } = this.parts
+    const { runtime: { store, questions }, areaId } = this.parts
     const found = await store.inArea(areaId, async (tx) => {
       const all: Asked[] = []
       for (const { id } of runs) {
         await this.placeOf(tx, id, runs)
-        for (const approval of await listLiveApprovals(tx, id)) all.push({ kind: 'approval', row: (await getApproval(tx, approval))! })
-        for (const question of await listOpenQuestions(tx, id)) all.push({ kind: 'question', row: (await getQuestion(tx, { id: question }))! })
+        for (const approval of await listLiveApprovals(tx, id)) all.push({ kind: 'approval', isOfSystem: false, row: (await getApproval(tx, approval))! })
+        for (const question of await listOpenQuestions(tx, id)) all.push({ kind: 'question', isOfSystem: false, row: (await getQuestion(tx, { id: question }))! })
       }
       return all
     }, 'tests.asks')
     const open = found.filter(({ row }) => row.state === 'open')
-    for (const one of open) this.asked.set(one.row.id, one)
-    return open.map(({ kind, row }) => ({
-      id: row.id, kind, step: row.requestKey, place: `${this.before.get(row.runId) ?? ''}${row.requestKey}`, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
+    for (const one of open) {
+      if (one.kind === 'question') one.isOfSystem = (await questions.get(areaId, one.row.id))?.request.system !== undefined
+      this.asked.set(one.row.id, one)
+    }
+    return open.map(({ kind, row, isOfSystem }) => ({
+      id: row.id, kind, isOfSystem, step: row.requestKey, place: `${this.before.get(row.runId) ?? ''}${row.requestKey}`, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
       role: row.role === null ? 'the person who was asked' : `role:${row.role}`, standInRole: row.standIn && `role:${row.standIn}`,
       peopleNeeded: kind === 'approval' ? row.peopleNeeded : 1,
     }))

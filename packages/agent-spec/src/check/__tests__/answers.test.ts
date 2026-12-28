@@ -76,6 +76,10 @@ describe('the check', () => {
     expect(refused('month', 'days')).toEqual([['answers.0.step', expect.stringContaining('The step "days" asks nobody, it starts the workflow "day".')]])
     // a read, a rule that a table decides, a loop and an end
     for (const step of ['look', 'decide', 'letters', 'booked']) expect(refused('day', step)).toEqual([['answers.0.step', expect.stringContaining(`The step "${step}" asks nobody. `)]])
+    // an MCP server can ask something before it answers a read
+    const files = withTest('day', 'step: look, value: { floor: first }')
+    const connections = text(files.get('connections.yaml')!)
+    expect(said(put(files, { 'connections.yaml': connections.replace('kind: http', 'kind: mcp') })).filter(({ at }) => at.startsWith('answers'))).toEqual([])
     expect(refused('day', 'bok')).toEqual([['answers.0.step', 'Neither the workflow "day" nor one that it starts has a step "bok". Did you mean "book"?']])
     expect(refused('refund', 'fair').filter(([at]) => at === 'answers.0.step')).toEqual([['answers.0.step', expect.stringContaining('The workflow "refund" has no step "fair".')]])
   })

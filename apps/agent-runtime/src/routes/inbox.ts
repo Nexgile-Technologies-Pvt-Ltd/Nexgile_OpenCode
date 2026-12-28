@@ -319,9 +319,9 @@ export const inboxRoutes = [
     method: 'POST',
     path: `${AREA}/questions/:question/answer`,
     who: PEOPLE,
-    summary: 'Answers. The first answer that fits the form counts; what does not fit is said for each field, and the question stays open.',
+    summary: 'Answers. The first answer that fits the form counts; what does not fit is said for each field, and the question stays open. Null: the person does not answer what a business system asks.',
     params: QuestionPath,
-    body: z.strictObject({ answer: z.record(z.string(), z.unknown()) }),
+    body: z.strictObject({ answer: z.record(z.string(), z.unknown()).nullable() }),
     anyText: 'what the person wrote is refused with words for the page, and stays in its field',
     answer: z.object({ outcome: Outcome, problem: Problem.nullable(), question: QuestionView }),
     async handle(ctx) {

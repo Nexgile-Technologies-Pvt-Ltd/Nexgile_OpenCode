@@ -127,6 +127,8 @@ const OTHER = { ciphertext: new Uint8Array([4]), keyId: 'k2' }
 const WAITS_AFTER_RESTORE: store.RecoveryQuestion = { questionId: 'question', recoveryId: 'recovery', saw: 'not_there', action: 'book-refund' }
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
 const PAGE = { connection: 'handbook', page: 'file/library/1', version: '1.0', title: 'Returns', address: 'https://acme.test/returns', owner: 'support-lead', from: '2027-01-01', until: '2027-12-31', holdsFor: {}, note: null, approvedBy: PERSON, approvedAt: at }
+const ASKS = { requestKey: 'read/1', retries: 0 }
+const ROUND = { requests: { floor: { method: 'elicitation/create' } }, digests: { floor: 'd' }, state: null }
 const ANSWER: store.SourceAnswerRow = {
   package: 'refunds', agent: 'refund-agent', field: 'days', between: [{ key: 'handbook:1', version: '1.0' }, { key: 'rule:days', version: 'a' }], right: null, note: 'since May', person: PERSON, at, runId: 'r',
   said: [{ title: 'Returns', address: null, owner: 'support-lead', quote: '14 days' }, { title: 'Days', address: null, owner: 'support-lead', quote: '30' }],
@@ -426,6 +428,12 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   changePersonAccess: { call: (tx) => store.changePersonAccess(tx, ACCESS.connection, PERSON, { end: 'over' }, at), answer: false },
   listPersonAccess: { call: (tx) => store.listPersonAccess(tx, PERSON), answer: [] },
   deleteAccessOfGone: { call: (tx) => store.deleteAccessOfGone(tx), answer: [] },
+  // asked-back.ts
+  addAskedRound: { call: (tx, ids) => store.addAskedRound(tx, { ...ASKS, runId: ids.runId }, { round: 2, asks: ROUND, at }), answer: 'refused' },
+  listAskedRounds: { call: (tx, ids) => store.listAskedRounds(tx, { ...ASKS, runId: ids.runId }), answer: [] },
+  noteAskedRead: { call: (tx, ids) => store.noteAskedRead(tx, { ...ASKS, runId: ids.runId }, 'another'), answer: undefined },
+  getAskedWork: { call: (tx) => store.getAskedWork(tx, 'asked-read'), answer: null },
+  forgetAsked: { call: (tx, ids) => store.forgetAsked(tx, [ids.runId]), answer: undefined },
   addAccessQuestion: { call: (tx) => store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' }), answer: 'refused' },
   connectionAskedFor: { call: (tx) => store.connectionAskedFor(tx, 'question'), answer: null },
   listAccessQuestions: { call: (tx) => store.listAccessQuestions(tx, ACCESS), answer: [] },
@@ -1003,6 +1011,8 @@ beforeAll(async () => {
     await store.putAreaAccess(tx, { connection: ACCESS.connection, agreedBy: PERSON, sealed: SEALED, at })
     await store.putConnectionLook(tx, LOOK)
     await store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' })
+    await store.addAskedRound(tx, { ...ASKS, runId }, { round: 1, asks: ROUND, at })
+    await store.noteAskedRead(tx, { ...ASKS, runId }, 'asked-read')
     // two people of a channel: one is linked and asked something, and has left the area since; the other has a link that nobody opened
     await store.setChannels(tx, ['teams'], at)
     await store.seeChannelPerson(tx, { id: 'sam-there', kind: 'teams', outsideId: 'T1/sam', name: 'Sam', privatePlace: 'dm', at })
@@ -1217,6 +1227,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listAreaAccess(tx)).toMatchObject([{ connection: ACCESS.connection, state: 'ready', agreedBy: PERSON }])
       expect((await store.getAreaAccess(tx, ACCESS.connection))?.sealed).toEqual(SEALED)
       expect(await store.listConnectionLooks(tx)).toEqual([LOOK])
+      expect([await store.listAskedRounds(tx, { ...ASKS, runId: ids.runId }), await store.getAskedWork(tx, 'asked-read')]).toEqual([[{ round: 1, asks: ROUND }], { ...ASKS, runId: ids.runId }])
       expect(await store.listAccessQuestionsOfGone(tx)).toEqual([])
       expect(await store.deleteAccessOfGone(tx)).toEqual([{ connection: 'service-desk', personId: GONE }])
       expect((await store.takeNotices(tx, at, at, new Date('2030-01-01')))?.notices).toHaveLength(1)

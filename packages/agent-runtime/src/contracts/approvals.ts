@@ -205,6 +205,11 @@ export interface QuestionRequest {
    * then. Who asks says it only when the form, the words and the people are the same too.
    */
   same?: string
+  /**
+   * The connection whose system asks this. Its words stand in the text and at the fields, and nobody here wrote them. Whoever is asked can also
+   * say that they do not answer: then the answer is null.
+   */
+  system?: string
   people: AskedPeople
   mail?: AskedMail
   outside?: AskedOutside
@@ -214,7 +219,7 @@ export interface Question {
   questionId: string
   request: QuestionRequest
   state: 'open' | 'answered' | 'over' | 'withdrawn'
-  /** The answer, when there is one. */
+  /** The answer, when there is one. Null in the state `answered`: the person does not answer the system that asks (`QuestionRequest.system`). */
   answer: Json
   /** As in `ApprovalDecision`. */
   answeredBy: string | null

@@ -8,7 +8,7 @@
  */
 import { createHash, createPrivateKey, randomBytes, sign as signed } from 'node:crypto'
 import type { ReadTool } from '@nexgile/agent-spec/mcp'
-import type { JsonObject } from '../../../contracts/index.ts'
+import type { AnsweredBack, JsonObject } from '../../../contracts/index.ts'
 import { askForTokens, type Signer } from '../../token-service.ts'
 import { McpClient } from '../client.ts'
 import { AsksBack, RightsMissing, SignInNeeded } from '../failures.ts'
@@ -114,7 +114,7 @@ async function main(): Promise<void> {
   for (const { name, arguments: input } of context.toolCalls ?? callsFor(usable.map(({ definition }) => definition))) {
     const tool = usable.find(({ definition }) => definition.name === name)
     if (!tool) continue
-    const rounds: Array<{ requests: Record<string, JsonObject>; state: string | null; responses: Record<string, JsonObject> }> = []
+    const rounds: AnsweredBack[] = []
     for (;;) {
       try {
         await done((one) => one.call(tool, input, { signal: signal(), rounds }), client)

@@ -34,6 +34,8 @@ A decision cannot be taken back. It says so when the action cannot be undone eit
 
 Some entries of the inbox are not a yes or a no, but a question: "What is the state of the goods?" or "This refund was not booked. Who takes care of it?" Fill in the form and press **Send the answer**. The first answer counts.
 
+Sometimes a business system asks, such as "For which floor?" before it books a room. The page then says from which system the words come, and that nobody has checked them. Never write a password into such a form. When you do not want to say it, press **Do not answer**. Then the system does nothing, and the run goes another way or ends.
+
 ## Changed sources and documents
 
 You own an entry of the business map? When the procedure behind it changes, the inbox tells you. Open it and compare the old and the new sentence. **It is still right** lets the agent go on. If it is not, do nothing: the entry is not used, and the [expert](expert.md#when-the-procedure-changes) makes a new version.

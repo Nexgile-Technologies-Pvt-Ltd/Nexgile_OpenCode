@@ -42,9 +42,11 @@ export interface QuestionFormProps {
   at: number | null
   refresh(): Promise<void>
   answer(body: Record<string, unknown>): Promise<Outcome>
+  /** Only what a business system asks: the person says that they do not answer. */
+  decline?(): Promise<Outcome>
   give(file: File, field: string, timeoutMs: number): Promise<Outcome & { file: Given | null }>
   /** The answer counts. */
-  onTaken(): Promise<void> | void
+  onTaken(isDeclined: boolean): Promise<void> | void
 }
 
 export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; view: Question; at: number | null; refresh(): Promise<void> }) {
@@ -61,13 +63,14 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
       at={at}
       refresh={refresh}
       answer={(answer) => client('questions.answer', { params, body: { answer } })}
+      decline={view.system === null ? undefined : () => client('questions.answer', { params, body: { answer: null } })}
       give={(file, field, timeoutMs) => client('questions.add_file', { params, query: { field, name: file.name, type: file.type }, body: file }, { timeoutMs })}
-      onTaken={() => place.goOn(t('inbox.done.answered', { title: visible(view.title) }), [view.id])}
+      onTaken={(isDeclined) => place.goOn(t(isDeclined ? 'inbox.done.notAnswered' : 'inbox.done.answered', { title: visible(view.title) }), [view.id])}
     />
   )
 }
 
-export function QuestionForm({ title, fields, given, is, mayAnswer, at, refresh, answer: ask, give: hand, onTaken }: QuestionFormProps) {
+export function QuestionForm({ title, fields, given, is, mayAnswer, at, refresh, answer: ask, decline, give: hand, onTaken }: QuestionFormProps) {
   const texts = useTexts()
   const { t } = texts
   const { state, send } = useSend(refresh)
@@ -97,10 +100,15 @@ export function QuestionForm({ title, fields, given, is, mayAnswer, at, refresh,
     setSaid(null)
     setSentFile(null)
     if (unclear.length > 0) return show(Object.fromEntries(unclear.map((name) => [name, t('inbox.field.unclear')])))
+    await sendAnswer(() => ask(body), false)
+  }
+  const sendAnswer = async (how: () => Promise<Outcome>, isDeclined: boolean): Promise<void> => {
+    setSaid(null)
+    setSentFile(null)
     await send(
-      () => ask(body),
+      how,
       async (result) => {
-        if (result.outcome === 'taken') await onTaken()
+        if (result.outcome === 'taken') await onTaken(isDeclined)
         else {
           show(Object.fromEntries((result.problem?.fields ?? []).map(({ field, code }) => [field, fieldProblem(texts, code, fields.find(({ name }) => name === field))])))
           setSaid(result.outcome === 'late' ? t('inbox.late') : problemText(texts, result.problem?.code ?? 'answer_refused'))
@@ -155,9 +163,16 @@ export function QuestionForm({ title, fields, given, is, mayAnswer, at, refresh,
           />
         ))}
         <p className="text-label">{t('inbox.question.forGood')}</p>
-        <Button type="submit" look="main" disabled={isOff}>
-          {t('inbox.question.send')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" look="main" disabled={isOff}>
+            {t('inbox.question.send')}
+          </Button>
+          {decline && (
+            <Button disabled={isOff} onClick={() => void sendAnswer(decline, true)}>
+              {t('inbox.question.decline')}
+            </Button>
+          )}
+        </div>
         {notices}
       </form>
     </Section>

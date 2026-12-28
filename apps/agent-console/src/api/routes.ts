@@ -5419,6 +5419,7 @@ export interface ApiRoutes {
         askedBy: string
       } | null
       connects: string | null
+      system: string | null
       askedAt: string
       until: string
       endsAt: string
@@ -5445,7 +5446,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** Answers. The first answer that fits the form counts; what does not fit is said for each field, and the question stays open. */
+  /** Answers. The first answer that fits the form counts; what does not fit is said for each field, and the question stays open. Null: the person does not answer what a business system asks. */
   'questions.answer': {
     params: {
       area: string
@@ -5453,7 +5454,7 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      answer: Record<string, unknown>
+      answer: Record<string, unknown> | null
     }
     answer: {
       outcome: "taken" | "late" | "refused"
@@ -5527,6 +5528,7 @@ export interface ApiRoutes {
           askedBy: string
         } | null
         connects: string | null
+        system: string | null
         askedAt: string
         until: string
         endsAt: string

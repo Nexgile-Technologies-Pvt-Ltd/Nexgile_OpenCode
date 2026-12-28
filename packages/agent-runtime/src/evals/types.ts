@@ -42,6 +42,8 @@ export interface AttemptFact {
 export interface OpenAsk {
   id: string
   kind: 'approval' | 'question'
+  /** A business system asks it, so a person can say that they do not answer (`no`). */
+  isOfSystem?: boolean
   /** The key of the step, such as `book/2`. */
   step: string
   /** The same with the steps that have started the runs around it: `one-letter/3>book`. */

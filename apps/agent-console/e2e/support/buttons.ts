@@ -120,9 +120,9 @@ async function approval(bench: Bench, context: BrowserContext, more: object = {}
   return { ...opened, role, view, button: (name: string | RegExp) => main(opened.page).getByRole('button', { name }) }
 }
 
-async function question(bench: Bench, context: BrowserContext, form: object) {
+async function question(bench: Bench, context: BrowserContext, form: object, more: object = {}) {
   const role = unique('lead')
-  const { id } = await bench.tell('question', { role, form })
+  const { id } = await bench.tell('question', { role, form, ...more })
   const opened = await at(bench, context, 'finance', `inbox/${id}`, [role, 'approver'])
   await settled(opened.page)
   return { ...opened, view: (): Promise<any> => opened.get(`questions/${id}`) }
@@ -271,6 +271,14 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => page.getByLabel('Why was it late?')
       await written().fill('The truck broke down.')
       return { page, written, words: 'The truck broke down.', button: () => page.getByRole('button', { name: 'Send the answer' }), shows: says(page, /^Your answer to “.*” is in\.|^Your answer arrived\./), count: async () => ((await view()).state === 'answered' ? 1 : 0) }
+    },
+  },
+  'no answer to a system that asks': {
+    route: 'questions.answer',
+    hears: /^“.*” is over without an answer\.|^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, view } = await question(bench, context, { type: 'object', properties: { floor: { type: 'string', title: 'Floor' } }, required: ['floor'] }, { system: 'rooms' })
+      return { page, button: () => page.getByRole('button', { name: 'Do not answer' }), shows: says(page, /^“.*” is over without an answer\.|^Your answer arrived\./), count: async () => ((await view()).state === 'answered' ? 1 : 0) }
     },
   },
   'a file for a question': {

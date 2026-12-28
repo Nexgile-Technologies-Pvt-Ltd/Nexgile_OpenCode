@@ -225,8 +225,9 @@ const PARTS_ALONE = { workflow: 'workflows', agent: 'agents', rule: 'rules', act
 /** Whether a person decides this rule. One that cannot be read may be such a rule. */
 const canDecide = (known: Known, id: string): boolean => known.rule(id)?.decided_by !== undefined || known.is('rules', id) === 'broken'
 
-/** Whether a run can wait for a person at this step. An agent waits when one of its tools has to be approved, or for a rule that a person decides. */
+/** Whether a run can wait for a person at this step. An agent waits when one of its tools has to be approved, or for a rule that a person decides. An MCP server can ask something before it answers a read. */
 const canAsk = (known: Known, step: Step): boolean =>
+  (step.kind === 'read' && known.connection(known.pkg.reads[step.read]?.connection ?? '')?.kind === 'mcp') ||
   step.kind === 'ask' || step.kind === 'action' || step.kind === 'agent' || (step.kind === 'rule' && (canDecide(known, step.rule) || known.is('rules', step.rule) === 'absent'))
 
 /** What a step uses by its name. Its field is called like its kind. */

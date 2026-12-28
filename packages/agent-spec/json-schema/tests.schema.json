@@ -190,7 +190,7 @@
                   "no",
                   "none"
                 ],
-                "description": "For an approval. \"none\", for a question too: nobody answers."
+                "description": "For an approval. \"none\", for a question too: nobody answers. \"no\", also for what a business system asks: the person does not want to answer it."
               },
               "value": {
                 "type": "object",

@@ -3,7 +3,7 @@
  * here beside them are facts that only the gateway needs, and `StoredFacts` of `facts.ts` reads them from the database.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, Approvals, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, Stops, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
+import type { ActionRequest, AnsweredBack, Approvals, AskedBack, Clock, ContentChecks, JsonObject, Observations, PolicyDecider, RunRecord, SeenPage, Stops, Time, ToolCall, ToolConnector, ToolOutcome, ToolRef } from '../contracts/index.ts'
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
@@ -111,6 +111,30 @@ export interface PeopleAccess {
   ask(request: { scope: ActionRequest['scope']; requestKey: string; connection: string; personId: string }): Promise<{ kind: 'ready' } | { kind: 'needs_access'; questionId: string } | { kind: 'no'; message: string }>
 }
 
+/** One request of a run about which its system can ask something back. */
+export interface AskedAbout {
+  scope: ActionRequest['scope']
+  requestKey: string
+  /** As in `ActionRequest`; 0 when there is none. */
+  retries: number
+}
+
+/** What systems ask before they do the work, and the answers of people: `StoredAsksBack` of `./asked-back.ts`. */
+export interface AsksBack {
+  /**
+   * All that was asked about this work so far, with the answers. A question that nobody has got yet is asked now. `personId`: for whom the work
+   * is done; null: the operators are asked. `isOwn`: the system is used with the account of this person, so nobody else gets its words.
+   */
+  standing(work: AskedAbout, about: { connection: string; title: string; personId: string | null; isOwn: boolean }): Promise<{ kind: 'ready'; answers: AnsweredBack[] } | { kind: 'open'; questionId: string } | { kind: 'no'; message: string }>
+  /** The same without asking anybody. `isOpen`: a question has no answer yet, or never got one. */
+  answers(work: AskedAbout): Promise<{ answers: AnsweredBack[]; isOpen: boolean }>
+  /** Keeps what the system asks now, so that `standing` asks a person. Gives the words why nobody can be asked, or null. */
+  keep(work: AskedAbout, round: number, asks: AskedBack): Promise<string | null>
+  /** The answers have led to this read. Whoever does the same read again later gives them again. */
+  noteRead(work: AskedAbout, observationId: string): Promise<void>
+  answersOfRead(areaId: string, observationId: string): Promise<AnsweredBack[]>
+}
+
 /** The operators, after a restore from a backup: `Recoveries` of `../recovery`. */
 export interface Operators {
   /** What an operator says about an action of which nobody knows whether it was done already. The same request gives the same question, until it is answered. */
@@ -159,6 +183,8 @@ export interface GatewayParts {
   signIns?: RefusedSignIns
   /** Without it, no system is used with the account of a person. */
   personAccess?: PeopleAccess
+  /** Without it, nobody answers what a system asks back, and the call has failed. */
+  asksBack?: AsksBack
   /** Without them, no document is approved, so a search for a decision finds nothing that may be used. */
   pages?: ApprovedPages
   /** The index over the documents of releases, for a search by meaning. Without it, their words are compared. */

@@ -43325,6 +43325,12 @@
                         "null"
                       ]
                     },
+                    "system": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "askedAt": {
                       "type": "string",
                       "format": "date-time",
@@ -43484,6 +43490,7 @@
                     "outside",
                     "about",
                     "connects",
+                    "system",
                     "askedAt",
                     "until",
                     "endsAt",
@@ -43570,7 +43577,7 @@
     "/api/v1/areas/{area}/questions/{question}/answer": {
       "post": {
         "operationId": "questions.answer",
-        "summary": "Answers. The first answer that fits the form counts; what does not fit is said for each field, and the question stays open.",
+        "summary": "Answers. The first answer that fits the form counts; what does not fit is said for each field, and the question stays open. Null: the person does not answer what a business system asks.",
         "description": "Needs a role in the area, also one that only a package names. Not with an access key.",
         "parameters": [
           {
@@ -43601,11 +43608,18 @@
                 "type": "object",
                 "properties": {
                   "answer": {
-                    "type": "object",
-                    "propertyNames": {
-                      "type": "string"
-                    },
-                    "additionalProperties": {}
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -44137,6 +44151,12 @@
                             "null"
                           ]
                         },
+                        "system": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "askedAt": {
                           "type": "string",
                           "format": "date-time",
@@ -44296,6 +44316,7 @@
                         "outside",
                         "about",
                         "connects",
+                        "system",
                         "askedAt",
                         "until",
                         "endsAt",

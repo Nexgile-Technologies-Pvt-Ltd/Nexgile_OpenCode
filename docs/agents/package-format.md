@@ -1623,7 +1623,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |
 | `answers[].by` |  | text | In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. "outside": one of the people outside the company whom the package asks. |
-| `answers[].answer` |  | `yes`, `no`, `none` | For an approval. "none", for a question too: nobody answers. |
+| `answers[].answer` |  | `yes`, `no`, `none` | For an approval. "none", for a question too: nobody answers. "no", also for what a business system asks: the person does not want to answer it. |
 | `answers[].value` |  | by name: any value | For a question: the filled form. For a file, its name and its text: { name: letter.pdf, text: "..." }. |
 | `answers[].reason` |  | text | Why this was decided. A person reads it at the release. |
 | `answers[].after` |  | text | How long the person takes, counted from the moment when they are asked. A stand-in is asked at the deadline. |
