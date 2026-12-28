@@ -104,7 +104,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     ],
     channels: [
       'skills', 'plugins', 'mcpConfig', 'catalog', 'marketplaces', 'automations', 'hooks', 'steering', 'steeringDocs', 'customAgents', 'modes', 'memory',
-      'caching', 'agentIgnore', 'rtk', 'decisions', 'tools',
+      'caching', 'agentIgnore', 'rtk', 'decisions', 'tools', 'coworkSpecs',
     ],
   },
   {

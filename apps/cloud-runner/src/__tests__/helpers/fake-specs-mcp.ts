@@ -189,7 +189,7 @@ export async function startFakeSpecsMcp(given: FakeSpecsItem): Promise<FakeSpecs
       }
       case 'list_document_comments':
         if (!spec.spec.documents.some(d => d.id === input.document)) throw new ToolFailure('not_found', 'The document was not found, or you cannot open it.')
-        return { threads: [], nextCursor: null }
+        return { threads: [], openFindings: { contradicts: 0, missing: 0, unclear: 0, twice: 0, differs: 0 }, nextCursor: null }
       case 'update_work_item_status': {
         sameItem(input.item)
         if (input.status === 'blocked' && !input.note) throw new ToolFailure('blocked_reason_required', 'Say what blocks the item: blocked needs a note, which becomes its reason.')

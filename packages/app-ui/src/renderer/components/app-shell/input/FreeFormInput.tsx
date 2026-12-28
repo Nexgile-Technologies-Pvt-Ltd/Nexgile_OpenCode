@@ -81,7 +81,9 @@ import { coerceInputText } from '@/lib/input-text'
 import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
 import { takeFile } from './take-file'
+import { CoworkSpecsLine } from './CoworkSpecsLine'
 import { FolderTrustBanner } from './FolderTrustBanner'
+import { useCoworkSpecs } from '@/hooks/useCoworkSpecs'
 import { useFolderTrusted } from '@/hooks/useFolderTrusted'
 import { useTrustFolder } from '@/hooks/useTrustFolder'
 import { HookReviewBanner } from './HookReviewBanner'
@@ -1008,7 +1010,10 @@ export function FreeFormInput({
     [skills, sessionModeSlug],
   )
 
-  // Inline mention hook (for skills, sources, and files)
+  // The specs of the chat's repository (CWK-1): the line over the box, and work items and specs in the `@` menu
+  const coworkSpecs = useCoworkSpecs(workspaceId, sessionId)
+
+  // Inline mention hook (for skills, sources, files and specs)
   const inlineMention = useInlineMention({
     inputRef: richInputRef,
     skills: offeredSkills,
@@ -1017,6 +1022,7 @@ export function FreeFormInput({
     onSelect: handleMentionSelect,
     // Use workspace slug (not UUID) for SDK skill qualification
     workspaceId: workspaceSlug,
+    findSpecs: coworkSpecs.find,
   })
 
   // Inline label menu hook (for #labels)
@@ -2110,8 +2116,9 @@ export function FreeFormInput({
           filter={inlineMention.filter}
           position={inlineMention.position}
           workspaceId={workspaceId}
-          maxWidth={280}
+          maxWidth={coworkSpecs.find ? 360 : 280}
           isSearching={inlineMention.isSearching}
+          withSpecs={!!coworkSpecs.find}
         />
 
         {/* Inline Label & State Autocomplete (#labels / #states) */}
@@ -2190,6 +2197,10 @@ export function FreeFormInput({
             workingDirectory={workingDirectory}
             className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'}
           />
+        )}
+
+        {showsFolderNotices && workspaceId && (
+          <CoworkSpecsLine specs={coworkSpecs.specs} workspaceId={workspaceId} onSwitch={coworkSpecs.switchOn} className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'} />
         )}
 
         {/* Desktop: one raised card — "+" · draft · Send (attach and Send keep to the last line) */}

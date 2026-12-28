@@ -7,6 +7,7 @@
 import { join } from 'path'
 import { existsSync } from 'fs'
 import type { LoadedSource } from '@nexgile/shared/sources'
+import { COWORK_SPECS_SERVER } from '@nexgile/shared/specs/cowork-specs'
 import type { ToolDisplayMeta } from '@nexgile/core/types'
 import { encodeIconToDataUrlAsync, getEmojiIcon, resolveToolIcon } from '@nexgile/shared/utils'
 import { loadAllSkills } from '@nexgile/shared/skills'
@@ -111,6 +112,11 @@ export async function resolveToolDisplayMeta(
             category: 'native' as const,
           }
         }
+      }
+
+      // The specs of the chat's repositories, which it has by itself: no source of the workspace
+      if (serverSlug === COWORK_SPECS_SERVER && !sources.some(source => source.config.slug === serverSlug)) {
+        return { displayName: 'Nexgile Specs', category: 'source' as const }
       }
 
       // External source tools

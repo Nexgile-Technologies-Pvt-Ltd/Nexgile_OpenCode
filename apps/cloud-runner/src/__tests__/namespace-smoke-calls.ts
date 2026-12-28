@@ -317,6 +317,13 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'debug:getState', args: fx => [fx.sessionId] },
     { channel: 'debug:setBreakpoints', args: fx => [fx.sessionId, `${fx.repo}/app.js`, [{ line: 1 }]] },
   ],
+  // CWK-1: whether a chat knows the specs of its repositories, off and on again for the workspace, and what "@" finds
+  coworkSpecs: [
+    { channel: 'coworkSpecs:getStatus', args: fx => [fx.wsId, fx.sessionId] },
+    { channel: 'coworkSpecs:setEnabled', args: fx => [fx.wsId, false, fx.sessionId] },
+    { channel: 'coworkSpecs:setEnabled', args: fx => [fx.wsId, true, null] },
+    { channel: 'coworkSpecs:find', args: fx => [fx.wsId, fx.sessionId, 'baskets'] },
+  ],
   // RUN-14: the runner's browsers; a manual one opens and closes without a page (Chromium starts on a page)
   browserPane: [
     { channel: 'browser-pane:list', args: none },

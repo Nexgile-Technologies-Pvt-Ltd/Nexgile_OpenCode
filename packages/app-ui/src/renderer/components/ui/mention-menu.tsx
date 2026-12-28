@@ -15,7 +15,9 @@ import {
   INLINE_MENU_SECTION_LABEL,
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
-import { answersFor, fileItems, filterSections, type FileAnswer } from './mention-search'
+import type { CoworkSpecsFound } from '@nexgile/shared/specs/cowork-specs'
+import { FileText, ListTodo } from 'lucide-react'
+import { answersFor, fileItems, filterSections, narrowed, specsItems, type FileAnswer } from './mention-search'
 import { isInputMethodKey } from '@nexgile/ui/input-method'
 import { mentionTrigger } from './menu-trigger'
 import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
@@ -40,13 +42,15 @@ export function mentionTextFor(item: { type: MentionItemType; id: string }): str
 
 export interface MentionItem {
   id: string
-  type: MentionItemType
+  /** `work_item`, `spec_document`: something of Specs (CWK-1), whose own name goes into the message as it is. */
+  type: MentionItemType | 'work_item' | 'spec_document'
   label: string
   description?: string
   // Type-specific data
   skill?: LoadedSkill
   source?: LoadedSource
   file?: { path: string; type: 'file' | 'directory'; relativePath: string }
+  found?: CoworkSpecsFound
 }
 
 export interface MentionSection {
@@ -67,6 +71,8 @@ export interface InlineMentionMenuProps {
   className?: string
   /** Whether file search is in progress */
   isSearching?: boolean
+  /** Work items and specs can be mentioned too */
+  withSpecs?: boolean
 }
 
 // ============================================================================
@@ -110,6 +116,7 @@ export function InlineMentionMenu({
   workspaceId,
   maxWidth = 280,
   className,
+  withSpecs,
 }: InlineMentionMenuProps) {
   const { t } = useTranslation()
   const menuRef = React.useRef<HTMLDivElement>(null)
@@ -197,7 +204,7 @@ export function InlineMentionMenu({
     >
       {/* Menu header — sticky above scroll area */}
       <div className={cn(INLINE_MENU_SECTION_LABEL, 'px-3')}>
-        {t('chat.mentionFilesSkillsSources')}
+        {t(withSpecs ? 'chat.mentionWithSpecs' : 'chat.mentionFilesSkillsSources')}
       </div>
 
       <div ref={listRef} className={cn(MENU_LIST_STYLE, 'pt-0')}>
@@ -237,6 +244,8 @@ export function InlineMentionMenu({
                 {item.type === 'file' && (
                   <FileMenuIcon name={item.label} />
                 )}
+                {item.type === 'work_item' && <ListTodo className="size-4 text-secondary" strokeWidth={1.5} aria-hidden />}
+                {item.type === 'spec_document' && <FileText className="size-4 text-secondary" strokeWidth={1.5} aria-hidden />}
               </div>
 
               {/* Label and optional path/badge */}
@@ -257,7 +266,9 @@ export function InlineMentionMenu({
                     <span className="truncate block">{item.label}</span>
                   </div>
                   <span className={MENU_TYPE_BADGE}>
-                    {item.type === 'skill' ? t('common.skill') : t('common.source')}
+                    {item.found
+                      ? item.found.kind === 'item' ? item.found.text : `${t(`chat.mentionSpecs.${item.found.kind}`)} · ${item.found.project}`
+                      : item.type === 'skill' ? t('common.skill') : t('common.source')}
                   </span>
                 </>
               )}
@@ -352,6 +363,8 @@ export interface UseInlineMentionOptions {
   onSelect: (item: MentionItem) => void
   /** Workspace ID for fully-qualified skill names */
   workspaceId?: string
+  /** Finds work items and spec documents (CWK-1), when the chat knows the specs of its repository */
+  findSpecs?: (words: string) => Promise<CoworkSpecsFound[]>
 }
 
 export interface UseInlineMentionReturn {
@@ -375,6 +388,7 @@ export function useInlineMention({
   basePath,
   onSelect,
   workspaceId,
+  findSpecs,
 }: UseInlineMentionOptions): UseInlineMentionReturn {
   const [isOpen, setIsOpen] = React.useState(false)
   const [filter, setFilter] = React.useState('')
@@ -385,7 +399,9 @@ export function useInlineMention({
   const [position, setPosition] = React.useState<InlineMenuPosition>({ x: 0, y: 0 })
   const [atStart, setAtStart] = React.useState(-1)
   const [fileResults, setFileResults] = React.useState<MentionItem[]>([])
+  const [specsResults, setSpecsResults] = React.useState<MentionItem[]>([])
   const fileSearchTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const specsSearchTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const [isSearching, setIsSearching] = React.useState(false)
   // The runner's last answer in this menu session: narrowed here while it holds every match
   // (`answersFor`), without waiting for another round-trip. Cleared when the menu closes.
@@ -401,12 +417,18 @@ export function useInlineMention({
       if (fileSearchTimeout.current) {
         clearTimeout(fileSearchTimeout.current)
       }
+      if (specsSearchTimeout.current) clearTimeout(specsSearchTimeout.current)
     }
   }, [])
 
   // Build sections from available data (skills, sources, and file search results)
   const sections = React.useMemo((): MentionSection[] => {
     const result: MentionSection[] = []
+
+    // What the team has in Specs, first: it is there only where the chat knows it
+    if (specsResults.length > 0) {
+      result.push({ id: 'specs', label: 'Specs', items: specsResults })
+    }
 
     // Skills section
     if (skills.length > 0) {
@@ -450,19 +472,29 @@ export function useInlineMention({
     }
 
     return result
-  }, [skills, sources, fileResults])
+  }, [skills, sources, fileResults, specsResults])
 
-  /** No search waits or runs any more, and no answer is kept. */
-  const dropFileSearch = React.useCallback(() => {
+  /** No file is shown, and none is waited for. */
+  const dropFiles = React.useCallback(() => {
     if (fileSearchTimeout.current) {
       clearTimeout(fileSearchTimeout.current)
       fileSearchTimeout.current = null
     }
-    fileSearch.current++
     fileAnswer.current = null
     setIsSearching(false)
     setFileResults(files => (files.length > 0 ? [] : files))
   }, [])
+
+  /** No search waits or runs any more, and no answer is kept. */
+  const dropSearches = React.useCallback(() => {
+    fileSearch.current++
+    if (specsSearchTimeout.current) {
+      clearTimeout(specsSearchTimeout.current)
+      specsSearchTimeout.current = null
+    }
+    setSpecsResults(found => (found.length > 0 ? [] : found))
+    dropFiles()
+  }, [dropFiles])
 
   const close = React.useCallback(() => {
     setIsOpen(false)
@@ -470,8 +502,8 @@ export function useInlineMention({
     setCommittedFilter('')
     setAtStart(-1)
     // Stale results are not shown on the next open
-    dropFileSearch()
-  }, [dropFileSearch])
+    dropSearches()
+  }, [dropSearches])
 
   const handleInputChange = React.useCallback((value: string, cursorPosition: number) => {
     // Store current state for handleSelect
@@ -487,13 +519,20 @@ export function useInlineMention({
     }
 
     const filterText = trigger.query
-    /** The answer's files that fit; a query with a space that finds none ends the mention. */
+    /** What each search found for this query; undefined while its answer is awaited. */
+    let files: number | undefined = basePath ? undefined : 0
+    let specs: number | undefined = findSpecs ? undefined : 0
+    /** A query with a space that finds nothing anywhere ends the mention. */
+    const ended = () => {
+      if (files !== 0 || specs !== 0 || !filterText.includes(' ')) return false
+      close()
+      return true
+    }
+    /** The answer's files that fit. */
     const showFiles = (answer: FileAnswer) => {
       const found = fileItems(answer.files, filterText)
-      if (found.length === 0 && filterText.includes(' ')) {
-        close()
-        return false
-      }
+      files = found.length
+      if (ended()) return false
       setFileResults(found)
       setCommittedFilter(filterText)
       return true
@@ -506,29 +545,42 @@ export function useInlineMention({
       clearTimeout(fileSearchTimeout.current)
       fileSearchTimeout.current = null
     }
+    const search = ++fileSearch.current
+    if (findSpecs) {
+      // Of what is shown from before, words that follow a space leave only what they fit: Enter sends the message then
+      if (filterText.includes(' ')) setSpecsResults(shown => narrowed(shown, filterText))
+      if (specsSearchTimeout.current) clearTimeout(specsSearchTimeout.current)
+      specsSearchTimeout.current = setTimeout(async () => {
+        const found = await findSpecs(filterText).catch((): CoworkSpecsFound[] => [])
+        if (search !== fileSearch.current) return
+        specs = found.length
+        if (ended()) return
+        setSpecsResults(specsItems(found))
+        setCommittedFilter(filterText)
+      }, filterText ? 150 : 0)
+    }
     if (basePath && filterText.length >= 1) {
-      const search = ++fileSearch.current
       if (fileAnswer.current && answersFor(fileAnswer.current, filterText)) {
         setIsSearching(false)
         if (!showFiles(fileAnswer.current)) return
       } else {
         setIsSearching(true)
         fileSearchTimeout.current = setTimeout(async () => {
-          let files: FileSearchResult[] = []
+          let found: FileSearchResult[] = []
           try {
-            files = await window.electronAPI.searchFiles(basePath, filterText)
+            found = await window.electronAPI.searchFiles(basePath, filterText)
           } catch (err) {
             window.electronAPI.debugLog('[mention] searchFiles error:', String(err))
           }
           if (search !== fileSearch.current) return
           setIsSearching(false)
-          fileAnswer.current = { query: filterText, files }
+          fileAnswer.current = { query: filterText, files: found }
           showFiles(fileAnswer.current)
         }, 150)
       }
     } else {
-      dropFileSearch()
-      setCommittedFilter(filterText)
+      dropFiles()
+      if (!findSpecs || !filterText) setCommittedFilter(filterText)
     }
 
     if (inputRef.current) {
@@ -536,7 +588,7 @@ export function useInlineMention({
     }
 
     setIsOpen(true)
-  }, [inputRef, basePath, close, dropFileSearch])
+  }, [inputRef, basePath, findSpecs, close, dropFiles])
 
   const handleSelect = React.useCallback((item: MentionItem): { value: string; cursorPosition: number } => {
     let result = ''
@@ -554,7 +606,10 @@ export function useInlineMention({
       // Skills use fully-qualified names (workspaceId:slug) because the SDK's
       // Skill tool requires this format to resolve workspace-scoped skills.
       let mentionText: string
-      if (item.type === 'skill') {
+      if (item.found) {
+        // Its own name: a person reads it, and the agent knows it from the work item or the spec
+        mentionText = `${item.found.text} `
+      } else if (item.type === 'skill') {
         // Plugin name depends on which tier the skill came from:
         //   workspace → workspaceId, project/global → ".agents"
         const pluginName = item.skill?.source === 'workspace' ? workspaceId : AGENTS_PLUGIN_NAME
@@ -578,10 +633,10 @@ export function useInlineMention({
     onSelect(item)
     setIsOpen(false)
     setCommittedFilter('')
-    dropFileSearch()
+    dropSearches()
 
     return { value: result, cursorPosition: newCursorPosition }
-  }, [onSelect, atStart, workspaceId, dropFileSearch])
+  }, [onSelect, atStart, workspaceId, dropSearches])
 
   const hasResults = React.useMemo(() => filterSections(sections, committedFilter).length > 0, [sections, committedFilter])
 

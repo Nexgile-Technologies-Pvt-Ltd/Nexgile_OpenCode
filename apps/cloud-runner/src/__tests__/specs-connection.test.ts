@@ -198,7 +198,7 @@ describe('the specs of a workspace', () => {
       expect(await specs.specsOf(ANA, HERE)).toEqual({ state: 'off', offBy: 'workspace', projects: [] })
       specs.stop()
       specs = connection()
-      expect(specs.isOn('ws')).toBe(false)
+      expect(await specs.specsOf(ANA, HERE)).toEqual({ state: 'off', offBy: 'workspace', projects: [] })
       expect(specs.isOffered()).toBe(false)
       expect(asked).toEqual([])
       specs.setOn('ws', true)
@@ -221,11 +221,11 @@ describe('the specs of a workspace', () => {
       expect(calls()).toBe(before + 1)
     })
 
-    it('a file that cannot be read counts as off, and says so in the log', () => {
+    it('a file that cannot be read counts as off, and says so in the log', async () => {
       writeFileSync(join(configDir, 'cowork-specs.json'), '{ "on": tr')
       specs.stop()
       specs = connection()
-      expect(specs.isOn('ws')).toBe(false)
+      expect(await specs.specsOf(ANA, HERE)).toEqual({ state: 'off', offBy: 'workspace', projects: [] })
       expect(lines.join('\n')).toContain('unreadable')
     })
   })

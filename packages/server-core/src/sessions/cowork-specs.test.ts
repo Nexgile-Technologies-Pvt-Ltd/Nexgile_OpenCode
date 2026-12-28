@@ -36,7 +36,6 @@ describe('the specs in a Cowork chat', () => {
   const changed = new Set<() => void>()
   const host: CoworkSpecsHost = {
     isOffered: () => offered,
-    isOn: () => true,
     setOn: () => {},
     onChanged: listener => { changed.add(listener); return () => { changed.delete(listener) } },
     specsOf: async id => specs[id] ?? NO_COWORK_SPECS,

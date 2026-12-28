@@ -68,6 +68,7 @@ import * as miniCompletion from './session-manager/mini-completion'
 import * as reactions from './session-manager/reactions'
 import * as coworkSpecs from './session-manager/cowork-specs'
 import { actsForOf } from './session-manager/turn-persons'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as automations from './session-manager/automations'
@@ -473,7 +474,17 @@ export class SessionManager implements ISessionManager {
   setCoworkSpecsHost(host: CoworkSpecsHost | null): void {
     this.coworkSpecsHost = host
     this.stopCoworkSpecs?.()
-    this.stopCoworkSpecs = coworkSpecs.offerCoworkSpecsSkill(host)
+    const stopSkill = coworkSpecs.offerCoworkSpecsSkill(host)
+    const stopTelling = host?.onChanged(() => this.eventSink?.(RPC_CHANNELS.coworkSpecs.CHANGED, { to: 'all' }))
+    this.stopCoworkSpecs = () => {
+      stopSkill()
+      stopTelling?.()
+    }
+  }
+
+  mayHaveCoworkSpecs(sessionId: string): boolean {
+    const managed = this.sessions.get(sessionId)
+    return !managed || coworkSpecs.mayHaveCoworkSpecs(managed)
   }
 
   personsOf(sessionId: string): readonly string[] {

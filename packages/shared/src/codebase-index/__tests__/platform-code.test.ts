@@ -1,7 +1,8 @@
 /** CIX-7: the code of SAP and Salesforce: which language a `.cls` file is, and what each defines. */
 import { describe, expect, it, test } from 'bun:test'
-import { isPlatformFile, languageOfClass } from '../platform-code.ts'
+// The list of readers first: it and the readers of a platform import each other
 import { extractSymbols, isReadByLine } from '../symbols.ts'
+import { isPlatformFile, languageOfClass } from '../platform-code.ts'
 import { CLASS_SAMPLES, OTHER_CLASSES } from './made-up-platforms.ts'
 
 const defined = (path: string, text: string) => extractSymbols(path, text.split('\n')).map(s => `${s.line} ${s.kind} ${s.name}${s.of ? ` of ${s.of}` : ''}`)

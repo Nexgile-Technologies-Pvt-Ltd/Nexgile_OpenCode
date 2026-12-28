@@ -90,6 +90,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.managedSettings.CHANGED]: [state: ManagedSettingsState]
   /** HND-03: a workspace's Nexgile Cloud status changed (null: the cloud account itself, so every workspace) */
   [RPC_CHANNELS.cloudSpecs.CHANGED]: [workspaceId: string | null]
+  /** CWK-1: what the chats know of Specs changed, for somebody or for all */
+  [RPC_CHANNELS.coworkSpecs.CHANGED]: []
   /** HND-03: a work item changed (its key), or the workspace's list (null) */
   [RPC_CHANNELS.workItems.CHANGED]: [workspaceId: string, key: string | null]
   [RPC_CHANNELS.browserSettings.CHANGED]: [state: BrowserSettingsState]

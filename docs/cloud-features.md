@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-952 channels.
+956 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 742 | 0 |
+| Served by runner | 746 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
@@ -1989,6 +1989,19 @@ Not offered:
 | `cloudSpecs:signOutAccount` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
 | `cloudSpecs:setAddress` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
 | `cloudSpecs:changed` | The desktop app's own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in. |
+
+### coworkSpecs
+
+4 channels: 4 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `coworkSpecs:getStatus` | Served by runner | viewer and up | As on the desktop, for whoever asks: the spec projects of the workspace's repositories that this person can open. |
+| `coworkSpecs:setEnabled` | Served by runner | owner and up | As on the desktop: the switch of this workspace. An organisation has one of its own (Settings > AI). |
+| `coworkSpecs:find` | Served by runner | editor and up | As on the desktop, with the rights of whoever asks. |
+| `coworkSpecs:changed` | Served by runner | sent to clients | As on the desktop; it says only that the status has to be asked again. |
 
 ### cloudAccount
 

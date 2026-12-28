@@ -1244,6 +1244,12 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'account:signOut': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
   'account:checkLicense': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
 
+  // coworkSpecs (4): the specs of the workspace's repositories in its chats (CWK-1).
+  'coworkSpecs:getStatus': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop, for whoever asks: the spec projects of the workspace\'s repositories that this person can open.' },
+  'coworkSpecs:setEnabled': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'As on the desktop: the switch of this workspace. An organisation has one of its own (Settings > AI).' },
+  'coworkSpecs:find': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop, with the rights of whoever asks.' },
+  'coworkSpecs:changed': { host: 'runner', status: 'available', kind: 'push', note: 'As on the desktop; it says only that the status has to be asked again.' },
+
   // cloudSpecs (7): Nexgile Cloud's sign-in on the desktop (HND-03).
   'cloudSpecs:getStatus': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
   'cloudSpecs:signIn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },

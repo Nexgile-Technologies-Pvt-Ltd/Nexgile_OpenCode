@@ -1524,6 +1524,17 @@ export const RPC_CHANNELS = {
     /** Push: a workspace's cloud status changed (signed in or out, or the account was refused) */
     CHANGED: 'cloudSpecs:changed',
   },
+  /** What a chat knows of Specs by itself (CWK-1: shared `specs/cowork-specs.ts`), for whoever asks */
+  coworkSpecs: {
+    /** (workspaceId, sessionId | null) → CoworkSpecs */
+    GET_STATUS: 'coworkSpecs:getStatus',
+    /** The workspace's own switch: (workspaceId, on, sessionId | null) → CoworkSpecs */
+    SET_ENABLED: 'coworkSpecs:setEnabled',
+    /** Items and spec documents for the message box's "@": (workspaceId, sessionId | null, words) → CoworkSpecsFound[] */
+    FIND: 'coworkSpecs:find',
+    /** Push: ask again */
+    CHANGED: 'coworkSpecs:changed',
+  },
   /**
    * The computer's Nexgile Cloud account beyond Specs (HND-05, #470): the cloud workspaces the signed-in person may
    * open from the desktop, and the gateway tokens of the connections to them. Local only: the account, its tokens and

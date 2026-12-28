@@ -1236,6 +1236,11 @@ export interface ElectronAPI {
   setCloudAddress(workspaceId: string, address: string): Promise<import('@nexgile/shared/cloud/types').CloudSpecsStatus>
   /** A workspace's cloud status changed (null: the cloud account, so every workspace) */
   onCloudSpecsChanged(callback: (workspaceId: string | null) => void): () => void
+  /** What a chat knows of Specs by itself, for whoever asks (CWK-1). */
+  getCoworkSpecs(workspaceId: string, sessionId: string | null): Promise<import('@nexgile/shared/specs/cowork-specs').CoworkSpecs>
+  setCoworkSpecs(workspaceId: string, on: boolean, sessionId: string | null): Promise<import('@nexgile/shared/specs/cowork-specs').CoworkSpecs>
+  findCoworkSpecs(workspaceId: string, sessionId: string | null, words: string): Promise<import('@nexgile/shared/specs/cowork-specs').CoworkSpecsFound[]>
+  onCoworkSpecsChanged(callback: () => void): () => void
   /** The cloud workspaces the computer's cloud account may open, per organisation (HND-05) */
   listCloudWorkspaces(): Promise<import('@nexgile/shared/cloud/types').CloudWorkspaceList>
   /** The cloud account's own sign-in, before opening a cloud workspace (HND-05) */

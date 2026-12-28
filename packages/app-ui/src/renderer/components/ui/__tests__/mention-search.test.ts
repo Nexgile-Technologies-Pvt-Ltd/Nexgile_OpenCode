@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { FILE_SEARCH_LIMIT } from '@nexgile/shared/search'
 import type { MentionSection } from '../mention-menu'
-import { answersFor, filterSections } from '../mention-search'
+import { answersFor, filterSections, narrowed, specsItems } from '../mention-search'
 
 const files = (count: number) => Array.from({ length: count }, (_, i) => ({ name: `o${i}`, path: `/r/o${i}`, relativePath: `o${i}`, type: 'file' as const }))
 const labels = (sections: MentionSection[]) => sections.flatMap(section => section.items.map(item => item.label))
@@ -30,4 +30,37 @@ test('a file found by a word inside its name stays in the menu, between what is 
   ]
   expect(labels(filterSections(sections, 'OrderController'))).toEqual(['OrderController review', 'OmsPortalOrderController.java', 'about'])
   expect(filterSections(sections, 'zzz').flatMap(section => section.items).map(item => item.type)).toEqual(['file'])
+})
+
+describe('what "@" finds in Specs (CWK-1)', () => {
+  const found = specsItems([
+    { kind: 'item', title: 'Empty old baskets', project: 'SHOP', text: 'SHOP-2' },
+    { kind: 'requirements', title: 'Old baskets', project: 'SHOP', text: 'SHOP/old-baskets/requirements' },
+    { kind: 'design', title: 'Old baskets', project: 'SHOP', text: 'SHOP/old-baskets/design' },
+    { kind: 'item', title: 'Count old baskets', project: 'SHOP', text: 'SHOP-9' },
+    { kind: 'item', title: 'Sweep every night', project: 'SHOP', text: 'SHOP-7' },
+  ])
+  const file = { id: '/r/old.ts', type: 'file' as const, label: 'old.ts', description: 'src/old.ts' }
+
+  test('the best four come before the files and the rest after them, as the server ranked them', () => {
+    const sections: MentionSection[] = [
+      { id: 'specs', label: 'Specs', items: found },
+      { id: 'skills', label: 'Skills', items: [{ id: 'old-code', type: 'skill', label: 'old-code' }, { id: 'about', type: 'skill', label: 'about', description: 'Knows old code' }] },
+      { id: 'files', label: 'Files', items: [file] },
+    ]
+    expect(filterSections(sections, 'old').flatMap(section => section.items).map(item => item.id))
+      .toEqual(['old-code', 'SHOP-2', 'SHOP/old-baskets/requirements', 'SHOP/old-baskets/design', 'SHOP-9', '/r/old.ts', 'SHOP-7', 'about'])
+    expect(filterSections(sections, '')).toBe(sections)
+  })
+
+  test('words after a space leave what has all of them, so that Enter does not put a leftover into the message', () => {
+    expect(narrowed(found, 'old bask').map(item => item.id)).toEqual(['SHOP-2', 'SHOP/old-baskets/requirements', 'SHOP/old-baskets/design', 'SHOP-9'])
+    expect(narrowed(found, 'SHOP-2 ')).toHaveLength(1)
+    expect(narrowed(found, 'ana, can you look')).toEqual([])
+    expect(narrowed(found, '')).toBe(found)
+  })
+
+  test('an item and a document are told apart', () => {
+    expect(found.map(item => item.type)).toEqual(['work_item', 'spec_document', 'spec_document', 'work_item', 'work_item'])
+  })
 })

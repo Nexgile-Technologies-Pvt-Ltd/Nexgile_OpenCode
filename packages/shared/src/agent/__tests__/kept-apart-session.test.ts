@@ -3,10 +3,11 @@
  * tools is told so, starts in the session's own folder when it has no other, and the Claude SDK's sandbox does not open
  * the workspace's folder, which holds the sessions of everybody who works there.
  */
-import { afterAll, afterEach, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ensureConfigDir } from '../../config/storage/config-file.ts'
 import { SessionSandbox } from '../../sandbox/session-sandbox.ts'
 import { ClaudeAgent } from '../claude-agent.ts'
 import { PiAgent } from '../pi-agent.ts'
@@ -16,6 +17,7 @@ import type { BackendConfig } from '../backend/types.ts'
 const dir = mkdtempSync(join(tmpdir(), 'kept-apart-'))
 const own = join(dir, 'sessions', 'chat')
 mkdirSync(own, { recursive: true })
+beforeAll(() => ensureConfigDir())
 afterEach(() => setSessionKeptApart('chat', false))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 

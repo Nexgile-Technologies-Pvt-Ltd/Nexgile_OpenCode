@@ -31,6 +31,7 @@ import type {
   SessionProjectState,
 } from '@nexgile/shared/protocol'
 import type { SessionBundle, DispatchMode } from '@nexgile/shared/sessions'
+import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import type { EventSink } from '../transport'
 
 /** Answers a `/workflow-run` chat command: the user-facing result line. */
@@ -115,6 +116,10 @@ export interface ISessionManager {
   /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
    *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */
   personsOf?(sessionId: string): readonly string[]
+  /** Where the access to Specs comes from, when there is one here (CWK-1). */
+  readonly coworkSpecsHost?: CoworkSpecsHost | null
+  /** Whether this chat may have the specs: MCP servers are on, and its project's tools do not leave them out. */
+  mayHaveCoworkSpecs?(sessionId: string): boolean
   /** Announce a session to the workspace's clients (`session_created`), except `exclude` (a client id). */
   notifySessionCreated(workspaceId: string, sessionId: string, options?: { exclude?: string }): void
   /** One completion outside any session, on the connection's mini model (Crafty's Rewrite and Translate). */

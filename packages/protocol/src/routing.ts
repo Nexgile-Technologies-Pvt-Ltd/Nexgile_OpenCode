@@ -1109,6 +1109,13 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatContext.STATUS,
   RPC_CHANNELS.chatContext.SUGGEST,
   RPC_CHANNELS.chatContext.CHECK_FILES,
+
+  // coworkSpecs — the specs of the repositories that the workspace's chats work in (CWK-1): the workspace's server has the access
+  RPC_CHANNELS.coworkSpecs.GET_STATUS,
+  RPC_CHANNELS.coworkSpecs.SET_ENABLED,
+  RPC_CHANNELS.coworkSpecs.FIND,
+  RPC_CHANNELS.coworkSpecs.CHANGED,
+
   // codebaseIndex — SAG-07: the hosted code index, on the cloud runner, for platform-api's code-index service
   RPC_CHANNELS.codebaseIndex.STATUS,
   RPC_CHANNELS.codebaseIndex.REFRESH,

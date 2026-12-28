@@ -77,9 +77,11 @@ const within = <T>(work: Promise<T>, ms: number): Promise<T | 'late'> => {
   return Promise.race([work, new Promise<'late'>(resolve => { timer = setTimeout(() => resolve('late'), ms) })]).finally(() => clearTimeout(timer))
 }
 
+export const mayHaveCoworkSpecs = (managed: ManagedSession): boolean => isMcpServersEnabled() && isSourceOnForSession(managed, COWORK_SPECS_SERVER)
+
 async function specsForTurn(manager: SessionManager, managed: ManagedSession): Promise<TurnSpecs> {
   const host = manager.coworkSpecsHost
-  if (!host || !isMcpServersEnabled() || !isSourceOnForSession(managed, COWORK_SPECS_SERVER)) return NOTHING
+  if (!host || !mayHaveCoworkSpecs(managed)) return NOTHING
   const person = personOf(host, managed)
   if (person.kind === 'several') return { state: 'several' }
   if (person.kind === 'nobody') return NOTHING

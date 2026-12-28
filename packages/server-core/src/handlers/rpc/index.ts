@@ -51,6 +51,7 @@ import { registerTelemetryHandlers } from './telemetry'
 import { registerManagedSettingsHandlers } from './managed-settings'
 import { registerAccountHandlers } from './account'
 import { registerCloudSpecsHandlers } from './cloud-specs'
+import { registerCoworkSpecsHandlers } from './cowork-specs'
 import { registerWorkItemsHandlers } from './work-items'
 import { registerOfficeHandlers } from './office'
 import { registerDesignSystemHandlers } from './design-system'
@@ -112,6 +113,7 @@ export function registerCoreRpcHandlers(
   registerManagedSettingsHandlers(server, deps)
   registerAccountHandlers(server, deps)
   registerCloudSpecsHandlers(server, deps)
+  registerCoworkSpecsHandlers(server, deps)
   registerWorkItemsHandlers(server, deps)
   registerOfficeHandlers(server, deps)
   registerDesignSystemHandlers(server)

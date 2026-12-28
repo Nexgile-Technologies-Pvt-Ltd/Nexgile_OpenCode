@@ -145,7 +145,6 @@ export function createSpecsConnection(options: SpecsConnectionOptions): SpecsCon
     },
 
     isOffered: () => switchedOff() === null,
-    isOn: () => on,
     setOn(_workspaceId, next) {
       if (next === on) return
       atomicWriteJson(file, { on: next })

@@ -146,6 +146,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     threadsWorkItems,
     workItems,
     cloudSpecs,
+    coworkSpecs,
   ] = await Promise.all([
     import('@nexgile/server-core/handlers/rpc/auth'),
     import('@nexgile/server-core/handlers/rpc/automations'),
@@ -199,6 +200,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     // HND-03: the desktop's Work items and its Nexgile Cloud sign-in
     import('@nexgile/server-core/handlers/rpc/work-items'),
     import('@nexgile/server-core/handlers/rpc/cloud-specs'),
+    import('@nexgile/server-core/handlers/rpc/cowork-specs'),
   ])
 
   // GUI handler channels (remain in electron)
@@ -239,6 +241,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     ...threadsWorkItems.HANDLED_CHANNELS,
     ...workItems.HANDLED_CHANNELS,
     ...cloudSpecs.HANDLED_CHANNELS,
+    ...coworkSpecs.HANDLED_CHANNELS,
     ...steering.HANDLED_CHANNELS,
     ...steeringDocs.HANDLED_CHANNELS,
     ...customAgents.HANDLED_CHANNELS,

@@ -28,6 +28,8 @@ import { SendButton } from '@/components/app-shell/input/SendButton'
 import { NoConnectionNotice } from '@/components/app-shell/input/NoConnectionNotice'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
+import { CoworkSpecsLine } from '@/components/app-shell/input/CoworkSpecsLine'
+import { useCoworkSpecs } from '@/hooks/useCoworkSpecs'
 import { InlineMentionMenu, useInlineMention, type MentionItem } from '@/components/ui/mention-menu'
 import { INLINE_MENU_ITEM, INLINE_MENU_ITEM_SELECTED, INLINE_MENU_LIST, INLINE_MENU_SECTION_LABEL, INLINE_MENU_SURFACE } from '@/components/ui/inline-menu-styles'
 import { useMessageBox } from '@/hooks/useMessageBox'
@@ -145,7 +147,9 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   }, [replyTo])
   // `@` mentions files and folders of a trusted folder only (the coordinator cannot read others).
   const basePath = folder && folderTrusted ? folder : undefined
-  const mention = useInlineMention({ inputRef, skills: NO_SKILLS, sources: NO_SOURCES, basePath, onSelect: () => {}, workspaceId })
+  // The specs of the project's repository (CWK-1), as in every chat
+  const coworkSpecs = useCoworkSpecs(workspaceId, coordinatorSessionId)
+  const mention = useInlineMention({ inputRef, skills: NO_SKILLS, sources: NO_SOURCES, basePath, onSelect: () => {}, workspaceId, findSpecs: coworkSpecs.find })
   const { invocations } = useSlashMenuSources(workspaceId, basePath, folderTrusted ?? undefined)
   const commands = commandsDismissed ? null : projectChatMenu(text, invocations, { sideQuestions: !!onSideQuestion, commands: !!onCommand })
   const commandsOpen = !!commands && commands.length > 0
@@ -403,6 +407,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           </div>
         </div>
       )}
+      <CoworkSpecsLine specs={coworkSpecs.specs} workspaceId={workspaceId} onSwitch={coworkSpecs.switchOn} className="mb-2" />
       {/* The chat's message box (shared ComposerCard): "+" · the message · Send in the card, the
           project's folder and the coordinator's profile and effort on the row under it. While the
           coordinator answers and the box is empty, Send is Stop. */}
@@ -481,8 +486,9 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
         filter={mention.filter}
         position={mention.position}
         workspaceId={workspaceId}
-        maxWidth={280}
+        maxWidth={coworkSpecs.find ? 360 : 280}
         isSearching={mention.isSearching}
+        withSpecs={!!coworkSpecs.find}
       />
     </form>
   )

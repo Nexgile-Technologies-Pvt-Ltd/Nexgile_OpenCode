@@ -245,6 +245,11 @@ export const CHANNEL_MAP = {
   signOutCloudAccount: invoke(RPC_CHANNELS.cloudSpecs.SIGN_OUT_ACCOUNT),
   setCloudAddress: invoke(RPC_CHANNELS.cloudSpecs.SET_ADDRESS),
   onCloudSpecsChanged: listener(RPC_CHANNELS.cloudSpecs.CHANGED),
+  // What a chat knows of Specs by itself (CWK-1)
+  getCoworkSpecs: invoke(RPC_CHANNELS.coworkSpecs.GET_STATUS),
+  setCoworkSpecs: invoke(RPC_CHANNELS.coworkSpecs.SET_ENABLED),
+  findCoworkSpecs: invoke(RPC_CHANNELS.coworkSpecs.FIND),
+  onCoworkSpecsChanged: listener(RPC_CHANNELS.coworkSpecs.CHANGED),
   listCloudWorkspaces: invoke(RPC_CHANNELS.cloudAccount.LIST_WORKSPACES),
   signInToCloudAccount: invoke(RPC_CHANNELS.cloudAccount.SIGN_IN),
   addCloudWorkspace: invoke(RPC_CHANNELS.cloudAccount.ADD_WORKSPACE),

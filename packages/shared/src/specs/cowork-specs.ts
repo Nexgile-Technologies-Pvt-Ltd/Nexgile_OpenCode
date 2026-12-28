@@ -33,6 +33,7 @@ export interface CoworkSpecsProject {
 export type CoworkSpecsState = 'on' | 'offer' | 'none' | 'off' | 'unreachable';
 export type CoworkSpecsOffBy = 'operator' | 'organisation' | 'workspace';
 
+/** What the line over the message box shows, too (`coworkSpecs:getStatus`). */
 export interface CoworkSpecs {
   state: CoworkSpecsState;
   offBy: CoworkSpecsOffBy | null;
@@ -51,17 +52,10 @@ export interface CoworkSpecsPlace {
   folder?: string;
 }
 
-/** What the line in the chat shows (`coworkSpecs:getStatus`). */
-export interface CoworkSpecsStatus extends CoworkSpecs {
-  /** The workspace's own switch. */
-  workspaceOn: boolean;
-  /** Whether whoever asked may turn it. */
-  maySwitch: boolean;
-}
-
 /** Something of Specs that "@" finds. `text` is what goes into the message. */
 export interface CoworkSpecsFound {
-  kind: 'item' | 'requirements' | 'design';
+  /** `bugfix`: the analysis that a bug fix has in place of requirements. */
+  kind: 'item' | 'requirements' | 'bugfix' | 'design';
   title: string;
   /** The key of its project. */
   project: string;
@@ -74,7 +68,6 @@ export interface CoworkSpecsHost {
   /** The one person who uses this app, on a computer: every turn is theirs. Absent where several people share a workspace. */
   readonly self?: string;
   /** The workspace's own switch. */
-  isOn(workspaceId: string): boolean;
   setOn(workspaceId: string, on: boolean): void;
   /** Whether they are switched on here at all; whether a person has any is `specsOf`. */
   isOffered(): boolean;
@@ -116,7 +109,7 @@ export function coworkSpecsNote(projects: readonly CoworkSpecsProject[], instruc
   return block('connected', [
     `The team's work items, requirements and designs for this repository are in Nexgile Specs, and you can read them with ${TOOLS}. It is connected already: nobody has to set anything up. You act there as the person who wrote to you, with their rights and in their name.`,
     ...list,
-    `When the person names an item by its key, such as "build ${first}-2", that is the whole order: read the item with get_work_item, and the requirement and the design that it links, before you do anything else. The item names them as files under .nexgile/specs/<spec>/, which the repository has only when the project publishes them there: read them with read_spec_document, giving spec (that folder's name), kind (requirements, design or tasks) and project. To build, continue or hand in an item, work as the skill nexgile-work-item says.`,
+    `When the person names an item by its key, such as "build ${first}-2", that is the whole order: read the item with get_work_item, and the requirement and the design that it links, before you do anything else. The item names them as files under .nexgile/specs/<spec>/, which the repository has only when the project publishes them there: read them with read_spec_document, giving spec (that folder's name), kind (requirements, design or tasks) and project. A text such as ${first}/<spec>/requirements in a message names a document in the same way: project, spec, kind. To build, continue or hand in an item, work as the skill nexgile-work-item says.`,
     several
       ? "This work belongs to more than one project. An item's key says which one it is: take that one. When no key says it and it makes a difference, ask the person once which project they mean, naming them, and keep to the answer in this chat."
       : 'When a question is about what was decided or required, look there (search_specs) before you answer from the code alone.',

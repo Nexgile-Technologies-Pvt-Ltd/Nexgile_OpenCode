@@ -1,6 +1,7 @@
-/** What the `@` menu lists for the words typed so far: skills, sources and the files that the runner found. */
+/** What the `@` menu lists for the words typed so far: skills, sources, the files that the runner found, and what it found in Specs. */
 
 import { FILE_SEARCH_LIMIT, rankFileMatches, searchItems, searchRelevance } from '@nexgile/shared/search'
+import type { CoworkSpecsFound } from '@nexgile/shared/specs/cowork-specs'
 import type { FileSearchResult } from '../../../shared/types'
 import type { MentionItem, MentionSection } from './mention-menu'
 
@@ -29,22 +30,38 @@ export function fileItems(files: readonly FileSearchResult[], query: string): Me
   }))
 }
 
+/** So many of what was found in Specs come before the files; the others follow them. */
+const SPECS_FIRST = 4
+
+/** What was found in Specs, as items of the menu: the server ranked them. */
+export function specsItems(found: readonly CoworkSpecsFound[]): MentionItem[] {
+  return found.map(one => ({ id: one.text, type: one.kind === 'item' ? 'work_item' as const : 'spec_document' as const, label: one.title, found: one }))
+}
+
+/** Those of `items` whose name or title has every word of the query. */
+export function narrowed(items: MentionItem[], query: string): MentionItem[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const left = items.filter(item => words.every(word => `${item.id} ${item.label}`.toLowerCase().includes(word)))
+  return left.length === items.length ? items : left
+}
+
 /**
- * The items that fit the filter: skills and sources named by it, the files (found and ranked by name already, a word in
- * the middle of a name included), then skills and sources that only speak of it.
+ * The items that fit the filter: skills and sources named by it, the best of Specs, the files (both found and ranked
+ * already, a word in the middle of a name included), then the rest of Specs, and skills and sources that only speak of it.
  */
 export function filterSections(sections: MentionSection[], filter: string): MentionSection[] {
   if (!filter) return sections
   const lowerFilter = filter.trimEnd().toLowerCase()
   if (!lowerFilter) return sections
 
-  const files = sections.filter(section => section.id === 'files').flatMap(section => section.items)
+  const found = (id: string) => sections.filter(section => section.id === id).flatMap(section => section.items)
+  const specs = found('specs')
   const others = searchItems(
-    sections.filter(section => section.id !== 'files').flatMap(section => section.items).sort((a, b) => a.label.localeCompare(b.label)),
+    sections.filter(section => section.id !== 'files' && section.id !== 'specs').flatMap(section => section.items).sort((a, b) => a.label.localeCompare(b.label)),
     lowerFilter, item => [item.label, item.id, item.description],
   )
   const named = others.filter(item => searchRelevance(lowerFilter, item.label, item.id) > 0)
-  const matchingItems = [...named, ...files, ...others.filter(item => !named.includes(item))]
+  const matchingItems = [...named, ...specs.slice(0, SPECS_FIRST), ...found('files'), ...specs.slice(SPECS_FIRST), ...others.filter(item => !named.includes(item))]
 
   // Return as flat list in a single virtual section (headers hidden when filtering)
   if (matchingItems.length === 0) return []
