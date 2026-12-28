@@ -223,6 +223,8 @@ test('one of each kind: the first button of the home opens the exact place, the 
     return { document: documents.find((d) => d.kind === 'requirements')!.id, markdown: `# Requirements Document\n\n## Requirements\n\n### Requirement 1: ${title}\n\n#### Acceptance Criteria\n\n1. THE SYSTEM SHALL ${does}\n` }
   }))
   await seedDocuments(team, texts)
+  // an agreed text without a test would wait as one more thing (PGE-6): this one has its test
+  await clientOf(team).call('specs.testCases.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'A card is taken', status: 'active', steps: [{ action: 'Pay by card', expected: 'It is taken' }], criteria: [`${items.find((s) => s.title === 'Pay by card')!.slug}:1.1`] } })
 
   await openShown(page, team, url, read(page, IN_ORDER.length))
   await mark(page)
