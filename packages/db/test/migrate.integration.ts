@@ -393,6 +393,7 @@ describe('bun run db:migrate', () => {
       'spec_comment_reads',
       'spec_comment_threads',
       'spec_comments',
+      'spec_decision_undos',
       'spec_design_categories',
       'spec_design_components',
       'spec_design_files',

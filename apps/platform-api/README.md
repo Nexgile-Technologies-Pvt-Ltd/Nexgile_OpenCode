@@ -362,6 +362,7 @@ automation, the MCP client and version, the token's id and name) come from the a
 | `GET /suggestions/:suggestionId` | `specs.suggestions.get` | `specs.document.read` |
 | `POST /suggestions/:suggestionId/accept`, `…/reject` `{ note? }` | `specs.suggestions.accept`, `.reject` | `specs.suggestion.decide` |
 | `POST /documents/:documentId/suggestions/decide` `{ decision, ids?, authorUserId?, source? }` | `specs.suggestions.decide` | `specs.suggestion.decide` |
+| `POST /documents/:documentId/suggestions/undo` `{ ids }` (LIV-5) | `specs.suggestions.undo` | `specs.suggestion.decide` (the caller's own decisions of the last day) |
 | `POST /suggestions/:suggestionId/withdraw` | `specs.suggestions.withdraw` | the author |
 | `GET /spec-projects/:projectId/pending-suggestions?author=&source=&chat=&drift=&after=&limit=` | `specs.suggestions.pendingDocuments` | `specs.project.view` |
 

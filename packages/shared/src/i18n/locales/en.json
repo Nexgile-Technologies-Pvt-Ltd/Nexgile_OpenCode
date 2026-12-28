@@ -24356,6 +24356,8 @@
   "specs.project.activity.suggestionOutdated": "The text that a suggested change was for was removed",
   "specs.project.activity.suggestionRejected": "{{actor}} rejected a suggested change",
   "specs.project.activity.suggestionRejectedInSpec": "{{actor}} rejected a suggested change in {{spec}}",
+  "specs.project.activity.suggestionReopened": "{{actor}} undid a decision: a suggested change waits again",
+  "specs.project.activity.suggestionReopenedInSpec": "{{actor}} undid a decision: a suggested change in {{spec}} waits again",
   "specs.project.activity.suggestionTakenBack": "{{actor}} undid a suggested change that was accepted",
   "specs.project.activity.suggestionTakenBackInSpec": "{{actor}} undid a suggested change in {{spec}} that was accepted",
   "specs.project.activity.suggestionWithdrawn": "{{actor}} took back a suggested change",

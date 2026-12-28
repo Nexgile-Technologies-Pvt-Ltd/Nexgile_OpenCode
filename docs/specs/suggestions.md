@@ -138,6 +138,25 @@ pending suggestions, or when the address names a filter, and stays at the top of
 - Each button's tooltip and `aria-keyshortcuts` name its key. The keys and the browsers that keep keys for
   themselves are in [supported-browsers.md](../cloud/supported-browsers.md#keyboard-shortcuts-the-browser-keeps).
 
+## Undo a decision
+
+Whoever accepted or rejected suggestions can undo that decision for a day (LIV-5). `POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/undo`
+with `{ "ids": [...] }` undoes the decisions that you made on these suggestions, each as a whole: of an **Accept all**, one id is
+enough.
+
+- The document has the text of before, with the marks of the suggestions, and they wait for a decision again. So do those that an accepted
+  one had taken along because they wrote other words for the same text.
+- The sources that a suggestion named wait with it again, and those whose place they had taken count again. A comment that an accepted
+  suggestion had settled is open again.
+- What somebody changed since stays as it is: a suggestion whose place has other words now stays decided (`changed`), and the rest of the
+  same decision comes back. Text elsewhere in the document does not matter.
+- Only you can undo your decision (`not_yours`), and only for 24 hours (`not_kept`). A decision that changes more than 2 MB of text
+  is not kept at all. Undoing twice does nothing the second time (`waiting`).
+- Accepted text of an approved document is not undone: open the document again first (409 `document_locked`). A rejection is.
+- If accepting opened an approved document again, it stays open.
+- The activity and the audit log say who undid it (`specs.suggestion.reopened`). Nobody is notified; whoever wrote the suggestion hears of
+  the next decision.
+
 ## From an agent chat
 
 The suggestions and comments an **Ask the agent** chat makes in the project's documents carry the chat on their badge.

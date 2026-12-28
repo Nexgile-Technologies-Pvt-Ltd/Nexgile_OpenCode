@@ -273,6 +273,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_comment_threads.rated_by',
     'spec_comment_threads.resolved_by',
     'spec_comments.author_user_id',
+    'spec_decision_undos.decided_by',
     'spec_design_categories.created_by',
     'spec_document_shares.shared_by',
     'spec_document_updates.actor_user_id',

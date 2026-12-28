@@ -97,6 +97,7 @@ const ROUTES = [
   'specs.suggestions.accept',
   'specs.suggestions.reject',
   'specs.suggestions.decide',
+  'specs.suggestions.undo',
   'specs.suggestions.withdraw',
 
   // DFT-1: the differences with a passage in their parts; no repository is of a part, so what the code says is not there

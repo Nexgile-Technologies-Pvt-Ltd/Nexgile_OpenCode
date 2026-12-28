@@ -1285,6 +1285,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.suggestions.pendingDocuments` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/pending-suggestions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-2 |
 | `specs.suggestions.register` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/register) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.reject` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
+| `specs.suggestions.undo` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/undo) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.withdraw` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.write` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/written) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.systems.callback` (GET /api/v1/oauth/system-callback) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC |

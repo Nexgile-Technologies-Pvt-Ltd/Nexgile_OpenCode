@@ -1015,6 +1015,10 @@
   "spec_comments": {
     "optional": true
   },
+  "spec_decision_undos": {
+    "optional": true,
+    "counts": false
+  },
   "spec_design_categories": {
     "optional": true
   },

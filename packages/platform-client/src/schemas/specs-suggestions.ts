@@ -9,6 +9,7 @@
  * POST   /api/v1/orgs/:orgId/suggestions/:suggestionId/accept             specs.suggestions.accept     specs.suggestion.decide
  * POST   /api/v1/orgs/:orgId/suggestions/:suggestionId/reject             specs.suggestions.reject     specs.suggestion.decide
  * POST   /api/v1/orgs/:orgId/documents/:documentId/suggestions/decide     specs.suggestions.decide     specs.suggestion.decide (bulk)
+ * POST   /api/v1/orgs/:orgId/documents/:documentId/suggestions/undo       specs.suggestions.undo       specs.suggestion.decide (LIV-5; own decisions of the last day)
  * POST   /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw           specs.suggestions.withdraw   the author
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/pending-suggestions specs.suggestions.pendingDocuments  specs.project.view (EDT-2)
  *
@@ -245,6 +246,25 @@ export const DecideSuggestionsResult = z.strictObject({
 })
 export type DecideSuggestionsResult = z.infer<typeof DecideSuggestionsResult>
 
+/** LIV-5: the decisions that the caller made on these suggestions are undone, each as a whole: whatever else it decided waits again too. */
+export const UndoDecisionsBody = z.strictObject({ ids: z.array(Id).min(1).max(SUGGESTION_LIMITS.bulkMax) })
+export type UndoDecisionsBody = z.input<typeof UndoDecisionsBody>
+
+/**
+ * Why a suggestion stays decided: `waiting` (it waits already), `not_yours` (somebody else decided it), `not_kept` (a day has passed, or the
+ * decision changed too much of the document to be kept), `changed` (somebody changed its place in the document since), `gone` (its
+ * author took it back, or its text went).
+ */
+export const UNDO_DECISION_REASONS = ['waiting', 'not_yours', 'not_kept', 'changed', 'gone'] as const
+export type UndoDecisionReason = (typeof UNDO_DECISION_REASONS)[number]
+
+export const UndoDecisionsResult = z.strictObject({
+  /** Those that wait again, with the ones that an accepted one had taken along. */
+  undone: z.array(Suggestion),
+  refused: z.array(z.strictObject({ id: Id, reason: z.enum(UNDO_DECISION_REASONS) })),
+})
+export type UndoDecisionsResult = z.infer<typeof UndoDecisionsResult>
+
 export const ListSuggestionsQuery = z.strictObject({
   /** `decided` is accepted, rejected and withdrawn; `all` is every status. */
   status: z.enum(['pending', 'outdated', 'decided', 'all']).default('pending'),
@@ -381,6 +401,16 @@ export const SPECS_SUGGESTIONS_ROUTES = {
     params: DocumentParams,
     body: DecideSuggestionsBody,
     response: DecideSuggestionsResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.suggestions.undo': defineRoute({
+    id: 'specs.suggestions.undo',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/suggestions/undo',
+    params: DocumentParams,
+    body: UndoDecisionsBody,
+    response: UndoDecisionsResult,
     auth: 'session',
     scope: 'org',
   }),

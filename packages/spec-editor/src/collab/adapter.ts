@@ -87,6 +87,11 @@ export interface CollabDocAdapter {
   /** `anchorAt` of each range, reading the document once (SGN-3.3: the comments of a returned Word file). */
   anchorsAt(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray<{ from: number; to: number }>): SpecAnchor[]
   /**
+   * LIV-5: where each range is, without the words that stand there: an anchor quotes 4,000 characters at most, and what somebody may
+   * want to undo can be longer. `resolveAnchors` finds them with an empty quote.
+   */
+  placesAt(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray<{ from: number; to: number }>): Array<Pick<SpecAnchor, 'start' | 'end'>>
+  /**
    * Relative positions first, then the unique quote (with its prefix and suffix, or, when they
    * changed, the one occurrence of the quoted text that keeps most of them); null when the text is gone.
    */
@@ -740,13 +745,27 @@ function arrivedOf(doc: CollabDoc, anchors: readonly SpecAnchor[]): boolean[] {
   return anchors.map(({ start, end }) => isThere(start) && isThere(end))
 }
 
+function checkRange(pm: ProseMirrorNode, { from, to }: { from: number; to: number }): void {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > pm.content.size) throw new RangeError(`no range ${from}..${to} in a document of size ${pm.content.size}`)
+}
+
+function placesAll(doc: CollabDoc, { doc: pm, mapping }: Pick<ReturnType<typeof readDoc>, 'doc' | 'mapping'>, ranges: ReadonlyArray<{ from: number; to: number }>): Array<Pick<SpecAnchor, 'start' | 'end'>> {
+  const fragment = fragmentOf(doc)
+  return ranges.map((range) => {
+    checkRange(pm, range)
+    return {
+      start: Y.relativePositionToJSON(startPosition(pm, fragment, mapping, range.from, range.to)),
+      end: Y.relativePositionToJSON(absolutePositionToRelativePosition(range.to, fragment, mapping)),
+    }
+  })
+}
+
 /** `anchorAt` of each range, reading the document and its text once. */
 function anchorAll(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray<{ from: number; to: number }>): SpecAnchor[] {
-  const fragment = fragmentOf(doc)
-  const { doc: pm, mapping } = readDoc(doc, kind)
-  const t = docText(pm)
-  return ranges.map(({ from, to }) => {
-    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > pm.content.size) throw new RangeError(`no range ${from}..${to} in a document of size ${pm.content.size}`)
+  const read = readDoc(doc, kind)
+  const t = docText(read.doc)
+  const places = placesAll(doc, read, ranges)
+  return ranges.map(({ from, to }, i) => {
     const first = indexAt(t, from)
     // The line ending after the last block of the range is not in it.
     let after = indexAt(t, to)
@@ -758,11 +777,7 @@ function anchorAll(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray
       suffix: t.text.slice(after, after + SPEC_QUOTE_LIMITS.suffix).replace(/[\uD800-\uDBFF]$/, ''),
     }
     checkQuote(quote)
-    return {
-      start: Y.relativePositionToJSON(startPosition(pm, fragment, mapping, from, to)),
-      end: Y.relativePositionToJSON(absolutePositionToRelativePosition(to, fragment, mapping)),
-      quote,
-    }
+    return { ...places[i]!, quote }
   })
 }
 
@@ -832,6 +847,10 @@ export const yjsAdapter: CollabDocAdapter = {
 
   anchorsAt(doc, kind, ranges) {
     return anchorAll(doc, kind, ranges)
+  },
+
+  placesAt(doc, kind, ranges) {
+    return placesAll(doc, readDoc(doc, kind), ranges)
   },
 
   resolveAnchor(doc, kind, anchor) {

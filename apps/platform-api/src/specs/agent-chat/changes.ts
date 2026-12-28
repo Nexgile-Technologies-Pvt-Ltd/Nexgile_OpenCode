@@ -258,7 +258,7 @@ export async function decideChatChanges(env: ChatChangesEnv, input: DecideChatCh
       continue
     }
     try {
-      const result = await decideSuggestions(env.suggestions, actor, orgId, documentId, { decision: input.decision, agentChatId: chat.id })
+      const result = await decideSuggestions(env.suggestions, actor, orgId, documentId, { decision: input.decision, agentChatId: chat.id }, { canUndo: true })
       documents.push({ documentId, outcome: 'decided', code: null, decided: result.decided.map((r) => r.id), skipped: result.skipped })
     } catch (err) {
       const code = err instanceof ApiError ? err.code : null

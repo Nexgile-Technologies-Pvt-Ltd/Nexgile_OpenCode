@@ -718,6 +718,8 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: { suggestion: true },
     call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions/decide`, { decision: 'reject' }),
   },
+  // nothing was decided on it, which is what who may decide hears (decision-undos.integration.ts undoes)
+  'specs.suggestions.undo': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions/undo`, { ids: [s.suggestionId] }) },
   // the author withdraws (the scene's suggestion is the caller's own)
   'specs.suggestions.withdraw': { action: 'document.suggest', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/withdraw`) },
   // SPC-08 product and steering documents (the rest of their cases: src/specs/__tests__/project-docs.integration.ts)
@@ -1068,6 +1070,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.comments.setAudience': { action: 'document.comment', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'PUT', `${org()}/comment-threads/${s.threadId}/audience`, { membersOnly: true }) },
   'specs.comments.setKind': { action: 'document.comment', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'PATCH', `${org()}/comment-threads/${s.threadId}`, { kind: 'missing' }) },
   'specs.comments.counts': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/comment-counts`) },
+  // the scene's comment offers no change, which is what who may suggest hears (finding-offers.integration.ts takes them)
+  'specs.offers.take': { action: 'document.suggest', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/take-offers`, { threadIds: [s.threadId] }) },
+  'specs.offers.takeBack': { action: 'document.suggest', ok: 200, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/take-back`, { suggestionIds: [crypto.randomUUID()] }) },
   'specs.comments.markRead': { action: 'document.read', ok: 204, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comment-threads/${s.threadId}/read`) },
   // SPC-07: approve, withdraw and Finish follow the default approval policy (owners and admins), reopen too
   'specs.approvals.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/approvals`) },

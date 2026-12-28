@@ -1810,6 +1810,10 @@ The base tables:
 - `0460_studio_sent_packages.sql` (OPN-1, [../agents/build-server.md](../agents/build-server.md)) adds `studio_projects.sent_version`: the version
   that has exactly the files that a program sent last. As long as it is the newest one, the next package takes its place without a question;
   null when no program sent one, or when changes of others went into it. Expand only.
+- `0458_spec_decision_undos.sql` (LIV-5, [../specs/suggestions.md](../specs/suggestions.md#undo-a-decision)) adds `spec_decision_undos` on the tenant
+  convention, with `area_limit` and `private_area`: for each decision of a person on suggestions, the text at the places that it changed
+  as it was and as it is, and the sources that waited with them, so that this person can undo it. The hourly job `privacy.retention`
+  deletes a row a day after its decision. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

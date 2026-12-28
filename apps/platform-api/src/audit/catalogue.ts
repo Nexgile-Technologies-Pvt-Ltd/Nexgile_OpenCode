@@ -2580,6 +2580,12 @@ export const AUDIT_ACTIONS = {
     description: 'An accepted suggestion was undone: the document has the text of before, and the comment that it had settled is open again.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'agent', kind: 'replace', before_bytes: 11, after_bytes: 16 },
   },
+  'specs.suggestion.reopened': {
+    targetType: 'spec_suggestion',
+    details: SuggestionDetails,
+    description: 'The decision on a suggestion was undone by who had made it: it waits for a decision again, and the document has the text of before.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', source: 'agent', kind: 'replace', before_bytes: 11, after_bytes: 16 },
+  },
   'specs.suggestion.outdated': {
     targetType: 'spec_suggestion',
     details: SuggestionDetails,
