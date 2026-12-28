@@ -17,6 +17,9 @@
  *
  * SHL-2: with the new screens, five numbers above everything: written, agreed, done, tested and said (`home/StagesRow.tsx`).
  *
+ * SHL-3: with the new screens, **Waits for you** in the place of Needs attention, right below the numbers: one list, one button on
+ * each line (`home/WaitsForYou.tsx`), with what the person opened last beside it.
+ *
  * GRN-1.3: below it, **Start with the agent** with its **Get started** button, while the project has no spec and no
  * product text of its own, for people who may suggest (`agent/chat/GetStarted.tsx`): it starts the guided workflow in
  * the agent drawer. This page is the project's Specs tab too, so the button shows once.
@@ -64,6 +67,8 @@ import { askFromHome, fillFromHome, PROMPT_WORDS, type HomeAgent, type HomePlace
 import { LeftBehindBlock, LeftBehindPanel, useLeftBehind } from '../handover/LeftBehind'
 import { ContinueView, HomeAsk, NeedsAttentionView, RuleCountsView, SourceCountsView, useProjectHome } from '../home/ProjectHomeBlocks'
 import { readRecent } from '../home/recent'
+import { sayWhoWasFaster, usePutOffs } from '../home/use-waits'
+import { WaitsForYou } from '../home/WaitsForYou'
 import { FAILED_STAGES } from '../home/stages'
 import { StagesRow } from '../home/StagesRow'
 import { GET_STARTED_HASH, projectPath, specsHomePath } from '../paths'
@@ -102,6 +107,11 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const left = useLeftBehind(client, org.orgId, project.id, !org.personal && !part)
   // GRN-1.3: whether Get started is offered to the person (and how far a run got)
   const { view: getStarted, refresh: refreshGetStarted } = useWorkflowView(client, org.orgId, project.id, !part)
+  // SHL-3: what waits for the person, as one list; the answer has it only while the new screens are on
+  const waits = newScreens ? (home.status === 'ready' ? (home.home.waits ?? null) : null) : undefined
+  const puts = usePutOffs({ client, orgId: org.orgId, projectId: project.id }, refreshHome)
+  const homeError = home.status === 'loading' ? null : home.error
+  const showsWaits = waits !== undefined && (waits !== null || home.status !== 'ready')
   const userId = session?.user.id ?? null
   const recents = useMemo(() => (userId ? readRecent({ userId, orgId: org.orgId, projectId: project.id }) : []), [userId, org.orgId, project.id])
   const place = useMemo<HomePlace>(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
@@ -166,10 +176,33 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     return { person: userId => people.get(userId) ?? null, spec: specId => specs.get(specId) ?? null }
   }, [members.items, session?.user.displayName, session?.user.id, snapshot.items])
 
+  const locale = i18n.language || 'en'
+  const mayAsk = guestMayAsk(org.guest, agentForGuest)
+  const continued = <ContinueView entries={recents} now={Date.now()} locale={locale} />
+
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current={newScreens ? 'home' : 'specs'}>
       {newScreens && project.description && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
       {newScreens && <StagesRow stages={stages} place={place} retrying={recounting} onRetry={recount} />}
+      {showsWaits && (
+        <div className="@container">
+          <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+            <WaitsForYou
+              waits={waits}
+              problem={homeError === null ? null : specsProblem(homeError)}
+              onRetry={() => void refreshHome()}
+              place={place}
+              recents={recents}
+              puts={puts}
+              now={serverNow()}
+              locale={locale}
+              onOpen={wait => void sayWhoWasFaster({ client, orgId: org.orgId, projectId: project.id }, wait, t, locale)}
+              onWalk={mayAsk ? (shown, from) => void fillFromHome(agent(), t('specs.project.waits.walk.prompt', { count: shown }), from) : null}
+            />
+            {continued}
+          </div>
+        </div>
+      )}
       <ChecklistBlock
         key={askedFor}
         evenDone={askedFor > 0}
@@ -211,7 +244,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         onChanged={refreshAll}
       />
       {!newScreens && <SpecsSection org={org} project={project} client={client} specs={projectSpecs} creating={creating} onCreating={setCreating} changes={changes} onChanged={refreshAll} />}
-      {guestMayAsk(org.guest, agentForGuest) && (
+      {mayAsk && (
         <HomeAsk
           place={place}
           prompts={home.status === 'ready' ? home.home.prompts : null}
@@ -222,10 +255,12 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
           }}
         />
       )}
-      <div className="grid min-w-0 gap-4 md:grid-cols-2">
-        <NeedsAttentionView snapshot={home} place={place} now={serverNow()} locale={i18n.language || 'en'} onRetry={() => void refreshHome()} />
-        <ContinueView entries={recents} now={Date.now()} locale={i18n.language || 'en'} />
-      </div>
+      {!showsWaits && (
+        <div className="grid min-w-0 gap-4 md:grid-cols-2">
+          <NeedsAttentionView snapshot={home} place={place} now={serverNow()} locale={locale} onRetry={() => void refreshHome()} />
+          {continued}
+        </div>
+      )}
       <RuleCountsView rules={home.status === 'ready' ? home.home.rules : null} place={place} />
       <SourceCountsView sources={home.status === 'ready' ? home.home.sources : null} place={place} mayOpen={!part} />
       <ActivityList

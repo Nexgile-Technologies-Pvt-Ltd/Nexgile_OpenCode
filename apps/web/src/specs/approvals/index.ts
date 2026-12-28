@@ -7,6 +7,7 @@
 import { createElement } from 'react'
 import { platform } from '../../shell/platform'
 import { registerSpecSidePanel } from '../editor/registries'
+import { asksForApprovals } from '../paths'
 import { ApprovalsPanel } from './ApprovalsPanel'
 
 export const APPROVALS_PANEL_ID = 'approvals'
@@ -19,6 +20,7 @@ if (typeof window !== 'undefined') {
     order: 105,
     component: ({ ctx }) => createElement(ApprovalsPanel, { ctx, deps }),
     visible: (ctx) => ctx.specId !== null,
+    openOnLoad: asksForApprovals,
   })
   if (import.meta.hot) import.meta.hot.dispose(() => removePanel())
 }

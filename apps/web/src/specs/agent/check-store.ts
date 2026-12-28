@@ -4,6 +4,7 @@
  *
  * - `select(specId)` reads the spec's newest check (`GET …/agent-jobs?specId=…`, then the job whole for its report)
  *   and its proposals; a check started in another tab shows here too.
+ * - `open(jobId)` reads one check itself, for a link to one of its proposals.
  * - `start()` sends `POST …/agent-jobs` (`{ kind: 'check_against_code', specId }`) with an `Idempotency-Key` made for
  *   that press. One press at a time.
  * - While the job is not final it is read again every 2 seconds, slower after failed reads (at most 30 s); once final,
@@ -50,6 +51,8 @@ export interface CheckStore {
   snapshot(): CheckState
   subscribe(listener: () => void): () => void
   select(specId: string | null): Promise<void>
+  /** One check itself, which may not be its spec's newest: a link to one of its proposals (SHL-3). */
+  open(jobId: string): Promise<void>
   start(): Promise<boolean>
   accept(proposalId: string): Promise<void>
   reject(proposalId: string): Promise<void>
@@ -170,6 +173,24 @@ export function createCheckStore(o: CheckStoreOptions): CheckStore {
         if (stopped || gen !== generation) return
         set({ job })
         if (job && !isActive(job)) await readProposals(job.id, gen)
+      } catch (error) {
+        if (stopped || gen !== generation) return
+        const problem = checkProblem(error)
+        set({ job: null, ...(problem.silent ? {} : { problem }) })
+      }
+      delay = pollMs
+      schedule()
+    },
+
+    async open(jobId) {
+      const gen = ++generation
+      unschedule()
+      set({ specId: null, job: undefined, proposals: [], problem: null, acceptedAll: null, deciding: null })
+      try {
+        const { job } = await o.client.call('specs.agentJobs.get', { params: { orgId: o.orgId, jobId } })
+        if (stopped || gen !== generation) return
+        set({ job, specId: job.specId })
+        if (!isActive(job)) await readProposals(job.id, gen)
       } catch (error) {
         if (stopped || gen !== generation) return
         const problem = checkProblem(error)

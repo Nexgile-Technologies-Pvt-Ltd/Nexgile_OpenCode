@@ -140,7 +140,7 @@ describe('the list', () => {
     expect(of.contract_clause).toMatchObject({ title: 'The shop hands over its data.', number: '2.4', dueOn: dayAt(w.clock.now, 13), delivery: 'not_started' })
     expect(of.question_set).toMatchObject({ title: 'Before we build the basket', waiting: 1, setId: made.question_set })
     expect([of.rule_check.waiting, of.expert_question.waiting, of.expert_question.toRead, of.restricted_text.waiting]).toEqual([1, 2, 0, 1])
-    expect(of.difference).toMatchObject({ title: 'How long is a basket kept?', sides: [{ kind: 'requirement', value: '30 days' }, { kind: 'code', value: '90 days' }], document: { kind: 'requirements' }, anchor: '1.1' })
+    expect(of.difference).toMatchObject({ title: 'How long is a basket kept?', sides: [{ kind: 'requirement', value: '30 days' }, { kind: 'code', value: '90 days' }], document: { kind: 'requirements' }, anchor: '1.1', threadId: null })
     expect(of.suggestion).toMatchObject({ title: 'The basket', pending: 1, byAgent: true, document: { kind: 'design' } })
     expect(of.status_proposal).toMatchObject({ title: 'Keep the basket', verdict: 'done', proposalId: made.status_proposal })
   })
@@ -289,6 +289,20 @@ describe('who gets what', () => {
     // and asked for one by one they are not there either
     expect(await stateOf(P.stranger, p, `suggestion:${hidden}`)).toEqual({ waits: false, done: null })
     expect((await putOff(P.stranger, p, `suggestion:${hidden}`)).status).toBe(404)
+  })
+
+  test('a difference leads to the passage whose mark is open, and without one to its first passage', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const spec = await newSpec(p, 'Differs')
+    const difference = await aDifference(w.t.admin, o, { requirement: spec.docs.requirements!, design: spec.docs.design! })
+    const read = async () => (await allOf(P.mia, p)).find((i) => i.kind === 'difference')
+    expect(await read()).toMatchObject({ document: { kind: 'requirements' }, anchor: '1.1', threadId: null })
+    const mark = await aComment(w.t.admin, o, spec.docs.design!, { kind: 'differs', source: 'agent', mentions: [] })
+    await w.t.admin`update drift_difference_places set thread_id = ${mark} where difference_id = ${difference} and position = 2`
+    expect(await read()).toMatchObject({ document: { kind: 'design' }, anchor: 'overview', threadId: mark })
+    await w.t.admin`update spec_comment_threads set status = 'resolved', resolved_at = now() where id = ${mark}`
+    expect(await read()).toMatchObject({ document: { kind: 'requirements' }, anchor: '1.1', threadId: null })
   })
 
   test('a deputy gets what waits for the person who is away, and whose it is', async () => {

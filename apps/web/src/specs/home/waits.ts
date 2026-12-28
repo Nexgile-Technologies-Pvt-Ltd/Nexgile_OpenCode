@@ -1,0 +1,210 @@
+/**
+ * The words, the button and the way of each line of "Waits for you" (SHL-3), without React. What waits and in which order the
+ * server says (`specs-home.ts` of `packages/platform-client`), so that the home, the page of the whole list and the agent agree.
+ *
+ * A button leads to the place where the thing is done, never only to its page: the comment is open, the suggestion or the passage
+ * is in view, the proposal is open in its panel.
+ */
+import type { FindingKind, ProjectWait, ProjectWaitAction, ProjectWaitKind } from '@nexgile/platform-client'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatDateTime, formatNumber, startSentence } from '../../format'
+import { memberQuestionsPath } from '../../guest/paths'
+import { documentPath } from '../agent/chat/answer-changes'
+import { toolWords } from '../automations/model'
+import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
+import { askedApprovalPath, automationRunPath, differencePath, placeHref, projectPath, ruleChecksPath, rulesFirstPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { dayWords } from '../urgent/model'
+import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
+
+export type Translate = (key: string, values?: Record<string, unknown>) => string
+
+export const ACTION_KEYS: Readonly<Record<ProjectWaitAction, string>> = {
+  decide: 'specs.project.waits.action.decide',
+  answer: 'specs.project.waits.action.answer',
+  review: 'specs.project.waits.action.review',
+  settle: 'specs.project.waits.action.settle',
+  read: 'specs.project.waits.action.read',
+  unblock: 'specs.project.waits.action.unblock',
+}
+
+/** The word on the chip of a line. */
+export const CHIP_KEYS: Readonly<Record<ProjectWaitKind | 'code_differs', string>> = {
+  urgent_fix: 'specs.project.waits.chip.urgentFix',
+  approval: 'specs.project.waits.chip.approval',
+  comment: 'specs.project.waits.chip.comment',
+  blocked_item: 'specs.project.waits.chip.blockedItem',
+  automation_call: 'specs.project.waits.chip.automationCall',
+  question_set: 'specs.project.waits.chip.questionSet',
+  rule_check: 'specs.project.waits.chip.ruleCheck',
+  expert_question: 'specs.project.waits.chip.expertQuestion',
+  restricted_text: 'specs.project.waits.chip.restrictedText',
+  contract_clause: 'specs.project.waits.chip.contractClause',
+  difference: 'specs.pieces.kind.differs',
+  code_differs: 'specs.project.waits.chip.codeDiffers',
+  suggestion: 'specs.project.waits.chip.suggestion',
+  status_proposal: 'specs.project.waits.chip.statusProposal',
+}
+
+/** All of a kind together: the choices above the whole list, and what a list that could not be read is called. */
+export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
+  urgent_fix: 'specs.project.waits.kind.urgentFix',
+  approval: 'specs.project.waits.kind.approval',
+  comment: 'specs.project.waits.kind.comment',
+  blocked_item: 'specs.project.waits.kind.blockedItem',
+  automation_call: 'specs.project.waits.kind.automationCall',
+  question_set: 'specs.project.waits.kind.questionSet',
+  rule_check: 'specs.project.waits.kind.ruleCheck',
+  expert_question: 'specs.project.waits.kind.expertQuestion',
+  restricted_text: 'specs.project.waits.kind.restrictedText',
+  contract_clause: 'specs.project.waits.kind.contractClause',
+  difference: 'specs.project.waits.kind.difference',
+  suggestion: 'specs.project.waits.kind.suggestion',
+  status_proposal: 'specs.project.waits.kind.statusProposal',
+}
+
+export type ChipTone = 'urgent' | 'approve' | 'differs' | 'proposed' | 'plain'
+/** What a line's chip shows: what is wrong with a passage has the look it has everywhere (UIK-3). */
+export type WaitChip = { finding: FindingKind } | { key: string; tone: ChipTone }
+
+const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', blocked_item: 'urgent', approval: 'approve', difference: 'differs', suggestion: 'proposed', status_proposal: 'proposed' }
+
+export function chipOf(wait: ProjectWait): WaitChip {
+  if (wait.kind === 'comment' && wait.finding) return { finding: wait.finding }
+  if (wait.kind === 'difference' && wait.sides.some((s) => s.kind === 'code')) return { key: CHIP_KEYS.code_differs, tone: 'differs' }
+  return { key: CHIP_KEYS[wait.kind], tone: TONES[wait.kind] ?? 'plain' }
+}
+
+/** Where its button leads. */
+export function waitHref(wait: ProjectWait, place: HomePlace): string {
+  const { orgSlug, projectKey } = place
+  const pathOf = (document: Parameters<typeof documentPath>[0]) => documentPath(document, place) ?? projectPath(orgSlug, projectKey)
+  switch (wait.kind) {
+    case 'urgent_fix':
+      return urgentFixPath(orgSlug, projectKey, wait.fixId)
+    case 'approval':
+      return wait.document.specSlug ? askedApprovalPath(orgSlug, projectKey, wait.document.specSlug, wait.phase) : pathOf(wait.document)
+    case 'comment':
+      return threadHref(pathOf(wait.document), wait.threadId)
+    case 'blocked_item':
+      return workItemPath(orgSlug, projectKey, wait.key)
+    case 'automation_call':
+      return automationRunPath(orgSlug, projectKey, wait.runId)
+    case 'question_set':
+      return memberQuestionsPath(orgSlug, wait.setId)
+    case 'rule_check':
+      return rulesFirstPath(orgSlug, projectKey)
+    case 'expert_question':
+      return ruleChecksPath(orgSlug, projectKey)
+    case 'restricted_text':
+      return waitingTextsPath(orgSlug, projectKey)
+    case 'contract_clause':
+      return demandsHref(orgSlug, projectKey, { list: wait.listId, demand: wait.demandId })
+    case 'difference': {
+      if (!wait.document) return differencePath(orgSlug, projectKey, wait.number)
+      const document = pathOf(wait.document)
+      return wait.threadId ? threadHref(document, wait.threadId) : wait.anchor ? placeHref(document, wait.anchor) : document
+    }
+    case 'suggestion':
+      return suggestionHref(pathOf(wait.document), wait.suggestionId)
+    case 'status_proposal':
+      return statusProposalPath(orgSlug, projectKey, wait)
+  }
+}
+
+/** What a line is about, in one line. */
+export function waitTitle(wait: ProjectWait, t: Translate): string {
+  switch (wait.kind) {
+    case 'approval':
+      return t('specs.project.waits.title.approval', { document: t(PHASE_DOCUMENT_KEYS[wait.phase]), title: wait.title ?? wait.document.title })
+    case 'suggestion':
+      return homeDocumentLabel(wait.document)
+    case 'urgent_fix':
+    case 'blocked_item':
+    case 'status_proposal':
+      return [wait.key, wait.title].filter(Boolean).join(' ')
+    case 'contract_clause':
+      return [wait.number, wait.title ?? wait.listName].filter(Boolean).join(' ')
+    case 'rule_check':
+      return t('specs.project.attention.rulesWaiting', { count: wait.waiting })
+    case 'expert_question':
+      return wait.waiting > 0 ? t('specs.project.attention.expertQuestionsWaiting', { count: wait.waiting }) : t('specs.project.attention.answersToRead', { count: wait.toRead })
+    case 'restricted_text':
+      return t('specs.restricted.waiting.count', { count: wait.waiting, n: formatNumber(wait.waiting) })
+    case 'comment':
+      return wait.title ?? t('specs.project.waits.title.comment', { document: homeDocumentLabel(wait.document) })
+    case 'difference':
+    case 'question_set':
+    case 'automation_call':
+      return wait.title ?? t(CHIP_KEYS[wait.kind])
+  }
+}
+
+const SIDE_KEYS = { requirement: 'specs.project.waits.side.requirement', design: 'specs.project.waits.side.design', code: 'specs.project.waits.side.code' } as const
+
+/** Why it waits, who asked and since when, in short parts. `late`: its last day is over. */
+export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale: string): Array<{ text: string; late?: boolean }> {
+  const when = relativeTime(wait.since, now, locale) ?? ''
+  const name = wait.person ? (wait.person.name ?? t('specs.approvals.someone')) : null
+  const asked = { text: name ? t('specs.project.attention.askedBy', { name, when }) : t('specs.project.attention.asked', { when }) }
+  const isLate = wait.dueOn !== null && wait.dueOn < todayOf(now)
+  const date = wait.dueOn === null ? '' : dayWords(wait.dueOn, locale)
+  const due = wait.dueOn === null ? [] : [{ text: t(isLate ? 'specs.project.attention.clauseOverdue' : 'specs.project.attention.clauseDue', { date }), late: isLate }]
+  switch (wait.kind) {
+    case 'urgent_fix':
+      return [{ text: name ? t('specs.project.attention.specOwedBy', { name, date }) : t('specs.project.attention.specOwed', { date }), late: true }]
+    case 'approval': {
+      const { open, settled } = wait.comments
+      return [
+        asked,
+        // SGN-8: somebody else was asked, for whom the person stands in
+        ...(wait.standsInFor ? [{ text: t('specs.deputies.home.why', { name: wait.standsInFor.name ?? t('specs.approvals.someone') }) }] : []),
+        ...(open > 0 ? [{ text: t('specs.project.waits.comments.open', { count: open }) }] : settled > 0 ? [{ text: t('specs.project.waits.comments.settled', { count: settled }) }] : []),
+      ]
+    }
+    case 'comment': {
+      const document = homeDocumentLabel(wait.document)
+      return [
+        { text: wait.byAgent ? t('specs.project.waits.wroteAgent', { document, when }) : t('specs.project.waits.wrote', { name: name ?? t('specs.approvals.someone'), document, when }) },
+        ...(wait.quote ? [{ text: t('specs.project.waits.about', { quote: wait.quote }) }] : []),
+      ]
+    }
+    case 'blocked_item':
+      return [
+        { text: wait.reason || t('specs.project.waits.noReason') },
+        { text: wait.byAgent ? t('specs.project.waits.blockedAgent', { when }) : name ? t('specs.project.waits.blockedBy', { name, when }) : t('specs.project.waits.blocked', { when }) },
+        ...due,
+      ]
+    case 'automation_call':
+      return [
+        { text: t(wait.test ? 'specs.project.attention.automationCallTest' : 'specs.project.attention.automationCall', { action: toolWords(wait.tool, (k) => t(k)), when }) },
+        ...(wait.weight === 'urgent' ? [{ text: t('specs.project.waits.until', { date: formatDateTime(wait.expiresAt, { locale }) }), late: true }] : []),
+      ]
+    case 'question_set':
+      return [asked, { text: t('specs.project.waits.questions', { count: wait.waiting }) }, ...due]
+    case 'rule_check':
+    case 'expert_question':
+      return [asked]
+    case 'restricted_text':
+      return [{ text: t('specs.project.waits.restricted', { when }) }]
+    case 'contract_clause':
+      return [...due, { text: t(DELIVERY_KEYS[wait.delivery]) }, { text: wait.listName }]
+    case 'difference': {
+      const says = wait.sides.filter((s) => s.value !== null).map((s) => t(SIDE_KEYS[s.kind], { value: s.value }))
+      return [
+        ...(says.length > 0 ? [{ text: startSentence(says.join(', '), locale) }] : []),
+        { text: name ? t('specs.project.attention.askedBy', { name, when }) : wait.pullRequest ? t('specs.project.waits.foundInPullRequest', { number: wait.pullRequest, when }) : t('specs.project.waits.found', { when }) },
+      ]
+    }
+    case 'suggestion':
+      return [{ text: t(wait.byAgent ? 'specs.project.waits.proposedAgent' : name ? 'specs.project.waits.proposedBy' : 'specs.project.waits.proposed', { count: wait.pending, name, when }) }]
+    case 'status_proposal':
+      return [{ text: t(wait.verdict === 'done' ? 'specs.project.attention.proposedDone' : 'specs.project.attention.proposedPartial', { when }) }]
+  }
+}
+
+/** The face at the end of a line: who waits for the person. The agent has none. */
+export const faceOf = (wait: ProjectWait): string | null => (wait.byAgent ? null : (wait.person?.name ?? null))
+
+const WALK_KEYS: Readonly<Record<number, string>> = { 1: 'specs.project.waits.walk.one', 2: 'specs.project.waits.walk.two', 3: 'specs.project.waits.walk.three', 4: 'specs.project.waits.walk.four', 5: 'specs.project.waits.walk.five' }
+/** "Let the agent go through all five with me": the lines that are on the home. */
+export const walkKey = (shown: number): string => WALK_KEYS[shown] ?? 'specs.project.waits.walk.five'

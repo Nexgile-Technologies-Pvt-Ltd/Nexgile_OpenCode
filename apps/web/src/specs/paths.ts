@@ -84,6 +84,7 @@
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
  *   '<KEY>/differences/<n>'              a difference between code and documents (DFT-1), as its comments and messages link it
+ *   '<KEY>/waits'                        all that waits for the person (SHL-3), `?kind=…` or `?show=put_off`
  *   '<KEY>/oddities'                     what looks wrong and somebody relies on (IMP-7), with the same filters
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
  *   '<KEY>/question-sets'                the questions people were asked (SCP-6)
@@ -128,7 +129,7 @@
  *
  * The public feedback form is outside the area, at `/f/<orgId>/<token>` (WEB-01's `feedbackForm`): `publicFormPath`.
  */
-import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind, type ProjectStageList, type ProjectStageShow } from '@nexgile/platform-client'
+import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind, type ProjectStageList, type ProjectStageShow, type ProjectWaitKind } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
@@ -272,6 +273,7 @@ export type SpecsRoute =
   | { page: 'requirementsWithoutSource'; key: string }
   /** SHL-2: the list that a number of the project's home counts. */
   | { page: 'stageList'; key: string; stage: ProjectStageList }
+  | { page: 'waits'; key: string }
   /** SCP-12: the topics of the project. */
   | { page: 'topics'; key: string }
   | { page: 'questionSets'; key: string }
@@ -520,6 +522,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
   if (second === 'differences') return third !== undefined && fourth === undefined && /^[1-9][0-9]{0,8}$/.test(third) ? { page: 'difference', key, number: Number(third) } : NOT_FOUND
+  if (second === 'waits') return third === undefined ? { page: 'waits', key } : NOT_FOUND
   if (second === 'oddities') return third === undefined ? { page: 'oddities', key } : NOT_FOUND
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
   if (second === 'checks') {
@@ -841,6 +844,11 @@ const AGENT_PANEL = 'agent'
 export const newSpecPath = (orgSlug: string, key: string, specSlug: string): string => `${specPath(orgSlug, key, specSlug, 'requirements')}?panel=${AGENT_PANEL}`
 export const asksForAgentPanel = (search: string): boolean => new URLSearchParams(search).get('panel') === AGENT_PANEL
 
+/** A document of a spec that waits for the person's approval (SHL-3): the page opens with its approvals beside the text. */
+const APPROVALS_PANEL = 'approvals'
+export const askedApprovalPath = (orgSlug: string, key: string, specSlug: string, phase: SpecDocKind): string => `${specPath(orgSlug, key, specSlug, phase)}?panel=${APPROVALS_PANEL}`
+export const asksForApprovals = (search: string): boolean => new URLSearchParams(search).get('panel') === APPROVALS_PANEL
+
 /** The suggestions of one drift check, and only those, in the first document that has one (the Suggestions tab reads `?drift=`). */
 export const driftSuggestionsPath = (orgSlug: string, key: string, driftCheckId: string, toReview: { specSlug: string; document: string }): string =>
   `${specPath(orgSlug, key, toReview.specSlug)}/${enc(toReview.document)}?drift=${enc(driftCheckId)}`
@@ -1035,6 +1043,10 @@ export function ruleChecksPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/checks`
 }
 
+/** The same page with the rules at once, though questions to the person wait as well, which come first there (SHL-3). */
+export const rulesFirstPath = (orgSlug: string, key: string): string => `${ruleChecksPath(orgSlug, key)}?first=rules`
+export const asksForRulesFirst = (search: string): boolean => new URLSearchParams(search).get('first') === 'rules'
+
 /** RUL-3: how far the rules that were sent are, for who may edit the project's documents. */
 export function ruleCheckProgressPath(orgSlug: string, key: string): string {
   return `${ruleChecksPath(orgSlug, key)}/progress`
@@ -1068,6 +1080,11 @@ export function sourceQuestionsPath(orgSlug: string, key: string, mine = false):
 /** The list that a number of the project's home counts (SHL-2), narrowed to some of its lines. */
 export function stageListPath(orgSlug: string, key: string, stage: ProjectStageList, show: ProjectStageShow = 'all'): string {
   return `${projectPath(orgSlug, key)}/progress/${stage}${show === 'all' ? '' : `?show=${show}`}`
+}
+
+/** All that waits for the person in the project (SHL-3), or one kind of it, or what they put off until their next day. */
+export function waitsPath(orgSlug: string, key: string, only: ProjectWaitKind | 'put_off' | null = null): string {
+  return `${projectPath(orgSlug, key)}/waits${only === null ? '' : only === 'put_off' ? '?show=put_off' : `?kind=${only}`}`
 }
 
 /** The project's requirements that nobody named a source for (TRC-7). */
@@ -1348,6 +1365,30 @@ export function specOfPath(pathname: string): { orgSlug: string; key: string; sl
 /** The project's work items: SPC-11's table (in SPC-10's list's place), board or roadmap. */
 export function workItemsPath(orgSlug: string, key: string, view: 'table' | 'board' | 'roadmap' = 'table'): string {
   return `${projectPath(orgSlug, key)}/items${view === 'table' ? '' : `/${view}`}`
+}
+
+/** One **Check against code** (SAG-08) in its panel above the work items, and the proposal of it that is in view (SHL-3). */
+export interface AskedCheck {
+  jobId: string
+  proposalId: string | null
+}
+
+/** `search` of the work items' address with the check in it. */
+export function withCheck(search: string, check: AskedCheck | null): string {
+  if (!check) return search
+  const query = new URLSearchParams(search)
+  query.set('check', check.jobId)
+  if (check.proposalId) query.set('proposal', check.proposalId)
+  return `?${query}`
+}
+
+export const statusProposalPath = (orgSlug: string, key: string, { jobId, proposalId }: AskedCheck): string => `${workItemsPath(orgSlug, key)}${withCheck('', { jobId, proposalId })}`
+
+/** The check that the address of the work items asks for; null without one. */
+export function checkOf(search: string): AskedCheck | null {
+  const asked = new URLSearchParams(search)
+  const [jobId, proposalId] = [asked.get('check'), asked.get('proposal')]
+  return jobId && UUID.test(jobId) ? { jobId: jobId.toLowerCase(), proposalId: proposalId && UUID.test(proposalId) ? proposalId.toLowerCase() : null } : null
 }
 
 /** The work items of a project by epic, story and task. */

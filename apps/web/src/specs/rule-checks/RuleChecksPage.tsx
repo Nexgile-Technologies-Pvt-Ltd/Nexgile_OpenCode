@@ -30,7 +30,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople } from '../org-people'
 import { asksNow, ExpertQuestions, MyAnswersToQuestions, QuestionsLoading, useMyExpertQuestions } from '../expert-interviews/MyExpertQuestions'
 import { WithProject } from '../pages/ProjectHomePage'
-import { featurePath, openPointPath, ruleCheckProgressPath } from '../paths'
+import { asksForRulesFirst, featurePath, openPointPath, ruleCheckProgressPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { keepKeys, keysAreOn } from './keys'
 import { ANSWER_WORDS, checkProblem, storedWords, tookProposal } from './model'
@@ -206,7 +206,7 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const asking = useFlag('specs.expert_interviews', org.orgId)
   const my = useMyExpertQuestions({ client, org, project, on: asking })
   const mine = my.state.status === 'ready' ? my.state.data : null
-  const [rulesFirst, setRulesFirst] = useState(false)
+  const [rulesFirst, setRulesFirst] = useState(() => typeof window !== 'undefined' && asksForRulesFirst(window.location.search))
   // once somebody was asked here, the last answer is followed by a word of thanks
   const wasAsked = useRef(false)
   if (mine && asksNow(mine)) wasAsked.current = true
@@ -215,9 +215,9 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const aboutQuestions = show === 'waiting' && mine !== null && !rulesFirst && (asksNow(mine) || mine.reading || (wasAsked.current && !check))
 
   useEffect(() => {
-    const url = `${window.location.pathname}${show === 'answered' ? '?show=answered' : ''}`
+    const url = `${window.location.pathname}${show === 'answered' ? '?show=answered' : rulesFirst ? '?first=rules' : ''}`
     if (url !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(window.history.state, '', url)
-  }, [show])
+  }, [show, rulesFirst])
   const needPeople = useCallback(() => {
     setPeople((now) => {
       if (now && now.status !== 'error') return now

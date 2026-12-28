@@ -165,16 +165,25 @@ export async function commentsFor(tx: OrgTx, projectId: string, userId: string):
 
 type ProposalRow = Omit<ProjectHome['needsAttention']['statusProposals']['items'][number], 'createdAt'> & Counted & { createdAt: Date }
 
+/**
+ * The open proposals `p` of a project that a person can still accept or reject. One whose work item changed after the check is out of date
+ * and offers neither, and of two checks that found the same item only the newer one asks.
+ */
+export const proposalsToDecide = (tx: OrgTx, projectId: string) => tx.fragment`
+  work_item_status_proposals p
+  join agent_jobs j on j.org_id = p.org_id and j.id = p.job_id and j.project_id = ${projectId}
+  join work_items w on w.org_id = p.org_id and w.id = p.work_item_id and w.project_id = ${projectId} and w.version = p.item_version
+  join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
+  where p.org_id = ${tx.orgId} and p.state = 'open' and not exists (
+    select 1 from work_item_status_proposals n
+    where n.org_id = p.org_id and n.work_item_id = p.work_item_id and n.state = 'open' and n.item_version = p.item_version and (n.created_at, n.id) > (p.created_at, p.id))`
+
 /** Open status proposals of the project's agent jobs, the newest first. */
 export async function statusProposalsFor(tx: OrgTx, projectId: string): Promise<ProjectHome['needsAttention']['statusProposals']> {
   const rows = await tx.named('specs.home.status_proposals')<ProposalRow>`
     select p.id as "proposalId", p.job_id as "jobId", w.id as "workItemId", sp.key || '-' || w.number::text as key, w.title, p.verdict,
       p.created_at as "createdAt", count(*) over ()::int as total
-    from work_item_status_proposals p
-    join agent_jobs j on j.org_id = p.org_id and j.id = p.job_id
-    join work_items w on w.org_id = p.org_id and w.id = p.work_item_id
-    join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
-    where p.org_id = ${tx.orgId} and j.project_id = ${projectId} and w.project_id = ${projectId} and p.state = 'open'
+    from ${proposalsToDecide(tx, projectId)}
     order by p.created_at desc, p.id
     limit ${ITEMS}`
   const list = listOf(rows)

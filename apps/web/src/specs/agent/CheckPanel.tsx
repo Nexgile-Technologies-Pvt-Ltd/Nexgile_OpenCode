@@ -7,12 +7,12 @@
  *
  * Nothing here changes a work item until a person accepts a proposal; the list then reads its rows again.
  */
-import { useEffect, useId, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentJob, PlatformClient, WorkItemStatusProposal } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
-import { workItemPath } from '../paths'
+import { workItemPath, type AskedCheck } from '../paths'
 import { acceptableCount, acceptState, checkSummary, isCheckReport, PROPOSAL_STATE_KEYS, rejectShown, shortCommit, VERDICT_KEYS } from './checks-model'
 import { createCheckStore, type CheckState, type CheckStore } from './check-store'
 import { isActive, jobErrorKey, STATUS_KEYS, type AgentProblem } from './model'
@@ -156,7 +156,7 @@ function ProposalRow({ proposal, p }: { proposal: WorkItemStatusProposal; p: Che
   const accept = acceptState(proposal, p.canDecide)
   const busy = p.deciding !== null
   return (
-    <li className="flex flex-col gap-1 rounded-md border border-border p-2" data-proposal-id={proposal.id} data-proposal-state={proposal.state} data-proposal-verdict={proposal.verdict}>
+    <li tabIndex={-1} className="flex flex-col gap-1 rounded-md border border-border p-2 focus:outline-none focus:ring-2 focus:ring-accent" data-proposal-id={proposal.id} data-proposal-state={proposal.state} data-proposal-verdict={proposal.verdict}>
       <div className="flex flex-wrap items-baseline gap-2">
         <ShellLink href={workItemPath(p.orgSlug, p.projectKey, proposal.workItemKey)} className="font-mono underline-offset-2 hover:underline" data-proposal-item={proposal.workItemKey}>
           {proposal.workItemKey}
@@ -213,6 +213,8 @@ export interface CheckAgainstCodeProps {
   specs: ReadonlyArray<{ id: string; name: string }>
   /** The spec the list is filtered to, chosen first. */
   initialSpecId: string | null
+  /** The check that the page's address asks for, and its proposal to bring into view (SHL-3). */
+  asked?: AskedCheck | null
   canDecide: boolean
   onDecided(): void
   onClose(): void
@@ -228,17 +230,29 @@ const noSnapshot = (): CheckState => NO_STORE_STATE
 export function CheckAgainstCode(props: CheckAgainstCodeProps) {
   const { client, orgId, projectId, onDecided } = props
   const [store, setStore] = useState<CheckStore | null>(null)
-  const first = props.initialSpecId ?? (props.specs.length === 1 ? props.specs[0]!.id : null)
+  const askedJob = props.asked?.jobId ?? null
+  const askedProposal = props.asked?.proposalId ?? null
+  const first = askedJob ? null : (props.initialSpecId ?? (props.specs.length === 1 ? props.specs[0]!.id : null))
   useEffect(() => {
     const made = props.store ?? createCheckStore({ client, orgId, projectId, onDecided })
     setStore(made)
+    if (askedJob) void made.open(askedJob)
     return () => made.stop()
-  }, [props.store, client, orgId, projectId, onDecided])
+  }, [props.store, client, orgId, projectId, onDecided, askedJob])
   // the spec the list is filtered to (or the only one) is chosen once it is known, unless the person chose one
   useEffect(() => {
     if (store && first && store.snapshot().specId === null) void store.select(first)
   }, [store, first])
   const snap = useSyncExternalStore(store?.subscribe ?? noSubscribe, store?.snapshot ?? noSnapshot, store?.snapshot ?? noSnapshot)
+  // once: the person may scroll on, and the list is read again after each decision
+  const shown = useRef<string | null>(null)
+  useEffect(() => {
+    if (!askedProposal || shown.current === askedProposal || !snap.proposals.some((p) => p.id === askedProposal)) return
+    shown.current = askedProposal
+    const row = document.querySelector<HTMLElement>(`[data-proposal-id="${askedProposal}"]`)
+    row?.focus({ preventScroll: true })
+    row?.scrollIntoView({ block: 'center' })
+  }, [askedProposal, snap.proposals])
   return (
     <CheckPanelView
       orgSlug={props.orgSlug}
