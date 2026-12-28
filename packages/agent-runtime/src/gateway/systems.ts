@@ -76,13 +76,13 @@ export class Systems {
    * Why the settings of the area have nothing now that can speak with this system (`isThere: false`), or what of these operations an administrator
    * has not opened there. Null: nothing stands against it.
    */
-  async whyNot({ scope: { areaId }, accounts, onlyForTests }: Asking, { name, kind }: PreparedRead['connection'], operations: readonly JsonObject[]): Promise<{ isThere: boolean; message: string } | null> {
+  async whyNot({ scope: { areaId }, accounts, onlyForTests }: Asking, { name, kind }: PreparedRead['connection'], operations: ReadonlyArray<{ operation: JsonObject; way: 'read' | 'write' }>): Promise<{ isThere: boolean; message: string } | null> {
     const account = accounts.get(name)
     if (account === undefined || (onlyForTests && this.parts.trySystems?.has(areaId, account))) return null
     const connector = await this.parts.connectors.of(areaId, account)
     if (!connector) return { isThere: false, message: notSetUp(name, account) }
     if (connector.kind !== kind) return { isThere: false, message: otherKind(name, connector.kind, kind) }
-    const [message] = operations.flatMap((operation) => connector.notAllowed?.(operation) ?? [])
+    const [message] = operations.flatMap(({ operation, way }) => connector.notAllowed?.(operation, way) ?? [])
     return message === undefined ? null : { isThere: true, message }
   }
 
@@ -290,7 +290,7 @@ export class Systems {
     const { connector } = found
     if (!connector) return { kind: 'not_sent', code: 'no_connection', message: notSetUp(name, account) }
     if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: otherKind(name, connector.kind, kind) }
-    const closed = connector.notAllowed?.(tool.operation) ?? null
+    const closed = connector.notAllowed?.(tool.operation, tool.kind === 'read' ? 'read' : 'write') ?? null
     if (closed !== null) return { kind: 'not_sent', code: 'no_access', message: closed }
     const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }

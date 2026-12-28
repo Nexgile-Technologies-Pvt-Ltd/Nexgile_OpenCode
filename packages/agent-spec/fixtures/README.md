@@ -13,6 +13,7 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/tasks` | Ready connections: what a system of [the catalogue](../../../docs/agents/ready-connections.md) reads and does |
 | `v1/orders` | Steps that [reshape data](../../../docs/agents/reshape-data.md): two lists as one, sums for groups, dates and numbers of another country. No agent and no model |
 | `v1/deliveries` | Steps with [code of their own](../../../docs/agents/scripts.md): a script in Python and one in JavaScript, whose results decide which way the case goes |
+| `v1/parcels` | [An agent of another platform](../../../docs/agents/other-agents.md) is asked where a parcel is, and to deliver it on another day |
 | `v1/helpdesk` | An agent that [people talk with](../../../docs/agents/conversations.md), without a workflow around it |
 | `v1/judges` | One agent, and [judges](../../../docs/agents/judges.md) of every kind that say whether its answers are good |
 | `v1/complaints` | An agent that writes to a customer: a person looks at each answer before it is sent |

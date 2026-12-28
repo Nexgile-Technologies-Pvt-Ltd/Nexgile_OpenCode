@@ -339,7 +339,7 @@ export interface ConnectionSpec {
    * How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. "app" is a system of the
    * catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share.
    */
-  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge'
+  kind: 'http' | 'mcp' | 'a2a' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge'
   /** Only for "app": which system of the catalogue it is, such as "todoist". */
   app?: string
   /** Only for "knowledge": the name of the knowledge base in the area, such as "refund-rules". */

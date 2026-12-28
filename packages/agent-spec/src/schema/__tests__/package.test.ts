@@ -16,7 +16,7 @@ const problemsOf = (value: AgentPackage) => {
 
 describe('the example packages', () => {
   test('each one is valid', () => {
-    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'deliveries', 'everything', 'freight', 'helpdesk', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'refund', 'region', 'sales', 'servers', 'smallest', 'tasks'])
+    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'deliveries', 'everything', 'freight', 'helpdesk', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'parcels', 'refund', 'region', 'sales', 'servers', 'smallest', 'tasks'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
   })
 

@@ -181,13 +181,15 @@ const http = {
   is_error: { as: 'expression', risk: unclear, optional: true },
 } satisfies Shape['fields']
 const TOOL: Shape = { name: 'call', fields: { tool: value(unclear), digest: value(unclear) } }
+/** A skill of an agent of another platform. What it is told leaves the company. */
+const ASKED_SKILL: Shape = { name: 'call', fields: { skill: value(unclear), digest: value(unclear), message: { as: 'text', risk: unclear, optional: true }, data: { as: 'values', one: unclear, optional: true }, asks_back: value(unclear, absent('agent')) } }
 const FUNCTION: Shape = { name: 'call', fields: { function: value(unclear), version: value(unclear) } }
 /** What a ready connection does. */
 const APP = { action: value(unclear), version: value(unclear), values: { as: 'values', one: unclear, optional: true } } satisfies Shape['fields']
 /** What a read gives at most, and how old it may be. */
 const rows = { limit: value(more(count)), behind: time(more(level((old) => (old === undefined ? 0 : durationMs(old as string)!))), optional) } satisfies Shape['fields']
 
-const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table')
+const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -198,6 +200,7 @@ const READ_CALL: Shape = {
     shapes: {
       http: { name: 'call', fields: { ...http, answer: value(unclear, { ...optional, covers: ['kind', 'namespaces', 'separator', 'columns', 'decimal_sign', 'limit'] }) } },
       tool: TOOL,
+      skill: ASKED_SKILL,
       table: {
         name: 'call',
         fields: {
@@ -228,6 +231,7 @@ const ACTION_CALL: Shape = {
     shapes: {
       http: { name: 'call', fields: http },
       tool: TOOL,
+      skill: ASKED_SKILL,
       record: { name: 'call', fields: { table: value(unclear), change: value(unclear), record: value(unclear, optional), values: { as: 'values', one: unclear } } },
       function: FUNCTION,
       app: { name: 'call', fields: APP },

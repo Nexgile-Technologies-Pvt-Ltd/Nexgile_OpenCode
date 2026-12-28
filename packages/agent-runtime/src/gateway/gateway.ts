@@ -582,7 +582,7 @@ export class Gateway implements ActionGateway {
     // mostly the check of an action uses the same connection
     for (const connection of new Map(used.map((one) => [one.connection.name, one.connection])).values()) {
       if (p.release.ownConnections.includes(connection.name) || (p.run.isTry && p.release.hasStandIn(connection.name))) continue
-      const why = await this.systems.whyNot(this.asking(p), connection, used.filter((one) => one.connection.name === connection.name).map(({ operation }) => operation))
+      const why = await this.systems.whyNot(this.asking(p), connection, used.filter((one) => one.connection.name === connection.name).map(({ operation, kind }) => ({ operation, way: kind === 'read' ? ('read' as const) : ('write' as const) })))
       if (why?.isThere === false) throw notNow(why.message)
       if (why) throw new Refused('no_access', why.message, { connection: connection.name })
     }

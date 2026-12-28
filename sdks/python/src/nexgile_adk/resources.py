@@ -18,7 +18,7 @@ class Connection(Part):
 
 def connection(
     id: str,
-    kind: Literal["http", "mcp", "sql", "sharepoint", "servicenow", "worker", "documents", "app", "knowledge"],
+    kind: Literal["http", "mcp", "a2a", "sql", "sharepoint", "servicenow", "worker", "documents", "app", "knowledge"],
     *,
     access: Literal["person", "itself"],
     app: str | None = None,

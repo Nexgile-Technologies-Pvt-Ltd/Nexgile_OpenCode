@@ -495,6 +495,7 @@ export function placesOfAction(action: Action, known: Known): Place[] {
     places.push({ form: 'value', path: ['call', 'values'], value: call.values, types: inCall })
   }
   if ('action' in call) places.push(...placesOfApp(call, inCall))
+  if ('skill' in call) places.push(...placesOfSkill(call, inCall))
   return places
 }
 
@@ -512,6 +513,12 @@ function placesOfHttp(call: Extract<Action['call'] | Read['call'], { method: str
 
 /** What each field takes, only the catalogue knows: the check of the package looks at it (`../check/apps.ts`). */
 const placesOfApp = ({ values }: AppCall, types: ExprTypes): Place[] => (values === undefined ? [] : [{ form: 'value', path: ['call', 'values'], value: values, types }])
+
+/** What an agent of another platform is told. */
+const placesOfSkill = ({ message, data }: Extract<Action['call'] | Read['call'], { skill: string }>, types: ExprTypes): Place[] => [
+  ...(message === undefined ? [] : [{ form: 'template' as const, path: ['call', 'message'], text: message, types, result: ONE_VALUE }]),
+  ...(data === undefined ? [] : [{ form: 'value' as const, path: ['call', 'data'], value: data, types }]),
+]
 
 /** Each text of a list of values. One that may be empty leaves its place empty. */
 const textsIn = (values: Readonly<Record<string, string>>, path: PlacePath, types: ExprTypes): Place[] =>
@@ -533,6 +540,7 @@ export function placesOfRead(read: Read): Place[] {
     const one = (name: 'facts' | 'to', text: string): Place => ({ form: 'template', path: ['call', name], text, types, result: ONE_VALUE, ...(name === 'to' && { mayLack: true }) })
     return [one('facts', call.facts), ...(call.to === undefined ? [] : [one('to', call.to)])]
   }
+  if ('skill' in call) return placesOfSkill(call, types)
   if ('prompt' in call) return textsIn(call.values ?? {}, ['call', 'values'], types)
   if (!('columns' in call)) return []
   return (call.where ?? []).flatMap((condition, index): Place[] => (condition.value === undefined ? [] : [{ form: 'value', path: ['call', 'where', index, 'value'], value: condition.value, types }]))

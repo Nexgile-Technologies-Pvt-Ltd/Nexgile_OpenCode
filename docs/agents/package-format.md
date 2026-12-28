@@ -1392,6 +1392,21 @@ the system shows now, and compares.
 
 <!-- end -->
 
+**`a2a`**, a skill of an [agent of another platform](other-agents.md), for reads and actions. An action says `key_sent_as: none`, or names a field
+of `data` when the other agent looks at a key against repeats:
+
+<!-- fields: skill-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `skill` | yes | text | The id of one skill on the card of the other agent. |
+| `digest` | yes | text | The digest of what the card says about the agent and about this skill. When one of them changes, the skill is refused until somebody has looked. |
+| `message` |  | text | What the other agent is told: "Where is shipment ${input.shipment}?". |
+| `data` |  | by name: any value | Values that go along with the text, for an agent that takes data: { shipment: "${input.shipment}" }. |
+| `asks_back` |  | `agent`, `person`, `nobody` | Who answers when the other agent asks something back. "agent", when nothing is written: the agent that has asked it. In a step of a workflow, where no agent asks, a person does. "person": always a person. "nobody": the task is given up. |
+
+<!-- end -->
+
 **`worker`**, [own functions of the company](workers.md#use-it-in-a-package), for reads and actions. A function always gets the key, so an action says `key_sent_as: none`:
 
 <!-- fields: function-call -->
@@ -1561,7 +1576,7 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge` | How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. |
 | `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
 | `connections.<name>.base` |  | text | For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules". |
 | `connections.<name>.test_documents` |  | list: text | For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them. |
