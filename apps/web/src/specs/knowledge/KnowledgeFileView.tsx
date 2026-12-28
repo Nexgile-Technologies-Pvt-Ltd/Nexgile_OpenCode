@@ -232,6 +232,10 @@ function MeetingOf(p: KnowledgeFileViewProps & { meeting: OpenMeeting | null }) 
   )
 }
 
+/** What was decided about statements of an old file. Nothing was about one that only its person sees (KNW-3). */
+const DecidedIn = ({ detail: { file }, actions, orgSlug, projectId, projectKey, client }: KnowledgeFileViewProps) =>
+  file.private ? null : <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={orgSlug} projectId={projectId} projectKey={projectKey} fileId={file.id} client={client} />
+
 const canListen = (file: KnowledgeFileDetail['file']): boolean => file.recording?.isKept === true && hasSpeakers(file)
 
 export function KnowledgeFileView(p: KnowledgeFileViewProps) {
@@ -266,7 +270,7 @@ function FileView(p: KnowledgeFileViewProps) {
       <FileTabs file={file} row={row} />
       <div className="flex min-w-0 flex-col gap-4 font-sans text-foreground" data-knowledge-file-page={file.id} data-knowledge-file-status={file.status}>
         <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
-        <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={p.orgSlug} projectId={p.projectId} projectKey={p.projectKey} fileId={file.id} client={client} />
+        <DecidedIn {...p} />
         {stillWorking([file]) && <LoadingStatus data-knowledge-file-reading="">{t(file.status === 'uploading' ? 'specs.knowledge.page.arriving' : 'specs.knowledge.page.reading')}</LoadingStatus>}
         {canListen(file) && <MeetingPlayer key={file.id} ref={meeting?.player ?? null} src={recordingPath(actions.orgId, file.id)} name={file.name} seconds={file.recording!.seconds} />}
         <MeetingOf {...p} meeting={meeting} />
@@ -338,7 +342,7 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
         {/* its text begins with the name as a rule, and the bar has it in any case */}
         <h1 ref={p.headingRef} tabIndex={-1} className="sr-only">{file.name}</h1>
         <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
-        <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={p.orgSlug} projectId={p.projectId} projectKey={p.projectKey} fileId={file.id} client={client} />
+        <DecidedIn {...p} />
         <MeetingOf {...p} meeting={meeting} />
         {note.status === 'loading' && waits}
         {note.status === 'error' && <SpecsProblemNotice problem={knowledgeProblem(note.error)} onRetry={() => void load(false)} />}

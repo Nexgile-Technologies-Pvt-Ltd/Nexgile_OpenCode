@@ -340,7 +340,8 @@ test('a copy, a download as folders, and the phone', async ({ page, browser, spe
     await expect(barTitle(page)).toHaveText(/^Guide .+/)
     const name = (await barTitle(page).textContent())!
     await expect(below(page).getByRole('link')).toHaveCount(1)
-    expect((await linesOf(page)).filter((line) => /^ {2}Guide/.test(line))).toEqual(['  Guide', `  ${name}`])
+    // beside its name the new one may still say that it is being read
+    expect((await linesOf(page)).filter((line) => /^ {2}Guide/.test(line)).map((line) => line.replace(/ \[.*\]$/, ''))).toEqual(['  Guide', `  ${name}`])
     await rowAction(page, name, 'Delete')
     await page.locator('[data-knowledge-delete-confirm]').click()
     await expect(news(page)).toContainText('was deleted, with 1 page below it.')
