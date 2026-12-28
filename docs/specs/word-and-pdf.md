@@ -35,6 +35,12 @@ In a project with [variants](variants.md#as-a-file), **Text for** makes the file
 that are not for it are left out, and each value stands in its place. Such a file has no comments or suggestions, which are
 about the common text.
 
+A [one-page summary](one-page-summary.md#send-it) has files of its own: **PDF on one page** and **Word on one page**, on A4 or Letter. They
+hold the text alone, without contents, with narrow margins and in type of 11 points down to 7: the largest that fits. More text than that
+is refused with a sentence that says so. The template's header, footer and colours stay, its page size does not. How many lines Word puts on
+a page is worked out with the widths of its usual fonts, so with a rare font of a template a last line can still go over. `onePage` of the
+API does it for any single document.
+
 Resolved comments stay out, and so do those [for members only](comments.md#only-for-members): a file goes to people outside. Without **Open suggestions** the text is as if none existed.
 
 The file is made in the background, usually in a few seconds, and the dialog waits for it. You can close the dialog while

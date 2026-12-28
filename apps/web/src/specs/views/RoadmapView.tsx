@@ -489,7 +489,7 @@ export function RoadmapView(props: RoadmapViewProps) {
   const unscheduledItems = props.unscheduled?.items
   const unscheduledList = useMemo(
     () => (
-      <ul className="flex max-h-[60vh] flex-col gap-1.5 overflow-y-auto">
+      <ul className="flex flex-col gap-1.5">
         {(unscheduledItems ?? []).map((item) => (
           <li
             key={item.id}
@@ -670,8 +670,11 @@ export function RoadmapView(props: RoadmapViewProps) {
               <span className="rounded-full bg-background px-2 py-0.5 text-caption text-muted-foreground tabular-nums" data-unscheduled-count={unscheduled.items.length}>{unscheduledCount}</span>
             </div>
             {editable && <p className="text-caption text-muted-foreground">{t('specs.views.roadmap.unscheduledHint')}</p>}
-            {unscheduledList}
-            {!unscheduled.complete && <MoreCards section={unscheduled} onLoadMore={props.onLoadMoreUnscheduled} />}
+            {/* The place that asks for more moves with the list: below it, a window that shows it would read all of them at once */}
+            <div className="max-h-[60vh] overflow-y-auto">
+              {unscheduledList}
+              {!unscheduled.complete && <MoreCards section={unscheduled} onLoadMore={props.onLoadMoreUnscheduled} />}
+            </div>
           </aside>
         )}
       </div>

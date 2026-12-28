@@ -425,8 +425,8 @@ test('the built file needs nothing beside it', () => {
   const alone = join(cwd, 'alone.mjs')
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
-  // 1.5 MB of it are the engine of Cedar, which reads the policies, 4.1 MB the packages from outside, and 2.1 MB are ours
-  expect(statSync(alone).size).toBeLessThan(7_900_000)
+  // 1.5 MB of it are the engine of Cedar, which reads the policies, 4.2 MB the packages from outside, and 2.4 MB are ours
+  expect(statSync(alone).size).toBeLessThan(8_300_000)
 })
 
 test('no new package from outside is in the built file without a word', async () => {

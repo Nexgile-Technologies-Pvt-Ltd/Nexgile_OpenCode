@@ -101,7 +101,7 @@ export function RowMenu({ row, isBusy, tabIndex, menu, beside, onRun }: RowMenuP
         ref={menu.trigger}
         tabIndex={tabIndex}
         aria-label={t(isBusy ? 'specs.rows.working' : 'specs.rows.menuOf', { name: row.name })}
-        className={`relative z-[1] flex size-7 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground pointer-coarse:size-10 ${FOCUS} data-[state=open]:bg-accent-tint data-[state=open]:text-accent data-[state=open]:opacity-100 ${isBusy ? '' : QUIET}`}
+        className={`relative z-[1] flex size-7 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground pointer-coarse:size-11 ${FOCUS} data-[state=open]:bg-accent-tint data-[state=open]:text-accent data-[state=open]:opacity-100 ${isBusy ? '' : QUIET}`}
         data-row-menu={row.id}
         data-row-stop="menu"
         {...still}
@@ -214,7 +214,7 @@ export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false
   return (
     <>
       <div
-        className={`group/row relative flex h-8 min-w-0 items-center gap-2 border-b border-border ps-2.5 pe-1 text-label-sm pointer-coarse:h-10 [li:last-child>&]:border-b-0 ${isChosen ? 'bg-accent-tint' : 'hover:bg-fill-hover has-data-[state=open]:bg-fill-hover'}`}
+        className={`group/row relative flex h-8 min-w-0 items-center gap-2 border-b border-border ps-2.5 pe-1 text-label-sm pointer-coarse:h-11 [li:last-child>&]:border-b-0 ${isChosen ? 'bg-accent-tint' : 'hover:bg-fill-hover has-data-[state=open]:bg-fill-hover'}`}
         onContextMenu={onContextMenu}
         aria-busy={isBusy || undefined}
       >
@@ -229,7 +229,7 @@ export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false
                 aria-label={t('specs.rows.choose', { name: row.name })}
                 onChange={nothing}
                 onClick={(event) => onChoose(row.id, event.shiftKey)}
-                className={`absolute z-[1] size-4 pointer-coarse:static pointer-coarse:size-5 ${isChosen || isChoosing ? '' : QUIET}`}
+                className={`absolute z-[1] size-4 pointer-coarse:relative pointer-coarse:size-5 ${isChosen || isChoosing ? '' : QUIET}`}
                 data-row-choose=""
               />
             )}

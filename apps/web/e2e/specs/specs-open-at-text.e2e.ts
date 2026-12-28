@@ -5,6 +5,7 @@
  * stays where a person puts it, and an address with a place of its own is left alone.
  */
 import type { Page } from '@playwright/test'
+import { startInInterFont } from '../support/font.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { editorSpec } from './support/spec-editor.ts'
@@ -27,6 +28,8 @@ test('a spec and a design open at their first line: under the title on a desktop
   const team = await specsTeam(browser, [])
   const spec = await editorSpec(team, {})
   const page = team.owner.page
+  // What fits the window of a phone is counted in pixels here
+  await startInInterFont(page)
   await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: spec.project.id }, body: { kind: 'system_design', name: 'billing', title: 'Billing', scope: 'service' } })
 
   for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {

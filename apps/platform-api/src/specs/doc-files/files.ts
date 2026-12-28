@@ -227,7 +227,7 @@ async function make(env: DocumentFilesEnv, orgId: string, row: FileRow, signal: 
         : await collectFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
     await addTemplate(env, orgId, folder)
     const answer = await runMaker<DocFileMade>(folder, 'make', { ...env.maker, signal })
-    if (!('ok' in answer)) throw new MakerFailed(answer.refused === 'no_font' ? 'no_font' : 'failed')
+    if (!('ok' in answer)) throw new MakerFailed(answer.refused === 'no_font' || answer.refused === 'not_one_page' ? answer.refused : 'failed')
     const file = Bun.file(join(folder, 'out'))
     const fileName = `${collected.name}.${row.request.format}`
     const object = await env.objects.putFromServer({

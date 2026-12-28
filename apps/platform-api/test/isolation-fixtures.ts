@@ -2593,6 +2593,26 @@ function drawingFixture(make: (d: { projectId: string; documentId: string; drawi
   }
 }
 
+/** PGE-7: a one-page summary of A's product, that A's owner called right. */
+function summaryFixture(make: (s: { projectId: string; documentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const at = new Date(ctx.world.clock.now)
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const { id: documentId } = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => createProjectDoc(tx, sctx, { userId: owner, source: 'person' }, p.projectId, { kind: 'product', name: `a-secret-summary-${p.key.toLowerCase()}`, title: 'A secret summary' }),
+        { userId: owner },
+      )
+      await ctx.world.t.admin`insert into document_summaries (document_id, org_id, project_id, of_kind, sources, made_by, made_at, compared_at) values (${documentId}, ${A(ctx)}, ${p.projectId}, 'product', '[]'::jsonb, ${owner}, ${at}, ${at})`
+      const input = make({ projectId: p.projectId, documentId }, ctx)
+      return { input, ids: [...p.ids, documentId, 'A secret summary'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** DSI-7: a test set of A with one run. */
 function aiTestSetFixture(make: (s: { projectId: string; setId: string; resultId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -4241,9 +4261,11 @@ function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'appro
       const rules = { content: { own: [{ name: 'a-secret-list', words: [word] }] } }
       const seal = (label: string, id: string, value: unknown) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, JSON.stringify(value))))
       await db`delete from studio_content_rules where org_id = ${A(ctx)}`
+      // the page about signing shows a limited number of keys, and a run of all requests makes one here each time
+      await db`delete from studio_signing_keys where org_id = ${A(ctx)} and name = 'A secret key of A for rules'`
       await db`
         insert into studio_signing_keys (id, org_id, name, public_key, key_id, created_by, created_at, replaced_at)
-        values (${key}, ${A(ctx)}, 'A secret key of A', 'a public key', ${digest}, ${userId}, now(), now())`
+        values (${key}, ${A(ctx)}, 'A secret key of A for rules', 'a public key', ${digest}, ${userId}, now(), now())`
       await db`
         insert into studio_content_rules (org_id, id, number, state, revision, rules_encrypted, written_by, changed_by, changed_at, asked_by, asked_at, asked_words, approved_by, approved_at, approved_words, file_encrypted, signed_by, signed_at, signed_with, digest, file_bytes)
         values (${A(ctx)}, ${signed}, 1, 'signed', 1, ${await seal('studio-content-rules', signed, rules)}, array[${userId}]::uuid[], ${userId}, now(), ${userId}, now(), ${why}, ${userId}, now(), ${why}, ${await seal('studio-content-rules-file', signed, { file: word })}, ${userId}, now(), ${key}, ${digest}, 9)`
@@ -4277,6 +4299,23 @@ function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Reco
         ...(request.body !== undefined && { body: request.body }),
       })
       return { input: make(A(ctx)), ids: [...p.ids, id, title, caseId, 'a-secret-rule', 'a secret input of A', '5e'.repeat(32)], mixed: make(B(ctx)) }
+    },
+  }
+}
+
+/** QUA-6: the numbers of a test report of a project of A. */
+function studioTrendFixture({ ofOne, query }: { ofOne?: true; query?: Record<string, string> } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const id = Bun.randomUUIDv7()
+      const title = `a-secret-test-${++n}`
+      const numbers = JSON.stringify({ tests: 1, right: 0, runs: 1, rightRuns: 0, costUsd: 0.01, ms: 100, judges: [] })
+      await ctx.world.t.admin`
+        insert into studio_test_numbers (org_id, id, project_id, project_version, digest, source, added_at, test_set, result, tested_at, numbers, outcomes)
+        values (${A(ctx)}, ${id}, ${p.projectId}, 1, ${'5e'.repeat(32)}, 'file', now(), ${'5f'.repeat(32)}, 'failed', now(), ${numbers}::text::jsonb, ${JSON.stringify({ right: [], wrong: [{ id: title, title }] })}::text::jsonb)`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(ofOne && { reportId: id }) }, ...(query && { query }) })
+      return { input: make(A(ctx)), ids: [...p.ids, id, title, '5e'.repeat(32), '5f'.repeat(32)], mixed: make(B(ctx)) }
     },
   }
 }
@@ -4463,6 +4502,24 @@ function studioTryFixture(request: { ofProject?: true; body?: unknown } = {}): I
       await db`insert into studio_tries (org_id, id, project_id, group_id, start_kind, start_id) values (${A(ctx)}, ${tryId}, ${p.projectId}, ${tryId}, 'workflow', 'secret-workflow')`
       const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(!request.ofProject && { tryId }) }, ...(request.body !== undefined && { body: request.body }) })
       return { input: make(A(ctx)), ids: [...p.ids, tryId, runtimeId, name, 'secret-area', 'secret-workflow', 'a secret input'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
+/** FLW-10: a fixture of a route about an answer that somebody of A pinned for the tries of a project. */
+function studioTryPinFixture(request: { ofProject?: true } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const id = Bun.randomUUIDv7()
+      const what = { what: { kind: 'step', workflow: 'secret-workflow', step: 'secret-step' }, output: 'a secret answer' }
+      const pin = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'studio-try-pin', id }, JSON.stringify(what))))
+      const { userId } = ctx.members.A.editor
+      await ctx.world.t.admin`
+        insert into studio_try_pins (org_id, id, project_id, place_hash, pin_encrypted, bytes, answered_at, pinned_by, pinned_at, used_at)
+        values (${A(ctx)}, ${id}, ${p.projectId}, sha256(${id}::bytea), ${pin}, 1, now(), ${userId}, now(), now())`
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, ...(!request.ofProject && { pinId: id }) } })
+      return { input: make(A(ctx)), ids: [...p.ids, id, 'secret-workflow', 'secret-step', 'a secret answer'], mixed: make(B(ctx)) }
     },
   }
 }
@@ -6534,6 +6591,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCases.comment': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { body: 'Written by B' } })),
   'specs.testCases.attachments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   // OLD-8: A's test data; B's members get 404, nothing of A (no name, column or value), and nothing is made, kept, changed or deleted
+  'specs.summaries.get': summaryFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId } })),
+  'specs.summaries.confirm': summaryFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: { right: true, seen: 'B was here' } })),
+  'specs.summaries.list': summaryFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),
   'specs.drawings.list': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId } })),
   'specs.drawings.create': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId }, body: { kind: 'clickable', title: 'B was here', html: '<!doctype html><title>B</title><p>B</p>', documentId: d.documentId } })),
   'specs.drawings.ofDocument': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d.documentId } })),
@@ -7285,6 +7345,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.tests.cases': studioTestsFixture({ ofSet: true }),
   'studio.tests.decide': studioTestsFixture({ ofCase: true, body: { revision: 1, who: 'nobody' } }),
   'studio.tests.lock': studioTestsFixture({ ofSet: true, body: { share: 10 } }),
+  'studio.testReports.list': studioTrendFixture(),
+  'studio.testReports.get': studioTrendFixture({ ofOne: true }),
+  'studio.testReports.file': studioTrendFixture({ query: { format: 'json' } }),
   'studio.caseTests.list': studioCaseTestFixture({ ofOne: false }),
   'studio.caseTests.get': studioCaseTestFixture(),
   'studio.caseTests.take': studioCaseTestFixture(),
@@ -7317,6 +7380,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.tryFiles.add': studioProjectFixture({ query: { name: 'by-b.txt' } }),
   'studio.tryFiles.delete': studioTryFileFixture(),
   'studio.tryFiles.text': studioTryFileFixture(),
+  'studio.tryPins.list': studioTryPinFixture({ ofProject: true }),
+  'studio.tryPins.add': studioProjectFixture({ body: { tryId: crypto.randomUUID(), step: 'by-b', for: 'project' } }),
+  'studio.tryPins.delete': studioTryPinFixture(),
   'studio.runtimes.list': {
     setup: async (ctx) => {
       const { ids } = await studioRuntimeFixture().setup!(ctx)

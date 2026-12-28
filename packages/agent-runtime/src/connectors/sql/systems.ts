@@ -2,6 +2,7 @@
  * Every database that a connection can lead to. A further one needs a file with its `Session`, its settings (settings.ts), readers for the map
  * (`@nexgile/agent-ontology/from-sql` and `/checks`) and a place in this list. Nothing else knows which systems there are.
  */
+import { HOST_OF_BIGQUERY } from '@nexgile/agent-connectors/secrets'
 import { bigqueryRows, databricksRows, mysqlRows, oracleRows, postgresRows, redshiftRows, snowflakeRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
 import { bigqueryReader, databricksReader, mysqlReader, oracleReader, postgresReader, redshiftReader, snowflakeReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
 import type { AccountReport, Around, Session } from './driver.ts'
@@ -11,7 +12,7 @@ import { openPostgres } from './postgres.ts'
 import type { DatabaseSecret } from './secret.ts'
 import { MOST_SECONDS, type SettingsOf, type SqlSettings, type SystemName } from './settings.ts'
 import { openSqlServer } from './sqlserver.ts'
-import { accountForBigQuery, HOST_OF_BIGQUERY, openBigQuery } from './warehouse/bigquery.ts'
+import { accountForBigQuery, openBigQuery } from './warehouse/bigquery.ts'
 import { openDatabricks } from './warehouse/databricks.ts'
 import { accountForRedshift, openRedshift } from './warehouse/redshift.ts'
 import { openSnowflake } from './warehouse/snowflake.ts'

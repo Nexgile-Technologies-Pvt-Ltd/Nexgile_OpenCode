@@ -1,5 +1,5 @@
 /**
- * PGE-6 without a browser: the words of each of the seven kinds, their order among the other cards of a page, the reasons of "Not now", the
+ * PGE-6 without a browser: the words of each kind, their order among the other cards of a page, the reasons of "Not now", the
  * list in the history, which events are a reason to ask again, and the cards themselves (0, 1, 2, 3 and 9, folded while the agent works).
  * The presses are in `e2e/specs/specs-document-alerts.e2e.ts`; what is an alert, the server decides (`page-alerts.integration.ts`).
  */
@@ -26,6 +26,7 @@ const ALERTS: { [K in PageAlertKind]: Extract<PageAlert, { kind: K }> } = {
   flags: { ...common, kind: 'flags', count: 6, threadId: ID(1), kinds: [{ kind: 'contradicts', count: 1 }, { kind: 'missing', count: 3 }, { kind: 'unclear', count: 2 }] },
   untested: { ...common, kind: 'untested', count: 5, criteria: ['1.1', '1.2', '2.1'], of: 9 },
   source_changed: { ...common, kind: 'source_changed' },
+  summary_behind: { ...common, kind: 'summary_behind', count: 2, titles: ['Saved basket', 'Payments'], gone: 0 },
   design_behind: { ...common, kind: 'design_behind', because: 'requirements', source: { documentId: ID(2), kind: 'requirements', versionId: ID(3) }, spec: null },
   ready: { ...common, kind: 'ready', phase: 'requirements' },
 }
@@ -40,6 +41,7 @@ describe('the words', () => {
       flags: ['6 open flags on this page', '1 contradicts, 3 missing, and 2 unclear.'],
       untested: ['5 criteria have no test', 'No test checks 1.1, 1.2, 2.1 and 2 more.'],
       source_changed: ['A source of this page has changed', 'See whether this page still says the right thing.'],
+      summary_behind: ['2 sources changed', 'Saved basket and Payments are newer than this page.'],
       design_behind: ['The design is out of date', 'The requirements were changed on Dec 20, 2026, after the design was written.'],
       ready: ['Ready for approval', 'Nothing is open on this page. Ask somebody to approve it.'],
     })

@@ -21,6 +21,7 @@ import { MadeUpAgentMemory } from './made-up-agent-memory.ts'
 import { MadeUpKeptValues } from './made-up-kept-values.ts'
 import { MemorySourceAnswers } from './memory-sources.ts'
 import { MemoryBudgets, MemoryRights } from './memory-teams.ts'
+import { MemoryWrittenFiles } from './memory-written-files.ts'
 import { ScriptedModel } from './scripted-model.ts'
 
 export interface MemoryWorkflowsOptions {
@@ -63,6 +64,7 @@ export class MemoryWorkflows {
   readonly memory = new MadeUpAgentMemory()
   readonly kept = new MadeUpKeptValues((runId) => this.repeated(runId))
   readonly files: MemoryCaseFiles
+  readonly writtenFiles = new MemoryWrittenFiles()
   readonly questions = new MemoryQuestions(() => this.engine)
   readonly gateway: ActionGateway
   readonly waits: Array<Parameters<EventWaits['expect']>[0]> = []
@@ -101,6 +103,7 @@ export class MemoryWorkflows {
       budgets: this.budgets,
       sources: this.sources,
       files: this.files,
+      writtenFiles: this.writtenFiles,
       memory: this.memory,
       kept: this.kept,
       record: this.record,

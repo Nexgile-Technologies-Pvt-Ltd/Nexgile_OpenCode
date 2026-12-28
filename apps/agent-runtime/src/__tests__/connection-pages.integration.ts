@@ -219,7 +219,7 @@ describe('a new secret, and the one before that goes on for a while', () => {
     // the right one again, and nothing of before beside it
     expect(await put('keys', WAYS.aws!.secret)).toMatchObject({ status: 200 })
     expect([await timesOf('keys'), await delivery('keys')]).toEqual([{ endsAt: null, oldUntil: null, mayGoOn: true }, 'W-77'])
-    expect((await api('GET', '/connections/keys/changes')).changes.map(({ what }: { what: string }) => what)).toEqual(['secret_stored', 'old_secret_ended', 'secret_stored', 'secret_stored'])
+    expect((await api('GET', '/connections/keys/changes')).changes.map(({ what }: { what: string }) => what)).toEqual(['secret_stored', 'old_secret_ended', 'secret_stored', 'secret_stored', 'added'])
   })
 
   test('its end is given with it or later, and a certificate says its own', async () => {

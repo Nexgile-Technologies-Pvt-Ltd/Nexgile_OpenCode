@@ -40,10 +40,11 @@ export function useMeeting(client: MeetingClient, orgId: string, projectId: stri
   const isAsked = isOpenedFor || askedFor === file.id
   const isRead = isOn && (isAsked || mayBeMeeting(file))
   const { currentVersion } = file
-  // a new text of the file: its cards are of the one before
+  const area = file.private?.projectId ?? null
+  // a new text of the file: its cards are of the one before. Kept private or published (KNW-3): they went, or it can be read now
   useEffect(() => {
     if (isRead) void store.load()
-  }, [isRead, store, currentVersion])
+  }, [isRead, store, currentVersion, area])
   useProjectEventsOf(orgId, isRead ? projectId : null, (event) => EVENTS.has(event.type), () => void store.load())
   usePeriodicRefresh(() => {
     if (isRead) void store.load()

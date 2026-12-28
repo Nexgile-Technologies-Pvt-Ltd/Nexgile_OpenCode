@@ -44,7 +44,7 @@ import { holds } from '../support/waits.ts'
 import { en } from '../support/session-checks.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
@@ -58,6 +58,8 @@ const chat = (page: Page) => drawer(page).locator('[data-agent-chat]')
 const answer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
 const card = (page: Page) => chat(page).locator('[data-chat-questions]').last()
 const strip = (page: Page) => drawer(page).locator('[data-get-started-strip]')
+/** What the project's home always has: its features before the new screens, where the person was on them. */
+const homeOf = (page: Page) => page.locator(HAS_NEW_SCREENS ? '[data-home-continue]' : '[data-spec-list-section]')
 const block = (page: Page) => page.locator('[data-get-started-block]')
 const button = (page: Page) => block(page).locator('[data-get-started]')
 
@@ -281,7 +283,7 @@ test.describe('Get started with runner containers', () => {
     // a Viewer: no block; a Commenter: the block (they may suggest)
     const viewer = team.people[VIEWER]!.page
     await viewer.goto(j.home)
-    await expect(viewer.locator('[data-spec-list-section]')).toBeVisible({ timeout: 60_000 })
+    await expect(homeOf(viewer)).toBeVisible({ timeout: 60_000 })
     await expect(block(viewer)).toHaveCount(0)
     const cal = team.people[CAL]!.page
     await cal.goto(j.home)
@@ -289,11 +291,12 @@ test.describe('Get started with runner containers', () => {
 
     const ana = team.people[ANA]!.page
     await ana.goto(j.home)
-    await expect(button(ana)).toHaveText(en('specs.agent.getStarted.button'), { timeout: 60_000 })
-    // the checklist above has a "Get started" of its own: this button's name tells them apart
-    await expect(button(ana)).toHaveAccessibleName(en('specs.agent.getStarted.buttonLabel'))
-    await expect(ana.getByRole('button', { name: en('specs.agent.getStarted.buttonLabel'), exact: true })).toHaveCount(1)
-    await expect(block(ana)).toContainText(en('specs.agent.getStarted.title'))
+    await expect(button(ana)).toHaveText(en(HAS_NEW_SCREENS ? 'specs.agent.getStarted.planButton' : 'specs.agent.getStarted.button'), { timeout: 60_000 })
+    // the checklist above, and the menu of the new screens, have a "Get started" of their own: this button's name tells them apart
+    const name = en(HAS_NEW_SCREENS ? 'specs.agent.getStarted.planButton' : 'specs.agent.getStarted.buttonLabel')
+    await expect(button(ana)).toHaveAccessibleName(name)
+    await expect(ana.getByRole('button', { name, exact: true })).toHaveCount(1)
+    await expect(block(ana)).toContainText(en(HAS_NEW_SCREENS ? 'specs.agent.getStarted.planTitle' : 'specs.agent.getStarted.title'))
     await expect(block(ana).locator('[data-get-started-resumes]')).toHaveCount(0)
     await expectNoSeriousViolations(ana)
 
@@ -457,7 +460,7 @@ test.describe('Get started with runner containers', () => {
     await drawer(ana).locator('[data-agent-drawer-close]').click()
     await expect(drawer(ana)).toHaveCount(0)
     await ana.reload()
-    await expect(ana.locator(`[data-spec-row="tool-catalogue"]`)).toBeVisible({ timeout: 60_000 })
+    await expect(HAS_NEW_SCREENS ? homeOf(ana) : ana.locator('[data-spec-row="tool-catalogue"]')).toBeVisible({ timeout: 60_000 })
     await expect(block(ana)).toHaveCount(0)
     await expect(drawer(ana), 'the drawer stays closed over the reload').toHaveCount(0)
 
@@ -706,7 +709,7 @@ test.describe('Get started for a product partly built, partly new', () => {
     await expect(areasBlock(cal).locator('[data-area-dismiss]')).toHaveCount(0)
     const viewer = team.people[VIEWER]!.page
     await viewer.goto(j.home)
-    await expect(viewer.locator('[data-spec-list-section]')).toBeVisible({ timeout: 60_000 })
+    await expect(homeOf(viewer)).toBeVisible({ timeout: 60_000 })
     await expect(areasBlock(viewer)).toHaveCount(0)
 
     // 6. dismissed for the project: a double click dismisses once, Undo takes it back, by keyboard too
@@ -786,7 +789,7 @@ test.describe('Get started for a product partly built, partly new', () => {
     try {
       await expect(async () => {
         await ana.reload()
-        await expect(ana.locator('[data-spec-list-section]')).toBeVisible()
+        await expect(homeOf(ana)).toBeVisible()
         await expect(areasBlock(ana)).toHaveCount(0, { timeout: 2_000 })
       }).toPass({ timeout: 90_000 })
     } finally {
@@ -844,7 +847,7 @@ test.describe('Get started without a turn', () => {
     try {
       await expect(async () => {
         await ana.reload()
-        await expect(ana.locator('[data-spec-list-section]')).toBeVisible()
+        await expect(homeOf(ana)).toBeVisible()
         await expect(block(ana)).toHaveCount(0, { timeout: 2_000 })
       }).toPass({ timeout: 90_000 })
     } finally {
@@ -858,7 +861,7 @@ test.describe('Get started without a turn', () => {
         expect(await clientOf(team).call('specs.workflows.get', { params: { orgId: team.orgId, projectId, workflow: 'get_started' } }).then(() => 200, (e: { status?: number }) => e.status)).toBe(404)
       }).toPass({ timeout: 90_000 })
       await ana.reload()
-      await expect(ana.locator('[data-spec-list-section]')).toBeVisible()
+      await expect(homeOf(ana)).toBeVisible()
       await expect(block(ana)).toHaveCount(0)
       await ana.locator('[data-agent-drawer-toggle]').click()
       await expect(drawer(ana)).toBeVisible()

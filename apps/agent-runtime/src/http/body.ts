@@ -82,9 +82,9 @@ export function readPieces(request: Request, { type, max }: { type: string; max:
   }
 }
 
-export async function readJson(request: Request, max: number, places: Places): Promise<unknown> {
+export async function readJson(request: Request, max: number, places: Places, types: readonly string[] = ['application/json']): Promise<unknown> {
   // a form of another site cannot send this type, so the check is also a wall against it
-  if (!/^application\/json\s*(?:;|$)/i.test(request.headers.get('content-type') ?? '')) throw new HttpError('wrong_type', 'Send the body as application/json.')
+  assertType(request, types)
   const bytes = await readBody(request, max, places)
   if (isLarge(request, max)) places.push(await atWork.turn())
   try {

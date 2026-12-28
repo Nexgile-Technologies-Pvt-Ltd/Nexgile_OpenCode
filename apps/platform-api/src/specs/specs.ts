@@ -18,7 +18,7 @@ import { ApiError } from '../http/errors.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specJson, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { getSpecBySlug, listDeletedSpecs, listSpecs, specView } from './reads.ts'
 import { setSpecFeatures } from './features.ts'
-import { FOLDERS_FLAG, placeNewSpec } from './folders/service.ts'
+import { FOLDERS_FLAG, placeNew } from './folders/service.ts'
 import { requireTemplateOn } from './starter-templates.ts'
 import { createSpec, deleteSpec, getSpecRow, purgeDateOf, restoreSpec, SPECS_RETENTION_DAYS, updateSpec } from './store.ts'
 
@@ -53,7 +53,7 @@ export function specHandlers(deps: AppDeps): Pick<Handlers<R>, SpecRoutes> {
         // DOC-1: the features the new spec changes, in the same transaction (a feature that is not the project's undoes the spec)
         if (features && features.length > 0) await setSpecFeatures(tx, sctx, actorOf(ctx), spec.id, features)
         // DOC-7: the folder it goes into, last (a folder that is not the project's undoes the spec)
-        if (folderId) await placeNewSpec(tx, params.projectId, spec.id, folderId)
+        if (folderId) await placeNew(tx, params.projectId, { kind: 'spec', id: spec.id }, folderId)
         return specJson({ spec, documents })
       },
     },

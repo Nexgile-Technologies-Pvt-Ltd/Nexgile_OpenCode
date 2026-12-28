@@ -11,7 +11,7 @@ import { usedInWords } from '../words.ts'
 import type { TalkPlace } from './Card.tsx'
 
 /** Loaded when somebody opens a line: few do. */
-const BEHIND = { path: 'chat/behind-tool', load: async () => (await withLateTexts(import('./BehindTool.tsx'), 'chat')).BehindTool }
+const BEHIND = { path: 'chat/behind-tool', load: async () => (await withLateTexts(import('./BehindTool.tsx'), 'chat', 'inbox.data')).BehindTool }
 
 export interface ToolLinesProps {
   place: TalkPlace

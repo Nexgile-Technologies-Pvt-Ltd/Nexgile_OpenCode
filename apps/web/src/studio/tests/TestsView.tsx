@@ -28,8 +28,9 @@ import { fieldsOf } from './values'
 
 const JudgesPage = lazy(() => import('../judges/JudgesPage').then((module) => ({ default: module.JudgesPage })))
 const ProposedPage = lazy(() => import('../proposed/ProposedPage').then((module) => ({ default: module.ProposedPage })))
+const ReportPage = lazy(() => import('../trend/ReportPage').then((module) => ({ default: module.ReportPage })))
 /** They stand behind the switch `studio.gaps.qua`, read something else than the page with all tests, and say themselves when they are there. */
-const OF_QUALITY: ReadonlySet<string | null> = new Set(['judges', 'proposed'])
+const OF_QUALITY: ReadonlySet<string | null> = new Set(['judges', 'proposed', 'report'])
 
 export default function TestsView({ project, version, read, mayEdit, onReload, client = platform }: ProjectViewProps & { client?: StudioClient }) {
   const { t } = useTranslation()
@@ -52,7 +53,7 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
   const heading = useRef<HTMLHeadingElement>(null)
   const moving = useRef<TakeFocus | null>(null)
   // The person may have gone on by the time of the answer, and its words are not about what they see now
-  const isStillThere = useStillAt(`${place.set} ${place.page} ${place.list} ${place.proposal}`)
+  const isStillThere = useStillAt(`${place.set} ${place.page} ${place.list} ${place.proposal} ${place.report}`)
   const go = (to: Partial<TestsPlace>, words: string, focus: TakeFocus) => {
     if (!isStillThere()) return
     moving.current = focus
@@ -90,10 +91,15 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
         <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:sr-only" data-tests-done="">{done}</p>
         {error !== null && !isOfQuality && <Problem error={error} onRetry={again} />}
         {!tests && error === null && !isOfQuality && <LoadingRows label={t('studio.tests.reading')} />}
-        {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} hasQuality={hasQuality} onChanged={again} onReload={onReload} />}
+        {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} hasQuality={hasQuality} place={place} version={version} onChanged={again} onReload={onReload} />}
         {place.page === 'judges' && (
           <Suspense fallback={<LoadingRows label={t('studio.judges.reading')} />}>
             <JudgesPage {...shared} onShown={settle} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />
+          </Suspense>
+        )}
+        {place.page === 'report' && (
+          <Suspense fallback={<LoadingRows label={t('studio.trend.reading')} />}>
+            <ReportPage {...shared} key={place.report} onShown={settle} id={place.report} />
           </Suspense>
         )}
         {place.page === 'proposed' && (

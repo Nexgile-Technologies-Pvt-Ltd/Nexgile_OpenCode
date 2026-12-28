@@ -3635,6 +3635,10 @@ actions:
     output:
     - {stage: contractsent, name: Contract Sent, pipeline: default, pipelineName: Sales Pipeline, isClosed: false}
     - {stage: closedwon, name: Closed Won, pipeline: default, pipelineName: Sales Pipeline, isClosed: true}
+  - input: {}
+    request: {method: GET, path: /crm/pipelines/2026-09/deals}
+    answer: {results: []}
+    output: []
   list-ticket-stages:
   - input: {}
     request: {method: GET, path: /crm/pipelines/2026-09/tickets}
@@ -3663,6 +3667,10 @@ actions:
     output:
     - {stage: '1', name: New, pipeline: '0', pipelineName: Support Pipeline, isClosed: false}
     - {stage: '4', name: Closed, pipeline: '0', pipelineName: Support Pipeline, isClosed: true}
+  - input: {}
+    request: {method: GET, path: /crm/pipelines/2026-09/tickets}
+    answer: {results: []}
+    output: []
   find-colleagues:
   - input: {mail: mia@acme.test}
     request:
@@ -3748,6 +3756,14 @@ actions:
 
         Was tun?', at: '2027-03-29T18:47:59.949Z'}
     - {message: m-2, thread: '176347007', from: Mia Member, isFromCustomer: false, isPublic: false, text: Sie ruft morgen an, at: '2027-03-29T19:00:00Z'}
+  # nobody has written in this ticket
+  - input: {ticket: '4444888857'}
+    request:
+      method: GET
+      path: /conversations/conversations/2026-09/threads
+      query: {associatedTicketId: '4444888857', limit: '100'}
+    answer: {results: []}
+    output: []
   answer-customer:
   - input: {ticket: '4444888856', text: 'Bitte ziehen Sie den Stecker.
 

@@ -37,7 +37,7 @@ beforeAll(async () => {
   values = new MadeUpValues(SEED, microsoft)
   const { url } = values
   boxes = await answeringBoxes((call) => values.script(call))
-  t = await createInstallation((text) => `${withFeatures('memory', 'sealed_box')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
+  t = await createInstallation((text) => `${withFeatures('files', 'memory', 'sealed_box')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
       mine: { kind: http, settings: { url: "${url}", sign_in: { person: { authorize_url: "${url}/authorize", token_url: "${url}/token", client_id: agents, client_in: body } } }, secret: { env: CLIENT } }
       ours: { kind: http, settings: { url: "${url}", sign_in: bearer }, secret: { env: ACCOUNT } }
       far: { kind: worker }
@@ -229,9 +229,9 @@ async function look(name: Name, path: string, asked: string | null = null, metho
 
 async function lookAt(run: string): Promise<void> {
   const { body } = await get('ada', `/runs/${run}/events`)
-  const [approvals, actions, unknown, questions, made, programs] = [new Set<string>(), new Set<string>(), new Set<string>(), new Map<string, string>(), new Map<string, number>(), new Set<number>()]
+  const [approvals, actions, unknown, questions, made, programs] = [new Set<string>(), new Set<string>(), new Set<string>(), new Map<string, string>(), new Map<string, { number: number; isFirst: boolean }>(), new Set<number>()]
   for (const { event, number, actor } of body.events) {
-    if (event.type === 'file.made') made.set(event.file, number)
+    if ((event.type === 'file.made' || event.type === 'file.written') && !made.has(event.file)) made.set(event.file, { number, isFirst: event.isNew !== false })
     if (event.type === 'code.ended' && actor.kind === 'agent') programs.add(number)
     if (event.approvalId) approvals.add(event.approvalId)
     if (event.type === 'question.asked') questions.set(event.questionId, event.role)
@@ -246,11 +246,12 @@ async function lookAt(run: string): Promise<void> {
     for (const id of actions) await look(name, `/actions/${id}`)
     for (const id of unknown) await look(name, `/unknown-results/${id}`)
     const seen = made.size === 0 ? [] : ((await get(name, `/runs/${run}/events`)).body.events ?? [])
-    for (const [id, number] of made) {
+    for (const [id, { number, isFirst }] of made) {
       for (const part of ['', '/table', '/content']) await look(name, `/files/${id}${part}`)
       // whoever reads in the record what was written opens the file too, and nobody else does but Lea, who decides
       const [isSeen, isOpen] = [seen.some((one: { number: number; values: string }) => one.number === number && one.values === 'shown'), (await get(name, `/files/${id}`)).status === 200]
-      if (isSeen !== isOpen && name !== 'lea') found.set(`${name} /files/… is ${isOpen ? 'open' : 'closed'}, and its event is ${isSeen ? 'shown' : 'hidden'}`, `${run} ${number}`)
+      // what another run of the case has written before is open to whoever reads it there
+      if (isSeen !== isOpen && name !== 'lea' && !(isOpen && !isFirst)) found.set(`${name} /files/… is ${isOpen ? 'open' : 'closed'}, and its event is ${isSeen ? 'shown' : 'hidden'}`, `${run} ${number}`)
     }
     for (const number of programs) await look(name, `/runs/${run}/programs/${number}/again`, null, 'POST')
   }

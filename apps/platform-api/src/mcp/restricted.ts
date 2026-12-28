@@ -74,6 +74,8 @@ export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Ru
   propose_test_data: (input) => input.plan !== undefined,
   // a draft of its person, who shows it to everybody with one press
   propose_drawing: 'waits',
+  // a new one is a card, and Create asks; the suggestions on one that exists are there at once
+  propose_summary: (input) => input.summary !== undefined && input.statements !== undefined,
   propose_parity: 'waits',
   propose_goal_links: withList('links'),
   propose_difference_reasons: withList('reasons'),

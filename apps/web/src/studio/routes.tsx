@@ -34,6 +34,7 @@ const ProgramsPage = lazy(() => import('./programs/ProgramsPage'))
 const AccessPage = lazy(() => import('./access/AccessPage'))
 const GroupPage = lazy(() => import('./access/GroupPage'))
 const UnitsPage = lazy(() => import('./units/UnitsPage'))
+const ContentRulesPage = lazy(() => import('./content-rules/ContentRulesPage'))
 const TextsPage = lazy(() => import('./texts/TextsPage'))
 const NewTextPage = lazy(() => import('./texts/TextPage').then(({ NewTextPage: page }) => ({ default: page })))
 const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page }) => ({ default: page })))
@@ -77,6 +78,8 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.access.loading')} />}><GroupPage groupId={route.groupId} /></Suspense>
     case 'units':
       return <WithGap group="org" loading={t('studio.unit.reading')}><UnitsPage unitId={route.unitId} /></WithGap>
+    case 'contentRules':
+      return <WithGap group="saf" loading={t('studio.contentRules.reading')}><ContentRulesPage /></WithGap>
     case 'texts':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.texts.loading')} />}><TextsPage /></Suspense>
     case 'newText':

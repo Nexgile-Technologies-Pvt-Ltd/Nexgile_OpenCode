@@ -109,7 +109,7 @@ const hears = async (what: string | RegExp, person: string | null = 'mia', name?
 
 describe('on the page', () => {
   test('nobody has set it up: the page says what there is, and the address knows nobody', async () => {
-    expect(await listed()).toEqual({ channels: [], others: [{ channel: 'teams', title: 'Microsoft Teams' }, { channel: 'slack', title: 'Slack' }] })
+    expect(await listed()).toEqual({ channels: [], others: [{ channel: 'teams', title: 'Microsoft Teams' }, { channel: 'slack', title: 'Slack' }, { channel: 'telegram', title: 'Telegram' }] })
     const now = await channel()
     expect(now).toMatchObject({
       channel: 'teams', title: 'Microsoft Teams', from: null, change: null, settings: null, isReady: false, canKnowPeople: true, hasAppFile: true, canChange: true, timeZone: 'Europe/Berlin',
@@ -131,7 +131,7 @@ describe('on the page', () => {
     desk.script = ({ answers }): Says => (answers.length === 0 ? { tool: 'get-invoice', input: { invoiceId: 'INV-1' } } : answers.length === 1 ? { tool: 'find-rules', input: { question: 'How long can a lamp be returned?' } } : 'INV-1 is **paid** [source 1]. A lamp can go back within 30 days [source 2].')
     expect(await save({ ...TEAMS, knowsPeople: true }, { secret: SECRET })).toMatchObject({ status: 200, state: 'changed', proposal: null })
     expect((await listed()).channels).toMatchObject([{ channel: 'teams', title: 'Microsoft Teams', state: 'works', bot: 'Finance agents', agents: [{ id: 'helpdesk.refunds', title: 'Refunds' }], address: 'https://tools.example.com/agents/api/v1/channels/teams/finance' }])
-    expect((await listed()).others).toEqual([{ channel: 'slack', title: 'Slack' }])
+    expect((await listed()).others).toEqual([{ channel: 'slack', title: 'Slack' }, { channel: 'telegram', title: 'Telegram' }])
     const now = await channel()
     expect(now).toMatchObject({ from: 'page', isReady: true, settings: { ...TEAMS, knowsPeople: true }, secrets: [{ name: 'secret', state: 'kept', changedBy: { id: ada.id, name: 'Ada' } }, { name: 'certificate', state: 'missing' }] })
     expect(JSON.stringify([now, await listed()])).not.toContain(SECRET)
@@ -313,7 +313,7 @@ describe('on the page', () => {
   test('taken away, its address knows nobody, its secret is gone, and it can be set up anew', async () => {
     await save({ ...TEAMS, knowsPeople: true }, { secret: SECRET })
     await takeAway()
-    expect(await listed()).toEqual({ channels: [], others: [{ channel: 'teams', title: 'Microsoft Teams' }, { channel: 'slack', title: 'Slack' }] })
+    expect(await listed()).toEqual({ channels: [], others: [{ channel: 'teams', title: 'Microsoft Teams' }, { channel: 'slack', title: 'Slack' }, { channel: 'telegram', title: 'Telegram' }] })
     expect((await channel()).secrets[0].state).toBe('missing')
     const { answer } = await teams.do('teams', 'say', { person: 'mia', text: 'Hello?' })
     expect(answer.status).toBe(401)
@@ -448,7 +448,7 @@ test('the page says whether Teams can reach this Runtime at all', async () => {
   await t.owner`update channels set last_at = null`
   const { runtime } = program
   const reach = async (origin: string, lookup: (host: string) => Promise<string[]>) =>
-    (await new SavedChannels({ ...runtime, settings: { ...runtime.settings, address: { ...runtime.settings.address, origin } }, desk: runtime.settingsDesk, lookup }).get('finance', 'teams'))!.reach
+    (await new SavedChannels({ ...runtime, settings: { ...runtime.settings, address: { ...runtime.settings.address, origin } }, desk: runtime.settingsDesk, setAsking: () => Promise.resolve(), lookup }).get('finance', 'teams'))!.reach
   const at = (...numbers: string[]) => () => Promise.resolve(numbers)
   expect(await reach('https://agents.acme.test', at('93.184.216.34'))).toBe('open')
   expect(await reach('https://agents.acme.test', at('10.0.0.7'))).toBe('inside')

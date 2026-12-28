@@ -165,10 +165,13 @@ export class Redshift implements Warehouse {
     // what is left when the warehouse had to wake up first
     const leftMs = Math.min(sending.timeoutMs, sending.withinMs - (performance.now() - begin) - 500)
     const mark = randomUUID()
+    // after a question that failed nobody believes that it is still awake, and whoever asked it has waited until it was
+    this.around.kept.delete('awake')
+    const wokenMs = this.wokenMs
+    this.wokenMs = 0
     const answer = await this.run(made, { ...sending, timeoutMs: Math.max(1_000, leftMs) }, signal, mark)
     this.around.kept.set('awake', this.now)
-    const ms = Math.round(performance.now() - begin + this.wokenMs)
-    this.wokenMs = 0
+    const ms = Math.round(performance.now() - begin + wokenMs)
     return { ...answer, used: { statedBytes: null, readBytes: sending.isCounted ? await this.readBytes(mark, signal) : null, ms } }
   }
 

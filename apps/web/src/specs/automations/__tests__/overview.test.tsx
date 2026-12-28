@@ -5,12 +5,13 @@
  * made, and which automations and Recommended ones are no line.
  */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, type Automation, type AutomationFacts, type AutomationLine, type AutomationOverview } from '@nexgile/platform-client'
+import { PlatformApiError, type Automation, type AutomationFacts, type AutomationLine, type AutomationOverview, type AutomationRunStatus } from '@nexgile/platform-client'
 import { IDEA_TO_CODE_LINES, LINES } from '@nexgile/spec-model/automations/lines'
 import { RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { barDay, barHeights, costWords, doneWords, dollars, failingWords, figuresOf, lineProblem, missingWords, monthOf, monthsKept, otherEntries, ownAutomations, pausedWords, runsFilterOf, switchState, together, whenWords } from '../overview-model'
 import { FailingOnes, Figures, Lines, MiniBars, type LinesProps } from '../OverviewParts'
+import { RunStatusBadge } from '../parts'
 
 const [A1, A2, A3, RUN, REPO, REPO2, ANN] = ['a001', 'a002', 'a003', 'b001', 'c001', 'c002', 'd001'].map((x) => `00000000-0000-4000-8000-00000000${x}`) as [string, string, string, string, string, string, string]
 const DAYS = [0, 0, 1, 0, 2, 4, 0, 0, 0, 1, 1, 0, 0, 3]
@@ -71,27 +72,33 @@ const withLine = (id: AutomationLine['id'], over: Partial<AutomationLine>) => ID
 
 describe('the numbers', () => {
   test('five of this month beside the month before; what waits now, what is not known and the limit are said', () => {
-    const words = figuresOf({ figures: FIGURES }).map((f) => [f.id, typeof f.value === 'string' ? f.value : en(f.value.key, f.value.values), f.notes.map((n) => en(n.key, n.values)), f.runs])
+    const words = figuresOf({ month: '2026-12', figures: FIGURES }).map((f) => [f.id, typeof f.value === 'string' ? f.value : en(f.value.key, f.value.values), f.notes.map((n) => en(n.key, n.values)), f.counts])
     expect(words).toEqual([
-      ['runs', '1,412', ['380 last month'], 'runs'],
-      ['ended_well', '396', ['300 last month'], 'ended_well'],
-      ['waited', '11', ['2 wait now', '4 last month'], 'waited'],
-      ['cost', '$61 of $200', ['Cost of 1 run not known', '$48.50 last month'], 'cost'],
-      ['found', '3 differences', ['0 last month'], null],
+      ['runs', '1,412', ['380 last month'], { runs: 'runs' }],
+      ['ended_well', '396', ['300 last month'], { runs: 'ended_well' }],
+      ['waited', '11', ['2 wait now', '4 last month'], { runs: 'waited' }],
+      ['cost', '$61 of $200', ['Cost of 1 run not known', '$48.50 last month'], { runs: 'cost' }],
+      ['found', '3 differences', ['0 last month'], { foundIn: '2026-12' }],
     ])
   })
 
   test('without differences there are four; without a limit the cost stands alone; nothing yet is 0, not empty', () => {
     const none = { runs: { now: 0, before: 0 }, endedWell: { now: 0, before: 0 }, waited: { now: 0, before: 0, open: 0 }, cost: { now: 0, before: 0, unknown: 0, limitUsd: null }, found: null }
-    expect(figuresOf({ figures: none }).map((f) => [f.value, f.notes.length])).toEqual([['0', 1], ['0', 1], ['0', 1], ['$0', 1]])
+    expect(figuresOf({ month: '2026-12', figures: none }).map((f) => [f.value, f.notes.length])).toEqual([['0', 1], ['0', 1], ['0', 1], ['$0', 1]])
   })
 
-  test('each opens the list of the runs that it counts; differences have no list', () => {
+  test('each opens the list of the runs that it counts, or of the differences that were found in the month, whatever became of them', () => {
     const html = render(<Figures overview={overview()} orgSlug="acme-dev" projectKey="NEX" />)
     for (const [id, href] of [['runs', '/o/acme-dev/specs/NEX/automations/runs"'], ['ended_well', 'runs?of=ended_well"'], ['waited', 'runs?of=waited"'], ['cost', 'runs?of=cost"']]) {
       expect(html.slice(html.indexOf(`data-automation-figure="${id}"`)).split('</li>')[0]).toContain(href!)
     }
-    expect(html.slice(html.indexOf('data-automation-figure="found"'))).not.toContain('href')
+    expect(html.slice(html.indexOf('data-automation-figure="found"'))).toContain('href="/o/acme-dev/specs/NEX/differences?found=2027-01"')
+  })
+
+  test('a run that asks a person something says so, not that it runs; one that ended, or waits for a yes, says that', () => {
+    const badge = (status: AutomationRunStatus, asks?: boolean) => textOf(render(<RunStatusBadge status={status} asks={asks} />)).trim()
+    expect([badge('running'), badge('running', false), badge('running', true)]).toEqual(['Running', 'Running', 'Waiting for an answer'])
+    expect([badge('waiting', true), badge('succeeded', true), badge('canceled', true)]).toEqual(['Waiting for approval', 'Succeeded', 'Canceled'])
   })
 
   test('amounts: whole dollars, cents, and four decimals below a cent', () => {

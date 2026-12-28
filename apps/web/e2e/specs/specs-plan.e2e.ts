@@ -13,7 +13,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu } from './support/document-actions.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, documentCalled, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { aboveList } from './support/work-items.ts'
 
 const VIEWER = 'viewer@acme.test'
@@ -82,13 +82,13 @@ test('a spec becomes an epic with its stories and tasks, from the approval to th
   // Somebody who may not approve reads what the plan waits for
   const viewer = team.people[VIEWER]!.page
   await openShown(viewer, team, planPath(team, target), viewer.locator('[data-plan-tree]'))
-  await expect(viewer.locator('[data-plan-waits-approval]')).toHaveText(en('specs.plan.waitsApproval', { file: 'tasks.md' }))
+  await expect(viewer.locator('[data-plan-waits-approval]')).toHaveText(en('specs.plan.waitsApproval', { file: documentCalled('tasks') }))
   await expect(viewer.locator('[data-plan-approve], [data-plan-make]')).toHaveCount(0)
 
   // The owner approves from here; the items arrive on both pages without a reload
   await page.locator('[data-plan-approve]').press('Enter')
   const dialog = page.locator('[data-settings-dialog="approve-phase"]')
-  await expect(dialog.locator('[data-approve-summary]')).toContainText('tasks.md')
+  await expect(dialog.locator('[data-approve-summary]')).toContainText(documentCalled('tasks'))
   await dialog.locator('[data-approve-confirm]').press('Enter')
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('[data-plan-task][data-status="ready"]')).toHaveCount(4, { timeout: 30_000 })

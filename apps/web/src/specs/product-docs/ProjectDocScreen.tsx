@@ -35,6 +35,7 @@ import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import { FeatureActions } from '../features/FeatureActions'
 import { FeatureFacts } from '../features/FeatureFacts'
 import { useQuietRead, type ReadState } from '../feature-rules/useQuietRead'
+import { forgetRecentHref } from '../home/recent'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
 import { RetirementPanel } from '../retirement/RetirementPanel'
@@ -44,6 +45,7 @@ import { SkillTree } from '../skills/SkillTree'
 import { specsProblem } from '../specs-errors'
 import { ProjectDocFacts } from './ProjectDocFacts'
 import { LIST_PATH, PROJECT_DOC_KIND_KEYS, projectDocFile, TAB_PATH, type ProjectDocTab } from './project-doc'
+import '../editor/DocumentLoading'
 
 const LIST_KEYS: Record<ProjectDocTab, string> = { product: 'specs.project.tabs.product', design: 'specs.tree.designs', skills: 'specs.project.tabs.skills', features: 'specs.project.tabs.features' }
 
@@ -84,7 +86,10 @@ export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onR
   }
   const goTo = (name: string) => navigateShell(TAB_PATH[tab](org.slug, project.key, name), { replace: true })
   const afterRename = (name: string | null) => (ready && name !== null && name !== ready.name ? goTo(name) : void onReload(true))
-  const afterDelete = () => navigateShell(LIST_PATH[tab](org.slug, project.key), { replace: true })
+  const afterDelete = () => {
+    if (session) forgetRecentHref({ userId: session.user.id, orgId: org.orgId, projectId: project.id }, window.location.pathname)
+    navigateShell(LIST_PATH[tab](org.slug, project.key), { replace: true })
+  }
   const place = { client, orgId: org.orgId, orgSlug: org.slug, project }
 
   return (

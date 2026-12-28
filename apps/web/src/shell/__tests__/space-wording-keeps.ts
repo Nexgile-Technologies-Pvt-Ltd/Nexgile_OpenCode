@@ -227,6 +227,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.codeAreas.whoCan': 'team',
   'specs.codeOwners.whoCan': 'team',
   'specs.feedback.connect.whoCan': 'team',
+  'specs.knowledge.private.about': 'team',
   'specs.members.addTitle': 'team',
   'specs.members.descriptionProgrammeReadOnly': 'team',
   'specs.members.invite': 'team',
@@ -245,6 +246,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.project.form.visibilityPrivateHint': 'team',
   'specs.project.home.emptyAskAdmin': 'team',
   'specs.project.new.notAllowed': 'team',
+  'specs.project.repositories.connectGitWho': 'team',
   'specs.skillsLibrary.publish.forbidden': 'team',
   'specs.tests.bugs.errors.assigneeNotAWriter': 'team',
   'specs.tests.errors.testerNotAWriter': 'team',
@@ -597,4 +599,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.role_request.accepted.subject': 'team',
   'web.notifications.email.role_request.made.subject': 'team',
   'web.notifications.email.role_request.made.subject_anonymous': 'team',
+  // The content rules of an organisation: a personal space has nobody who could approve one, and its page says so in place of them
+  'studio.contentRules.lacks.approver': 'team',
+  'studio.contentRules.note.nothing': 'team',
+  'studio.contentRules.own.makeSecretMore': 'team',
+  'studio.contentRules.refused.nobodyElse': 'team',
+  'studio.contentRules.review.not.role': 'team',
+  'studio.contentRules.sign.others': 'team',
 }

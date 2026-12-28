@@ -143,7 +143,7 @@ function RunActionsBar({ actions, busy, onAction }: { actions: readonly RunActio
         {actions.map((a) => button(a, 'bar'))}
       </div>
       <details ref={menu} className="relative md:hidden" data-run-menu="">
-        <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-md border border-border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.run.more')}>
+        <summary className="inline-flex h-8 cursor-pointer list-none items-center justify-center rounded-md pointer-coarse:min-w-11 border border-border px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.tests.run.more')}>
           <span aria-hidden="true">…</span>
         </summary>
         <div className="absolute right-0 z-20 mt-1 flex min-w-44 flex-col gap-1 rounded-md border border-border bg-background p-1 shadow-modal-small">{actions.map((a) => button(a, 'menu'))}</div>
@@ -354,7 +354,7 @@ function ExecutionRows({ items, tick, selected, now, onToggle, onOpen }: { items
           {items.map((e) => (
             <tr key={e.id} className="border-b border-border align-top" data-execution-row={e.caseKey} data-execution-row-result={e.result}>
               {tick && (
-                <td className="py-2 pr-2">
+                <td className="py-2 pr-2 pointer-coarse:ps-3.5 pointer-coarse:pe-4">
                   <input type="checkbox" className="size-4" checked={selected.has(e.id)} aria-label={t('specs.tests.bulk.tick', { key: e.caseKey })} onChange={(event) => onToggle([e.id], event.target.checked)} data-execution-tick={e.caseKey} />
                 </td>
               )}

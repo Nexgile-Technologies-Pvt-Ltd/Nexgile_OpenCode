@@ -1,10 +1,11 @@
 /**
  * HLP-1: **Go on** leads to a control on another page. That page is loaded first, gives the focus to its heading, and may draw the control
  * later still, so the control is looked for until it is there. On a document's page it can stand in a tab of the panel that is not open, or
- * in the folded panel: then that tab is asked for, once. The person who presses a key or the mouse meanwhile is left alone.
+ * in the folded panel: then that tab is asked for, once. On a phone the tree can lie over it: then the tree goes. The person who presses a
+ * key or the mouse meanwhile is left alone.
  */
 import { currentPath, normalisePath } from '../../shell/router'
-import { showTabOf } from '../editor/document-frame'
+import { showTabOf, uncoverText } from '../editor/document-frame'
 
 const WITHIN_MS = 15_000
 const LOOK_EVERY_MS = 100
@@ -35,6 +36,7 @@ export function focusControl(selectors: readonly string[], href: string): void {
     const behind = control || isTabAsked ? null : document.querySelector(selectors.map((one) => `[data-frame-page] ${one}`).join(', '))
     if (behind) isTabAsked = showTabOf(behind)
     if (!control || (control === marked && document.activeElement === control)) return
+    if (control.closest('[inert]')) uncoverText()
     // The page may have given it the focus itself
     if (document.activeElement !== control) control.focus({ preventScroll: true })
     control.scrollIntoView({ block: 'center' })

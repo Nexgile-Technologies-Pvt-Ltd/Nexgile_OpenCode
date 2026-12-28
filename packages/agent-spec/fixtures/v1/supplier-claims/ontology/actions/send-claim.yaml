@@ -1,0 +1,25 @@
+id: send-claim
+title: Send a claim to a supplier
+object: claim
+connection: suppliers
+call: { method: POST, path: /claims }
+input:
+  type: object
+  properties:
+    supplierId: { type: string, minLength: 1, maxLength: 40 }
+    order: { type: string, minLength: 1, maxLength: 40 }
+    total: { type: string, format: decimal, currency: EUR, minimum: "0.01" }
+    letter: { type: string, title: The letter, format: file, types: [application/pdf] }
+    table: { type: string, title: The table, format: file, types: [application/vnd.openxmlformats-officedocument.spreadsheetml.sheet] }
+  required: [supplierId, order, total, letter, table]
+effect: final            # whoever has read a letter cannot forget it
+undo: null
+key: ["${input.order}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-claim, with: { order: "${input.order}" }, expect: "${output.state} == 'sent'" }
+limit: { sum_of: "${input.total}", currency: EUR, max: "100000.00", per: day, for: area }
+approval: { when: always, by: role:finance-lead, deadline: 5d, stand_in: role:finance-head }
+state: approved
+source: { kind: person, ref: "role:finance-head", quote: Nothing leaves the company before the finance lead has said yes. }
+owner: role:purchasing-lead
+valid: { from: 2026-12-01, until: null }

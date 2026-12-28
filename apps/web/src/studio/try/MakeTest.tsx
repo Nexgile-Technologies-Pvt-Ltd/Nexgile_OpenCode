@@ -99,6 +99,7 @@ export function MakeTest({ client, params, read, version, seen, input, files, ti
       <TextField id="studio-try-test-title" label={t('studio.try.test.name')} dir="auto" maxLength={LONGEST_TITLE} value={title} onChange={(event) => setTitle(event.target.value)} error={title.trim() === '' ? t('studio.try.test.nameMissing') : null} />
       <p className="text-label-sm">{t('studio.try.test.personal')}</p>
       {from && whole && <Notice tone="info"><span data-from-middle={whole.isComplete ? 'whole' : 'gone'}>{t(whole.isComplete ? 'studio.try.test.fromMiddle' : 'studio.try.test.beforeGone', { step: namesOf(model, seen.try.start)({ key: from.step, id: from.step }).title })}</span></Notice>}
+      {all.steps.some((step) => step.state === 'pinned' || step.tools.some(({ pinned }) => pinned)) && <Notice tone="info"><span data-from-pins="">{t('studio.try.test.pinned')}</span></Notice>}
       {made.hasInnerAnswers && <Notice tone="info">{t('studio.try.test.innerAnswers')}</Notice>}
       {whole && handedIn.length > 0 && (
         <fieldset className="flex min-w-0 flex-col gap-2" data-handed-in-test={handedIn.length}>

@@ -28,6 +28,7 @@ const FULL: Record<string, Settings> = {
   aws: { url: URL, sign_in: { aws: { service: 'execute-api', region: 'eu-central-1', role: 'arn:aws:iam::123456789012:role/agents', external_id: 'house-7', sts_url: 'https://sts.eu-central-1.amazonaws.com' } } },
   bearer: { url: URL, sign_in: 'bearer' },
   header: { url: URL, sign_in: { header: 'X-Api-Key' }, client_certificate: true },
+  key_as_user: { url: URL, sign_in: 'key_as_user' },
   oauth: { url: URL, sign_in: { oauth: { token_url: 'https://id.yardly.example/token', client_id: 'agents', scope: 'orders', audience: 'yard', client_in: 'body', signed: { ...TOKEN, as: 'grant', claims: { a: 'b' } } } } },
   person: { url: URL, sign_in: { person: { token_url: 'https://id.yardly.example/token', authorize_url: 'https://id.yardly.example/authorize', client_id: 'agents', scope: 'orders' } } },
   signed_body: {

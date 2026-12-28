@@ -6,7 +6,8 @@ import { heardOn, listen } from './support/heard.ts'
 import { answerOf, invoice, read, talking } from './support/talk.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+/** The page is arranged anew a moment after the window has another size. */
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const drawn = async (picture: Locator) => {
   await picture.scrollIntoViewIfNeeded()
   await expect.poll(() => picture.evaluate((one: HTMLImageElement) => (one.complete ? one.naturalWidth : 0))).toBeGreaterThan(100)
@@ -48,6 +49,10 @@ test('the record of a run has the program, what it printed and its files, and th
   await listen(context)
   const { page, run } = await counted(bench, context, 'the spend of 40 suppliers')
   await expect(main(page)).toContainText('The agent “Analyst” wrote a program and asked to run it in a sealed box.')
+  // as it was written, not as one line
+  const program = main(page).getByRole('group', { name: 'Program', exact: true })
+  await expect(program).toHaveCount(1)
+  expect((await program.innerText()).split('\n').length).toBeGreaterThan(5)
   await expect(main(page)).toContainText('The program ended.')
   await expect(main(page)).toContainText('8570.00')
   await expect(main(page)).toContainText('A program of the agent “Analyst” made a file: Picture')

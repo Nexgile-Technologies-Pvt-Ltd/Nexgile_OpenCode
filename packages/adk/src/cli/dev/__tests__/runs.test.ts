@@ -208,6 +208,8 @@ test('a program that people wrote and one of an agent are told in words, with wh
     asked('agent', 'python'),
     ended('done', { output: '3\n', files: [{ name: 'months.png' }] }),
     { type: 'file.made', step: 'analyst', name: 'months.png', size: 1_234_567, file: 'f1' },
+    { type: 'file.written', step: 'letter', name: 'letter.docx', size: 34_001, file: 'f2', version: 1, isNew: true },
+    { type: 'file.written', step: 'letter-again', name: 'letter.docx', size: 34_001, file: 'f2', version: 1, isNew: false },
     ended('broke_off', { limit: 'seconds' }),
     { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null },
   ]
@@ -224,6 +226,8 @@ test('a program that people wrote and one of an agent are told in words, with wh
     'INV-1 analyst: runs a program in Python in a sealed box, which it wrote itself: "print(1 + 2)\\n"',
     'INV-1 analyst: the program ended and wrote months.png: "3"',
     'INV-1 analyst: the program made the file months.png (1,235 kB)',
+    'INV-1 letter: wrote the file letter.docx, version 1 (35 kB)',
+    'INV-1 letter-again: the file letter.docx is as it was, version 1',
     'INV-1 analyst: the program was broken off (seconds)',
     'INV-1: done',
   ])

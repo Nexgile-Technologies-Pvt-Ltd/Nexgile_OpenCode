@@ -69,6 +69,33 @@ Where a test has [judges](judges.md), each run holds what each of them said: the
 runs that passed and not at the points, because an answer below the limit of a judge is a failed run already. The text has one line for each judge, so you see an answer that is just
 good enough.
 
+## Over all versions
+
+Studio shows on the page Tests, and on the page Judges, how a project came out over its versions: the share of the tests that are right, what the judges said on average, and what a run
+costs and takes. Each point is one report. A click on it opens the report: its numbers, which tests began to fail or to pass since the version before, and the report itself. A triangle
+marks a version that was released.
+
+| What you see | What it means |
+| --- | --- |
+| A dashed line, and "Other tests ran than before" | The tests of this version are not those of the version before. The numbers then compare two different things. Studio still names the tests that both versions have |
+| A cross instead of a point | Somebody added a file that Studio cannot read any more. Nothing is guessed |
+| No point for a version | The version has no report. The line goes on to the next one that has |
+| "A newer report about this version counts instead" | A version can have several reports. The chart shows the newest one, the table all of them |
+
+A test counts as right when all its runs are right. Cost and time are for one run on average, of the agent and the judges together. A locked case has no name here either, only a number, and
+Studio compares it only between versions with the same tests.
+
+Studio keeps the last 20 reports of a project whole, and the numbers of the last 1,000. So the chart goes back further than the reports, and an old report still says which tests changed.
+**Save as CSV** and **Save as JSON** give all of them, for a spreadsheet or a program of yours. A [program](studio-for-programs.md) with a token that may read asks for the same:
+
+```sh
+curl "$STUDIO/projects/$PROJECT/test-reports" -H "Authorization: Bearer $TOKEN"                    # the numbers of all reports, the newest first
+curl "$STUDIO/projects/$PROJECT/test-reports/$REPORT" -H "Authorization: Bearer $TOKEN"            # one report, and which tests changed
+curl "$STUDIO/projects/$PROJECT/test-reports-table?format=csv" -H "Authorization: Bearer $TOKEN"   # the file, or format=json
+```
+
+In code, `numbersOf`, `outcomesOf` and `changesOf` of `@nexgile/agent-spec/test-report` count the same from a report that you have.
+
 ## An exception
 
 `withException(report, { rule, person, reason, until })` adds one. It names a person, a reason and a last day, and it holds for the cases that

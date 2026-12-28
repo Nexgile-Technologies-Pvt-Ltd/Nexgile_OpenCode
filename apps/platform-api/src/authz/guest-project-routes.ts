@@ -74,6 +74,10 @@ const MORE = [
   'specs.drawings.changeComment',
   'specs.drawings.deleteComment',
 
+  // the one-page summaries: what a page is about and rests on; who says that it is right is of the organisation
+  'specs.summaries.get',
+  'specs.summaries.list',
+
   // tests
   'specs.testCases.create',
   'specs.testCases.criteria',

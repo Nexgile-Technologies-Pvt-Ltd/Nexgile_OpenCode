@@ -32,6 +32,12 @@ export function rightsNeeded(app: Pick<AppDescription, 'rights' | 'actions' | 's
   return fewestRights(app, [...used, ...looks, ...of(app.starts ?? {}, starts)].flatMap(rightsOf))
 }
 
+/**
+ * The rights with which one action asks, out of those that a connection asks for as a whole: each one itself, or the larger one that stands for it. A
+ * service that compares the words knows only those.
+ */
+export const rightsOutOf = (app: Rights, needed: readonly string[], all: readonly string[]): string[] => fewestRights(app, needed.map((one) => (all.includes(one) ? one : (all.find((other) => withSmaller(app, other).has(one)) ?? one))))
+
 /** The rights as a service writes them into the answer with a token (RFC 6749, 3.3). Some put a comma between two. */
 export const rightsIn = (scope: string): string[] => scope.split(/[\s,]+/).filter((one) => one !== '')
 

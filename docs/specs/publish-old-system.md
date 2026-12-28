@@ -85,7 +85,7 @@ Its form is described in [publish-old-system.schema.json](publish-old-system.sch
 
 ## Limits
 
-A publishing holds at most 100,000 rules, and a person can ask for 30 in an hour. [All limits](../cloud/limits.md).
+A publishing holds at most 30,000 rules, and a person can ask for 30 in an hour. [All limits](../cloud/limits.md).
 
 Approved specifications are published to Confluence and other places in [another way](publishing.md). This page is about the rules of an old system.
 

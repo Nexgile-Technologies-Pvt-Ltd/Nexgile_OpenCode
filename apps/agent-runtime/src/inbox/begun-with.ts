@@ -1,19 +1,25 @@
-/** The files with which a run began and those that its agents have made, as somebody sees them who decides about an action of it. Opening one is `files.content` (`given-file.ts`). */
+/** The files with which a run began and those that its agents and its steps have made, as somebody sees them who decides about an action of it. Opening one is `files.content` (`given-file.ts`). */
 import { type AreaTx, type FileRow, listFilesBehind, namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id } from '../http/fields.ts'
 import { seenInList, SeenInList } from './recognised.ts'
 
-/** The agent whose program has written a file, and the step in which it did. */
-export const MadeBy = z.object({ agent: z.string(), step: z.string() })
-export const makerOf = ({ step, givenBy }: Pick<FileRow, 'step' | 'givenBy'>): z.input<typeof MadeBy> | null => (step === null ? null : { agent: givenBy.id, step })
+export const MadeBy = z.object({
+  /** The agent whose program has written it. Null: a step of the workflow has written it from data. */
+  agent: z.string().nullable(),
+  step: z.string(),
+  /** The template of the package that was filled. */
+  template: z.string().nullable(),
+})
+export const makerOf = ({ step, givenBy, template }: Pick<FileRow, 'step' | 'givenBy' | 'template'>): z.input<typeof MadeBy> | null =>
+  step === null ? null : { agent: givenBy.kind === 'agent' ? givenBy.id : null, step, template }
 
 export const FileBehind = z.object({
   id: Id,
   name: z.string(),
   type: z.string(),
   size: z.int(),
-  /** The name of the person or of the access key; the start, when an event brought it. Null: nobody knows it any more, or an agent has made it. */
+  /** The name of the person or of the access key; the start, when an event brought it. Null: nobody knows it any more, or an agent or a step has made it. */
   givenBy: z.string().nullable(),
   madeBy: MadeBy.nullable(),
   /** The program that found no virus in it. Null: nobody has looked for viruses. */
@@ -36,5 +42,5 @@ export async function giversOf(tx: AreaTx, files: readonly Given[]): Promise<(fi
   const ids = (kind: FileRow['givenBy']['kind']) => [...new Set(files.flatMap(({ givenBy }) => (givenBy.kind === kind ? [givenBy.id] : [])))]
   const [people, keys] = [ids('person'), ids('api')]
   const names = people.length + keys.length === 0 ? { people: {}, keys: {} } : await namesOfIds(tx, { people, keys })
-  return ({ givenBy: { kind, id } }) => (kind === 'agent' ? null : kind === 'event' || kind === 'connection' ? id : ((kind === 'person' ? names.people : names.keys)[id] ?? null))
+  return ({ givenBy: { kind, id } }) => (kind === 'agent' || kind === 'workflow' ? null : kind === 'event' || kind === 'connection' ? id : ((kind === 'person' ? names.people : names.keys)[id] ?? null))
 }

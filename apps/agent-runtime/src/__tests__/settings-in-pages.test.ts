@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, stringify } from 'yaml'
 import { httpSettingsProblem } from '@nexgile/agent-runtime/connectors/http'
+import { writeText } from '@nexgile/agent-spec/file-templates'
+import { p, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { openConnectionFile } from '../connection-file.ts'
 import { parseSettings, SettingsError } from '../settings.ts'
 import { DEVELOPMENT, ENV, SOUND } from './sound-settings.ts'
@@ -47,6 +49,15 @@ const merged = (whole: unknown, part: unknown): unknown =>
   isGroup(whole) && isGroup(part) ? { ...whole, ...Object.fromEntries(Object.entries(part).map(([name, value]) => [name, name in whole ? merged(whole[name], value) : value])) } : part
 
 const releaseKey = (): string => generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'pem' }) as string
+/** The letter head and the slides of a company. */
+const LOOKS: Record<string, () => Uint8Array> = {
+  word: () => wordFile({ body: p('Acme') + p('{{free text}}') }),
+  powerPoint: () => {
+    const slides = writeText('pptx', '# Example', { timeZone: 'UTC' })
+    if (!slides.ok) throw new Error(slides.message)
+    return slides.bytes
+  },
+}
 let files = 0
 /** The same with files that are there, and with a word where a page says what to put in. */
 function filled(value: unknown): unknown {
@@ -55,8 +66,12 @@ function filled(value: unknown): unknown {
   if (!isGroup(value)) return value
   return Object.fromEntries(Object.entries(value).map(([name, one]) => {
     const isFile = name === 'file' || name === 'tokenFile'
-    if (!isFile && name !== 'certificates') return [name, filled(one)]
+    if (!isFile && name !== 'certificates' && !(name in LOOKS)) return [name, filled(one)]
     const path = join(folder, String(++files))
+    if (name in LOOKS) {
+      writeFileSync(path, LOOKS[name]!())
+      return [name, path]
+    }
     writeFileSync(path, !isFile ? '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n' : String(one).endsWith('.pub') ? releaseKey() : 'hidden-word-of-the-made-up-company')
     return [name, isFile ? path : [path]]
   }))

@@ -56,6 +56,9 @@ let made: ConnectionForms | null = null
 /** The schemas are the same as long as the program runs. */
 export const connectionForms = (): ConnectionForms => (made ??= { forms: [...services(), ...databases(), worker()], entra: ENTRA })
 
+/** What people call the system of a database: `Oracle` for `oracle`. */
+export const titleOfDatabase = (id: unknown): string | null => connectionForms().forms.find(({ system }) => system !== null && system.id === id)?.system?.title ?? null
+
 /** An agent of another platform is added on a page of its own, which shows its card (docs/agents/other-agents.md). */
 let ofAgents: ConnectionForms | null = null
 export const agentForms = (): ConnectionForms => (ofAgents ??= { forms: [service('a2a', A2aSettingsSchema, OF_CARD)], entra: ENTRA })

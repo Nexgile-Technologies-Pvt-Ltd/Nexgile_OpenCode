@@ -17,6 +17,7 @@ const WAYS: Readonly<Record<string, Words>> = {
   aws: words('connect.way.aws', 'connect.way.aws.more'),
   bearer: words('connect.way.bearer', 'connect.way.bearer.more'),
   header: words('connect.way.header', 'connect.way.header.more'),
+  key_as_user: words('connect.way.key_as_user', 'connect.way.key_as_user.more'),
   oauth: words('connect.way.oauth', 'connect.way.oauth.more'),
   person: words('connect.way.person', 'connect.way.person.more'),
   signed_body: words('connect.way.signed_body', 'connect.way.signed_body.more'),
@@ -117,3 +118,11 @@ const PARTS: Readonly<Record<string, Words>> = {
 }
 const PRIVATE_KEY = words('connect.part.private_key', 'connect.part.private_key.hint')
 export const partWords = ({ name, isLong }: { name: string; isLong: boolean }): Words => (name === 'key' && isLong ? PRIVATE_KEY : (PARTS[name] ?? NONE))
+
+/** The words of one form. A page for something that is no service has its own for some of them. */
+export interface FormWords {
+  way(way: string): Words
+  field(place: string): Words
+  part(part: { name: string; isLong: boolean }): Words
+}
+export const OF_SERVICE: FormWords = { way: wayWords, field: fieldWords, part: partWords }

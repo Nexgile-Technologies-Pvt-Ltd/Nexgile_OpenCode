@@ -26,7 +26,7 @@
  *   the key of its words (`text_key`), which evidence, conclusions and confirmations are compared with.
  * - The kill switch `specs.rule_states` gates the routes; the callers of the other functions check it.
  */
-import type { Db, OrgTx, SpecRow } from '@nexgile/db'
+import { wholeProject, type Db, type OrgTx, type SpecRow } from '@nexgile/db'
 import { FEATURE_RULE_LIMITS, type CreateRuleChangeBody, type FeatureRuleChange, type FeatureRuleList, type FeatureRuleView, type RuleCertaintyCounts, type RuleSpec, type SPECS_FEATURE_RULE_ROUTES, type SpecRuleChange, type SpecRuleChangeList, type UpdateRuleChangeBody } from '@nexgile/platform-client'
 import { isTouchUp, matchFeatureRules, ruleKey, ruleSimilarity, saysWording, specRuleState, wordingLanded, type FeatureRuleSection, type RuleChangeAction, type SpecRuleState } from '@nexgile/spec-model/feature-rules'
 import { rulesWithValues, ruleWords } from '@nexgile/spec-model/rule-values'
@@ -254,7 +254,7 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   const absent = rows.filter((r) => r.goneAt !== null)
   const takenAway = new Set(present.flatMap((r, i) => (waitingOf(r.id).some((l) => l.action !== 'change') ? [i] : [])))
   // OLD-6: a rule whose words were exchanged for others that mean the same is found by those
-  const moved = movedTo(present.length > 0 ? await movedWords(tx, documentId) : new Map(), present, parsed.map((r) => wordingKey(r.text)))
+  const moved = movedTo(present.length > 0 ? await wholeProject(tx, () => movedWords(tx, documentId)) : new Map(), present, parsed.map((r) => wordingKey(r.text)))
   const matched = matchFeatureRules(present.map((r) => ({ ...r, text: moved.get(r.id)?.text ?? r.text })), parsed, takenAway)
 
   const writes = new Map<string, RuleWrite>()

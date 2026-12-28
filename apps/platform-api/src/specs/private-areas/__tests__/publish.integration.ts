@@ -454,10 +454,20 @@ describe('publishing a page as a requirement', () => {
     expect((hits.body.items as Array<{ documentId?: string }>).map((h) => h.documentId)).toEqual([id])
 
     // a second one of the same name gets another file name, at the top
-    const again = await page('gift', '# Gift cards\n\nAnother idea.\n')
+    const again = await page('gift', '# Not before May\n\nAnother idea.\n')
     const second = await publishIt(again.id, { to: { kind: 'requirements' }, name: 'Gift cards' })
     expect(second.status).toBe(200)
-    expect((await call('eddie', 'GET', p.org(`/documents/${second.body.documentId}`))).body.name).toBe('gift-cards-2')
+    const other = await call('eddie', 'GET', p.org(`/documents/${second.body.documentId}`))
+    expect(other.body.name).toBe('gift-cards-2')
+    // a heading that is not only the name of the page is not lost
+    expect(other.text).toContain('# Gift cards\\n\\n## Not before May\\n\\nAnother idea.')
+
+    // without a name it has that of the page, not that of a file
+    const plain = await page('vouchers', '# Vouchers\n\nA third one.\n')
+    const third = await publishIt(plain.id, { to: { kind: 'requirements' } })
+    const named = (await call('eddie', 'GET', p.of(p.project.id, '/features/tree'))).body.items as Array<{ id: string; title: string }>
+    expect(plain.name).toEndWith('.md')
+    expect(named.find((t) => t.id === third.body.documentId)?.title).toBe(plain.name.slice(0, -'.md'.length))
   })
 
   test('not under a document that is gone or too deep, and not without the right to write requirements', async () => {
@@ -569,6 +579,91 @@ describe('keeping a new file private', () => {
     expect(refused(await keepIt(note.id))).toEqual(conflict('in_use'))
   })
 
+  /** What an agent leaves after it read the file (specs/meetings/store.ts). */
+  const decidedIn = async (fileId: string) => {
+    const [reading, point] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await p.w.t.admin`
+      insert into spec_meeting_readings (id, org_id, project_id, file_id, file_version, words_hash, parts, parts_read, started_by, started_at, updated_at)
+      values (${reading}, ${p.A}, ${p.project.id}, ${fileId}, 1, ${'0'.repeat(64)}, 1, 1, ${p.P.pia.userId}, now(), now())`
+    await p.w.t.admin`
+      insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, title, text, short, quote)
+      values (${point}, ${p.A}, ${p.project.id}, ${reading}, ${fileId}, 0, 1, 'page', 'Tansy', 'The tansy waits.', 'the tansy waits', 'The tansy waits until spring.')`
+    return point
+  }
+  test('a meeting in which an agent looked for decisions, until one of them became something or somebody was asked', async () => {
+    const pointsAs = async (who: Who, fileId: string) => {
+      const { status, body } = await call(who, 'GET', p.of(p.project.id, `/meetings/${fileId}`))
+      return { status, notReadable: body.notReadable, points: body.points?.length }
+    }
+    const words = '# Weekly\n\nThe tansy waits until spring.\n'
+    for (const meeting of [await page('meeting', words, p.project.id), await p.upload(p.P.pia, p.project.id, name('transcript'), words)]) {
+      await p.runJobs(meeting.id)
+      await decidedIn(meeting.id)
+      expect(await pointsAs('pia', meeting.id)).toEqual({ status: 200, notReadable: null, points: 1 })
+      expect((await keepIt(meeting.id)).status).toBe(200)
+      expect(await p.w.t.admin`select id from spec_meeting_readings where file_id = ${meeting.id}`).toHaveLength(0)
+      expect(await p.w.t.admin`select id from spec_meeting_points where file_id = ${meeting.id}`).toHaveLength(0)
+      expect((await pointsAs('eddie', meeting.id)).status).toBe(404)
+      expect(await pointsAs('pia', meeting.id)).toEqual({ status: 200, notReadable: 'private', points: 0 })
+      // a page is indexed once in five seconds
+      p.w.clock.now += 6_000
+      await p.runJobs(meeting.id)
+      // an agent can look for them again once everybody reads it
+      expect((await publishIt(meeting.id)).status).toBe(200)
+      p.w.clock.now += 6_000
+      await p.runJobs(meeting.id)
+      expect(await pointsAs('eddie', meeting.id)).toEqual({ status: 200, notReadable: null, points: 0 })
+    }
+
+    for (const state of ['asked', 'done']) {
+      const used = await page(state, '# Weekly\n\nThe tansy waits until spring.\n', p.project.id)
+      const point = await decidedIn(used.id)
+      await p.w.t.admin`update spec_meeting_points set state = ${state} where id = ${point}`
+      expect({ state, ...refused(await keepIt(used.id)) }).toEqual({ state, ...conflict('in_use') })
+      await p.w.t.admin`update spec_meeting_points set state = 'dropped' where id = ${point}`
+      expect({ state, status: (await keepIt(used.id)).status }).toEqual({ state, status: 200 })
+    }
+  })
+
+  test('while an agent still writes down what it found, it waits for that', async () => {
+    const meeting = await page('written', '# Weekly\n', p.project.id)
+    const point = await decidedIn(meeting.id)
+    let kept: ReturnType<typeof keepIt> | undefined
+    await p.w.t.admin.begin(async (tx) => {
+      await tx`select id from spec_meeting_points where id = ${point} for update`
+      kept = keepIt(meeting.id)
+      await p.until(async () => (await p.w.t.admin`select 1 from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%spec_meeting_points%' and query not ilike '%pg_stat_activity%'`).length > 0, 'the one who waits for the point')
+      // a new row about the file needs the file
+      await tx`
+        insert into spec_meeting_points (id, org_id, project_id, reading_id, file_id, part, position, kind, title, text, short, quote)
+        select ${Bun.randomUUIDv7()}, org_id, project_id, reading_id, file_id, 0, 2, 'page', 'Yarrow', 'The yarrow waits.', 'the yarrow waits', 'The yarrow waits.' from spec_meeting_points where id = ${point}`
+    })
+    expect((await kept!).status).toBe(200)
+    expect(await p.w.t.admin`select id from spec_meeting_points where file_id = ${meeting.id}`).toHaveLength(0)
+  })
+
+  test('whatever names a file in the database is thought of here', async () => {
+    const rows = (await p.w.t.admin`
+      select c.conrelid::regclass::text || '.' || a.attname as name from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[2]
+      where c.confrelid = 'knowledge_files'::regclass order by 1`) as Array<{ name: string }>
+    // of the project, which rests on it: `isInUse` asks for each of these before a file is kept private
+    const uses = [
+      'demand_sections.file_id', 'demands.file_id', 'design_standards.file_id', 'knowledge_files.superseded_by', 'knowledge_links.file_id', 'old_spec_files.copy_of', 'old_spec_files.file_id', 'open_point_sides.file_id',
+      'requirement_sources.file_id', 'spec_meeting_points.file_id', 'spec_past_versions.proof_file_id', 'vendor_upgrade_findings.said_file', 'vendor_upgrade_notes.file_id',
+    ]
+    // what the file is made of or was read from it, and what is asked again in the other place: nobody reads these rows who cannot read the file
+    const own = [
+      'knowledge_chapters.file_id', 'knowledge_chunks.file_id', 'knowledge_files.attached_to', 'knowledge_fingerprints.file_id', 'knowledge_folders.page_id', 'knowledge_pages.file_id', 'knowledge_parts.file_id', 'knowledge_passages.file_id',
+      'knowledge_picture_descriptions.file_id', 'knowledge_reads.file_id', 'knowledge_recording_parts.file_id', 'knowledge_recordings.file_id', 'knowledge_similar_files.file_id', 'knowledge_similar_files.other_id', 'knowledge_version_texts.file_id',
+      'knowledge_versions.file_id', 'program_given_files.file_id', 'spec_meeting_readings.file_id',
+    ]
+    // these come with a source of a requirement, which counts above; a ticket's file is brought once more for the next person who needs it
+    const others = ['requirement_source_files.file_id', 'requirement_source_files.now_file_id', 'tracker_files.file_id']
+    expect(rows.map((r) => r.name)).toEqual([...uses, ...own, ...others].sort())
+    const asked = await Bun.file(new URL('../../../knowledge/private/service.ts', import.meta.url)).text()
+    for (const name of uses) expect(asked).toMatch(new RegExp(`from ${name.split('.')[0]} x where [^\n]*x\\.${name.split('.')[1]} = `))
+  })
+
   test('gets a number when the area has a file of its name', async () => {
     const mine = await page('same', '# Mine\n')
     const theirs = await p.note(p.P.pia, p.project.id, mine.name, '# The project\n')
@@ -619,5 +714,28 @@ describe('a private copy', () => {
     await p.runJobs(file.id)
     await p.w.t.admin`update knowledge_files set access_state = 'unknown' where id = ${file.id}`
     expect([404, 409]).toContain((await copyIt(file.id)).status)
+  })
+
+  test('not of what only some people of the project may open, nor of what is below it; also not by one of them', async () => {
+    const [deal, below, open] = [await p.note(p.P.eddie, p.project.id, name('deal'), '# Deal\n'), await p.note(p.P.eddie, p.project.id, name('below'), '# Below\n'), await p.note(p.P.eddie, p.project.id, name('open'), '# Open\n')]
+    const file = await p.upload(p.P.eddie, p.project.id, name('limited-table'), '# Table\n')
+    await p.runJobs(deal.id, below.id, open.id, file.id)
+    for (const item of [below, file]) expect((await call('eddie', 'POST', p.org(`/knowledge-places/${p.project.id}/tree/moves`), { item: { fileId: item.id }, under: { fileId: deal.id } })).status).toBe(200)
+    const list = async (fileIds: string[], isLimited: boolean) => {
+      const id = Bun.randomUUIDv7()
+      await p.w.t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) values (${id}, ${p.A}, ${p.project.id}, ${`Contract ${id}`}, 'contract', ${isLimited}, ${`{${fileIds.join(',')}}`}::uuid[])`
+      await p.w.t.admin`insert into demand_list_members (org_id, list_id, user_id) values (${p.A}, ${id}, ${p.P.pia.userId})`
+      return id
+    }
+    // a list that everybody may open limits nothing
+    await list([deal.id, open.id], false)
+    for (const item of [deal, below, file]) expect((await copyIt(item.id)).status).toBe(201)
+    const limiting = await list([deal.id], true)
+    for (const item of [deal, below, file]) expect([(await detail('pia', item.id)).status, refused(await copyIt(item.id))]).toEqual([200, conflict('limited')])
+    // who may not open it does not hear that it is limited
+    for (const item of [deal, below, file]) expect((await copyIt(item.id, 'vic')).status).toBe(404)
+    expect((await copyIt(open.id)).status).toBe(201)
+    await p.w.t.admin`delete from demand_lists where id = ${limiting}`
+    expect((await copyIt(below.id)).status).toBe(201)
   })
 })

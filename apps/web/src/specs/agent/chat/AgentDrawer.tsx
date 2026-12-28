@@ -425,9 +425,10 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           skills={skills}
           share={share}
           part={project.part === true}
-          starters={project.canWrite === true && offersStarters(looking?.context) && (s.seat === null || 'below')}
+          starters={project.canWrite === true && offersStarters(looking?.context)}
           models={pick}
           tabs={tabs}
+          layout={s.seat === null ? 'stack' : 'dock'}
           canDownload={typeof client.download === 'function'}
           {...(onCiteHere ? { onCiteHere } : {})}
         />

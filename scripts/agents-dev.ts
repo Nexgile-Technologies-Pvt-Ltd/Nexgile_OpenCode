@@ -10,6 +10,7 @@
  *   sign-in           the development sign-in on 4153: a page that lists the test people, no password
  *   outside services  infra/dev/fake-apps.ts on 4154: made-up chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company
  *   MCP servers       infra/dev/fake-oauth-mcp.ts on 4156: made-up servers with tools, texts and prompts, one for each way to sign in
+ *   warehouses        infra/dev/fake-warehouses.ts on 4160 to 4165, with --features=connections: a made-up Snowflake, Databricks, BigQuery and Redshift
  *   the console       apps/agent-console on 5182
  *   sealed boxes      with --boxes only, on 4155: the service that runs programs in boxes. It alone needs Docker
  *
@@ -103,13 +104,17 @@ export const AGENTS_PORTS = {
   apps: 'NEXGILE_DEV_APPS_PORT',
   boxes: 'NEXGILE_DEV_AGENTS_BOXES_PORT',
   mcp: 'NEXGILE_DEV_AGENTS_MCP_PORT',
+  warehouses: 'NEXGILE_DEV_WAREHOUSES_PORT',
   console: 'NEXGILE_DEV_AGENT_CONSOLE_PORT',
   postgres: 'NEXGILE_DEV_AGENTS_PG_PORT',
 } as const
 export type PortName = keyof typeof AGENTS_PORTS
+/** The made-up warehouses have one port each, after the one of their page. */
+const PORTS_AFTER: Partial<Record<PortName, number>> = { warehouses: 5 }
+const portsOf = (name: PortName, ports: AgentsPorts): number[] => Array.from({ length: 1 + (PORTS_AFTER[name] ?? 0) }, (_, at) => ports[name] + at)
 export type AgentsPorts = Record<PortName, number>
 
-const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', businessTls: 'the made-up business systems over TLS', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', mcp: 'the made-up MCP servers', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
+const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', businessTls: 'the made-up business systems over TLS', model: 'the scripted model', signIn: 'the development sign-in', apps: 'the made-up outside services', boxes: 'the service of the sealed boxes', mcp: 'the made-up MCP servers', warehouses: 'the made-up warehouses', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
 
 /** Names another folder for the cluster, for a machine where the user `postgres` cannot reach the repository. */
 export const PG_DIR_VARIABLE = 'NEXGILE_DEV_AGENTS_PG_DIR'
@@ -138,16 +143,16 @@ export function agentsPorts(env: Env, envLocal: string | null = null): AgentsPor
   }
   const names = Object.keys(ports) as PortName[]
   for (const a of names) {
-    const b = names.find(other => other !== a && ports[other] === ports[a])
-    if (b) throw new Error(`${AGENTS_PORTS[a]} and ${AGENTS_PORTS[b]} are both ${ports[a]}: each part needs a port of its own`)
+    const b = names.find(other => other !== a && portsOf(other, ports).includes(ports[a]))
+    if (b) throw new Error(ports[a] === ports[b] ? `${AGENTS_PORTS[a]} and ${AGENTS_PORTS[b]} are both ${ports[a]}: each part needs a port of its own` : `${AGENTS_PORTS[a]} is ${ports[a]}, and ${AGENTS_PORTS[b]} takes the ports ${ports[b]} to ${ports[b] + (PORTS_AFTER[b] ?? 0)}: each part needs ports of its own`)
   }
   return ports
 }
 
 /** The sentence for a port that something else holds. It names the settings that give this clone other ports. */
-export function portTaken(name: PortName, ports: AgentsPorts, holder = ''): string {
+export function portTaken(name: PortName, ports: AgentsPorts, holder = '', port = ports[name]): string {
   const moved = (Object.keys(AGENTS_PORTS) as PortName[]).map(n => `${AGENTS_PORTS[n]}=${ports[n] + 100}`).join(' ')
-  return `port ${ports[name]} (${PORT_LABEL[name]}) is in use on 127.0.0.1${holder}. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: ${moved} bun run agents:dev`
+  return `port ${port} (${PORT_LABEL[name]}) is in use on 127.0.0.1${holder}. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: ${moved} bun run agents:dev`
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
@@ -212,6 +217,7 @@ export const RELEASE_KEY_FILE = 'agents-releases.pem'
 export const RELEASES_FOLDER = 'agents-releases'
 /** The settings of the service that makes sealed boxes, and the key that the Runtime sends it. */
 export const BOXES_SETTINGS_FILE = 'agents-boxes.yaml'
+const WAREHOUSES_KEYS_FILE = 'agents-warehouses.json'
 export const BOXES_KEY_FILE = 'agents-boxes.key'
 /** What docs/agents/sealed-box.md builds. */
 export const BOX_IMAGE = 'nexgile/agent-box:dev'
@@ -445,7 +451,7 @@ async function answers(url: string, holds: (body: string) => boolean = () => tru
 }
 
 interface Part {
-  name: 'runtime' | 'business' | 'apps' | 'mcp' | 'model' | 'signin' | 'boxes' | 'console'
+  name: 'runtime' | 'business' | 'apps' | 'mcp' | 'warehouses' | 'model' | 'signin' | 'boxes' | 'console'
   label: string
   port: PortName
   /** Another one that it opens. */
@@ -462,7 +468,7 @@ interface Part {
   stopMs?: number
 }
 
-function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, withBoxes: boolean): Part[] {
+function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; warehouses: boolean }): Part[] {
   return [
     {
       name: 'business',
@@ -520,7 +526,18 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       cwd: repoRoot,
       env: {},
     },
-    ...(withBoxes ? [{
+    ...(isOn.warehouses ? [{
+      name: 'warehouses' as const,
+      label: 'warehouses',
+      port: 'warehouses' as const,
+      where: `${local(ports.warehouses, '/_dev')}   (Snowflake, Databricks, BigQuery and Redshift: what to type into the page "Add a database"; faults and sleep: infra/dev/fake-warehouses.ts)`,
+      health: local(ports.warehouses, '/healthz'),
+      isOurs: (body: string) => body.includes('"fake-warehouses"'),
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-warehouses.ts', '--port', String(ports.warehouses), '--database', clusterUrl(ports.postgres, 'postgres'), '--keep', join(dataDir, WAREHOUSES_KEYS_FILE)],
+      cwd: repoRoot,
+      env: {},
+    }] : []),
+    ...(isOn.boxes ? [{
       name: 'boxes' as const,
       label: 'sealed boxes',
       port: 'boxes' as const,
@@ -668,7 +685,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
 
   if (args.command === 'reset') {
     // What the Runtime keeps beside its database: large values, emails as files, its settings, and the key that only opens this database
-    const beside = ['agents-objects', 'agents-mail', RELEASES_FOLDER, RELEASE_KEY_FILE, `${RELEASE_KEY_FILE}.pub`, RUNTIME_SETTINGS_FILE, RUNTIME_KEY_FILE, BOXES_SETTINGS_FILE, BOXES_KEY_FILE].map(name => join(dataDir, name))
+    const beside = ['agents-objects', 'agents-mail', RELEASES_FOLDER, RELEASE_KEY_FILE, `${RELEASE_KEY_FILE}.pub`, RUNTIME_SETTINGS_FILE, RUNTIME_KEY_FILE, BOXES_SETTINGS_FILE, BOXES_KEY_FILE, WAREHOUSES_KEYS_FILE].map(name => join(dataDir, name))
     if (!args.yes) {
       io.err(`agents:dev: reset stops the agent stack and deletes its database and its logs:\n${[clusterDir, ...beside, logOf('*')].map(d => `  ${d}`).join('\n')}\nThey hold made-up data only. To do it, run: bun run agents:dev reset --yes`)
       return 1
@@ -700,7 +717,8 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     const stocklyUp = pgUp && (await isStockly(stocklyReader(at.postgres)))
     allUp &&= stocklyUp
     io.out(row(stocklyUp ? 'up' : 'down', 'Stockly', `${stocklyReader(at.postgres)}   (a made-up database of a company's stock)`))
-    for (const part of parts(repoRoot, dataDir, at, null, recorded?.children.some(({ name }) => name === 'boxes') ?? false)) {
+    const wasStarted = (part: Part['name']): boolean => recorded?.children.some(({ name }) => name === part) ?? false
+    for (const part of parts(repoRoot, dataDir, at, null, { boxes: wasStarted('boxes'), warehouses: wasStarted('warehouses') })) {
       const up = await answers(part.health, part.isOurs)
       allUp &&= up
       io.out(row(up ? 'up' : 'down', part.label, part.where))
@@ -836,8 +854,8 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   if (isSearching && vectorModel === null) io.out('The model for the search by meaning is not on this machine: `bun run models:fetch` brings it (about 350 MB). Until then agents find words.')
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
   const lines: string[] = []
-  for (const part of parts(repoRoot, dataDir, ports, database, docker !== null)) {
-    for (const port of [part.port, part.secondPort]) if (port && !(await portFree(ports[port]))) return giveUp(portTaken(port, ports))
+  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, warehouses: args.features?.includes('connections') ?? false })) {
+    for (const port of [part.port, part.secondPort]) if (port) for (const one of portsOf(port, ports)) if (!(await portFree(one))) return giveUp(portTaken(port, ports, '', one))
     const more: Record<string, string> = {}
     if (part.name === 'runtime') {
       // The Runtime's settings name the client of the sign-in that has just started, as that one says it

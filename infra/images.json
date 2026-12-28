@@ -51,7 +51,7 @@
       "buildArgs": { "OFFICE": "libreoffice" },
       "imageEnv": "NEXGILE_IMAGE_AGENT_OFFICE",
       "defaultImage": "nexgile/agent-office:dev",
-      "maxBytes": 1121000000
+      "maxBytes": 1290000000
     }
   ]
 }

@@ -1,7 +1,8 @@
 /**
  * The bar of a document (PGE-2): its name, where it stands, one fact, the people in it, **Connections**, **Share**, and
  * three dots with everything else. The two buttons are the registered actions with the place `bar`. The menu holds those
- * with the places `menu` and `slash`, and what the components of the page gave (`document-menu.ts`).
+ * with the places `menu` and `slash`, and what the components of the page gave (`document-menu.ts`). Of a one-page summary
+ * the state, the fact and the first buttons are its own (`useOwnBar`), and the others go into the menu.
  *
  * What a press has to say stands right under the bar and moves nothing: that it still runs, what it answered, why it failed.
  */
@@ -10,9 +11,9 @@ import { useTranslation } from 'react-i18next'
 import { LoaderCircle, X } from 'lucide-react'
 import { isMac } from '@/lib/platform'
 import { flagsStore } from '../../shell/flags'
-import { PageBar, type PageBarProps } from '../components/PageBar'
+import { PageBar, type PageBarAction, type PageBarProps } from '../components/PageBar'
 import { useActionRuns } from './action-runs'
-import { DocumentMenuContext, menuGroups, useDocumentMenuEntries, type DocumentMenuEntry } from './document-menu'
+import { DocumentMenuContext, menuGroups, useDocumentMenuEntries, useOwnBarOfPage, type DocumentMenuEntry } from './document-menu'
 import { actionsAt, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
 import { reportEditorProblem } from './report'
 
@@ -33,6 +34,7 @@ export function DocumentPageBar({ bar, ctx = null, people }: { bar: DocumentBar;
   useFlagsVersion()
   const registered = useSpecDocumentActions()
   const given = useDocumentMenuEntries()
+  const own = useOwnBarOfPage()
   const { running, said, clear, say, run } = useActionRuns()
   const menu = useContext(DocumentMenuContext)
   useEffect(() => {
@@ -58,17 +60,22 @@ export function DocumentPageBar({ bar, ctx = null, people }: { bar: DocumentBar;
     }
   }
   const at = (place: 'bar' | 'menu' | 'slash') => (ctx ? actionsAt(registered, place, ctx, report) : [])
+  /** Of an entry or a button of the page: once at a time, and what it answers is said. */
+  const once = <E extends { id: string; label: string; busy?: boolean; onSelect(from: HTMLElement | null): void }>(one: E): E => ({ ...one, busy: one.busy || running.has(one.id), onSelect: (from: HTMLElement | null) => void run(one.id, one.label, () => one.onSelect(from)) })
   // what the page itself has there (Connections) comes first
-  const buttons = [...(bar.actions ?? []), ...at('bar').sort((a, b) => (a.order ?? 100) - (b.order ?? 100)).map((action) => press(action))].filter((one) => one)
+  const usual = [...(bar.actions ?? []), ...at('bar').sort((a, b) => (a.order ?? 100) - (b.order ?? 100)).map((action) => press(action))].filter((one): one is PageBarAction => Boolean(one))
+  const buttons = [...(own?.buttons.map((button) => once(button)) ?? []), ...usual]
   const entries: DocumentMenuEntry[] = [
-    ...given.map((entry): DocumentMenuEntry => (entry.href !== undefined ? entry : { ...entry, busy: entry.busy || running.has(entry.id), onSelect: (from) => void run(entry.id, entry.label, () => entry.onSelect(from)) })),
+    // the bar has room for two
+    ...buttons.slice(2).map((button): DocumentMenuEntry => ({ ...button, group: 'see' })),
+    ...given.map((entry): DocumentMenuEntry => (entry.href !== undefined ? entry : once(entry))),
     ...at('menu').map((action) => ({ ...press(action, action.menuKey), group: action.group ?? 'work' })),
     ...at('slash').map((action) => ({ ...press(action, action.menuKey), group: 'insert' as const })),
   ]
   const [waiting] = running.values()
   return (
     <div className="frame-page-bar">
-      <PageBar {...bar} isHeading={false} people={people} actions={[buttons[0], buttons[1]]} menu={menuGroups(entries, (group) => t(GROUP_KEYS[group]))} />
+      <PageBar {...bar} {...(own ? { state: own.state, fact: own.fact } : {})} isHeading={false} people={people} actions={[buttons[0], buttons[1]]} menu={menuGroups(entries, (group) => t(GROUP_KEYS[group]))} />
       {said ? (
         <p role={said.isFailure ? 'alert' : 'status'} className="frame-said" {...(said.isFailure ? { 'data-action-failure': '' } : { 'data-action-said': '' })}>
           <span>{said.words}</span>

@@ -1,6 +1,10 @@
-/** What the settings of an area say about the files with which its runs begin (FIL-1), and about the pictures among them (FIL-2). docs/agents/files.md explains each field. */
+/** What the settings of an area say about the files with which its runs begin (FIL-1), about the pictures among them (FIL-2), and about the look of those that it writes (FIL-4). docs/agents/files.md explains each field. */
+import { readFileSync } from 'node:fs'
 import { type FileRules, scannerAddressProblem, scannerAt, USUAL_FILE_RULES } from '@nexgile/agent-runtime/files'
 import type { Languages } from '@nexgile/agent-runtime/recognition'
+import type { Look } from '@nexgile/agent-runtime/written-files'
+import { wordsOf } from '@nexgile/agent-spec/files'
+import { type LookKind, lookProblems } from '@nexgile/agent-spec/file-templates'
 import { BUILT_IN_LANGUAGES, LANGUAGE_CODE, missingLanguages } from '@nexgile/text-recognition/languages'
 import { z } from 'zod'
 
@@ -13,6 +17,8 @@ export interface FilesSettings {
   keepUnusedHours: number
   /** The program of the company that looks for viruses. Null: nobody does. */
   viruses: { kind: 'clamd' | 'icap'; address: string; /** What people read as its name. */ name?: string; whileAway: FileRules['whenAway'] } | null
+  /** The files of the company whose letter head and whose slides have the documents that are written without a template, as words. */
+  look: Look
   pictures: {
     /** In what the text of scans and photos is written. */
     languages: Languages
@@ -25,12 +31,28 @@ export interface FilesSettings {
 }
 const TO_MODELS = ['off', 'checked', 'all'] as const
 
-export const USUAL_FILES: FilesSettings = { from: [], keepUnusedHours: USUAL_FILE_RULES.keepUnusedMs / HOUR, viruses: null, pictures: { languages: { codes: BUILT_IN_LANGUAGES, folder: null }, toModels: 'off' } }
+export const USUAL_FILES: FilesSettings = { from: [], keepUnusedHours: USUAL_FILE_RULES.keepUnusedMs / HOUR, viruses: null, look: {}, pictures: { languages: { codes: BUILT_IN_LANGUAGES, folder: null }, toModels: 'off' } }
 
 const address = (kind: 'clamd' | 'icap') =>
   z.string().superRefine((value, ctx) => {
     const message = scannerAddressProblem(kind, value)
     if (message) ctx.addIssue({ code: 'custom', message })
+  }).optional()
+
+const MOST_OF_A_LOOK = 10 * 1024 * 1024
+/** A file of this machine that is read when the program starts. */
+const lookFile = (kind: LookKind, at: (path: string) => string) =>
+  z.string().trim().min(1).max(1000).transform((path, ctx): string => {
+    const refuse = (message: string) => (ctx.addIssue({ code: 'custom', message }), z.NEVER)
+    let bytes: Uint8Array
+    try {
+      bytes = readFileSync(at(path))
+    } catch (err) {
+      return refuse(`cannot be read: ${JSON.stringify(at(path))} (${(err as NodeJS.ErrnoException).code ?? 'unknown error'})`)
+    }
+    if (bytes.length > MOST_OF_A_LOOK) return refuse(`has ${Math.ceil(bytes.length / 1024 / 1024)} MB, and at most ${MOST_OF_A_LOOK / 1024 / 1024} MB can be used: make its pictures smaller`)
+    const [problem] = lookProblems(kind, bytes)
+    return problem === undefined ? wordsOf(bytes) : refuse(`cannot be used: ${problem}`)
   }).optional()
 
 /** `at`: a place that the settings name, as a path on this machine. */
@@ -43,6 +65,7 @@ export const filesSchema = (at: (path: string) => string) => z
       .refine(({ clamd, icap }) => (clamd === undefined) !== (icap === undefined), 'needs "clamd" or "icap", and not both')
       .nullish()
       .transform((v): FilesSettings['viruses'] => (v ? { ...(v.clamd === undefined ? { kind: 'icap', address: v.icap! } : { kind: 'clamd', address: v.clamd }), ...(v.name !== undefined && { name: v.name }), whileAway: v.whileAway } : null)),
+    look: z.strictObject({ word: lookFile('docx', at), powerPoint: lookFile('pptx', at) }).nullish().transform((v): Look => ({ ...(v?.word !== undefined && { docx: v.word }), ...(v?.powerPoint !== undefined && { pptx: v.powerPoint }) })),
     pictures: z
       .strictObject({
         languages: z.array(z.string().regex(LANGUAGE_CODE, 'is not the code of a language, such as "eng", "deu" or "fra"')).max(10).refine((codes) => codes.length > 0, 'needs at least one language').refine((codes) => new Set(codes).size === codes.length, 'has the same language twice').default([...BUILT_IN_LANGUAGES]),

@@ -16,6 +16,8 @@ export interface TreeAdd {
   id: string
   icon: LucideIcon
   label: string
+  /** A line stands above it. */
+  apart?: boolean
   run(): void
 }
 
@@ -54,7 +56,8 @@ function AddMenu({ adds, label }: { adds: readonly TreeAdd[]; label: string }) {
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content {...menu.content} align="end" sideOffset={4} collisionPadding={8} data-specs-segments="spacious" className="z-dropdown w-max max-w-[calc(100vw-1rem)] min-w-48 border border-border bg-background shadow-elev-2">
-          {adds.map(({ id, icon: Icon, label, run }) => (
+          {adds.map(({ id, icon: Icon, label, apart, run }, n) => [
+            apart && n > 0 && <Menu.Separator key={`above ${id}`} className="my-1.5 h-px bg-border" />,
             <Menu.Item
               key={id}
               className={`${menuRow} pointer-coarse:min-h-11`}
@@ -67,8 +70,8 @@ function AddMenu({ adds, label }: { adds: readonly TreeAdd[]; label: string }) {
             >
               <Icon aria-hidden="true" className="size-4 shrink-0" />
               {label}
-            </Menu.Item>
-          ))}
+            </Menu.Item>,
+          ])}
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>

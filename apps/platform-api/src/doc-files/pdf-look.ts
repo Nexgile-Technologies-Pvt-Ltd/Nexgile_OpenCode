@@ -5,6 +5,7 @@
  */
 import type { DocFileHead } from './content.ts'
 import { eastAsianFirst } from './fonts.ts'
+import { compactRoom, compactType } from './one-page.ts'
 import { textWidthOf, type PageSetup } from './page-layout.ts'
 import { pt, str } from './typst.ts'
 
@@ -23,6 +24,8 @@ export interface PdfLook {
   /** How far a high header and footer stand from the text, in twentieths of a point; without one, 35 percent of the margin. */
   headerGap?: number
   footerGap?: number
+  /** A file of one page: how large its type is (`one-page.ts`). Null: the usual look. */
+  onePageScale?: number | null
 }
 
 /** The colour of the text and the headings where no template names another. */
@@ -83,6 +86,11 @@ const gap = (twips: number | undefined): string => (twips === undefined ? '35%' 
 
 /** `look.typ`: what every file of the source starts with. `eastAsian`: the language of its Han characters, for the title and the header. */
 export function lookSource(look: PdfLook, eastAsian: 'ja' | 'ko' | 'zh' | null = null): string {
+  const scale = look.onePageScale ?? null
+  const points = (n: number) => `${Number(n.toFixed(2))}pt`
+  const type = (n: number) => points(scale === null ? n : compactType(n, scale))
+  const room = (n: number) => points(scale === null ? n : compactRoom(n, scale))
+  const between = scale === null ? { lines: 0.62, paragraphs: 0.95, entries: 0.7 } : { lines: 0.55, paragraphs: 0.75, entries: 0.6 }
   return `
 #let ink = rgb("#${look.ink}")
 #let muted = rgb("#${MUTED}")
@@ -91,7 +99,7 @@ export function lookSource(look: PdfLook, eastAsian: 'ja' | 'ko' | 'zh' | null =
 #let mono = ${families(eastAsian, 'Noto Sans Mono')}
 #let japanese = ${families('ja')}
 #let chinese = ${families('zh')}
-#let sizes = (${HEADING_SIZES.map((n) => `${n}pt`).join(', ')})
+#let sizes = (${HEADING_SIZES.map(type).join(', ')})
 
 #let anchor(name) = [#metadata(none)#label(name)]
 // Amiri moves some letters over each other; a reader then finds a space inside a word, so it does not here
@@ -109,6 +117,7 @@ export function lookSource(look: PdfLook, eastAsian: 'ja' | 'ko' | 'zh' | null =
 #let codeblock(words) = block(width: 100%, fill: shade, stroke: 0.5pt + line-colour, inset: 7pt, above: 9pt, below: 11pt, breakable: true, { set par(leading: 0.55em, justify: false); raw(block: true, words) })
 #let quoted(body) = quote(block: true, body)
 #let small(body) = text(fill: muted, body)
+#let under-title(words) = par(text(size: ${type(12)}, fill: muted, words))
 #let task(indent, mark, body, width: 16pt) = pad(left: indent, grid(columns: (width, 1fr), mark, body))
 #let rule() = block(above: 10pt, below: 10pt, line(length: 100%, stroke: 0.7pt + rgb("#9ca3af")))
 #let grid-table(widths, size, head, repeat, ..cells) = {
@@ -120,19 +129,19 @@ export function lookSource(look: PdfLook, eastAsian: 'ja' | 'ko' | 'zh' | null =
 
 #let look(name, tag, region, dir, body) = {
   set document(title: name, author: (), date: none)
-  set text(font: ${families(eastAsian)}, size: 10.5pt, lang: tag, region: region, dir: dir, kerning: dir == ltr, fill: ink)
+  set text(font: ${families(eastAsian)}, size: ${type(10.5)}, lang: tag, region: region, dir: dir, kerning: dir == ltr, fill: ink)
   set page(width: ${pt(look.page.width)}, height: ${pt(look.page.height)},
     margin: (top: ${pt(look.page.margins.top)}, right: ${pt(look.page.margins.right)}, bottom: ${pt(look.page.margins.bottom)}, left: ${pt(look.page.margins.left + look.page.margins.gutter)}),
     header-ascent: ${gap(look.headerGap)}, footer-descent: ${gap(look.footerGap)},
     header: ${edge(look.header)},
     footer: ${edge(look.footer)})
-  set par(leading: 0.62em, spacing: 0.95em, justify: false)
-  set list(indent: 6pt, body-indent: 7pt, spacing: 0.7em)
-  set enum(indent: 6pt, body-indent: 7pt, spacing: 0.7em)
+  set par(leading: ${between.lines}em, spacing: ${between.paragraphs}em, justify: false)
+  set list(indent: 6pt, body-indent: 7pt, spacing: ${between.entries}em)
+  set enum(indent: 6pt, body-indent: 7pt, spacing: ${between.entries}em)
   show heading: it => {
     let n = int(it.supplement.text)
     set text(size: sizes.at(calc.min(n, sizes.len()) - 1), fill: rgb("#${look.headingColour}"), weight: "bold", style: if n > 4 { "italic" } else { "normal" })
-    set block(above: if n == 1 { 20pt } else { 15pt }, below: if n < 3 { 10pt } else { 8pt }, sticky: true)
+    set block(above: if n == 1 { ${room(20)} } else { ${room(15)} }, below: if n < 3 { ${room(10)} } else { ${room(8)} }, sticky: true)
     it
   }
   show quote.where(block: true): it => context {
@@ -141,7 +150,7 @@ export function lookSource(look: PdfLook, eastAsian: 'ja' | 'ko' | 'zh' | null =
   }
   show raw: set text(font: mono, size: 9pt)
   set raw(theme: none)
-  show title: set text(size: 24pt, fill: rgb("#${look.headingColour}"))
+  show title: set text(size: ${type(24)}, fill: rgb("#${look.headingColour}"))
   show outline: set heading(supplement: "1")
   // a picture in a heading stands in the text; the contents have its words, as Word's do
   show outline: it => {

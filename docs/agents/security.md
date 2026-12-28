@@ -125,7 +125,7 @@ An area can let programs run, in a [sealed box](sealed-box.md): to add up a tabl
 | Somebody finds a mistake in gVisor, or in the kernel of the machine, and a program gets out of its box | Keep both up to date. Give the boxes machines on which nothing else runs. The service that makes them knows no password and no case |
 | Your machine has no gVisor. Then only the kernel of the machine stands around a program | Let only programs run that your own people have written. The Runtime refuses those of an agent there by itself |
 | A program may reach a site that its step names, and sends it everything that it has | Name only sites that may hear the data of the case. The [content checks](content-checks.md) look at the program and its files before |
-| The program calculates something else than somebody wanted | Treat its result like that of an agent: a rule or a person decides about what is paid |
+| The program calculates something else than somebody wanted | Treat its result like that of an agent: a rule or a person decides about what is paid. An amount that nothing but the program of an agent says [waits for a person](calculate.md) in any case |
 
 ## Before the first real case
 

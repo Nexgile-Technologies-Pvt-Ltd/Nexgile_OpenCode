@@ -77,16 +77,21 @@ export function NameDialog({ name, title, label, hint, initial = '', saveLabel, 
   )
 }
 
+/** Where it goes, and that nobody else sees it there. */
+function whereWords(t: (key: string, values?: Record<string, unknown>) => string, path: readonly string[], onlyYou: string | null): string | undefined {
+  const words = [...(path.length === 0 ? [] : [t('specs.knowledge.tree.goesIn', { folder: path.join(' / ') })]), ...(onlyYou ? [t(onlyYou)] : [])]
+  return words.length === 0 ? undefined : words.join(' ')
+}
+
 /** The names of a folder: without `folder` it is a new one in `parentId`. */
-export function KnowledgeFolderDialog({ folders, folder, parentId, save, onClose }: { folders: readonly KnowledgeFolder[]; folder?: { name: string }; parentId: string | null; save(name: string): Promise<void>; onClose(): void }) {
+export function KnowledgeFolderDialog({ folders, folder, parentId, isPrivate = false, save, onClose }: { folders: readonly KnowledgeFolder[]; folder?: { name: string }; parentId: string | null; isPrivate?: boolean; save(name: string): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
-  const path = folderPath(folders, parentId).join(' / ')
   return (
     <NameDialog
       name="knowledge-folder"
       title={folder ? t('specs.knowledge.folders.renameOf', { name: folder.name }) : t('specs.knowledge.folders.new')}
       label={t('specs.knowledge.folders.name')}
-      hint={!folder && path !== '' ? t('specs.knowledge.tree.goesIn', { folder: path }) : undefined}
+      hint={folder ? undefined : whereWords(t, folderPath(folders, parentId), isPrivate ? 'specs.knowledge.private.folderOnlyForYou' : null)}
       initial={folder?.name ?? ''}
       saveLabel={t(folder ? 'specs.knowledge.folders.save' : 'specs.knowledge.folders.create')}
       check={(typed) => (folderNameKey(typed.trim()) === null ? typed.trim() : null)}
@@ -98,14 +103,14 @@ export function KnowledgeFolderDialog({ folders, folder, parentId, save, onClose
 }
 
 /** The name of a new page. `path`: what it goes below, from the top. */
-export function PageDialog({ path, save, onClose }: { path: readonly string[]; save(name: string): Promise<void>; onClose(): void }) {
+export function PageDialog({ path, isPrivate = false, save, onClose }: { path: readonly string[]; isPrivate?: boolean; save(name: string): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
   return (
     <NameDialog
       name="knowledge-note"
       title={t('specs.knowledge.tree.add.page')}
       label={t('specs.knowledge.notes.name')}
-      hint={path.length === 0 ? undefined : t('specs.knowledge.tree.goesIn', { folder: path.join(' / ') })}
+      hint={whereWords(t, path, isPrivate ? 'specs.knowledge.private.goesOnlyToYou' : null)}
       saveLabel={t('specs.knowledge.tree.writeNote')}
       check={(typed) => (knowledgeNameProblem(typed.trim()) === null ? typed.trim() : null)}
       invalid={() => t('specs.knowledge.pages.nameInvalid')}

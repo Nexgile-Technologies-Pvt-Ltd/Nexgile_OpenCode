@@ -1,4 +1,4 @@
-/** What goes to the service that opens files of old Office programs, and what comes back (docs/adr/0024-old-office-files.md). */
+/** What goes to the service that opens files of old Office programs and prints files as PDFs, and what comes back (docs/adr/0024-old-office-files.md). */
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { MESSAGE_CONTENT_TYPES, OLD_OFFICE_CONTENT_TYPES } from '@nexgile/file-readers/file-types'
 import { z } from 'zod'
@@ -18,12 +18,16 @@ const Order = z.string().max(MOST_ORDER).refine((text) => {
 const Old = z.enum(OLD_OFFICE_CONTENT_TYPES)
 /** A length of `Cutting`, as `child.ts` takes it. */
 const Letters = z.string().regex(/^\d{1,9}$/)
+/** What can be printed, by its type. */
+export const PRINTED_TYPES = { [TYPES.docx]: 'docx', [TYPES.xlsx]: 'xlsx', [TYPES.pptx]: 'pptx' } as const
+export type PrintedType = keyof typeof PRINTED_TYPES
 /** The arguments of `child.ts`, and only those for which it starts LibreOffice. Nobody can order anything else. */
 export const OfficeOrder = z.union([
   z.tuple([z.literal('whole'), Old]),
   z.tuple([z.literal('whole'), Old, Letters, Letters]),
   z.tuple([z.literal('rows'), Old, Order]),
   z.tuple([z.literal('inside'), z.enum([TYPES.zip, ...MESSAGE_CONTENT_TYPES]), Order]),
+  z.tuple([z.literal('print'), z.enum([TYPES.docx, TYPES.xlsx, TYPES.pptx])]),
 ])
 export type OfficeOrder = z.infer<typeof OfficeOrder>
 

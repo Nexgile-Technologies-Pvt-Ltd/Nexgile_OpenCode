@@ -9,16 +9,18 @@
  *   Word does; where it cannot (a font it has no widths of, a character it does not know, a very long file) they are left
  *   out, and Word writes them when a person updates the contents;
  * - each document with its headings as headings; in a set each starts on a page of its own;
+ * - a file of one page (`head.isOnePage`) has no contents, and type as small as it takes by the same layout;
  * - the header with the title, the version and the state, the footer with the label and the page: or the template's, in
  *   which `{{title}}`, `{{project}}`, `{{version}}`, `{{state}}`, `{{date}}` and `{{label}}` are filled in;
  * - properties by which a returned file is recognised: `nexgile.document.<n>` holds a document's id and its revision.
  */
 import { Document, Packer, Paragraph, patchDocument, TextRun } from 'docx'
-import { estimatePageNumbers } from 'docx/layout'
+import { estimatePageNumbers, estimatePageNumbersWith } from 'docx/layout'
 import { strFromU8, strToU8, unzipSync, Zip, ZipDeflate } from 'fflate'
 import type { TreeBlock } from '@nexgile/spec-editor'
 import type { DocFileHead } from './content.ts'
 import { appendixHeadings, hasTitle, headingsOf, levelShift, shiftOf, type FileHeading, type FileItem } from './items.ts'
+import { compactStyles, levelUnderTitle, NotOnePage, onePageOf, onOnePage, underTitle } from './one-page.ts'
 import { A4, textWidthOf } from './page-layout.ts'
 import { WordBody, wordTime, type WordComment } from './word-body.ts'
 import { WordLists } from './word-lists.ts'
@@ -199,11 +201,23 @@ async function pagesOf(file: Uint8Array, entries: number): Promise<string[]> {
   }
 }
 
+/** A line of no height that says how many pages the file has. */
+const PAGE_COUNT = `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr>${field('NUMPAGES', '')}</w:p>`
+
+/** How many pages a file with a `PAGE_COUNT` has. Of a font that the layout has no widths of it takes those of one like it. */
+async function pageCount(file: Uint8Array): Promise<number> {
+  const laidOut = await patchDocument({ outputType: 'uint8array', data: file, patches: {}, pageNumbers: estimatePageNumbersWith({ guess: true }) })
+  const xml = strFromU8(unzipSync(laidOut, { filter: (f) => f.name === 'word/document.xml' })['word/document.xml']!)
+  const shown = /NUMPAGES[^<]*<\/w:instrText>[\s\S]*?<w:t\b[^>]*>(\d+)<\/w:t>[\s\S]*?<\/w:p>/.exec(xml)?.[1]
+  if (shown === undefined) throw new Error('the pages of the Word file cannot be counted')
+  return Number(shown)
+}
+
 /** Makes the file; `items` are read one after the other. */
 export async function makeWord(head: DocFileHead, items: readonly FileItem[], template: Uint8Array | null): Promise<WordResult> {
   const own = template ? await filledTemplate(head, template) : null
   const styles = own?.stylesXml ? stylesOfTemplate(own.stylesXml, own.styles) : builtInStyles(head.language)
-  const page = own?.page ?? A4
+  const page = head.isOnePage ? onePageOf(own?.page ?? A4, head.paper) : (own?.page ?? A4)
   const textWidth = textWidthOf(page)
   const lists = new WordLists(own?.lists)
   const links = new Relationships('nxLink')
@@ -219,8 +233,8 @@ export async function makeWord(head: DocFileHead, items: readonly FileItem[], te
 
   // what stands above the documents needs every heading: they are read once for that
   const entries: FileHeading[] = []
-  const shift = levelShift(items)
-  const only = items.length === 1 ? await items[0]!.blocks() : null
+  const only = items.length === 1 ? await items[0]!.blocks().then((blocks) => (head.isOnePage ? underTitle(head, blocks) : blocks)) : null
+  const shift = head.isOnePage && only ? levelUnderTitle(only) : levelShift(items)
   for (const item of items) entries.push(...headingsOf(item, only ?? (await item.blocks()), shift))
   entries.push(...appendixHeadings(head))
   body.knowDocuments(items.map((item) => item.id))
@@ -236,7 +250,7 @@ export async function makeWord(head: DocFileHead, items: readonly FileItem[], te
   }
 
   const begin = xmlDeclaration + DOCUMENT_START + body.plain(head.title, 'title') + head.subtitles.map((line) => body.plain(line, 'subtitle')).join('')
-  const contents = (pages: readonly string[] | null) => (entries.length > 0 ? contentsXml(head.words.contents, entries, styles, textWidth, pages) : '')
+  const contents = (pages: readonly string[] | null) => (entries.length > 0 && !head.isOnePage ? contentsXml(head.words.contents, entries, styles, textWidth, pages) : '')
 
   // a file of a usual length is held until its page numbers are known; a longer one is packed as it is written
   let held: string[] = []
@@ -247,6 +261,7 @@ export async function makeWord(head: DocFileHead, items: readonly FileItem[], te
     held.push(xml)
     size += xml.length
     if (size <= LAID_OUT_CHARS) return
+    if (head.isOnePage) throw new NotOnePage()
     const zip = new PackageWriter(head.madeAt)
     long = { zip, push: zip.text('word/document.xml') }
     for (const piece of [begin, contents(null), ...held]) long.push(piece)
@@ -257,7 +272,7 @@ export async function makeWord(head: DocFileHead, items: readonly FileItem[], te
     const document = await item.parts(blocks)
     const deep = shiftOf(item, shift)
     // the first of what stands above a document begins its page
-    let begins = true
+    let begins = i > 0 || !head.isOnePage
     const above = (text: string, style: StyleKey) => {
       write(body.plain(text, style, { pageBreakBefore: begins }))
       begins = false
@@ -269,7 +284,7 @@ export async function makeWord(head: DocFileHead, items: readonly FileItem[], te
     if (item.group !== null) above(item.group, headingStyle(deep))
     // a document without any block still takes the comments on it
     const shown: readonly TreeBlock[] = blocks.length === 0 && document.comments.length > 0 ? [{ type: 'paragraph', place: 0, inline: [] }] : blocks
-    write(body.write({ ...document, id: item.id, blocks: shown, index: i + 1, shift: deep }, { title: hasTitle(blocks) ? null : item.title, line: item.line, pageBreakBefore: begins }))
+    write(body.write({ ...document, id: item.id, blocks: shown, index: i + 1, shift: deep }, { title: head.isOnePage || hasTitle(blocks) ? null : item.title, line: item.line, pageBreakBefore: begins }))
   }
   for (const appendix of head.appendices) write(body.appendix(appendix.title, appendix.groups))
   write(`${body.lastSection()}</w:body></w:document>`)
@@ -302,10 +317,10 @@ export async function makeWord(head: DocFileHead, items: readonly FileItem[], te
     for (const [path, bytes] of Object.entries(parts)) zip.file(path, bytes)
     return zip.end()
   }
-  const whole = (pages: readonly string[]) => {
+  const whole = (above: string) => {
     const zip = new PackageWriter(head.madeAt)
     const push = zip.text('word/document.xml')
-    for (const piece of [begin, contents(pages), ...held, null]) push(piece)
+    for (const piece of [begin, above, ...held, null]) push(piece)
     return finish(zip)
   }
   let bytes: Uint8Array
@@ -314,10 +329,15 @@ export async function makeWord(head: DocFileHead, items: readonly FileItem[], te
   if (stream) {
     stream.push(null)
     bytes = finish(stream.zip)
+  } else if (head.isOnePage) {
+    bytes = await onOnePage(async (scale) => {
+      parts['word/styles.xml'] = strToU8(compactStyles(styles.xml, scale))
+      return { pages: await pageCount(whole(PAGE_COUNT)), file: whole('') }
+    })
   } else {
-    const blank = whole([])
+    const blank = whole(contents([]))
     const pages = entries.length > 0 ? await pagesOf(blank, entries.length) : []
-    bytes = pages.some((n) => n !== '') ? whole(pages) : blank
+    bytes = pages.some((n) => n !== '') ? whole(contents(pages)) : blank
   }
   return { bytes, headings: entries.length, comments: body.allComments.length }
 }

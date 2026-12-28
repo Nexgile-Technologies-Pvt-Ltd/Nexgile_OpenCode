@@ -8,7 +8,8 @@ import type { KnowledgeFile, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSource
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { placeOf } from '../../components/SpecsPageBoundary'
 import { fileFact, fileState, kindWords } from '../file-facts'
-import { AboutKnowledge, KnowledgeFolderPage, type KnowledgeWhere } from '../KnowledgeMiddle'
+import { AboutKnowledge, isKnowledgeEmpty, KnowledgeFolderPage, type KnowledgeWhere } from '../KnowledgeMiddle'
+import { KnowledgeFileView, type KnowledgeFileViewProps } from '../KnowledgeFileView'
 import { KnowledgeStrip, percentOf, type KnowledgeStripProps } from '../KnowledgeStrip'
 import { kindIcon, knowledgeLook, NEEDS, sourceSaid } from '../tree-look'
 import type { KnowledgeRow, TreeLevel } from '../tree-model'
@@ -20,6 +21,19 @@ const aFile = (over: object = {}): KnowledgeFile =>
     documentState: { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null }, withdrawn: null, personalData: null, replacedBy: null, reading: null, attachedTo: null, attachedFiles: 0, ...over,
   }) as unknown as KnowledgeFile
 const item = (over: Partial<KnowledgeTreeItem> = {}): KnowledgeTreeItem => ({ kind: 'file', fileId: 'f', folderId: null, documentId: null, name: 'a.pdf', contentType: 'application/pdf', status: 'ready', below: 0, needs: null, connected: false, ...over })
+
+describe('a place with nothing', () => {
+  const data = (items: KnowledgeTreeItem[] | null, sources: { sources?: unknown[]; shared?: unknown[] } | null = null, state: 'loading' | 'ready' | 'failed' = 'ready') =>
+    ({ state, levels: new Map(items === null ? [] : [['ours/', { items, nextCursor: null }]]), sources: sources && { sources: [], shared: [], ...sources } }) as unknown as Parameters<typeof isKnowledgeEmpty>[0]
+  test('is known once it is read, and has no file, no source and nothing from the organisation', () => {
+    expect(isKnowledgeEmpty(data([]), false, null)).toBe(true)
+    expect(isKnowledgeEmpty(data([], {}), false, null)).toBe(true)
+    for (const [what, one] of Object.entries({ file: data([item()]), source: data([], { sources: [{}] }), shared: data([], { shared: [{}] }), unread: data(null), loading: data([], null, 'loading'), failed: data([], null, 'failed') })) expect([what, isKnowledgeEmpty(one, false, null)]).toEqual([what, false])
+  })
+  test('for a guest who sees a part, by the files of that part', () => {
+    expect([null, 0, 3].map((files) => isKnowledgeEmpty(data([]), true, files))).toEqual([false, true, false])
+  })
+})
 
 describe('a row says what it is', () => {
   test('by the symbol of its kind', () => {
@@ -167,11 +181,12 @@ describe('beside the list', () => {
 
 describe('the page of a folder', () => {
   const none = () => undefined
-  const page = (over: Partial<TreeLevel> = {}, canManage = true) =>
+  const page = (over: Partial<TreeLevel> = {}, canManage = true, isPrivate = false) =>
     render(
       <KnowledgeFolderPage
         where={{ client: {}, orgId: 'o', orgSlug: 'acme', projectId: 'p', projectKey: 'SHOP', canManage, canDecide: false, canConnect: false, canApprove: false, canAsk: false, isGuest: false, headingRef: null } as unknown as KnowledgeWhere}
         folderId="x"
+        isPrivate={isPrivate}
         folders={[{ id: 'x', name: 'Handbook', parentId: null, fileCount: 1, folderCount: 0 } as KnowledgeFolder]}
         isRead
         level={{ items: [item()], nextCursor: null, state: 'ready', hidden: 0, noPages: null, ...over }}
@@ -198,10 +213,45 @@ describe('the page of a folder', () => {
     // who may only read had no button to begin with
     expect(page({ noPages: 'connected' }, false)).not.toContain('data-knowledge-folder-connected')
   })
+  test('KNW-3: one that only the person sees says so, and they change it whatever their role; its folders lead to theirs', () => {
+    const [mine, ours] = [true, false].map((isPrivate) => page({ items: [item({ kind: 'folder', fileId: null, folderId: 'y' })] }, false, isPrivate)) as [string, string]
+    expect(textOf(mine)).toContain(en('specs.knowledge.private.name'))
+    expect(mine).toContain('data-knowledge-write')
+    expect(mine).toContain('?only-you=y')
+    expect(textOf(ours)).not.toContain(en('specs.knowledge.private.name'))
+    expect(ours).not.toContain('data-knowledge-write')
+    expect(ours).toContain('?folder=y')
+  })
   test('KNW-2: on the fifth level files can still be added', () => {
     const fifth = page({ noPages: 'too_deep' })
     expect(textOf(fifth)).toContain(en('specs.knowledge.tree.add.files'))
     expect(fifth).not.toContain('data-knowledge-folder-connected')
+  })
+})
+
+describe('an open page', () => {
+  const none = () => undefined
+  const page = (over: Partial<KnowledgeFileViewProps> = {}) =>
+    render(
+      <KnowledgeFileView
+        {...({ orgSlug: 'acme', projectId: 'p', projectKey: 'SHOP', client: {}, place: { version: null, passage: null }, folders: [], isMeetingAsked: false, connections: null, headingRef: null, onNewBelow: null } as unknown as KnowledgeFileViewProps)}
+        detail={{ file: aFile({ kind: 'note', name: 'Rate limits', documentId: 'd', checks: [] }), versions: [] } as unknown as KnowledgeFileViewProps['detail']}
+        actions={{ orgId: 'o', orgSlug: 'acme', canManage: false, locale: 'en', busy: false } as unknown as KnowledgeFileViewProps['actions']}
+        isPart={false}
+        onRename={none}
+        onMove={none}
+        onCopy={none}
+        onDelete={none}
+        below={<p data-below="" />}
+        {...over}
+      />,
+    )
+  test('is the editor for who works on the whole project, and its text for a guest or who sees a part', () => {
+    expect(page()).toContain('data-knowledge-note-page="d"')
+    expect(page()).toContain('data-below')
+    const read = page({ isPart: true })
+    expect(read).toContain('data-knowledge-file-page="f"')
+    expect(read).not.toContain('data-knowledge-note-page')
   })
 })
 

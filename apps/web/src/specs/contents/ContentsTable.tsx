@@ -9,13 +9,14 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, Bot, ChevronDown, ChevronRight, Compass, Ellipsis, FileDown, FileText, Folder, FolderInput, FolderMinus, FolderOpen, FolderPlus, GripVertical, Palette, Pencil, Plus, Split, Trash2, type LucideIcon } from 'lucide-react'
+import { BookOpen, Bot, ChevronDown, ChevronRight, Compass, Ellipsis, FileDown, FileText, Folder, FolderInput, FolderMinus, FolderOpen, FolderPlus, GripVertical, Palette, Pencil, Plus, ScrollText, Split, Trash2, type LucideIcon } from 'lucide-react'
 import { SPEC_CONTENTS_LIMITS, type ContentsEntry, type MoveContentsBody, type SpecFolder } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../components/parts'
 import { focusMenuButton, menuRow } from '../components/SpecMenu'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { phaseWords, TYPE_KEYS } from '../phase'
 import type { SpecsProblem } from '../specs-errors'
@@ -25,7 +26,7 @@ import { movedWords, refusedWords, stayedWords } from './move-words'
 /** Hovering a closed folder this long while dragging opens it. */
 const OPEN_ON_HOVER_MS = 700
 
-export type RowAction = 'newSpec' | 'newFolder' | 'rename' | 'move' | 'takeOut' | 'delete' | 'read' | 'divide' | 'review' | 'downloadOne' | 'downloadFile'
+export type RowAction = 'newSpec' | 'newFolder' | 'rename' | 'move' | 'takeOut' | 'delete' | 'read' | 'divide' | 'review' | 'summary' | 'downloadOne' | 'downloadFile'
 
 export interface ContentsTableProps {
   folders: readonly SpecFolder[]
@@ -37,6 +38,8 @@ export interface ContentsTableProps {
   mayCreate: boolean
   /** The agent is offered: divide a spec, look through a folder. */
   mayAsk: boolean
+  /** The agent can put a folder on one page (PGE-7). */
+  maySum: boolean
   /** A folder can be downloaded: as one file, and `files` as Word or PDF too. */
   mayDownload: 'none' | 'one' | 'files'
   /** No numbers and no totals: the person sees a part of the project. */
@@ -84,7 +87,7 @@ function MenuItem({ icon: Icon, children, onSelect, danger = false }: { icon: Lu
   )
 }
 
-function RowMenu({ row, tabStop, mayEdit, mayCreate, mayAsk, mayDownload, onAction }: { row: PartRow; tabStop: boolean; mayEdit: boolean; mayCreate: boolean; mayAsk: boolean; mayDownload: ContentsTableProps['mayDownload']; onAction(action: RowAction): void }) {
+function RowMenu({ row, tabStop, mayEdit, mayCreate, mayAsk, maySum, mayDownload, onAction }: { row: PartRow; tabStop: boolean; mayEdit: boolean; mayCreate: boolean; mayAsk: boolean; maySum: boolean; mayDownload: ContentsTableProps['mayDownload']; onAction(action: RowAction): void }) {
   const { t } = useTranslation()
   const newScreens = useNewScreens()
   if (!mayEdit && !row.folder) return null
@@ -108,6 +111,7 @@ function RowMenu({ row, tabStop, mayEdit, mayCreate, mayAsk, mayDownload, onActi
           {mayEdit && row.item && row.number !== '' && <MenuItem icon={FolderMinus} onSelect={() => onAction('takeOut')}>{t('specs.contents.row.takeOut')}</MenuItem>}
           {row.item?.spec && mayEdit && mayCreate && mayAsk && <MenuItem icon={Split} onSelect={() => onAction('divide')}>{t('specs.contents.row.divide')}</MenuItem>}
           {row.folder && mayEdit && mayAsk && <MenuItem icon={Bot} onSelect={() => onAction('review')}>{t('specs.contents.row.review')}</MenuItem>}
+          {row.folder && maySum && <MenuItem icon={ScrollText} onSelect={() => onAction('summary')}>{t('specs.summary.action')}</MenuItem>}
           {row.folder && mayDownload !== 'none' && <MenuItem icon={FileDown} onSelect={() => onAction('downloadOne')}>{t('specs.repo.combined.button')}</MenuItem>}
           {row.folder && mayDownload === 'files' && <MenuItem icon={FileText} onSelect={() => onAction('downloadFile')}>{t('specs.docFiles.action')}</MenuItem>}
           {row.folder && mayEdit && <MenuItem icon={Trash2} danger onSelect={() => onAction('delete')}>{t('specs.contents.row.delete')}</MenuItem>}
@@ -124,6 +128,7 @@ interface RowProps {
   mayEdit: boolean
   mayCreate: boolean
   mayAsk: boolean
+  maySum: boolean
   mayDownload: ContentsTableProps['mayDownload']
   partial: boolean
   updated: string
@@ -149,11 +154,12 @@ interface RowHandlers {
 const CELL = 'px-3 py-2 align-middle'
 const DROP_CLASS: Record<PartZone, string> = { before: 'border-t-2 border-t-accent', after: 'border-b-2 border-b-accent', inside: 'bg-accent-tint outline-2 -outline-offset-2 outline-accent' }
 
-const Row = memo(function Row({ row, href, totals, mayEdit, mayCreate, mayAsk, mayDownload, partial, updated, tabStop, chosen, drop, on }: RowProps) {
+const Row = memo(function Row({ row, href, totals, mayEdit, mayCreate, mayAsk, maySum, mayDownload, partial, updated, tabStop, chosen, drop, on }: RowProps) {
   const { t } = useTranslation()
+  const documentName = useDocumentNames()
   const { folder, item } = row
   const spec = item?.spec
-  const words = spec ? phaseWords(spec) : null
+  const words = spec ? phaseWords(spec, documentName) : null
   const state = spec ? (spec.finished ? t('specs.contents.finished') : t(words!.key, words!.values)) : item?.document ? t(DOCUMENT_KIND_KEYS[item.document.kind]) : ''
   const work = folder ? (totals ? { done: totals.done, total: totals.items } : null) : (spec?.workItems ?? null)
   const count = !folder || !totals || partial ? '' : totals.specs === 0 && totals.documents > 0 ? t('specs.contents.count.documents', { count: totals.documents }) : totals.specs === 0 ? t('specs.contents.row.empty') : t('specs.contents.row.specs', { count: totals.specs })
@@ -243,12 +249,12 @@ const Row = memo(function Row({ row, href, totals, mayEdit, mayCreate, mayAsk, m
         {work && work.total > 0 && !partial ? <DoneBar done={work.done} total={work.total} words={t('specs.contents.row.items', { done: work.done, count: work.total })} /> : null}
       </td>
       <td role="gridcell" className={`${CELL} hidden whitespace-nowrap text-muted-foreground md:table-cell`}>{updated}</td>
-      <td role="gridcell" className="py-1 pr-2 text-right align-middle"><RowMenu row={row} tabStop={tabStop} mayEdit={mayEdit} mayCreate={mayCreate} mayAsk={mayAsk} mayDownload={totals && totals.specs + totals.documents > 0 ? mayDownload : 'none'} onAction={(action) => on.action(action, row)} /></td>
+      <td role="gridcell" className="py-1 pr-2 text-right align-middle"><RowMenu row={row} tabStop={tabStop} mayEdit={mayEdit} mayCreate={mayCreate} mayAsk={mayAsk} maySum={maySum && totals !== undefined && totals.specs + totals.documents > 0} mayDownload={totals && totals.specs + totals.documents > 0 ? mayDownload : 'none'} onAction={(action) => on.action(action, row)} /></td>
     </tr>
   )
 })
 
-export function ContentsTable({ folders, items, rows, orgSlug, projectKey, mayEdit, mayCreate, mayAsk, mayDownload, partial, now, selected, onSelected, onToggle, onAction, onMove }: ContentsTableProps) {
+export function ContentsTable({ folders, items, rows, orgSlug, projectKey, mayEdit, mayCreate, mayAsk, maySum, mayDownload, partial, now, selected, onSelected, onToggle, onAction, onMove }: ContentsTableProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const helpId = useId()
@@ -415,6 +421,7 @@ export function ContentsTable({ folders, items, rows, orgSlug, projectKey, mayEd
         mayEdit={mayEdit}
         mayCreate={mayCreate}
         mayAsk={mayAsk}
+        maySum={maySum}
         mayDownload={mayDownload}
         partial={partial}
         updated={updatedAt ? (relativeTime(updatedAt, now, locale) ?? '') : ''}

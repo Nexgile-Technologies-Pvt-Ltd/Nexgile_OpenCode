@@ -1,7 +1,7 @@
 /**
  * "Waits for you" on a project's home (SHL-3): one list of everything that needs the person, the heaviest first, five lines at most.
  * **Show all** opens the whole list (`WaitsPage.tsx`); the agent goes through the lines one after the other when it is asked. When
- * nothing waits it says so in one line, with the last two things the person worked on.
+ * nothing waits it says so in one line, with the last two things the person worked on; who has not worked on any reads what will stand here.
  */
 import { useId, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -88,7 +88,7 @@ export function WaitsForYou({ waits, problem, onRetry, place, recents, puts, now
       )}
       {isRead && total === 0 && waits.missing.length === 0 && (
         <div className="flex min-w-0 flex-col gap-1 text-label-sm" data-waits-none="">
-          <p>{t(waits.putOff > 0 ? 'specs.project.waits.noneToday' : 'specs.project.waits.none')}</p>
+          <p>{t(waits.putOff > 0 ? 'specs.project.waits.noneToday' : last.length > 0 ? 'specs.project.waits.none' : 'specs.project.waits.noneYet')}</p>
           {last.length > 0 && (
             <p className="min-w-0 text-foreground/70 wrap-anywhere">
               {t('specs.project.waits.last')}{' '}

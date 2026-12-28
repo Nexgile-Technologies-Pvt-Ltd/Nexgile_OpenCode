@@ -32,6 +32,7 @@ import { FEATURE_DESIGN_ENTRY } from '../feature-designs/HowItWorksInside'
 import { projectKeyOfPage } from '../features/ChangesPanel'
 import { alertOf, docChangesHref, documentAddress, sourcesToCheckPath, specPath, testsPath } from '../paths'
 import { specsProblem } from '../specs-errors'
+import { UPDATE_ENTRY } from '../summaries/model'
 import { draftFlagsOn } from '../tests/draft-with-agent'
 import { draftTestCases } from '../tests/draft-for-document'
 import { PutAside } from './PutAside'
@@ -90,7 +91,7 @@ function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentCon
 // ── the cards ───────────────────────────────────────────────────────────────
 
 /** Where these are done, somebody with a part of the project has nothing (SGN-7): they tell the person who looks after the page. */
-const OF_THE_WHOLE_PROJECT: ReadonlySet<PageAlertKind> = new Set(['untested', 'source_changed'])
+const OF_THE_WHOLE_PROJECT: ReadonlySet<PageAlertKind> = new Set(['untested', 'source_changed', 'summary_behind'])
 
 function useCards(ctx: SpecDocumentContext, alerts: OpenAlerts, { problem, say, tell }: Answers): void {
   const { t } = useTranslation()
@@ -207,6 +208,8 @@ function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAct
         const text = new URL(documentAddress(window.location, source.kind)).pathname
         return leadsTo(source.versionId === null ? text : docChangesHref(text, source.versionId))
       }
+      case 'summary_behind':
+        return entries.has(UPDATE_ENTRY) ? { label: t('specs.summary.update'), onPress: pressEntry(UPDATE_ENTRY), data: { 'data-alert-update-summary': '' } } : null
       case 'ready': {
         const entry = `approval-${alert.phase}-requestReview`
         return entries.has(entry) ? { label: t('specs.alerts.askApproval'), onPress: pressEntry(entry), data: { 'data-alert-ask-approval': '' } } : null

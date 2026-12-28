@@ -30,7 +30,7 @@
 .spec-tools > nav :is(a, button) {
   display: inline-flex;
   min-width: 0;
-  min-height: 2.25rem;
+  min-height: var(--control, 2.25rem);
   align-items: center;
   padding-inline: .625rem;
   border-radius: .5rem;
@@ -91,7 +91,7 @@
 .design-document-header :is([data-item-rename], [data-item-delete]),
 .spec-tools-actions :is([data-item-rename], [data-item-delete], [data-request-ask], summary) {
   height: auto;
-  min-height: 2rem;
+  min-height: var(--control, 2rem);
   max-width: 100%;
   padding-block: .3rem;
   gap: .4rem;
@@ -140,7 +140,7 @@
   align-items: center;
   justify-content: center;
   gap: .375rem;
-  min-height: 2rem;
+  min-height: var(--control, 2rem);
 }
 
 [data-grouped-editor] [data-mode] svg {
@@ -213,7 +213,7 @@
 [data-spec-page] [data-analyze-start] {
   width: 100%;
   height: auto;
-  min-height: 2.25rem;
+  min-height: var(--control, 2.25rem);
   padding-block: .4rem;
   white-space: normal;
 }
@@ -243,7 +243,7 @@
 
 [data-grouped-editor] [data-review-row] button,
 [data-grouped-editor] [data-review-filters] select {
-  min-height: 2rem;
+  min-height: var(--control, 2rem);
 }
 
 [data-grouped-editor] [data-review-row] :is([data-review-previous], [data-review-next]) {

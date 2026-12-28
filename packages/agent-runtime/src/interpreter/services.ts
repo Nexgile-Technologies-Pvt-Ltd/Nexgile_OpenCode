@@ -5,6 +5,7 @@ import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
+import type { WrittenFiles } from '../written-files/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
 import type { CodeDesk } from '../code/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
@@ -329,6 +330,8 @@ export interface InterpreterServices {
   kept: KeptValues
   /** The files that people gave with an answer in this case, for an agent whose input names one. */
   files: CaseFiles
+  /** Those that steps have written from data. Left out: a step `write-file` fails here. */
+  writtenFiles?: WrittenFiles
   /** The same files as pictures, for a model that can see. */
   pictures?: CasePictures
   record: RunRecord

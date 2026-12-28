@@ -176,14 +176,17 @@ describe('the key of the shop has run out', () => {
   })
 })
 
-test('the connection is taken away while a case is open: it waits, and goes on when there is one with this name again', async () => {
+test('the connection is not there any more while a case is open: it waits, and goes on when there is one with this name again', async () => {
+  // no page takes away what a release needs. Whoever runs the Runtime can
   const { change } = await api(ada, 'GET', 'connections/shop')
-  await api(ada, 'POST', 'settings/connections.shop/back', { to: 0, replaces: change, reason: 'Not needed' })
+  expect((await call(program, ada, 'POST', `${AREA}/settings/connections.shop/back`, { to: 0, replaces: change, reason: 'Not needed' })).body.error).toMatchObject({ reason: 'in_use' })
+  await program.stop()
+  program = await start((text) => text.replace(ON, 'features: [connections]'))
   const runId = await begin('looks', 'A-7')
   await waitsForShop(runId)
   expect((await run(runId)).waitsFor).toMatchObject([{ about: 'connection', name: 'shop', key: 'http' }])
-  await saveShop()
-  await giveKey('key-2')
+  await program.stop()
+  program = await start()
   await comesTo(runId, 'done')
 })
 

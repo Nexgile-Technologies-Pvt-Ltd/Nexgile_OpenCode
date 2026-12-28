@@ -5,13 +5,15 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { DEV_TODOIST, type FakeApps, startFakeApps } from '../../../../../../infra/dev/fake-apps.ts'
+import { APPS } from '@nexgile/agent-connectors/all'
+import type { AppFunction } from '@nexgile/agent-connectors/run'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { DEFAULT_CONTENT_POLICY } from '../../../content-checks/index.ts'
 import type { ActionRequest, ActionResult, JsonObject, RunScope } from '../../../contracts/index.ts'
 import { refundsPackage } from '../../../gateway/__tests__/package.ts'
 import { codeOf, type GatewayWorld, gatewayWorld, STOP } from '../../../gateway/__tests__/world.ts'
 import { openConnections } from '../../../store/testing/index.ts'
-import { createAppConnector } from '../index.ts'
+import { type AppConnectorOptions, createAppConnector } from '../index.ts'
 
 const text = { type: 'string', minLength: 1, maxLength: 300 }
 const input = (required: string[], ...more: string[]) => ({ type: 'object', properties: Object.fromEntries([...required, ...more].map((name) => [name, text])), required })
@@ -49,6 +51,8 @@ let scope: RunScope
 /** The settings of the connection in this area, beside the system and the sign-in. */
 let settings: JsonObject
 let secret: string
+/** In place of the one request that makes a task. */
+let byFunction: AppFunction | null = null
 const requests: Array<{ method: string; path: string }> = []
 const YES = { allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }
 beforeAll(async () => {
@@ -57,14 +61,17 @@ beforeAll(async () => {
   w.package = tasksPackage()
   await openConnections(w.people.t.store, 'finance', w.package)
   apps = await startFakeApps({ port: 0 })
-  const connector = createAppConnector({
+  const way: AppConnectorOptions = {
     connectionOf: async (_area, name) => (name === 'to-do' ? { settings: { app: 'todoist', sign_in: 'key', made_up: apps.url, ...settings }, secret } : null),
     fetch: (async (address: string, init: RequestInit) => {
       requests.push({ method: init.method!, path: new URL(address).pathname })
       return fetch(address, init)
     }) as unknown as typeof fetch,
-  })
-  w.parts.connectors = { of: async (_area, name) => (name === 'to-do' ? connector : null) }
+  }
+  const connector = createAppConnector(way)
+  const { request: _, answer: __, ...make } = APPS.todoist!.actions['make-task']!
+  const withFunction = createAppConnector({ ...way, apps: { todoist: { ...APPS.todoist!, actions: { ...APPS.todoist!.actions, 'make-task': { ...make, code: 'make-task' } } } }, functions: { todoist: { 'make-task': (parts) => byFunction!(parts) } } })
+  w.parts.connectors = { of: async (_area, name) => (name === 'to-do' ? (byFunction ? withFunction : connector) : null) }
 })
 afterAll(async () => {
   await apps.stop()
@@ -76,6 +83,7 @@ beforeEach(async () => {
   delete w.parts.whyNotApp
   w.broken.clear()
   settings = {}
+  byFunction = null
   secret = DEV_TODOIST.personalToken('mia')
   w.people.clock.forward(2 * 24 * 3_600_000)
   w.restart()
@@ -215,5 +223,46 @@ describe('what the settings of the area say', () => {
     expect(result).toMatchObject({ code: 'sign_in_needed' })
     expect(JSON.stringify([result, await w.events(scope.runId)])).not.toContain('wrong-key-0815')
     expect(named('With a wrong key')).toEqual([])
+  })
+})
+
+describe('an action of several requests is done once', () => {
+  let keeps = true
+  let marks = 0
+  /** Todoist tells two tasks apart by a mark that this function makes itself, so only what it wrote down makes the second try the same work. */
+  const make: AppFunction = async ({ input: given, ask: send, known, writeDown }) => {
+    const mark = keeps && known ? (known.mark as string) : `00000000-0000-4000-8000-${String(++marks).padStart(12, '0')}`
+    await send({ method: 'GET', path: '/projects' })
+    await writeDown({ mark })
+    const { value } = await send({ method: 'POST', path: '/sync', as: 'form_with_json', body: { commands: [{ type: 'item_add', uuid: '${input.mark}', temp_id: '${input.mark}', args: { content: '${input.title}' } }] } }, { mark, title: given.title! })
+    return { task: (value as { temp_id_mapping: Record<string, string> }).temp_id_mapping[mark]! }
+  }
+  const loseAnswers = (times: number) => apps.fault({ fault: 'lost_answer', service: 'todoist', method: 'POST', path: '/sync', times })
+  const noted = async () => (await w.people.sql`select note -> 'memory' as memory from action_attempts where run_id = ${scope.runId}`)[0].memory as JsonObject
+  beforeEach(() => {
+    byFunction = make
+    keeps = true
+  })
+
+  test('also when its answer is lost twice: the next try finds what the one before has written down', async () => {
+    loseAnswers(2)
+    const { task } = done(await act('add-task', { title: 'In two steps' })).output as { task: string }
+    expect(named('In two steps').map(({ id }) => id)).toEqual([task])
+    expect(requests.filter(({ path }) => path.endsWith('/sync')).length).toBe(3)
+    expect(await noted()).toEqual({ mark: expect.stringMatching(/^0{8}-/) })
+    // without it, the same would have been done again
+    keeps = false
+    loseAnswers(1)
+    await act('add-task', { title: 'Twice' })
+    expect(named('Twice')).toHaveLength(2)
+  })
+
+  test('nothing is written down for an attempt that has its end', async () => {
+    let late: () => Promise<void> = async () => {}
+    byFunction = async (parts) => { late = () => parts.writeDown({ mark: 'late' }); return make(parts) }
+    expect(codeOf(await act('add-task', { title: 'It is over' }))).toBe('done')
+    const before = await noted()
+    expect(late()).rejects.toMatchObject({ code: 'not_written' })
+    expect(await noted()).toEqual(before)
   })
 })

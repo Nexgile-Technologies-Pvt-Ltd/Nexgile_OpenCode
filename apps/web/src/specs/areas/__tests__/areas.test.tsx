@@ -180,7 +180,7 @@ describe('somebody with a role on a part', () => {
   // #1777: the search and the project's home name every document to a guest, whose pages were not found
   test('a guest of the whole project opens each of its documents, with a tab for those that have one', () => {
     const page = (path: string) => GUEST_PAGES.has(matchSpecsRoute(path).page)
-    const open = ['NEX', 'NEX/product', 'NEX/product/tech', 'NEX/design', 'NEX/design/overview', 'NEX/skills/plan', 'NEX/tests/runs', 'NEX/tests/bugs/1', 'NEX/open-points/OP-1', 'NEX/oddities', 'NEX/differences/1']
+    const open = ['NEX', 'NEX/new', 'NEX/product', 'NEX/product/tech', 'NEX/design', 'NEX/design/overview', 'NEX/skills/plan', 'NEX/tests/runs', 'NEX/tests/bugs/1', 'NEX/open-points/OP-1', 'NEX/oddities', 'NEX/differences/1']
     expect(open.filter((path) => !page(path))).toEqual([])
     expect(['NEX/settings', 'NEX/skills', 'NEX/history', 'NEX/automations', 'NEX/tests/ai', 'NEX/tests/links', 'NEX/requests', 'NEX/urgent-fixes'].filter(page)).toEqual([])
     expect([...GUEST_TABS].filter((tab) => tab !== 'openPoints' && tab !== 'specs' && !page(`NEX/${tab}`))).toEqual([])

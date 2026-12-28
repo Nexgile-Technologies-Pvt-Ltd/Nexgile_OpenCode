@@ -18,8 +18,11 @@ import { referencesIn } from '../references.ts'
 export const RUN_NAMES = ['key', 'uuid', 'uuid4', 'attempt', 'version', 'since', 'until'] as const
 export type RunName = (typeof RUN_NAMES)[number]
 
-/** How the body is written. `form` writes a list or an object as `name[inner]=…`, `form_with_json` writes it as JSON within its field. */
-export const BODY_FORMS = ['json', 'form', 'form_with_json', 'text'] as const
+/**
+ * How the body is written. `form` writes a list or an object as `name[inner]=…`, `form_with_json` writes it as JSON within its field. `file` sends
+ * one file as it is: `"${input.file}"`. `multipart` is a form with files in it: `{ comment: "${input.text}", file: { file: "${input.file}" } }`.
+ */
+export const BODY_FORMS = ['json', 'form', 'form_with_json', 'text', 'file', 'multipart'] as const
 export type BodyForm = (typeof BODY_FORMS)[number]
 
 export const RequestSchema = z
@@ -38,7 +41,21 @@ export const RequestSchema = z
     if (body !== undefined && (method === 'GET' || method === 'HEAD')) ctx.addIssue({ code: 'custom', path: ['body'], message: `A "${method}" sends no body. Use "query".` })
     if (body === undefined && as !== undefined) ctx.addIssue({ code: 'custom', path: ['as'], message: 'There is no body to write.' })
     if (as?.startsWith('form') && (typeof body !== 'object' || body === null || Array.isArray(body))) ctx.addIssue({ code: 'custom', path: ['body'], message: 'A form has fields: write an object.' })
+    if (as === 'multipart' && (typeof body !== 'object' || body === null || Array.isArray(body))) ctx.addIssue({ code: 'custom', path: ['body'], message: 'A form has fields: write an object.' })
     if (as === 'text' && typeof body !== 'string') ctx.addIssue({ code: 'custom', path: ['body'], message: 'Write a text.' })
+    if (as === 'file' && (typeof body !== 'string' || !ONE_FIELD.test(body))) ctx.addIssue({ code: 'custom', path: ['body'], message: 'Name the field that is sent: "${input.file}".' })
     if (referencesIn(headers).some(([root]) => root === 'input' || root === 'made')) ctx.addIssue({ code: 'custom', path: ['headers'], message: 'What comes from an input or a model cannot stand in a header.' })
   })
 export type AppRequest = z.infer<typeof RequestSchema>
+
+const ONE_FIELD = /^\$\{input\.([^{}.]+)\}$/
+const fieldIn = (value: unknown): string[] => (typeof value === 'string' ? [ONE_FIELD.exec(value)?.[1] ?? []].flat() : [])
+
+/** The value of a field of a form that is a file: `{ file: "${input.file}" }`. */
+export const isFilePart = (value: unknown): value is { file: unknown } => typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length === 1 && 'file' in value
+
+/** The fields of the input of which this request sends the file, and not the number. */
+export function filesSentBy({ body, as }: Pick<AppRequest, 'body' | 'as'>): string[] {
+  if (as === 'file') return fieldIn(body)
+  return as === 'multipart' ? Object.values(body as Record<string, unknown>).flatMap((value) => (isFilePart(value) ? fieldIn(value.file) : [])) : []
+}

@@ -3,7 +3,7 @@
  * ledger in the transaction that changes the attempt (`attemptEvents`), so that one is never there without the other; the
  * end of a request without an attempt is written here.
  */
-import { type ActionRequest, type Actor, isBusy, type Json, type Problem, recordedProblem, type RunEvent, type RunScope } from '../contracts/index.ts'
+import { type ActionRequest, type Actor, isBusy, type Json, type JsonObject, type Problem, recordedProblem, type RunEvent, type RunScope } from '../contracts/index.ts'
 import type { LedgerAttempt, LedgerOptions } from '../ledger/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import type { AttemptRow, Store } from '../store/index.ts'
@@ -25,6 +25,8 @@ export type AttemptNote = {
   retries?: number
   /** The restore after which it was found that this was done already. Nothing was called for this attempt. */
   foundAfter?: string
+  /** What the connector has written down about a call of several requests (`CallMemory`). The ledger writes it there while the attempt is open. */
+  memory?: JsonObject
 }
 
 /** Why a call never left although its key was taken: the gateway writes the refusal itself. */

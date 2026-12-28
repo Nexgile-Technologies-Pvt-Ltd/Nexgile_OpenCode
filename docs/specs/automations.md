@@ -40,9 +40,10 @@ with a first check of the documents that link to code. A line that was on before
 **The numbers** on top are those of all the project's automations in this month (calendar months in UTC), each beside the month before: the
 runs, how many ended well, how many had to wait for a person, and the cost, with the months' limits together when every automation that is
 on has one. A run that was skipped is in none of them. A run whose cost nobody knows is said beside the cost, not counted as free. Once the
-comparison of code and documents has found something, a fifth number says how many differences automations and pull requests found. Each of
-the first four opens **the runs behind it** (`/o/<organisation>/specs/<KEY>/automations/runs`), which can be filtered by month and by
-automation. Runs are kept for 90 days, so older months are not offered.
+comparison of code and documents has found something, a fifth number says how many differences automations and pull requests found, and opens
+[the list of them](drift-checks.md), whatever became of each since. Each of the first four opens **the runs behind it**
+(`/o/<organisation>/specs/<KEY>/automations/runs`), which can be filtered by month and by automation; one whose agent asked a person something
+says **Waiting for an answer**. Runs are kept for 90 days, so older months are not offered.
 
 Below the lines are your other automations, one row each with the same facts, and the [Recommended](#recommended) ones that are none of the
 six lines.

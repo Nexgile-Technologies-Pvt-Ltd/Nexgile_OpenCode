@@ -14,7 +14,7 @@ import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 const AREA = '/api/v1/areas/finance'
-const ALL: AnswersThere = { approvals: 'all', alsoForGood: true, questions: true }
+const ALL: AnswersThere = { ...NOTHING_THERE, approvals: 'all', alsoForGood: true, questions: true }
 
 let t: TestInstallation
 let program: Program
@@ -53,7 +53,7 @@ async function press({ outside, at, channel, language }: Linked, message: Messag
   expect(response.status).toBe(200)
 }
 const look = (who: { id: string }, id: string, { there = ALL, about = 'approval', language = 'en', looksAgain = false }: { there?: AnswersThere; about?: 'approval' | 'question'; language?: 'en' | 'de'; looksAgain?: boolean } = {}): Promise<AskNow> =>
-  asksIn(() => program.runtime, () => there).look({ areaId: 'finance', channel: 'chat', personId: who.id, about, id, language }, { looksAgain })
+  asksIn(() => program.runtime, () => there).look({ areaId: 'finance', channel: 'chat', personId: who.id, about, id, language, onlyName: false }, { looksAgain })
 const open = (now: AskNow): Extract<AskNow, { kind: 'open' }> => {
   if (now.kind !== 'open') throw new Error(now.kind)
   return now
@@ -245,6 +245,38 @@ describe('a question', () => {
 })
 
 describe('an answer there', () => {
+  test('a chat program of another company hears that something waits, and nothing of what stands in it. Nobody can answer there (CHN-4)', async () => {
+    const second = channelOf('second')
+    second.takesCards = 'names'
+    try {
+      const role = newRole()
+      const [mia, max] = [await linked('Mia', role, { channel: 'second' }), await linked('Max', role, { channel: 'second', language: 'de' })]
+      const run = await openRun(program, { parentRunId: await openRun(program, { caseKey: 'letter-of-nobody' }), subject: 'Bill-7' })
+      const id = await askApproval(program, { run, role, title: 'Book a refund', amount: { value: '1800.00', currency: 'EUR' } })
+      const question = await askQuestion(program, { run, role, title: 'Which customer?', text: 'Is it Ada Example?' })
+      const named = (title: string) => ({ text }: Message): boolean => text.startsWith(title)
+      const link = (one: string) => `https://tools.example.com/agents/areas/finance/inbox/${one}`
+      const [first, asked, german] = [await cardAt(mia, named('Book a refund')), await cardAt(mia, named('Which customer?')), await cardAt(max, named('Book a refund'))]
+      expect(first.text).toMatch(new RegExp(`^Book a refund\n\n${role.replaceAll('-', ' ')} is asked\n\nUntil: \\d+ \\w{3} \\d{4}, \\d\\d:\\d\\d$`))
+      expect(german.text).toContain(`Gefragt ist ${role.replaceAll('-', ' ')}\n\nBis: `)
+      expect([first.buttons, asked.buttons]).toEqual([[{ label: 'Open in the Console', link: link(id) }], [{ label: 'Open in the Console', link: link(question) }]])
+      // it takes the place of the email, as every card does
+      expect(await t.owner`select count(*)::int as n from channel_cards where about_id in (${id}, ${question}) and state = 'open'`).toEqual([{ n: 4 }] as never)
+      for (const answer of ['yes', 'no'] as const) {
+        const here = { areaId: 'finance', channel: 'second', personId: mia.id, about: 'approval', id, language: 'en', onlyName: true } as const
+        expect(await asksIn(() => program.runtime, () => ALL).answer(here, { answer, fields: { why: 'x' }, saw: '' })).toEqual({ kind: 'late' })
+      }
+      const { approvals, questions } = program.runtime
+      await approvals.decide({ areaId: 'finance', approvalId: id, person: mia.id, answer: 'no', reason: 'Ada Example has it already' })
+      await questions.answer({ areaId: 'finance', questionId: question, person: max.id, answer: { address: 'old' } })
+      expect((await cardAt(mia, (one) => named('Book a refund')(one) && one.text.includes('any more'))).text.replaceAll('\\', '')).toBe('Book a refund\n\nThis does not wait for an answer any more.')
+      expect((await cardAt(max, (one) => named('Book a refund')(one) && one.text.includes('nicht mehr'))).text.replaceAll('\\', '')).toBe('Book a refund\n\nDas wartet nicht mehr auf eine Antwort.')
+      expect(JSON.stringify(second.sent)).not.toMatch(/1.?800|INV-1|letter-of-nobody|Bill-7|Ada Example|Mia said|Max said/)
+    } finally {
+      second.takesCards = true
+    }
+  })
+
   test('three people in three places at once: one counts; the cards of all of them say who it was', async () => {
     const role = newRole()
     const [mia, ben] = [await linked('Mia', role), await linked('Ben', role, { channel: 'second', language: 'de' })]

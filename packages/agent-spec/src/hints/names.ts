@@ -137,6 +137,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       }
       if (last === 'connection') return connections(here, 'worker')
       if (last === 'script') return things(here, beside('language') === 'javascript' ? 'javascript' : 'python')
+      if (last === 'template') return things(here, 'templates')
       if (last === 'name' && beside('kind') === 'remember') return keptIn(file)
       // While the kind of the step is not whole, the name of the field says enough
       const kind = beside('kind')

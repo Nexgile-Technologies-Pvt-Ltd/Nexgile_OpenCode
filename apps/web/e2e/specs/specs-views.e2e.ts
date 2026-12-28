@@ -199,10 +199,15 @@ async function scrollAll(page: Page): Promise<{ rows: string[]; groups: string[]
   return { rows: inOrder(rowsSeen), groups: inOrder(groupsSeen) }
 }
 
-/** No horizontal scroll: neither the document nor the shell's scrolling `main` is wider than its box. */
+/**
+ * No horizontal scroll: neither the document nor the shell's scrolling `main` is wider than its box. Asked until it holds: the list By phase
+ * measures itself when the window has another width, and puts its fields under the titles in the picture after that.
+ */
 async function expectNoHorizontalScroll(page: Page, what: string): Promise<void> {
-  const boxes = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main')].map((e) => ({ tag: e.tagName.toLowerCase(), scroll: e.scrollWidth, client: e.clientWidth })))
-  for (const box of boxes) expect(box.scroll, `${what}: ${box.tag} is ${box.scroll} px wide in ${box.client} px`).toBeLessThanOrEqual(box.client)
+  await expect(async () => {
+    const boxes = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main')].map((e) => ({ tag: e.tagName.toLowerCase(), scroll: e.scrollWidth, client: e.clientWidth })))
+    for (const box of boxes) expect(box.scroll, `${what}: ${box.tag} is ${box.scroll} px wide in ${box.client} px`).toBeLessThanOrEqual(box.client)
+  }).toPass({ timeout: 2_000, intervals: [50, 100, 250] })
 }
 
 async function at360(page: Page, what: string): Promise<void> {
@@ -256,8 +261,13 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
   console.log(`[specs-views] 5,000 items, first rows after ${times.map((t) => Math.round(t)).join(', ')} ms (waited ${Math.round(timed.waitedMs / 1000)} s for the machine, CPUs ${Math.round((timed.busy ?? 0) * 100)} % busy then)`)
   for (const t of times) expect(t).toBeLessThan(1_000)
   await expectNoSeriousViolations(page)
-  await at360(page, 'the table at 360 px')
+  await at360(page, HAS_NEW_SCREENS ? 'the list By phase at 360 px' : 'the table at 360 px')
 
+  // Work opens By phase on the new screens; the table is one of its looks
+  if (HAS_NEW_SCREENS) {
+    await open(page, itemsPath(team, 'LOAD'), rows(page).first())
+    await at360(page, 'the table at 360 px')
+  }
   // sorted by due date: every row, in the server's order
   await page.locator('[data-sort-column="due"]').click()
   await expect(page).toHaveURL(/sort=due_date/)
@@ -272,7 +282,7 @@ test('AC1, AC2: 5,000 items: first rows under 1 s, every row in the server\'s du
   await tick(page, 'status', ['ready', 'in_progress'])
   await tick(page, 'assignee', ['me'])
   await (await inOptions(page, '[data-group-by]')).selectOption('priority')
-  await expect(page).toHaveURL(/\?status=ready,in_progress&assignee=me&group=priority$/)
+  await expect(page).toHaveURL(HAS_NEW_SCREENS ? /\?view=all&status=ready,in_progress&assignee=me&group=priority$/ : /\?status=ready,in_progress&assignee=me&group=priority$/)
   await expect(page.locator('[data-group-row]').first()).toBeVisible()
   const grouped = await scrollAll(page)
   const counted = await clientOf(team).call('specs.workItems.groups', { params: { orgId: team.orgId, projectId: project.id }, query: { status: ['ready', 'in_progress'], assignee: ['me'], groupBy: 'priority' } })

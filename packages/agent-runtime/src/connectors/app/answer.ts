@@ -1,5 +1,5 @@
 /** From what a system of the catalogue answered to what the package gets, in the words of its description. */
-import { entryFrom, listIn, ownFieldsIn, refusalIn, timeFrom, valueAt } from '@nexgile/agent-connectors/calls'
+import { dayFrom, entryFrom, listIn, ownFieldsIn, refusalIn, timeFrom, valueAt } from '@nexgile/agent-connectors/calls'
 import { type ActionDescription, type AppAnswer, type AppDescription, entryOf, type Meaning, type OwnFields, type RunName, type SaysNo } from '@nexgile/agent-connectors/schema'
 import { sharedFields } from '@nexgile/agent-spec/apps'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
@@ -77,7 +77,8 @@ function ownIn(entry: Json, own: OwnFields, names: ObjectData['properties'], run
   return Object.fromEntries(Object.entries(found).map(([name, value]) => {
     const schema = names[name]!
     const said = own.texts && typeof value === 'string' ? fromText(value, schema, own.texts.between) : value
-    return [name, schema.type === 'string' && schema.format === 'date-time' ? timeFrom(said)! : said]
+    if (schema.type !== 'string') return [name, said]
+    return [name, schema.format === 'date-time' ? timeFrom(said)! : schema.format === 'date' ? dayFrom(said) : said]
   }))
 }
 

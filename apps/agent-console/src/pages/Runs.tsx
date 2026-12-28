@@ -16,7 +16,7 @@ const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import(
 const COMPARE = { path: 'runs/compare', load: async () => (await withLateTexts(import('../runs/pages/ComparePage.tsx'), 'picture', 'problems.together', 'runs.find')).ComparePage }
 
 /** Only an operator repeats a run. */
-const REPEAT = { path: 'runs/repeat', load: async () => (await withLateTexts(import('../runs/repeat/RepeatPage.tsx'), 'picture', 'problems.together', 'repeat')).RepeatPage }
+const REPEAT = { path: 'runs/repeat', load: async () => (await withLateTexts(import('../runs/repeat/RepeatPage.tsx'), 'picture', 'problems.together', 'repeat', 'starts.refused')).RepeatPage }
 
 export function Runs(props: ConsolePageProps) {
   const { area, me, rest } = props

@@ -28,6 +28,8 @@ export interface ChangeFiles {
   /** Of the pick that is being sent; null: none is. */
   percent: number | null
   problems: readonly SpecsProblem[]
+  /** The organisation takes recordings of meetings. */
+  takesRecordings: boolean
   choose(): void
   pick(files: PickedFile[]): void
   remove(id: string): void
@@ -75,6 +77,7 @@ export function useChangeFiles({ client, orgId, projectId, before, locale, onSay
     isReading: isWaiting || upload.progress !== null,
     percent: upload.progress?.percent ?? null,
     problems: [...(problem ? [problem] : []), ...upload.leftOut.problems],
+    takesRecordings: upload.recordingsOn,
     choose: upload.choose,
     pick: upload.pick,
     remove: (id) => setFiles((now) => now.filter((file) => file.id !== id)),

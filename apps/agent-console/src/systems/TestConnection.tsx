@@ -58,5 +58,6 @@ export function TestConnection({ area, connection: { name, ready: { system } }, 
 export function problemWords(t: ReturnType<typeof useTexts>['t'], system: string, code: string, message: string): string {
   if (code === 'sign_in_needed') return t('connections.problem.sign_in_needed', { system })
   if (code === 'no_secret') return t('connections.account.waits.key')
+  if (code === 'people_missing') return t('connections.problem.people_missing', { reason: visible(message) })
   return code === 'rights_missing' ? t('connections.problem.rights_missing') : t('connections.problem.other', { system, reason: visible(message) })
 }

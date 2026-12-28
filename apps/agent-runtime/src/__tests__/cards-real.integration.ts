@@ -7,7 +7,7 @@ import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import type { Actor, RunEvent } from '@nexgile/agent-runtime/contracts'
 import type { PartsBase, Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
-import type { Chat, Shown } from './cards-there.ts'
+import type { CardChat, Shown } from './cards-there.ts'
 import { CardsWorld } from './cards-world.ts'
 import { until } from './test-runs.ts'
 
@@ -47,7 +47,7 @@ const eventsOf = async <T extends RunEvent['type']>(runId: string, type: T): Pro
   (await program.runtime.record.read({ areaId: 'finance', runId, after: 0, limit: 200 })).filter(({ event }) => event.type === type) as never
 
 /** Says yes as somebody does who presses again when the card says that something went wrong, or that something has changed. */
-const insist = (chat: Chat, key: string, number: string): Promise<void> =>
+const insist = (chat: CardChat, key: string, number: string): Promise<void> =>
   until(`the yes of ${key} is taken`, async () => {
     const now = w.shown(chat, key).findLast(({ words }) => words.includes(number))!
     if (!has(YES)(now)) return true

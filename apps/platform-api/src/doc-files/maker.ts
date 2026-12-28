@@ -5,7 +5,7 @@
  * its memory or time, ends this process and never the service.
  *
  * - `make`: makes `out` from `job.json` (`DocFileJob`) and the files it names, and prints a `DocFileMade`, or `no_font`
- *   for a PDF with letters no font here has;
+ *   for a PDF with letters no font here has, or `not_one_page` for a file of one page with more text than that;
  * - `returned`: reads the uploaded `in`, a Word file that came back with comments, and writes what it says to `out`
  *   (`ReturnedFile`, `word-returned.ts`), or prints why the file is refused;
  * - `pages` (SRC-17): makes a page of Confluence of each document that `job.json` names (`PagesJob`), into files of the
@@ -25,6 +25,7 @@ import { acceptedOffset, acceptedTree, documentTree, inlineByPlace, parseSpecMar
 import type { DocFileComment, DocFileDocument, DocFileItem, DocFileJob, DocFileMade, PagesJob, PagesMade } from './content.ts'
 import { DiagramDrawer, type Diagram } from './diagrams.ts'
 import { NoFont } from './fonts.ts'
+import { NotOnePage } from './one-page.ts'
 import { pictureOf, type Picture } from './pictures.ts'
 import { WordRefused, type WordRefusal } from './word-package.ts'
 import type { TemplateFound } from './word-template.ts'
@@ -87,7 +88,7 @@ function diagramsOf(blocks: readonly TreeBlock[]): string[] {
   })
 }
 
-async function make(folder: string): Promise<{ ok: DocFileMade } | { refused: 'no_font' }> {
+async function make(folder: string): Promise<{ ok: DocFileMade } | { refused: 'no_font' | 'not_one_page' }> {
   const job = JSON.parse(await Bun.file(join(folder, 'job.json')).text()) as DocFileJob
   const drawer = new DiagramDrawer()
   try {
@@ -103,6 +104,7 @@ async function make(folder: string): Promise<{ ok: DocFileMade } | { refused: 'n
     return { ok: { headings, comments } }
   } catch (err) {
     if (err instanceof NoFont) return { refused: 'no_font' }
+    if (err instanceof NotOnePage) return { refused: 'not_one_page' }
     throw err
   } finally {
     drawer.close()

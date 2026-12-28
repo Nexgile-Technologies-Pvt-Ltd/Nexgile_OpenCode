@@ -3,8 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import type { Drawing, KnowledgeFile, KnowledgeFolder, KnowledgeSource, KnowledgeTreeItem } from '@nexgile/platform-client'
 import type { TreeArrow } from '../../contents/spec-tree'
 import {
-  applyMove, arrowMove, canMove, drawingKey, DRAWINGS_KEY, dropMove, fileKey, flatRows, folderAt, folderHere, folderKey, groupKey, knowledgeRows, levelKey, holdsOthers, moveInto, needOf, openAt, openedToAll, OURS, placeInTree, refOf, refusesIn, rulesOf, sourceKey,
-  type KnowledgeRow, type MovePlan, type TreeLevel, type TreeSource,
+  applyMove, arrowMove, canMove, drawingKey, DRAWINGS_KEY, dropMove, fileKey, flatRows, folderKey, groupKey, holdsOthers, knowledgeRows, levelKey, moveInto, needOf, ONLY_YOU, openAt, openedToAll, OURS, placeAt, placeHere, placeInTree, refOf, refusesIn, rulesOf, sourceKey,
+  type KnowledgeRow, type MovePlan, type NewPlace, type TreeLevel, type TreeSource,
 } from '../tree-model'
 
 const place = { orgSlug: 'acme', projectKey: 'SHOP' }
@@ -25,6 +25,7 @@ const levels = new Map([
   [levelKey('sp', 'handbook'), level([aFile('page', { connected: true })])],
 ])
 const everything = () => true
+const inProject = (folderId: string | null): NewPlace => ({ isPrivate: false, folderId })
 const treeOf = (isOpen: (key: string) => boolean = everything, over: Partial<Parameters<typeof knowledgeRows>[0]> = {}) =>
   knowledgeRows({ place, levels, sources: [sharePoint], titles: { ours: 'Ours', connected: 'Connected' }, isOpen, ...over })
 const lines = (rows: readonly KnowledgeRow[]) => rows.map((row) => `${'  '.repeat(row.level - 1)}${row.node.title || row.node.kind}`)
@@ -173,7 +174,11 @@ describe('where the open file stands', () => {
     expect(placeInTree(both, { folderId: 'nowhere' })).toBeNull()
   })
   test('new files go where the person is, and to the top where nothing of ours can be', () => {
-    const at = (folderId: string | null, file: KnowledgeFile | null = null, state = 'ready') => folderHere({ state, levels: new Map([[levelKey('', 'handbook'), level([], { noPages: 'connected' })]]), folders }, folderId, file, 'p')
+    const at = (folderId: string | null, file: KnowledgeFile | null = null, state = 'ready') => {
+      const { isPrivate, folderId: into } = placeHere({ state, levels: new Map([[levelKey('', 'handbook'), level([], { noPages: 'connected' })]]), folders }, folderId === null ? null : { isPrivate: false, folderId }, file, 'p')
+      expect(isPrivate).toBe(false)
+      return into
+    }
     expect(at(null)).toBeNull()
     expect(at('research')).toBe('research')
     expect(at('handbook')).toBeNull()
@@ -185,11 +190,12 @@ describe('where the open file stands', () => {
     expect(at(null, theFile({ folderId: 'interviews', source: { kind: 'notion' } }))).toBeNull()
   })
   test('a row takes files: a folder for itself, a file for its folder, a source not at all', () => {
-    expect(folderAt(all, rowOf(folderKey(OURS, 'research')))).toBe('research')
-    expect(folderAt(all, rowOf(ann))).toBe('interviews')
-    expect(folderAt(all, rowOf(prices))).toBeNull()
-    expect(folderAt(all, rowOf(groupKey('ours')))).toBeNull()
-    for (const key of [groupKey('connected'), sourceKey('sp'), folderKey('sp', 'handbook'), fileKey('sp', 'rules')]) expect(folderAt(all, rowOf(key))).toBeUndefined()
+    const folderAt = (key: string) => placeAt(all, rowOf(key))?.folderId
+    expect(folderAt(folderKey(OURS, 'research'))).toBe('research')
+    expect(folderAt(ann)).toBe('interviews')
+    expect(folderAt(prices)).toBeNull()
+    expect(folderAt(groupKey('ours'))).toBeNull()
+    for (const key of [groupKey('connected'), sourceKey('sp'), folderKey('sp', 'handbook'), fileKey('sp', 'rules')]) expect(folderAt(key)).toBeUndefined()
   })
 })
 
@@ -256,11 +262,11 @@ describe('moves', () => {
     expect(next.get(levelKey(OURS, 'research'))!.items.map((one) => one.name)).toEqual(['interviews'])
     // what was there before is not touched
     expect(levels.get(top)!.items).toHaveLength(4)
-    const back = applyMove(next, moveInto(aFile('plan'), null, { folderId: 'research' }))
+    const back = applyMove(next, moveInto(aFile('plan'), inProject(null), { folderId: 'research' }))
     expect(back.get(levelKey(OURS, 'research'))!.items.map((one) => one.name)).toEqual(['interviews', 'plan.md'])
     expect(back.get(top)!.items[0]!.below).toBe(2)
     // the end of a level that is not read to its end is not on the screen
-    const half = applyMove(new Map([...levels, [top, level([aFolder('research', 2)], { nextCursor: 'n' })]]), moveInto(aFile('ann'), 'interviews', null))
+    const half = applyMove(new Map([...levels, [top, level([aFolder('research', 2)], { nextCursor: 'n' })]]), moveInto(aFile('ann'), inProject('interviews'), null))
     expect(half.get(top)!.items.map((one) => one.name)).toEqual(['research'])
   })
 })
@@ -359,17 +365,110 @@ describe('pages inside pages (KNW-2)', () => {
     expect([aPage('a'), aPage('a', 1), aFolder('f', 0)].map(refOf)).toEqual([{ fileId: 'a' }, { fileId: 'a' }, { folderId: 'f' }])
   })
   test('once the person said so, the same move goes with it', () => {
-    const planned = moveInto(aPage('note'), 'of-chapter', null)
+    const planned = moveInto(aPage('note'), inProject('of-chapter'), null)
     expect(openedToAll(planned)).toEqual({ ...planned, body: { item: { fileId: 'note' }, under: null, openToAll: true } })
     expect(planned.body).not.toHaveProperty('openToAll')
   })
   test('below a page with nothing below it, it is gone from where it was until the answer says where it is', () => {
-    const next = applyMove(pageLevels, moveInto(aFile('price', { name: 'price.pdf' }), null, { fileId: 'plain' }))
+    const next = applyMove(pageLevels, moveInto(aFile('price', { name: 'price.pdf' }), inProject(null), { fileId: 'plain' }))
     expect(next.get(top)!.items.map((one) => one.name)).toEqual(['guide', 'box', 'plain'])
     expect(next.get(top)!.items.map((one) => one.below)).toEqual([2, 0, 0])
     expect(next.get(top)!.hidden).toBe(2)
     // and out of a page: its number goes down
-    const out = applyMove(pageLevels, moveInto(aPage('alone'), 'of-guide', { folderId: 'box' }))
+    const out = applyMove(pageLevels, moveInto(aPage('alone'), inProject('of-guide'), { folderId: 'box' }))
     expect(out.get(top)!.items.map((one) => [one.name, one.below])).toEqual([['guide', 1], ['box', 1], ['plain', 0], ['price.pdf', 0]])
+  })
+})
+
+describe('what only the person sees (KNW-3)', () => {
+  const own = [folder('mine', null), folder('drafts', 'mine')]
+  const area = { id: 'area', folders: own }
+  const withOwn = new Map([
+    ...levels,
+    [levelKey(ONLY_YOU, null), level([aFolder('mine', 2), aFile('diary')])],
+    [levelKey(ONLY_YOU, 'mine'), level([aFolder('drafts', 0), aFile('idea')])],
+  ])
+  const titles = { ours: 'Ours', connected: 'Connected', private: 'Only you' }
+  const mine = treeOf(everything, { levels: withOwn, titles })
+  const mineOf = (key: string) => rowOf(key, mine.rows)
+  const [idea, diary] = [fileKey(ONLY_YOU, 'idea'), fileKey(ONLY_YOU, 'diary')]
+  const theFile = (over: object) => ({ id: 'idea', projectId: 'area', folderId: 'mine', source: null, status: 'ready', private: { projectId: 'p' }, ...over }) as unknown as KnowledgeFile
+
+  test('stands last, in a group of its own, and its folders have addresses of their own', () => {
+    expect(lines(mine.rows).slice(-6)).toEqual(['    rules.md', 'Only you', '  mine', '    drafts', '    idea.md', '  diary.md'])
+    expect(mine.needed).toContain(levelKey(ONLY_YOU, 'mine'))
+    expect(mineOf(folderKey(ONLY_YOU, 'mine')).node.href).toBe('/o/acme/specs/SHOP/knowledge?only-you=mine')
+    expect(mineOf(idea).node.href).toBe('/o/acme/specs/SHOP/knowledge/idea')
+  })
+
+  test('has no line while there is nothing in it, and one that says so when it could not be read', () => {
+    const groups = (top: TreeLevel | null) => lines(treeOf(() => true, { levels: top ? new Map([...levels, [levelKey(ONLY_YOU, null), top]]) : levels, titles }).rows).filter((line) => !line.startsWith(' '))
+    expect(groups(null)).toEqual(['Ours', 'Connected'])
+    expect(groups(level([]))).toEqual(['Ours', 'Connected'])
+    expect(groups(level([], { state: 'failed' }))).toEqual(['Ours', 'Connected', 'Only you'])
+  })
+
+  test('is found where it stands, also before its level is read', () => {
+    const above = [groupKey('private'), folderKey(ONLY_YOU, 'mine')]
+    expect(openAt({ levels: withOwn, folders, area }, { is: 'file', id: 'idea' }, null, 'p')).toEqual({ key: idea, above })
+    expect(openAt({ levels, folders, area }, { is: 'file', id: 'idea' }, theFile({}), 'p')).toEqual({ key: idea, above })
+    expect(openAt({ levels, folders, area }, { is: 'private', id: 'drafts' }, null, 'p')).toEqual({ key: folderKey(ONLY_YOU, 'drafts'), above })
+    // one of another project of the same person
+    expect(openAt({ levels, folders, area }, { is: 'file', id: 'idea' }, theFile({ private: { projectId: 'q' } }), 'p')).toBeNull()
+  })
+
+  test('takes what is new while it is open, and stays private', () => {
+    const here = (open: NewPlace | null, file: KnowledgeFile | null) => placeHere({ state: 'ready', levels: withOwn, folders, area }, open, file, 'p')
+    expect(here({ isPrivate: true, folderId: 'drafts' }, null)).toEqual({ isPrivate: true, folderId: 'drafts' })
+    expect(here(null, theFile({}))).toEqual({ isPrivate: true, folderId: 'mine' })
+    expect(here(null, theFile({ folderId: null }))).toEqual({ isPrivate: true, folderId: null })
+    expect(here(null, theFile({ projectId: 'p', folderId: 'research', private: undefined }))).toEqual(inProject('research'))
+    expect(here(null, theFile({ private: { projectId: 'q' } }))).toEqual(inProject(null))
+    const at = (key: string) => placeAt(mine.rows, mineOf(key))
+    expect([at(groupKey('private')), at(folderKey(ONLY_YOU, 'mine')), at(idea), at(diary), at(ann)]).toEqual([
+      { isPrivate: true, folderId: null }, { isPrivate: true, folderId: 'mine' }, { isPrivate: true, folderId: 'mine' }, { isPrivate: true, folderId: null }, inProject('interviews'),
+    ])
+  })
+
+  test('is moved among itself only: publishing is the way out, and a private copy the way in', () => {
+    const drop = (dragged: string, over: string, share = 0.5) => {
+      const planned = dropMove(mine.rows, [...folders, ...own], mineOf(dragged), mineOf(over), share)
+      return planned && (planned.plan.ok ? [planned.plan.from, planned.plan.to] : planned.plan.reason)
+    }
+    const [topOfOwn, inMine] = [levelKey(ONLY_YOU, null), levelKey(ONLY_YOU, 'mine')]
+    expect(drop(diary, folderKey(ONLY_YOU, 'mine'))).toEqual([topOfOwn, inMine])
+    expect(drop(idea, groupKey('private'))).toEqual([inMine, topOfOwn])
+    expect(drop(idea, diary, 0.9)).toEqual([inMine, topOfOwn])
+    for (const over of [groupKey('ours'), folderKey(OURS, 'research'), prices]) expect(drop(idea, over)).toBe('private')
+    for (const over of [groupKey('private'), folderKey(ONLY_YOU, 'mine'), idea]) expect(drop(prices, over)).toBe('shared')
+    expect(drop(idea, sourceKey('sp'))).toBe('connected')
+    const up = arrowMove(mine.rows, [...folders, ...own], idea, 'ArrowLeft')
+    expect(up?.ok && [up.from, up.to]).toEqual([inMine, topOfOwn])
+    const moved = applyMove(withOwn, moveInto(aFile('diary'), { isPrivate: true, folderId: null }, { folderId: 'mine' }))
+    expect([moved.get(topOfOwn)!.items.map(({ name }) => name), moved.get(topOfOwn)!.items[0]!.below, moved.get(inMine)!.items.at(-1)!.name]).toEqual([['mine'], 3, 'diary.md'])
+  })
+
+  test('has pages below pages as the project has them (KNW-2), and no number of pages that others see', () => {
+    const page = (id: string, over: Partial<KnowledgeTreeItem> = {}) => aFile(id, { kind: 'page', name: id, ...over })
+    const [topOfOwn, inTrip] = [levelKey(ONLY_YOU, null), levelKey(ONLY_YOU, 'of-trip')]
+    const pages = new Map([[topOfOwn, level([page('trip', { folderId: 'of-trip', below: 1 }), page('plain')], { hidden: 3 })], [inTrip, level([page('hotel')])], [levelKey(OURS, null), level([page('guide')])]])
+    const { rows } = treeOf(everything, { sources: [], levels: pages, titles })
+    expect(lines(rows)).toEqual(['Ours', '  guide', 'Only you', '  trip', '    hotel', '  plain'])
+    const ownFolders = [folder('of-trip', null, { pageId: 'trip', fileCount: 2 })]
+    const key = (id: string) => rows.find((row) => row.node.title === id)!.key
+    const told = (moved: MovePlan | null) => moved && (moved.ok ? [moved.body.under, moved.from, moved.to] : moved.reason)
+    // below a page with nothing below it, and out again
+    expect(told(dropMove(rows, ownFolders, rowOf(key('hotel'), rows), rowOf(key('plain'), rows), 0.5)!.plan)).toEqual([{ fileId: 'plain' }, inTrip, null])
+    expect(told(arrowMove(rows, ownFolders, key('hotel'), 'ArrowLeft'))).toEqual([null, inTrip, topOfOwn])
+    expect(told(dropMove(rows, ownFolders, rowOf(key('hotel'), rows), rowOf(key('guide'), rows), 0.5)!.plan)).toBe('private')
+    expect(told(dropMove(rows, ownFolders, rowOf(key('guide'), rows), rowOf(key('trip'), rows), 0.5)!.plan)).toBe('shared')
+    expect(moveInto(page('plain'), { isPrivate: true, folderId: null }, { fileId: 'trip' })).toMatchObject({ from: topOfOwn, to: null })
+    // the page that holds others is found by itself, also while its level is not read
+    expect(openAt({ levels: new Map(), folders, area: { id: 'area', folders: ownFolders } }, { is: 'file', id: 'trip' }, null, 'p')).toEqual({ key: folderKey(ONLY_YOU, 'of-trip'), above: [groupKey('private')] })
+  })
+
+  test('has its row among its own in a list of files, too', () => {
+    const [row, other] = flatRows(place, [theFile({ name: 'Idea', kind: 'note' }), theFile({ id: 'shared', private: undefined, name: 'Shared' })], false)
+    expect([row!.key, other!.key]).toEqual([idea, fileKey(OURS, 'shared')])
   })
 })

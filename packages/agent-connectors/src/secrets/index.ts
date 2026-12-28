@@ -36,7 +36,7 @@ export function partsFor({ sign_in: signIn, client_certificate: shows = false }:
 
 function ofWay(signIn: unknown): Part[] {
   if (signIn === 'none' || signIn === undefined) return []
-  if (typeof signIn !== 'object' || signIn === null) return [need('token')]
+  if (typeof signIn !== 'object' || signIn === null) return [need(signIn === 'key_as_user' ? 'key' : 'token')]
   const [[way, said] = ['', {}]] = Object.entries(signIn) as [string, unknown][]
   // a page asks before anybody has checked the settings
   const given = (typeof said === 'object' && said !== null ? said : {}) as Record<string, unknown>
@@ -60,6 +60,22 @@ function ofWay(signIn: unknown): Part[] {
 
 /** How an account signs in to a database when the settings do not name a way. */
 export const usualWay = (system: unknown): string => ({ snowflake: 'key_pair', databricks: 'oauth', bigquery: 'machine' })[String(system)] ?? 'password'
+
+/** Where BigQuery answers when the settings name no host. */
+export const HOST_OF_BIGQUERY = 'bigquery.googleapis.com'
+
+/** What says which database it is, who reads there, and how the line is protected. The others are its limits, and what stands before a name that has none. */
+const WAY_OF_DATABASE = [
+  'system', 'host', 'port', 'account', 'project', 'database', 'catalog', 'sign_in', 'user', 'client_id', 'token_url', 'scope', 'role', 'external_id', 'region', 'cluster', 'workgroup', 'credentials_url', 'sts_url', 'tls', 'ca',
+  // the database hears for whom it reads, and it may show each person other rows
+  'person_setting',
+]
+/** When one of these is another one, a secret that was given for the database does not go with it, and a second administrator has to agree. */
+export function wayOfDatabase(settings: Readonly<Record<string, unknown>>): Array<[field: string, value: unknown]> {
+  const { system } = settings
+  const usual: Record<string, unknown> = { sign_in: usualWay(system), tls: 'verify', ...(system === 'bigquery' && { host: HOST_OF_BIGQUERY }) }
+  return WAY_OF_DATABASE.map((field) => [field, settings[field] ?? usual[field] ?? null])
+}
 
 const ofDatabase = (way: string): SecretPart[] =>
   // the machine has a name of its own, and nothing is stored

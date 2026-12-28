@@ -85,6 +85,11 @@ function stepOf(value: Fields, name: string): Step {
       if (isFields(value.input)) step.input = objectOf(value.input)
       else delete step.input
       break
+    case 'write-file':
+      // whether it is a PDF says what it gives
+      step.name = textOf(value.name)
+      for (const name of ['template', 'content', 'rows', 'as']) if (typeof step[name] !== 'string') delete step[name]
+      break
     case 'remember':
       step.name = textOf(value.name)
       break

@@ -8,12 +8,11 @@ import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type LookUp, lookUp, type NotOutside, overProxy, whereItLeads } from '@nexgile/agent-runtime/http'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type AreaSecrets, sealSecret, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
-import { type AreaTx, dropChannelSecret, listChannels, listChannelSecrets, putChannelSecret, type Store } from '@nexgile/agent-runtime/store'
+import { agreeToChannel, type AreaTx, dropChannelSecret, listChannelAgreements, listChannels, listChannelSecrets, putChannelSecret, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { writeChannel } from './area-settings/channels.ts'
 import { type AppAbout, type ChannelProgram, type ChannelSettings, eventsAddress, placeOf, PROGRAMS, programOf } from './channel-programs.ts'
-import { channelSecrets } from './channels-part.ts'
-import { NOTHING_THERE } from './inbox/cards/settings.ts'
+import { channelSecrets, mayBeUsed } from './channels-part.ts'
 import type { Settings } from './settings.ts'
 
 /** So long the page waits for whoever knows where the name of the Runtime leads. */
@@ -31,9 +30,10 @@ export interface ShownSecret {
 
 /**
  * Whether the chat program can send its events here. `seen`: it has. `open`: nothing speaks against it, and nothing has come yet. Else why
- * probably not: the address has no encryption, it leads into the network of the company, or nobody knows the name.
+ * probably not: the address has no encryption, it leads into the network of the company, nobody knows the name, or it has a port to which the chat
+ * program sends nothing.
  */
-export type ChannelReach = 'seen' | 'open' | NotOutside
+export type ChannelReach = 'seen' | 'open' | 'other_port' | NotOutside
 
 export interface ShownChannel {
   title: string
@@ -46,6 +46,8 @@ export interface ShownChannel {
   secrets: ShownSecret[]
   /** Whether the bot can sign in with them. */
   isReady: boolean
+  /** Who has said that texts may go through the company behind the chat program, and when. Both null: nobody has yet. Null: nobody has to. */
+  agreement: { by: { id: string; name: string } | null; at: Date | null } | null
   /** The service that people sign in to is one that the chat program knows them by. */
   canKnowPeople: boolean
   /** There is a file for the administrator of the chat program. */
@@ -63,6 +65,8 @@ export interface ChannelToSave {
   settings: JsonObject
   /** By their names. What is not here stays. */
   secrets: Readonly<Record<string, string>>
+  /** The yes that some chat programs need, together with the rest. */
+  agrees?: boolean
   replaces: number | null
   reason: string
   by: string
@@ -77,6 +81,7 @@ export interface SavedChannelsOptions {
   desk: Pick<SettingsDesk, 'one' | 'change'>
   secrets: Pick<AreaSecrets, 'readPlace'>
   channels: Pick<ChannelDesk, 'lookAtBot'>
+  setAsking(areaId: string): Promise<void>
   clock: Pick<Clock, 'now'>
   lookup?: LookUp
 }
@@ -93,11 +98,19 @@ export class SavedChannels {
     return Object.hasOwn(all, kind) ? all[kind]! : null
   }
 
-  /** The chat programs whose bot lacks a secret that it needs to sign in. */
-  async withoutSecret(areaId: string): Promise<Set<string>> {
-    const kept = await this.options.store.inArea(areaId, listChannelSecrets, 'channels.without_secret')
-    const has = (kind: string, now: ChannelSettings, name: string): boolean => Object.hasOwn(programOf(kind)!.secrets, name) && (placeOf(now, name) !== 'stored' || kept.some((one) => one.kind === kind && one.name === name))
-    return new Set(Object.entries(this.options.areaSettings.of(areaId, 'channels')).filter(([kind, now]) => !programOf(kind)!.isReady((name) => has(kind, now, name), now)).map(([kind]) => kind))
+  /** What the bots of the area still lack, by their chat programs: the yes of an administrator, or a secret with which they sign in. */
+  async lacking(areaId: string): Promise<Map<string, 'not_agreed' | 'no_secret'>> {
+    const all = Object.entries(this.options.areaSettings.of(areaId, 'channels'))
+    return this.options.store.inArea(areaId, async (tx) => {
+      const kept = await listChannelSecrets(tx)
+      const has = (kind: string, now: ChannelSettings, name: string): boolean => Object.hasOwn(programOf(kind)!.secrets, name) && (placeOf(now, name) !== 'stored' || kept.some((one) => one.kind === kind && one.name === name))
+      const lacking = new Map<string, 'not_agreed' | 'no_secret'>()
+      for (const [kind, now] of all) {
+        if (!(await mayBeUsed(tx, kind))) lacking.set(kind, 'not_agreed')
+        else if (!programOf(kind)!.isReady((name) => has(kind, now, name), now)) lacking.set(kind, 'no_secret')
+      }
+      return lacking
+    }, 'channels.lacking')
   }
 
   /** Those that nobody has set up. */
@@ -113,7 +126,8 @@ export class SavedChannels {
     // another copy of the Runtime may have saved it a moment ago
     await areaSettings.look()
     const now = this.of(areaId, kind)
-    const [kept, rows] = await store.inArea(areaId, async (tx) => [await listChannelSecrets(tx), await listChannels(tx)] as const, 'channels.get')
+    const [kept, rows, agreements] = await store.inArea(areaId, async (tx) => [await listChannelSecrets(tx), await listChannels(tx), await listChannelAgreements(tx)] as const, 'channels.get')
+    const agreed = agreements.find((one) => one.kind === kind)
     const secrets = await Promise.all(Object.entries(program.secrets).map(async ([name, { until }]): Promise<ShownSecret> => {
       if (now && placeOf(now, name) !== 'stored') return { name, state: 'elsewhere', changedBy: null, changedAt: null, until: await this.untilOf(areaId, kind, name, until) }
       const row = kept.find((one) => one.kind === kind && one.name === name)
@@ -126,16 +140,17 @@ export class SavedChannels {
       change: change?.row.number ?? null,
       settings: now && this.withoutPlaces(program, writeChannel(now)),
       isReady: program.isReady((name) => secrets.some((one) => one.name === name && one.state !== 'missing'), now),
+      agreement: !program.needsYes ? null : agreed ? { by: { id: agreed.by, name: agreed.byName }, at: agreed.at } : { by: null, at: null },
       canKnowPeople: program.knowsPeople?.(settings.signIn?.issuer ?? null) ?? false,
       hasAppFile: program.appFile !== undefined,
       appLink: (now && program.appLink?.(now, this.aboutApp(areaId, kind))) ?? null,
       rights: [...(program.rights ?? [])],
-      reach: rows.some((row) => row.kind === kind && row.lastAt !== null) || now?.madeUp !== undefined ? 'seen' : await this.reach(),
+      reach: rows.some((row) => row.kind === kind && row.lastAt !== null) || now?.madeUp !== undefined ? 'seen' : await this.reach(program),
     }
   }
 
-  async save(areaId: string, { kind, settings, secrets, replaces: given, reason, by }: ChannelToSave): Promise<ChannelAnswer> {
-    const { areaSettings, channels, desk, store } = this.options
+  async save(areaId: string, { kind, settings, secrets, agrees, replaces: given, reason, by }: ChannelToSave): Promise<ChannelAnswer> {
+    const { areaSettings, channels, desk, setAsking, store } = this.options
     const program = programOf(kind)!
     const wrong = this.wrongIn(program, secrets)
     if ('name' in wrong) return wrong
@@ -147,19 +162,24 @@ export class SavedChannels {
     let isKept = false
     const keep = async (tx: AreaTx): Promise<void> => {
       for (const [secret, value] of Object.entries(wrong.values)) await this.keep(tx, areaId, kind, secret, value, by)
+      if (agrees) await this.keepAgreement(tx, kind, true, reason, by)
       isKept = true
     }
     const answer = await desk.change(areaId, { name, value: settings as Json, replaces, reason, by }, keep)
     const isSame = answer.kind === 'changed' || (answer.kind === 'refused' && answer.code === 'unchanged')
-    // the same request once more, or only another secret
-    if (isSame && !isKept && Object.keys(secrets).length > 0) {
-      await store.inArea(areaId, keep, 'channels.save')
+    const isUsed = async (): Promise<void> => {
+      if (agrees) await setAsking(areaId)
       await channels.lookAtBot(areaId, kind)
+    }
+    // the same request once more, or only another secret
+    if (isSame && !isKept && (agrees || Object.keys(secrets).length > 0)) {
+      await store.inArea(areaId, keep, 'channels.save')
+      await isUsed()
       return { kind: 'saved', number: answer.kind === 'changed' ? answer.number : given, proposal: null }
     }
     if (answer.kind === 'refused') return answer
     if (answer.kind === 'waits') return { kind: 'saved', number: null, proposal: answer.proposal }
-    await channels.lookAtBot(areaId, kind)
+    await isUsed()
     return { kind: 'saved', number: answer.number, proposal: null }
   }
 
@@ -184,6 +204,24 @@ export class SavedChannels {
     }, 'channels.drop_secret')
     if (isGone) await channels.lookAtBot(areaId, kind)
     return isGone
+  }
+
+  /** An administrator says yes to a chat program that needs it, or takes that back. False: there is no such channel, or it needs none. */
+  async agree(areaId: string, kind: string, { agrees, reason, by }: { agrees: boolean; reason: string; by: string }): Promise<boolean> {
+    const { areaSettings, channels, setAsking, store } = this.options
+    await areaSettings.look()
+    if (!this.of(areaId, kind) || !programOf(kind)!.needsYes) return false
+    await store.inArea(areaId, (tx) => this.keepAgreement(tx, kind, agrees, reason, by), 'channels.agree')
+    // what waits is asked by email again. And without the yes, the bot tells its chat program to send nothing more
+    await setAsking(areaId)
+    await channels.lookAtBot(areaId, kind)
+    return true
+  }
+
+  private async keepAgreement(tx: AreaTx, kind: string, agrees: boolean, reason: string, by: string): Promise<void> {
+    const { clock } = this.options
+    if (!programOf(kind)!.needsYes || !(await agreeToChannel(tx, kind, agrees ? by : null, clock.now()))) return
+    await addAreaEvent(tx, clock, { type: agrees ? 'channel.agreed' : 'channel.agreement_ended', v: 1, actor: { kind: 'person', id: by }, details: { channel: kind, reason } })
   }
 
   /** Null: there is no such channel, or its chat program needs no file. */
@@ -227,7 +265,7 @@ export class SavedChannels {
   private async untilOf(areaId: string, kind: string, name: string, until: ((value: string) => Date | null) | undefined): Promise<Date | null> {
     if (!until) return null
     try {
-      const value = await this.secretIn(areaId, kind, this.of(areaId, kind) ?? { agents: [], inChannels: false, ...NOTHING_THERE }, name)
+      const value = await this.secretIn(areaId, kind, this.of(areaId, kind) ?? { agents: [] }, name)
       return value === null ? null : until(value)
     } catch (error) {
       if (error instanceof SecretUnreadable) return null
@@ -239,8 +277,9 @@ export class SavedChannels {
     return Object.fromEntries(Object.entries(settings).filter(([name]) => !Object.hasOwn(secrets, name)))
   }
 
-  private async reach(): Promise<ChannelReach> {
+  private async reach({ ports }: ChannelProgram): Promise<ChannelReach> {
     const { settings: { address }, lookup = lookUp } = this.options
+    if (ports && address.origin.startsWith('https:') && !ports.includes(Number(new URL(address.origin).port || 443))) return 'other_port'
     const looks = whereItLeads(address.origin, { hosts: [], isOpen: false, isOverProxy: (host) => overProxy(host) }, lookup)
     return (await Promise.race([looks, Bun.sleep(LOOK_UP_MS).then(() => 'unknown' as const)])) ?? 'open'
   }

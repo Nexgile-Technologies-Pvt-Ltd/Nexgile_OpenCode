@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { bytes } from '../../check/__tests__/helpers.ts'
+import { bytes, good } from '../../check/__tests__/helpers.ts'
 import type { PackageFiles } from '../../files/index.ts'
 import { partOfPath, type PartName } from '../../schema/index.ts'
 import { edit, usesOfThing, type Command } from '../index.ts'
@@ -53,11 +53,20 @@ describe('another id', () => {
     for (const file of everything.keys()) {
       const { part, id } = partOfPath(file)!
       if (id === undefined) continue
-      const renamed = after(everything, rename(part, id, 'a-new-name'))
-      const said = findings(renamed).map((line) => line.replaceAll('a-new-name', id)).sort()
+      const to = part === 'templates' ? 'a-new-name.docx' : 'a-new-name'
+      const renamed = after(everything, rename(part, id, to))
+      const said = findings(renamed).map((line) => line.replaceAll(to, id)).sort()
       expect([file, said, usesOfThing(renamed, part, id)]).toEqual([file, before, []])
     }
   }, 30_000)
+  test('of a template: its bytes and its ending stay, and every step that fills it names the new one', () => {
+    const claims = good('supplier-claims')
+    const next = after(claims, rename('templates', 'claim.docx', 'letter.docx'))
+    expect(next.get('templates/letter.docx')).toEqual(claims.get('templates/claim.docx')!)
+    expect([next.has('templates/claim.docx'), usesOfThing(next, 'templates', 'letter.docx').map(({ file }) => file), findings(next)]).toEqual([false, ['workflows/claim-delivery.yaml'], []])
+    for (const to of ['claim.xlsx', 'claim', 'Claim.docx', 'week.pptx']) expect(edit(claims, rename('templates', 'claim.docx', to))).toMatchObject({ ok: false })
+    expect(edit(claims, { do: 'removeThing', part: 'templates', id: 'week.pptx' })).toMatchObject({ ok: false, problem: { code: 'is_used' } })
+  })
   test('goes into the rights, not into their comments, and not into another kind of thing', () => {
     const files = new Map(refund).set('policies/refund.cedar', bytes(`${textIn(refund, 'policies/refund.cedar')}\n// Workflow::"refund" stays\nforbid (principal == Agent::"refund", action, resource) when { context.note == "Workflow::\\"refund\\"" };\n`))
     const lines = difference(textIn(files, 'policies/refund.cedar'), textIn(after(files, rename('workflows', 'refund', 'money-back')), 'policies/refund.cedar'))

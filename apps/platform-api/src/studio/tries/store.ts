@@ -3,7 +3,9 @@
  * Every function runs in the caller's organisation transaction.
  */
 import type { OrgTx } from '@nexgile/db'
+import type { TryStep } from '@nexgile/agent-spec/studio-link'
 import type { StudioTry, StudioTryStart, StudioTryState } from '@nexgile/platform-client'
+import { unpackEncrypted, type DecryptForOrg } from '../../notifications/email-data.ts'
 import { person } from '../projects/store.ts'
 import type { OrderFailure, OrderState } from '../runtimes/orders.ts'
 
@@ -37,6 +39,7 @@ export interface TryRow {
   costUsd: string | null
   changes: number
   isCut: boolean
+  pins: number
 }
 
 export function stateOfTry({ order, ended }: Pick<TryRow, 'order' | 'ended'>): StudioTryState {
@@ -64,12 +67,13 @@ export const tryJson = (row: TryRow): StudioTry => ({
   endedAt: row.endedAt?.toISOString() ?? null,
   state: stateOfTry(row),
   costUsd: row.costUsd,
+  pins: row.pins,
 })
 
 const triesWith = (tx: OrgTx) => tx.fragment`
   t.id, t.group_id as "groupId", o.project_version as version, t.start_kind as "startKind", t.start_id as "startId", t.start_step as "startStep", t.model, coalesce(r.stands_for, r.id) as "runtimeId", r.name as "runtimeName", o.area,
   t.from_try as "fromTry", t.from_step as "fromStep", o.created_by as "createdBy", u.display_name as "createdByName", api_token_name(o.org_id, o.token_id) as "tokenName", o.created_at as "createdAt", o.taken_at as "takenAt", o.ended_at as "endedAt",
-  o.state as "order", o.failed, t.ended, trim_scale(t.cost_usd)::text as "costUsd", t.changes, t.is_cut as "isCut"
+  o.state as "order", o.failed, t.ended, trim_scale(t.cost_usd)::text as "costUsd", t.changes, t.is_cut as "isCut", t.pins
   from studio_tries t join studio_runtime_orders o on o.org_id = t.org_id and o.id = t.id join studio_runtimes r on r.org_id = o.org_id and r.id = o.runtime_id left join users u on u.id = o.created_by`
 
 /** The newest first, only those before the try `before` when it is given. */
@@ -93,12 +97,27 @@ export interface NewTry {
   start: StudioTryStart
   model: string | null
   from: { tryId: string; step: string } | null
+  /** How many pinned answers it has. */
+  pins: number
 }
 
-export async function insertTry(tx: OrgTx, { id, projectId, groupId, start, model, from }: NewTry): Promise<void> {
+export async function insertTry(tx: OrgTx, { id, projectId, groupId, start, model, from, pins }: NewTry): Promise<void> {
   await tx.named('studio.tries.insert')`
-    insert into studio_tries (org_id, id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step)
-    values (${tx.orgId}, ${id}, ${projectId}, ${groupId}, ${start.kind}, ${start.id}, ${start.kind === 'step' ? start.step : null}, ${model}, ${from?.tryId ?? null}, ${from?.step ?? null})`
+    insert into studio_tries (org_id, id, project_id, group_id, start_kind, start_id, start_step, model, from_try, from_step, pins)
+    values (${tx.orgId}, ${id}, ${projectId}, ${groupId}, ${start.kind}, ${start.id}, ${start.kind === 'step' ? start.step : null}, ${model}, ${from?.tryId ?? null}, ${from?.step ?? null}, ${pins})`
+}
+
+/** By which a step is found, because its key can have a value of the data in it. */
+export const hashOfKey = (key: string): string => new Bun.CryptoHasher('sha256').update(key).digest('hex')
+
+export const openStep = async (decryptForOrg: DecryptForOrg, tx: OrgTx, tryId: string, keyHash: string, step: Uint8Array): Promise<TryStep> =>
+  JSON.parse(new TextDecoder().decode(await decryptForOrg(tx, { label: STEP_LABEL, id: `${tryId}:${keyHash}` }, unpackEncrypted(new Uint8Array(step))))) as TryStep
+
+/** One step of a try, as it was told last. Null: it has none with this key. */
+export async function readStep(decryptForOrg: DecryptForOrg, tx: OrgTx, tryId: string, key: string): Promise<TryStep | null> {
+  const keyHash = hashOfKey(key)
+  const [row] = await tx.named('studio.tries.step')<{ step: Uint8Array }>`select step_encrypted as step from studio_try_steps where org_id = ${tx.orgId} and try_id = ${tryId} and key_hash = decode(${keyHash}, 'hex')`
+  return row ? openStep(decryptForOrg, tx, tryId, keyHash, row.step) : null
 }
 
 /** The steps that were written after `after`, the oldest writing first, as many as fit into `most` bytes and at least one. */

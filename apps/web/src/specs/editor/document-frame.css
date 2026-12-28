@@ -221,12 +221,12 @@
   @media (forced-colors: active) { background: Highlight; }
 }
 
-/* On a button of an icon it stands at the corner */
+/* On a button of an icon it stands at the corner of the icon, also where the button is larger for a finger */
 .frame-button { position: relative; }
 .frame-button > .frame-mark {
   position: absolute;
-  inset-block-start: -.0625rem;
-  inset-inline-end: -.0625rem;
+  inset-block-start: max(-.0625rem, calc(50% - .9375rem));
+  inset-inline-end: max(-.0625rem, calc(50% - .9375rem));
 
   & > .frame-mark-count { min-width: .9375rem; padding-inline: .1875rem; background: var(--accent-tint); color: var(--accent-text); line-height: .9375rem; }
 }
@@ -493,7 +493,6 @@
 
   & > .frame-bar-slot { min-width: 0; flex: 1; }
   & .page-bar { height: calc(var(--head) - 1px); border: 0; padding-inline: .8125rem; }
-  @media (pointer: coarse) { & .page-bar-button::before { inset-block: -.5rem; } }
 }
 
 /* What a press in the bar has to say (PGE-2). It hangs under the bar over the text, so that nothing moves */
@@ -841,7 +840,7 @@
   & :is(h1, h2, h3) { letter-spacing: -.02em; line-height: 1.35; }
 }
 /* What stands below a page follows its text soon, also when that is short (KNW-2) */
-.frame-column:has([data-knowledge-pages-below]) .spec-editor .spec-editor-content { min-height: 10rem; }
+.frame-column:has(section[data-knowledge-pages-below]) .spec-editor .spec-editor-content { min-height: 10rem; }
 
 /* The same words are the first line of the text: that one is the name */
 [data-document-name].sr-only ~ * .spec-editor .spec-editor-content > :is(h1:first-child, .spec-under-title:first-child + h1, .spec-front-matter:first-child + h1, .spec-under-title:first-child + .spec-front-matter + h1) {
@@ -1075,7 +1074,7 @@
   }
 }
 
-/* A file or a connected source needs somebody (`bad`, `wait`), or is on its way (`quiet`): the words stand in its title */
+/* A file or a connected source needs somebody (`bad`, `wait`), is on its way (`quiet`) or nobody else's (`lock`): the words stand in its title */
 .tree-sign {
   position: relative;
   z-index: 1;

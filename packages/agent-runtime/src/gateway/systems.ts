@@ -77,7 +77,7 @@ export interface Back {
 }
 
 /** What the call of an action needs beside what the package says. */
-type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>
+type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory'>
 type NotSent = Extract<ToolOutcome, { kind: 'not_sent' }>
 /** What the read of a check can show. */
 type CheckEvidence = Exclude<Evidence, { saw: 'at_work' }>

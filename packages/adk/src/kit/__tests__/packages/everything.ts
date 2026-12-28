@@ -4,7 +4,9 @@
  * Two things differ from the YAML on purpose, and the test that compares both names them: the kit takes an entry where the format takes a
  * name, so the object "person" that the link names is here although the YAML does not have it, and what the types rightly refuse is marked.
  */
-import { action, agent, agentPackage, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { action, agent, agentPackage, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
 
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
@@ -320,6 +322,8 @@ const COUNTS = { input: { a: optional('integer') }, output: 'integer' } as const
 export const count = script('count', { ...COUNTS, language: 'python', text: 'def run(input):\n    return input.get("a", 0) + 1\n', limits: { seconds: 5, memoryMb: 128 } })
 export const countAgain = script('count-again', { ...COUNTS, language: 'javascript', text: 'export const run = ({ a = 0 }) => a + 1\n' })
 
+const letter = template('everything.docx', readFileSync(resolve(import.meta.dir, '../../../../../agent-spec/fixtures/v1/everything/templates/everything.docx')))
+
 export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
   'everything',
   {
@@ -379,7 +383,10 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     const news = w.wait('news', { event: 'order-paid', key: w.input.orderId, deadline: '2d', output: {} })
     const compute = w.code('compute', { ...THEN, after: [news], connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { attempts: 1, wait: '1s' }, timeout: '5s', onFailure: 'stop' })
     const counted = w.script('counted', count, { a: 1 }, { ...THEN, title: 'Count again', after: [compute], retry: { attempts: 1, wait: '1s' }, onFailure: 'stop' })
-    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [counted], onFailure: 'stop' })
+    w.writeFile('letter', { ...THEN, after: [counted], name: 'Letter', template: letter, with: { orderId: 'a', lines: look.output.lines }, as: 'pdf', language: 'de', retry: { attempts: 2, wait: '1s' }, onFailure: 'stop' })
+    w.writeFile('words', { name: 'Words', content: 'Order {{orderId}}', with: { orderId: 'a' }, as: 'txt' })
+    const table = w.writeFile('table', { name: 'Table', rows: every.output, columns: [{ field: 'status', heading: 'Status' }], as: 'csv' })
+    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [table], onFailure: 'stop' })
     w.end('closed', { id: 'over', description: 'Last.', after: [more], when: 'true', state: 'done', message: `Closed ${w.input.orderId}.` })
     return { text: think.output.text }
   },

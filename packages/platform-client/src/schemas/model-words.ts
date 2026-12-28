@@ -81,10 +81,9 @@ export const PutOrgModelWordsBody = z.strictObject({
 })
 export type PutOrgModelWordsBody = z.input<typeof PutOrgModelWordsBody>
 
-/** What a word stands for now, for its tooltip. */
+/** What a word stands for now, for its tooltip. A guest of the project reads it too, so it does not name the organisation's connection. */
 const WordNow = z.strictObject({
   model: AiModelId,
-  connectionName: z.string().max(100),
   /** The model that was chosen for it and is no longer offered. */
   insteadOf: AiModelId.nullable(),
 })

@@ -86,6 +86,12 @@ export async function lockReading(tx: OrgTx, projectId: string, fileId: string):
   await tx.named('specs.meetings.lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_meeting_readings:${projectId}:${fileId}`}, 0))`
 }
 
+/** Nothing of a reading changes until the transaction ends. Before the file itself is held: whoever writes a point or makes something of it holds that first. */
+export async function holdReading(tx: OrgTx, projectId: string, fileId: string): Promise<void> {
+  await lockReading(tx, projectId, fileId)
+  await tx.named('specs.meetings.hold_points')`select id from spec_meeting_points where org_id = ${tx.orgId} and file_id = ${fileId} order by id for update`
+}
+
 const READING = (tx: OrgTx) => tx.fragment`
   r.id, r.project_id as "projectId", r.file_id as "fileId", r.file_version as "fileVersion", r.words_hash as "wordsHash", r.parts::int as parts, r.parts_read::int as "partsRead",
   r.until_second as "untilSecond", r.of_second as "ofSecond", r.is_cut as "isCut", r.left_out as "leftOut", r.job_id as "jobId", r.refusal,

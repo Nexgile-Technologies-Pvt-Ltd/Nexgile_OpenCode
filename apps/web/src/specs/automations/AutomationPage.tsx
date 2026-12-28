@@ -504,7 +504,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const now = serverNow()
   // the notes and what was read are asked again when a run has ended
   const endedRunsKey = automation ? [automation.updatedAt, ...runs.items.filter((r) => !runIsGoing(r)).map((r) => r.id)].join() : ''
-  const title = useMemo(() => (automation ? automation.name : t('specs.automations.editor.newTitle')), [automation, t])
+  // until it is read, one that exists is not called a new one
+  const title = automation ? automation.name : t(automationId === null ? 'specs.automations.editor.newTitle' : 'specs.automations.editor.oneTitle')
   // the form has changes an update would replace
   const dirty = useMemo(() => (automation && draft ? JSON.stringify(draft) !== JSON.stringify(draftOf(automation, me, browserTimezone())) : false), [automation, draft, me])
 

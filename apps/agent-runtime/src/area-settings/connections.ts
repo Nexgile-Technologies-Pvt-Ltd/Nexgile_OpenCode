@@ -4,8 +4,10 @@
  * it are stricter than for the file, because whoever writes the file runs the machine, and an administrator of an area does not. What each kind
  * means for them stands in connection-kinds.ts:
  *
- * - No place of a secret, no identity of the machine, and no address in the network of the Runtime, unless the file names the host
- *   (`connectionHosts`, and `mcpServers` for those servers alone).
+ * - No place of a secret, and no address in the network of the Runtime, unless the file names the host (`connectionHosts`, and `mcpServers` for
+ *   those servers alone).
+ * - The Runtime signs in as its own machine only at a warehouse that the file names in `connectionHosts`: what this identity may read is a right of
+ *   the whole installation.
  * - A name of the file stays with the file.
  * - Where an existing connection leads and how it signs in changes only with a second administrator, also over "take away" and "make anew".
  * - A stored secret was given for one server. It is deleted before the connection leads to another one.
@@ -14,9 +16,11 @@ import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-r
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type LookUp, lookUp, type NotOutside, overProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from '@nexgile/agent-runtime/http'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
-import { deleteConnection, deleteStoredSecret, forgetConnectionLook, putConnection } from '@nexgile/agent-runtime/store'
+import { type ConnectionNeed, sayNeeds } from '@nexgile/agent-runtime/releases'
+import type { SecretPlace } from '@nexgile/agent-runtime/secrets'
+import { type AreaTx, deleteConnection, deleteSecret, deleteStoredSecret, forgetConnectionLook, lockReleases, putConnection } from '@nexgile/agent-runtime/store'
 import { WELL_KNOWN_SERVERS, wellKnownAt, type WellKnownServer } from '@nexgile/agent-connectors/servers'
-import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSchema, secretNames, setConnection } from '../connectors-part.ts'
+import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSchema, keepPlace, OF_THE_FILE, secretNames, setConnection } from '../connectors-part.ts'
 import { type AreaSettings, type McpServersSettings, readValue, type Settings } from '../settings.ts'
 import { allowsMore, isOfMachine, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
 
@@ -67,17 +71,48 @@ export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'de
   }
 }
 
+const clientOf = ({ settings: { sign_in } }: ConnectionSettings): string => JSON.stringify(sign_in)
+
 /** As the settings file writes it. */
-export const writeConnection = ({ kind, settings, secret, functionSecrets = [], test }: ConnectionSettings): JsonObject => ({
+export const writeConnection = ({ kind, settings, secret, moreSecrets = [], events, test }: ConnectionSettings): JsonObject => ({
   kind, settings,
   ...(secret !== null && { secret: secret as Json }),
-  ...(functionSecrets.length > 0 && { secrets: Object.fromEntries(functionSecrets.map(({ field, place }) => [field, place as Json])) }),
+  ...(kind === 'worker' && moreSecrets.length > 0 && { secrets: Object.fromEntries(moreSecrets.map(({ field, place }) => [field, place as Json])) }),
+  // an administrator gives it when the settings say nothing
+  ...(events && events.places[0] !== 'stored' && { events: { secret: events.places[0] as Json, ...(events.places[1] && { oldSecret: events.places[1] as Json }) } }),
   ...(test !== undefined && { test: test as unknown as Json }),
 })
 
-const clientOf = ({ settings: { sign_in } }: ConnectionSettings): string => JSON.stringify(sign_in)
+/** A page says with this field of a value that the connection of the settings file with this name is its own now: what the file says of it counts no more. */
+const INSTEAD = 'instead_of_file'
+export const isInsteadOfFile = (value: Json | null | undefined): boolean => typeof value === 'object' && value !== null && !Array.isArray(value) && value[INSTEAD] === true
+export const insteadOfFile = <Value extends JsonObject>(value: Value): Value & { [INSTEAD]: true } => ({ ...value, [INSTEAD]: true })
+const withoutMark = (value: Json): Json => {
+  if (!isInsteadOfFile(value)) return value
+  const { [INSTEAD]: _, ...connection } = value as JsonObject
+  return connection
+}
+/** Whether a secret that was given for the one may not go to the other. */
+export const leadsElsewhere = (from: ConnectionSettings, to: ConnectionSettings): boolean => otherWay(from, to).length > 0 || clientOf(from) !== clientOf(to)
+/** As a page would write what the file says, with each secret kept by the Runtime. */
+export const asOfPage = ({ events: _, moreSecrets = [], secret, ...connection }: ConnectionSettings): ConnectionSettings =>
+  ({ ...connection, secret: secret && 'stored', ...(moreSecrets.length > 0 && { moreSecrets: moreSecrets.map((one) => ({ ...one, place: 'stored' as const })) }) })
+const placesOf = ({ name, secret, moreSecrets = [] }: ConnectionSettings): Map<string, SecretPlace> =>
+  new Map([...(secret ? [[name, secret] as const] : []), ...moreSecrets.map((one) => [one.name, one.place] as const)])
 
-export function connectionsKind({ areas, development }: Pick<Settings, 'areas' | 'development'>, clock: Pick<Clock, 'now'>, rules: ServerRules = serverRules({ areas, development })): KeyedKind<ConnectionSettings> {
+/** Says who needs a connection, inside of the transaction that wants to change it. */
+export type NeedsOf = (areaId: string) => Promise<(tx: AreaTx, connection: string) => Promise<ConnectionNeed[]>>
+
+/** Reads the secrets of a connection of the file, for a page that takes it over. */
+export type BringSecrets = NonNullable<KeyedKind<ConnectionSettings>['bring']>
+
+/** What the program knows only later: `needsOf`, `bring`. Without them, nothing asks who needs a connection, and nobody copies a secret. */
+export interface AroundConnections {
+  needsOf?: NeedsOf
+  bring?: BringSecrets
+}
+
+export function connectionsKind({ areas, development, folder }: Pick<Settings, 'areas' | 'development' | 'folder'>, clock: Pick<Clock, 'now'>, rules: ServerRules = serverRules({ areas, development }), { needsOf, bring }: AroundConnections = {}): KeyedKind<ConnectionSettings> {
   const byId = new Map(areas.map((area) => [area.id, area]))
   const areaOf = (id: string): OfArea => byId.get(id) ?? NO_AREA
   const ofFile = new Map(areas.map(({ id, connections }) => [id, Object.fromEntries(connections.map((one) => [one.name, one]))]))
@@ -92,25 +127,27 @@ export function connectionsKind({ areas, development }: Pick<Settings, 'areas' |
   }
   return keyedKind<ConnectionSettings>({
     key: CONNECTION_NAME,
-    console: { how: 'beside' },
+    console: { how: 'beside', isInstead: isInsteadOfFile },
     second: 'looser',
     remembers: true,
     forRuns: 'at_once',
     isThere: (id) => SWITCHES_OF_PAGES.some((name) => areaOf(id).features.includes(name)),
     ofFile: (id) => ofFile.get(id) ?? NONE,
     read(id, value, key) {
-      const { features, mcpServers } = areaOf(id)
-      const reading = readValue(connectionsSchema.superRefine((connections, ctx) => checkSwitches({ connections, features }, ctx)), { [key!]: value })
+      const { features, mcpServers, connectionHosts } = areaOf(id)
+      const reading = readValue(connectionsSchema.superRefine((connections, ctx) => checkSwitches({ connections, features }, ctx)), { [key!]: withoutMark(value) })
       if (!reading.ok) return { ok: false, problems: reading.problems.map(({ path, message }) => ({ path: path.slice(path.indexOf(key!) + 1), message })) }
       const connection = reading.value[0]!
       const wrong = (path: string[], message: string) => ({ ok: false as const, problems: [{ path, message }] })
       const { kind, settings } = connection
       const needed = kindOfPages(kind).switch
       if (!features.includes(needed)) return wrong(['kind'], `needs the switch "${needed}", which is off in this area`)
-      const elsewhere = connection.secret !== null && connection.secret !== 'stored' ? ['secret'] : (connection.functionSecrets ?? []).filter(({ place }) => place !== 'stored').map(({ field }) => ['secrets', field])[0]
+      const elsewhere = connection.secret !== null && connection.secret !== 'stored' ? ['secret'] : (connection.moreSecrets ?? []).filter(({ place }) => place !== 'stored').map(({ field }) => (kind === 'app' ? ['events', 'secret'] : ['secrets', field]))[0]
       if (elsewhere) return wrong(elsewhere, 'is "stored": an administrator gives it on the page of the connection. Only the settings file can name another place')
       if (connection.test !== undefined && connection.test !== true) return wrong(['test'], 'is true. Only the settings file can name systems that are made for each test')
       if (isOfMachine(settings)) return wrong(['settings', 'sign_in', 'aws', 'access'], 'is "keys" on a page: only the settings file says that the Runtime signs in as its own machine')
+      const asMachine = kindOfPages(kind).machineAt?.(settings) ?? null
+      if (asMachine !== null && development === null && !connectionHosts.includes(asMachine.toLowerCase())) return wrong(['settings', 'sign_in'], `is the identity of the installation, so the settings file says where it signs in. Whoever runs the Runtime can name the host "${asMachine}" there, under "connectionHosts" of the area`)
       const problems = addressesOf(connection).map((one, at) => problemOf(id, one, kind, at === 0 && kind === 'mcp' ? mcpServers : null)).filter(isProblem)
       return problems.length > 0 ? { ok: false, problems } : { ok: true, value: { ...connection, forTests: development !== null || connection.forTests } }
     },
@@ -125,23 +162,49 @@ export function connectionsKind({ areas, development }: Pick<Settings, 'areas' |
       const own = would[key]
       const others = Object.values(would).filter(({ name }) => name !== key)
       // each secret of the area has one name, and those of a worker have one of their own
-      const isTaken = own !== undefined && others.some(({ functionSecrets = [] }) => functionSecrets.some(({ name }) => name === key))
+      const isTaken = own !== undefined && others.some(({ moreSecrets = [] }) => moreSecrets.some(({ name }) => name === key))
       const taken = new Set(others.flatMap((one) => [one.name, ...secretNames(one)]))
-      const twice = (own?.functionSecrets ?? []).filter(({ name }) => taken.has(name))
+      const twice = (own?.moreSecrets ?? []).filter(({ name }) => taken.has(name))
       return [
         ...(isTaken ? [{ path: [], message: `cannot be called "${key}": a secret of a worker has this name already` }] : []),
         ...twice.map(({ name, field }) => ({ path: ['secrets', field], message: `makes the name "${name}", which another connection or secret of this area has already` })),
         ...(Object.keys(would).length > MOST_CONNECTIONS ? [{ path: [], message: `would be connection ${MOST_CONNECTIONS + 1} of this area, and it can have ${MOST_CONNECTIONS}` }] : []),
       ]
     },
-    async apply(tx, { key: name, before, after, by, at }) {
+    ...(needsOf && {
+      async users(id: string) {
+        const needsIn = await needsOf(id)
+        return {
+          hold: lockReleases,
+          async problems(tx: AreaTx, { key: name, before, after }: { key: string; before: ConnectionSettings | undefined; after: ConnectionSettings | undefined }) {
+            // what a release needs stays as it is, whatever else of the connection changes
+            if (after && before?.kind === after.kind) return []
+            const said = sayNeeds(name, await needsIn(tx, name), after?.kind ?? null)
+            return said === null ? [] : [{ path: [], message: said }]
+          },
+        }
+      },
+    }),
+    ...(bring && { bring }),
+    async apply(tx, { areaId, key: name, before, after, by, at }) {
       // a value that was given for one server never goes to another one, and one that somebody left behind does not come back
-      const isOther = after === undefined || before === undefined || otherWay(before, after).length > 0 || clientOf(before) !== clientOf(after)
-      const kept = isOther ? [] : secretNames(after)
-      const old = new Set([name, ...[before, after].flatMap((one) => (one ? secretNames(one) : []))].filter((one) => !kept.includes(one)))
-      for (const secret of old) if (await deleteStoredSecret(tx, secret)) await addAreaEvent(tx, clock, { type: 'connection.secret_removed', v: 1, actor: { kind: 'person', id: by }, details: { connection: name, ...(secret !== name && { part: secret.slice(name.length + 1) }) } })
+      const isOther = after === undefined || before === undefined || leadsElsewhere(before, after)
+      const [were, are] = [before ? placesOf(before) : new Map<string, SecretPlace>(), after ? placesOf(after) : new Map<string, SecretPlace>()]
+      // a place in the file that a connection still names is not taken away
+      if (before?.secret && before.secret !== 'stored') await putConnection(tx, { name, ...setConnection(before), secret: null, by, at })
+      for (const secret of new Set([name, ...were.keys(), ...are.keys()])) {
+        if (!isOther && were.get(secret) === 'stored' && are.get(secret) === 'stored') continue
+        if (await deleteStoredSecret(tx, secret)) {
+          const part = after?.moreSecrets?.find((one) => one.name === secret)?.field ?? before?.moreSecrets?.find((one) => one.name === secret)?.field
+          await addAreaEvent(tx, clock, { type: 'connection.secret_removed', v: 1, actor: { kind: 'person', id: by }, details: { connection: name, ...(part !== undefined && { part }) } })
+        } else await deleteSecret(tx, secret)
+      }
       if (after === undefined) await deleteConnection(tx, name)
-      else await putConnection(tx, { name, ...setConnection(after), by, at })
+      else {
+        const isOfFile = after === ofFile.get(areaId)?.[name]
+        await putConnection(tx, { name, ...setConnection(after), by: isOfFile ? OF_THE_FILE : by, at })
+        for (const [secret, place] of are) if (place !== 'stored') await keepPlace(tx, secret, place, folder, at)
+      }
       await forgetConnectionLook(tx, name)
     },
   })

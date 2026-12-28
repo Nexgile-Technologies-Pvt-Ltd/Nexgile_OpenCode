@@ -127,6 +127,9 @@ describe('its person', () => {
     const opened = await p.app.call(p.P.pia, 'GET', p.org(`/documents/${note.documentId}/knowledge-note`))
     expect(opened.status).toBe(200)
     expect(opened.body.manage).toBe(true)
+    // the address of its page is one of the project: nobody has one of the area
+    expect(opened.body.project).toEqual({ id: p.project.id, key: p.project.key, name: 'Shop' })
+    expect(opened.body.file).toMatchObject({ projectId: area, private: { projectId: p.project.id } })
     expect(opened.body.allowed).toEqual(expect.arrayContaining(['document.read', 'document.edit', 'document.comment', 'version.name', 'version.restore']))
     for (const never of ['member.manage', 'document.share', 'document.approve', 'project.read']) expect(opened.body.allowed).not.toContain(never)
     expect((await p.app.call(p.P.pia, 'GET', p.org(`/knowledge/${file.id}/text`))).text).toContain(SECRET)

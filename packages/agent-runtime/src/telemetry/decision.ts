@@ -344,7 +344,7 @@ export class DecisionReader {
     return this.behind(references).map(({ reference }) => (reference.root === 'steps' ? this.steps.get(reference.step)?.kind : undefined))
   }
 
-  /** These, and what stands behind them: a step `data` or a script only calculates with what others gave, so what an AI wrote down is still from an AI. */
+  /** These, and what stands behind them: a step `data` or a script only calculates with what others gave, and a file is written from it, so what an AI wrote down is still from an AI. */
   private behind(references: readonly ExprReference[], seen: Set<string> = new Set()): ExprReference[] {
     return references.flatMap((one) => {
       const { reference } = one
@@ -352,6 +352,10 @@ export class DecisionReader {
       if (step?.kind === 'script' && !seen.has(step.id)) {
         seen.add(step.id)
         return [one, ...this.behind(checkValue((step.with ?? {}) as Json, { steps: {} }).references, seen)]
+      }
+      if (step?.kind === 'write-file' && !seen.has(step.id)) {
+        seen.add(step.id)
+        return [one, ...this.behind(checkValue([step.with ?? {}, step.rows ?? null] as Json, { steps: {} }).references, seen)]
       }
       // what stands there now is what this step has taken from others
       if (step?.kind === 'remember' && !seen.has(step.id)) {

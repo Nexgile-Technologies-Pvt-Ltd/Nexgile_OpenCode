@@ -45,7 +45,7 @@ const CHANGE = { right: 'data:read_write', title: { en: 'Read and change tasks a
 const DELETE = { right: 'data:delete', title: { en: 'Delete tasks', de: 'Aufgaben löschen' } }
 
 /** Of a connection that nobody has used, with settings that allow everything. */
-const ALL = { allows: { actions: null, starts: null, only: {} }, people: null, usedAt: null, fields: {}, isMadeUp: true }
+const ALL = { allows: { actions: null, starts: null, only: {} }, actsFor: null, people: null, usedAt: null, fields: {}, isMadeUp: true }
 
 test('from no account to one that may do everything, and each time it is known what is missing', async () => {
   expect(await ready.list('finance')).toEqual([{ connection: 'to-dos', app: 'todoist', system: 'Todoist', way: 'area', account: { state: 'none', agreedBy: null, connectedAt: null }, look: null, lacks: null, ...ALL }])

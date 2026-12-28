@@ -18,7 +18,7 @@ import { SpecPhaseSchema } from './specs-approvals.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
 
 /** In the order of their weight, the heaviest first; the list "Waits for you" of the home has the same order. */
-export const PAGE_ALERT_KINDS = ['difference', 'contradiction', 'flags', 'untested', 'source_changed', 'design_behind', 'ready'] as const
+export const PAGE_ALERT_KINDS = ['difference', 'contradiction', 'flags', 'untested', 'source_changed', 'summary_behind', 'design_behind', 'ready'] as const
 export type PageAlertKind = (typeof PAGE_ALERT_KINDS)[number]
 
 export const PAGE_ALERT_LIMITS = {
@@ -32,6 +32,8 @@ export const PAGE_ALERT_LIMITS = {
   causes: 1000,
   /** Criteria that are named. */
   criteria: 3,
+  /** Sources of a summary that are named. */
+  sources: 3,
   /** Rows of `hidden`. */
   hidden: 50,
 } as const
@@ -66,6 +68,8 @@ export const PageAlert = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('untested'), ...Common, criteria: z.array(z.string().max(200)).max(PAGE_ALERT_LIMITS.criteria), of: Count }),
   /** What a requirement rests on changed, or does not count any more, and nobody looked at it (TRC-2). */
   z.strictObject({ kind: z.literal('source_changed'), ...Common }),
+  /** Pages, dates or decisions that this one-page summary was made from are other ones now (PGE-7): the first by their titles; `gone`: how many are no more. */
+  z.strictObject({ kind: z.literal('summary_behind'), ...Common, titles: z.array(z.string().max(300)).max(PAGE_ALERT_LIMITS.sources), gone: z.number().int().min(0) }),
   /**
    * The design is older than what it was made for. `requirements`: those of the same spec, with the version that was the newest when the
    * design was last written. `finished_specs`: specs that changed the feature or the part since (MAP-4), and `spec` is the newest.

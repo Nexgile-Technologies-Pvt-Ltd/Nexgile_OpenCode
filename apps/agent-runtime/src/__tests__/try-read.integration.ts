@@ -1,10 +1,11 @@
 /** The command `try-read` on a real PostgreSQL. */
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { SQL } from 'bun'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createTestDatabase, type TestDatabase } from '@nexgile/db/src/testing.ts'
+import { startWarehouses, SYSTEM_NAMES, type Warehouses } from '../../../../infra/dev/fake-warehouses/world.ts'
 import { main } from '../main.ts'
 
 const reader = `try_read_${Bun.randomUUIDv7().slice(-10).replaceAll('-', '')}`
@@ -132,4 +133,30 @@ test('a wrong file or argument ends with 2, and says what to repair', async () =
   expect(await wrong('--connection', warehouse)).toContain('NOT_SET')
   write('warehouse.yaml', connection(', port: 99999999'))
   expect(await wrong('--connection', warehouse)).toContain('warehouse.yaml')
+})
+
+describe('a warehouse', () => {
+  let warehouses: Warehouses
+  beforeAll(async () => { warehouses = await startWarehouses({ url: process.env.TEST_DATABASE_URL! }) }, 60_000)
+  afterAll(() => warehouses?.close())
+  const file = (system: (typeof SYSTEM_NAMES)[number], more: object = {}): void => {
+    const { settings, secret } = warehouses[system].reads
+    // each of the four signs in with one part, which stands in the file as it is
+    write('secret', Object.values(secret)[0]!)
+    write('house.yaml', Bun.YAML.stringify({ settings: { ...settings, ...more }, password: { file: at('secret') } }))
+    write('open.yaml', read().replace('table: orders', 'table: shop.orders').replace(/where: .*/, 'where: [{ column: country, is: equals, value: "${input.country}" }, { column: is_open, is: equals, value: true }]').replace(/input: .*/, 'input: { type: object, properties: { country: { type: string } }, required: [country] }'))
+  }
+
+  test.each(SYSTEM_NAMES.map((name) => [name]))('%s: the rows, and what they took of what costs money', async (system) => {
+    file(system)
+    const { code, out, err } = await run('--connection', at('house.yaml'), '--read', at('open.yaml'), '--input', '{"country":"DE"}')
+    expect([code, (JSON.parse(out) as unknown[]).length]).toEqual([0, 2])
+    expect(err).toMatch(system === 'snowflake' || system === 'bigquery' ? /\nSaid before: [\d,]+ bytes\. Read: [\d,]+ bytes\. Time: \d+\.\d s\./ : /\nSaid before: unknown\. Read: [\d,]+ bytes\. Time: \d+\.\d s\./)
+  }, 60_000)
+
+  test('one that sleeps wakes up for it', async () => {
+    file('snowflake')
+    warehouses.snowflake.sleep(12_000)
+    expect(await run('--connection', at('house.yaml'), '--read', at('open.yaml'), '--input', '{"country":"FR"}')).toMatchObject({ code: 0, err: expect.stringMatching(/Time: 1\d\.\d s\./) })
+  }, 60_000)
 })

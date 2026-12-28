@@ -9,6 +9,7 @@ import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch
 import { createWebPlatformClient } from '../../../shell/platform'
 import { Overview } from '../../tests/Overview'
 import { AT, OLIVIA, tests } from '../../tests/__tests__/made-up'
+import { placeOf } from '../../tests/place'
 import { testsProblem } from '../../tests/problems'
 import { Decided, StateMark } from '../ProposedPage'
 
@@ -44,7 +45,7 @@ describe('what is said about a proposed test', () => {
 })
 
 test('the page with all tests leads there only while the switch is on', () => {
-  const show = (hasQuality: boolean) => html(<Overview {...{ client, params }} hrefOf={(to) => `/tests?${JSON.stringify(to)}`} onMove={() => {}} heading={{ current: null }} tests={tests({})} mayEdit hasQuality={hasQuality} onChanged={() => {}} onReload={async () => {}} />)
+  const show = (hasQuality: boolean) => html(<Overview {...{ client, params }} hrefOf={(to) => `/tests?${JSON.stringify(to)}`} onMove={() => {}} heading={{ current: null }} place={placeOf('')} version={3} tests={tests({})} mayEdit hasQuality={hasQuality} onChanged={() => {}} onReload={async () => {}} />)
   expect(show(true)).toContain('data-to-proposed')
   expect(words(show(true))).toContain('Tests from real cases')
   expect(show(false)).not.toMatch(/data-to-proposed|data-proposed-waiting|data-to-judges/)

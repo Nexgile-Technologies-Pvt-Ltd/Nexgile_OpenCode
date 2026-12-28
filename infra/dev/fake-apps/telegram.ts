@@ -16,7 +16,7 @@ const SECRET_HEADER = 'x-telegram-bot-api-secret-token'
 const MB = 1024 * 1024
 
 interface TgFile { id: string; unique: string; name: string; type: string; bytes: Uint8Array; path: string; until: number }
-interface TgMessage { id: number; chat: number; from: number; bot: boolean; date: number; text: string; entities: unknown[]; caption: boolean; file: string | null; photo: boolean; voice: number | null; keyboard: Array<Array<Record<string, unknown>>> | null; edited: number | null; replyTo: number | null; deleted: boolean }
+interface TgMessage { album: string | null; other: Record<string, unknown> | null; id: number; chat: number; from: number; bot: boolean; date: number; text: string; entities: unknown[]; caption: boolean; file: string | null; photo: boolean; voice: number | null; keyboard: Array<Array<Record<string, unknown>>> | null; edited: number | null; replyTo: number | null; deleted: boolean }
 
 /** "Incoming updates are stored on the server until the bot receives them either way, but they will not be kept longer than 24 hours." */
 const KEPT_MS = 86_400_000
@@ -29,6 +29,18 @@ class No extends Error {
   }
 }
 const bad = (what: string) => new No(400, `Bad Request: ${what}`)
+
+/** What a bot can say itself about a part of its text, in place of a markup. https://core.telegram.org/bots/api#messageentity */
+const LOOKS = new Set(['bold', 'italic', 'underline', 'strikethrough', 'spoiler', 'blockquote', 'expandable_blockquote', 'code', 'pre', 'text_link', 'text_mention', 'custom_emoji', 'date_time', 'mention', 'hashtag', 'cashtag', 'bot_command', 'url', 'email', 'phone_number', 'bank_card_number', 'ton_address'])
+/** What people send that is no text and no file, as it stands in a message. */
+const OTHER: Record<string, Record<string, unknown>> = {
+  sticker: { sticker: { file_id: 'made-up-sticker', file_unique_id: 'made-up-sticker', type: 'regular', width: 512, height: 512, is_animated: false, is_video: false, emoji: '👍' } },
+  location: { location: { latitude: 52.52, longitude: 13.405 } },
+  contact: { contact: { phone_number: '+49 30 0000000', first_name: 'Made up' } },
+  video: { video: { file_id: 'made-up-video', file_unique_id: 'made-up-video', width: 640, height: 480, duration: 5, mime_type: 'video/mp4', file_size: 1000 } },
+  animation: { animation: { file_id: 'made-up-animation', file_unique_id: 'made-up-animation', width: 640, height: 480, duration: 5, mime_type: 'video/mp4', file_size: 1000 }, document: { file_id: 'made-up-animation', file_unique_id: 'made-up-animation', file_name: 'a.mp4', mime_type: 'video/mp4', file_size: 1000 } },
+  pinned: { pinned_message: { message_id: 1, date: 0 } },
+}
 
 const TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 'ins', 's', 'strike', 'del', 'span', 'tg-spoiler', 'a', 'tg-emoji', 'tg-time', 'code', 'pre', 'blockquote'])
 
@@ -143,6 +155,7 @@ export function createTelegram(around: Around): AppService {
   let actions: string[]
   let commands: unknown[]
   let privacy: boolean
+  let languages: Map<number, string>
   let updateId = 0
   let messageId = 0
   let ended = false
@@ -159,6 +172,7 @@ export function createTelegram(around: Around): AppService {
     actions = []
     commands = []
     privacy = true
+    languages = new Map()
     ended = false
   }
   reset()
@@ -171,7 +185,7 @@ export function createTelegram(around: Around): AppService {
     const person = personAt(id)!
     const [first, ...rest] = person.name.split(' ')
     // A name in Telegram is what the person wrote there: it proves nothing about who it is in the company
-    return { id, is_bot: false, first_name: first!, last_name: rest.join(' '), username: `${person.key}_made_up`, language_code: 'en' }
+    return { id, is_bot: false, first_name: first!, last_name: rest.join(' '), username: `${person.key}_made_up`, language_code: languages.get(id) ?? 'en' }
   }
   const chatShown = (id: number) => {
     if (id === GROUP.id) return { id, title: GROUP.title, type: 'supergroup' }
@@ -183,13 +197,13 @@ export function createTelegram(around: Around): AppService {
     const file = m.file === null ? null : files.get(m.file)!
     const reply = m.replyTo === null ? undefined : messages.find(o => o.chat === m.chat && o.id === m.replyTo)
     return {
-      message_id: m.id, from: userShown(m.from), chat: chatShown(m.chat), date: m.date, ...(m.edited === null ? {} : { edit_date: m.edited }), ...(reply ? { reply_to_message: { ...messageShown({ ...reply, replyTo: null }) } } : {}),
+      message_id: m.id, from: userShown(m.from), chat: chatShown(m.chat), date: m.date, ...(m.album === null ? {} : { media_group_id: m.album }), ...m.other, ...(m.edited === null ? {} : { edit_date: m.edited }), ...(reply ? { reply_to_message: { ...messageShown({ ...reply, replyTo: null }) } } : {}),
       ...(file ? (m.voice !== null ? { voice: { duration: m.voice, mime_type: file.type, ...fileShown(file) } } : m.photo ? { photo: [{ ...fileShown(file), width: 1280, height: 960 }] } : { document: { file_name: file.name, mime_type: file.type, ...fileShown(file) } }) : {}),
       ...(m.text === '' ? {} : { [m.caption ? 'caption' : 'text']: m.text }), ...(m.entities.length > 0 ? { [m.caption ? 'caption_entities' : 'entities']: m.entities } : {}), ...(m.keyboard ? { reply_markup: { inline_keyboard: m.keyboard } } : {}),
     }
   }
   function add(of: Partial<TgMessage> & Pick<TgMessage, 'chat' | 'from' | 'text'>): TgMessage {
-    const message: TgMessage = { id: ++messageId, bot: of.from === DEV_TELEGRAM_BOT.id, date: seconds(), entities: [], caption: false, file: null, photo: false, voice: null, keyboard: null, edited: null, replyTo: null, deleted: false, ...of }
+    const message: TgMessage = { album: null, other: null, id: ++messageId, bot: of.from === DEV_TELEGRAM_BOT.id, date: seconds(), entities: [], caption: false, file: null, photo: false, voice: null, keyboard: null, edited: null, replyTo: null, deleted: false, ...of }
     messages.push(message)
     return message
   }
@@ -285,10 +299,21 @@ export function createTelegram(around: Around): AppService {
     return rows as Array<Array<Record<string, unknown>>>
   }
   /** Not documented: whether a character is one of Unicode or one of UTF-16. The stricter count is taken: UTF-16, as for the entities. */
-  function textOf(value: unknown, mode: unknown, longest: number, what: string): { text: string; entities: unknown[] } {
+  function textOf(value: unknown, mode: unknown, longest: number, what: string, given?: unknown): { text: string; entities: unknown[] } {
     const found = parseMarkup(value === undefined ? '' : String(value), mode)
     if (found.text.length > longest) throw bad(what)
-    return found
+    return given === undefined || (mode !== undefined && mode !== '') ? found : { text: found.text, entities: entitiesOf(parsed(given), found.text) }
+  }
+  /** "A JSON-serialized list of special entities that appear in message text, which can be specified instead of parse_mode". The real one leaves out what is not right; here it is refused, so that a test sees it. */
+  function entitiesOf(given: unknown, text: string): unknown[] {
+    if (!Array.isArray(given)) throw bad("can't parse entities: expected an Array of MessageEntity")
+    for (const one of given as unknown[]) {
+      if (!isRecord(one) || !LOOKS.has(String(one.type))) throw bad("can't parse entities: unsupported type specified")
+      const [offset, length] = [one.offset, one.length]
+      if (typeof offset !== 'number' || typeof length !== 'number' || !Number.isInteger(offset) || !Number.isInteger(length) || offset < 0 || length < 1 || offset + length > text.length) throw bad('ENTITY_BOUNDS_INVALID')
+      if (one.type === 'text_link' && !/^(https?|tg|mailto):/.test(String(one.url))) throw bad("can't parse entities: field \"url\" must be a link")
+    }
+    return given
   }
   function replyOf(args: Record<string, unknown>, chat: number): number | null {
     const given = parsed(args.reply_parameters)
@@ -364,7 +389,7 @@ export function createTelegram(around: Around): AppService {
     },
     sendmessage(args) {
       const chat = chatOf(args.chat_id)
-      const { text, entities } = textOf(args.text, args.parse_mode, 4096, 'message is too long')
+      const { text, entities } = textOf(args.text, args.parse_mode, 4096, 'message is too long', args.entities)
       if (text.trim() === '') throw bad('message text is empty')
       const keyboard = keyboardOf(args.reply_markup)
       const replyTo = replyOf(args, chat)
@@ -380,7 +405,7 @@ export function createTelegram(around: Around): AppService {
     },
     editmessagetext(args) {
       const message = ownMessage(args, 'edit')
-      const { text, entities } = textOf(args.text, args.parse_mode, 4096, 'message is too long')
+      const { text, entities } = textOf(args.text, args.parse_mode, 4096, 'message is too long', args.entities)
       if (text.trim() === '') throw bad('message text is empty')
       if (message.file !== null) throw bad('there is no text in the message to edit')
       const keyboard = keyboardOf(args.reply_markup)
@@ -452,14 +477,16 @@ export function createTelegram(around: Around): AppService {
 
   const outcome = (answer: SentAnswer | null) => (answer === null ? { sent: false, why: hook.url === '' ? 'no webhook is set: the update waits for getUpdates' : 'the bot did not ask for this kind of update' } : { sent: true, answer: { status: answer.status, problem: answer.problem, body: answer.body.slice(0, 2000) } })
   async function say(input: Input): Promise<unknown> {
-    onlyFields(input, 'person', 'text', 'files', 'voice', 'in_group', 'reply_to')
+    onlyFields(input, 'person', 'text', 'files', 'voice', 'in_group', 'reply_to', 'other', 'entities')
     const person = personOf(input.person)
     const from = telegramUser(person)
     const text = textIn(input, 'text', '')
     const given = filesIn(input)
-    if (text === '' && given.length === 0) throw new BadCommand('say something: text or files')
+    const { other } = input
+    if (other !== undefined && (typeof other !== 'string' || !Object.hasOwn(OTHER, other) || given.length > 0)) throw new BadCommand(`other is one of ${Object.keys(OTHER).join(', ')}, without files`)
+    if (text === '' && given.length === 0 && other === undefined) throw new BadCommand('say something: text, files or other')
     if (text.length > 4096) throw new BadCommand('a person cannot send more than 4,096 characters in a message: Telegram cuts it into several')
-    if (given.length > 1) throw new BadCommand('one file in a message')
+    if (given.length > 10) throw new BadCommand('an album has at most 10 files')
     const { voice } = input
     if (voice !== undefined && (typeof voice !== 'number' || !Number.isInteger(voice) || voice < 1 || given.length !== 1)) throw new BadCommand('voice is the length of a voice message in whole seconds, and files holds its sound')
     if (chats.get(from)?.deleted) throw new BadCommand(`${person.name} has no account any more`)
@@ -467,13 +494,20 @@ export function createTelegram(around: Around): AppService {
     if (chat === GROUP.id && !group.hasBot) throw new BadCommand(`the bot is not in the group: POST /_dev/telegram/group { "person": "${person.key}", "add": true }`)
     if (chat !== GROUP.id) chats.set(from, { started: true, blocked: false, deleted: false })
     const replyTo = input.reply_to === undefined ? null : Number(input.reply_to)
+    // An album is several messages of the same moment, and only the first has the words
+    const album = given.length > 1 ? String(numberOf(crypto.randomUUID())) : null
     const file = given[0] ? keep(voice === undefined ? given[0] : { ...given[0], type: 'audio/ogg' }) : null
     const command = /^\/[a-z0-9_]+(@[a-z0-9_]+)?/i.exec(text)?.[0]
-    const message = add({ chat, from, text, caption: file !== null, file: file?.id ?? null, photo: file?.type.startsWith('image/') === true, voice: voice ?? null, replyTo, entities: command ? [{ type: 'bot_command', offset: 0, length: command.length }] : [] })
+    const message = add({ chat, from, text, caption: file !== null || other !== undefined, file: file?.id ?? null, photo: file?.type.startsWith('image/') === true, voice: voice ?? null, replyTo, album, other: other === undefined ? null : OTHER[other]!, entities: input.entities !== undefined ? entitiesOf(input.entities, text) : command ? [{ type: 'bot_command', offset: 0, length: command.length }] : [] })
     // Privacy mode, which every new bot has: in a group it gets commands, mentions and answers to its own messages only
     const answersBot = replyTo !== null && messages.some(m => m.chat === chat && m.id === replyTo && m.bot)
     if (chat === GROUP.id && privacy && !command && !answersBot && !text.includes(`@${DEV_TELEGRAM_BOT.username}`)) return { chat_id: chat, message_id: message.id, sent: false, why: 'the bot has privacy mode: it does not see this message of the group' }
-    return { chat_id: chat, message_id: message.id, ...outcome(await update('message', messageShown(message))) }
+    const first = outcome(await update('message', messageShown(message)))
+    for (const one of given.slice(1)) {
+      const next = keep(one)
+      await update('message', messageShown(add({ chat, from, text: '', caption: true, file: next.id, photo: next.type.startsWith('image/'), album })))
+    }
+    return { chat_id: chat, message_id: message.id, ...first }
   }
 
   return {
@@ -535,7 +569,25 @@ export function createTelegram(around: Around): AppService {
       ],
     },
     commands: {
-      say: { takes: '{ person, text, files?, voice?, in_group?, reply_to? } a person writes to the bot, or in the group. With voice: 4 the file is a voice message of 4 seconds', run: say },
+      say: { takes: '{ person, text, files?, voice?, in_group?, reply_to?, other?, entities? } a person writes to the bot, or in the group. With voice: 4 the file is a voice message of 4 seconds, several files are an album, and other: "sticker" (location, contact, video, animation, pinned) is what is no text and no file', run: say },
+      edit: {
+        takes: '{ person, message_id, text } a person changes the words of a message',
+        async run(input) {
+          onlyFields(input, 'person', 'message_id', 'text')
+          const from = telegramUser(personOf(input.person))
+          const message = messages.find(m => m.id === Number(input.message_id) && m.from === from && !m.deleted)
+          if (!message) throw new BadCommand('this person has no such message')
+          Object.assign(message, { text: textIn(input, 'text', ''), entities: [], edited: seconds() })
+          return outcome(await update('edited_message', messageShown(message)))
+        },
+      },
+      language: {
+        takes: '{ person, code } the language of the app of a person, such as "de"',
+        run(input) {
+          onlyFields(input, 'person', 'code')
+          languages.set(telegramUser(personOf(input.person)), textIn(input, 'code', 'en'))
+        },
+      },
       start: {
         takes: '{ person, payload? } a person opens the bot by a link (https://t.me/<bot>?start=<payload>) and presses Start',
         run(input) {

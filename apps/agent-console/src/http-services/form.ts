@@ -1,9 +1,10 @@
 /**
  * The form of a connection over HTTP: how what a person types becomes settings, and settings become a form again. Its fields come from the Runtime,
  * which makes them from the schema that checks the settings, so a further field or a further way to sign in needs only its words (`words.ts`).
- * The page for agents of other platforms (`../other-agents`) has a form of the same kind.
+ * The page for agents of other platforms (`../other-agents`) has a form of the same kind, and so has the one for a database (`../databases`). There the
+ * way to sign in is one word, and what it asks stands beside the other fields.
  */
-import { partsFor } from '@nexgile/agent-connectors/secrets'
+import { partsFor, partsOfKind, wayOfDatabase } from '@nexgile/agent-connectors/secrets'
 import type { Answer } from '../api/client.ts'
 
 type Forms = Answer<'connections.forms'>
@@ -13,9 +14,9 @@ export type FormField = Form['fields'][number]
 type Settings = Answer<'connections.get'>['settings']
 export type SecretPart = Answer<'connections.get'>['parts'][number]
 
-/** The form of this kind. Null: the Runtime has none. */
-export function formOf({ forms, entra }: Forms, kind: Kind): Form | null {
-  const form = forms.find((one) => one.kind === kind)
+/** The form of this kind, and of a database of this system. Null: the Runtime has none. */
+export function formOf({ forms, entra }: Forms, kind: Kind, system: string | null = null): Form | null {
+  const form = forms.find((one) => one.kind === kind && (one.system?.id ?? null) === system)
   return form ? { ...form, entra } : null
 }
 
@@ -38,13 +39,14 @@ export interface Draft {
 
 /** Every way that has a name of its own in the settings, except these two: Entra is OAuth where only the tenant is asked, and a certificate can say alone who asks. */
 export const [ENTRA, CERTIFICATE] = ['entra', 'certificate']
-const IN_ORDER = ['basic', ENTRA, CERTIFICATE, 'signed_token', 'aws', 'bearer', 'header', 'oauth', 'person', 'signed_body', 'soap_header', 'none']
+const IN_ORDER = ['basic', ENTRA, CERTIFICATE, 'signed_token', 'aws', 'bearer', 'header', 'key_as_user', 'oauth', 'person', 'signed_body', 'soap_header', 'none']
 /** Beside every way, and asked there. */
 export const SHOWS_CERTIFICATE = 'client_certificate'
 export const YES = 'yes'
 
 /** The tabs, with what a newer Runtime knows behind them. */
-export function waysOf({ signIn }: Form): string[] {
+export function waysOf({ signIn, system }: Form): string[] {
+  if (system) return signIn.map(({ way }) => way)
   const known = [ENTRA, CERTIFICATE, ...signIn.map(({ way }) => way)]
   return [...IN_ORDER.filter((way) => known.includes(way)), ...known.filter((way) => !IN_ORDER.includes(way))]
 }
@@ -57,7 +59,9 @@ const ENTRA_FIELDS: readonly FormField[] = [
   { name: 'by', type: 'choice', isRequired: true, choices: ['secret', 'certificate'] },
 ]
 export const fieldsOfWay = ({ signIn }: Form, way: string): readonly FormField[] => (way === ENTRA ? ENTRA_FIELDS : (signIn.find((one) => one.way === way)?.fields ?? []))
-export const fieldsOfPlace = ({ fields }: Form): readonly FormField[] => fields.filter(({ name }) => name !== SHOWS_CERTIFICATE)
+export const fieldsOfPlace = ({ fields, account }: Form): readonly FormField[] => [...fields.filter(({ name }) => name !== SHOWS_CERTIFICATE), ...account]
+/** Where the fields of a way have their place. Of a database, two ways can ask for the same, such as a role. */
+const placeOfWay = ({ system }: Form, way: string): string => (system ? '' : way)
 
 export const isShown = ({ values }: Pick<Draft, 'values'>, place: string): boolean => values[place] === YES
 const below = (field: FormField): readonly FormField[] => (field.fields ?? []) as readonly FormField[]
@@ -95,6 +99,10 @@ const objectOf = (fields: readonly FormField[], place: string, draft: Draft): Se
 /** As the settings file writes them. */
 export function settingsOf(form: Form, draft: Draft): Settings {
   const { way, more } = draft
+  if (form.system) {
+    const { isUsual = true } = form.signIn.find((one) => one.way === way) ?? {}
+    return { system: form.system.id, ...objectOf(fieldsOfPlace(form), '', draft), ...(!isUsual && { sign_in: way }), ...objectOf(fieldsOfWay(form, way), '', draft) }
+  }
   return {
     ...more,
     ...objectOf(fieldsOfPlace(form), '', draft),
@@ -119,7 +127,8 @@ function signInOf(form: Form, draft: Draft): unknown {
 export const inOrder = (value: unknown): string => JSON.stringify(value, (_, one: unknown) => (isObject(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1))) : one))
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-export const emptyDraft = (): Draft => ({ way: IN_ORDER[0]!, values: {}, pairs: {}, test: false })
+export const emptyDraft = (form?: Form): Draft => ({ way: form?.system ? usualOf(form) : IN_ORDER[0]!, values: {}, pairs: {}, test: false })
+const usualOf = ({ signIn }: Form): string => (signIn.find(({ isUsual }) => isUsual) ?? signIn[0])?.way ?? 'none'
 
 /** What the page shows of settings that hold. */
 export function draftOf(form: Form, settings: Settings, test: boolean): Draft {
@@ -139,6 +148,10 @@ export function draftOf(form: Form, settings: Settings, test: boolean): Draft {
   }
   put(form.fields, settings, '')
   const { sign_in: signIn, ...others } = settings
+  if (form.system) {
+    put([...form.account, ...form.signIn.flatMap(({ fields }) => fields)], settings, '')
+    return { way: typeof signIn === 'string' ? signIn : usualOf(form), values, pairs, test }
+  }
   const known = form.fields.map(({ name }) => name)
   const more = Object.fromEntries(Object.entries(others).filter(([name]) => !known.includes(name)))
   const rest = { pairs, test, ...(Object.keys(more).length > 0 && { more }) }
@@ -164,11 +177,17 @@ function entraIn({ entra }: Form, { token_url: url, client_id, scope, signed, ..
 }
 
 /** What has to be given as its secret. */
-export const partsIn = (form: Form, draft: Draft): SecretPart[] => partsFor(settingsOf(form, draft) as Parameters<typeof partsFor>[0])
+export function partsIn(form: Form, draft: Draft): SecretPart[] {
+  const settings = settingsOf(form, draft)
+  return form.system ? partsOfKind(form.kind, settings) : partsFor(settings as Parameters<typeof partsFor>[0])
+}
 
 /** Where a secret goes, and how that is protected. When one of these is another one, the Runtime forgets the secret that was given for the one before. */
 const WAY_OUT = ['url', 'agent_at', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
-export const leadsElsewhere = (before: Settings, after: Settings): boolean => WAY_OUT.some((name) => inOrder(before[name] ?? null) !== inOrder(after[name] ?? null))
+export function leadsElsewhere(before: Settings, after: Settings): boolean {
+  if (before.system !== undefined) return inOrder(wayOfDatabase(before)) !== inOrder(wayOfDatabase(after))
+  return WAY_OUT.some((name) => inOrder(before[name] ?? null) !== inOrder(after[name] ?? null))
+}
 
 export type Problem = { kind: 'missing' | 'noNumber' | 'twice' | 'noName' | 'noTenant' } | { kind: 'outside'; least: number; most: number }
 
@@ -195,7 +214,7 @@ export function problemsOf(form: Form, draft: Draft): Map<string, Problem> {
     }
   }
   look(fieldsOfPlace(form), '')
-  look(fieldsOfWay(form, draft.way), draft.way)
+  look(fieldsOfWay(form, draft.way), placeOfWay(form, draft.way))
   const tenant = draft.values[`${ENTRA}.tenant`]?.trim()
   if (draft.way === ENTRA && tenant && !/^[\w.-]+$/.test(tenant)) problems.set(`${ENTRA}.tenant`, { kind: 'noTenant' })
   return problems
@@ -206,6 +225,7 @@ export function placeOf(form: Form, way: string, field: string): string | null {
   const [root, ...path] = field.split('.')
   if (root === 'secret') return field
   if (root !== 'settings') return null
+  if (form.system) return path[0] === 'sign_in' ? 'way' : deepest([...fieldsOfPlace(form), ...fieldsOfWay(form, way)], path, '')
   if (path[0] === 'sign_in') {
     const [, given, name = ''] = path
     if (way === ENTRA && given === 'oauth') return ({ token_url: `${ENTRA}.tenant`, client_id: `${ENTRA}.client_id`, scope: `${ENTRA}.scope` } as Record<string, string>)[name] ?? 'way'

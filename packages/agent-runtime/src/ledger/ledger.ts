@@ -34,6 +34,7 @@ import {
   markAttemptLooked,
   markAttemptSent,
   markAttemptWaits,
+  keepAttemptMemory,
   noteAttempt,
   reserveAmount,
   type AreaTx,
@@ -288,6 +289,11 @@ export class PostgresLedger implements Ledger {
     const talk = talkOf(waitsFor)
     if (talk && now < until && (await holdWorkingTalk(tx, talk))) return (await markAttemptWaits(tx, a.id, { waitsFor, until }))!
     return (await markAttemptLooked(tx, a.id, { answerBy: now, keyIsSent: false, looks: a.looks, lookedAt: null, lookAt: now }))!
+  }
+
+  /** What a connector writes down about a call that is out, for the next call of the same attempt. Rejects when the attempt has its end. */
+  async writeDown(areaId: string, attemptId: string, memory: JsonObject): Promise<void> {
+    if (!(await this.store.inArea(areaId, (tx) => keepAttemptMemory(tx, attemptId, memory), 'ledger.write_down'))) throw new LedgerRefused(attemptId, 'unknown', 'sent', 'it is over')
   }
 
   async get(areaId: string, attemptId: string): Promise<LedgerAttempt | null> {

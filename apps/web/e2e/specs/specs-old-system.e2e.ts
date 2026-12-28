@@ -85,6 +85,11 @@ test('OLD-1: from the first visit to the question what sorting costs, by keyboar
   await openShown(owner, team, url, owner.locator('[data-empty-ways]'))
   await expect(owner.locator('[data-empty-ways]')).toContainText(w('first.text'))
   await expect(owner.locator('[data-empty-ways]').getByRole('link', { name: w('first.connect') })).toHaveAttribute('href', new RegExp(`${KEY}/settings/repositories$`))
+  // code that is in no repository has a way of its own, to the button that takes its files
+  await owner.locator('[data-empty-ways]').getByRole('button', { name: w('first.upload') }).focus()
+  await owner.keyboard.press('Enter')
+  await expect(owner).toHaveURL((at) => at.pathname.endsWith(`${KEY}/settings/repositories`))
+  await expect(owner.locator('[data-uploads] > [data-upload-code] [data-upload-open]')).toBeFocused({ timeout: 30_000 })
   await openShown(viewer, team, url, viewer.locator('[data-old-first="reader"]'))
   await expect(viewer.locator('[data-empty-ways]').getByRole('button')).toHaveCount(0)
   await expect(viewer.locator('[data-empty-ways]').getByRole('link')).toHaveCount(0)

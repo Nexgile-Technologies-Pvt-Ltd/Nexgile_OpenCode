@@ -2,6 +2,7 @@
  * A workflow of a release, ready to run: every expression is checked once, and found by its step. Nothing here is kept over a restart,
  * because it follows from the release alone.
  */
+import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { orderOfResults } from '@nexgile/agent-spec/data-step'
 import type { CheckedExpression } from '@nexgile/agent-spec/expr'
 import type { CheckedPlace } from '@nexgile/agent-spec/places'
@@ -17,8 +18,7 @@ type Path = ReadonlyArray<string | number>
 const keyOf = (path: Path): string => path.join('.')
 
 /** An expression, a text or a value, and what it takes from other steps. */
-export interface Part<Form extends CheckedPlace['form'] = CheckedPlace['form']> {
-  checked: Extract<CheckedPlace, { form: Form }>['checked']
+export type Part<Form extends CheckedPlace['form'] = CheckedPlace['form']> = Omit<Extract<CheckedPlace, { form: Form }>, 'form'> & {
   /** The steps whose results it reads. */
   steps: readonly string[]
   /** Whether it reads the item of the `each` around it. */
@@ -66,9 +66,12 @@ export class CheckedWorkflow {
       }
     })
     const keptNames = new Set<string>()
+    const isTalk = chatAgentOf(workflow.id) !== null
     for (const place of placesOfWorkflow(workflow, pkg)) {
       // What starts a run is none of its steps
       if (place.path[0] === 'triggers') continue
+      // and nobody gives an agent an input who talks with it
+      if (isTalk && place.path.at(-1) === 'with') continue
       const { checked, errors, references } = checkPlace(place)
       if (place.path[0] === 'case') {
         if (checked?.form === 'expression') this.caseKey = checked.checked
@@ -258,6 +261,7 @@ export class CheckedWorkflow {
     else if (step.kind === 'workflow') missing('workflow', this.pkg.workflows, step.workflow)
     else if (step.kind === 'rule') this.rule(step.rule)
     else if (step.kind === 'script') missing('script', this.pkg[step.language], step.script)
+    else if (step.kind === 'write-file' && step.template !== undefined) missing('template', this.pkg.templates, step.template)
     else if (step.kind === 'remember') missing('value that is kept', this.workflow.kept ?? {}, step.name)
     else if (step.kind === 'data') {
       const { circle } = orderOfResults(step)

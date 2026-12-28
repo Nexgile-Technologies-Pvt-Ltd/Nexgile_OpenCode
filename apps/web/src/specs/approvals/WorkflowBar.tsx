@@ -25,13 +25,12 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, CornerUpLeft, LockOpen, MessageCircleQuestionMark, Settings2, Undo2, type LucideIcon } from 'lucide-react'
 import type { SpecApprovals, SpecPhase } from '@nexgile/platform-client'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { dayWords } from '../deputies/model'
+import { useNameWords } from '../hooks/useDocumentNames'
 import { DESIGN_LEVEL_KEYS, DOCUMENT_NAME_KEYS, FLOW_KEYS } from '../phase'
 import { buildWords, groupWords, nameOf, readyToApprove, statusWords, stepsOf, stepWords, unwritten, type SpecItems, type StepAction, type StepView } from './model'
-import { nameWords } from './name-words'
 import { PlanStep, SpecLine, Step, StepList, type PlanPlace } from './SpecSteps'
 import type { DocumentMenuEntry } from '../editor/document-menu'
 
@@ -129,7 +128,8 @@ const STATE_KEYS: Record<StepView['state'], string> = {
 
 export function WorkflowBar({ approvals, hrefOf, contractHref, busy = null, onAction, onManagePolicy, buildHref, plan = null, details, without = null, sourcesHref, items = null, shown, formatDate, userId, isInMenu = false }: WorkflowBarProps) {
   const { t } = useTranslation()
-  const steps = stepsOf(approvals, nameWords(t), userId)
+  const words = useNameWords()
+  const steps = stepsOf(approvals, words, userId)
   const short = approvals.shortSteps ?? []
   const flow = approvals.workflow.flow
   const level = flow === 'design-first' && approvals.workflow.designLevel ? DESIGN_LEVEL_KEYS[approvals.workflow.designLevel] : null
@@ -139,7 +139,7 @@ export function WorkflowBar({ approvals, hrefOf, contractHref, busy = null, onAc
       <SpecLine
         id="spec-workflow-heading"
         flow={level ? `${t(FLOW_KEYS[flow])} (${t(level)})` : t(FLOW_KEYS[flow])}
-        status={statusWords(approvals)}
+        status={statusWords(approvals, words.document)}
         details={details}
         action={approvals.gated && approvals.mayManagePolicy && onManagePolicy && !isInMenu && (
           <button type="button" onClick={onManagePolicy} data-approval-policy-open="">
@@ -152,7 +152,7 @@ export function WorkflowBar({ approvals, hrefOf, contractHref, busy = null, onAc
         <ul className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-raised px-3 py-2 text-label-sm text-destructive" data-short-steps={short.length}>
           {short.map((s) => (
             <li key={`${s.phase}:${s.id}`} className="break-words">
-              {t(s.people >= s.required ? 'specs.approvals.bar.stepShared' : 'specs.approvals.bar.stepShort', { file: SPEC_DOC_FILE_NAMES[s.phase], step: s.name, people: s.people, required: s.required })}
+              {t(s.people >= s.required ? 'specs.approvals.bar.stepShared' : 'specs.approvals.bar.stepShort', { file: words.document(s.phase), step: s.name, people: s.people, required: s.required })}
             </li>
           ))}
         </ul>

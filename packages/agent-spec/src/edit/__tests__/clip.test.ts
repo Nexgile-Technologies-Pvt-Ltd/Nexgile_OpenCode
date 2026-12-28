@@ -56,6 +56,18 @@ describe('into a project that has nothing of it', () => {
     // the one in JavaScript stands in a branch, and comes along with it
     expect(done(paste(other, clip('worth-it', deliveries, file))).pasted!.brought.filter(({ part }) => part === 'javascript')).toEqual([{ part: 'javascript', id: 'supplier-record' }])
   })
+  test('a step that writes a file comes with its template, to the last byte', () => {
+    const claims = good('supplier-claims')
+    const template = 'templates/claim.docx'
+    const letter = clip('letter', claims, 'workflows/claim-delivery.yaml')
+    const pasted = done(paste(other, letter))
+    expect(pasted.pasted).toEqual({ brought: [{ part: 'templates', id: 'claim.docx' }], different: [] })
+    expect(pasted.files.get(template)).toEqual(claims.get(template)!)
+    const theirs: PackageFiles = new Map([...other, [template, claims.get('templates/week.pptx')!]])
+    const beside = done(paste(theirs, letter))
+    expect(beside.pasted).toEqual({ brought: [], different: [{ part: 'templates', id: 'claim.docx' }] })
+    expect(beside.files.get(template)).toEqual(theirs.get(template)!)
+  })
   test('whom it waited for stays behind, and what it uses is named by the check', () => {
     const files = after(refund, { do: 'setField', file: REFUND, step: 'decide', path: ['after'], value: ['read-letter', 'invoice'] })
     const pasted = done(paste(other, clip('decide', files)))

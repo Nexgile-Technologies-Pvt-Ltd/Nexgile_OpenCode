@@ -18,6 +18,7 @@ import type { Page } from '@playwright/test'
 import { csv, LIMITS, limitsWith, xlsx } from '../../../platform-api/src/specs/config-tables/__tests__/made-up-tables.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { allowClipboard, pasteElsewhere } from '../support/clipboard.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { caretAtEndOf, editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
@@ -384,10 +385,10 @@ test.describe('with the agent\'s machine', () => {
       await page.screenshot({ path: test.info().outputPath('candidates-real.png'), fullPage: true })
       await expectFits320(page)
 
-      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+      await allowClipboard(page)
       await candidate.locator('[data-config-copy]').press('Enter')
       await expect(candidate.locator('[data-config-copied="yes"]')).toHaveText(c('candidates.copied'))
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await candidate.locator('[data-config-query]').textContent())
+      expect(await pasteElsewhere(page)).toBe(await candidate.locator('[data-config-query]').textContent())
 
       await candidate.locator('[data-config-import-candidate]').press('Enter')
       await choose(page, file([['CUSTOMER_TYPE', 'COUNTRY', 'LIMIT_VALUE'], ['NEW', 'DE', 5000], ['GOLD', 'DE', 20000]], 'export (3).csv'))

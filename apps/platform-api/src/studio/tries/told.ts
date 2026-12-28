@@ -10,7 +10,7 @@ import { TryResult, TrySaid, type StudioLinkAnswer, type StudioLinkAsk, type Stu
 import { STUDIO_TRY_LIMITS as L } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
-import { SAID_LABEL, SAID_PROBLEM_LABEL, STEP_LABEL } from './store.ts'
+import { hashOfKey, SAID_LABEL, SAID_PROBLEM_LABEL, STEP_LABEL } from './store.ts'
 
 const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value))
 
@@ -33,7 +33,7 @@ export async function storeProgress(env: { encryptForOrg: EncryptForOrg }, tx: O
   let { changes, storedBytes, isCut } = held
 
   // the last one of a step holds
-  const steps = new Map(progress.steps.map((step) => [new Bun.CryptoHasher('sha256').update(step.key).digest('hex'), step]))
+  const steps = new Map(progress.steps.map((step) => [hashOfKey(step.key), step]))
   const known = new Map(
     (await tx.named('studio.tries.known_steps')<{ keyHash: string; bytes: number }>`
       select encode(key_hash, 'hex') as "keyHash", octet_length(step_encrypted) as bytes from studio_try_steps

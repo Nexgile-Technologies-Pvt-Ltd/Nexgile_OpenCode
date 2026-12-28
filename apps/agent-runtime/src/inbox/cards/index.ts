@@ -4,6 +4,7 @@ import { getArea } from '@nexgile/agent-runtime/store'
 import type { Runtime } from '../../runtime.ts'
 import { answerApproval, lookAtApproval, reasonIn } from './approval.ts'
 import { answerQuestion, lookAtQuestion } from './question.ts'
+import { nameWhatWaits } from './name.ts'
 import type { AnswersThere } from './settings.ts'
 import { CardWriter } from './values.ts'
 
@@ -18,9 +19,11 @@ export function asksIn(runtime: () => Runtime, there: (areaId: string, channel: 
   return {
     async look(asked, { looksAgain }) {
       const [writer, allowed] = [await writerFor(asked), there(asked.areaId, asked.channel)]
+      if (asked.onlyName) return nameWhatWaits(runtime(), asked, writer)
       return asked.about === 'approval' ? lookAtApproval(runtime(), asked, writer, allowed, looksAgain) : lookAtQuestion(runtime(), asked, writer, allowed)
     },
     async answer(asked, { answer, fields, saw }) {
+      if (asked.onlyName) return { kind: 'late' }
       if (asked.about === 'question') return answerQuestion(runtime(), asked, await writerFor(asked), { fields, saw })
       return answer === 'answer' ? { kind: 'late' } : answerApproval(runtime(), asked, { answer, reason: reasonIn(fields), saw })
     },

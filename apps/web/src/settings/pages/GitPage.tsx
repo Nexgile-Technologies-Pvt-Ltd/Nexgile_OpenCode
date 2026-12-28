@@ -47,6 +47,7 @@ import { SettingsTable, type SettingsColumn as Column } from '../components/Sett
 import { useCountdown } from '../components/use-countdown'
 import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
+import { useWayBack } from '../components/WayBack'
 import { formatNumber } from '../../format'
 import { formatDate } from '../format'
 import type { SettingsProblem } from '../settings-errors'
@@ -99,6 +100,7 @@ export default function GitPage() {
   const org = useCurrentOrg()
   const { canManage } = gitControls(org.role)
   const handed = org.handedStep !== undefined
+  const wayBack = useWayBack(org.slug)
   const [returned] = useState(() => installReturnOf(window.location.search))
   const [installations, setInstallations] = useState<GitInstallation[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
@@ -173,9 +175,10 @@ export default function GitPage() {
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent-tint p-5" role="status" data-git-installed="">
           <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1 text-label-sm">
             <p className="font-semibold" {...(installedOn ? { 'data-git-installed-on': installedOn } : {})}>{installedOn ? t('cloud.github.installed.titleOn', { account: installedOn }) : t('cloud.github.installed.title')}</p>
-            <p className="text-foreground/70">{t('cloud.github.installed.description')}</p>
+            <p className="text-foreground/70">{t(wayBack ? 'specs.firstSteps.installed' : 'cloud.github.installed.description')}</p>
           </div>
-          {!handed && canCreateWorkspace(org.role) && (
+          {wayBack && <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(wayBack)}>{t('specs.firstSteps.wayBack')}</PrimaryButton>}
+          {!wayBack && !handed && canCreateWorkspace(org.role) && (
             <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(newWorkspacePath(org.slug))}>{t('cloud.github.createWorkspace')}</PrimaryButton>
           )}
         </div>

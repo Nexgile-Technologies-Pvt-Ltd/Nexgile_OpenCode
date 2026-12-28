@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useShellSearch } from '../../shell/router'
-import { chatFilterOf, jobFilterOf } from './panel-model'
+import { linkedFilterOf } from './panel-model'
 import { filtersKeyOf, reviewFiltersOf, withReviewFilters, type ReviewFilters } from './review-model'
 
 export interface ReviewState {
@@ -106,9 +106,8 @@ export function useReviewStore(documentId: string, given?: ReviewStore): ReviewS
   useEffect(() => {
     if (search === searched.current) return
     searched.current = search
-    const chat = chatFilterOf(search)
-    const job = jobFilterOf(search)
-    if (chat !== null || job !== null) store.set({ chat, job })
+    const linked = linkedFilterOf(search)
+    if (linked) store.set(linked)
   }, [search, store])
   return { ...state, store }
 }

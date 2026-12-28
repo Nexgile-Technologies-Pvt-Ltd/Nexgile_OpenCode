@@ -155,7 +155,7 @@ It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api]
 | --- | --- |
 | `POST /_dev/slack/app` | `{ request_url?, interactivity_url?, commands_url?, commands?, scopes?, events?, socket_mode? }` is the page of the app in Slack. request_url has to answer the challenge |
 | `POST /_dev/slack/say` | `{ person, text, channel?, thread_ts?, files?, mention? }` a person writes to the app: directly, or in a channel with a mention (mention: false leaves it out). otto is from another company, which shares the channel with-northwind |
-| `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value? }` a person presses a button of a message, or of the Home tab when ts is left out |
+| `POST /_dev/slack/press` | `{ person, action_id, channel?, ts?, value?, inputs? }` a person presses a button of a message, or of the Home tab when ts is left out. inputs: what stands in the fields, by action_id |
 | `POST /_dev/slack/command` | `{ person, command, text?, channel? }` a person writes a slash command |
 | `POST /_dev/slack/edit` | `{ person, ts, text, channel? }` a person changes a message of their own |
 | `POST /_dev/slack/remove` | `{ person, ts, channel? }` a person deletes a message of their own |
@@ -188,7 +188,9 @@ It follows these documents, read on 2026-12-28: [core.telegram.org/bots/api](htt
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/telegram/say` | `{ person, text, files?, voice?, in_group?, reply_to? }` a person writes to the bot, or in the group. With voice: 4 the file is a voice message of 4 seconds |
+| `POST /_dev/telegram/say` | `{ person, text, files?, voice?, in_group?, reply_to?, other?, entities? }` a person writes to the bot, or in the group. With voice: 4 the file is a voice message of 4 seconds, several files are an album, and other: "sticker" (location, contact, video, animation, pinned) is what is no text and no file |
+| `POST /_dev/telegram/edit` | `{ person, message_id, text }` a person changes the words of a message |
+| `POST /_dev/telegram/language` | `{ person, code }` the language of the app of a person, such as "de" |
 | `POST /_dev/telegram/start` | `{ person, payload? }` a person opens the bot by a link (https://t.me/<bot>?start=<payload>) and presses Start |
 | `POST /_dev/telegram/press` | `{ person, message_id, data }` a person presses a button of a message |
 | `POST /_dev/telegram/group` | `{ person, add }` a person adds the bot to the group, or takes it out with add: false |
@@ -608,6 +610,62 @@ It follows these documents, read on 2026-12-28: [developers.hubspot.com/docs/api
 | `POST /_dev/hubspot/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/hubspot/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/hubspot/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
+### Freshdesk: tickets, answers, notes and customers
+
+`freshdesk`, at `/acme.freshdesk.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A key that is unknown or was taken back | 401 invalid_credentials | [developers.freshdesk.com](https://developers.freshdesk.com/api/#authentication) |
+| A change by somebody whose role lets them only read | 403 access_denied | [developers.freshdesk.com](https://developers.freshdesk.com/api/#error) |
+| A field that is missing or that nobody knows, a choice that it does not have, a text in a field for numbers | 400, with the field and a code | [developers.freshdesk.com](https://developers.freshdesk.com/api/#error) |
+| A second customer with the same mail address, or a second company with the same name | 409 duplicate_value | [developers.freshdesk.com](https://developers.freshdesk.com/api/#error) |
+| A record that is not there | 404, without a word | [developers.freshdesk.com](https://developers.freshdesk.com/api/#error) |
+| A question without its two double quotes, or page 11 of the search | 400 invalid_value | [developers.freshdesk.com](https://developers.freshdesk.com/api/#filter_tickets) |
+| A search for something that is less than three minutes old | 200, without it | [developers.freshdesk.com](https://developers.freshdesk.com/api/#filter_tickets) |
+| A list of tickets without "updated_since" | 200, only with those of the last 30 days | [developers.freshdesk.com](https://developers.freshdesk.com/api/#list_all_tickets) |
+| More than 400 calls in a minute. "include" counts as two more | 429 with Retry-After | [developers.freshdesk.com](https://developers.freshdesk.com/api/#ratelimit) |
+
+It does not play: the other hosts: only the site "acme" is there; files, products, watchers, forwarded and merged tickets, time entries, archived tickets and views; the ids of a customer beside mail, phone and mobile phone; what its automations send: they sign nothing; the mail that Freshdesk itself sends about a new ticket; the smaller limits for new tickets and for lists.
+
+It follows these documents, read on 2026-12-28: [developers.freshdesk.com/api](https://developers.freshdesk.com/api/), [developers.freshdesk.com/api/#authentication](https://developers.freshdesk.com/api/#authentication), [developers.freshdesk.com/api/#error](https://developers.freshdesk.com/api/#error), [developers.freshdesk.com/api/#ratelimit](https://developers.freshdesk.com/api/#ratelimit), [developers.freshdesk.com/api/#tickets](https://developers.freshdesk.com/api/#tickets), [developers.freshdesk.com/api/#filter_tickets](https://developers.freshdesk.com/api/#filter_tickets), [developers.freshdesk.com/api/#conversations](https://developers.freshdesk.com/api/#conversations), [developers.freshdesk.com/api/#ticket-fields](https://developers.freshdesk.com/api/#ticket-fields), [developers.freshdesk.com/api/#contacts](https://developers.freshdesk.com/api/#contacts), [developers.freshdesk.com/api/#companies](https://developers.freshdesk.com/api/#companies), [developers.freshdesk.com/api/#canned-responses](https://developers.freshdesk.com/api/#canned-responses), [developers.freshdesk.com/api/#solutions](https://developers.freshdesk.com/api/#solutions).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/freshdesk/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one |
+| `POST /_dev/freshdesk/change` | { "person": "mia", "ticket": "<number or subject>", "status"?: "Resolved", "priority"?: 1, "answer"?: "…", "note"?: "…" }: a colleague works in Freshdesk |
+| `POST /_dev/freshdesk/mark` | { "there": false }: whether an administrator has made the ticket field nexgile_attempt |
+| `POST /_dev/freshdesk/role` | { "person": "mia", "only_reads": true }: whether the role of this person lets them only read |
+| `POST /_dev/freshdesk/revoke` | { "person": "mia" }: the person takes their key back |
+
+### Intercom: conversations, notes, tickets and customers
+
+`intercom`, at `/api.intercom.io`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that is unknown or was taken back | 401 unauthorized | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/errors/error-codes) |
+| A change with a token whose app may only read | 401 token_unauthorized | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/createcontact) |
+| A call without the version 2.19 of the API | 400 intercom_version_invalid | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/errors/error-codes) |
+| An attribute that nobody has made, or a value of another kind | 400 parameter_invalid, with its name | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/createcontact) |
+| A second customer with the same mail address | 409 conflict, with the number of the first one | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/createcontact) |
+| An answer to the customer on a ticket that only colleagues see | 400 parameter_mismatch | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/replyticket) |
+| Somebody has the conversation already | 422 conversation_already_assigned_to_assignee | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations/manageconversation) |
+| A search for a field that it does not know | 400 invalid_field | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets/searchtickets) |
+| A search for a customer who is less than three minutes old | 200, without them | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/searchcontacts) |
+| More than 1,000 calls in a minute | 429 with X-RateLimit-Reset, and without Retry-After | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/errors/rate-limiting) |
+
+It does not play: the hosts of Europe and Australia; OAuth: it is for programs that reach the workspaces of others; files, side conversations, ratings, merged and archived contacts, custom objects, calls, news and Fin; webhooks: whoever wants news asks for them; the other versions of the API.
+
+It follows these documents, read on 2026-12-28: [developers.intercom.com/docs/references/rest-api/errors/error-codes](https://developers.intercom.com/docs/references/rest-api/errors/error-codes), [developers.intercom.com/docs/references/rest-api/errors/rate-limiting](https://developers.intercom.com/docs/references/rest-api/errors/rate-limiting), [developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations), [developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets), [developers.intercom.com/docs/references/rest-api/api.intercom.io/ticket-types](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/ticket-types), [developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts), [developers.intercom.com/docs/references/rest-api/api.intercom.io/companies](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/companies), [developers.intercom.com/docs/references/rest-api/api.intercom.io/data-attributes](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/data-attributes), [developers.intercom.com/docs/references/rest-api/api.intercom.io/articles](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/articles), [developers.intercom.com/docs/references/rest-api/api.intercom.io/macros](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/macros).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/intercom/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "conversation"?: "<number or subject>", "ticket"?: "<number or title>" }: the customer writes, a new conversation or once more in one |
+| `POST /_dev/intercom/change` | { "person": "mia", "conversation"?: "<number or subject>", "ticket"?: "<number or title>", "state"?: "closed" or "Resolved", "answer"?: "…", "note"?: "…" }: a colleague works in Intercom |
+| `POST /_dev/intercom/scopes` | { "person": "mia", "only_reads": true }: whether the app of this person has only the scopes for reading |
+| `POST /_dev/intercom/revoke` | { "person": "mia" }: the person makes a new token, and the old one ends |
 
 <!-- end of services -->
 

@@ -19,7 +19,6 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, Undo2, X } from 'lucide-react'
 import type { PendingSuggestionsDocuments, PlatformClient, Suggestion } from '@nexgile/platform-client'
-import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { suggestionsIn } from '@nexgile/spec-editor'
 import { isMac } from '@/lib/platform'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -39,6 +38,7 @@ import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
 import { installChangeCard, type ChangeCardView } from './change-card'
 import { ChangeCard, sourcesOfChange } from './ChangeCard'
 import { bringIntoView } from './change-view'
+import { useDocumentNames } from '../hooks/useDocumentNames'
 import { lockedFileOf, useDecideRight } from './decide'
 import { decidesHere, isMine, useDecidedHere, waitsAgain } from './decided-here'
 import { ASKED_ONE_BY_ONE, BAR_ARIA_KEY, barKeyLabel, changeAfter, changedDocumentName, describeChange, isBarKey, wentWords } from './dock-model'
@@ -483,7 +483,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   // ── deciding ───────────────────────────────────────────────────────────────
   const right = useDecideRight(client, ctx)
   const canDecide = right === 'yes'
-  const lockedFile = lockedFileOf(ctx)
+  const documentName = useDocumentNames()
+  const lockedFile = lockedFileOf(ctx, documentName)
   const [busy, setBusy] = useState<DockBusy>(null)
   /** One press decides once, also before the page is drawn again. */
   const isAtWork = useRef(false)
@@ -784,7 +785,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         decided={decidedCounts(decidedHere, { chatId: nextDocument === null ? (filters.chat ?? filters.job) : null, documentId })}
         undo={last && undoWords(last, t)}
         undoWaits={unanswered > 0}
-        approveFile={approvePhase ? SPEC_DOC_FILE_NAMES[approvePhase] : null}
+        approveFile={approvePhase ? documentName(approvePhase) : null}
         note={note}
         problem={problem?.key ?? null}
         problemAction={problem && problem.ids.length > 0 ? <WriteRequestLink errorKey={problem.key} suggestionIds={problem.ids} documentId={documentId} /> : null}

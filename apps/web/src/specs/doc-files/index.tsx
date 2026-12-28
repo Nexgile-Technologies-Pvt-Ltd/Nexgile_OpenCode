@@ -9,6 +9,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { registerSpecDocumentAction, type SpecDocumentContext } from '../editor/registries'
 import { hasVariantTexts } from '../variants/VariantReading'
+import { isOnePage } from '../summaries/open-page'
 import { DOCUMENT_FILES_FLAG, openFileDialog, type FileTarget } from './model'
 
 export const DOCUMENT_FILE_ACTION_ID = 'doc-files.download'
@@ -28,7 +29,7 @@ if (typeof window !== 'undefined') {
     shared: true,
     part: true,
     visible: documentFileShown,
-    run: (ctx) => openFileDialog(ctx.orgId, { of: 'document', documentId: ctx.documentId, projectId: ctx.projectId, kind: ctx.kind, shared: ctx.shared === true, variants: !ctx.shared && !ctx.guest && !ctx.part && hasVariantTexts(ctx.kind) }),
+    run: (ctx) => openFileDialog(ctx.orgId, { of: 'document', documentId: ctx.documentId, projectId: ctx.projectId, kind: ctx.kind, shared: ctx.shared === true, variants: !ctx.shared && !ctx.guest && !ctx.part && hasVariantTexts(ctx.kind), onePage: isOnePage(ctx.documentId) }),
   })
   if (import.meta.hot) import.meta.hot.dispose(remove)
 }

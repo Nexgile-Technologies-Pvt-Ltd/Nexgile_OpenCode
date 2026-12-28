@@ -338,6 +338,20 @@ async function fillTeams(box: Locator, { appId, tenant, secret }: Record<string,
   await box.getByLabel('Secret of the bot, never shown again').fill(secret!)
   await box.getByRole('checkbox', { name: /^Help desk/ }).check()
 }
+/** The box of Telegram, which is set up in an area of its own. `isAgreed`: an administrator has said yes to it. */
+async function telegram(bench: Bench, context: BrowserContext, isAgreed: boolean) {
+  const { token } = await bench.tell('telegramBot')
+  const { page, get } = await at(bench, context, 'towpath', 'channels?open=telegram', ['administrator'], {
+    async first(send) {
+      const { change } = await (await context.request.get(`${bench.address}/api/v1/areas/towpath/channels/telegram`)).json()
+      if (change === null) await send('PUT', 'channels/telegram', { settings: { agents: ['help.desk'] }, secrets: { botToken: token }, replaces: null, reason: 'For a test' })
+      await send('PUT', 'channels/telegram/agreement', { agrees: isAgreed, reason: 'For a test' })
+    },
+  })
+  await settled(page)
+  return { page, box: main(page).getByRole('region', { name: 'Telegram', exact: true }), count: async () => (((await get('channels/telegram')).agreement.by === null) === isAgreed ? 1 : 0) }
+}
+
 /** The box in which Microsoft Teams is set up, in an area of its own. */
 async function teams(bench: Bench, context: BrowserContext, isThere = false) {
   const bot = await bench.tell('teamsBot', { area: 'quay' })
@@ -406,6 +420,26 @@ async function httpService(bench: Bench, context: BrowserContext, { isThere = fa
   /** How often somebody gave it a secret. */
   const secrets = async (): Promise<number> => (await opened.get(`connections/${connection}/changes`)).changes.length
   return { ...opened, connection, soap, signIn, secret, one, secrets, delivery: (): Promise<string> => bench.tell('delivery', { area: 'hopyard', connection }) }
+}
+
+/** A made-up Snowflake (#2004), with its page filled in. `isTested`: it can be kept. */
+async function database(bench: Bench, context: BrowserContext, { isTested = false } = {}) {
+  const connection = unique('stock').toLowerCase()
+  const { snowflake: { reads: { settings, secret } } } = await bench.tell('databases')
+  const opened = await at(bench, context, 'smeltery', 'connections/new-database?system=snowflake', ['administrator'])
+  const { page } = opened
+  await settled(page)
+  const field = (label: string): Locator => main(page).getByLabel(label, { exact: true })
+  await main(page).getByText('More: port, encryption').click()
+  for (const [label, name] of Object.entries({ Account: 'host', Warehouse: 'warehouse', Database: 'database', 'Role, only with SELECT': 'role', User: 'user', Port: 'port', 'Name of the account': 'account' })) await field(label).fill(String(settings[name]))
+  await field('Encryption').selectOption({ value: 'off' })
+  await field('Private key, never shown again').fill(secret.private_key)
+  await field('Name of the connection').fill(connection)
+  if (isTested) {
+    await main(page).getByRole('button', { name: 'Test it' }).click()
+    await expect(main(page)).toContainText('You can keep it now.')
+  }
+  return { ...opened, field, connection, user: String(settings.user), isThere: async (): Promise<boolean> => (await opened.get('connections')).connections.some(({ name }: { name: string }) => name === connection) }
 }
 
 const DAYS = 'Days to confirm an entry of the business map'
@@ -962,6 +996,25 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(row).toContainText(new RegExp(`map${value}Set here`)), count: async () => (await count()) - before }
     },
   },
+  'the test of a database before it is kept': {
+    route: 'connections.try',
+    hears: /^Everything is right: the account can read, and it cannot write\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, field, connection, user } = await database(bench, context)
+      const isTried = async (): Promise<number> => ((await bench.tell('tried', { connection })).isTried ? 1 : 0)
+      return { page, button: () => main(page).getByRole('button', { name: 'Test it' }), shows: () => expect(main(page).getByRole('button', { name: 'Keep it' })).toBeVisible(), written: () => field('User'), words: user, count: isTried }
+    },
+  },
+  'a database that is kept': {
+    route: 'connections.save',
+    hears: /^It is saved, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, connection, isThere } = await database(bench, context, { isTested: true })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Keep it' }), 'Reason, for the record', 'Save now')
+      return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: connection })).toBeVisible(), count: async () => ((await isThere()) ? 1 : 0) }
+    },
+  },
   'the test of a model': {
     route: 'models.test',
     hears: /^The test is over: 1 of 1 is good\./,
@@ -1196,6 +1249,24 @@ export const BUTTONS: Record<string, PressedButton> = {
       const before = await since()
       // a second time does no harm: it counts whether there is one
       return { page, button: () => dialog(page).getByRole('button', { name: 'Keep it' }), shows: () => expect(replace).toBeVisible(), count: async () => Number((await since()) !== before) }
+    },
+  },
+  'a chat program of another company that somebody agrees to': {
+    route: 'channels.agree',
+    hears: /^You agreed to Telegram\.$/,
+    async open(bench, context) {
+      const { page, box, count } = await telegram(bench, context, false)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Agree to Telegram' }), 'Reason, for the record', 'Agree')
+      return { page, ...form, shows: () => expect(channelRow(page)).toContainText('Works'), count }
+    },
+  },
+  'an agreement to a chat program that is taken back': {
+    route: 'channels.agree',
+    hears: /^The agreement to Telegram is taken back\. Nobody gets an answer there any more\.$/,
+    async open(bench, context) {
+      const { page, box, count } = await telegram(bench, context, true)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Take back the agreement' }), 'Reason, for the record', 'Take it back')
+      return { page, ...form, shows: () => expect(channelRow(page)).toContainText('Nobody has agreed to it yet'), count }
     },
   },
   'a chat program that is removed': {

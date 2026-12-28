@@ -7,7 +7,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, DOCUMENT_FILE_FORMATS, type CombinedDownloadModule, type DocumentFileFormat, type DocumentFilePart, type PlatformClient, type SpecDocumentFile } from '@nexgile/platform-client'
+import { createIdempotencyKey, DOCUMENT_FILE_FORMATS, ONE_PAGE_PAPERS, type CombinedDownloadModule, type DocumentFileFormat, type DocumentFilePart, type OnePagePaper, type PlatformClient, type SpecDocumentFile } from '@nexgile/platform-client'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { platform } from '../../shell/platform'
@@ -15,7 +15,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { FileProgress } from './FileProgress'
 import { useVariantChoice } from '../variants/VariantChoice'
-import { askForFile, fileDownloadPath, fileProblem, isFinished, isOfCommonText, partsFor, refusedAtOnce, useFileDialogRequest, variantsOf, type FileDialogRequest, type FileTarget } from './model'
+import { askForFile, fileDownloadPath, fileProblem, isFinished, isOfCommonText, partsFor, refusedAtOnce, startDownload, useFileDialogRequest, usualPaper, variantsOf, type FileDialogRequest, type FileTarget } from './model'
 import { useDocumentFile } from './useDocumentFile'
 
 type FileClient = Pick<PlatformClient, 'call'>
@@ -38,19 +38,10 @@ const MODULE_KEYS: Record<CombinedDownloadModule, string> = {
   complete: 'specs.repo.combined.complete',
 }
 
+const PAPER_KEYS: Record<OnePagePaper, string> = { a4: 'specs.docFiles.pages.a4', letter: 'specs.docFiles.pages.letter' }
+
 /** The parts that carry people's names: the dialog says so once one is ticked. */
 const NAMES: ReadonlySet<DocumentFilePart> = new Set(['comments', 'suggestions', 'approvals'])
-
-/** Starts the download as a click on the link does. */
-function startDownload(href: string): void {
-  const a = document.createElement('a')
-  a.href = href
-  a.download = ''
-  a.rel = 'noopener'
-  document.body.append(a)
-  a.click()
-  a.remove()
-}
 
 export interface FileChoicesProps {
   target: FileTarget
@@ -60,16 +51,20 @@ export interface FileChoicesProps {
   disabled: boolean
   /** SCP-10: the choice of a variant, in a project that has some; and whether one is chosen. */
   variant?: { field: ReactNode; isChosen: boolean }
+  /** PGE-7: the paper on whose one page everything is to stand; null: as many pages as the text needs. Only of a document written for one page. */
+  onePage?: OnePagePaper | null
+  onOnePage?(paper: OnePagePaper | null): void
   onFormat(format: DocumentFileFormat): void
   onInclude(part: DocumentFilePart, on: boolean): void
   onModule(module: CombinedDownloadModule): void
 }
 
 /** What goes into the file (unit tests render it with `react-dom/server`). */
-export function FileChoices({ target, format, include, module, disabled, variant, onFormat, onInclude, onModule }: FileChoicesProps) {
+export function FileChoices({ target, format, include, module, disabled, variant, onePage = null, onOnePage, onFormat, onInclude, onModule }: FileChoicesProps) {
   const { t } = useTranslation()
   const id = useId()
-  const parts = partsFor(target)
+  // the text alone fits on one page
+  const parts = onePage === null ? partsFor(target) : []
   const isOut = (part: DocumentFilePart) => variant?.isChosen === true && isOfCommonText(part)
   const modules = target.of === 'page' ? target.modules : []
   const folder = target.of === 'page' ? target.folder : undefined
@@ -85,6 +80,17 @@ export function FileChoices({ target, format, include, module, disabled, variant
           </label>
         ))}
       </fieldset>
+      {onOnePage && (
+        <fieldset disabled={disabled} className="flex flex-col gap-1 text-label-sm">
+          <legend className="mb-1 font-medium">{t('specs.docFiles.pages.label')}</legend>
+          {[...ONE_PAGE_PAPERS, null].map((paper) => (
+            <label key={paper ?? 'any'} className="flex items-center gap-2">
+              <input type="radio" className="size-4 shrink-0 accent-accent-solid" name={`${id}-pages`} checked={onePage === paper} onChange={() => onOnePage(paper)} data-document-file-pages={paper ?? 'any'} />
+              {t(paper === null ? 'specs.docFiles.pages.any' : PAPER_KEYS[paper])}
+            </label>
+          ))}
+        </fieldset>
+      )}
       {modules.length > 1 && (
         <fieldset disabled={disabled} className="flex flex-col gap-1 text-label-sm">
           <legend className="mb-1 font-medium">{t('specs.docFiles.which')}</legend>
@@ -144,6 +150,8 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
   const { t } = useTranslation()
   const [format, setFormat] = useState<DocumentFileFormat>('docx')
   const [include, setInclude] = useState<ReadonlySet<DocumentFilePart>>(new Set())
+  const isForOnePage = target.of === 'document' && target.onePage === true
+  const [onePage, setOnePage] = useState<OnePagePaper | null>(() => (isForOnePage ? usualPaper() : null))
   const [module, setModule] = useState(target.of === 'page' ? target.modules[0] : undefined)
   const [asking, setAsking] = useState(false)
   const [asked, setAsked] = useState<SpecDocumentFile | null>(null)
@@ -169,7 +177,7 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
     if (tooMany) return
     setAsking(true)
     try {
-      setAsked(await askForFile(client, orgId, target, { format, include: partsFor(target).filter((p) => include.has(p)), ...(module ? { module } : {}), variant: variant.codes }, key.current))
+      setAsked(await askForFile(client, orgId, target, { format, include: partsFor(target).filter((p) => include.has(p)), ...(module ? { module } : {}), ...(onePage ? { onePage } : {}), variant: variant.codes }, key.current))
     } catch (error) {
       setAsked(null)
       setRefusal(fileProblem(error))
@@ -219,7 +227,7 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
         )
       }
     >
-      <FileChoices target={target} format={format} include={include} module={module} disabled={locked} variant={{ field: variant.field, isChosen: variant.codes.length > 0 }} onFormat={setFormat} onInclude={toggle} onModule={setModule} />
+      <FileChoices target={target} format={format} include={include} module={module} disabled={locked} variant={{ field: variant.field, isChosen: variant.codes.length > 0 }} onFormat={setFormat} onInclude={toggle} onModule={setModule} {...(isForOnePage ? { onePage, onOnePage: setOnePage } : {})} />
       <SpecsProblemNotice problem={refusal ?? problem} {...(refusal ? {} : { onRetry: retry })} />
       {now && !problem && <FileProgress file={now} mayClose={target.of === 'page' || target.of === 'parity' || target.of === 'cutover'} />}
     </SettingsDialog>

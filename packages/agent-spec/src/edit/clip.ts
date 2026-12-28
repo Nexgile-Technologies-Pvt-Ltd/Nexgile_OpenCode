@@ -77,7 +77,8 @@ export function clipOf(files: PackageFiles, workflow: Fields, which: StepAt): Cl
     else {
       const path = filePath(part, id)
       const read = decode(files.get(path)!)
-      if (read.ok) clip.files[path] = read.file.text
+      if (PACKAGE_PARTS[part].format === 'file') clip.files[path] = wordsOf(files.get(path)!)
+      else if (read.ok) clip.files[path] = read.file.text
       for (const file of part === 'skills' ? filesOfSkill(files, id) : []) clip.files[filePath('skillFiles', `${id}/${file}`)] = wordsOf(files.get(filePath('skillFiles', `${id}/${file}`))!)
     }
   }

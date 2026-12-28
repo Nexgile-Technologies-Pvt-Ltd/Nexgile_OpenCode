@@ -94,8 +94,8 @@ export const channelRoutes = [
         z.object({
           channel: z.string(),
           title: z.string(),
-          /** `no_secret`: nobody has given the bot what it signs in with. `not_tried`: nothing was asked of the chat program yet. `login`: it does not take the login of the bot. `away`: it does not answer. */
-          state: z.enum(['no_secret', 'not_tried', 'works', 'login', 'away']),
+          /** `not_agreed`: no administrator has said yes to this chat program, and it needs that. `no_secret`: nobody has given the bot what it signs in with. `not_tried`: nothing was asked of the chat program yet. `login`: it does not take the login of the bot. `away`: it does not answer. */
+          state: z.enum(['not_agreed', 'no_secret', 'not_tried', 'works', 'login', 'away']),
           stateAt: Time,
           /** The name of the bot and of its tenant or workspace, when the chat program has said them. */
           bot: z.string().nullable(),
@@ -119,11 +119,11 @@ export const channelRoutes = [
     async handle({ runtime, area }) {
       const titles = channelsIn(runtime, area)
       const { savedChannels, channels, store } = runtime
-      const [rows, agents, without] = [await store.inArea(area, listChannels, 'channels.list'), await channels.agentsOf(area), await savedChannels.withoutSecret(area)]
+      const [rows, agents, lacking] = [await store.inArea(area, listChannels, 'channels.list'), await channels.agentsOf(area), await savedChannels.lacking(area)]
       const order = [...titles.keys()]
       return {
         channels: rows.filter(({ kind }) => titles.has(kind)).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map(({ kind, state, ...row }) => ({
-          ...row, channel: kind, title: titles.get(kind)!, state: without.has(kind) ? 'no_secret' as const : state, address: eventsAddress(runtime.settings.address, area, kind), agents: agents.get(kind) ?? [],
+          ...row, channel: kind, title: titles.get(kind)!, state: lacking.get(kind) ?? state, address: eventsAddress(runtime.settings.address, area, kind), agents: agents.get(kind) ?? [],
         })),
         others: hasFeature(runtime.settings, area, 'settings') && hasFeature(runtime.settings, area, 'chat') ? savedChannels.others(area).filter(({ channel }) => !titles.has(channel)) : [],
       }

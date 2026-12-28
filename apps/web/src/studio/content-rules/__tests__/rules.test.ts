@@ -1,0 +1,173 @@
+/** What a change on the page makes of the rules (SAF-1). In the browser: apps/web/e2e/studio/content-rules.e2e.ts. */
+import { describe, expect, test } from 'bun:test'
+import { CONTENT_HARMS, CONTENT_PLACES, HARM_AT_FIRST, HARM_CHOICES, HARM_LEVELS, HARM_RULES, type HarmChoice, type HarmLevels, isSameHarm, looksForAnyHarm, PERSONAL_SHAPES, withHarm } from '@nexgile/agent-spec/content'
+import { changesOfRules, type OrganizationRules, OrganizationRulesSchema } from '@nexgile/agent-spec/content-rules'
+import {
+  type Change, checkAtFirst, checkOf, CLOUDS, differenceOf, harmOf, harmToChange, KIND_CHOICES, type KindChoice, kindChoiceOf, kindLines, linesOf, ownChecks, type Rules, rulesOf, rulesOfKind, withCheck, withContent, withEntry, withHarmSetting,
+  withKinds, withModels, withWords,
+} from '../rules'
+
+const all = (...changes: Change[]): Rules => changes.reduce<Rules>((rules, change) => change(rules), {})
+const isRight = (rules: Rules) => {
+  const read = OrganizationRulesSchema.safeParse(rules)
+  expect(read.success ? null : read.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`)).toBeNull()
+}
+const different = (a: Rules, b: Rules) => changesOfRules(a as OrganizationRules, b as OrganizationRules)
+
+describe('kinds of data', () => {
+  test('one kind is changed, and nothing else', () => {
+    const before = all(withKinds(new Map([['name', KIND_CHOICES.hide], ['email', KIND_CHOICES.models]])))
+    expect(before).toEqual({ content: { places: { input: { name: 'hide' }, from_outside: { name: 'hide' }, to_model: { email: 'hide', name: 'hide' }, to_system: { name: 'hide' } } } })
+    isRight(before)
+    const after = withKinds(new Map([['email', KIND_CHOICES.refuse]]))(before)
+    expect(rulesOfKind(after, 'name')).toEqual(KIND_CHOICES.hide)
+    expect(new Set(different(before, after).map(({ what }) => what))).toEqual(new Set(['email']))
+  })
+  test('left to each area, a kind is gone from the version, and an empty version says nothing at all', () => {
+    const rules = all(withKinds(new Map([['email', KIND_CHOICES.hide]])))
+    expect(withKinds(new Map([['email', KIND_CHOICES.let_through]]))(rules)).toEqual({})
+  })
+  test('each choice is found again, and another mixture is none of them', () => {
+    for (const choice of Object.keys(KIND_CHOICES) as KindChoice[]) expect(kindChoiceOf(rulesOfKind(all(withKinds(new Map([['iban', KIND_CHOICES[choice]]]))), 'iban')), choice).toBe(choice)
+    expect(kindChoiceOf({ ...KIND_CHOICES.note, to_system: 'refuse' })).toBeNull()
+  })
+  test('the table has each kind once: those with the same rules in one line, the strictest rule first, and what nobody speaks of at the end', () => {
+    const lines = kindLines(all(withKinds(new Map([['email', KIND_CHOICES.models], ['phone', KIND_CHOICES.models], ['iban', { ...KIND_CHOICES.note, to_model: 'hide', to_system: 'refuse' }]]))))
+    expect(lines.flatMap(({ kinds }) => kinds).toSorted()).toEqual([...PERSONAL_SHAPES].toSorted())
+    expect(lines.find(({ kinds }) => kinds.includes('email'))!.kinds.toSorted()).toEqual(['email', 'phone'])
+    expect(lines.find(({ kinds }) => kinds.includes('iban'))!.rules).toEqual([{ rule: 'refuse', at: ['to_system'] }, { rule: 'hide', at: ['to_model'] }, { rule: 'note', at: ['input', 'from_outside'] }])
+    expect(lines.at(-1)!.rules).toEqual([])
+    expect(lines.slice(0, -1).every(({ rules }) => rules.length > 0)).toBe(true)
+  })
+})
+
+describe('harmful content', () => {
+  const choose = (harm: (typeof CONTENT_HARMS)[number], choice: HarmChoice) => withHarmSetting((was) => withHarm(was, harm, HARM_CHOICES[choice]))
+  test('nothing is looked for at first, and the first choice brings the care for whoever may hurt themselves', () => {
+    expect(looksForAnyHarm(harmOf({}))).toBe(false)
+    expect(harmToChange({})).toEqual(HARM_AT_FIRST)
+    const rules = all(choose('hate', 'refuse_medium'))
+    expect(rules).toEqual({ content: { harm: { places: { input: { hate: { medium: 'refuse' } }, from_outside: { hate: { medium: 'refuse' } }, to_system: { hate: { medium: 'refuse' } } } } } })
+    expect(harmOf(rules).places.input.self_harm).toEqual(HARM_CHOICES.ask)
+    isRight(rules)
+  })
+  test('only the usual care is an empty setting, which still says that somebody looks', () => {
+    const rules = all(choose('hate', 'refuse'), choose('hate', 'let_through'))
+    expect(rules).toEqual({ content: { harm: {} } })
+    isRight(rules)
+    expect(harmOf(rules)).toEqual(HARM_AT_FIRST)
+    // a change of something else leaves it there
+    expect(withContent(rules, { readable: ['Example Corp'] })).toEqual({ content: { harm: {}, readable: ['Example Corp'] } })
+  })
+  test('when nobody looks for anything any more, the version says nothing about it', () => {
+    expect(all(choose('hate', 'refuse'), choose('hate', 'let_through'), choose('self_harm', 'let_through'))).toEqual({})
+  })
+  test('who is told, what people read, and what happens while the model is away stand only where they are not the usual ones', () => {
+    const rules = all(withHarmSetting((was) => ({ ...was, tell: ['approver', 'operator'], away: 'go_on', says: { refused: { any: 'We cannot take this text in. Ask the works council.' } } })))
+    expect(rules.content!.harm).toEqual({ away: 'go_on', tell: ['approver', 'operator'], says: { refused: { any: 'We cannot take this text in. Ask the works council.' } } })
+    isRight(rules)
+    expect(all(() => rules, withHarmSetting((was) => ({ ...was, tell: ['operator'], away: 'wait', says: {} })))).toEqual({ content: { harm: {} } })
+  })
+  test('whatever is chosen for every place and level is read again as it was chosen (400 times, made up by chance)', () => {
+    let seed = 1
+    const next = (most: number) => (seed = (seed * 48_271) % 2_147_483_647) % most
+    for (let i = 0; i < 400; i++) {
+      const levels = (): HarmLevels => {
+        const [low, medium, high] = [next(4), next(4), next(4)].toSorted((a, b) => a - b).map((at) => HARM_RULES[at]!)
+        return { low: low!, medium: medium!, high: high! }
+      }
+      const places = Object.fromEntries(CONTENT_PLACES.map((place) => [place, Object.fromEntries(CONTENT_HARMS.map((harm) => [harm, levels()]))])) as unknown as (typeof HARM_AT_FIRST)['places']
+      const rules = all(withHarmSetting((was) => ({ ...was, places })))
+      const read = harmOf(rules)
+      for (const place of CONTENT_PLACES) for (const harm of CONTENT_HARMS) expect(isSameHarm(read.places[place][harm], places[place][harm]), JSON.stringify([i, place, harm, places[place][harm], rules])).toBe(true)
+      isRight(rules)
+    }
+    expect(HARM_LEVELS).toHaveLength(3)
+  })
+})
+
+describe('checks outside', () => {
+  test('each has its own fields, and what is chosen is read again', () => {
+    for (const id of [...CLOUDS, 'http', 'opa', 'valid-sql']) {
+      const rules = all(withCheck(id, checkAtFirst(id)))
+      isRight(rules)
+      expect(Object.keys(rules.checks![id]!), id).toEqual([...(id === 'opa' ? [] : ['places']), 'away', ...((CLOUDS as readonly string[]).includes(id) ? ['found'] : [])])
+      if (id !== 'opa') expect(checkOf(rules, id), id).toEqual(checkAtFirst(id))
+    }
+  })
+  test('one is changed in its place, and gone when it is switched off', () => {
+    const rules = all(withCheck('valid-sql', checkAtFirst('valid-sql')), withCheck('http', checkAtFirst('http')), withCheck('model-armor', checkAtFirst('model-armor')))
+    expect(ownChecks(rules)).toEqual(['valid-sql', 'http'])
+    const after = withCheck('valid-sql', { places: ['input', 'to_system'], away: 'go_on', found: 'ask' })(rules)
+    expect(ownChecks(after)).toEqual(['valid-sql', 'http'])
+    expect(checkOf(after, 'valid-sql')).toMatchObject({ places: ['input', 'to_system'], away: 'go_on' })
+    expect([withCheck('valid-sql', null), withCheck('http', null), withCheck('model-armor', null)].reduce((was, change) => change(was), after)).toEqual({})
+    expect(checkOf(after, 'gone')).toBeNull()
+  })
+  test('one written in a file with less in it has the usual values', () => {
+    expect(checkOf({ checks: { http: {} } } as Rules, 'http')).toEqual({ places: ['to_system'], away: 'stop', found: 'ask' })
+  })
+})
+
+describe('lists', () => {
+  const [prices, plans] = [{ name: 'Prices', about: 'Prices that are not public.' }, { name: 'Plans', about: 'Plans that are not public.' }]
+  test('an entry is added at the end, changed in its place under a new name, and taken away by its name', () => {
+    const two = all(withEntry('topics', null, prices), withEntry('topics', null, plans))
+    expect(two.content!.topics).toEqual([prices, plans])
+    isRight(two)
+    const renamed = withEntry('topics', prices, { ...prices, name: 'Discounts' })(two)
+    expect(renamed.content!.topics!.map(({ name }) => name)).toEqual(['Discounts', 'Plans'])
+    expect(withEntry('topics', plans, null)(withEntry('topics', { ...prices, name: 'Discounts' }, null)(renamed))).toEqual({})
+  })
+  test('an entry that somebody else took away meanwhile: a change of it adds it again, and taking it away changes nothing', () => {
+    const one = all(withEntry('topics', null, plans))
+    expect(withEntry('topics', prices, prices)(one).content!.topics).toEqual([plans, prices])
+    expect(withEntry('topics', prices, null)(one)).toEqual(one)
+  })
+  test('only what the person changed goes into an entry that somebody else changed meanwhile', () => {
+    const seen = { name: 'Projects', words: ['Bluebird', 'Kingfisher'], then: 'hide' as const }
+    const theirs = { name: 'Projects', words: ['Bluebird', 'Kingfisher', 'Heron'], then: 'refuse' as const, secret: true }
+    const mine = { ...seen, words: ['Kingfisher', 'Stork'], pattern: 'P-[0-9]{4}' }
+    expect(withEntry('own', seen, mine)({ content: { own: [theirs] } })).toEqual({ content: { own: [{ name: 'Projects', words: ['Kingfisher', 'Heron', 'Stork'], then: 'refuse', secret: true, pattern: 'P-[0-9]{4}' }] } })
+    // a field that the person emptied is gone
+    expect(withEntry('own', mine, { name: 'Projects', words: mine.words })({ content: { own: [mine] } })).toEqual({ content: { own: [{ name: 'Projects', words: mine.words }] } })
+    const check = { places: ['input' as const], away: 'stop' as const, found: 'ask' as const }
+    const now = withCheck('model-armor', { ...check, found: 'refuse' })({})
+    expect(checkOf(withCheck('model-armor', { ...check, away: 'go_on' }, check)(now), 'model-armor')).toEqual({ places: ['input'], away: 'go_on', found: 'refuse' })
+    // switched off meanwhile: it is there again as the person wrote it
+    expect(checkOf(withCheck('model-armor', { ...check, away: 'go_on' }, check)({}), 'model-armor')).toEqual({ ...check, away: 'go_on' })
+  })
+  test('words: what came and went goes into a list that is another one by now', () => {
+    expect(differenceOf(['a', 'b', 'c'], ['b', 'd'])).toEqual({ added: ['d'], gone: ['a', 'c'] })
+    expect(withWords(['a', 'b', 'c', 'x'], { added: ['d', 'x'], gone: ['a', 'c'] })).toEqual(['b', 'x', 'd'])
+    expect(withWords(undefined, { added: [], gone: ['a'] })).toEqual([])
+    expect(linesOf('  one \r\n\n two\none\n   \n')).toEqual(['one', 'two'])
+  })
+  test('models: an empty list allows every name, so it is not there', () => {
+    const none = { added: [], gone: [] }
+    const rules = all(withModels({ names: { added: ['claude-*'], gone: [] }, labels: { added: ['eu'], gone: [] } }))
+    expect(rules).toEqual({ models: { names: ['claude-*'], labels: ['eu'] } })
+    isRight(rules)
+    expect(withModels({ names: { added: [], gone: ['claude-*'] }, labels: none })(rules)).toEqual({ models: { labels: ['eu'] } })
+    expect(withModels({ names: { added: [], gone: ['claude-*'] }, labels: { added: [], gone: ['eu'] } })(rules)).toEqual({})
+  })
+})
+
+test('a change never touches the rules that it was given, nor another part of them', () => {
+  const start = all(withKinds(new Map([['email', KIND_CHOICES.hide]])), withHarmSetting((was) => withHarm(was, 'threats', HARM_CHOICES.refuse)), withCheck('http', checkAtFirst('http')), withEntry('own', null, { name: 'Projects', words: ['Bluebird'] }), withModels({ names: { added: ['gpt-*'], gone: [] }, labels: { added: [], gone: [] } }))
+  isRight(start)
+  const frozen = JSON.stringify(start)
+  const changes: Array<[string, Change]> = [
+    ['kind', withKinds(new Map([['phone', KIND_CHOICES.refuse]]))], ['harm', withHarmSetting((was) => withHarm(was, 'hate', HARM_CHOICES.note))], ['check', withCheck('opa', checkAtFirst('opa'))],
+    ['own', withEntry('own', { name: 'Projects', words: ['Bluebird'] }, { name: 'Projects', words: ['Bluebird', 'Kingfisher'] })], ['topic', withEntry('topics', null, { name: 'Prices', about: 'Prices that are not public.' })], ['readable', (rules) => withContent(rules, { readable: ['Example Corp'] })],
+    ['model', withModels({ names: { added: ['claude-*'], gone: [] }, labels: { added: [], gone: [] } })],
+  ]
+  for (const [part, change] of changes) {
+    const after = change(start)
+    isRight(after)
+    expect([...new Set(different(start, after).map((one) => one.part))], part).toEqual([part as 'kind'])
+    expect(JSON.stringify(start), part).toBe(frozen)
+  }
+  expect(rulesOf(null)).toEqual({})
+
+})

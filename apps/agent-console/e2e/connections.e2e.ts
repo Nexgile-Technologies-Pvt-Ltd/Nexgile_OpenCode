@@ -188,7 +188,7 @@ test('an administrator connects an account for the area, tests it and takes it b
   await page.getByRole('combobox', { name: 'Connection' }).selectOption('to-dos')
   await expect(main(page).getByRole('region', { name: 'Changes' }).getByRole('listitem')).toHaveText([/^Adam Admin took the account back\./, /^Adam Admin connected an account\./])
   await page.getByRole('combobox', { name: 'Connection' }).selectOption('few')
-  await expect(main(page)).toContainText('Nobody has connected an account here or given a secret.')
+  await expect(main(page)).toContainText('Nobody has changed anything here yet.')
   await looksRight(page)
 })
 

@@ -2456,6 +2456,17 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **Command and back on**: `kill specs.test_case_rules`, then `set specs.test_case_rules --enabled true`. Guide:
   [../specs/tests.md](../specs/tests.md#cases-and-rules).
 
+### specs.one_page_summaries
+
+- **When**: the one-page summaries for people who decide (PGE-7) misbehave: the agent writes pages that say wrong things in great number, or the
+  comparison with their sources is slow.
+- **What stops**: none is made or brought up to date (`propose_summary` is not listed, and **Create** on a card of one answers 403
+  `feature_disabled`), nobody says that one is right, and no alert says that its sources changed.
+- **What people see**: the summaries that are there, as ordinary pages without their bar. **One-page summary** is gone from the menus.
+- **What stays**: every page, what it rests on, and who said that it is right.
+- **Command and back on**: `kill specs.one_page_summaries`, then `set specs.one_page_summaries --enabled true`. Guide:
+  [../specs/one-page-summary.md](../specs/one-page-summary.md).
+
 ### specs.drawings
 
 - **When**: clickable designs and slides (KNW-5) misbehave: they are made in great numbers, or the page of one harms who opens it.

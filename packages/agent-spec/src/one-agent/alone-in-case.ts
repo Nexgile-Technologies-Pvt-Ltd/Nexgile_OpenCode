@@ -149,6 +149,7 @@ class Work {
       case 'remember': throw new Impossible('keeps', `The step "${step.id}" uses what the workflow keeps for its next run, and an agent has no tool for that.`)
       case 'wait': throw new Impossible('waits', `The step "${step.id}" waits for a time or for an event, and an agent has no tool for that.`)
       case 'script': throw new Impossible('own_code', `The step "${step.id}" runs the script "${step.script}", and an agent has no tool for that.`)
+      case 'write-file': throw new Impossible('own_code', `The step "${step.id}" writes a file, and an agent has no tool for that.`)
       case 'code': throw new Impossible('own_code', `The step "${step.id}" calls the function "${step.function}" of the company, and an agent has no tool for that.`)
       case 'workflow': throw new Impossible('own_code', `The step "${step.id}" starts the workflow "${step.workflow}", and an agent has no tool for that.`)
     }

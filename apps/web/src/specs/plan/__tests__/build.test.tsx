@@ -160,7 +160,7 @@ describe('the cloud', () => {
   })
 
   test('CWK-7: one word for the model of all stories, or what each task says', () => {
-    const now = (model: string) => ({ model, connectionName: 'Key', insteadOf: null })
+    const now = (model: string) => ({ model, insteadOf: null })
     const modelWords = { canChoose: true, isSet: true, words: { recommended: now('gpt-5.5'), strong: now('gpt-5.5-pro'), quick: now('gpt-5.5-mini') } }
     const fields = (over: Partial<Parameters<typeof CloudFields>[0]>) => html(<CloudFields place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} load={{ status: 'ready', value: options() }} choice={choice} stories={[story('3', [item(4)])]} busy={false} onChange={() => {}} onRetry={() => {}} {...over} />)
     expect(fields({ modelWords })).toMatch(/data-model-word-choice=""><option value="" selected="">What each task says</)

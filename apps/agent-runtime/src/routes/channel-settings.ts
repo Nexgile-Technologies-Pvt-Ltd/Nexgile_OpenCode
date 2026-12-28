@@ -51,13 +51,15 @@ export const channelSettingRoutes = [
       secrets: z.array(z.object({ name: z.string(), state: z.enum(['kept', 'missing', 'elsewhere']), changedBy: ChangedBy.nullable(), changedAt: Time.nullable(), until: Time.nullable() })),
       /** Whether the bot can sign in with the secrets that are there. */
       isReady: z.boolean(),
+      /** Whose yes lets texts go through the company behind this chat program. Both null: nobody has given it, and the bot does nothing. Null: it needs none. */
+      agreement: z.object({ by: ChangedBy.nullable(), at: Time.nullable() }).nullable(),
       /** Where the chat program sends its events. */
       address: z.string(),
       /**
        * Whether the chat program can reach this address. `seen`: something has come from there. `open`: nothing speaks against it. Else why
-       * probably not: it is not encrypted, it leads into the network of the company, or nobody knows the name.
+       * probably not: it is not encrypted, it leads into the network of the company, nobody knows the name, or the chat program sends nothing to this port.
        */
-      reach: z.enum(['seen', 'open', 'not_encrypted', 'inside', 'unknown']),
+      reach: z.enum(['seen', 'open', 'not_encrypted', 'inside', 'unknown', 'other_port']),
       /** People sign in here with a service that the chat program knows them by. Else they show who they are with a link. */
       canKnowPeople: z.boolean(),
       hasAppFile: z.boolean(),
@@ -95,6 +97,8 @@ export const channelSettingRoutes = [
       settings: Settings,
       /** By their names. What is not here stays as it is. */
       secrets: z.record(z.string().max(40), Secret).default({}),
+      /** You say yes to this chat program: what people write there goes through the company behind it. The record keeps who said so, when and why. */
+      agrees: z.boolean().default(false),
       /** The number of its newest change. Null: nobody has set it up. */
       replaces: z.int().min(1).max(2_147_483_647).nullable(),
       reason: reason('says nothing: write why, for the record'),
@@ -116,6 +120,23 @@ export const channelSettingRoutes = [
       if (answer.kind === 'refused') throw asInTheRequest(settingRefusal(answer))
       runtime.log.info('channel_saved', { area, channel, by, waits: answer.proposal !== null })
       return { state: answer.proposal === null ? 'changed' as const : 'waits' as const, number: answer.number, proposal: answer.proposal }
+    },
+  }),
+  route({
+    id: 'channels.agree',
+    method: 'PUT',
+    path: '/api/v1/areas/:area/channels/:channel/agreement',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    summary: 'You say yes to a chat program that belongs to another company, or take that yes back. Without it the bot does nothing, whatever the settings say: it reads nothing, answers nothing, and tells the chat program to send nothing more. The record keeps who said so, when and why.',
+    params,
+    body: z.strictObject({ agrees: z.boolean(), reason: reason('says nothing: write why, for the record') }),
+    errors: ['not_found'],
+    answer: null,
+    async handle({ runtime, area, caller, params: { channel }, body: { agrees, reason } }) {
+      assertOn(runtime, area)
+      const by = personOf(caller).id
+      if (!(await runtime.savedChannels.agree(area, channel, { agrees, reason, by }))) throw new HttpError('not_found', 'There is no such channel in this area, or it needs no yes.')
+      runtime.log.info('channel_agreed', { area, channel, by, agrees })
     },
   }),
   route({

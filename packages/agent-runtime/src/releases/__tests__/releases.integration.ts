@@ -698,6 +698,28 @@ describe('open', () => {
     expect(unused!.version).toBe('1.2.0')
   })
 
+  test('says in a transaction who needs a connection, also of a release that was activated a moment ago, and asks for no second connection to the database', async () => {
+    await connect()
+    const [old, next, broken] = [await testRelease(key), await testRelease(key, { version: '1.1.0' }), await testRelease(key, { version: '1.2.0' })]
+    const [first, second, third] = [(await installed(old)).release, (await installed(next)).release, (await installed(broken)).release]
+    // another program, which has opened none of them
+    const other = releasesWith([key.trust])
+    const needs = await other.connectionNeeds(area)
+    const ask = (connection: string) => t.store.inArea(area, (tx) => needs(tx, connection))
+    expect(await ask('ledgerly')).toEqual([])
+    await releases.activate({ areaId: area, releaseId: first.id, ...by })
+    const need = { package: 'refund', isActive: true, kind: 'http' }
+    expect(await ask('ledgerly')).toEqual([{ ...need, version: '1.0.0' }])
+    await addTestRun(t.store, area, { releaseId: first.id })
+    await releases.activate({ areaId: area, releaseId: second.id, ...by })
+    expect(await ask('ledgerly')).toEqual([{ ...need, version: '1.1.0' }, { ...need, version: '1.0.0', isActive: false }])
+    expect(await ask('nobody-has-it')).toEqual([])
+    // one that cannot be read needs it all the same, and nobody knows of what kind
+    await releases.activate({ areaId: area, releaseId: third.id, ...by })
+    await Bun.file(`${t.folder}/${area}/releases/${third.id}/${third.archive.digest}`).delete()
+    expect(await ask('ledgerly')).toEqual([{ ...need, version: '1.2.0', kind: null }, { ...need, version: '1.0.0', isActive: false }])
+  })
+
   test('knows what new runs of a package take: the release that is active at that moment, and none when it cannot be read', async () => {
     await connect()
     const active = async (name = 'refund', at = area) => (await releases.active(at, name))?.manifest.version ?? null

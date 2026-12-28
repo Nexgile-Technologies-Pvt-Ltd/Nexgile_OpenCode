@@ -200,7 +200,7 @@ export class LiveSettings<Kinds extends SettingKinds> {
   private standing(areaId: string, row: SettingRow): StoredSetting {
     const kind = kindOf(this.options.kinds, row.name)
     if (!this.options.isOn(areaId) || kind?.kind.isThere?.(areaId) === false) return { row, kind, not: { why: 'off' } }
-    if (this.options.isLocked(areaId, row.name) || (kind && isOfFileAlone(kind, areaId))) return { row, kind, not: { why: 'locked' } }
+    if (this.options.isLocked(areaId, row.name) || (kind && isOfFileAlone(kind, areaId, row.value))) return { row, kind, not: { why: 'locked' } }
     // the file holds, also for a name that this version does not know
     if (row.value === null) return { row, kind, not: null }
     const reading: SettingReading<unknown> = kind ? kind.kind.read(areaId, row.value, kind.key) : { ok: false, problems: [{ path: [], message: 'this version of the Runtime knows no such setting' }] }

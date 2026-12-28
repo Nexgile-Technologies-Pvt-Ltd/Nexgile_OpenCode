@@ -38,6 +38,7 @@ import { LINKS_REBUILD_MS, useProjectEventsOf } from './links-store'
 import { MentionedIn, mentionerPath } from './MentionedIn'
 import { useDesignRegistry } from './registry-store'
 import { UsedBy } from './UsedBy'
+import '../editor/DocumentLoading'
 
 type State = { status: 'loading' } | { status: 'ready'; detail: DesignComponentDetail } | { status: 'error'; error: unknown }
 

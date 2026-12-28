@@ -139,6 +139,7 @@ Whoever has no role in the area any more, or a closed account, gets no answer fr
 | A card cannot be changed after the answer, because the chat program is away | It is changed as soon as it is back. Whoever presses its old button in the meantime reads who has answered, and nothing happens |
 | A card does not get to somebody within two minutes | They get the email |
 | A program of the Runtime is stopped, by you or by a failure | Another one, or the next start, goes on, within a minute or so. An answer that was being sent is looked for in the chat program first. Where a chat program cannot say whether it has a message, as Teams, a person may read one twice: that is better than never. Two cards about the same are answered once: the second one says so when somebody presses it |
+| The database is away for a while | Nothing is answered in that time, and what is pressed on a card does nothing: the person presses again. The program keeps in mind what it has just sent, and writes it down once the database is back, so nobody reads it twice |
 | The database came back from a backup | Nothing that waited in it is sent: the people have the answers already, or have asked again |
 
 The log names channels, areas, numbers and times, and never what somebody wrote. `channels.not_sent` says why a message did not go out, in the word of the chat program. `channels.event_failed` says that an event could not be worked on; it is tried six times. Then the operators hear of it, and whoever asked reads that something went wrong.

@@ -162,7 +162,7 @@ export function RunOnPage({ org, project, itemKey, item, run, me, now, client, i
   const locale = i18n.language || 'en'
   const [isAsking, setIsAsking] = useState(false)
   const [draft, setDraft] = useState('')
-  const stage = stageOf(run, pullRequestStateOf(item, run))
+  const stage = stageOf(run, now, pullRequestStateOf(item, run))
   const steps = stepsOf(run, run.round)
   const atWork = stepNow(run)
   const effort = effortWords(run, now, t, locale)

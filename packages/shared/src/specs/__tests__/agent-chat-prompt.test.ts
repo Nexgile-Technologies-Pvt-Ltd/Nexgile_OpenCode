@@ -12,6 +12,7 @@ import {
   AGENT_CHAT_TEST_CASES_TOOL_LINE,
   AGENT_CHAT_DIFFERENCES_TOOL_LINE,
   AGENT_CHAT_DRAWINGS_TOOL_LINE,
+  AGENT_CHAT_SUMMARY_TOOL_LINE,
   AGENT_CHAT_TEST_DATA_TOOL_LINE,
   AGENT_CHAT_TEST_LINKS_TOOL_LINE,
   AGENT_CHAT_PARITY_READ_LINE,
@@ -1028,6 +1029,22 @@ describe('buildAgentChatInstructions', () => {
       buildAgentChatInstructions(input({ writesAvailable: true, drawingsAvailable: true, toolsAvailable: false })),
     ]) {
       expect(q).not.toContain('propose_drawing');
+    }
+  });
+
+  it('PGE-7: propose_summary is offered with the writes while one-page summaries are on: facts first, nothing invented, a summary that exists changed through it; never otherwise', () => {
+    const p = buildAgentChatInstructions(input({ writesAvailable: true, summariesAvailable: true }));
+    expect(p).toContain(AGENT_CHAT_SUMMARY_TOOL_LINE);
+    expect(AGENT_CHAT_SUMMARY_TOOL_LINE).toContain('Call it without statements for the facts');
+    expect(AGENT_CHAT_SUMMARY_TOOL_LINE).toContain('"Not decided yet"');
+    expect(AGENT_CHAT_SUMMARY_TOOL_LINE).toContain('never with suggest_spec_change');
+    expect(p.indexOf('propose_summary')).toBeLessThan(p.indexOf('These act as the person who asked'));
+    for (const q of [
+      buildAgentChatInstructions(input({ writesAvailable: true })),
+      buildAgentChatInstructions(input({ summariesAvailable: true })),
+      buildAgentChatInstructions(input({ writesAvailable: true, summariesAvailable: true, toolsAvailable: false })),
+    ]) {
+      expect(q).not.toContain('propose_summary');
     }
   });
 

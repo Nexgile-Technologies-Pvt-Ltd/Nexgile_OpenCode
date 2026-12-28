@@ -180,7 +180,7 @@ function limits(): string {
     ['files', 'Files in a package'], ['fileBytes', 'Bytes of one file'], ['packageBytes', 'Bytes of all files'], ['agents', 'Agents'], ['workflows', 'Workflows'], ['entries', 'Objects, links, reads, rules, actions and numbers, each'],
     ['steps', 'Steps of a workflow, with those inside others'], ['branches', 'Branches of a step'], ['rounds', 'Rounds of `repeat`'], ['id', 'Characters of an id'], ['title', 'Characters of a title'], ['instructions', 'Characters of instructions'],
     ['expression', 'Characters of an expression'], ['template', 'Characters of a text with `${…}`'], ['tools', 'Tools of an agent'], ['fields', 'Fields of an object, an input or an output'], ['rows', 'Rows of a decision table'], ['readRows', 'Rows that one read asks for'],
-    ['otherNames', 'Other words for a table, a column or a number'], ['exampleValues', 'Example values of a column'], ['valueWords', 'Words for the values of a column'], ['roleRows', 'Roles with rows of a table'],
+    ['templates', 'Templates of files'], ['writtenContent', 'Characters of the text of a file that a step writes'], ['otherNames', 'Other words for a table, a column or a number'], ['exampleValues', 'Example values of a column'], ['valueWords', 'Words for the values of a column'], ['roleRows', 'Roles with rows of a table'],
   ]
   return ['| What | At most |', '| --- | --- |', ...names.map(([name, words]) => `| ${words} | ${format.PACKAGE_LIMITS[name].toLocaleString('en-US')} |`)].join('\n')
 }

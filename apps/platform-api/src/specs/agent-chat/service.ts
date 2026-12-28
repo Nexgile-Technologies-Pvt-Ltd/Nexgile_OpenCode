@@ -86,6 +86,8 @@ import { FOLDERS_FLAG } from '../folders/service.ts'
 import { askAboutCard } from '../restricted/cards.ts'
 import { withRestricted } from '../restricted/carry.ts'
 import { RESTRICTED_FLAG } from '../restricted/switch.ts'
+import { NEW_SCREENS_FLAG } from '../home-stages.ts'
+import { SUMMARIES_FLAG } from '../summaries/service.ts'
 import { SCOPE_FLAG } from '../scope/flag.ts'
 import { refuseNotNow } from '../scope/not-now.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
@@ -235,6 +237,7 @@ export interface AgentChatEnv {
       | 'specs.agent_workflows'
       | 'specs.agent_chat_models'
       | 'specs.model_words'
+      | 'specs.one_page_summaries' | 'specs.new_screens'
       | 'specs.knowledge_folders'
       | 'specs.agent_chat_queue'
       | 'specs.knowledge_documents'
@@ -1351,6 +1354,7 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
     suggestions: env.suggestions,
     ...(env.comments ? { comments: env.comments } : {}),
     foldersEnabled: (ctx) => env.flagEnabled(FOLDERS_FLAG, ctx),
+    summariesEnabled: (ctx) => env.flagEnabled(SUMMARIES_FLAG, ctx) && env.flagEnabled(NEW_SCREENS_FLAG, ctx),
     templateOn: (ctx, template) => env.flagEnabled(STARTER_FLAGS[template], ctx),
     ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx), documentsEnabled: (ctx) => env.flagEnabled('specs.knowledge_documents', ctx) } } : {}),
   }
@@ -1408,7 +1412,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
       const { chat } = locked
       if (locked.proposal.applied) throw new ApiError('proposal_applied', 'This proposal was applied already.', { details: { applied: locked.proposal.applied } })
       if (input.change && locked.proposal.kind !== 'document') throw notChangeable()
-      const proposal = input.change && locked.proposal.kind === 'document' ? agreedChange(locked.proposal, input.change) : locked.proposal
+      const proposal = input.change && locked.proposal.kind === 'document' ? agreedChange(locked.proposal as DocumentProposal, input.change) : locked.proposal
       // the answer keeps the card as the person agreed to it
       const message = proposal === locked.proposal ? locked.message : { ...locked.message, proposals: locked.message.proposals.map((p) => (p.id === proposal.id ? proposal : p)) }
       if (AGENT_CHAT_CONFIRMED_KINDS.includes(proposal.kind) && input.confirm !== true) {
@@ -1528,14 +1532,20 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             // KB-4: links to work items the answer proposed point at the items made from them by now
             const markdown = await withProposalLinks(tx, chat.projectId, message.proposals, proposal.markdown)
             await setApplied(tx, message, proposal.id, { at })
-            return { kind: 'note', chat, proposal: { ...proposal, markdown } }
+            return { kind: 'note', chat, proposal: { ...(proposal as DocumentProposal), markdown } }
           }
-          const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal, message.proposals)
+          const created = await createProposedDocument(tx, services, changer, chat.projectId, proposal as DocumentProposal, message.proposals)
           // RPO-7.3: a document of a long run: its area has one less that waits, and features of other areas that go under it do now
           const { children } = await recoveryDocumentCreated(tx, { messageId: message.id, proposalId: proposal.id, documentId: created.id })
           await placeEarlyChildren(tx, services, changer, chat.projectId, children, created.id)
-          await setApplied(tx, message, proposal.id, { at, created, suggestionIds: [], skipped: 0 })
-          return { kind: 'sections', chat, proposal, created }
+          const applied: AgentChatApplied = { at, created, suggestionIds: [], skipped: 0 }
+          const row = await setApplied(tx, message, proposal.id, applied)
+          // PGE-7: a one-page summary has its text already
+          if (proposal.onePage) {
+            await auditApplied(env, tx, input, chat, proposal, 1, 0, applied)
+            return { kind: 'done', message: row }
+          }
+          return { kind: 'sections', chat, proposal: proposal as DocumentProposal, created }
         }
         case 'structure': {
           // DOC-7: the folders, what goes into them and the planned specs, together, as the person

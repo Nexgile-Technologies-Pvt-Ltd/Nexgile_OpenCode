@@ -27,6 +27,7 @@ import { compareArchives, type Comparison } from './compare.ts'
 import { asksOf, basesOf, codeOf, connectionsOf, featuresOf, labelsMissing, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
+import { type ConnectionNeed, needsOfConnection } from './needed.ts'
 import { readArchive } from './read-archive.ts'
 import { isTestedRole, passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import type { ActivateResult, BaseNeed, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
@@ -40,6 +41,13 @@ const LONGEST_REASON = 1_000
 const PAUSES_MS = [200, 1_000, 5_000]
 
 type OpenedRelease = Pick<VerifiedRelease, 'model' | 'report'>
+
+/** Null in the place of a package that cannot be read any more. */
+const orNull = (opened: Promise<AgentPackage>): Promise<AgentPackage | null> =>
+  opened.catch((error: unknown) => {
+    if (error instanceof CannotRun) return null
+    throw error
+  })
 
 export class StoredReleases implements Releases {
   /** By area and digest. What is behind a digest never changes. */
@@ -503,12 +511,7 @@ export class StoredReleases implements Releases {
 
   /** For the gateway and for the pages, which do not wait. Null when there is no such release, or it cannot be read any more. */
   async load(areaId: string, digest: string): Promise<AgentPackage | null> {
-    try {
-      return await this.openOnce(areaId, digest)
-    } catch (error) {
-      if (error instanceof CannotRun) return null
-      throw error
-    }
+    return orNull(this.openOnce(areaId, digest))
   }
 
   /** What new runs of this package take. Null when it has no active release, or that one cannot be read any more. */
@@ -527,6 +530,17 @@ export class StoredReleases implements Releases {
     const releases = await this.options.store.inArea(areaId, (tx) => listReleasesInUse(tx), 'releases.in_use')
     const all = await Promise.all(releases.filter(({ isActive }) => isActive || !active).map(async ({ digest, isActive }) => ({ isActive, pkg: await this.load(areaId, digest) })))
     return all.flatMap(({ pkg, isActive }) => (pkg ? [{ pkg, isActive }] : []))
+  }
+
+  /**
+   * Says inside of a transaction who needs a connection. After `lockReleases` in the same transaction it stays true until its end. The packages are
+   * opened before, so that the transaction waits for none, but one that was activated in the meantime: that one is read in the transaction itself,
+   * because whoever holds a connection to the database never waits for a second one.
+   */
+  async connectionNeeds(areaId: string): Promise<(tx: AreaTx, connection: string) => Promise<ConnectionNeed[]>> {
+    const releases = await this.options.store.inArea(areaId, (tx) => listReleasesInUse(tx), 'releases.in_use')
+    const opened = new Map(await Promise.all(releases.map(async ({ digest }) => [digest, await this.load(areaId, digest)] as const)))
+    return (tx, connection) => needsOfConnection(tx, connection, async (digest) => (opened.has(digest) ? opened.get(digest)! : orNull(this.read(areaId, digest, tx))))
   }
 
   /** What new runs take now, with the digest of each release. One that cannot be read is left out. */
@@ -552,15 +566,15 @@ export class StoredReleases implements Releases {
     return made
   }
 
-  private read = async (areaId: string, digest: string): Promise<AgentPackage> => {
-    const { model } = await this.openArchive(areaId, digest)
+  private read = async (areaId: string, digest: string, tx?: AreaTx): Promise<AgentPackage> => {
+    const { model } = await this.openArchive(areaId, digest, tx)
     return withChats(this.options.inTest?.(areaId, model) ?? model)
   }
 
-  /** The file of a release, as it was installed. */
-  private async fileOf(areaId: string, digest: string): Promise<{ release: ReleaseRow; archive: Uint8Array }> {
+  /** The file of a release, as it was installed. `tx`: of whoever is in a transaction already. */
+  private async fileOf(areaId: string, digest: string, tx?: AreaTx): Promise<{ release: ReleaseRow; archive: Uint8Array }> {
     const { store } = this.options
-    const release = await store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'releases.open')
+    const release = await (tx ? findReleaseByDigest(tx, digest) : store.inArea(areaId, (own) => findReleaseByDigest(own, digest), 'releases.open'))
     if (!release) throw new CannotRun('The release of this run is not installed here any more.')
     const called = `${release.package} ${release.version}`
     // an area that was for tests when the draft came can be one for real work now
@@ -571,8 +585,8 @@ export class StoredReleases implements Releases {
     return { release, archive }
   }
 
-  private async openArchive(areaId: string, digest: string): Promise<OpenedRelease> {
-    const { release, archive } = await this.fileOf(areaId, digest)
+  private async openArchive(areaId: string, digest: string, tx?: AreaTx): Promise<OpenedRelease> {
+    const { release, archive } = await this.fileOf(areaId, digest, tx)
     const called = `${release.package} ${release.version}`
     const opened = release.isDraft || release.state === 'revoked' ? await openByDigest(archive) : await verifyReleaseWith(archive, { keys: this.everyKey, test_report: 'optional' }, readArchive)
     if (!opened.ok) throw new CannotRun(`${called} cannot be opened: ${opened.message}`)

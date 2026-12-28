@@ -7,6 +7,7 @@
  * - A page another issue builds and has not registered yet (`PENDING_PAGES`, for example `usage` for WEB-18): WEB-01's
  *   placeholder naming that issue.
  * - Anything else: the not-found page.
+ * - Whoever came from a page of a project has the way back to it above the page (`WayBack.tsx`).
  * - The page of a step of the setup that was handed to them (docs/cloud/setup.md): that page (`HandedStep.tsx`), for
  *   somebody who is no member without the navigation, because nothing else of the settings is theirs.
  */
@@ -27,6 +28,7 @@ import { spaceName } from '../shell/spaces'
 import { useShellTitle } from '../shell/titles'
 import { HandedStep } from '../setup-step/HandedStep'
 import { useHandedStep } from '../setup-step/use-handed-step'
+import { WayBack } from './components/WayBack'
 import { ScrollDialogBodyContext } from './components/SettingsDialog'
 import { SettingsColumn, SettingsPageHeading } from './components/SettingsPageHeading'
 import { orgSettingsRegistry } from './pages'
@@ -175,6 +177,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
       </nav>
       {/* Start each page at the top while preserving the sidebar's scroll position. */}
       <div key={pageId} data-settings-content="" className="min-w-0 flex-1 md:overflow-y-auto md:overscroll-y-contain">
+        <WayBack orgSlug={org.slug} />
         <ScrollDialogBodyContext.Provider value={true}>
           <Suspense fallback={loading}>{content}</Suspense>
         </ScrollDialogBodyContext.Provider>

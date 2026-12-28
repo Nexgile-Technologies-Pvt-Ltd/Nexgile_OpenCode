@@ -109,10 +109,13 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   const tried = s`from (select id, row_number() over (order by id) as i from studio_tries where project_id = ${id}) t`
   await s`insert into studio_try_steps (org_id, try_id, key_hash, place, change, step_encrypted) select ${org}, id, sha256(id::text::bytea), 1, 1, 'x' ${tried} where i <= ${n('studio_try_steps')}`
   await s`insert into studio_try_said (org_id, try_id, number, said_encrypted, said_at) select ${org}, id, 1, 'x', ${at} ${tried} where i <= ${n('studio_try_said')}`
+  await s`insert into studio_try_pins (org_id, id, project_id, place_hash, pin_encrypted, bytes, answered_at, pinned_at, used_at)
+    select ${org}, gen_random_uuid(), ${id}, sha256(i::text::bytea), 'x', 1, ${at}, ${at}, ${at} from generate_series(1, ${n('studio_try_pins')}::int) i`
 
   const key = Bun.randomUUIDv7()
   await s`insert into studio_signing_keys (id, org_id, name, public_key, key_id, created_at, replaced_at) values (${key}, ${org}, 'Key', 'x', ${new Bun.CryptoHasher('sha256').update(id).digest('hex')}, ${at}, ${at})`
   await s`insert into studio_test_reports (id, org_id, project_id, digest, source, report, added_at) select gen_random_uuid(), ${org}, ${id}, ${sum}, 'file', 'xx', ${at} from generate_series(1, ${n('studio_test_reports')}::int)`
+  await s`insert into studio_test_numbers (org_id, id, project_id, project_version, digest, source, added_at, problem) select ${org}, gen_random_uuid(), ${id}, 1, ${sum}, 'file', ${at}, 'not_a_report' from generate_series(1, ${n('studio_test_numbers')}::int)`
   const reports = s`(select array_agg(id) as ids from studio_test_reports where project_id = ${id}) r`
   for (const state of ['refused', 'taken_back']) {
     const back = state === 'taken_back' ? at : null

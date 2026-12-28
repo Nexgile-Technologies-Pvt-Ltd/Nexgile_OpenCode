@@ -23,8 +23,8 @@ export interface AppEventsDeps {
   connectionsIn(areaId: string): Promise<ReadonlyArray<{ name: string; settings: JsonObject; secret: string | null }>>
   /** With the one before, while that one goes on: the program that sends the events may still sign with it. */
   secretOf(areaId: string, name: string): Promise<SecretsToTry>
-  /** The secrets that are only for events: one, or two while it is changed. */
-  eventSecretsOf(areaId: string, connection: string): ReadonlyArray<() => Promise<string>>
+  /** The secrets that are only for events: one, or two while it is changed. `kept`: the names of those that this Runtime keeps for the area, so that one that nobody has given yet is none. */
+  eventSecretsOf(areaId: string, connection: string, kept?: ReadonlySet<string>): ReadonlyArray<() => Promise<readonly string[]>>
   /** Whose account a connection has, as the system calls it. Null: nobody can say it now. */
   accountIdOf(areaId: string, connection: string): Promise<string | null>
   now(): Date
@@ -47,12 +47,12 @@ interface Told {
 export class AppEvents {
   constructor(private readonly deps: AppEventsDeps) {}
 
-  /** Whether an event of this connection could be proven. Null: its system sends none, or none that this area allows. */
-  hasSecret(areaId: string, { name, settings, secret }: { name: string; settings: JsonObject; secret: string | null }): boolean | null {
+  /** Whether an event of this connection could be proven. Null: its system sends none, or none that this area allows. `kept`: the names of the secrets that this Runtime keeps for the area. */
+  hasSecret(areaId: string, { name, settings, secret }: { name: string; settings: JsonObject; secret: string | null }, kept: ReadonlySet<string>): boolean | null {
     const open = openApp(settings, this.deps.apps ?? APPS)
     const all = open ? this.signaturesOf(open) : []
     if (!open || all.length === 0) return null
-    return all.every((one) => this.placesOf(areaId, { name, open, secret }, one).length > 0)
+    return all.every((one) => this.placesOf(areaId, { name, open, secret }, one, kept).length > 0)
   }
 
   /** Rejects with `SecretUnreadable` when the key service is away: the sender comes again later. */
@@ -107,8 +107,8 @@ export class AppEvents {
   }
 
   /** One that is only for events comes first: a person's key says nothing about the program that sends them. */
-  private placesOf(areaId: string, { name, open, secret }: Known, signature: AppEvent['signature']): Array<{ read: () => Promise<string[]>; isOwn: boolean }> {
-    const own = this.deps.eventSecretsOf(areaId, name).map((read) => ({ read: async () => [await read()], isOwn: true }))
+  private placesOf(areaId: string, { name, open, secret }: Known, signature: AppEvent['signature'], kept?: ReadonlySet<string>): Array<{ read: () => Promise<string[]>; isOwn: boolean }> {
+    const own = this.deps.eventSecretsOf(areaId, name, kept).map((read) => ({ read: async () => [...(await read())], isOwn: true }))
     if (own.length > 0 || signature.secret === 'own' || secret === null) return own
     const { sign_in: signIn } = open
     const isOfProgram = typeof signIn === 'object' && ('oauth' in signIn || 'area' in signIn || 'person' in signIn)

@@ -231,6 +231,33 @@ describe.skipIf(fixture.isMissing)('pages inside pages', () => {
     })
   }, 60_000)
 
+  test('what only the person saw stands below that, by itself; who only reads the project has that alone', async () => {
+    const own = (page: Page) => page.getByRole('list', { name: 'Only you' })
+    await start('deleted', async (page) => {
+      await own(page).getByRole('listitem').nth(1).waitFor()
+      expect(await page.getByRole('list', { name: 'Deleted' }).getByRole('listitem').count()).toBe(2)
+      await own(page).getByRole('button', { name: 'Bring back My page 7' }).click()
+      await own(page).getByRole('button', { name: 'Bringing back…', disabled: true }).waitFor()
+      expect((await did(page)).at(-1)).toEqual(['restore', 'd7', 'private'])
+    }, { own: 2 })
+    await start('deleted', async (page) => {
+      await own(page).getByRole('button', { name: 'Delete for good: My page 7' }).click()
+      expect(await did(page)).toEqual([['specs.knowledge.tree.deleted', 'area'], ['purge', 'd7', 'private']])
+      expect(await page.locator('[data-knowledge-deletion]').count()).toBe(1)
+    }, { own: 1, canManage: false })
+  }, 60_000)
+
+  test('nothing deleted: it says so once; who may not see what was deleted is told that', async () => {
+    await start('deleted', async (page) => {
+      await page.getByRole('heading', { name: 'Nothing was deleted' }).waitFor()
+      expect(await page.getByRole('list').count()).toBe(0)
+    }, { own: 0, canManage: false })
+    await start('deleted', async (page) => {
+      await page.getByText('Only people who may change the files here see what was deleted.').waitFor()
+      expect(await did(page)).toEqual([])
+    }, { canManage: false })
+  }, 60_000)
+
   test('a list that cannot be read says so, with the way to read it again', async () => {
     await start('deleted', async (page) => {
       await alert(page).waitFor()

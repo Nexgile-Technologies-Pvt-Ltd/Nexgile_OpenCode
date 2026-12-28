@@ -1,0 +1,61 @@
+/** How values are written on a card in a chat program (CHN-5): times of the area, both languages, and what somebody could take for something else. */
+import { describe, expect, test } from 'bun:test'
+import type { AskCard } from '@nexgile/agent-runtime/channels'
+import { NO_FIELDS } from '@nexgile/agent-spec/values'
+import { CardWriter, fitted, MOST_CARD_ROWS, MOST_OF_CARD, sawOn } from '../inbox/cards/values.ts'
+import { fieldsOf } from '../inbox/fields.ts'
+
+const SPACE = '\u00A0'
+const writer = (now = '2026-12-28T12:00:00Z', language: 'en' | 'de' = 'en', timeZone = 'Europe/Berlin') => new CardWriter(language, timeZone, new Date(now))
+
+describe('a time', () => {
+  test('stands in the time zone of the area, also on the two days on which the clocks change', () => {
+    // 29 March 2026: after 01:59 comes 03:00. 25 October 2026: 02:30 is there twice
+    expect(['2026-03-29T00:59:00Z', '2026-03-29T01:00:00Z', '2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z', '2026-10-25T02:00:00Z'].map((at) => writer().moment(at))).toEqual([
+      '29 Mar 2026, 01:59', '29 Mar 2026, 03:00', '25 Oct 2026, 02:30', '25 Oct 2026, 02:30', '25 Oct 2026, 03:00',
+    ])
+    expect(writer(undefined, 'de').moment('2026-12-30T00:05:00Z')).toBe('30.12.2026, 01:05')
+    expect(writer(undefined, 'en', 'America/New_York').moment('2026-12-30T00:05:00Z')).toBe('29 Dec 2026, 19:05')
+  })
+  test('of today is the hour alone, and today is a day of the area', () => {
+    // half past midnight in Berlin
+    const now = '2026-10-24T22:30:00Z'
+    expect(['2026-10-24T22:05:00Z', '2026-10-24T21:59:00Z'].map((at) => writer(now).time(at))).toEqual(['00:05', '24 Oct 2026, 23:59'])
+    expect(writer('2026-10-25T22:59:00Z').time('2026-10-24T22:00:00Z')).toBe('00:00')
+  })
+  test('of a value stands beside what the system gets, and a day has no time zone', () => {
+    const fields = fieldsOf({ type: 'object', properties: { at: { type: 'string', format: 'date-time' }, wrong: { type: 'string', format: 'date-time' } } })
+    expect(writer().rows({ at: '2026-10-25T01:30:59Z', wrong: 'soon' }, fields).map(({ value }) => value)).toEqual(['25 Oct 2026, 02:30 (2026-10-25T01:30:59Z)', 'soon'])
+    expect(['Pacific/Kiritimati', 'America/New_York'].map((zone) => writer(undefined, 'en', zone).day('2026-12-31'))).toEqual(['31 Dec 2026', '31 Dec 2026'])
+  })
+})
+
+test('an amount in both languages, exactly as it is, however long', () => {
+  const fields = fieldsOf({ type: 'object', properties: { amount: { type: 'string', format: 'decimal', currency: 'EUR' }, rate: { type: 'string', format: 'decimal' } } })
+  const input = { amount: '12345678901234567.89', rate: '0.1234567890123456789' }
+  expect(writer().rows(input, fields).map(({ value }) => value)).toEqual([`EUR${SPACE}12,345,678,901,234,567.89`, '0.1234567890123456789'])
+  expect(writer(undefined, 'de').rows(input, fields).map(({ value }) => value)).toEqual([`12.345.678.901.234.567,89${SPACE}EUR`, '0,1234567890123456789'])
+})
+
+test('a word for nothing is told apart from somebody who has written that word', () => {
+  expect(writer().rows({ a: null, b: 'nothing', c: '', d: ' An empty text ', e: [], f: 'an empty list', g: {}, h: 'something' }, NO_FIELDS).map(({ value }) => value)).toEqual(['nothing', '“nothing”', 'an empty text', '“ An empty text ”', 'an empty list', '“an empty list”', 'nothing in it', 'something'])
+  expect(writer(undefined, 'de').rows({ a: null, b: 'nichts', c: 'nothing' }, NO_FIELDS).map(({ value }) => value)).toEqual(['nichts', '“nichts”', 'nothing'])
+})
+
+describe('what fits', () => {
+  const card = (rows: number, value = 'x', more: Partial<AskCard> = {}): AskCard => ({ title: 'Book a refund', asked: null, rows: Array.from({ length: rows }, (_, n) => ({ name: `n${n}`, value })), notes: ['This cannot be undone.'], fields: [], ...more })
+  test(`${MOST_CARD_ROWS} rows, and one more does not`, () => {
+    expect([fitted(card(MOST_CARD_ROWS)).fits, fitted(card(MOST_CARD_ROWS + 1)).fits]).toEqual([true, false])
+    expect(fitted(card(MOST_CARD_ROWS + 1)).card.rows).toHaveLength(MOST_CARD_ROWS)
+  })
+  test('300 letters of a value, and one more is cut with a sign, never in the middle of an emoji', () => {
+    expect([fitted(card(1, 'x'.repeat(300))).fits, fitted(card(1, 'x'.repeat(301))).fits]).toEqual([true, false])
+    expect(fitted(card(1, `${'x'.repeat(299)}🧾`)).card.rows[0]!.value).toBe(`${'x'.repeat(299)}…`)
+  })
+  test('of many long values only as much as a card can have, and no row of which nothing is left', () => {
+    const { card: now, fits } = fitted(card(20, 'x'.repeat(290)))
+    expect(fits).toBe(false)
+    expect(sawOn(now).length).toBeLessThan(MOST_OF_CARD + 100)
+    expect(now.rows.every(({ name, value }) => name !== '…' || value !== '…')).toBe(true)
+  })
+})

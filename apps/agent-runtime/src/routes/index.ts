@@ -1,11 +1,13 @@
 /** All routes of the Runtime. What is not here is not served. */
 import type { Route } from '../http/routes.ts'
+import { a2aRoutes } from './a2a.ts'
 import { accessKeyRoutes } from './access-keys.ts'
 import { actionRoutes } from './actions.ts'
 import { agentRoutes } from './agents.ts'
 import { apiFileRoute } from './api-file.ts'
 import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
+import { askedRoutes } from './asked.ts'
 import { boxRoutes } from './box.ts'
 import { calculationRoutes } from './calculations.ts'
 import { budgetRoutes } from './budgets.ts'
@@ -64,6 +66,8 @@ export const ROUTES: readonly Route[] = [
   ...connectionRoutes,
   ...mcpServerRoutes,
   ...otherAgentRoutes,
+  ...askedRoutes,
+  ...a2aRoutes,
   ...myConnectionRoutes,
   ...areaAccountRoutes,
   ...connectRoutes,

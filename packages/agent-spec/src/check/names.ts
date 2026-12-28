@@ -4,9 +4,9 @@ import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, 
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
-type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | ScriptLanguage
+type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | 'templates' | ScriptLanguage
 
-const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', python: 'Python script', javascript: 'JavaScript script' }
+const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', templates: 'template', python: 'Python script', javascript: 'JavaScript script' }
 const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
 
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
@@ -112,6 +112,7 @@ export function checkNames(known: Known, add: Add): void {
       const used = usedBy(step)
       if (used) file(from, [...path, step.kind], used.part, used.id)
       if (step.kind === 'script') file(from, [...path, 'script'], step.language, step.script)
+      if (step.kind === 'write-file' && step.template !== undefined) file(from, [...path, 'template'], 'templates', step.template)
       if (step.kind !== 'code') continue
       const kind = inside(from, [...path, 'connection'], 'connections', step.connection)
       if (kind !== null && kind !== 'worker') {

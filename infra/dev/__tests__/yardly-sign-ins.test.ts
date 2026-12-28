@@ -128,6 +128,8 @@ describe('the service for access tokens', () => {
 })
 
 describe('the signature of AWS', () => {
+  // what stands in front of a service of AWS says 403 and never 401
+  const isOut = (why: string) => [403, expect.stringContaining(why)]
   const { service, region, accessKeyId, secretAccessKey, role, externalId, stsPath } = YARDLY_SIGN_INS.aws
   interface Asked { path: string; method?: string; body?: string; type?: string; service?: string; region?: string; keys?: { accessKeyId: string; secretAccessKey: string; sessionToken?: string }; when?: Date }
   async function signed({ path, method = 'GET', body, type, service: forService = service, region: inRegion = region, keys = { accessKeyId, secretAccessKey }, when }: Asked): Promise<[string, RequestInit & { headers: Record<string, string> }]> {
@@ -145,7 +147,7 @@ describe('the signature of AWS', () => {
   })
   it.each<[string, Partial<Asked>, string]>([
     ['another secret', { keys: { accessKeyId, secretAccessKey: 'other' } }, 'its signature is wrong'],
-    ['a key that nobody knows', { keys: { accessKeyId: 'OTHER', secretAccessKey } }, 'knows its access key'],
+    ['a key that nobody knows', { keys: { accessKeyId: 'OTHER', secretAccessKey } }, 'The security token included in the request is invalid.'],
     ['another region', { region: 'us-east-1' }, 'signed for execute-api in us-east-1'],
     ['another service', { service: 's3' }, 'signed for s3'],
     ['one of two minutes ago', { when: new Date(Date.now() - 120_000) }, 'look at the clock'],

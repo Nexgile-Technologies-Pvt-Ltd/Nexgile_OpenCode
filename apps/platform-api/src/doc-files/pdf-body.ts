@@ -42,6 +42,8 @@ export interface PdfBodyParts {
   language: string
   /** The first document begins under the title of the file. */
   goesOn?: boolean
+  /** The name of the file says it already: a document without a heading of its own gets none. */
+  withoutTitle?: boolean
   /** The name a picture has in the source. */
   picture: (bytes: Uint8Array, extension: Picture['extension']) => string
 }
@@ -103,7 +105,7 @@ export class PdfBody {
     if (item.group !== null) out.push(this.plainHeading(item.group, shift))
     out.push(`anchor(${str(`d${index}`)})`)
     const titled = hasTitle(blocks)
-    if (!titled) out.push(this.plainHeading(item.title, 1 + shift))
+    if (!titled && !this.file.withoutTitle) out.push(this.plainHeading(item.title, 1 + shift))
     this.anchors = new Map(headingAnchors(blocks).map((anchor, i) => [anchor, `h${this.headings + 1 + i}`]))
     this.shift = shift
     const rest = blocks.slice(titled ? 1 : 0)

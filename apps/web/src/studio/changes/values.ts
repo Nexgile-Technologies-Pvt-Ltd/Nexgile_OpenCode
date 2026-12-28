@@ -322,6 +322,7 @@ export const row: Phrase = (value, say) => {
 export const step: Phrase = (value, say) => {
   const one = fieldsOf(value)
   if (typeof one.kind !== 'string') return any(value, say)
+  if (one.kind === 'write-file') return wordOf('step', one.kind, say, { name: any(one.name, say) })
   const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
   return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })
 }
@@ -357,6 +358,11 @@ export const scriptLimits: Phrase = (value, say) => {
   const limits = { ...USUAL_SCRIPT_LIMITS, ...fieldsOf(value) }
   return say.t('studio.canvas.scriptLimits', { time: seconds(limits.seconds, say), memory: megabytes(limits.memory_mb, say) })
 }
+/** In which a script is written, or how the numbers and dates of a file are. */
+export const languageOf: Phrase = (value, say) => (isScriptLanguage(value) || typeof value !== 'string' ? scriptLanguage(value, say) : formatLanguageName(value))
+/** The columns of a table that a step writes: the heading of each one, and the field when that has another name. */
+export const columnsOf = (value: Json | undefined): string[] => itemsOf(value).map(fieldsOf).map(({ field, heading }) => (heading === undefined || heading === field ? raw(field) : `${raw(heading)} (${raw(field)})`))
+export const columns: Phrase = (value, say) => names(columnsOf(value), say)
 export const scriptLanguage: Phrase = (value, say) => (isScriptLanguage(value) ? say.t(`studio.form.choice.language_${value}`) : raw(value))
 export const otherwiseTitle: Phrase = (value, say) => {
   const { title } = fieldsOf(value)

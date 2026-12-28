@@ -127,6 +127,8 @@ export function applyProblem(error: unknown): AgentProblem {
     // KNW-2: a page or folder of Knowledge that only a person moves out of a closed page, or that a connected system keeps
     if (reason === 'would_open') return { key: 'specs.agent.chat.errors.moveOpens' }
     if (reason === 'connected') return { key: 'specs.agent.chat.errors.moveConnected' }
+    // PGE-7: somebody made the summary of the same meanwhile
+    if (reason === 'summary_exists') return { key: 'specs.agent.chat.errors.summaryExists' }
     if (reason === 'has_children' && item) return { key: 'specs.agent.chat.errors.itemHasChildren', values: { key: item } }
     if (reason === 'phase_order' || reason === 'phase_gone' || reason === 'duplicate_canceled') return { key: PLAN_CONFLICT_KEYS[reason], ...(item ? { values: { key: item } } : {}) }
   }

@@ -20,6 +20,7 @@ export type RunEvent =
   | FileCame
   | FileSent
   | FileMade
+  | FileWritten
   | FileRead
   | FileReadWhole
   | FileRows
@@ -167,6 +168,30 @@ interface FileMade {
   lookedBy: string | null
   /** The file of this step that had the same name, and in whose place this one is now. */
   replaces: string | null
+}
+
+/** The Runtime wrote a file from data (FIL-4), for a step of a workflow or for an agent. It belongs to the case. */
+interface FileWritten {
+  type: 'file.written'
+  v: 1
+  step: string
+  file: string
+  /** With the signs of what the area hides, as everywhere in the record. */
+  name: string
+  mediaType: string
+  size: number
+  /** SHA-256 of the file. */
+  digest: string
+  /** The program that found no virus in it. Null: the area names none. */
+  lookedBy: string | null
+  /** A file with the name of an earlier one in this case is its next version. Counted from 1. */
+  version: number
+  /** False: the version is one of before, because this file would have been the same, byte for byte. */
+  isNew: boolean
+  /** The template of the package that was filled. Null: it was written from a text or from a list. */
+  template: string | null
+  /** Of a PDF: the file that it was made of. */
+  madeFrom: string | null
 }
 
 /** The text of the pictures in a file was recognised, so that an agent can read it (FIL-2), once for each file. The words themselves lie with the file. */
@@ -955,6 +980,7 @@ export const RUN_EVENTS = {
   'file.came': [1],
   'file.sent': [1],
   'file.made': [1],
+  'file.written': [1],
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],

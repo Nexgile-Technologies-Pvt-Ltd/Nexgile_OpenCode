@@ -296,12 +296,14 @@ test.describe('drift checks with runner containers', () => {
     await expect.poll(said, { timeout: 30_000 }).toContain(question)
     expect(await said()).toContain(QUESTION)
     const page = team.owner.page
-    await openShown(page, team, specsPaths.project(team.orgSlug, shop.project.key), page.locator('[data-waits-none]'))
+    // the home may have other things that wait, such as criteria without a test, and not this one
+    await openShown(page, team, specsPaths.project(team.orgSlug, shop.project.key), page.locator('[data-waits]'))
+    const line = page.getByRole('listitem').filter({ hasText: QUESTION })
+    await expect(line).toHaveCount(0)
 
     // merged: the open home has the line, without anybody asking for it
     const merged = Date.now()
     await fakeGithub.mergePullRequest(repo, number)
-    const line = page.getByRole('listitem').filter({ hasText: QUESTION })
     await expect(line).toContainText('The requirement says 90 days, the design says 90 days, the code says 60 days', { timeout: 120_000 })
     console.log(`[dft] the line stood on the open home ${Date.now() - merged} ms after the merge`)
     await line.locator('[data-wait-go]').click()

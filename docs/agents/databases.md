@@ -22,6 +22,22 @@ The rules that make this safe do not depend on a model:
 
 The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and an area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c. **Snowflake, Databricks, BigQuery and Redshift were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there.
 
+## Connect a database on a page
+
+With `features: [connections, settings]` in the area, administrators connect a database themselves, without a change of the settings file and without a restart: **Connections**, then **Add a database** (`areas/<area>/connections/new-database`).
+
+1. Make the account first. Each database has its part below, with the statements for an administrator of that database.
+2. Choose the database. Each card says how an account can sign in there. The form asks for what is needed, and **More** has the rest, such as a port or the certificate of your own authority.
+3. For a warehouse, look at **Limits of one question**: the seconds, the megabytes and the rows. The grey numbers hold when you write none ([Warehouses](#warehouses)).
+4. Press **Test it**. The Runtime signs in, counts the tables that the account can read, and tries to make a table with a name of its own. The database has to refuse that. The page shows the answer to each of the five questions ([The test](connections.md#the-test)), so you know where to look when one is wrong. A warehouse that sleeps wakes up first, which takes up to a minute.
+5. Press **Keep it** and write a reason. The button is there only after a test of exactly what stands in the form went well, and the Runtime holds to the same rule for every other program ([connections.md](connections.md#a-database-is-tested-before-it-is-kept)). Then agents can read there within five seconds.
+
+The page of a connection (`…/connections/database/<name>`) shows the same fields. Another limit holds at once. Another machine, database or account, and another way to sign in, wait for a second administrator, and then somebody gives the secret of the new account.
+
+- An address inside of your network is refused until whoever runs the Runtime names its host in `connectionHosts` of the area. The same holds for the service account of the machine (BigQuery) and its role (Redshift): a page may use them only for a host that is named there, for BigQuery usually `bigquery.googleapis.com`.
+- The key of a service account of Google is a whole file. Its address for tokens has to be one of Google, else the file is refused.
+- Operators and auditors see where a connection leads and how it signs in, and never a secret. Builders see which there are.
+
 ## Prepare a PostgreSQL database
 
 Make an account that can only read, and only what agents may see. A column that agents must not see is not granted:
@@ -343,7 +359,7 @@ yes It can only read. The server refused to make a table.
 
 For the last one the test tries to make a table with a name of its own, `nexgile_write_test_…`. The database has to refuse it. When it does not, the table is taken away at once, and the test says which right is too much and how to make a better account. With `features: [connections]` in the area, an operator or an administrator asks the running program for [the same test](connections.md#the-test).
 
-The others read the way an agent reads, and print the rows as JSON, with the time and the notes behind them. The command ends with 1 when the database refuses something, and with 2 when a file or an argument is wrong.
+The others read the way an agent reads, and print the rows as JSON, with the time and the notes behind them. For a [warehouse](#warehouses) a line more says what the question took: `Said before: 1,310,720 bytes. Read: 917,504 bytes. Time: 1.4 s.` The command ends with 1 when the database refuses something, and with 2 when a file or an argument is wrong.
 
 ## What an agent gets
 

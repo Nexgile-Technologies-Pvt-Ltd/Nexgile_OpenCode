@@ -76,6 +76,8 @@ test.skipIf(!uv).each([
   ['letters', 'tests/packages/letters.py'],
   // skills as whole folders
   ['claims', 'tests/packages/claims.py'],
+  // files that a program writes, from templates and without one
+  ['supplier-claims', 'tests/packages/supplier_claims.py'],
   // what tables mean, whose rows a role sees, and numbers that have one meaning
   ['sales', 'tests/packages/sales.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {

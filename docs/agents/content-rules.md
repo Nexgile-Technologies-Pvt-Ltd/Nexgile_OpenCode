@@ -18,7 +18,8 @@ The page **Content rules** of Studio (`/o/<organization>/studio/content-rules`, 
 organization.
 
 1. **Write.** An Owner or an Admin changes the rules. That makes a draft with the next number. There is one draft at a time, and the page says how it
-   differs from the version that holds.
+   differs from the version that holds. Each change goes into the draft at once, and when two people write at the same time, nothing of one is written
+   over by the other.
 2. **Ask.** Whoever asks for the approval says why the rules change. Everybody who could approve hears of it, in the app and by email.
 3. **Approve.** An Owner, an Admin or a [Studio approver](projects.md) who wrote nothing in the draft and did not ask for it approves it, after a sign-in
    of the last 15 minutes. A no needs a reason, and makes it a draft again. Nobody approves their own words, also not through the API.

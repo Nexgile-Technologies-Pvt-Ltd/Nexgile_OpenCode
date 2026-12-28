@@ -43,7 +43,7 @@ from nexgile_adk.part import (
     title_from,
     written,
 )  # fmt: skip
-from nexgile_adk.resources import Connection
+from nexgile_adk.resources import Connection, Template
 from nexgile_adk.scripts import Script
 from nexgile_adk.start import Trigger
 
@@ -547,6 +547,59 @@ class Steps:
             self._add(
                 id, "script", title, description, after, when, language=says["language"], script=script.id, input=says["input"], with_=input, output=says["output"],
                 limits=says.get("limits"), retry=None if retry is None else retry.value, on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    def write_file(
+        self,
+        id: str,
+        name: Expr | str,
+        *,
+        template: Template | str | None = None,
+        content: str | None = None,
+        rows: Expr | str | None = None,
+        columns: Mapping[str, str | None] | Sequence[str] | None = None,
+        input: Input | None = None,
+        as_: Literal["docx", "xlsx", "pptx", "pdf", "md", "txt", "csv"] | None = None,
+        language: str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        retry: Retry | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Writes a file of Word, Excel or PowerPoint, a PDF, or a text. A program fills in the values, and no model does.
+
+        It is made in one of three ways: from a ``template`` of the package, from ``content`` in Markdown, or from ``rows``, a list that becomes a
+        table::
+
+            letter = w.write_file("letter", f"Letter to {w.input.supplier}", template=claim_letter, input={"order": w.input.order}, as_="pdf")
+            w.write_file("note", "Note", content="The order {{order}} is claimed.", input={"order": w.input.order})
+            w.write_file("table", "Parts", rows=w.input.lines, columns={"part": "Part number", "pieces": None}, as_="csv", language="de")
+
+        ``input`` fills the places of a template or of a text. ``columns`` are the fields of an entry in their order, each with what stands above
+        it, and all fields when it is left out. ``language`` says how numbers and days are written: ``"de"`` for 1.234,50. ``retry`` tries again
+        when a PDF could not be made.
+
+        The step gives ``file``, ``name`` and ``version``, and ``madeFrom`` beside a PDF: the file that it was made of. A file that is written again
+        under the same name in the same case is its next version.
+        """
+        ways = [way for way, value in (("template", template), ("content", content), ("rows", rows)) if value is not None]
+        if len(ways) != 1:
+            found = "None is there." if not ways else f"Here are {' and '.join(f'`{way}`' for way in ways)}."
+            raise WrongPackage(f'The step "{id}" writes a file in one way: `template`, `content` or `rows`. {found}')
+        if columns is not None and (isinstance(columns, str) or not isinstance(columns, Mapping | Sequence)):
+            raise WrongPackage(
+                f'`columns` of the step "{id}" are the fields in their order: {{"part": "Part number"}}, or ["part", "pieces"]. This is {columns!r}.'
+            )
+        headed = columns if isinstance(columns, Mapping) else dict.fromkeys(columns or ())
+        return Step(
+            self,
+            self._add(
+                id, "write-file", title, description, after, when, name=expression_text(name, Given()), template=self._used.id(template), content=content,
+                rows=maybe_expression(rows, Given()), columns=None if columns is None else [written(field=field, heading=heading) for field, heading in headed.items()],
+                with_=input, as_=as_, language=language, retry=None if retry is None else retry.value, on_failure=on_failure,
             ),
         )  # fmt: skip
 

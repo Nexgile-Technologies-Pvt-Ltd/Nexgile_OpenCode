@@ -22,6 +22,8 @@ interface Outcome {
   /** The open point that asks about it, while it waits for somebody. */
   point: number | null
   hasPoint: boolean
+  /** The last words as they were read, and all of them; null when nobody asked for texts. */
+  text: string | null
   versions: StoredVersion[] | null
 }
 
@@ -30,7 +32,7 @@ const outcomesOf = (tx: OrgTx, projectId: string, keys: readonly string[], versi
   const wanted = tx.fragment`any(${`{${[...new Set(keys)].join(',')}}`}::text[])`
   return tx.named('specs.rule_verdicts.outcomes')<Outcome>`
     select v.run_id as "runId", v.wording_key as "wordingKey", v.before_key as "beforeKey", v.code_key as "codeKey", v.state, v.reason, v.checked_at as "checkedAt", v.commit_sha as commit, s.id is not null as suggested, p.number as point, v.point_id is not null as "hasPoint",
-      case when ${versions} then v.versions end as versions
+      case when ${versions} then v.rule_text end as text, case when ${versions} then v.versions end as versions
     from rule_verdicts v left join spec_suggestions s on s.org_id = v.org_id and s.id = v.suggestion_id and s.status in ('pending', 'outdated')
       left join open_points p on p.org_id = v.org_id and p.id = v.point_id and p.state in ('proposed', 'open')
     where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and (v.wording_key = ${wanted} or v.before_key = ${wanted}) and (v.checked_at is not null or v.state in ('person', 'decided', 'skipped'))
@@ -57,10 +59,12 @@ async function marked(tx: OrgTx, projectId: string, documentIds: readonly string
 export async function codeChecksOf(tx: OrgTx, projectId: string, documentId: string): Promise<Map<string, RuleCodeCheck>> {
   return new Map(
     (await marked(tx, projectId, [documentId], true)).flatMap(({ rule, last }): Array<[string, RuleCodeCheck]> => {
-      // of the texts that it had, the one that stands in the document
-      const read = last?.row.versions!.findLast((v) => v.verdict !== null && wordingKey(v.text) === rule.textKey)
-      if (!last || !read) return []
+      if (!last) return []
       const { row } = last
+      // of the texts that it had, the one that stands in the document, in the words that were read: a word can have been exchanged since (OLD-6)
+      const had = wordingKey(row.wordingKey === rule.textKey ? row.text! : row.versions![0]!.text)
+      const read = row.versions!.findLast((v) => v.verdict !== null && wordingKey(v.text) === had)
+      if (!read) return []
       const suggested = row.suggested && row.wordingKey !== rule.textKey
       const chosen = row.state === 'decided' && last.isSame && (suggested || row.wordingKey === rule.textKey)
       return [[rule.id, { verdict: read.verdict!, says: read.says, why: read.why, at: read.at ?? row.checkedAt!.toISOString(), commit: row.commit, codeChanged: !last.isSame, suggested, chosen, point: row.point }]]

@@ -823,10 +823,17 @@ describe('readers', () => {
         const words = JSON.stringify(d)
         for (const hidden of ['KEEP_DAYS', s.file, fixed, s.commit, 'Smaller basket table', 'too much space']) expect([hidden, words.includes(hidden)]).toEqual([hidden, false])
       }
+      // nor in the list, which says when a check looked, not at which commit (DFT-6)
+      const short = await app.call(P.owner, 'GET', path(s, '/overview?show=all'))
+      expect(short.body.items[0].sides.at(-1)).toEqual({ kind: 'code', readable: false, value: null, document: null, anchor: null, heading: null })
+      expect(short.body.checked).toEqual({ at: expect.any(String), commit: null, commitUrl: null, repository: null, pullRequest: null })
+      const words = JSON.stringify(short.body)
+      for (const hidden of ['KEEP_DAYS', '60 days', s.file, fixed, s.commit, 'octo-org', 'Smaller basket table']) expect([hidden, words.includes(hidden)]).toEqual([hidden, false])
     } finally {
       await setting(false)
     }
     expect((await one(s)).places[2]).toMatchObject({ readable: true, says: 'const KEEP_DAYS = 90' })
+    expect((await app.call(P.owner, 'GET', path(s, '/overview?show=all'))).body.checked).toMatchObject({ commit: expect.any(String), repository: 'octo-org/shop' })
   })
 
   test('who asked and decided is in their own export, with their words', async () => {

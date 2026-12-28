@@ -1,5 +1,5 @@
 /** The side page of a step for who may change it: what can be done with it, its form, and below it the same in words. */
-import { forwardRef, useMemo, useState } from 'react'
+import { forwardRef, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, CopyPlus, MoveRight, Trash2 } from 'lucide-react'
 import { lookAt } from '@nexgile/agent-spec/files'
@@ -37,13 +37,15 @@ export interface StepPanelProps {
   onRenamed(id: string): void
   /** Where the tries are: their last values, for a step that reshapes data, and the place to try a script. Without it a step that reshapes data has the general form only. */
   tries?: TriesOf | null
+  /** What another part says about the step (`StepMarks`), such as its pinned answer. */
+  more?: ReactNode
 }
 
 /** Whoever chose the kind of a step does not choose it again: another kind has other fields. `others`: fields that the page asks for in its own way. */
 const isHidden = (at: number, others: readonly string[]) => (path: readonly (string | number)[]) => path.length === at + 1 && ['kind', ...others].includes(String(path.at(-1)))
 const RESULTS = ['results'] as const
 
-export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function StepPanel({ editing, context, picture, step, path, onClose, onMove, onMoveTo, onCopy, onRemove, onOpenThing, onNewThing, onRenamed, tries = null }, heading) {
+export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function StepPanel({ editing, context, picture, step, path, onClose, onMove, onMoveTo, onCopy, onRemove, onOpenThing, onNewThing, onRenamed, tries = null, more }, heading) {
   const { t } = useTranslation()
   const title = step.title || t('studio.canvas.noTitle')
   const Icon = iconOf(step.known)
@@ -76,6 +78,7 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
         {does.slice(2).map(button)}
       </div>
       <StepFindings step={step} isFolded />
+      {more}
       {tool !== null && <AllowIt editing={editing} who={{ part: 'workflows', id: partOfPath(path)?.id ?? '' }} tools={[tool]} />}
       {step.known === 'action' && <FourQuestions editing={editing} context={context} step={step} at={stepAt(picture, step)} path={path} onOpenThing={onOpenThing} onNewThing={onNewThing} />}
       {reshapes && <ResultsForm editing={editing} context={context} step={step} at={stepAt(picture, step)} file={path} tries={tries!} onOpen={onOpenThing} onNew={onNewThing} />}

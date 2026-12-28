@@ -640,6 +640,19 @@ export const STEP: Shape = {
       }),
       data: step({ results: { as: 'values', one: forAction, expressions: 'text', covers: ['value', 'schema', 'each', 'fields', 'only', 'rows_of', 'sheet', 'header', 'language', 'columns', 'columns.heading', 'columns.column', 'columns.type', 'columns.optional'] }, on_failure }),
       script: step({ language: value(unclear), script: value(unclear), input: { as: 'data', in: 'input', optional: true }, with: with_, output: { as: 'data', in: 'output' }, limits: { as: 'group', shape: SCRIPT_LIMITS, optional: true }, retry: scriptRetry, on_failure }),
+      // what a file says is read by people outside, and nothing leaves by it
+      'write-file': step({
+        name: value(),
+        template: value(unclear, optional),
+        content: { as: 'text', risk: unclear, optional: true },
+        rows: { as: 'expression', risk: forAction, optional: true },
+        columns: value(neutral, { ...optional, covers: ['field', 'heading'] }),
+        with: with_,
+        as: value(neutral, optional),
+        language: value(neutral, optional),
+        retry: scriptRetry,
+        on_failure,
+      }),
       // several runs share it, so another way to change it is another behaviour of the runs after this one
       remember: step({
         name: value(forAction),
@@ -879,5 +892,6 @@ export function changeKeys(): Map<string, ReadonlySet<ChangeKind>> {
   add('policy.statement', 'added', 'removed', 'changed')
   add('script', 'added', 'removed', 'renamed', 'changed')
   add('skill_file', 'added', 'removed', 'renamed', 'changed')
+  add('template', 'added', 'removed', 'renamed', 'changed')
   return keys
 }

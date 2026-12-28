@@ -159,7 +159,7 @@ const FAULTS: Record<string, (route: Route) => Promise<void>> = {
 }
 for (const [what, isIt] of Object.entries(REQUESTS)) {
   for (const [fault, answer] of Object.entries(FAULTS)) {
-    test(`${what} ${fault}: the documents come all the same, once`, async ({ page, context, bench }) => {
+    test(`${what} ${fault}: the documents come by themselves, once`, async ({ page, context, bench }) => {
       const { api, names } = await emptyBase(bench, context, page)
       let isBroken = false
       await page.route(/\/api\//, (route) => {
@@ -173,11 +173,8 @@ for (const [what, isIt] of Object.entries(REQUESTS)) {
       // more than one piece, and one that is there at once
       await choose(page, 'files', [text('long.md', 'A long rule that says much. '.repeat(60_000)), text('short.md')])
       await expect.poll(() => isBroken, { timeout: 20_000 }).toBe(true)
-      const again = card(page).getByRole('button', { name: 'Try again' })
-      await expect(async () => {
-        if (await again.isVisible()) await again.click()
-        await expect(card(page)).toHaveAttribute('data-adding', 'over', { timeout: 500 })
-      }).toPass({ timeout: 30_000 })
+      // nobody presses anything, also where "Try again" is offered to whoever does not want to wait
+      await expect(card(page)).toHaveAttribute('data-adding', 'over', { timeout: 30_000 })
       await expect(card(page)).toContainText('2 documents were added.')
       expect(await names()).toEqual(['long.md', 'short.md'])
       expect((await api()).latest).toBe(1)
@@ -214,8 +211,13 @@ test('whoever loads the page anew in the middle adds what had arrived, or throws
     await expect(card(page).locator('[data-state="there"], [data-state="reads"]')).toHaveCount(files.length)
     // the page writes down what is here a moment after it shows it
     await expect.poll(() => page.evaluate(() => JSON.stringify(sessionStorage).split('file-').length - 1)).toBe(files.length)
-    page.once('dialog', (dialog) => void dialog.accept())
+    // the browser asks before what is on its way is lost
+    const asked = page.waitForEvent('dialog').then(async (dialog) => {
+      await dialog.accept()
+      return dialog.type()
+    })
     await page.reload()
+    expect(await asked).toBe('beforeunload')
   }
   await bring('a.md', 'b.md', 'c.md')
   await expect(main(page)).toContainText('3 files had arrived before this page was loaded again')

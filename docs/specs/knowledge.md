@@ -38,6 +38,7 @@ the one that is open. The rest of this guide holds there too; only the places of
   [What that means](#pages-inside-pages) for links, readers and the order stands below.
 - **Make a copy** and **Delete** in the same menus take everything below along. Before a deletion you read how many pages, files and folders
   go; **Bring back** stands in the box above the middle afterwards, and for 30 days under **…**, **Deleted** on the start page.
+- **Only you** (KNW-3) is the last group of the tree. It holds what you keep for yourself until you [publish it](private-area.md#in-the-app).
 - **About this file**, beside it (on a small page in the menu **…**), has everything that is said about the file: its folder, label, owner, language,
   how much it counts, when it holds, who can read it, its versions, similar files and what is based on it.
 - **What somebody else changes** shows at once, without loading the page again: a file that is added, renamed, moved or deleted, and what

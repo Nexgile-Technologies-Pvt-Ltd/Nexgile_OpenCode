@@ -42,6 +42,7 @@ function withPlace(row: VerdictRow): VerdictRow {
 /** A person says which of the texts the rule keeps. */
 export function withDecision(row: VerdictRow, version: number, by: string, at: Date): VerdictRow {
   const { text, verdict } = row.versions[version]!
-  const key = wordingKey(text)
+  // the first text is the rule as it stands, also when a word of it was exchanged since (OLD-6)
+  const key = wordingKey(text) === wordingKey(row.versions[0]!.text) ? row.beforeKey : wordingKey(text)
   return { ...row, state: 'decided', text, wordingKey: key, verdict, decidedBy: by, decidedAt: at, placeError: null, toPlace: key === row.beforeKey ? null : 'suggestion' }
 }

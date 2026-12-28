@@ -20,16 +20,13 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
-import { useSession } from '../../shell/session'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
-import { DRAWER_BESIDE_MIN_PX } from '../agent/chat/drawer-state'
 import { useKeyCheck } from '../hooks/useKeyCheck'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { keyAfterKeyInput, keyAfterNameChange, KEY_MAX, type KeyField } from '../key-suggest'
-import { keepStepsChoice } from '../menu/menu-choices'
-import { programmePath, projectPath, specsHomePath } from '../paths'
+import { getStartedPath, programmePath, projectPath, specsHomePath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { checkProject, newProjectBody, PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX, type ProjectFault, type Visibility } from '../project-form'
 import { programmeProblem, PROGRAMMES_FLAG, programmesStore } from '../programmes/model'
@@ -47,7 +44,6 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
   const org = useCurrentOrg()
   const id = useId()
   const newScreens = useNewScreens()
-  const userId = useSession().session?.user.id ?? null
   const programmesOn = useFlag(PROGRAMMES_FLAG, org.orgId)
   const programme = kind === 'programme'
   const words = WORDS[kind]
@@ -117,9 +113,9 @@ export default function NewProjectPage({ client = platform, kind = 'project' }: 
       // The home shows it at once when the person goes back
       if (programme) programmesStore(org.orgId, client).update(items => [...items.filter(p => p.id !== project.id), { ...project, projectsCount: 0 }])
       else projectsStore(org.orgId, client).update(items => [{ ...project, specsCount: 0, lastActivityAt: project.updatedAt }, ...items.filter(p => p.id !== project.id)])
-      // HLP-1: whoever makes a project finds the steps to its first change open, where they stand beside the page
-      if (!programme && newScreens && window.innerWidth >= DRAWER_BESIDE_MIN_PX) keepStepsChoice({ userId, orgId: org.orgId, projectId: project.id }, 'open')
-      navigateShell((programme ? programmePath : projectPath)(org.slug, project.key))
+      // HLP-1: whoever makes a project meets the steps to its first change, open and with the focus
+      const path = programme ? programmePath : newScreens ? getStartedPath : projectPath
+      navigateShell(path(org.slug, project.key))
     } else if (outcome.kind === 'failed') {
       const found = programme ? programmeProblem(outcome.error) : specsProblem(outcome.error)
       setProblem(found)

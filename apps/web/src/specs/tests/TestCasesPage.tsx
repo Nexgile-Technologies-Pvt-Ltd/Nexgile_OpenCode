@@ -316,7 +316,7 @@ function CaseRows({ selectAll, orgSlug, projectKey, items, rights, selected, now
             return (
               <tr key={c.id} className="border-b border-border align-top" data-case-row={c.key}>
                 {tick && (
-                  <td className="py-2 pr-2">
+                  <td className="py-2 pr-2 pointer-coarse:ps-3.5 pointer-coarse:pe-4">
                     <input type="checkbox" className="size-4" checked={selected.has(c.id)} aria-label={t('specs.tests.bulk.tick', { key: c.key })} onChange={(event) => onToggle([c.id], event.target.checked)} data-case-tick={c.key} />
                   </td>
                 )}

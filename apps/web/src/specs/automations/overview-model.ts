@@ -35,8 +35,8 @@ export interface FigureWords {
   value: Words | string
   /** Small, under the number: the month before, and what else has to be known to read it. */
   notes: Words[]
-  /** The runs that it counts (null: a number without a list). */
-  runs: AutomationRunsOf | null
+  /** What it counts: runs, or the differences between code and documents that were found in a month. */
+  counts: { runs: AutomationRunsOf } | { foundIn: string }
 }
 
 /** The words above each list of runs, and above its number. */
@@ -49,29 +49,29 @@ export const FIGURE_LABEL_KEYS: Readonly<Record<FigureId, string>> = {
 }
 
 /** The four numbers of the month, and the fifth once the project has differences. */
-export function figuresOf(o: Pick<AutomationOverview, 'figures'>): FigureWords[] {
+export function figuresOf(o: Pick<AutomationOverview, 'figures' | 'month'>): FigureWords[] {
   const f = o.figures
   const number = (n: number) => formatNumber(n)
   const before = (value: string): Words => ({ key: 'specs.automations.figures.before', values: { value } })
   const out: FigureWords[] = [
-    { id: 'runs', label: FIGURE_LABEL_KEYS.runs, value: number(f.runs.now), notes: [before(number(f.runs.before))], runs: 'runs' },
-    { id: 'ended_well', label: FIGURE_LABEL_KEYS.ended_well, value: number(f.endedWell.now), notes: [before(number(f.endedWell.before))], runs: 'ended_well' },
+    { id: 'runs', label: FIGURE_LABEL_KEYS.runs, value: number(f.runs.now), notes: [before(number(f.runs.before))], counts: { runs: 'runs' } },
+    { id: 'ended_well', label: FIGURE_LABEL_KEYS.ended_well, value: number(f.endedWell.now), notes: [before(number(f.endedWell.before))], counts: { runs: 'ended_well' } },
     {
       id: 'waited',
       label: FIGURE_LABEL_KEYS.waited,
       value: number(f.waited.now),
       notes: [...(f.waited.open > 0 ? [{ key: 'specs.automations.figures.waitNow', values: { count: f.waited.open } }] : []), before(number(f.waited.before))],
-      runs: 'waited',
+      counts: { runs: 'waited' },
     },
     {
       id: 'cost',
       label: FIGURE_LABEL_KEYS.cost,
       value: f.cost.limitUsd === null ? dollars(f.cost.now) : { key: 'specs.automations.figures.ofLimit', values: { cost: dollars(f.cost.now), limit: dollars(f.cost.limitUsd) } },
       notes: [...(f.cost.unknown > 0 ? [{ key: 'specs.automations.figures.costUnknown', values: { count: f.cost.unknown } }] : []), before(dollars(f.cost.before))],
-      runs: 'cost',
+      counts: { runs: 'cost' },
     },
   ]
-  if (f.found) out.push({ id: 'found', label: FIGURE_LABEL_KEYS.found, value: { key: 'specs.automations.figures.differences', values: { count: f.found.now } }, notes: [before(number(f.found.before))], runs: null })
+  if (f.found) out.push({ id: 'found', label: FIGURE_LABEL_KEYS.found, value: { key: 'specs.automations.figures.differences', values: { count: f.found.now } }, notes: [before(number(f.found.before))], counts: { foundIn: o.month } })
   return out
 }
 

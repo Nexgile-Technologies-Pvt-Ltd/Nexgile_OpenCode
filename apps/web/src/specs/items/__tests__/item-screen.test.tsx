@@ -77,7 +77,7 @@ const attributes = (html: string, name: string) => [...html.matchAll(new RegExp(
 
 describe('the fields of an item', () => {
   test('CWK-7: the model stands between the phase and what it waits for, as a word; where all words mean one model it does not', () => {
-    const modelWords: ProjectModelWords = { canChoose: true, isSet: false, words: { recommended: { model: 'gpt-5.5', connectionName: 'Key', insteadOf: null }, strong: { model: 'gpt-5.5-pro', connectionName: 'Key', insteadOf: null }, quick: { model: 'gpt-5.5-mini', connectionName: 'Key', insteadOf: null } } }
+    const modelWords: ProjectModelWords = { canChoose: true, isSet: false, words: { recommended: { model: 'gpt-5.5', insteadOf: null }, strong: { model: 'gpt-5.5-pro', insteadOf: null }, quick: { model: 'gpt-5.5-mini', insteadOf: null } } }
     const item = bare({ phaseId: 'ph-1', waitsFor: [waitsFor('NEX-1')] })
     expect(rowsOf(screen(item, { modelWords }))).toEqual(['phase', 'model', 'waitsFor'])
     const selected = (html: string) => /data-item-field="model"[^]*?<option value="([^"]+)" selected=""/.exec(html)?.[1]

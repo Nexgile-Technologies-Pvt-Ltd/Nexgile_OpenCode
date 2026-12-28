@@ -264,6 +264,8 @@ export interface CreateSteeringDocInput {
   name: string
   title: string
   template?: string
+  /** PGE-7: the text of a page that is written already, below the front matter of its kind. Not a field of the create route. */
+  markdown?: string
 }
 
 export interface CreateDesignDocInput {
@@ -332,7 +334,8 @@ function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: st
   if (input.kind === 'skill') return skillMarkdownOf(input)
   if (input.kind === 'feature' && input.markdown !== undefined) return input.markdown
   if (input.kind === 'feature') return input.titleOnly ? `# ${input.title.replace(/\s+/g, ' ').trim() || 'Untitled feature'}\n` : newFeatureMarkdown(input.title)
-  return newProjectDocMarkdown(input.kind, input.title, input.template, projectTemplate)
+  const start = newProjectDocMarkdown(input.kind, input.title, input.template, projectTemplate)
+  return input.markdown === undefined ? start : `${start.slice(0, start.indexOf('\n# ') + 1)}${input.markdown}`
 }
 
 /** A design category a new document starts from (DOC-3). */

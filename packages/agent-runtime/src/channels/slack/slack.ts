@@ -8,7 +8,7 @@
  */
 import { fieldName, listIn, type Json, objectIn, readObject, wordIn } from '../calls.ts'
 import { type Channel, type ChannelEvent, ChannelProblem, type HomePage, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type ReceivedFile, type SaidBefore } from '../channel.ts'
-import { namedIn, piecesOf } from '../markdown.ts'
+import { inPieces, piecesOf } from '../markdown.ts'
 import { say } from '../words.ts'
 import { blocksOf, homeOf, markdownOf, MOST_OF_A_PART, wordsOf } from './blocks.ts'
 import { SlackLine } from './line.ts'
@@ -266,13 +266,7 @@ export class SlackChannel implements Channel {
   // ── what goes out ──────────────────────────────────────────────────────────
 
   parts(message: Message): Message[] {
-    const { text, agent, sources, buttons, ...rest } = message
-    if (agent === undefined) return [message]
-    const pieces = piecesOf(text, { most: MOST_OF_A_PART, sizeOf: (part) => markdownOf(part).length })
-    if (pieces.length === 1) return [message]
-    return pieces.map((piece, i) => ({
-      ...rest, text: piece, agent: `${agent} (${i + 1}/${pieces.length})`, ...(sources && namedIn(piece, sources).length > 0 && { sources }), ...(buttons && i === pieces.length - 1 && { buttons }),
-    }))
+    return message.agent === undefined ? [message] : inPieces(message, piecesOf(message.text, { most: MOST_OF_A_PART, sizeOf: (part) => markdownOf(part).length }))
   }
 
   async answer(place: string, message: Message, key: string): Promise<string> {

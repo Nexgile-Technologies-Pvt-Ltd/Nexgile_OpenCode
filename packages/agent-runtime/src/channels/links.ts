@@ -9,7 +9,7 @@ import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addChannelOffer, claimChannelOffer, countOfferTry, endChannelOffer, findPersonOfDirectory, getChannelOffer, getChannelPerson, getPersonInArea, linkChannelPerson, listLinksOfGone, sha256, unlinkChannelPerson, type AreaTx, type ChannelPersonRow, type PersonInArea,
+  addChannelOffer, claimChannelOffer, countOfferTry, endChannelOffer, findPersonOfDirectory, getChannelOffer, getChannelPerson, getPersonInArea, hasGuessed, linkChannelPerson, listLinksOfGone, sha256, unlinkChannelPerson, type AreaTx, type ChannelPersonRow, type PersonInArea,
   type Store,
 } from '../store/index.ts'
 
@@ -17,6 +17,8 @@ import {
 export const OFFER_MS = 10 * 60_000
 /** One of a million numbers, so nobody finds it with these. */
 export const MOST_CODE_TRIES = 5
+/** So long whoever has guessed gets no other link. */
+export const GUESSED_MS = 60 * 60_000
 const CODE = /^\s*(\d{3})[\s-]?(\d{3})\s*$/
 
 const hashOfCode = (offerId: string, code: string): string => sha256(`${offerId}:${code}`)
@@ -61,6 +63,11 @@ export class ChannelLinks {
   /** Whether this person has a link that still holds. */
   async isOffered(tx: AreaTx, channelPersonId: string): Promise<boolean> {
     return (await getChannelOffer(tx, { channelPersonId }, this.deps.clock.now())) !== null
+  }
+
+  /** Whether this person wrote wrong numbers so often that they have to wait. */
+  hasGuessed(tx: AreaTx, channelPersonId: string): Promise<boolean> {
+    return hasGuessed(tx, channelPersonId, { tries: MOST_CODE_TRIES, since: new Date(this.deps.clock.now().getTime() - GUESSED_MS) })
   }
 
   /** Whom a link is about. Null: it was used, is over, or there never was one. */

@@ -17,6 +17,9 @@ credential check. The same text gives the same findings in both.
   code (`data-check-code`) and giving every finding's words; a finding on part of an underlined text (a placeholder
   in a line that is not EARS) has its own line below. Hovering an underline shows its words; with the caret inside
   one, its words are shown (and said) under the editor.
+- On the new screens a document that nobody has written yet (headings, and the notes and blanks of its template) has no underlines: what is
+  still missing stands in the list alone. In a sentence of the template that somebody has not finished, only the blanks are marked. The words
+  under the editor are said without the code of the check.
 - The checks read the text without what is only suggested. A line with a suggestion that waits keeps its underlines and
   the marks behind it (its tests, its sources) all the same.
 - Only the underlines in and near the part of the document on screen are drawn (about a screen of text either side,
@@ -257,6 +260,7 @@ the agent works in the chat they fold to one line; a card that stops the person,
 | **N open flags on this page** | open [comments that say what is wrong](comments.md#the-kind-of-a-comment) and can be gone through | **Go through them with me** begins with the first question ([one at a time](comments.md#go-through-them-one-question-at-a-time)) |
 | **N criteria have no test** | the requirements are agreed, are being built, or have an active test case already, and no active test case checks these criteria. A requirement that is "not now" is left out | **Draft the tests** opens the agent with the request filled in; nothing is sent |
 | **A source of this page has changed** | what a requirement rests on changed, and nobody looked at it ([sources](sources.md)) | **Read what changed** opens the sources to check of this page |
+| **N sources changed** | a page, a phase or a decision that this [one-page summary](one-page-summary.md) rests on is another one now, or is gone | **Bring it up to date** lets the agent suggest what is different |
 | **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
 | **Ready for approval** | the page of the spec's step of now is written, nobody changed it for 10 minutes, nothing above is open on it, no suggestion waits in it, and nobody was asked | **Ask for approval** |
 

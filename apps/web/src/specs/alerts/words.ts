@@ -7,7 +7,7 @@ import type { AlertKind } from '../components/AlertCard'
 export type Translate = (key: string, values?: Record<string, unknown>) => string
 
 /** The order of the server among the other cards of a page, all of which ask the person something. */
-export const WEIGHTS: Readonly<Record<PageAlertKind, number>> = { difference: 64, contradiction: 63, flags: 62, untested: 61, source_changed: 59, design_behind: 58, ready: 45 }
+export const WEIGHTS: Readonly<Record<PageAlertKind, number>> = { difference: 64, contradiction: 63, flags: 62, untested: 61, source_changed: 59, summary_behind: 58.5, design_behind: 58, ready: 45 }
 /** The one that a link leads to comes before all that do not stop the person. */
 export const ASKED_WEIGHT = 79
 
@@ -17,6 +17,7 @@ export const LOOKS: Readonly<Record<PageAlertKind, AlertKind>> = {
   flags: 'question',
   untested: 'warning',
   source_changed: 'info',
+  summary_behind: 'warning',
   design_behind: 'warning',
   ready: 'question',
 }
@@ -34,6 +35,7 @@ export const KIND_KEYS: Readonly<Record<PageAlertKind, string>> = {
   flags: 'specs.alerts.kind.flags',
   untested: 'specs.alerts.kind.untested',
   source_changed: 'specs.alerts.kind.sourceChanged',
+  summary_behind: 'specs.alerts.kind.summaryBehind',
   design_behind: 'specs.alerts.kind.designBehind',
   ready: 'specs.alerts.kind.ready',
 }
@@ -73,6 +75,12 @@ export function alertWords(alert: PageAlert, on: SpecDocumentKind, t: Translate)
     }
     case 'source_changed':
       return { title: t('specs.alerts.sourceChanged.title', { count }), text: t('specs.alerts.sourceChanged.text') }
+    case 'summary_behind': {
+      const more = count - alert.gone - alert.titles.length
+      const newer = alert.titles.length === 0 ? null : more > 0 ? t('specs.summary.behind.more', { titles: alert.titles.join(', '), count: more }) : t('specs.summary.behind.text', { titles: list(alert.titles), count: alert.titles.length })
+      const gone = alert.gone === 0 ? null : t('specs.summary.behind.gone', { count: alert.gone })
+      return { title: t('specs.summary.behind.title', { count }), text: [newer, gone].filter((s) => s !== null).join(' ') }
+    }
     case 'design_behind': {
       const date = formatDate(alert.since)
       const title = t('specs.featureDesigns.behindTitle')

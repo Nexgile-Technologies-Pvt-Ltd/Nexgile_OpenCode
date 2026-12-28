@@ -1,3 +1,4 @@
+import type { Template } from '../file-templates/index.ts'
 import type { PackageFiles } from './read.ts'
 
 /**
@@ -15,6 +16,8 @@ export class PackageMemory {
   readonly withoutSecret = new WeakSet<Uint8Array>()
   /** Files whose text holds no sign that nobody sees, and no letter that looks like another one. */
   readonly plain = new WeakSet<Uint8Array>()
+  /** Templates as they were read (../file-templates). */
+  readonly templates = new WeakMap<Uint8Array, Template>()
   /** The files that came last. */
   private last: PackageFiles = new Map()
 

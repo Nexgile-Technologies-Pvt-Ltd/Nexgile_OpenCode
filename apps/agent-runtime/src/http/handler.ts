@@ -72,6 +72,12 @@ function pathBelow(pathname: string, base: string): string {
 }
 
 /**
+ * How the clients of a protocol write the same address: with a slash at its end, or with a sign of the path in its other form. Only below /a2a,
+ * where the protocol says what the addresses are.
+ */
+const asOfProtocol = (path: string): string => (path.startsWith('/a2a/') ? path.replace(/%3a/gi, ':').replace(/(.)\/$/, '$1') : path)
+
+/**
  * A browser sends the session with requests that another site has made, too. So a request that changes something with a session
  * has to come from a page of this Runtime. Programs with an access key are no browser.
  */
@@ -150,7 +156,7 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     let wanted = '/'
     try {
       const url = new URL(request.url)
-      const path = pathBelow(url.pathname, base)
+      const path = asOfProtocol(pathBelow(url.pathname, base))
       wanted = `${path}${url.search}`
       const method = request.method === 'HEAD' ? 'GET' : request.method
       const found = table.find(method, path)

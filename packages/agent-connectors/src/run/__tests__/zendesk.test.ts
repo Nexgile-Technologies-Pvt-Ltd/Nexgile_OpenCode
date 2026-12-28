@@ -4,15 +4,15 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppRequest } from '../../schema/index.ts'
 import type { RecordKind } from '../fields.ts'
-import type { FunctionParts } from '../index.ts'
+import type { PrepareParts } from '../index.ts'
 import { FIELDS, PREPARE } from '../zendesk.ts'
 
 const TICKET: RecordKind = { kind: 'ticket', title: 'Ticket', fields: [{ name: 'field_1', key: '1', title: 'Printers', type: 'integer' }, { name: 'field_2', key: '2', title: 'Contract', type: 'choice', choices: [{ value: 'gold', title: 'Gold' }] }, { name: 'field_3', key: '3', title: 'Code', type: 'text', isFixed: true }] }
 
-function parts(input: JsonObject, { answer, run = {} }: { answer?: Json; run?: FunctionParts['run'] } = {}): FunctionParts & { asked: AppRequest[] } {
+function parts(input: JsonObject, { answer, run = {} }: { answer?: Json; run?: PrepareParts['run'] } = {}): PrepareParts & { asked: AppRequest[] } {
   const asked: AppRequest[] = []
   return {
-    asked, input, run, own: [], note: () => {}, fields: async () => TICKET,
+    asked, input, run, now: () => new Date(), own: [], note: () => {}, fields: async () => TICKET,
     ask: async (request) => {
       asked.push(request)
       return { value: answer, headers: new Headers() } as never

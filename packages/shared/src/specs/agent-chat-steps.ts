@@ -159,6 +159,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   propose_test_links: propose('links between tests and rules'),
   propose_test_data: propose('test data'),
   propose_drawing: tool('write', 'Drawing', 'Drew', 'a clickable design or slides'),
+  propose_summary: tool('write', 'Working on', 'Worked on', 'a one-page summary'),
   propose_contract: propose('an API contract'),
   propose_wireframe: tool('write', 'Drawing a wireframe for', 'Drew a wireframe for', 'a document'),
   propose_open_point: propose('an open point'),

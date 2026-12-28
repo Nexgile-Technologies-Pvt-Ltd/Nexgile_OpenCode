@@ -18,6 +18,9 @@ export interface WindowsPage {
   inside: { counts: KnowledgeTreeCounts; hidden: number; refused: string | null }
   /** The names that were searched for are answered after so long. */
   slow: Record<string, number>
+  /** Whether the person changes the files of the project, and how much they deleted of what only they see; null: they keep nothing. */
+  canManage: boolean
+  own: number | null
 }
 
 const page = window as unknown as WindowsPage
@@ -25,6 +28,8 @@ page.did = []
 page.refuse = null
 page.inside = { counts: { pages: 3, files: 1, folders: 0 }, hidden: 0, refused: null }
 page.slow = {}
+page.canManage = true
+page.own = null
 
 setupI18n([initReactI18next])
 
@@ -44,10 +49,10 @@ const did = async <T,>(what: unknown, answer: T): Promise<T> => {
 
 const deletion = (n: number, over: Partial<KnowledgeDeletion> = {}): KnowledgeDeletion => ({ id: `d${n}`, kind: 'page', name: `Old page ${n}`, counts: { pages: n, files: 0, folders: 0 }, deletedBy: { userId: 'u', name: 'Pia' }, deletedAt: '2026-12-20T10:00:00.000Z', goneAt: '2027-01-19T10:00:00.000Z', ...over }) as KnowledgeDeletion
 const client = {
-  call: (route: string, { query }: { query: { cursor?: string } }) =>
-    did([route, query], query.cursor ? { items: [deletion(1), deletion(3, { kind: 'folder', deletedBy: null })], nextCursor: null } : { items: [deletion(1), deletion(2)], nextCursor: 'next' }),
+  call: (route: string, { params, query }: { params: { placeId: string }; query: { cursor?: string } }) =>
+    params.placeId === 'area' ? did([route, 'area'], { items: Array.from({ length: page.own! }, (_, n) => deletion(n + 7, { name: `My page ${n + 7}` })), nextCursor: null }) : did([route, query], query.cursor ? { items: [deletion(1), deletion(3, { kind: 'folder', deletedBy: null })], nextCursor: null } : { items: [deletion(1), deletion(2)], nextCursor: 'next' }),
 }
-const where = { client, orgId: 'org', orgSlug: 'acme', projectId: 'p', projectKey: 'SHOP', canManage: true } as unknown as KnowledgeWhere
+const where = { client, orgId: 'org', orgSlug: 'acme', projectId: 'p', projectKey: 'SHOP', get canManage() { return page.canManage } } as unknown as KnowledgeWhere
 
 function Fixture() {
   const [open, setOpen] = useState<string | null>(null)
@@ -83,8 +88,8 @@ function Fixture() {
         />
       )}
       {(open === 'opens' || open === 'back') && <OpenToAllDialog name="Plan" isBack={open === 'back'} go={() => did(['go'], undefined)} onClose={close} />}
-      {open === 'below' && <PagesBelow where={where} level={level} onMore={() => void did(['more'], undefined)} onNewPage={() => void did(['new'], undefined)} actionsOf={() => []} />}
-      {open === 'deleted' && <DeletedPages where={where} round={round} restoring={restoring} onRestore={({ id }) => { setRestoring(id); void did(['restore', id], undefined) }} onPurge={({ id }) => void did(['purge', id], undefined)} />}
+      {open === 'below' && <PagesBelow where={where} isPrivate={false} level={level} onMore={() => void did(['more'], undefined)} onNewPage={() => void did(['new'], undefined)} actionsOf={() => []} />}
+      {open === 'deleted' && <DeletedPages where={where} areaId={page.own === null ? null : 'area'} round={round} restoring={restoring} onRestore={({ id }, isPrivate) => { setRestoring(id); void did(['restore', id, ...(isPrivate ? ['private'] : [])], undefined) }} onPurge={({ id }, isPrivate) => void did(['purge', id, ...(isPrivate ? ['private'] : [])], undefined)} />}
     </>
   )
 }

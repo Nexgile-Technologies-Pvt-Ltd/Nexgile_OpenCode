@@ -9,7 +9,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
-import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { isFocusLost, standInFor } from '@nexgile/ui/focus-soon'
 import { useAgentWorks } from '../agent/chat/AgentWorks'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { AlertCard, type AlertCardProps } from '../components/AlertCard'
@@ -156,7 +156,10 @@ function useKeptFocus(shown: string) {
   useEffect(() => {
     if (!wasInside.current || !isFocusLost()) return
     const next = section.current?.querySelector<HTMLElement>('button:not(:disabled), a[href]') ?? openTab()
-    next?.focus({ preventScroll: true })
+    if (!next) return
+    // only for as long as what the press opens is not there: that takes the focus from it
+    standInFor(next)
+    next.focus({ preventScroll: true })
   }, [shown])
   return section
 }

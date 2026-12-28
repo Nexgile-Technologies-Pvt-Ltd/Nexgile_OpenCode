@@ -376,7 +376,7 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
   const groupId = useId()
   const shown = chats?.filter((c) => props.showArchived || c.archivedAt === null)
   const archiveToggle = props.onShowArchived && (
-    <label htmlFor={archivedId} className="flex cursor-pointer items-center gap-1.5 text-label-sm text-foreground/80">
+    <label htmlFor={archivedId} className="flex min-h-6 cursor-pointer items-center gap-1.5 text-label-sm text-foreground/80">
       <input id={archivedId} type="checkbox" checked={props.showArchived} onChange={event => props.onShowArchived?.(event.target.checked)} className="size-4 accent-[var(--color-accent)]" data-chat-show-archived="" />
       {t('specs.agent.chat.history.showArchived')}
     </label>

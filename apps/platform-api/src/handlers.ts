@@ -61,6 +61,7 @@ import { themeAnswerHandlers } from './feedback/answer-routes.ts'
 import { aiTestHandlers } from './testing/ai-sets/routes.ts'
 import { lineTestHandlers } from './testing/line-tests-routes.ts'
 import { drawingHandlers } from './specs/drawings/routes.ts'
+import { summaryHandlers } from './specs/summaries/routes.ts'
 import { ruleTestHandlers } from './testing/rule-tests-routes.ts'
 import { testsHandlers } from './testing/routes.ts'
 import { releasesHandlers } from './specs/releases/routes.ts'
@@ -95,6 +96,7 @@ import { studioAgentHandlers } from './studio/agents/routes.ts'
 import { studioStoreHandlers } from './studio/store/routes.ts'
 import { studioContentRulesHandlers } from './studio/content-rules/routes.ts'
 import { studioCaseTestHandlers } from './studio/case-tests/routes.ts'
+import { studioTrendHandlers } from './studio/trend/routes.ts'
 import { studioJudgeHandlers } from './studio/judges/routes.ts'
 import { studioTablesHandlers } from './studio/tables/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
@@ -162,6 +164,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...ruleTestHandlers(deps),
     ...lineTestHandlers(deps),
     ...drawingHandlers(deps),
+    ...summaryHandlers(deps),
     ...aiTestHandlers(deps),
     ...releasesHandlers(deps),
     ...skillsLibraryHandlers(deps),
@@ -208,6 +211,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioDocumentHandlers(deps),
       ...studioStoreHandlers(deps),
       ...studioCaseTestHandlers(deps),
+      ...studioTrendHandlers(deps),
       ...studioJudgeHandlers(deps),
       ...studioContentRulesHandlers(deps),
       ...studioTablesHandlers(deps),

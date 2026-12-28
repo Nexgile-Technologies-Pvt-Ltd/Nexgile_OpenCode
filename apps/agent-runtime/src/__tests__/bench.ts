@@ -24,10 +24,12 @@ import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/reco
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { startAzure, startEmbeddingVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, linkChannelPerson, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
-import { DEV_ENTRA, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
+import { DEV_ENTRA, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import { startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
 import { startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
+import { type FaultOrder, isOver } from '../../../../infra/dev/fake-warehouses/core.ts'
+import { startWarehouses, type SystemName } from '../../../../infra/dev/fake-warehouses/world.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import { partsOf, type Program } from '../program.ts'
 import { allowDomain, askedOutside, invitedTo, JONAS } from './asked-outside.ts'
@@ -128,7 +130,7 @@ const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['t
 channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
 // and those in which a page sets up a chat program (#1990, #1991): one as it is drawn, one for each test, one where the settings file does it, and one where no page may. The buttons are pressed in the first
 const BOT_AREAS: Record<string, string> = {
-  quay: '', gantry: '', winch: '', causeway: '', viaduct: '', footbridge: '', aqueduct: '', gangway: '', overpass: '', slipway: '', boathouse: '', drawbridge: '', marina: '',
+  quay: '', gantry: '', winch: '', causeway: '', viaduct: '', footbridge: '', aqueduct: '', gangway: '', overpass: '', slipway: '', boathouse: '', drawbridge: '', marina: '', lightship: '', seawall: '', pontoon: '', towpath: '',
   jetty: `    channels: { teams: { appId: ${DEV_ENTRA.bot.clientId}, tenant: ${DEV_ENTRA.tenantId}, name: Agents of the jetty, agents: [refunds.agent], secret: { env: TEAMS_BOT } } }\n`,
 }
 const NO_PAGE_SETS_UP = 'isthmus'
@@ -352,6 +354,15 @@ const HTTP_AREAS = ['hopyard', 'sawmill', 'vineyard', 'ropewalk', 'apiary', 'til
 BOOKING_AREAS.push(...HTTP_AREAS)
 const [MANY_SERVICES, WITHOUT_PAGE] = ['windmill', 'creamery']
 const servicesIn = (area: string): string => (area === MANY_SERVICES ? Array.from({ length: 999 }, (_, at) => `      service-${at + 1}: { kind: http, settings: { url: 'https://service-${at + 1}.example.com', sign_in: none } }\n`).join('') : '')
+// and those of the databases (#2004): for one test each, one with a thousand connections, and one where only the settings file names them. The buttons are pressed in the first
+const DATABASE_AREAS = ['smeltery', 'distillery', 'refinery', 'malthouse', 'oilmill', 'saltworks', 'brickworks', 'papermill']
+BOOKING_AREAS.push(...DATABASE_AREAS)
+const [MANY_DATABASES, DATABASES_OF_FILE] = ['brickworks', 'papermill']
+const databasesIn = (area: string): string => {
+  const one = (name: string, host: string): string => `      ${name}: { kind: sql, settings: { system: postgresql, host: ${host}, database: orders, user: reader }, secret: { env: NOBODYS_PASSWORD } }\n`
+  if (area === DATABASES_OF_FILE) return one('orders', 'db.example.com')
+  return area === MANY_DATABASES ? Array.from({ length: 999 }, (_, at) => one(`sales-${at + 1}`, `db-${at + 1}.example.com`)).join('') : ''
+}
 // and those of the agents of other platforms (#2059): for one test each, one with a thousand of them, and one where only the settings file names them. The buttons are pressed in the first
 const FREIGHT_AREAS = ['shipyard', 'pilotage', 'drydock', 'boatyard', 'dockyard', 'wharfage', 'breakwater']
 BOOKING_AREAS.push(...FREIGHT_AREAS)
@@ -370,13 +381,13 @@ const WITH_DESK = [...TALK_AREAS, ...WORK_AREAS]
 const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
 if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${[...HTTP_AREAS, ...FREIGHT_AREAS].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${servicesIn(id)}${agentsIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${[...HTTP_AREAS, ...DATABASE_AREAS, ...FREIGHT_AREAS].includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${WITH_DESK.includes(id) ? desk.world.origin : REPEAT_AREAS.includes(id) ? repairBooks.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${servicesIn(id)}${databasesIn(id)}${agentsIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -460,6 +471,26 @@ function nextConsole(): string {
   return folder
 }
 
+/** The made-up warehouses, and two accounts in the database of this Runtime. They start with the first test that asks for them. */
+const made: { databases?: ReturnType<typeof startDatabases> } = {}
+const databases = () => (made.databases ??= startDatabases())
+async function startDatabases() {
+  const { hostname, port: at, pathname } = new URL(installation.env.DB_OWNER_URL!)
+  const id = crypto.randomUUID().slice(0, 8)
+  const [reader, writer, password] = [`bench_reads_${id}`, `bench_writes_${id}`, `made-up-${id}`]
+  await installation.owner.unsafe(`create role ${reader} login password '${password}'; create role ${writer} login password '${password}'; create schema parts; create table parts.stock (part text, price int); insert into parts.stock values ('P-100', 14); grant usage on schema parts to ${reader}, ${writer}; grant select on parts.stock to ${reader}, ${writer}; grant insert on parts.stock to ${writer}`).simple()
+  const loginOf = (user: string) => ({ settings: { system: 'postgresql', host: hostname, port: Number(at), database: pathname.slice(1), tls: 'off', user }, secret: { password } })
+  const warehouses = await startWarehouses({ url: process.env.TEST_DATABASE_URL! })
+  return {
+    ...warehouses,
+    postgresql: { reads: loginOf(reader), writes: loginOf(writer) },
+    async close() {
+      await warehouses.close()
+      await installation.owner.unsafe(`drop owned by ${reader}, ${writer}; drop role ${reader}, ${writer}`).simple()
+    },
+  }
+}
+
 let program: Program | null = null
 /** The runs of `refundAgain`, by their number. */
 const asking = new Map<string, Refunds>()
@@ -513,6 +544,29 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** The number of a delivery, read over a connection of the area, or what went wrong. */
   async delivery({ area, connection }) {
     return delivery(program!, area, connection)
+  },
+  /** What somebody types to read a made-up warehouse, or the database of this Runtime, and the same of an account that may write. */
+  async databases() {
+    const { snowflake, databricks, bigquery, redshift, postgresql } = await databases()
+    return { postgresql, ...Object.fromEntries(Object.entries({ snowflake, databricks, bigquery, redshift }).map(([system, { reads, writes }]) => [system, { reads, writes }])) }
+  },
+  /** `{ system, sleep, fault }`: nobody has asked for so many milliseconds, or the next calls go wrong. It answers how often it was called, and the questions that still run there. */
+  async warehouse({ system, sleep, fault }: { system: SystemName; sleep?: number; fault?: FaultOrder }) {
+    const { [system]: one } = await databases()
+    if (sleep !== undefined) one.sleep(sleep)
+    if (fault) one.order(fault)
+    return { called: one.called(), running: one.questions().filter((question) => !isOver(question)).map(({ text }) => text) }
+  },
+  /** Whether somebody has tested a database under this name before it was kept. */
+  async tried({ connection }) {
+    return { isTried: installation.lines.some(({ event, connection: name }) => event === 'connection_tried' && name === connection) }
+  },
+  /** The rows of a question, read over a connection of the area, or what went wrong. */
+  async rows({ area, connection, query }) {
+    const found = await program!.runtime.connectors.of(area, connection)
+    if (!found) return 'no connection'
+    const outcome = await found.read({ areaId: area, connection, operation: { query, limit: 5 }, input: {}, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 20_000 })
+    return outcome.kind === 'done' ? outcome.output : `${outcome.kind} ${outcome.code}`
   },
   /** A freight agent of another platform for one test: where its card is, and what it takes. */
   async freight() {
@@ -1211,6 +1265,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const chat = (chatPrograms.state('slack').channels as Array<{ type: string; members: string[]; messages: Array<{ bot: boolean }> }>).find(({ type, members }) => type === 'im' && members.includes(id))
     return { said: (chat?.messages ?? []).filter(({ bot }) => bot).map((message) => JSON.stringify(message)) }
   },
+  /** The made-up Telegram begins anew, without limits of its own: the token of its bot. The bot says itself where Telegram sends. */
+  telegramBot() {
+    chatPrograms.reset()
+    chatPrograms.limits(false)
+    return Promise.resolve({ token: DEV_TELEGRAM_BOT.token })
+  },
+  telegramSendsTo() {
+    return Promise.resolve({ url: chatPrograms.state('telegram').webhook.url as string })
+  },
   /** Somebody of the company who has written to the bot in `chat` and has shown who they are: `{ area, chat, person, id }`. `person`: as `PEOPLE` has them. */
   async linkedThere({ area, chat, person, id }) {
     await chatPrograms.do(chat, 'say', { person, text: 'Hello' })
@@ -1452,6 +1515,7 @@ for await (const _ of Bun.stdin.stream()) {
   // nothing is said over it
 }
 await control.stop(true)
+await (await made.databases)?.close()
 await installation.drop()
 await service.close()
 await holdable.stop(true)

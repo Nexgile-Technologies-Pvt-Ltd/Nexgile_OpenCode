@@ -22,8 +22,8 @@ export const OLD_SYSTEM_FILE_LIMITS = {
   keptDays: 30,
   /** Publications of a system that are kept; the oldest one goes first. */
   publications: 100,
-  /** One rule of a system is one row, and a sheet of Excel ends at 1,048,576. */
-  rules: 100_000,
+  /** Rules of the chosen areas: so many are read with all that stands behind them in 4 to 5 seconds, and a request ends after 15. */
+  rules: 30_000,
   areas: 5_000,
   /** Changed rules that an answer names. */
   changes: 200,

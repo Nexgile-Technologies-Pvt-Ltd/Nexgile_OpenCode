@@ -82,3 +82,71 @@ Nobody has to look at this property, and nobody has to fill it in. Take it off t
 - **Starts** ask the search every five minutes. For events at once, add webhooks for `ticket.creation`, `ticket.propertyChange` and the same of deals and contacts to the app with OAuth, with the address that the Console shows. HubSpot signs them with the client secret, so the connection needs no other one. A connection with `key` does not know this secret, so its starts only ask.
 - HubSpot takes 100 calls in ten seconds, five searches in a second, and a number of calls each day that depends on the plan. All programs of the account share the last one.
 - A deleted record can be brought back for 90 days, on the page of its kind under "Actions", "Restore records".
+
+## Freshdesk
+
+```yaml
+desk:
+  kind: app
+  settings:
+    app: freshdesk
+    sign_in: key
+    fields: { site: acme }                                 # acme in acme.freshdesk.com
+  secret: { env: DESK_SECRET }
+```
+
+**First, a field for the mark.** Freshdesk has no place where a program can write the number of its attempt. So an administrator of Freshdesk makes one ticket field, once. Until it is there, "Make a ticket" is refused before anything leaves, and says this. Everything else works without it.
+
+1. In Freshdesk, open "Admin", "Ticket Fields", and add a field of the type "Single-line text".
+2. Its label for agents has to be `nexgile_attempt`. Freshdesk then calls it `cf_nexgile_attempt`.
+3. Do not make it required, and do not show it to customers.
+4. The Runtime sees the new field after a minute at the latest.
+
+**Signing in.** Freshdesk knows only a key. It belongs to one agent and may do what the roles of this agent allow. Make a [service account](https://developers.freshdesk.com/api/#service-accounts) for the agents: it needs no paid seat, nobody can sign in with it on the website, and it holds two keys while you replace one. Its scope of tickets and its groups say which tickets it sees.
+
+**Its rights** are the ones of its roles. Give it a role with the rights that the page of the connection lists, and no role of an administrator. "Delete a company" and "Delete a customer" need rights of their own there.
+
+**What to know**
+
+- **Its search does not know words.** "Find tickets" looks by status, priority, type, tag, colleague, group and day, needs a few minutes until it knows a new or changed ticket, and gives at most 300. "Find the tickets of a customer" knows a new one at once.
+- A ticket that is older than 30 days is left out by Freshdesk when nobody names a time. The actions here always name one, so nothing is left out without a word.
+- **Prepared answers have gaps**, such as `{{ticket.requester.name}}`. Freshdesk fills them in only on its own pages. An answer that still has one in it is refused before it goes out.
+- **An answer that was lost** is found by its text. When the account of the connection has written another text to the ticket since then, nobody can say whether it is the same one, so a person is asked and nothing is sent once more. Give the agents an account of their own, and this stays rare.
+- A status that your company has made has a number. It stands in the output of a ticket, and goes into the same field of a change.
+- **Two people at once.** Freshdesk has no way to change a record only when nobody else has changed it. So a change writes its fields, whatever a colleague wrote into the same ones a moment before. Fields that the change does not name stay as they are.
+- A mail address and the name of a company are there once. A second one is refused.
+- A deleted ticket or customer can be brought back, also by an action. A deleted company cannot.
+- **Starts** ask every five minutes. The automations of Freshdesk can call an address, but they sign nothing, so nobody could tell who has called.
+- Freshdesk takes 100 to 700 calls in a minute, by the plan, for all programs of the account together.
+
+## Intercom
+
+```yaml
+desk:
+  kind: app
+  settings:
+    app: intercom
+    sign_in: key
+    fields: { region: api.eu }                             # api (USA), api.eu (Europe) or api.au (Australia)
+  secret: { env: DESK_SECRET }
+```
+
+**Signing in.** Make an app of your own in the [Developer Hub](https://app.intercom.com/a/apps/_/developer-hub) of your workspace and take its access token. Intercom's sign-in on a page is for programs that reach the workspaces of other companies, so it is not here. The token belongs to the colleague who installed the app or who last made a new token: it reaches the conversations that this colleague may see, and answers go out in this name. Give the agents a colleague of their own.
+
+**Another name.** An answer, a note and a change take `colleague`, the number of another colleague. The package says which, so whoever checks it sees it.
+
+**Its rights** are chosen in the app under "Authentication". The page of the connection lists what each action needs.
+
+**What to know**
+
+- **The search needs minutes.** Intercom says so for customers, and does not say it for conversations and tickets. "Find …" may not know what was made a moment ago. "Read …" always does.
+- **An answer that was lost.** Intercom takes no number of ours. A message is found by its text, a ticket by its kind, its words and the second in which the attempt began, and a customer by the mail address. A ticket and a customer without a number of your own are looked for with the search: for ten minutes after the attempt nobody can say that they were not made, so the step waits. When the account has written another text into the same conversation since then, a person is asked.
+- **Two tickets of the same kind with the same title and the same text**, begun in the same second, look like one. Write something into the title that tells them apart, such as the number of the case.
+- **Every kind of ticket has fields and states of its own.** "List the kinds of tickets" gives the numbers of both. "Read a ticket" and "Change a ticket" need the number of the kind, and refuse another one before anything is changed.
+- **Words of a conversation.** Every word has to stand in the first message, as a whole word. At most 15 conditions fit into one question.
+- **An answer opens a closed conversation again.** A note does not, and neither does assigning it.
+- **Prepared answers have gaps**, such as `{{user.name}}`. Intercom fills them in only on its own pages. An answer that still has one in it is refused before it goes out.
+- **Making a company that is there** would change it over there, without a word. So the action looks first and refuses. Intercom's search and its pages show a company only once a customer belongs to it. "Read a company by your own number" always finds it.
+- **Two people at once.** Intercom has no way to change a record only when nobody else has changed it. So a change writes its fields, whatever a colleague wrote into the same ones a moment before.
+- A deleted customer, company or ticket cannot be brought back.
+- **Starts** ask every five minutes. Intercom can call an address too, but signs its calls with SHA-1 only. An answer or a note of an agent changes a conversation as well: a workflow that starts with "A conversation was changed" and writes into the same conversation would start itself again. Let it start only for a state, a team or a colleague that its own work changes.

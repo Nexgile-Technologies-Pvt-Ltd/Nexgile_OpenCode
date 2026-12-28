@@ -90,7 +90,7 @@
 }
 
 [data-test-case] :is(input:not([type="file"]), select, button[type="submit"], [data-case-mention-add]) {
-  min-height: 2.375rem;
+  min-height: var(--control, 2.375rem);
 }
 
 [data-test-case] textarea {

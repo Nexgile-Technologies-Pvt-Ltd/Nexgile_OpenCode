@@ -28,6 +28,7 @@ import { openSheet, passTo, useSheet } from '../components/sheet-address'
 import { menuRow } from '../components/SpecMenu'
 import { NewDesignDocDialog } from '../design-docs/NewDesignDocDialog'
 import { DocumentFrame, InFrame, TREE_TITLE_ID } from '../editor/DocumentFrame'
+import { TABS_WITHOUT_DOCUMENT } from '../editor/document-frame'
 import { WaitingTreeLink } from '../differences/WaitingLinks'
 import { useMedia } from '../hooks/use-media'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -271,6 +272,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
       <DocumentFrame
         label={name}
         isWide
+        tabsWithWords={TABS_WITHOUT_DOCUMENT}
         tree={
           <>
             {system.map ? <MapTree at={at} system={system.map} current={boxOfSheet?.box ?? open?.id ?? null} isWhole={!open && !boxOfSheet} hrefOf={hrefOf} onBox={(box) => (box ? show(box) : go({ part: null, spot: null, view: view === 'text' ? 'text' : place.view }))} /> : <SkeletonRows rows={6} label={t('specs.designMap.loading')} />}

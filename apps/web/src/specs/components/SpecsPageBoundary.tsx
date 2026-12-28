@@ -10,6 +10,7 @@ import { menuPlaceOf, type PlaceId } from './project-places'
 import { ProjectPlaceholder, PublishFrame, type LoadingFrame } from './project-frame-context'
 import { SkeletonRows } from './parts'
 import { SPECS_PAGE } from './specs-styles'
+import './thumb.css'
 
 // Highlight the destination while its module and project access check are pending.
 // Standalone file viewers have no project tabs.
@@ -41,7 +42,9 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
 const isViewer = (page: SpecsRoute['page'], newScreens: boolean) => page === 'documentFile' || (page === 'knowledgeFile' && !newScreens)
 
 /** PGE-1: the pages that are a `DocumentFrame` on the new screens. */
-const DOCUMENT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['spec', 'contract', 'specImpact', 'specPlan', 'knowledge', 'knowledgeFile', 'drawings', 'drawing'])
+const DOCUMENT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set([
+  'spec', 'contract', 'specImpact', 'specPlan', 'feature', 'projectDoc', 'designDoc', 'designComponent', 'skill', 'knowledge', 'knowledgeFile', 'drawings', 'drawing',
+])
 
 /** KNW-1, KNW-5: the files and drawings of a project open beside their tree, which stays. */
 const KNOWLEDGE_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['knowledgeFile', 'drawings', 'drawing'])
@@ -66,6 +69,9 @@ export function placeOf(route: SpecsRoute): PlaceId | null {
       return 'recovery'
     case 'requirementsWithoutSource':
       return 'specs'
+    // the tree beside the design of a spec is that of the designs
+    case 'spec':
+      return route.documentKind === 'design' ? 'design' : 'specs'
     case 'knowledgeFile':
       return 'knowledge'
     case 'stageList':
@@ -101,7 +107,7 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
   return (
     <>
       {isWithMenu && (project ? <ProjectMenu org={org} project={project} current={menuPlaceOf(place)} page={address} firstSteps={firstSteps} /> : <ProjectMenuLoading />)}
-      <div className="min-w-0 flex-1" data-specs-page="">
+      <div className={`min-w-0 flex-1 outline-none ${newScreens ? 'specs-thumb' : ''}`} data-specs-page="" {...(isWithMenu && { tabIndex: -1, 'data-skip-target': '' })}>
         {above}
         <PublishFrame.Provider value={publish}>
           <ProjectPlaceholder.Provider value={placeholder}>

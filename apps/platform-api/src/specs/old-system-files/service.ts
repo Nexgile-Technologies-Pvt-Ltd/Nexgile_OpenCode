@@ -19,7 +19,7 @@ import { readSystem, type SystemRow } from '../old-system/store.ts'
 import { peopleOf } from '../parity/reads.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
-import { areasOf, holdsNow, openFiles, seesAll, type Choice, type Parts } from './collect.ts'
+import { areasOf, holdsNow, openFiles, rulesByArea, seesAll, type Choice, type Parts } from './collect.ts'
 import { filesOf, insertPublication, listPublications, LOST_AFTER_MS, lockPublications, namesInFiles, openPublications, readPublication, setNamesInFiles, type PublicationRow } from './store.ts'
 
 const L = OLD_SYSTEM_FILE_LIMITS
@@ -89,7 +89,6 @@ export async function publish(tx: OrgTx, viewer: OldSystemFilesViewer, projectId
   if (open) return json(tx, viewer, open, at)
   const holds = await holdsNow(tx, system, choice, viewer.parts, at)
   if (holds.rules === 0 && holds.differences === 0) throw new ApiError('conflict', 'There is no rule of this choice yet.', { details: { reason: 'no_rules' } })
-  if (holds.rules > L.rules) throw new ApiError('limit_reached', `At most ${L.rules} rules can be published at once. Choose areas.`, { details: { limit: 'old_system_file_rules', max: L.rules } })
   await ask({ documentIds: choice.areas === null ? (await areasOf(tx, system)).map((a) => a.id) : [...choice.areas], fileIds: handbookFiles })
   const row = await insertPublication(tx, {
     id: Bun.randomUUIDv7(),
@@ -172,10 +171,7 @@ const json = async (tx: OrgTx, viewer: OldSystemFilesViewer, row: PublicationRow
 export async function filesView(tx: OrgTx, viewer: OldSystemFilesViewer, projectId: string, systemId: string, at: Date): Promise<OldSystemFilesView> {
   const { system } = await systemOf(tx, projectId, systemId)
   const areas = await areasOf(tx, system)
-  const counts = new Map(
-    (await tx.named('specs.old_system_files.rules_by_area')<{ id: string; rules: number }>`
-      select document_id as id, count(*)::int as rules from feature_rules where org_id = ${tx.orgId} and document_id = any(${uuidArray(areas.map((a) => a.id))}::uuid[]) and gone_at is null group by document_id`).map((r) => [r.id, r.rules]),
-  )
+  const counts = await rulesByArea(tx, areas)
   return {
     enabled: viewer.enabled,
     system: { id: system.id, name: system.name },

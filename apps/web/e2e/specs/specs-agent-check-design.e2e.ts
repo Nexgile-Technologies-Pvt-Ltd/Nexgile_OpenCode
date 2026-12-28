@@ -18,6 +18,9 @@
  *   feature documents, 10 quiet minutes) and its skill; a Viewer reads it without Add; an Editor's double click on Add
  *   adds it once, off, as them; its page shows Feature document among the chosen kinds. With `specs.design_in_step` off
  *   the entry is not listed.
+ * - With the new screens it is the line **Keep the design in step** at the top of that page (LRN-1): a Viewer reads it with a
+ *   switch that does nothing, an Editor's two presses (the second one a double click) make the same automation, on; with
+ *   `specs.design_in_step` off the line says that it is turned off.
  */
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
@@ -27,8 +30,9 @@ import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { documentAction, documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
+import { connectModel } from './support/connect-model.ts'
 import { buildSkillProject } from './support/skill-projects.ts'
-import { addProjectMember, clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, HAS_NEW_SCREENS, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const ADMIN = 'admin@acme.test'
@@ -43,6 +47,8 @@ const REQUEST = en('specs.agent.checkDesign.request')
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 const box = (page: Page) => drawer(page).locator('[data-chat-question]')
 const ACTION = 'agent.check-design'
+/** With the new screens the agent is a tab of the panel beside the document, and the panel is closed. */
+const closeAgent = (page: Page) => (HAS_NEW_SCREENS ? page.locator('[data-frame-close-panel]') : drawer(page).locator('[data-agent-drawer-close]')).click()
 const automationsPath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/automations`
 
 const ANSWER = [
@@ -145,13 +151,13 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
   await expect(drawer(editor).locator(`[data-chat-skill="${ENTRY}"]`)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(sends, 'nothing was sent').toBe(0)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await closeAgent(editor)
   // and so has the design of a feature, which the skill compares with that feature
   await openAt(editor, at('/design/exports-inside'))
   await runDocumentAction(editor, ACTION)
   await expect(drawer(editor).locator(`[data-chat-skill="${ENTRY}"]`)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await closeAgent(editor)
   // the requirements, the tasks and a feature document have none (Review with agent stays on them)
   for (const path of [at('/s/csv-export/requirements'), at('/s/csv-export/tasks'), at('/features/exports')]) {
     await openAt(editor, path)
@@ -210,7 +216,7 @@ test('SYNC-2.2: Check design against requirements after Review with agent on a d
   await expect(drawer(editor)).toBeVisible()
   await expect(box(editor)).toHaveValue(REQUEST)
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  await drawer(editor).locator('[data-agent-drawer-close]').click()
+  await closeAgent(editor)
   await editor.setViewportSize({ width: 1280, height: 800 })
 
   // the Commenter sends it; the answer the skill stores; a reload keeps it
@@ -244,6 +250,8 @@ test('SYNC-2.2: the Recommended automation Requirements and design in step: list
     { email: EDITOR, orgRole: 'editor' },
     { email: VIEWER, orgRole: 'viewer' },
   ])
+  // the page of before; what the new one has in its place is the next test
+  await setNewScreens(team, false)
   const built = await buildSkillProject(team, 'greenfield-reports', { editor: EDITOR, fakeGithub })
   await addProjectMember(team, built.projectId, VIEWER, 'viewer')
   const params = { orgId: team.orgId, projectId: built.projectId }
@@ -304,4 +312,75 @@ test('SYNC-2.2: the Recommended automation Requirements and design in step: list
     await setFlag('specs.design_in_step', '--remove-deny-org', team.orgSlug)
   }
   await expect.poll(listedNow, { timeout: 90_000, intervals: [2_000] }).toBe(1)
+})
+
+test('SYNC-2.2: with the new screens it is the line Keep the design in step: a Viewer reads it; two presses make the same automation once, on; its kill switch turns the line off', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [
+    { email: EDITOR, orgRole: 'editor' },
+    { email: VIEWER, orgRole: 'viewer' },
+  ])
+  await setNewScreens(team, true)
+  await connectModel(team)
+  const built = await buildSkillProject(team, 'greenfield-reports', { editor: EDITOR, fakeGithub })
+  await addProjectMember(team, built.projectId, VIEWER, 'viewer')
+  const params = { orgId: team.orgId, projectId: built.projectId }
+  const path = automationsPath(team.orgSlug, built.key)
+  const [editor, viewer] = [team.people[EDITOR]!.page, team.people[VIEWER]!.page]
+  const lineOn = (page: Page) => page.locator('[data-automation-line="design"]')
+  const LINE = en('specs.automations.lines.design.name')
+
+  // a Viewer reads what it does and when, and its switch does nothing
+  await viewer.goto(path)
+  await expect(lineOn(viewer)).toContainText(LINE, { timeout: 30_000 })
+  await expect(lineOn(viewer).locator('[data-line-when]')).toHaveText(en('specs.automations.lines.design.when'))
+  await expect(lineOn(viewer).getByRole('switch', { name: LINE })).toBeDisabled()
+
+  // an Editor: it stands in the lines, and is not recommended a second time below them
+  await editor.goto(path)
+  const button = lineOn(editor).getByRole('switch', { name: LINE })
+  await expect(button).toBeEnabled({ timeout: 30_000 })
+  await expect(editor.locator('[data-recommended-section] [data-recommended]').first()).toBeVisible()
+  await expect(editor.locator(`[data-recommended="${ENTRY}"]`)).toHaveCount(0)
+
+  // the first press asks for the limit of the month, the second one (a double click) makes one automation, on, as the Editor
+  await button.click()
+  const question = editor.locator('[data-line-ask="design"]')
+  await expect(question).toContainText(en('specs.automations.lines.design.what'))
+  await question.locator('[data-line-yes]').dblclick()
+  await expect(button).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 })
+  const listed = (await clientOf(team).call('specs.automations.list', { params })).items.filter((a) => a.name === NAME)
+  expect(listed).toHaveLength(1)
+  expect(listed[0]).toMatchObject({
+    enabled: true,
+    runAs: { userId: team.people[EDITOR]!.userId },
+    trigger: { type: 'document_edited', kinds: ['requirements', 'bugfix', 'design', 'feature'], quietMinutes: 10 },
+    action: { type: 'agent_prompt', skill: ENTRY, tools: { report_difference: 'allow', comment_on_document: 'allow', suggest_spec_change: 'deny', add_comment: 'deny' } },
+  })
+  // the name of the line leads to its page, where the four kinds are chosen
+  await lineOn(editor).getByRole('link', { name: LINE, exact: true }).click()
+  const kindsField = editor.locator('[data-automation-field="kinds"]')
+  await expect(kindsField).toBeVisible({ timeout: 30_000 })
+  for (const k of ['requirements', 'bugfix', 'design', 'feature']) await expect(kindsField.getByLabel(en(`specs.automations.documentKind.${k}`), { exact: true })).toBeChecked()
+  await expect(kindsField.getByLabel(en('specs.automations.documentKind.tasks'), { exact: true })).not.toBeChecked()
+
+  // switched off again, with one press; then its kill switch off for the organisation: the line stays and says why it does nothing
+  await editor.goto(path)
+  await button.click()
+  await expect(button).toHaveAttribute('aria-checked', 'false', { timeout: 30_000 })
+  const missing = lineOn(editor).locator('[data-line-missing]')
+  await expect(missing).toHaveCount(0)
+  const says = async () => {
+    await reloadShown(editor, team, lineOn(editor))
+    return missing.allTextContents()
+  }
+  await setFlag('specs.design_in_step', '--deny-org', team.orgSlug)
+  try {
+    await expect.poll(says, { timeout: 90_000, intervals: [2_000] }).toEqual([expect.stringContaining(en('specs.automations.lines.missing.switchedOff'))])
+    await expect(button).toBeDisabled()
+  } finally {
+    await setFlag('specs.design_in_step', '--remove-deny-org', team.orgSlug)
+  }
+  await expect.poll(says, { timeout: 90_000, intervals: [2_000] }).toEqual([])
+  await expect(button).toBeEnabled()
 })

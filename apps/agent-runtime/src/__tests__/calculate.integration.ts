@@ -112,19 +112,27 @@ describe('in a run', () => {
   })
 
   test('a program runs once more with the same files, and the answer says whether the same came out', async () => {
-    const run = await figures([chartAndTable(), 'import time\nprint(time.time_ns())\nopen("spend.csv", "a").write("more;1\\n")\nopen("now.csv", "w").write(f"a;{time.time_ns()}\\n")'])
-    const [first, second] = (await eventsOf('otto', run)).filter(({ event }) => event.type === 'code.ended')
+    const run = await figures([chartAndTable(), 'import time\nprint(time.time_ns())\nopen("spend.csv", "a").write("more;1\\n")\nopen("now.csv", "w").write(f"a;{time.time_ns()}\\n")', 'print("sum 4.5")'])
+    const [first, second, third] = (await eventsOf('otto', run)).filter(({ event }) => event.type === 'code.ended')
     const before = (await eventsOf('otto', run)).length
     const again = await ask('otto', 'POST', `/runs/${run}/programs/${first!.number}/again`)
     expect(again).toMatchObject({ status: 200, body: { isSame: true, output: { text: 'sum 4.5\n', isSame: true }, exit: 0, brokeOff: null, files: [{ name: 'spend.csv', is: 'same' }, { name: 'spend.png', is: 'same' }] } })
+    // with what it was allowed in the run
+    expect(boxes.processes.seen.at(-1)!.limits).toEqual(boxes.processes.seen[0]!.limits)
     const other = await ask('ada', 'POST', `/runs/${run}/programs/${second!.number}/again`)
     // it began with the files as they were then
     expect(other.body).toMatchObject({ isSame: false, output: { isSame: false }, files: [{ name: 'now.csv', is: 'other' }, { name: 'spend.csv', is: 'same' }] })
+    // and when it wrote nothing this time
+    boxes.processes.ends.push({ kind: 'ended', code: 0, signal: null, output: 'sum 4.5\n', errors: '', files: [], times: { waitedMs: 0, startMs: 1, tookMs: 5 } })
+    expect((await ask('otto', 'POST', `/runs/${run}/programs/${first!.number}/again`)).body).toMatchObject({ isSame: false, output: { isSame: true }, files: [{ name: 'spend.csv', is: 'missing' }, { name: 'spend.png', is: 'missing' }] })
+    // also when only the way it ended is another one
+    boxes.processes.ends.push({ kind: 'ended', code: 3, signal: null, output: 'sum 4.5\n', errors: '', files: [], times: { waitedMs: 0, startMs: 1, tookMs: 5 } })
+    expect((await ask('otto', 'POST', `/runs/${run}/programs/${third!.number}/again`)).body).toMatchObject({ isSame: false, output: { isSame: true }, errors: { isSame: true }, exit: 3, files: [] })
     // the run and its files are as before, and the record of the area says who did it
     expect((await eventsOf('otto', run)).length).toBe(before)
     expect((await ask('otto', 'GET', `/runs/${run}/files`)).body.files).toHaveLength(3)
     const rows = await t.owner`select actor_id as who, details from area_events where type = 'code.run_again' order by number`
-    expect(rows.slice(-2).map(({ who: by, details }: any) => [by, details.run])).toEqual([[who.otto.id, run], [who.ada.id, run]])
+    expect(rows.slice(-4).map(({ who: by, details }: any) => [by, details.run])).toEqual([[who.otto.id, run], [who.ada.id, run], [who.otto.id, run], [who.otto.id, run]])
   })
 
   test('only a person who sees what a program printed lets it run again, and only one at a time', async () => {

@@ -8,10 +8,12 @@ export interface AnswersThere {
   /** Also what cannot be undone. */
   alsoForGood: boolean
   questions: boolean
+  /** The bot says that something waits, and people answer it in the Console. For a chat program in which nobody answers anything (CHN-4). */
+  tellsWhatWaits: boolean
 }
-export const NOTHING_THERE: AnswersThere = { approvals: 'none', alsoForGood: false, questions: false }
+export const NOTHING_THERE: AnswersThere = { approvals: 'none', alsoForGood: false, questions: false, tellsWhatWaits: false }
 
-export const asksThere = ({ approvals, questions }: AnswersThere): boolean => approvals !== 'none' || questions
+export const asksThere = ({ approvals, questions, tellsWhatWaits }: AnswersThere): boolean => approvals !== 'none' || questions || tellsWhatWaits
 
 export function maySayYesThere({ approvals, alsoForGood }: AnswersThere, { effect, amount }: Pick<ApprovalView, 'effect' | 'amount'>): boolean {
   if (approvals === 'none' || (effect !== 'reversible' && !alsoForGood)) return false

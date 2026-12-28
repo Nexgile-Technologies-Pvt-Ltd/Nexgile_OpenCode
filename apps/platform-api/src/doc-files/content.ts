@@ -101,8 +101,10 @@ export interface DocFileHead {
   language: string
   words: DocFileWords
   appendices: DocFileAppendix[]
-  /** The paper of a PDF without a template; A4 when nothing is said. */
+  /** The paper of a PDF without a template, and of a file of one page; A4 when nothing is said. */
   paper?: 'a4' | 'letter'
+  /** Everything on one page of `paper`, a Word file too: the contents are left out, and type and margins are as small as it takes (`one-page.ts`). */
+  isOnePage?: true
   /** False for a short PDF: no list of what is in it, and the text begins under the title. */
   hasContents?: false
   /** ISO. A file about something frozen says that it was made then, and is the same file each time (Word only); else it is made now. */

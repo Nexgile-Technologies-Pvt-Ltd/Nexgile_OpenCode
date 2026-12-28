@@ -4,6 +4,7 @@
  * taken along with it.
  *
  * - At the end is who scrolled there, who just asked something, and who opened a chat and sees its end without scrolling.
+ *   A new chat, where nobody asked yet, stays at its top.
  * - Taken along means: just as far as the end of the answer shows. The question box under it makes room, so that it does not push
  *   the list out at the top.
  * - While the person writes in the question box, the box is what stays. Where the box has a place of its own at the lower end (#1854,
@@ -129,7 +130,8 @@ export function keepPlace(list: HTMLElement): () => void {
     const now = questions()
     if (now > asked) follows ||= sawEnd
     asked = now
-    const follow = follows && !writtenIn() && !(pressed && is !== null) ? endShown() : null
+    // a new chat has no end to be taken along to: it begins at its top, however much comes under it
+    const follow = follows && list.querySelector(ANY) !== null && !writtenIn() && !(pressed && is !== null) ? endShown() : null
     const to = scrollFor({ follow, was: stays?.top ?? null, is }, scroller)
     if (to !== null) {
       scroller.scrollTop = to

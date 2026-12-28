@@ -357,11 +357,15 @@ describe('the numbers of the month', () => {
     expect((await overview(p)).figures.waited).toEqual({ now: 1, before: 0, open: 2 })
     expect(await whole(p, 'waited', month)).toMatchObject({ ids: [asks!.id], total: 1 })
     expect(await facts(p, id)).toMatchObject({ runs: 2, waiting: 2 })
+    // the list says at each run whether it waits, for its status is `running` either way
+    const waits = async () => Object.fromEntries((await runsOf(P.viewer, p, `?month=${month}`)).body.items.map((i: { run: { id: string; status: string }; waits: boolean }) => [i.run.id, [i.run.status, i.waits]]))
+    expect(await waits()).toEqual({ [asks!.id]: ['running', true], [works!.id]: ['running', false] })
     // answered: it works again; one that ended waits for nobody, whatever its cloud run said last
     await w.t.admin`update work_item_runs set status = 'running' where automation_run_id = ${asks!.id}`
     await w.t.admin`update automation_runs set status = 'canceled', finished_at = now() where id = ${old!.id}`
     expect((await overview(p)).figures.waited).toEqual({ now: 0, before: 0, open: 0 })
     expect(await facts(p, id)).toMatchObject({ runs: 2, waiting: 0 })
+    expect(await waits()).toEqual({ [asks!.id]: ['running', false], [works!.id]: ['running', false] })
   })
 
   test('failed or refused three times in a row: why the last time; a run that ended well clears it', async () => {

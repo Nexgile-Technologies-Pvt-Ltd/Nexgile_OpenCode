@@ -21,7 +21,7 @@ const LOOK_AFTER_FAILURE_MS = 60_000
 /** The code of the entry for operators, one for each connection. */
 export const ACCOUNT_TROUBLE = 'connection.account'
 
-export type SignInWay = 'key' | 'program' | 'area' | 'person'
+export type SignInWay = 'key' | 'program' | 'area' | 'person' | 'service_account'
 
 /** One ready connection of an area. */
 export interface Standing {
@@ -38,6 +38,8 @@ export interface Standing {
   /** What the connection allows, and its account may not do. Null: nothing is missing, or nobody says what it may do. */
   lacks: Lacking | null
   allows: Allowed
+  /** In whose names a service account may work. Null: it is none. */
+  actsFor: string[] | null
   /** How many people have connected an account of their own. Null: nobody does here. */
   people: number | null
   /** When an agent or a workflow worked with it the last time, to the minute. */
@@ -158,14 +160,14 @@ export class ReadyConnections {
       // what somebody agreed to is known without a look
       const granted = scope ?? look?.granted ?? null
       return [{ row, open, granted, standing: { connection, app: open.app.id, system: open.app.name, way, account: 'state' in account ? account : null, look: look && { problem: look.problem, account: look.account, at: look.at }, lacks: rightsLackingIn(open, granted),
-        allows: allowedIn(open), people: way === 'person' ? (people.get(row.name) ?? 0) : null, usedAt: uses.get(row.name) ?? null, fields: open.fields, isMadeUp: row.settings.made_up !== undefined,
+        allows: allowedIn(open), actsFor: open.acts_for ? [...open.acts_for] : null, people: way === 'person' ? (people.get(row.name) ?? 0) : null, usedAt: uses.get(row.name) ?? null, fields: open.fields, isMadeUp: row.settings.made_up !== undefined,
       } }]
     })
   }
 }
 
 const allowedIn = ({ allowed: { actions, starts }, only }: OpenApp): Allowed => ({ actions: actions && [...actions], starts: starts && [...starts], only })
-const wayOf = (signIn: unknown): SignInWay => (typeof signIn === 'object' && signIn !== null ? (['program', 'area', 'person'] as const).find((way) => way in signIn)! : 'key')
+const wayOf = (signIn: unknown): SignInWay => (typeof signIn === 'object' && signIn !== null ? (['program', 'area', 'person', 'service_account'] as const).find((way) => way in signIn)! : 'key')
 const isSame = (a: Standing['account'], b: Standing['account']): boolean => a?.state === b?.state && a?.connectedAt?.getTime() === b?.connectedAt?.getTime()
 
 /** What of a system the packages use, by the ids of the catalogue. */

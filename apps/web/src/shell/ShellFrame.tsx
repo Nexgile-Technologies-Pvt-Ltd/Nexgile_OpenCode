@@ -52,7 +52,9 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
         href="#main"
         onClick={(event) => {
           event.preventDefault()
-          document.getElementById('main')?.focus()
+          // A project's menu stands in `main` too, before the page: one press goes past it as well
+          const target = main.current!.querySelector<HTMLElement>('[data-skip-target]') ?? main.current!
+          target.focus()
         }}
         className="sr-only z-modal rounded-md border border-border bg-background px-3 py-2 text-label font-medium text-foreground shadow-elev-2 focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         data-skip-link=""

@@ -91,7 +91,8 @@ export function placesIn(files: PackageFiles, file: string): ((of: Pick<Problem,
 function sourceOf(files: PackageFiles, file: string): { at: ReturnType<typeof placesOf>; content: Content } | undefined {
   const bytes = files.get(file)
   const part = partOfPath(file)
-  if (!bytes || !part) return undefined
+  // a file of Word, Excel or PowerPoint has no lines
+  if (!bytes || !part || part.part === 'templates') return undefined
   const decoded = decode(bytes)
   if (!decoded.ok) return undefined
   const content = contentOf(PACKAGE_PARTS[part.part].format, decoded.file.text)
@@ -174,7 +175,7 @@ export function readPackage(files: PackageFiles, memory?: PackageMemory): ReadRe
     const { part } = place
     if (PACKAGE_PARTS[part].format === 'file') {
       const all = files.get(path)!
-      if (all.byteLength > PACKAGE_LIMITS.fileBytes) refuse(path, 'too_large', tooLarge(all.byteLength))
+      if (all.byteLength > PACKAGE_LIMITS.fileBytes) refuse(path, 'too_large', tooLarge(all.byteLength, part))
       else {
         contents.set(path, wordsOf(all))
         put(place, contents.get(path))

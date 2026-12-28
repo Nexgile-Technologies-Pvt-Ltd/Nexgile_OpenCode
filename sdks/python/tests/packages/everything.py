@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
+from pathlib import Path
 
 from nexgile_adk import (
     Step,
@@ -45,6 +46,7 @@ from nexgile_adk import (
     skill,
     source,
     start,
+    template,
     testing,
     thing,
     workflow,
@@ -344,6 +346,7 @@ helper = agent(
 count = script(
     "count", 'def run(input):\n    return input.get("a", 0) + 1\n', input={"a": data.integer(optional=True)}, output=data.integer(), seconds=5, memory_mb=128
 )  # fmt: skip
+letter = template("everything.docx", Path("../../../../packages/agent-spec/fixtures/v1/everything/templates/everything.docx"))
 count_again = script(
     "count-again", "export const run = ({ a = 0 }) => a + 1\n", language="javascript", input={"a": data.integer(optional=True)}, output=data.integer()
 )  # fmt: skip
@@ -446,7 +449,22 @@ def everything(w: Steps) -> Mapping[str, Value]:
         retry=retry(1, "1s"),
         on_failure="stop",
     )
-    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[counted], when=True, on_failure="stop")
+    w.write_file(
+        "letter",
+        "Letter",
+        template=letter,
+        input={"orderId": "a", "lines": look.output.lines},
+        as_="pdf",
+        language="de",
+        description="Then.",
+        after=[counted],
+        when=True,
+        retry=retry(2, "1s"),
+        on_failure="stop",
+    )
+    w.write_file("words", "Words", content="Order {{orderId}}", input={"orderId": "a"}, as_="txt")
+    table = w.write_file("table", "Table", rows=every.output, columns={"status": "Status"}, as_="csv")
+    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[table], when=True, on_failure="stop")
     w.end("closed", id="over", description="Last.", after=[more], when=True, state="done", message=f"Closed {w.input.orderId}.")
     with w.on_failure():
         w.end("failed", state="failed")

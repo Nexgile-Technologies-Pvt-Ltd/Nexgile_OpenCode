@@ -30,7 +30,8 @@ let program: Program
 let kinds: Map<string, Kind>
 
 beforeAll(async () => {
-  t = await createInstallation(withFeatures(...AREA_FEATURES))
+  // a database of this machine can be tried: the settings file allows it
+  t = await createInstallation((text) => withFeatures(...AREA_FEATURES)(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   kinds = await everybody()
 })
@@ -109,7 +110,7 @@ describe('every route', () => {
       if (answer.status !== entry.status && route.errorsAs === 'json-rpc') expect(answer.body).toMatchObject({ jsonrpc: '2.0', id: null, error: { code: answer.status, message: expect.any(String), data: { code: expect.any(String) } } })
       else if (answer.status !== entry.status) expect(answer.body.error.code).toBeString()
       expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
-      expect(answer.headers.get('cache-control')).toBe('no-store')
+      expect(answer.headers.get('cache-control')).toBe(entry.cache ?? 'no-store')
     }
     expect(found).toEqual(right)
     // A route is asked by about 45 kinds of callers, each with a request made for it. Alone that takes up to 2.5 seconds, and beside

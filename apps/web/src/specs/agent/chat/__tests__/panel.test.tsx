@@ -595,6 +595,16 @@ describe('AGT-1: the Agent page and the drawer', () => {
     expect(drawer).not.toContain('md:max-h-[60vh]')
   })
 
+  test('beside a document the question box has its place at the lower end from the start, with the starts of a new chat above it (PGE-3)', () => {
+    const [above, dock] = view({ chatId: null, messages: [] }, { layout: 'dock', starters: true }).split('data-chat-dock=""')
+    expect(above).toContain('data-spec-starters=""')
+    for (const part of ['data-chat-form=""', 'data-chat-question=""', 'data-chat-send=""']) expect([above!.includes(part), dock!.includes(part)]).toEqual([false, true])
+    // what everybody reads before the first question is on the page
+    expect(dock).not.toMatch(/class="sr-only" data-chat-hint=""/)
+    expect(view({}, { layout: 'dock', setup: 'Connect a model' })).not.toContain('data-chat-dock')
+    expect(view({ chatId: null, messages: [] }, { starters: true })).not.toContain('data-chat-dock')
+  })
+
   test('the chip shows above the question box, not in place of the setup card', () => {
     const chip = createElement('span', { 'data-test-chip': '' }, 'About AGT-7')
     expect(view({}, { chip })).toMatch(/data-test-chip=""[\s\S]*data-chat-question=""/)

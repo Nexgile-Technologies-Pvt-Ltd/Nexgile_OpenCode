@@ -45,6 +45,7 @@ import { ConsoleGuard } from '../../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../../support/load.ts'
 import { signedInRequestContext, signInAs } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
+import { en } from '../../support/session-checks.ts'
 import { buildBigProject, type BigProject, type BigProjectOptions } from './big-project.ts'
 import { commentsBeside } from './side-panel.ts'
 
@@ -232,6 +233,9 @@ export async function apiTokenOf(team: Pick<SpecsTeam, 'orgId'>, email: string, 
 
 /** Whether this run has the new screens on for every team. */
 export const HAS_NEW_SCREENS = process.env.NEXGILE_E2E_NEW_SCREENS === '1'
+
+/** What a sentence calls a document of a spec: the name on its tab on the new screens, its file before them. */
+export const documentCalled = (kind: 'requirements' | 'bugfix' | 'design' | 'tasks'): string => (HAS_NEW_SCREENS ? en(`specs.approvals.document.${kind}`) : `${kind}.md`)
 
 /** Switches the new screens on or off for the team's organisation, and waits until its people are told so. An open page follows within a minute, a loaded one at once. */
 export async function setNewScreens(team: SpecsTeam, isOn: boolean): Promise<void> {

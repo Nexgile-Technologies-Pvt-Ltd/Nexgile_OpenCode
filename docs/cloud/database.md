@@ -1979,6 +1979,17 @@ The base tables:
 - `0507_studio_case_tests.sql` (QUA-3, [case tests](../agents/case-tests.md)) adds `studio_case_tests` on the tenant convention, with `project_access`:
   the tests out of real cases that the connected Runtimes propose for a project, each with its file, the release with which the case ran, and what a
   person decided about it. The id is the Runtime's own, so that the same one can come twice. Expand only.
+- `0508_studio_try_pins.sql` (FLW-10, [try a draft](../agents/try-a-draft.md#pinned-answers)) adds `studio_try_pins`, on the tenant convention with
+  `project_access`: an answer that a step or a system gave in a try, for the next tries of a person or of everybody in the project, encrypted
+  with the organisation's key. One's own go with the membership, and all of them 90 days after the last try that had them. `studio_tries.pins`: with
+  how many of them a try began. Expand only.
+- `0509_document_summaries.sql` (PGE-7, [../specs/one-page-summary.md](../specs/one-page-summary.md)) adds `document_summaries` on the tenant
+  convention, with `area_limit` and `private_area`: which product documents are one-page summaries, of what, the ids of what their statements rest
+  on with a hash of each as it was, and who said that the page is right, of which text. It goes with its document. Expand only.
+- `0510_studio_test_numbers.sql` (QUA-6, [the trend over all versions](../agents/test-report.md#over-all-versions)) adds `studio_test_numbers` on the tenant
+  convention, with `project_access`: what every test report of a project comes down to, and which tests began to fail or to pass with it. The rows
+  stay when `studio_test_reports` lets go of the report, so nothing refers to it. Studio fills in the reports of before when somebody looks at the
+  trend. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

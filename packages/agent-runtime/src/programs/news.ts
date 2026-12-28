@@ -19,8 +19,10 @@ export interface RunNewsDeps {
   store: Store
   clock: Pick<Clock, 'now' | 'waitUntil'>
   log: { warn(event: string, details: Record<string, string | number | null>): void }
-  /** The areas in which the part is switched on. */
+  /** The areas in which somebody can follow runs. */
   areas: readonly string[]
+  /** Those of them in which addresses are called too. */
+  calling: readonly string[]
   /** New calls stand in the list of an area. */
   onCalls(areaId: string): void
 }
@@ -66,14 +68,14 @@ export class RunNews {
 
   /** True: there may be more at once. */
   async round(): Promise<boolean> {
-    const { store, areas, onCalls } = this.deps
+    const { store, areas, calling: callingAreas, onCalls } = this.deps
     let isMore = false
     const waiting = new Set(await store.asAdministrator((tx) => listAreasWithNews(tx), 'programs.areas'))
     for (const areaId of areas) {
       if (waiting.has(areaId)) {
         const { count, calls } = await store.inArea(areaId, async (tx) => {
           const news = await numberNews(tx, AT_ONCE)
-          const calling = (news ?? []).filter(({ type }) => (CALLING_TYPES as readonly string[]).includes(type))
+          const calling = callingAreas.includes(areaId) ? (news ?? []).filter(({ type }) => (CALLING_TYPES as readonly string[]).includes(type)) : []
           if (calling.length === 0) return { count: news?.length ?? 0, calls: 0 }
           const runs = [...new Set(calling.map(({ runId }) => runId))]
           const calls = callsFor(areaId, calling, { runs: await listRunsOfNews(tx, runs), hear: await listWebhooksThatHear(tx), ofRuns: await listRunWebhooks(tx, runs) })

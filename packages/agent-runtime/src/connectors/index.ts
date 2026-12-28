@@ -68,6 +68,8 @@ export interface Connectors {
    * Null when there is no such connection, or nobody can speak with its kind.
    */
   test(asked: TestAsked): Promise<ConnectionTest | null>
+  /** The same of a database with settings and a secret that nobody has saved yet. Nothing of them stays. */
+  tryDatabase: SqlConnector['tryOut']
   /** The same of a ready connection, with what the system said about its account. */
   testAccount: AppConnector['tested']
   /** For the page of a ready connection: whose account it has, and which rights are missing. It changes nothing. */
@@ -103,7 +105,7 @@ export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
-export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, type WayToSignIn } from './forms.ts'
+export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, titleOfDatabase, type WayToSignIn } from './forms.ts'
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
@@ -194,6 +196,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
       const row = await rowOf(asked.areaId, asked.connection)
       return (await (row && byKind.get(row.kind))?.test?.(asked)) ?? null
     },
+    tryDatabase: sql.tryOut,
     testAccount: app.tested,
     accountOf: app.account,
     happened: app.happened,
