@@ -4,11 +4,12 @@
  */
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { questionOf, readOf } from '@nexgile/agent-runtime/observations'
-import { namesOfIds, placesOfReceipts, type PersonInArea, type ReceiptPlace } from '@nexgile/agent-runtime/store'
+import { getRunFacts, namesOfIds, placesOfReceipts, type PersonInArea, type ReceiptPlace } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Time } from '../http/fields.ts'
 import type { Runtime } from '../runtime.ts'
-import { othersReadsOf } from '../runs/others-data.ts'
+import { accessOf, looksAs, othersReadsOf } from '../runs/others-data.ts'
+import { packageOf } from '../runs/packages.ts'
 
 /** How many answers one approval shows, and how much text all of them together have. The run has everything. */
 export const MOST_SEEN = 30
@@ -21,7 +22,7 @@ export const Seen = z.object({
   /** `read`: a system was asked. `action`: something that the run did before. `unknown`: the record does not have it. */
   source: z.object({ kind: z.enum(['read', 'action', 'unknown']), id: z.string() }),
   at: Time.nullable(),
-  /** In whose name it was read: this person can see it there, and others perhaps not. */
+  /** With whose own access it was read: this person can see it there, and others perhaps not. Null: with an account of the application. */
   forPerson: z.string().nullable(),
   /**
    * - `other_person`: it was read with the own access of `forPerson`, so nobody else sees it here, but for auditors
@@ -63,6 +64,8 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
     }
   }
 
+  const facts = await store.inArea(areaId, (tx) => getRunFacts(tx, runId), 'inbox.data')
+  const pack = facts && (await packageOf(runtime, areaId, facts.release.digest))
   const found = new Set(places.map(({ receipt }) => receipt))
   const missing = wanted.filter((receipt) => !found.has(receipt))
 
@@ -82,7 +85,7 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
       seen.push(notHere(receipt))
       continue
     }
-    const forPerson = request?.forPerson ?? null
+    const forPerson = request && (request.tool.kind === 'action' ? looksAs : accessOf)(pack, request.tool.id) !== 'itself' ? request.forPerson : null
     const size = JSON.stringify(done.event.output).length
     const values = done.personalDataDeleted ? 'deleted' : isOthers(place) ? 'other_person' : done.leftOutBytes !== undefined || bytes + size > MOST_BYTES ? 'too_large' : 'shown'
     if (values === 'shown') bytes += size

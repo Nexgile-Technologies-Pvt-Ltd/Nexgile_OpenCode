@@ -267,6 +267,26 @@ When a business system [asks something back](mcp.md#a-server-that-asks-back), th
 
 When a system did not say whether an action happened, and the Runtime cannot ask it, a person has to look there (`inbox/unknown`). The page shows what was sent, with which number the system got it, and what the system said last. The person says "It happened", "It did not happen" or "I cannot tell", and writes where they looked and what they saw. After "I cannot tell" it stays open, and the next person reads the sentence. Operators answer, auditors read. When the system was asked with the own access of a person, only this person and auditors read what it said; the others read its code and whose access it was. What turned out otherwise later (it happened after all, or twice) stands in the same list until an operator has taken note of it.
 
+## A conversation
+
+`areas/<area>/conversations/<id>` shows a [conversation](conversations.md) to the person whose it is, in an area with the part `chat`. For everybody else it does not exist. There is no list of them yet: that comes with the [page for employees](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986).
+
+| What | How |
+| --- | --- |
+| An answer | Its words appear while the agent writes them. The page stays at its end, unless the person has gone up to read or is filling in a card |
+| What the agent used | One line, such as "looked up 2 things, did 1 thing". Behind it a line for each tool, with how long it worked, and behind that what it was asked and what came back, for whoever may see that |
+| A card | Where the agent asked, between its words. The person who may say yes sees the values that will be used, whether it can be undone, and until when. **More about it** has what the page of [an approval](#an-approval) shows besides. A question has its form there, with the same fields as in the inbox |
+| Somebody else has to decide | The card says who, and nothing of the values. The person goes on writing. What becomes of it stands behind that, with the message to which it belongs |
+| **Stop** | Ends what is being written. **Stop this answer** ends one that waits for somebody, and takes back what they were asked |
+| An answer that failed | Why, in one sentence, and **Try again** when that can help |
+
+- **It is one approval, in two places.** An answer in the conversation is in the inbox within two seconds, and the other way round, also when an entry is open there.
+- **Before a yes goes out**, the page asks the business system once more. When something is different from what the card shows, the yes is not sent, and the card shows what is different. The Runtime asks a system at most every 10 seconds; if something changes in between, the gateway sees it right before the action, does nothing, and the agent asks anew.
+- **A message is sent once**, however often somebody presses, and what was written stays until the Runtime has it.
+- **Read out** are each answer, once and when it is whole, and each new card. Words that come one after the other are not.
+
+The code is in `src/chat`: `talk.ts` keeps the messages and follows what happens, `entries.ts` puts the answers and the cards in their order, `words.ts` says how things stand, and `pages/TalkView.tsx` draws it. A page that shows a conversation somewhere else, such as beside a list, takes `useTalk` and `<TalkView>`. The cards, and what stands behind a tool, are loaded when the first one comes, with parts of the inbox.
+
 ## Starts
 
 The page **Starts** (`areas/<area>/starts`) lists what starts runs in the area, for each workflow of the active releases: people, programs, the events of other systems with their address, and schedules with their next and their last time, in the zone of the schedule. It says how many runs wait in the line of a start and since when, when a stop holds a schedule, when the settings name no secret for a start, so that all of its events are refused, and which roles may use a start beside operators and builders. With more than ten starts the page has a search for the workflow, the package and the name of a start, and the address keeps it. [starts.md](starts.md) explains each of them.

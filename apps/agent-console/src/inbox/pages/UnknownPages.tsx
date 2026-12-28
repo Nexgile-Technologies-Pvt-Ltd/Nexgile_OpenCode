@@ -18,7 +18,7 @@ import { placeOf } from '../../runs/words.ts'
 import { nameIn } from '../../runs/types.ts'
 import { isBlocked, useSend } from '../use-send.ts'
 import { toolName, type Unknown } from '../words.ts'
-import { Sentences, useNeeded } from './Decide.tsx'
+import { Sentences, useNeeded } from './SayNo.tsx'
 import { CaseLine, Section, SendingNotice, type InboxPlace } from './parts.tsx'
 import { LongText, OutsideBox, Quote, Values } from './Values.tsx'
 

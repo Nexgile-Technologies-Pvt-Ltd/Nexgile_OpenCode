@@ -539,19 +539,21 @@ export class Conversations {
       const state = stateOf(turn)
       const written = answer && (turn.answered || answer.text !== '') ? { text: isOwn ? await eyes.read(answer.text) : answer.text, sources: answer.sources } : null
       const steps = answer?.steps ?? NO_STEPS
+      // what the person reads can be shorter or longer than what is kept: a sign stands for a name
+      const placeOf = async (from: number): Promise<number> => (isOwn && from > 0 ? (await eyes.read(answer!.text.slice(0, from))).length : from)
+      const placeOfAsked = (id: string): Promise<number> => placeOf(steps.asked?.find((one) => one.id === id)?.from ?? 0)
       const did = [
         ...toolParts(steps, tools.filter(({ runId }) => runId === turn.runId), ({ kind, id }) => (kind === 'read' ? pkg?.reads[id] : kind === 'action' ? pkg?.actions[id] : undefined)?.title ?? id, turn.endedAt !== null || state === 'stopped' || state === 'answered')
           .map((part) => ({ kind: 'tool' as const, ...part })),
-        ...asked.approvals.filter(({ runId }) => runId === turn.runId).map((one) => ({ kind: 'approval' as const, ...approvalPart(one, asked, pkg) })),
-        ...asked.questions.filter(({ runId }) => runId === turn.runId).map((one) => ({ kind: 'question' as const, ...questionPart(one, asked) })),
+        ...(await Promise.all(asked.approvals.filter(({ runId }) => runId === turn.runId).map(async (one) => ({ kind: 'approval' as const, ...approvalPart(one, asked, pkg), from: await placeOfAsked(one.id) })))),
+        ...(await Promise.all(asked.questions.filter(({ runId }) => runId === turn.runId).map(async (one) => ({ kind: 'question' as const, ...questionPart(one, asked), from: await placeOfAsked(one.id) })))),
       ].sort((a, b) => a.at.getTime() - b.at.getTime())
       messages.push({
         number: turn.number * 2, turn: turn.number, role: 'agent', at: turn.answeredAt ?? turn.endedAt ?? turn.saidAt, isReadable: turn.answered === null || answer !== null, state,
         problem: state === 'failed' ? problemOfAnswer(turn.errorCode) : null, canTryAgain: isOwn && mayTryAgain(turn, row),
         waitsFor: turn.waitsForBudget && timeZone !== undefined ? toldOf(turn.waitsForBudget as unknown as BudgetStop, { timeZone, does: 'waits', isTheirs: isOwn }) : null,
         release: { version: turn.releaseVersion, digest: turn.releaseDigest }, isNewer: turn.isNewer, tokens: turn.tokens, costUsd: turn.costUsd, runId: turn.runId,
-        // what the person reads can be shorter or longer than what is kept: a sign stands for a name
-        later: await Promise.all(steps.later.map(async ({ from, after }) => ({ from: isOwn ? (await eyes.read(answer!.text.slice(0, from))).length : from, after }))),
+        later: await Promise.all(steps.later.map(async ({ from, after }) => ({ from: await placeOf(from), after }))),
         parts: [
           ...did,
           ...(written ? [{ kind: 'text' as const, text: written.text }, ...(await Promise.all(written.sources.map(async (source): Promise<MessagePart> => ({ kind: 'source', ...source, title: isOwn ? await eyes.read(source.title) : source.title }))))] : []),

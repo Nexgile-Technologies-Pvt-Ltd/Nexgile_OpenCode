@@ -8,31 +8,12 @@ import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Clock, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { Program } from '../program.ts'
 import { addPerson } from './callers.ts'
-import { asksFor, decide, helpdeskFiles, helpdeskIn, HelpdeskWorld, Talker, type Took, wordsOf } from './helpdesk.ts'
+import { asksFor, decide, helpdeskIn, HelpdeskWorld, Talker, type Took, withDamage, wordsOf } from './helpdesk.ts'
 import { TalkWindow } from './talk-window.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 setDefaultTimeout(60_000)
-
-/** A rule that a person decides, with a form of every kind of field that a rule can have. */
-const DAMAGE = `id: damage
-title: Is the parcel damaged?
-description: Look at the picture of the parcel and say what you see.
-input: { type: object, properties: { invoiceId: { type: string } }, required: [invoiceId] }
-output:
-  type: object
-  properties:
-    seen: { type: string, title: What do you see?, enum: [whole, dented, broken] }
-    lost: { type: string, title: What is lost, format: decimal, currency: EUR, maximum: "500.00" }
-    words: { type: string, title: In your words, maxLength: 200 }
-  required: [seen]
-decided_by: role:employee
-state: approved
-source: { kind: document, ref: returns.md }
-owner: role:finance-head
-valid: { from: 2026-01-01, until: null }
-`
 
 const world = new HelpdeskWorld()
 let t: TestInstallation
@@ -59,10 +40,7 @@ const DAY_MS = 86_400_000
 beforeAll(async () => {
   t = await createInstallation(world.settings)
   program = await t.start({ fetch: world.fetch, clock })
-  await helpdeskIn(program, {
-    files: new Map([...helpdeskFiles(), ['ontology/rules/damage.yaml', new TextEncoder().encode(DAMAGE)]]),
-    change: { 'agents/refunds.yaml': ['tools: [read:get-invoice,', 'tools: [rule:damage, read:get-invoice,'] },
-  })
+  await helpdeskIn(program, withDamage())
   const talker = async (name: string, ...roles: string[]) => new Talker(() => program, await addPerson(program, name, { finance: roles }, { endsAt: new Date(Date.now() + 20 * DAY_MS) }))
   ;[mia, tom, lena, olga, nora] = await Promise.all([talker('Mia', 'employee'), talker('Tom', 'employee'), talker('Lena', 'finance-lead'), talker('Olga', 'operator'), talker('Nora', 'employee', 'finance-lead')])
 })
@@ -114,7 +92,8 @@ describe('an action', () => {
     expect(card).toMatchObject({ id, title: 'Book a refund', role: 'employee', effect: 'final', state: 'open', peopleNeeded: 1, decisions: [], you: { may: true, why: null, sees: 'shown' } })
     expect(card.call).toBe(partsOf(waiting, 'tool')[1].call)
     const { body: shown } = await mia.ask('GET', `/approvals/${id}`)
-    expect(shown).toMatchObject({ values: 'shown', input: { invoiceId: invoice, amount: '120.00' } })
+    // the agent works for her, and reads with the account of the application all the same
+    expect(shown).toMatchObject({ values: 'shown', input: { invoiceId: invoice, amount: '120.00' }, seen: [{ source: { kind: 'read', id: 'get-invoice' }, values: 'shown', forPerson: null }] })
 
     const answers = await Promise.all([decide(mia, id, { answer: 'yes' }), decide(mia, id, { answer: 'yes' }), decide(mia, id, { answer: 'yes' })])
     expect(answers.map(({ body }) => body.outcome).sort()).toEqual(['late', 'late', 'taken'])
@@ -128,6 +107,17 @@ describe('an action', () => {
     // a yes much later, from a window that was left open
     expect((await decide(mia, id, { answer: 'yes' })).body.outcome).toBe('late')
     expect(world.refunds).toHaveLength(1)
+  })
+
+  test('that was done in another conversation is not done again, and the line of it says so', async () => {
+    world.script = ({ answers }) => (answers.length === 0 ? book(invoice, '120.00') : 'It is booked.')
+    const first = await mia.begin(`Please pay 120 back for ${invoice}.`)
+    await decide(mia, await asksFor(mia, first), { answer: 'yes' })
+    expect(partsOf(await mia.answer(first), 'tool')).toMatchObject([{ state: 'done', id: expect.any(String) }])
+    const second = await tom.answer(await tom.begin(`Please pay 120 back for ${invoice}.`))
+    expect(partsOf(second, 'approval')).toEqual([])
+    expect(partsOf(second, 'tool')).toMatchObject([{ state: 'before', id: null, title: 'Book a refund' }])
+    expect(booked()).toEqual([[invoice, '120.00']])
   })
 
   test('of somebody else: the conversation says who is asked and nothing that is not for its person, and hears of the answer within two seconds', async () => {
@@ -174,6 +164,8 @@ describe('an action', () => {
     const words = wordsOf(answer)!
     expect(words).toStartWith('I ask you first.')
     expect(words).toEndWith('It is booked now.')
+    // the card stands between what was said before it was asked and what came after
+    expect(partsOf(answer, 'approval')).toMatchObject([{ id, from: 'I ask you first.'.length }])
     expect(answer.later).toEqual([{ from: 'I ask you first.'.length, after: next.turn }])
     expect(booked()).toEqual([[invoice, '99.95']])
     // in the file, too, it stands where the person reads it
@@ -280,13 +272,20 @@ describe('what a tool has read', () => {
   })
 })
 
-test('whoever talks gets the email that something waits for them only when they do not answer for ten minutes, and everybody else gets it at once', async () => {
+test('whoever talks gets the email that something waits only when they do not answer for ten minutes, and so do the others while that answer is enough; whoever has to answer instead gets it at once', async () => {
   world.script = ({ answers }) => (answers.length === 0 ? book(invoice, '30.00') : 'It is booked.')
   const took = await mia.begin(`Please pay 30 back for ${invoice}.`)
   const id = await asksFor(mia, took)
-  const mails = (await t.owner`select person_id as person, next_at > ${new Date(clock.now().getTime() + 5 * 60_000)} as "isLater" from notices where about_id = ${id}`) as Array<{ person: string; isLater: boolean }>
-  expect(mails.find(({ person }) => person === mia.who.id)).toMatchObject({ isLater: true })
-  expect(mails.find(({ person }) => person === tom.who.id)).toMatchObject({ isLater: false })
+  const mailsOf = async (about: string) => new Map(((await t.owner`select person_id as person, next_at > ${new Date(clock.now().getTime() + 5 * 60_000)} as "isLater" from notices where about_id = ${about}`) as Array<{ person: string; isLater: boolean }>).map(({ person, isLater }) => [person, isLater]))
+  const mails = await mailsOf(id)
+  expect([mia, tom].map(({ who }) => mails.get(who.id))).toEqual([true, true])
   await decide(mia, id, { answer: 'yes' })
   await mia.answer(took)
+
+  world.script = ({ answers }) => (answers.length === 0 ? large(invoice, '600.00') : 'It is not booked.')
+  const other = await mia.begin(`Please pay 600 back for ${invoice}.`)
+  const theirs = await asksFor(mia, other)
+  expect((await mailsOf(theirs)).get(lena.who.id)).toBe(false)
+  await decide(lena, theirs, { answer: 'no', reason: 'Too much' })
+  await mia.answer(other)
 })

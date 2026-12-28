@@ -17,11 +17,11 @@ import { KnownPart, Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { filterOf, queryOf, searchOf, WITHIN, type Filter } from '../filter.ts'
+import { oftenIn } from '../often.ts'
 import { stillList } from '../still-list.ts'
 import { deedOf, roleName, type Entry } from '../words.ts'
 import { Until, type InboxPlace } from './parts.tsx'
 
-const EVERY_MS = 5000
 /** A deadline so near stands out. */
 const SOON_MS = 4 * 3_600_000
 
@@ -34,11 +34,12 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
   const filter = filterOf(asked)
   const after = asked.get('after')
   const go = (next: Filter, from: string | null = null): void => address.go(areaPath(place.area.id, 'inbox') + searchOf(next, from))
-  const counted = useAnswer('inbox.count', { params: { area: place.area.id } }, { every: EVERY_MS }).data
+  const every = oftenIn(place.area)
+  const counted = useAnswer('inbox.count', { params: { area: place.area.id } }, { every }).data
   const key = searchOf(filter, after)
   // "in the next 24 hours" from when the list was opened: a time that goes on would be another question each time
   const query = useMemo(() => queryOf(filter, after, Date.now()), [key])
-  const known = useAnswer('inbox.list', { params: { area: place.area.id }, query }, { every: EVERY_MS })
+  const known = useAnswer('inbox.list', { params: { area: place.area.id }, query }, { every })
   const nothing = t(filter.search ? 'inbox.list.notFound' : key === '' ? 'inbox.list.empty' : 'inbox.list.nothing')
   const roles = [...new Set([...place.area.roles, ...(filter.who.startsWith('role:') ? [filter.who.slice(5)] : [])])]
   return (

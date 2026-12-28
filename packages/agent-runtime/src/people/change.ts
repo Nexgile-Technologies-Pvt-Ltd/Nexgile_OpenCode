@@ -63,12 +63,15 @@ export async function askFirst(tx: AreaTx, kind: InboxKind, row: ApprovalRow | Q
   if (row.role === TESTER_ROLE) return
   const on = { about: kind, id: row.id }
   const people = 'peopleNeeded' in row ? await canDecide(tx, row, [row.role]) : await answerers(tx, row, row.role === null ? [] : [row.role])
-  // it stands before the eyes of whoever talks with the agent. The email comes when they have gone away
+  const needed = await stillNeeded(tx, row)
+  // it stands before the eyes of whoever talks with the agent. The email comes when they have gone away, and so it does to the others whom nobody
+  // needs while they are there
   const talker = (await findConversationOfRun(tx, row.runId))?.personId
   const [there, others] = [people.filter(({ id }) => id === talker), people.filter(({ id }) => id !== talker)]
-  await addNotices(tx, on, 'asked', others.map(p => p.id), now)
-  await addNotices(tx, on, 'asked', there.map(p => p.id), new Date(now.getTime() + LEFT_THE_TALK_MS))
-  if (people.length < (await stillNeeded(tx, row))) await tellOperators(tx, on, 'nobody', now)
+  const later = new Date(now.getTime() + LEFT_THE_TALK_MS)
+  await addNotices(tx, on, 'asked', others.map(p => p.id), there.length >= Math.max(1, needed) ? later : now)
+  await addNotices(tx, on, 'asked', there.map(p => p.id), later)
+  if (people.length < needed) await tellOperators(tx, on, 'nobody', now)
 }
 
 async function answerers(tx: AreaTx, row: QuestionRow, names: ReadonlyArray<string>): Promise<PersonInArea[]> {

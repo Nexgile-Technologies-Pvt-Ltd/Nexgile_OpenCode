@@ -6,6 +6,7 @@ import { expect, type BrowserContext, type Locator, type Page } from '@playwrigh
 import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
 import type { Bench } from './bench.ts'
 import { settled } from './settled.ts'
+import { answerOf, invoice, read, talking } from './talk.ts'
 
 export interface Opened {
   page: Page
@@ -129,6 +130,15 @@ async function approval(bench: Bench, context: BrowserContext, more: object = {}
   await settled(opened.page)
   const view = (): Promise<any> => opened.get(`approvals/${id}`)
   return { ...opened, role, view, button: (name: string | RegExp) => main(opened.page).getByRole('button', { name }) }
+}
+
+/** A card in a conversation that waits for a yes of the person who talks. */
+async function talkCard(bench: Bench, context: BrowserContext) {
+  const number = invoice()
+  const talk = await talking(bench, context, `Please pay 20.00 back for ${number}`, { area: 'talk-two', invoices: { [number]: '20.00' } })
+  const button = (name: string): Locator => talk.card('Book a refund: EUR 20.00').getByRole('button', { name, exact: true })
+  await read(button('Yes, do it'))
+  return { ...talk, button, decisions: async (): Promise<number> => (await answerOf(talk, 1)).parts.find(({ kind }: { kind: string }) => kind === 'approval').decisions.length }
 }
 
 async function question(bench: Bench, context: BrowserContext, form: object, more: object = {}) {
@@ -518,6 +528,67 @@ export const BUTTONS: Record<string, PressedButton> = {
       await written().fill('The truck broke down.')
       const carries = Buffer.from('Dear customer')
       return { page, written, words: 'The truck broke down.', button: () => page.getByLabel('The letter'), file: { name: 'letter.txt', mimeType: 'text/plain', buffer: carries }, carries, shows: says(page, /^letter\.txt \(.*\) is here/), count: async () => (await view()).files.length }
+    },
+  },
+  'yes on a card in a conversation': {
+    route: 'approvals.decide',
+    hears: /^You said yes to “Book a refund: EUR 20\.00”\.|^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, button, decisions } = await talkCard(bench, context)
+      return { page, button: () => button('Yes, do it'), shows: says(page, /^Mia said yes\./), count: decisions }
+    },
+  },
+  'no on a card in a conversation': {
+    route: 'approvals.decide',
+    hears: /^You said no to “Book a refund: EUR 20\.00”\.|^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, button, decisions } = await talkCard(bench, context)
+      await button('No').click()
+      const written = (): Locator => page.getByLabel('Why not?')
+      await written().fill('It was paid before.')
+      return { page, written, words: 'It was paid before.', button: () => button('Say no'), shows: says(page, /^Mia said no\./), count: decisions }
+    },
+  },
+  'the answer to a question in a conversation': {
+    route: 'questions.answer',
+    hears: /^Your answer to “Is the parcel damaged\?” is in\.|^Your answer arrived\./,
+    async open(bench, context) {
+      const talk = await talking(bench, context, `Is the parcel of ${invoice()} damaged?`)
+      const card = talk.card('Is the parcel damaged?')
+      await card.getByRole('radio', { name: 'dented' }).check()
+      const written = (): Locator => card.getByLabel(/^In your words/)
+      await written().fill('One corner.')
+      await read(card.getByRole('button', { name: 'Send the answer' }))
+      return { page: talk.page, written, words: 'One corner.', button: () => card.getByRole('button', { name: 'Send the answer' }), shows: says(talk.page, 'Answered'), count: async () => (await answerOf(talk, 1)).parts.filter((part: { kind: string; state: string }) => part.kind === 'question' && part.state === 'answered').length }
+    },
+  },
+  'a message in a conversation': {
+    route: 'conversations.send',
+    hears: /^Your message was sent\./,
+    async open(bench, context) {
+      const talk = await talking(bench, context, 'Hello')
+      await says(talk.page, 'We are open until six.')()
+      const written = (): Locator => talk.page.getByRole('textbox', { name: /^Write to/ })
+      await written().fill('When do you open?')
+      return { page: talk.page, written, words: 'When do you open?', button: () => talk.page.getByRole('button', { name: 'Send', exact: true }), shows: () => expect(talk.page.getByRole('list', { name: 'Messages' }).getByText('When do you open?')).toBeVisible(), count: async () => (await talk.get(`conversations/${talk.conversation}/messages`)).messages.length / 2 }
+    },
+  },
+  'an answer that is stopped': {
+    route: 'conversations.stop',
+    hears: /This answer was stopped\.$/,
+    async open(bench, context) {
+      const { page, get, conversation } = await talkCard(bench, context)
+      return { page, button: () => page.getByRole('button', { name: 'Stop this answer' }), shows: says(page, 'This answer was stopped.'), count: async () => ((await answerOf({ get, conversation }, 1)).state === 'stopped' ? 1 : 0) }
+    },
+  },
+  'an answer that failed, once more': {
+    route: 'conversations.again',
+    hears: /We are open until six\.$/,
+    async open(bench, context) {
+      const talk = await talking(bench, context, `Break once: ${unique('again')}`)
+      const button = (): Locator => talk.page.getByRole('button', { name: 'Try again' })
+      await expect(button()).toBeVisible()
+      return { page: talk.page, button, shows: says(talk.page, 'We are open until six.'), count: async () => ((await answerOf(talk, 1)).state === 'failed' ? 0 : 1) }
     },
   },
   'what became of a lost result': { route: 'unknown_results.answer', hears: /^Your answer stands in the record, and the run goes on from it\./, open: saw('It happened') },

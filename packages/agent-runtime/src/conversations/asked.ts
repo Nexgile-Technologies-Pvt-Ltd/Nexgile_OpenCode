@@ -33,7 +33,7 @@ function whom({ role, standIn, standInAskedAt }: Pick<TurnApproval | TurnQuestio
   return { role: one === null ? role : null, to: [...(one === null ? [] : [one]), ...people].map((id) => names[id] ?? id), standIn: standInAskedAt === null ? null : standIn }
 }
 
-export function approvalPart(row: TurnApproval, { votes, names, reader }: AskedOfTurns, pkg: AgentPackage | null): ApprovalPart {
+export function approvalPart(row: TurnApproval, { votes, names, reader }: AskedOfTurns, pkg: AgentPackage | null): Omit<ApprovalPart, 'from'> {
   const { id, call, action, effect, amount, state, peopleNeeded, at, until, endedAt } = row
   const mine = votes.filter(({ approvalId }) => approvalId === id)
   const may = reader && mayDecideNow(row, reader)
@@ -47,7 +47,7 @@ export function approvalPart(row: TurnApproval, { votes, names, reader }: AskedO
   }
 }
 
-export function questionPart(row: TurnQuestion, { names, reader }: AskedOfTurns): QuestionPart {
+export function questionPart(row: TurnQuestion, { names, reader }: AskedOfTurns): Omit<QuestionPart, 'from'> {
   const { id, call, title, toPeople, about, askedBy, answeredBy, state, at, until, endedAt } = row
   const may = reader && mayAnswerNow(row, reader)
   const sees = may && sightOfQuestion(may, reader, { askedBy, answeredBy: answeredBy?.id ?? null })

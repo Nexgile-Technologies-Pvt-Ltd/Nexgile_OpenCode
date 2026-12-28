@@ -99,17 +99,18 @@ An action goes through [the same twelve checks](gateway.md#the-twelve-checks) as
 
 | Part of an answer | Says |
 | --- | --- |
-| `tool` | One line for each thing that the agent used: what it read, a rule, a helper, a piece of know-how, or an action. With its title, how long it worked, and what became of it. What the agent read twice stands there once |
-| `approval` | What is to be approved, until when, who is asked, who has said yes or no, and what became of it. `you.may` says whether the person who reads can decide it at this moment, and `you.why` why not |
+| `tool` | One line for each thing that the agent used: what it read, a rule, a helper, a piece of know-how, or an action. With its title, how long it worked, and what became of it. What the agent read twice stands there once. `before` says that the action was done already for another run or conversation, and was not done again |
+| `approval` | What is to be approved, until when, who is asked, who has said yes or no, and what became of it. `you.may` says whether the person who reads can decide it at this moment, and `you.why` why not. `from` says how much of the answer stood there when the agent asked, so that a page can put the card in its place between the words |
 | `question` | The same for a [question](approvals.md#questions) of a rule, of a system or of an approver |
 
 - **When the person who talks may say yes**, the card stands in the conversation, with the values that will be used. `own` in the approval of the action has to allow that: `approval: { when: always, by: role:employee, deadline: 24h, own: { reason: Whoever asks for a small refund answers for it. } }`. Without it, whoever asked is never the one who approves, whatever roles they have.
 - **When somebody else has to**, the conversation says which role or who, and nothing that is not for this person: no amount and no values. The other one finds it in the inbox. The conversation goes on when they have answered, and an open page shows it within two seconds.
+- **An agent asks with a form** by a rule that a person decides: `decided_by: role:employee` in the rule, its `output` as the fields, and `rule:<id>` among the `tools` of the agent. The fields stand in the conversation, with the same words, choices and checks as in the inbox. The answer comes back to the agent as the result of the rule, never as something that the person said, and stands in the record. Everybody with the role can answer; the one who talks sees it first.
 - **While something waits, the person can go on talking.** The next message is answered meanwhile. What the first answer says afterwards stands behind the later message as a message of its own: `later` says from which character on, and behind which message. The file that a person takes along has it there too.
 - **A yes counts once**, also from two windows, or from the conversation and the inbox at the same moment. The second one hears `late`.
 - **What was approved is what happens**, to the cent. When the data behind it has changed since, the action does not happen, and somebody is asked anew with what has changed.
 - **When a system does not say what became of an action**, its line stays `sent` while the Runtime looks whether it happened, and then `unknown`. The answer ends with the problem `result_unknown` and cannot be tried again, so that nothing happens twice. An [operator says](gateway.md#what-comes-back) what happened.
-- **Emails.** Whoever talks with the agent has the card before their eyes. So they get the email that something waits only when they have not answered for ten minutes. Everybody else gets it at once.
+- **Emails.** Whoever talks with the agent has the card before their eyes. So they get the email that something waits only when they have not answered for ten minutes. When their answer alone is enough, everybody else who may answer gets it only then too. When somebody else has to answer, that person gets it at once.
 
 `GET /conversations/<id>/tools/<tool>` gives what stands behind a line: what the agent asked, and the documents that it was given. What the system answered is there only for whoever may see it in [the run](database.md#who-reads-what-was-read) too: for data that was read with the own access of the person, and for operators and auditors in their own conversations.
 
@@ -126,7 +127,7 @@ A model that cannot send its answer in pieces sends it whole, and it appears at 
 
 ## Stop an answer
 
-**Stop** ends all answers of the conversation that are on their way, wait in the line, or wait for a person. It works within a moment, whichever program is at work:
+**Stop** ends all answers of the conversation that are on their way or wait in the line. An answer that waits for a person goes on waiting, because whoever stops what is being written does not mean a request that a colleague has on their desk: **Stop this answer** below it ends that one alone (`turn` in the request). Both work within a moment, whichever program is at work:
 
 - The call of the model ends. What it has said until then is paid, and counted by its length, because a vendor names the numbers only at the end.
 - What was shown stays, with the state `stopped`, and the agent knows in the next message how far it came. Nothing is added to it later.
@@ -184,7 +185,7 @@ For people who are signed in, below `/api/v1/areas/<area>`. An access key cannot
 | `GET /conversations/<id>/messages` | The newest messages with their answers, or a page `after` or `before` one |
 | `GET /conversations/<id>/tools/<tool>` | What the agent [read or did](#approvals-and-questions) for an answer. `tool` is the `id` of a part `tool` |
 | `GET /conversations/<id>/events` | What happens, [while it happens](#the-stream-of-events) |
-| `POST /conversations/<id>/stop` `{ turn }` | [Stops](#stop-an-answer) the answers that are not there yet, or only the one to the message `turn` |
+| `POST /conversations/<id>/stop` `{ turn }` | [Stops](#stop-an-answer) the answers that are written or wait in the line, or only the one to the message `turn`, also when it waits for a person |
 | `GET /conversations/<id>/summary?number=1` | What the agent hears of the [older messages](#a-long-conversation): the newest summary, or one before it. `summary` of the messages says whether there is one |
 | `PUT /conversations/<id>/summary` `{ text, instead }` | Corrects the summary with the number `instead` |
 | `POST /conversations/<id>/again` | The last answer has failed: try again |
@@ -248,12 +249,12 @@ One person can have 20 streams open, and one program 2,000. Whoever wants more g
 - From the model to the page: `src/models/client.ts` gives the pieces to whoever watches a call, `src/content-checks/settled.ts` says how much of them can be shown, `live-answer.ts` of the [agent step](agent-step.md) does so every 40 milliseconds at most, `answer-reader.ts` turns it into events and writes these down, and `live-talks.ts` (`LiveTalks`) brings them to the windows of every program: PostgreSQL tells each one with `NOTIFY` that there is something new, and one that missed it looks every 5 seconds.
 - What an agent did and asked: `steps.ts` makes the lines of the tools from the events and keeps them with the answer, `asked.ts` reads the approvals and the questions, and `src/people/sight.ts` says for the inbox and for the conversation who may decide and who sees what. `apps/agent-runtime/src/conversations/tool-view.ts` shows what stands behind a line. `conversations-asked.integration.ts` tests it over HTTP.
 - `apps/agent-runtime/src/http/event-streams.ts` (`EventStreams`) is for every route whose answer stays open: signs of life, limits, and an end when the sign-in ends.
-- `apps/agent-console/src/api/follow-talk.ts` (`followTalk`) follows a conversation in a browser, over a stream or by asking.
+- `apps/agent-console/src/api/follow-talk.ts` (`followTalk`) follows a conversation in a browser, over a stream or by asking. `src/chat/talk.ts` (`Talk`) keeps what a page shows of it, and [`src/chat/pages`](console.md#a-conversation) draws it.
 - `apps/agent-runtime/scripts/measure-streams.ts` measures how many open pages one program holds
 - `apps/agent-runtime/src/__tests__/helpdesk.ts` is the example `helpdesk` for tests: a made-up model that follows a script, a made-up finance system, and `Talker`, a person who writes.
 - `conversations-killed.integration.ts` stops and kills the real program while people write. Run it after a change of what begins or ends an answer.
 
-What is not there yet: the cards of the approvals and the questions in the Console ([#1985](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1985)) and the page for employees ([#1986](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986)), on which they read and correct the summary.
+What is not there yet: the page for employees ([#1986](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986)), on which they begin a conversation, find their earlier ones, hand in files, and read and correct the summary. The Console shows [one conversation](console.md#a-conversation) under its address.
 
 ## In code
 
