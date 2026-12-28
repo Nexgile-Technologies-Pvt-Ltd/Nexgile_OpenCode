@@ -60,6 +60,9 @@ export interface Shape {
   what?: Thing['what']
 }
 
+/** The key of a field. Every key is written with `_`, also of a field that another form of files writes with a hyphen. */
+export const keyOf = (of: Shape, field: string): string => `${of.name}.${field.replaceAll('-', '_')}`
+
 const value = (risk: RiskRule = neutral, more: Partial<Extract<Field, { as: 'value' }>> = {}): Field => ({ as: 'value', risk, ...more })
 /** A length of time. `24h` and `1d` are the same. */
 const time = (risk: RiskRule = neutral, more: Partial<Extract<Field, { as: 'value' }>> = {}): Field => value(risk, { same: (a, b) => durationMs(a as string) === durationMs(b as string), ...more })
@@ -697,7 +700,18 @@ const WORKFLOW: Shape = {
 const MANIFEST: Shape = { name: 'manifest', fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value() } }
 const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), base: value(unclear, optional), test_documents: { as: 'set', one: neutral, whole: neutral, optional: true }, title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
 const MODEL: Shape = { name: 'model', what: 'model', fields: { description: optionalText, tested_with: value(neutral, optional), reserve: value(neutral, optional) } }
-const SKILL: Shape = { name: 'skill', fields: { name: id, description: text, body: text } }
+const SKILL: Shape = {
+  name: 'skill',
+  fields: {
+    name: id,
+    description: text,
+    license: value(neutral, optional),
+    compatibility: value(neutral, optional),
+    metadata: { as: 'values', one: neutral, optional: true },
+    'allowed-tools': value(neutral, optional),
+    body: text,
+  },
+}
 const THING: Shape = { name: 'thing', what: 'thing', fields: { kind: value(), name: value(), also: { as: 'set', one: neutral, optional: true }, about: value(neutral, optional) } }
 /** Agents only hear of what is approved. */
 const FACT: Shape = { name: 'fact', what: 'fact', fields: { id, from: value(unclear), link: value(unclear), to: value(unclear), words: text, state: value(more(level((state) => (state === 'approved' ? 1 : 0)))) } }
@@ -842,7 +856,7 @@ export function changeKeys(): Map<string, ReadonlySet<ChangeKind>> {
     if (seen.has(of)) return
     seen.add(of)
     if (of.and) shape(of.and)
-    for (const [name, one] of Object.entries(of.fields)) field(`${of.name}.${name}`, one)
+    for (const [name, one] of Object.entries(of.fields)) field(keyOf(of, name), one)
     if (!of.forms) return
     add(`${of.name}.kind`, 'changed')
     for (const form of Object.values(of.forms.shapes)) shape(form)
@@ -861,5 +875,6 @@ export function changeKeys(): Map<string, ReadonlySet<ChangeKind>> {
   add('policy', 'added', 'removed', 'renamed', 'changed')
   add('policy.statement', 'added', 'removed', 'changed')
   add('script', 'added', 'removed', 'renamed', 'changed')
+  add('skill_file', 'added', 'removed', 'renamed', 'changed')
   return keys
 }

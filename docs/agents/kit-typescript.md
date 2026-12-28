@@ -313,6 +313,10 @@ For the same reason an `if` or a loop of JavaScript decides while the package is
 
 [Questions about data](questions.md) says what this is for. In TypeScript, `object('order', { … })` gets `columns`, `personal` and `questions`, with the words that people use, what an agent may do with each column (`agentsMay: ['show', 'group']`), and the rows of each role: `{ who: role('sales-de'), where: ({ row }) => row.region.is('DE') }`. `number('turnover', { object: order, formula: ({ row, sum }) => sum(row.net_amount), … })` is a number that means one thing for everybody. A column that the object does not have, or a sum of texts, does not compile. A whole package with three tables, two links and three numbers is `packages/adk/src/kit/__tests__/packages/sales.ts`.
 
+## Skills with files
+
+`skill('refund-letters', { description, body })` is a text that an agent reads when it needs it. `files` puts more beside it: `{ 'references/tone.md': '…', 'assets/paper.png': bytes }`. When the skill is a folder already, write `skillFolder(new URL('./skills/claim-letters/', import.meta.url))`, with `import { skillFolder } from '@nexgile/adk/folders'`: its `SKILL.md` and all its files are in the package byte for byte, and what a system keeps there for itself (`.DS_Store`, `__pycache__`) is left out. The [guide to skills](skills.md) says what makes a good one.
+
 ## What the kit does not do
 
 - It does not run a package. [`nexgile-agents dev`](dev.md) does that on your machine.

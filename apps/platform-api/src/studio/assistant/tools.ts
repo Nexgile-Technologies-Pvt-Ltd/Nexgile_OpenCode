@@ -8,7 +8,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import { ENTRY_KINDS, type EntryKind } from '@nexgile/agent-ontology'
 import { cutText } from '@nexgile/agent-spec/changes'
-import { bytesOfDraft } from '@nexgile/agent-spec/files'
+import { bytesOfDraft, isNoText, sizeOfWords, wordsOf } from '@nexgile/agent-spec/files'
 import type { Validity } from '@nexgile/agent-spec/schema'
 import { STUDIO_ASSISTANT_LIMITS as L, studioLockHolds, type StudioChange } from '@nexgile/platform-client'
 import type { SpecsMcpToolInput, SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
@@ -164,6 +164,7 @@ export async function readPackage(env: ToolsEnv, turn: StudioTurnRef, { paths }:
     }
     const content = now.get(path)
     if (content === undefined) return [`${path}: there is no such file.`]
+    if (isNoText(content)) return [`${path}: this file is no text, and has ${sizeOfWords(content)} bytes. Leave it as it is.`]
     if (content.length > SHOWN) return [`${path}: this file is too long for you, with ${content.length} characters. Leave it as it is.`]
     if (content.length > left) {
       later.push(path)
@@ -203,7 +204,7 @@ export async function readMap(env: ToolsEnv, turn: StudioTurnRef, { find, entrie
       if (!row) return `${name}: the map has no such entry.`
       const { kind, content, state } = row.entry
       const path = fileOf(kind, content.id)
-      const text = new TextDecoder().decode(bytesOfDraft(path, { ...content, state }))
+      const text = wordsOf(bytesOfDraft(path, { ...content, state }))
       if (text.length > left) return `${name}: there was no more room. Ask for it in another call.`
       left -= text.length
       return fenced(row.inPackage ? path : `${path} (a draft in the map that no file of the project has yet)`, text)

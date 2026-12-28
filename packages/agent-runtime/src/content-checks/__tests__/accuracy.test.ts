@@ -7,8 +7,7 @@
  */
 import { expect, test } from 'bun:test'
 import { findInText } from '../find.ts'
-import { ordersIn, orderSigns } from '../orders.ts'
-import { readingOf } from '../reading.ts'
+import { ordersIn, orderSigns, readingOf } from '@nexgile/agent-spec/orders'
 import { LATER_ORDERS, testSet, type Expected } from './test-set.ts'
 
 interface Count {

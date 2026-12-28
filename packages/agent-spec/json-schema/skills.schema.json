@@ -18,6 +18,37 @@
           "maxLength": 2000,
           "description": "When this know-how is needed. The model decides by it whether to read the text."
         },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Under which licence it may be used. For people."
+        },
+        "compatibility": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "What it needs where it is used, in the words of its author. For people."
+        },
+        "metadata": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "description": "What its author keeps beside it, such as an own version. For people."
+        },
+        "allowed-tools": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "What other programs may let a model use without a question. It gives no right here: an agent has the tools of its own file."
+        },
         "body": {
           "type": "string",
           "minLength": 1,

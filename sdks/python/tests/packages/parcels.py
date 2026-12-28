@@ -156,9 +156,7 @@ permit (principal, action == Action::"get-shipment", resource);
     deadline="5d",
 )
 def parcel(w: Steps) -> dict[str, Value]:
-    w.read(
-        "look-up", get_shipment, {"number": w.input.number}, title="Look up the shipment", when=none_of(is_missing(w.input.number))
-    )
+    w.read("look-up", get_shipment, {"number": w.input.number}, title="Look up the shipment", when=none_of(is_missing(w.input.number)))
     ask = w.agent("ask", dispatcher, {"question": w.input.question, "number": w.input.number}, title="Ask the freight agent")
     w.end("answered")
     return {"answer": ask.output.answer}

@@ -29,7 +29,22 @@ from nexgile_adk.part import (
 )
 from nexgile_adk.resources import Model, Skill
 
-__all__ = ["Agent", "Chat", "Helper", "History", "Memory", "Prompt", "Team", "agent", "chat", "helper", "history", "memory", "prompt", "team"]
+__all__ = [
+    "Agent",
+    "Chat",
+    "Helper",
+    "History",
+    "Memory",
+    "Prompt",
+    "Team",
+    "agent",
+    "chat",
+    "helper",
+    "history",
+    "memory",
+    "prompt",
+    "team",
+]
 
 
 class Agent(Part):
@@ -112,7 +127,13 @@ class Chat:
 
 
 def chat(
-    *, open_to: Sequence[Role], time_zone: str, keep: Duration, max_turns: int, budget: Money, budget_tokens: int | None = None,
+    *,
+    open_to: Sequence[Role],
+    time_zone: str,
+    keep: Duration,
+    max_turns: int,
+    budget: Money,
+    budget_tokens: int | None = None,
     history: History | None = None,
 ) -> Chat:
     """People talk with an agent: ``chat(open_to=[role("employee")], time_zone="Europe/Berlin", keep="30d", max_turns=100, budget=money("2.00", "EUR"))``.
@@ -216,5 +237,10 @@ def agent(
         id,
         value,
         place_of_caller(),
-        (*used.parts, *(part for one in asked or () for part in one.uses), *(() if team is None else team.uses), *(() if chat is None else chat.uses)),
+        (
+            *used.parts,
+            *(part for one in asked or () for part in one.uses),
+            *(() if team is None else team.uses),
+            *(() if chat is None else chat.uses),
+        ),
     )

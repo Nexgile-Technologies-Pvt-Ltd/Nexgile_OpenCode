@@ -208,7 +208,7 @@ describe('what is refused', () => {
   test('files that no package has, with what is possible', () => {
     expect(onlyMessage(smallest({ 'README.md': 'Hello' }))).toMatch(/^A package has no file here\. Possible are: agent-package\.yaml, agents\/<id>\.yaml, .*tests\/<id>\.yaml, judges\/<id>\.yaml, notes\/<id>\.yaml\.$/)
     expect(onlyMessage(smallest({ 'agents/other.yml': reader }))).toBe('Files in agents/ are called "agents/<id>.yaml".')
-    expect(onlyMessage(smallest({ 'skills/a/picture.png': 'x' }))).toBe('Files in skills/ are called "skills/<id>/SKILL.md".')
+    expect(onlyMessage(smallest({ 'skills/a/picture.png': 'x' }))).toBe('This file belongs to no skill: there is no "skills/a/SKILL.md". Write it, or take the folder out.')
   })
 
   test('two paths that differ only in capital letters', () => {

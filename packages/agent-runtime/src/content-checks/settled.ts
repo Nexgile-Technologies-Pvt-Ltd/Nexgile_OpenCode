@@ -14,7 +14,7 @@ import { asksForMore, FIRST_SHAPES, findFirst, type FirstShape, findInReading, W
 import { besideWords, MORE_PATTERNS } from './find-more.ts'
 import { findOwn, openOwn, type OwnRule, OwnWork } from './own-rules.ts'
 import type { ContentHit } from './kinds.ts'
-import { type Reading, readingOf } from './reading.ts'
+import { type Reading, readingOf } from '@nexgile/agent-spec/orders'
 import { SIGN } from './signs.ts'
 import { openAt, unfinished } from './unfinished.ts'
 

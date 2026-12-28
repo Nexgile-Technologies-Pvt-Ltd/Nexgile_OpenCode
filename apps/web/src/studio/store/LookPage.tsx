@@ -9,7 +9,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { filesOfReady, isReadyId, READY, summaryOf, type ReadyId } from '@nexgile/agent-spec/app-store'
-import type { PackageFiles, PackageModel, ReadResult } from '@nexgile/agent-spec/files'
+import { bytesOfWords, type PackageFiles, type PackageModel, type ReadResult } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { roleAllows, type StudioMapKind, type StudioStoreEntry, type StudioStoreSummary, type StudioStoreVersion } from '@nexgile/platform-client'
@@ -272,8 +272,7 @@ export function EntryPage({ entryId, client = platform }: { entryId: string; cli
     const version = entry && (asked === null ? entry.newest ?? entry.open : [entry.newest, entry.open].find((one) => String(one?.number) === asked))
     if (!entry || !version) return null
     const { files } = await client.call('studio.store.package', { params: { orgId, entryId, number: version.number } }, { signal })
-    const encoder = new TextEncoder()
-    return { entry, version, opened: await openFiles(new Map(files.map(({ path, content }) => [path, encoder.encode(content)]))) }
+    return { entry, version, opened: await openFiles(new Map(files.map(({ path, content }) => [path, bytesOfWords(content)]))) }
   }, [client, orgId, entryId, asked])
   const { value, error, reading, again } = useRead(read)
   const one = useMemo(() => value && versionOnShelf(value.entry, value.version), [value])

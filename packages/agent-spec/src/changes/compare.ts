@@ -4,7 +4,7 @@ import type { PartName } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
 import { meaningOf, sameExpression } from './conditions.ts'
 import { flip, neutral, type Around, type RiskRule, type Weight } from './risk.ts'
-import { DATA, type Field, type JsonObject, type Shape } from './table.ts'
+import { DATA, type Field, type JsonObject, keyOf, type Shape } from './table.ts'
 import type { Change, ChangeKind, Risk, Thing, ValuePath } from './types.ts'
 import { canonical, equal, movedAmong, pairBy } from './values.ts'
 
@@ -78,7 +78,7 @@ function noteValue(out: Sink, at: At, key: string, rule: RiskRule, before: Json 
 
 /** All fields that a thing of this form has, without those that it shares with other shapes. */
 function fieldsOf(shape: Shape, form: string | undefined): { key: string; name: string; field: Field }[] {
-  const own = (of: Shape) => Object.entries(of.fields).map(([name, field]) => ({ key: `${of.name}.${name}`, name, field }))
+  const own = (of: Shape) => Object.entries(of.fields).map(([name, field]) => ({ key: keyOf(of, name), name, field }))
   return form === undefined ? own(shape) : [...own(shape), ...own(shape.forms!.shapes[form]!)]
 }
 /** The fields that make the form: what a rule says when it becomes a table, and not its title. */

@@ -103,6 +103,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `connections.yaml` | [The business systems](#connections-and-models) by name. Never an address or a secret |
 | `models.yaml` | [The models](#connections-and-models) by role |
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
+| `skills/<name>/…` | [The files of this skill](#skills): more to read, programs, pictures. Of any kind |
 | `documents/<id>.md` | [One document](#documents) that agents search |
 | `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
 | `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
@@ -1756,8 +1757,43 @@ description: How customers write about refunds. Read it before you decide what a
 
 <!-- end -->
 
-The head between the two lines of `---` has exactly `name` and `description`. The text below it has at most 200,000
-characters.
+The text below the head has at most 200,000 characters. The head has these fields:
+
+<!-- fields: skills -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `name` | yes | text | The same as the name of the folder. |
+| `description` | yes | text | When this know-how is needed. The model decides by it whether to read the text. |
+| `license` |  | text | Under which licence it may be used. For people. |
+| `compatibility` |  | text | What it needs where it is used, in the words of its author. For people. |
+| `metadata` |  | by name: text | What its author keeps beside it, such as an own version. For people. |
+| `allowed-tools` |  | text | What other programs may let a model use without a question. It gives no right here: an agent has the tools of its own file. |
+| `body` | yes | text | The text below the head, in Markdown. |
+
+<!-- end -->
+
+A skill is a folder. Beside `SKILL.md` it can hold files of any kind: more texts, tables, pictures, programs. The text says
+when each one is needed, by its path in the folder:
+
+```
+skills/claim-letters/
+  SKILL.md                  the text, which names the files
+  references/tone.md        read when the text says so
+  references/answers.csv
+  scripts/answer_by.py      a program, which an agent can run in a sealed box
+  assets/paper.png
+```
+
+- A file belongs to the release byte for byte. Nothing in it is changed, not even the ends of its lines.
+- A skill has at most 200 files beside its text and 10 MB, and each file at most 1 MB. The path inside the folder has at
+  most 150 characters.
+- Two files whose names differ only in capital letters are refused, because they are one file on Windows and macOS.
+- A folder that has no `SKILL.md` is an error.
+
+This is the open form of skills ([agentskills.io](https://agentskills.io/specification)): what others publish in it fits, and a
+skill of a package can be used elsewhere. How a skill comes in, who approves it and what an agent does with its files stands
+in the [guide to skills](skills.md).
 
 ## Documents
 

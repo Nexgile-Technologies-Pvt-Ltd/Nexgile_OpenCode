@@ -54,7 +54,8 @@ describe('a new step with code', () => {
 
 describe('a new thing', () => {
   const day = '2027-01-31'
-  test.each(PART_NAMES.filter(isNamed))('in "%s" is there under its name, and asks for what is a decision', (part) => {
+  // a file of a skill has a path in place of a name, and the dialog "New file" makes it
+  test.each(PART_NAMES.filter((part) => isNamed(part) && part !== 'skillFiles'))('in "%s" is there under its name, and asks for what is a decision', (part) => {
     const id = idOf('Something new', part, new Set(idsOf(files, part)))
     const done = edit(files, { do: 'addThing', part, id, value: newThing(part, id, { title: 'Something new', files, day, workflow: 'everything', timeZone: 'Europe/Berlin' }) })
     if (!done.ok) throw new Error(done.problem.message)

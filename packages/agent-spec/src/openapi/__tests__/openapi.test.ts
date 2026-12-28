@@ -35,7 +35,9 @@ test('large documents with every part of the standard are right, for us and for 
 test('the documents of our own two programs are right', async () => {
   const root = join(import.meta.dir, '../../../../..')
   for (const file of ['docs/agents/runtime-openapi.json', 'apps/platform-api/test/__snapshots__/openapi.json']) {
-    expect({ file, problem: openApiProblem(await Bun.file(join(root, file)).text()) }).toEqual({ file, problem: null })
+    // as a system sends it: the lines and spaces of the file are for whoever reads a change of it
+    const sent = JSON.stringify(await Bun.file(join(root, file)).json())
+    expect({ file, problem: openApiProblem(sent) }).toEqual({ file, problem: null })
   }
 })
 

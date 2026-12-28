@@ -6,7 +6,7 @@
  * `startOf` and `endOf` say where a finding stands in the text itself.
  */
 
-import { atOnce } from '../clock/index.ts'
+import { atOnce } from './at-once.ts'
 
 export interface Reading {
   read: string

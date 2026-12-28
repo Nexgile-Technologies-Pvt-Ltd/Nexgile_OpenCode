@@ -4,6 +4,7 @@
  */
 import { isMap, isScalar, isSeq, type Node, type Pair } from 'yaml'
 import { PACKAGE_PARTS, partOfPath, type ProblemPath } from '../schema/index.ts'
+import { isNoText, wordsOf } from './bytes.ts'
 import { contentOf, type PackageFiles } from './read.ts'
 import { decode, placesOf } from './text.ts'
 
@@ -21,12 +22,16 @@ export interface FileLook {
   linesOf(path: ProblemPath): Lines | undefined
 }
 
-/** Null when there is no such file, or it holds no text. */
+/** Null when there is no such file, or it holds no text. A file of a skill that is no text has a value and no lines. */
 export function lookAt(files: PackageFiles, path: string): FileLook | null {
   const bytes = files.get(path)
   const part = partOfPath(path)
   if (!bytes || !part) return null
   const decoded = decode(bytes)
+  if (PACKAGE_PARTS[part.part].format === 'file') {
+    const value = wordsOf(bytes)
+    return { value, linesOf: (at) => (at.length === 0 && decoded.ok && !isNoText(value) ? whole(decoded.file.text) : undefined) }
+  }
   if (!decoded.ok) return null
   const { text } = decoded.file
   const content = contentOf(PACKAGE_PARTS[part.part].format, text)

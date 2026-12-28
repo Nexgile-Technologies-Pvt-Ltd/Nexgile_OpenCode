@@ -3,7 +3,7 @@
  * page `M%C3%BCller` and an old mail `M=C3=BCller`: the same name, and it has to go from all of them. The content checks do the same for blanks,
  * digits and characters that nobody sees (`readingOf`); this comes in front of it.
  */
-import { type Reading, readingOf } from '../content-checks/reading.ts'
+import { type Reading, readingOf } from '@nexgile/agent-spec/orders'
 
 const MARKS: Readonly<Record<string, string>> = { uml: '\u0308', acute: '\u0301', grave: '\u0300', circ: '\u0302', tilde: '\u0303', cedil: '\u0327', ring: '\u030A', caron: '\u030C' }
 const NAMED: Readonly<Record<string, string>> = { szlig: 'ß', aelig: 'æ', AElig: 'Æ', oelig: 'œ', OElig: 'Œ', oslash: 'ø', Oslash: 'Ø', amp: '&', quot: '"', apos: "'", rsquo: '’', lsquo: '‘', lt: '<', gt: '>', hyphen: '-', ndash: '-', period: '.', lowbar: '_', sol: '/' }

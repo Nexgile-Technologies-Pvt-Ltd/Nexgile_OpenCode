@@ -9,7 +9,7 @@ import { findInReading } from './find.ts'
 import type { MeaningFinder } from './meaning/finder.ts'
 import { findOwn, OwnWork } from './own-rules.ts'
 import { Readable } from './readable.ts'
-import { readingOf } from './reading.ts'
+import { readingOf } from '@nexgile/agent-spec/orders'
 
 /** Whether a name holds something that the area hides, asks about or refuses when it comes in. Nothing is kept, and no check of others is asked. */
 export type HidesInName = (areaId: string, name: string) => Promise<boolean>

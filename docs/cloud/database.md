@@ -1953,6 +1953,8 @@ The base tables:
   of a project is under way (`word_changes_under_way_idx`). `word_change_texts`: every rule, name and test case that it is about, with its words before
   and after, so that all of it can go back. `word_change_jobs`: what was asked of which agent job. All go with the project; the rule, the document, the
   test case, the suggestion and the people are set to null. Expand only.
+- `0500_studio_files_of_any_kind.sql` (LIB-2, [../agents/skills.md](../agents/skills.md)) lets `studio_files` hold files that are no text, as bytes
+  behind a mark, each up to 1 MB. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

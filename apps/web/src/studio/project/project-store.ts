@@ -6,7 +6,7 @@
  * that is not there any more, or not for this person (ORG-1), goes from the page with everything of it.
  */
 import type { StudioProject } from '@nexgile/platform-client'
-import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { bytesOfWords, type PackageFiles } from '@nexgile/agent-spec/files'
 import { codeOf, reasonOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
 import { isPassing } from '../studio-errors'
@@ -83,9 +83,8 @@ export class ProjectStore {
       const project = !withFiles && open && open.version !== said.version ? { ...open.project, access: said.access, may: said.may, locks: said.locks } : said
       if (open?.version !== project.version) {
         const { version, files } = await this.client.call('studio.versions.package', { params: { ...params, version: project.version } })
-        const encoder = new TextEncoder()
         const before = open?.files
-        open = { project, version, files: new Map(files.map(({ path, content }) => [path, sameOr(before?.get(path), encoder.encode(content))])) }
+        open = { project, version, files: new Map(files.map(({ path, content }) => [path, sameOr(before?.get(path), bytesOfWords(content))])) }
       }
       this.missed = 0
       const { open: before, error } = this.snapshot

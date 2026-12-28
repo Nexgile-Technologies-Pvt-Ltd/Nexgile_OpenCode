@@ -1,11 +1,13 @@
 /** A comparison as code (STU-7): the files that are different, and the lines of one of them. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isNoText } from '@nexgile/agent-spec/files'
 import { written } from '@nexgile/agent-spec/signs'
 import type { DiffLine } from '@nexgile/shared/artifacts/version-diff'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
+import { BothFiles } from '../files/NoText'
 import { useFirstNew } from '../first-new'
 import type { StudioClient } from '../home-store'
 import { cutLine, filePairs, holdsLine, hunksOf, type FilePair, type Hunk, type Pair, type Place, type Side } from './comparison'
@@ -92,11 +94,13 @@ function OneFile({ client, orgId, projectId, pair: { from, to }, file, wanted }:
   const read = useCallback(async (signal: AbortSignal) => {
     const contentOf = async (version: number) => (await client.call('studio.versions.file', { params: { orgId, projectId, version }, query: { path } }, { signal })).content
     const [before, after] = await Promise.all([what === 'new' ? '' : contentOf(from!), what === 'deleted' ? '' : contentOf(to)])
+    if (isNoText(before) || isNoText(after)) return { before: what === 'new' ? undefined : before, after: what === 'deleted' ? undefined : after }
     return hunksOf(before, after)
   }, [client, orgId, projectId, from, to, path, what])
   const { value, error, again } = useRead(read)
   if (error !== null) return <Problem error={error} onRetry={again} />
   if (!value) return <Reading text={t('studio.changes.files.reading')} />
+  if (!Array.isArray(value)) return <BothFiles path={path} {...value} />
   if (!value.some(({ lines }) => lines.some(({ kind }) => kind !== 'same'))) return <p className="text-label" data-same-lines="">{t('studio.changes.files.onlyEnds')}</p>
   return <Lines key={path} hunks={value} wanted={wanted} name={t('studio.changes.files.linesOf', { file: path })} />
 }

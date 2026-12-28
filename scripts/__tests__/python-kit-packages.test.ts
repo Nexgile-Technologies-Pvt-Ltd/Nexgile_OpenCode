@@ -74,6 +74,8 @@ test.skipIf(!uv).each([
   ['bulk-order', 'tests/packages/bulk_order.py'],
   // what a workflow keeps from one run for the next one
   ['letters', 'tests/packages/letters.py'],
+  // skills as whole folders
+  ['claims', 'tests/packages/claims.py'],
   // what tables mean, whose rows a role sees, and numbers that have one meaning
   ['sales', 'tests/packages/sales.py'],
 ])('the package %s in Python says the same as the one in YAML, with the bytes that TypeScript writes', async (name, source) => {

@@ -12,7 +12,7 @@
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, WAITS_FOR_A_PERSON, type Finding } from '@nexgile/agent-spec/check'
-import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
+import { bytesOfDraft, bytesOfWords, unreadableBecause, valueOfFile, wordsOf } from '@nexgile/agent-spec/files'
 import { type Json, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import { STUDIO_ASSISTANT_LIMITS as L, type StudioFinding } from '@nexgile/platform-client'
 import type { Texts } from '../reading/tasks.ts'
@@ -58,14 +58,11 @@ export interface Proposed {
   check: DraftCheck
 }
 
-const encoder = new TextEncoder()
-const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
-
 const ENTRIES: ReadonlySet<PartName> = new Set(['objects', 'links', 'reads', 'rules', 'actions'])
 
 type Fields = Record<string, unknown>
 const fieldsOf = (value: unknown): Fields | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null)
-const read = (path: string, content: string | null | undefined): Fields | null => (typeof content === 'string' ? fieldsOf(valueOfFile(path, encoder.encode(content))) : null)
+const read = (path: string, content: string | null | undefined): Fields | null => (typeof content === 'string' ? fieldsOf(valueOfFile(path, bytesOfWords(content))) : null)
 
 const hasNoLimit = (action: Fields | null): boolean => [action?.limit].flat().some((limit) => fieldsOf(limit)?.max === 'none')
 export const isTest = (path: string): boolean => partOfPath(path)?.part === 'tests'
@@ -92,7 +89,7 @@ function draftsOfFacts(was: Fields | null, is: Fields): Fields | null {
 /** The text as it is kept, or why it is not. `before` is the file in the project's version. */
 function take(path: string, content: string, before: string | undefined): { content: string } | { refused: Refused[] } {
   if (!content.isWellFormed() || content.includes('\0')) return { refused: [{ file: path, message: 'This is not a text: it has a character that no text has.' }] }
-  const unreadable = unreadableBecause(path, encoder.encode(content))
+  const unreadable = unreadableBecause(path, bytesOfWords(content))
   if (unreadable.length > 0) return { refused: unreadable.map(({ line, message }) => ({ file: path, ...(line !== undefined && { line }), message })) }
   const part = partOfPath(path)!.part
   if (part === 'notes') return { refused: [{ file: path, message: NOTES_ARE_FOR_PEOPLE }] }
@@ -101,7 +98,7 @@ function take(path: string, content: string, before: string | undefined): { cont
   if (is === null) return { content }
   if (part === 'facts') {
     const drafts = draftsOfFacts(was, is)
-    return { content: drafts === null ? content : decoder.decode(bytesOfDraft(path, drafts as Record<string, Json>, encoder.encode(content))) }
+    return { content: drafts === null ? content : wordsOf(bytesOfDraft(path, drafts as Record<string, Json>, bytesOfWords(content))) }
   }
   if (part === 'actions' && hasNoLimit(is) && !hasNoLimit(was)) {
     return { refused: [{ file: path, message: NO_LIMIT }] }
@@ -110,7 +107,7 @@ function take(path: string, content: string, before: string | undefined): { cont
   if (was !== null && Bun.deepEquals(was, is)) return { content }
   if (is.state !== 'approved' && is.state !== 'tested' && is.approved === undefined) return { content }
   const { approved: _approved, ...entry } = is
-  return { content: decoder.decode(bytesOfDraft(path, { ...entry, state: 'draft' }, encoder.encode(content))) }
+  return { content: wordsOf(bytesOfDraft(path, { ...entry, state: 'draft' }, bytesOfWords(content))) }
 }
 
 const bytes = (draft: ReadonlyMap<string, string | null>): number => [...draft.values()].reduce((sum, content) => sum + (content === null ? 0 : Buffer.byteLength(content)), 0)
@@ -164,7 +161,7 @@ export function propose({ package: files, draft: before, changes, testsStay = fa
 }
 
 export function checkDraft(files: Texts): DraftCheck {
-  const { findings, rest, ...all } = checkPackage(new Map(files.map(([path, content]) => [path, encoder.encode(content)])), { cedar, apps: ALL_FACTS, most: Infinity })
+  const { findings, rest, ...all } = checkPackage(new Map(files.map(([path, content]) => [path, bytesOfWords(content)])), { cedar, apps: ALL_FACTS, most: Infinity })
   const waiting = findings.filter(({ code }) => WAITS_FOR_A_PERSON.has(code))
   const own = findings.filter(({ code }) => !WAITS_FOR_A_PERSON.has(code))
   const inOrder = [...own.filter(({ severity }) => severity === 'error'), ...own.filter(({ severity }) => severity !== 'error')]

@@ -46,6 +46,14 @@ describe('languages', () => {
     const [python, script, yaml, other] = ['scripts/days.py', 'scripts/days.js', 'workflows/a.yaml', 'notes.txt'].map((path) => EditorState.create({ extensions: indentOf(path) }))
     expect([python, script, yaml, other].map((state) => [getIndentUnit(state!), state!.tabSize])).toEqual([[4, 4], [2, 2], [2, 2], [2, 2]])
   })
+  test('a file of a skill has the language that its ending says', () => {
+    expect(colored('skills/tidy/scripts/days.py', 'return "a"\n')).toEqual(['word return', 'string "a"'])
+    expect(colored('skills/tidy/scripts/days.mjs', 'return "a"\n')).toEqual(['word return', 'string "a"'])
+    expect(colored('skills/tidy/references/tone.md', '# Tone\n')).toEqual(['heading # Tone'])
+    expect(colored('skills/tidy/assets/form.json', '{ "a": "b" }')).toEqual(['name "a"', 'string "b"'])
+    expect(EditorState.create({ doc: 'x', extensions: languageOf('skills/tidy/references/list.csv') }).facet(language)).toBeNull()
+    expect(getIndentUnit(EditorState.create({ extensions: indentOf('skills/tidy/scripts/days.py') }))).toBe(4)
+  })
   test('a file that no package knows has no colors, and is still text', () => {
     expect(EditorState.create({ doc: 'x', extensions: languageOf('notes.txt') }).facet(language)).toBeNull()
   })

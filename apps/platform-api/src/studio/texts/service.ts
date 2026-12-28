@@ -10,7 +10,7 @@
  *
  * Every change writes its audit row in its own transaction. No row and no log line holds a text.
  */
-import { bytesOfDraft, valueOfFile } from '@nexgile/agent-spec/files'
+import { bytesOfDraft, bytesOfWords, valueOfFile, wordsOf } from '@nexgile/agent-spec/files'
 import { idFrom } from '@nexgile/agent-spec/edit'
 import { PACKAGE_LIMITS, SkillSchema } from '@nexgile/agent-spec/schema'
 import { secretsInWords } from '@nexgile/agent-spec/secrets'
@@ -41,7 +41,7 @@ function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, by: StudioActo
 const noText = () => new ApiError('not_found', 'There is no such shared text.')
 const conflict = (reason: string, message: string, more: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
 const pathOf = (name: string): string => `skills/${name}/SKILL.md`
-const bodyOf = (name: string, file: string): string => (valueOfFile(pathOf(name), new TextEncoder().encode(file)) as { body: string }).body
+const bodyOf = (name: string, file: string): string => (valueOfFile(pathOf(name), bytesOfWords(file)) as { body: string }).body
 
 // ── reading ──────────────────────────────────────────────────────────────────
 
@@ -79,7 +79,7 @@ function fileOf(name: string, { title, description, body }: Pick<Written, 'title
   const skill = { name, description: said.description, body: `${said.body}\n` }
   const { error } = SkillSchema.safeParse(skill)
   if (error) throw new ApiError('validation_failed', error.issues[0]!.message, { details: { reason: 'text', field: String(error.issues[0]!.path[0] ?? 'body') } })
-  const { content, sha256 } = packageFile(pathOf(name), new TextDecoder().decode(bytesOfDraft(pathOf(name), skill)))
+  const { content, sha256 } = packageFile(pathOf(name), wordsOf(bytesOfDraft(pathOf(name), skill)))
   return { title, description: said.description, file: content, sha256, characters: [...said.body].length }
 }
 

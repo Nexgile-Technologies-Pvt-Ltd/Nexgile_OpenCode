@@ -8,8 +8,9 @@
  * next round. Every step is kept as soon as the host has done it: a job that dies goes on where the last one was, and finds a commit that
  * nobody noted by its content and the line in its text.
  */
+import { bytesOfWords } from '@nexgile/agent-spec/files'
 import type { TextFiles } from '@nexgile/agent-spec/merge'
-import { secretPlaces } from '@nexgile/agent-spec/secrets'
+import { lineOfSecret } from '@nexgile/agent-spec/secrets'
 import { STUDIO_GIT_LIMITS, STUDIO_PROJECT_LIMITS as L, type StudioGitProblemCode } from '@nexgile/platform-client'
 import { blobUpTo, GitHostBranchMovedError, type GitHostClient, type PullRequestState, type RepoRef } from '../../specs/repo-sync/git-host.ts'
 import { saveVersion, type Change, type StudioActor, type StudioEnv } from '../projects/service.ts'
@@ -297,7 +298,7 @@ export class Round {
       const some = wanted.slice(i, i + AT_ONCE)
       const read = await Promise.all(some.map((path) => blobUpTo(this.o.host, this.o.ref, blobs.get(path)!, L.fileBytes)))
       read.forEach((bytes, at) => {
-        const text = bytes && textOf(bytes)
+        const text = bytes && textOf(some[at]!, bytes)
         if (text !== null) out.set(some[at]!, text)
       })
     }
@@ -406,7 +407,7 @@ export class Round {
       const files = await this.versions.of(version)
       const { changed, gone } = changedBlobs(held, files)
       const texts = await this.versions.texts(version, changed)
-      const secrets = [...texts].flatMap(([path, text]) => secretPlaces(text).slice(0, 1).map(([start]) => ({ path, line: text.slice(0, start).split('\n').length })))
+      const secrets = [...texts].flatMap(([path, words]) => { const line = lineOfSecret(words); return line === null ? [] : [{ path, line }] })
       if (secrets.length > 0) {
         // It never gets into Git, where it would stay for good: the next version without it holds the rest of this one.
         if (version < this.newest) continue
@@ -441,7 +442,7 @@ export class Round {
     const { host, ref, link } = this.o
     const parent = await host.getCommit(ref, parentSha)
     if (!parent) throw new GitHostBranchMovedError(branch)
-    const files = [...texts].map(([path, content]) => ({ path: inFolder(link.folder, path), content }))
+    const files = [...texts].map(([path, content]) => ({ path: inFolder(link.folder, path), content: bytesOfWords(content) }))
     return this.writing(async () => {
       const { commitSha } = await host.createCommit(ref, { parentSha, baseTreeSha: parent.treeSha, files, deleted: gone.map((path) => inFolder(link.folder, path)), message, branch, ...(link.folder !== '' && { roots: [link.folder] }) })
       // the other hosts put the commit on the branch themselves

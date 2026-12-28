@@ -6,7 +6,7 @@
  */
 import type { EntryContent, OpenPoint } from '@nexgile/agent-ontology/entry'
 import { placeDocumentDrafts } from '@nexgile/agent-ontology/from-documents'
-import { bytesOfDraft } from '@nexgile/agent-spec/files'
+import { bytesOfDraft, wordsOf } from '@nexgile/agent-spec/files'
 import type { Source } from '@nexgile/agent-spec/schema'
 import { fileOf } from '../ontology/catch-up.ts'
 import { mapOf } from '../ontology/drafts.ts'
@@ -59,11 +59,10 @@ export async function foundEntries(rows: readonly MapRow[], found: Found, at: st
   })
 }
 
-const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 /** The entry as a file of the package: a draft, whatever it says. */
 export function fileOfFound({ path, content }: Pick<FoundEntry, 'path' | 'content'>, more: { owner?: string; validFrom?: string } = {}): string {
   const { source, owner = more.owner, valid = more.validFrom === undefined ? undefined : { from: more.validFrom, until: null }, state: _state, approved: _approved, ...says } = content
-  return decoder.decode(bytesOfDraft(path, { ...says, state: 'draft', source, ...(owner !== undefined && { owner }), ...(valid !== undefined && { valid }) }))
+  return wordsOf(bytesOfDraft(path, { ...says, state: 'draft', source, ...(owner !== undefined && { owner }), ...(valid !== undefined && { valid }) }))
 }
 
 // ── in words ─────────────────────────────────────────────────────────────────

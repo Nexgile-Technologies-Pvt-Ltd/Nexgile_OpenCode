@@ -7,6 +7,7 @@
  */
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
+import { isProgram } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioTextPiece } from '@nexgile/platform-client'
 import { resultWords } from '../data-words'
@@ -32,6 +33,8 @@ const all = (keys: string, how: How): [string, How][] => keys.split(' ').map((ke
 const inside = (name: string, phrase: Phrase): Phrase => (value, say) => phrase(of(value, name), say)
 
 const TEXT: How = { below: 'text' }
+/** A file of a skill that is no text: a change says only how large it is. */
+const sizeOf = (value: unknown): number | null => { const bytes = of(value, 'bytes'); return typeof bytes === 'number' ? bytes : null }
 const DATA: How = { below: 'data' }
 const PLAIN: How = { as: v.plain }
 
@@ -204,6 +207,18 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('judge.description judge.question', TEXT),
   ...all('judge.model judge.title judge.version', PLAIN),
   ...all('judge.good_from judge.judges', { as: v.number }),
+  // skills
+  ...all('skill.allowed_tools skill.compatibility skill.license', PLAIN),
+  ['skill.metadata', { as: v.any }],
+  ['skill_file', {
+    below: 'text',
+    as: (value, say) => (sizeOf(value) === null ? v.plain(value, say) : v.bytes(sizeOf(value)!, say)),
+    other: ({ id, before, after }) => {
+      const [was, is] = [sizeOf(before), sizeOf(after)]
+      if (was !== null || is !== null) return was === is ? 'same_size' : was !== null && is !== null || before === undefined || after === undefined ? 'size' : null
+      return id !== undefined && isProgram(id) ? 'program' : null
+    },
+  }],
   ['judge.check', { as: v.judgeCheck }],
   ['judge.examples', { as: v.judgeExample }],
   ['judge.for', { as: v.word('judgedFor') }],
@@ -260,6 +275,7 @@ export function sentenceOf(change: StudioChange, t: TFunction, titles?: StepTitl
   if (!below && how?.below && kind !== 'renamed') {
         below = { form: how.below, ...(before !== undefined && { before: asData(before, true) }), ...(after !== undefined && { after: asData(after, true) }) }
   }
+  if (sizeOf(before) !== null || sizeOf(after) !== null) below = null
   if (!below && how?.reason) {
     const [was, is] = [of(before, 'reason'), of(after, 'reason')]
     if (typeof was === 'string' || typeof is === 'string') below = { form: 'text', ...(typeof was === 'string' && was !== is && { before: was }), ...(typeof is === 'string' && { after: is }) }

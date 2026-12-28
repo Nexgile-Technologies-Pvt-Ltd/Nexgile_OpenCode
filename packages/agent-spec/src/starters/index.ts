@@ -9,7 +9,7 @@
 import type { PackageFiles } from '../files/read.ts'
 import { onOneLine } from '../files/scalar.ts'
 import { Here } from '../hints/here.ts'
-import { filePath, idProblem, PACKAGE_LIMITS, PACKAGE_PARTS, type PartName } from '../schema/index.ts'
+import { filePath, idProblemOf, PACKAGE_LIMITS, PACKAGE_PARTS, partOfPath, skillOfFile, type PartName } from '../schema/index.ts'
 
 /** "refund-letters" as a title: "Refund letters". */
 const titleOf = (id: string) => `${id.charAt(0).toUpperCase()}${id.slice(1).replaceAll('-', ' ')}`
@@ -189,6 +189,8 @@ description: Write here when an agent should read this.
 
 Write here what an agent has to know.
 `,
+  // whoever adds a file to a skill has it already, or writes it
+  skillFiles: () => '',
   facts: ({ id }) => `id: ${id}
 things: {}
 facts: []
@@ -244,10 +246,13 @@ export type NoNewFile = { why: 'id'; message: string } | { why: 'exists' } | { w
 /** Why a package cannot get a file of this kind and name, or null. A name that differs from another one only in its capital letters does not exist: names have none. */
 export function whyNoNewFile(part: PartName, id: string, paths: Iterable<string>): NoNewFile | null {
   const { after, before, max } = PACKAGE_PARTS[part]
-  const problem = after === undefined ? null : idProblem(id)
+  const problem = after === undefined ? null : idProblemOf(part, id)
   if (problem !== null) return { why: 'id', message: problem }
   const all = [...paths]
   if (all.includes(filePath(part, id))) return { why: 'exists' }
-  if (after !== undefined && all.filter((path) => path.startsWith(before) && path.endsWith(after)).length >= max) return { why: 'most', most: max }
+  if (part === 'skillFiles') {
+    const own = filePath(part, `${skillOfFile(id).skill}/`)
+    if (all.filter((path) => path.startsWith(own) && partOfPath(path)?.part === part).length >= PACKAGE_LIMITS.filesOfSkill) return { why: 'most', most: PACKAGE_LIMITS.filesOfSkill }
+  } else if (after !== undefined && all.filter((path) => path.startsWith(before) && path.endsWith(after)).length >= max) return { why: 'most', most: max }
   return all.length >= PACKAGE_LIMITS.files ? { why: 'mostFiles', most: PACKAGE_LIMITS.files } : null
 }

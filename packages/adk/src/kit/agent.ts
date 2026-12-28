@@ -236,20 +236,6 @@ function teamOf(team: TeamSpec, compiler: Compiler, named: (refs: readonly Ref<E
 }
 
 /**
- * Know-how that a model reads when it needs it: `skills/<name>/SKILL.md`.
- *
- * @example
- * export const refundLetters = skill('refund-letters', { description: 'How customers write about refunds.', body: '# Letters\n\nA customer may name the invoice …' })
- */
-export function skill(name: string, spec: { /** When this know-how is needed. The model decides by it whether to read the text. */ description: string; /** The text, in Markdown. */ body: string }): SkillEntry {
-  return makeEntry('skills', name, {}, () => {
-    needs(spec, 'description', 'body')
-    only(spec, 'A skill', ['description', 'body'])
-    return { name, description: spec.description, body: spec.body }
-  })
-}
-
-/**
  * A text that agents search: `documents/<id>.md`. A read with `search` and a connection of the kind "documents" finds it. Nothing names a
  * document, so it stands in `contents` of the package.
  *

@@ -5,6 +5,7 @@
  * page docs/agents/package-format.md follow it.
  */
 import type { z } from 'zod'
+import { sizeOfWords } from '../files/bytes.ts'
 import { ActionSchema, type Action } from './actions.ts'
 import { AgentSchema, type Agent } from './agents.ts'
 import { FactsSchema, type DocumentFacts } from './facts.ts'
@@ -18,6 +19,7 @@ import { ObjectSchema, type BusinessObject } from './objects.ts'
 import { readPart, type PartResult, type Problem } from './problems.ts'
 import { ReadSchema, type Read } from './reads.ts'
 import { RuleSchema, type Rule } from './rules.ts'
+import { SkillFileSchema, skillFileProblem, skillOfFile } from './skill-files.ts'
 import { TestSchema, type PackageTest } from './tests.ts'
 import { idProblem } from './text.ts'
 import { WorkflowSchema, type Workflow } from './workflows.ts'
@@ -40,6 +42,8 @@ export interface AgentPackage {
   connections?: Connections
   models?: Models
   skills: Record<string, Skill>
+  /** The files beside the text of a skill, by the name of the skill and their path in its folder: `refund-letters/template.docx`. */
+  skillFiles: Record<string, string>
   documents: Record<string, PackageDocument>
   facts: Record<string, DocumentFacts>
   tests: Record<string, PackageTest>
@@ -52,8 +56,8 @@ export type PartName = keyof AgentPackage
 export interface PackagePart {
   /** What a person calls it. */
   title: string
-  /** `text`: the file is one text. `markdown`: a head between two lines of `---`, and a text. */
-  format: 'yaml' | 'markdown' | 'text'
+  /** `text`: the file is one text. `markdown`: a head between two lines of `---`, and a text. `file`: anything, also what is no text. */
+  format: 'yaml' | 'markdown' | 'text' | 'file'
   schema: z.ZodType
   /** What stands before and after the id in the path. A file that is there once has no `after`. */
   before: string
@@ -78,6 +82,7 @@ export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
   connections: { title: 'Connections', format: 'yaml', schema: ConnectionsSchema, before: 'connections.yaml', max: 1 },
   models: { title: 'Models', format: 'yaml', schema: ModelsSchema, before: 'models.yaml', max: 1 },
   skills: { title: 'Skill', format: 'markdown', schema: SkillSchema, before: 'skills/', after: '/SKILL.md', max: PACKAGE_LIMITS.skills },
+  skillFiles: { title: 'File of a skill', format: 'file', schema: SkillFileSchema, before: 'skills/', after: '', max: PACKAGE_LIMITS.files },
   documents: { title: 'Document', format: 'markdown', schema: DocumentSchema, before: 'documents/', after: '.md', max: PACKAGE_LIMITS.documents },
   facts: { title: 'Facts of a document', format: 'yaml', schema: FactsSchema, before: 'facts/', after: '.yaml', max: PACKAGE_LIMITS.documents },
   tests: { title: 'Test', format: 'yaml', schema: TestSchema, before: 'tests/', after: '.yaml', max: PACKAGE_LIMITS.tests },
@@ -101,11 +106,14 @@ export function partOfPath(path: string): { part: PartName; id?: string } | null
       continue
     }
     if (!path.startsWith(before) || !path.endsWith(after) || path.length <= before.length + after.length) continue
-    const id = path.slice(before.length, -after.length)
-    if (!id.includes('/')) return { part, id }
+    const id = path.slice(before.length, path.length - after.length)
+    if (part === 'skillFiles' ? /^[^/]+\/(?!skill\.md$)./i.test(id) : !id.includes('/')) return { part, id }
   }
   return null
 }
+
+/** What is wrong with the id that a path has, or null. */
+export const idProblemOf = (part: PartName, id: string): string | null => (part === 'skillFiles' ? skillFileProblem(id) : idProblem(id))
 
 /**
  * Whether this file is a note of a person on a picture (FLW-8). A note is for those who build: it is in the project, in its files and in Git, and
@@ -135,7 +143,7 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
     if (!result.ok) problems.push(...result.problems.map((problem) => ({ ...problem, file })))
     const field = part === 'skills' ? 'name' : 'id'
     const own = typeof content === 'object' && content !== null ? (content as Record<string, unknown>)[field] : undefined
-    if (id === undefined || idProblem(id) !== null) return
+    if (id === undefined || idProblemOf(part, id) !== null) return
     if (typeof own === 'string' && own !== id && idProblem(own) === null) problems.push({ file, path: [field], code: 'wrong_value', message: `This is "${own}", but the file is called "${id}". Both have to be the same.` })
   }
   for (const part of PART_NAMES) {
@@ -148,11 +156,12 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
     const items = Object.entries(value[part] as Record<string, unknown>)
     if (items.length > max) problems.push({ file: PACKAGE_PARTS[part].before, path: [], code: 'too_large', message: `At most ${max} files of the kind "${title}" are possible. There are ${items.length}.` })
     for (const [id, content] of items.slice(0, max)) {
-      const problem = idProblem(id)
+      const problem = idProblemOf(part, id)
       if (problem) problems.push({ file: filePath(part, id), path: [], code: 'wrong_value', message: problem })
       check(part, id, content)
     }
   }
+  problems.push(...problemsOfSkillFiles(value))
   const facts = Object.values(value.facts).reduce((sum, one) => sum + (Array.isArray(one?.facts) ? one.facts.length : 0), 0)
   if (facts > PACKAGE_LIMITS.facts) problems.push({ file: PACKAGE_PARTS.facts.before, path: [], code: 'too_large', message: `At most ${PACKAGE_LIMITS.facts} facts of all documents together are possible. There are ${facts}.` })
   if (['agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions', 'numbers'].every((part) => Object.keys(value[part as PartName] as object).length === 0)) {
@@ -161,7 +170,21 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
   return problems.length > 0 ? { ok: false, problems } : { ok: true, value }
 }
 
+/** Files of a skill that is not there, and more of them than one skill can have. Each of them alone is right. */
+function problemsOfSkillFiles({ skills, skillFiles }: AgentPackage): PackageProblem[] {
+  const problems: PackageProblem[] = []
+  for (const [skill, ids] of Map.groupBy(Object.keys(skillFiles), (id) => skillOfFile(id).skill)) {
+    const text = filePath('skills', skill)
+    if (idProblem(skill) !== null) continue
+    if (!Object.hasOwn(skills, skill)) problems.push({ file: filePath('skillFiles', ids[0]!), path: [], code: 'missing', message: `This file belongs to no skill: there is no "${text}". Write it, or take the folder out.` })
+    if (ids.length > PACKAGE_LIMITS.filesOfSkill) problems.push({ file: text, path: [], code: 'too_large', message: `A skill has at most ${PACKAGE_LIMITS.filesOfSkill} files beside its text. This one has ${ids.length}.` })
+    const bytes = ids.reduce((sum, id) => sum + (typeof skillFiles[id] === 'string' ? sizeOfWords(skillFiles[id]) : 0), 0)
+    if (bytes > PACKAGE_LIMITS.bytesOfSkill) problems.push({ file: text, path: [], code: 'too_large', message: `The files of a skill have at most ${PACKAGE_LIMITS.bytesOfSkill} bytes together (10 MB). These have ${bytes}.` })
+  }
+  return problems
+}
+
 /** A package that holds nothing but its head, to be filled. */
 export function emptyPackage(manifest: Manifest): AgentPackage {
-  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }
+  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {} }
 }

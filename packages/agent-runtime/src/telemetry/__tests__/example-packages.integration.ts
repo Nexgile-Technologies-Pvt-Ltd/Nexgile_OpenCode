@@ -173,9 +173,9 @@ async function send(): Promise<void> {
 describe('the example packages', () => {
   test('are those that this test runs', () => {
     // These add nothing that is sent: a chat, judges, which only the tests ask, a ready connection, which is one over HTTP by then, notes, which
-    // no Runtime gets, a table in a file, what tables mean, a region for models, which is a line of the settings, MCP servers and an agent of another platform, which are connections, and freight, whose systems speak XML over HTTP. `knowledge` reads documents of a knowledge base and `orders` gives data another
+    // no Runtime gets, skills with files, a table in a file, what tables mean, a region for models, which is a line of the settings, MCP servers and an agent of another platform, which are connections, and freight, whose systems speak XML over HTTP. `knowledge` reads documents of a knowledge base and `orders` gives data another
     // form: both are reads and steps like those here, and the script of `deliveries` is one like that of `everything`. `offer` asks somebody outside: people/__tests__/outside.integration.ts has that
-    const others = ['bulk-order', 'deliveries', 'freight', 'helpdesk', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'parcels', 'region', 'sales', 'servers', 'tasks']
+    const others = ['bulk-order', 'claims', 'deliveries', 'freight', 'helpdesk', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'parcels', 'region', 'sales', 'servers', 'tasks']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 

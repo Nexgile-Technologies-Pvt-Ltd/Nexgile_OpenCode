@@ -1,7 +1,9 @@
 /** What the safety codes say yes to, and the borders of each of them. The mistakes themselves are in `codes.test.ts`. */
+import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { describe, expect, test } from 'bun:test'
-import { copy, swap, write } from '../examples/index.ts'
-import { codes, found, good, text } from './helpers.ts'
+import { copy, EXAMPLE_APPS, swap, write } from '../examples/index.ts'
+import { checkPackage } from '../index.ts'
+import { codes, found, good, short, text } from './helpers.ts'
 
 const COMPLAINT = 'workflows/complaint.yaml'
 const SEND = 'workflows/send-answer.yaml'
@@ -175,6 +177,13 @@ describe('secrets', () => {
     expect(call('orangelampriver')).toEqual([`SECRET_IN_PACKAGE ${read} call.query.token`])
     // found by its name and by its form: said once
     expect(call(['Bearer made0up', '1token2', 'for3the4', 'tests5only'].join(''))).toHaveLength(1)
+  })
+
+  test('in a file of a skill that is no text', () => {
+    const picture = (more: string) => Uint8Array.from([0x89, 0x50, 0xff, 0, ...new TextEncoder().encode(more), 0])
+    const put = (bytes: Uint8Array) => checkPackage(new Map([...good('claims'), ['skills/claim-letters/assets/paper.png', bytes]]), { cedar, apps: EXAMPLE_APPS }).findings.map(short)
+    expect(put(picture(''))).toEqual([])
+    expect(put(picture(['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_')))).toEqual(['SECRET_IN_PACKAGE skills/claim-letters/assets/paper.png'])
   })
 
   test('in a file that cannot be read as YAML', () => {

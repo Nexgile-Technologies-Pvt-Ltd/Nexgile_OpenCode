@@ -8,6 +8,7 @@
  *   model.actions['book-refund'].limit.max = '2000.00'
  *   const written = writePackage(model, read.package)   // written.changed: ['ontology/actions/book-refund.yaml'], one line is different
  */
+export { areNoBytes, bytesOfWords, isNoText, NOT_A_TEXT, sizeOfWords, wordsOf } from './bytes.ts'
 export { editYaml } from './edit.ts'
 export { lookAt } from './look.ts'
 export type { FileLook, Lines } from './look.ts'

@@ -5,13 +5,15 @@
  * Reading goes entry by entry. It stops at the first one that is not allowed, before its content is unpacked.
  */
 import { gzipSync } from 'fflate'
-import { PACKAGE_LIMITS } from '../schema/index.ts'
+import { PACKAGE_LIMITS, partsOfPath } from '../schema/index.ts'
 import { bytesOf, compareBytes, join, sameBytes, textOf } from './bytes.ts'
 import { DamagedGzip, gunzip } from './gunzip.ts'
 
 const BLOCK = 512
-/** The longest path that a header holds. The paths of a package are shorter. */
-const LONGEST_PATH = 100
+/** What stands in a header for the path: up to 100 bytes at its beginning, and what does not fit there in front of them, near its end. */
+const NAME_BYTES = 100
+const BEFORE_AT = 345
+const BEFORE_BYTES = 155
 
 export interface Entry {
   path: string
@@ -32,10 +34,11 @@ const octal = (value: number, digits: number) => `${value.toString(8).padStart(d
 
 function headerOf(path: string, size: number): Uint8Array {
   const header = new Uint8Array(BLOCK)
-  const name = bytesOf(path)
-  if (name.length > LONGEST_PATH) throw new ArchiveError(`This path has more than ${LONGEST_PATH} bytes.`, path)
+  const parts = partsOfPath(path)
+  if (parts === null) throw new ArchiveError('This path is too long for an archive.', path)
   const put = (text: string, at: number) => header.set(bytesOf(text), at)
-  header.set(name, 0)
+  put(parts.name, 0)
+  put(parts.before, BEFORE_AT)
   put(octal(0o644, 7), 100)
   put(octal(0, 7), 108)
   put(octal(0, 7), 116)
@@ -63,9 +66,14 @@ const NOT_OURS = 'Pack the folder again with this program.'
 /** What a header says, or null for the block of zeros at the end. */
 function readHeader(header: Uint8Array): { path: string; size: number } | null {
   if (header.every((byte) => byte === 0)) return null
-  const end = header.indexOf(0)
-  const path = textOf(header.subarray(0, end === -1 || end > LONGEST_PATH ? LONGEST_PATH : end))
-  if (path === null || path === '') throw new ArchiveError('This archive has an entry without a name that can be read.')
+  const said = (from: number, most: number) => {
+    const field = header.subarray(from, from + most)
+    const end = field.indexOf(0)
+    return textOf(end === -1 ? field : field.subarray(0, end))
+  }
+  const [name, before] = [said(0, NAME_BYTES), said(BEFORE_AT, BEFORE_BYTES)]
+  const path = before === '' ? name : `${before}/${name}`
+  if (name === null || before === null || path === null || name === '') throw new ArchiveError('This archive has an entry without a name that can be read.')
   const kind = String.fromCharCode(header[156]!)
   if (kind !== '0' && kind !== '\0') throw new ArchiveError(`This is ${KINDS[kind] ?? 'no plain file'}. An archive of a package holds files only. ${NOT_OURS}`, path)
   const size = textOf(header.subarray(124, 135)) ?? ''

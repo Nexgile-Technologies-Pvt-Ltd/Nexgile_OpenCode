@@ -11,6 +11,7 @@ import { build } from '@nexgile/adk'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { readPackage } from '@nexgile/agent-spec/files'
 import refund from '../../../examples/refund/src/index.ts'
+import claims from './packages/claims.ts'
 import credit from './packages/credit.ts'
 import eachKind from './packages/each-kind.ts'
 import orders from './packages/orders.ts'
@@ -192,7 +193,7 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, credit, eachKind, eachValue, freight, helpdesk, judges, letters, offer, orders, refund, region, sales, knowledge, servers, tasks, parcels]
+const PACKAGES = [everything, claims, credit, eachKind, eachValue, freight, helpdesk, judges, letters, offer, orders, refund, region, sales, knowledge, servers, tasks, parcels]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()

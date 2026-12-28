@@ -93,7 +93,7 @@ describe('docs/agents/package-format.md', () => {
   })
 
   test('it names each kind of file, and says something about each field', () => {
-    for (const { before, after } of Object.values(PACKAGE_PARTS)) expect(page).toMatch(new RegExp(`\\| \`${before.replaceAll('.', '\\.')}${after === undefined ? '' : `<\\w+>${after.replaceAll('.', '\\.')}`}\` \\|`))
+    for (const [part, { before, after }] of Object.entries(PACKAGE_PARTS)) expect(page).toMatch(new RegExp(`\\| \`${before.replaceAll('.', '\\.')}${after === undefined ? '' : `<\\w+>${part === 'skillFiles' ? '/…' : after.replaceAll('.', '\\.')}`}\` \\|`))
     const rows = page.split('\n').filter((line) => /^\| `[^`]+` \| (yes)? \|/.test(line))
     expect(rows.length).toBeGreaterThan(200)
     expect(rows.filter((line) => /\|\s*\|$/.test(line))).toEqual([])

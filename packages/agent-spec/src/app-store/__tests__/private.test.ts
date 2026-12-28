@@ -65,6 +65,13 @@ test('a secret is named with its place, and never repeated', () => {
   expect(JSON.stringify(places)).not.toContain('aB3dE5')
 })
 
+test('a secret in a file that is no text is named too, without its place', () => {
+  const key = ['sk', 'proj', `${'aB3dE5fG7h'.repeat(4)}`].join('-')
+  const picture = (more: string) => Uint8Array.from([0x89, 0x50, 0xff, 0, ...new TextEncoder().encode(more), 0])
+  const { places, rest } = privatePlaces(new Map([['skills/letters/assets/a.png', picture(key)], ['skills/letters/assets/b.png', picture('paper')]]), PEOPLE)
+  expect([places, rest]).toEqual([[{ file: 'skills/letters/assets/a.png', line: 1, what: 'secret', text: null }], 0])
+})
+
 test('the places come by file and line, and one that is an address and a person at once comes once', () => {
   const { places } = privatePlaces(files({ 'workflows/b.yaml': 'x: 1\ny: https://mia@erp.acme.internal/x\n', 'agents/a.md': 'Mia Berg\n\n10.0.0.1' }), PEOPLE)
   expect(places.map(({ file, line, what }) => `${file}:${line} ${what}`)).toEqual(['agents/a.md:1 person', 'agents/a.md:3 address', 'workflows/b.yaml:2 address'])

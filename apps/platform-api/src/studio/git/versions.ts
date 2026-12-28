@@ -1,4 +1,5 @@
 /** The versions of a project as Git sees them (STU-11): the blob of each file, and the texts that a commit needs. */
+import { bytesOfWords } from '@nexgile/agent-spec/files'
 import type { OrgTx } from '@nexgile/db'
 import { gitBlobSha } from '../../specs/repo-sync/git-host.ts'
 import { filesOf, readContents, readFiles } from '../projects/store.ts'
@@ -30,7 +31,7 @@ export class VersionFiles {
         part.push(unknown.shift()!)
       }
       const texts = await this.inOrg((tx) => readContents(tx, this.projectId, part.map(({ path, since }) => ({ path, fromVersion: since }))))
-      for (const [name, text] of texts) this.blobs.set(name, gitBlobSha(text))
+      for (const [name, text] of texts) this.blobs.set(name, gitBlobSha(bytesOfWords(text)))
     }
     return new Map(files.map((file) => [file.path, this.blobs.get(key(file))!]))
   }

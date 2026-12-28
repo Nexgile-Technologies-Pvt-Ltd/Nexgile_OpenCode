@@ -4,6 +4,7 @@
  * Run by `bun run test:platform assistant` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { NOT_A_TEXT } from '@nexgile/agent-spec/files'
 import { STUDIO_ASSISTANT_LIMITS as L, StudioDraftAccepted, StudioDraftRefused, type StudioDraft } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { studioEnv } from '../../env.ts'
@@ -132,16 +133,17 @@ describe('an answer', () => {
 
   test('does not get what is too much for a model at once, and hears how to go on', async () => {
     const long = (name: string, size: number) => ({ path: `skills/${name}/SKILL.md`, content: `---\nname: ${name}\ndescription: A long text\n---\n\n${'x'.repeat(size)}\n` })
-    const files = [...REFUND, long('a', 40_000), long('b', 40_000), long('c', 70_000)]
+    const files = [...REFUND, long('a', 40_000), long('b', 40_000), long('c', 70_000), { path: 'skills/a/assets/paper.png', content: `${NOT_A_TEXT}/9j/` }]
     const id = await world.project(files)
     let said: ToolSaid | undefined
     await world.ask(editor, id, 'Look around.', async (turn) => {
-      said = await turn.call('read_package', { paths: ['skills/a/SKILL.md', 'skills/b/SKILL.md', 'skills/c/SKILL.md'] })
+      said = await turn.call('read_package', { paths: ['skills/a/SKILL.md', 'skills/b/SKILL.md', 'skills/c/SKILL.md', 'skills/a/assets/paper.png'] })
       turn.done()
     })
     expect(said!.result.shown).toEqual(['skills/a/SKILL.md'])
     expect(said!.text).toContain('Ask for them in another call:\n- skills/b/SKILL.md')
     expect(said!.text).toContain('skills/c/SKILL.md: this file is too long for you')
+    expect(said!.text).toContain('skills/a/assets/paper.png: this file is no text, and has 3 bytes.')
   })
 
   test('reads a long document of the project in parts, and nothing of it is missing', async () => {

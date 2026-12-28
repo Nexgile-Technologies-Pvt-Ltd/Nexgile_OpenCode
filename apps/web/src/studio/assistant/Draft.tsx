@@ -8,7 +8,7 @@ import type { TFunction } from 'i18next'
 import { CircleCheck, FileCode, Text, Workflow, type LucideIcon } from 'lucide-react'
 import type { StudioDraft, StudioDraftCheck, StudioDraftFile } from '@nexgile/platform-client'
 import { WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
-import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { bytesOfWords, isNoText, type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
 import { formatList, formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -21,6 +21,7 @@ import { PictureOfBoth, sideOf, type OneSide } from '../changes/InPicture'
 import { Sentences, talkOf } from '../changes/InWords'
 import { FOCUS, LINK, Reading } from '../changes/parts'
 import { placesOf } from '../changes/places'
+import { BothFiles } from '../files/NoText'
 import { useApps } from '../project/apps'
 import type { Doing } from './assistant-store'
 import { assistantProblem } from './words'
@@ -58,10 +59,9 @@ export interface DraftProps {
 const NO_FILES: PackageFiles = new Map()
 function layOver(before: PackageFiles, files: readonly StudioDraftFile[]): PackageFiles {
   const after = new Map(before)
-  const encoder = new TextEncoder()
   for (const { path, content } of files) {
     if (content === null) after.delete(path)
-    else after.set(path, encoder.encode(content))
+    else after.set(path, bytesOfWords(content))
   }
   return after
 }
@@ -153,8 +153,9 @@ export function Draft({ draft, before, place, pathOf, mapPath, isWriting, doing,
       return (
         <FileChooser files={pairs} file={place.file} pathOf={pathOf}>
           {({ path }) => {
-            const textOf = (all: PackageFiles) => new TextDecoder().decode(all.get(path))
-            return <Lines key={path} hunks={hunksOf(textOf(sides.before.files), textOf(sides.after.files))} wanted={place.file && place.line ? { side: place.side, line: place.line } : null} name={t('studio.changes.files.linesOf', { file: path })} />
+            const [before, after] = [sides.before.files, sides.after.files].map((all) => { const bytes = all.get(path); return bytes && wordsOf(bytes) })
+            if (isNoText(before ?? '') || isNoText(after ?? '')) return <BothFiles path={path} before={before} after={after} />
+            return <Lines key={path} hunks={hunksOf(before ?? '', after ?? '')} wanted={place.file && place.line ? { side: place.side, line: place.line } : null} name={t('studio.changes.files.linesOf', { file: path })} />
           }}
         </FileChooser>
       )
