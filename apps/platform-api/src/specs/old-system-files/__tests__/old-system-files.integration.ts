@@ -803,6 +803,14 @@ describe('the job', () => {
     expect(await make()).toEqual([null])
     expect(await get(s, left.id)).toMatchObject({ state: 'failed', failure: 'gone' })
 
+    // an account that was deleted: nobody is there to be told
+    const before = (await told(s)).length
+    const nobody = await asked(s, { forms: ['json'] })
+    await w.t.admin`update old_system_publications set requested_by = null where id = ${nobody.id}`
+    expect(await make()).toEqual([null])
+    expect(await get(s, nobody.id)).toMatchObject({ state: 'failed', failure: 'gone' })
+    expect(await told(s)).toHaveLength(before)
+
     // the only area that was chosen
     const without = await asked(s, { areas: [s.feature], forms: ['json'] })
     await w.t.admin`update spec_documents set deleted_at = now() where id = ${s.feature}`
