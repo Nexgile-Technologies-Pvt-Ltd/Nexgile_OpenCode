@@ -31,6 +31,7 @@ import type { PlatformClient, WorkItemDetail } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers, TestOrg } from '../support/fixtures.ts'
+import { setFlag } from '../support/admin.ts'
 import { platformClient } from '../support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { askedBy, gate, lastToolCallName, startThreadsWithoutAsking, threadCard } from '../support/scripted.ts'
@@ -44,6 +45,9 @@ test.use({ video: 'on' })
 const KEY = 'RIC'
 /** The item page follows the run through the project's events (and reads the item again every 10 s while a PR is open). */
 const FOLLOW_MS = 60_000
+
+/** The first lines of a pull request whose application could not be started. */
+const NOT_TRIED = /^<!-- nexgile:tried-out -->\n\*\*Not tried out\.\*\* The application could not be started: [^\n]+ Only the tests ran\.\n<!-- \/nexgile:tried-out -->\n\n/
 
 const runButton = (page: Page) => page.locator('[data-run-in-cloud]')
 const dialog = (page: Page) => page.locator('dialog[data-settings-dialog="run-in-cloud"]')
@@ -72,7 +76,7 @@ async function runFromDialog(page: Page, workspaceId: string, budget: string): P
 }
 
 /** The Run in cloud flow of `key` from the item page to In review (the thread opens the PR), then the merge to Done. */
-async function runToDone(page: Page, testInfo: TestInfo, opts: { org: TestOrg; client: PlatformClient; fake: FakeGithubHelpers; workspaceId: string; repo: string; key: string; title: string; prTimeoutMs: number }): Promise<void> {
+async function runToDone(page: Page, testInfo: TestInfo, opts: { org: TestOrg; client: PlatformClient; fake: FakeGithubHelpers; workspaceId: string; repo: string; key: string; title: string; prTimeoutMs: number; notStarted?: true }): Promise<void> {
   const { org, client, fake, key } = opts
   await page.goto(specsPaths.item(org.slug, KEY, key))
   await expect(itemStatus(page)).toHaveValue('ready')
@@ -107,6 +111,8 @@ async function runToDone(page: Page, testInfo: TestInfo, opts: { org: TestOrg; c
   const [pr] = await fake.pullRequests(opts.repo) as Array<{ number: number; title: string; body?: string; state: string }>
   expect(pr!.title.startsWith(`${key}: `)).toBe(true)
   expect(pr!.body ?? '').toContain(`Work item: [${key}](`)
+  // its first lines say that nobody could try it out (CWK-4), and why
+  if (opts.notStarted) await expect.poll(async () => (await fake.pullRequests(opts.repo) as Array<{ body?: string }>)[0]!.body, { timeout: FOLLOW_MS }).toMatch(NOT_TRIED)
   await expect(itemStatus(page)).toHaveValue('in_review', { timeout: FOLLOW_MS })
   await expect(panel(page)).toHaveAttribute('data-run-status', 'finished', { timeout: FOLLOW_MS })
   await expect(panel(page).locator('[data-run-pr]')).toHaveText(`#${pr!.number}`)
@@ -151,6 +157,7 @@ test('Run in cloud from the item page to In review, the merge to Done, and Stop 
   test.setTimeout(900_000)
   const hex = randomBytes(3).toString('hex')
   let firstAsk: unknown = null
+  let asked = ''
   const model = await scriptedModel((body) => {
     if (askedBy(body) === 'reviewer') return { content: autoModeVerdict('allow') }
     if (askedBy(body) === 'coordinator') return { content: 'NO_REPLY' }
@@ -158,7 +165,8 @@ test('Run in cloud from the item page to In review, the merge to Done, and Stop 
     const task = firstUserText(body)
     const bash = offeredToolName(body, /(^|_)bash$/)!
     const report = offeredToolName(body, /report_to_project$/)!
-    const step = stepOf(body)
+    // counted over the whole conversation: a message of the app in the middle does not begin the work again
+    const step = toolResultTexts(body).length
     const role = lastMessageRole(body)
     if (task.includes(`${KEY}-2`)) {
       if (role === 'user' && step === 0) return { toolCalls: [{ name: bash, arguments: { command: 'sleep 300' } }] }
@@ -167,22 +175,31 @@ test('Run in cloud from the item page to In review, the merge to Done, and Stop 
     if (!task.includes(`${KEY}-1`)) return { content: 'Not mine.' }
     const branch = /on the branch `([^`]+)`/.exec(task)?.[1]
     const url = new RegExp(`Work item: \\[${KEY}-1\\]\\(([^)\\s]+)\\)`).exec(task)?.[1] ?? 'missing'
-    if (role === 'user' && step === 0) firstAsk ??= body
-    if (role === 'user' && step === 0) return { toolCalls: [{ name: bash, arguments: { command: `sleep 5 && printf 'ok ${hex}\\n' > health.txt && git add health.txt && git commit -qm '${KEY}-1: add a health check'` } }] }
-    if (role === 'tool' && step === 1) return { toolCalls: [{ name: bash, arguments: { command: `git push -u origin ${branch}` } }] }
-    if (role === 'tool' && step === 2) {
+    if (step === 0) firstAsk ??= body
+    if (step === 0) return { toolCalls: [{ name: bash, arguments: { command: `sleep 5 && printf 'ok ${hex}\\n' > health.txt && git add health.txt && git commit -qm '${KEY}-1: add a health check'` } }] }
+    if (step === 1) return { toolCalls: [{ name: bash, arguments: { command: `git push -u origin ${branch}` } }] }
+    if (step === 2) {
       const prBody = `Adds health.txt.\\n\\nWork item: [${KEY}-1](${url})`
       return { toolCalls: [{ name: bash, arguments: { command: `printf '${prBody}\\n' | gh pr create --base main --head ${branch} --title '${KEY}-1: Add a health check' --body-file -` } }] }
     }
-    if (role === 'tool' && step === 3) return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: `Added health.txt and opened the pull request (${hex}).`, did: 'Committed, pushed, opened the PR.' } }] }
+    const reported = { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: `Added health.txt and opened the pull request (${hex}).`, did: 'Committed, pushed, opened the PR.' } }] }
+    if (step === 3) return reported
+    // CWK-4: it had not tried its change out, so the app asks once how the application starts. Nothing here says it, and the report comes again
+    if (step === 4 && role === 'user') asked = lastUserText(body)
+    if (step === 4 && role === 'user') return { toolCalls: [{ name: offeredToolName(body, /try_it_out$/)!, arguments: {} }] }
+    if (step === 5) return reported
     return { content: 'Reported.' }
   }, { reply: 'OK.' })
   try {
+    // the agent that checks the code is a step of its own (CWK-3)
+    await setFlag('specs.run_check', '--deny-org', org.slug)
     const { workspace, repo, client, route } = await setUp(page, org, fakeGithub, model, [
       { title: 'Add a health check', purpose: 'Add a health check file.', acceptance: Array.from({ length: 12 }, (_, i) => `Criterion ${i + 1} holds`) },
       { title: 'Wait a while', purpose: 'Wait.', acceptance: ['It waited'] },
     ])
-    await runToDone(page, testInfo, { org, client, fake: fakeGithub, workspaceId: workspace.id, repo: repo.fullName, key: `${KEY}-1`, title: 'Add a health check', prTimeoutMs: 300_000 })
+    await runToDone(page, testInfo, { org, client, fake: fakeGithub, workspaceId: workspace.id, repo: repo.fullName, key: `${KEY}-1`, title: 'Add a health check', prTimeoutMs: 300_000, notStarted: true })
+
+    expect(asked).toContain('you have not called try_it_out yet')
 
     // the thread's first message: the brief as data, criteria 1 to 10 as its "Done when" lines, 11 and 12 in the task
     expect(firstAsk).not.toBeNull()
@@ -224,6 +241,7 @@ test('Run in cloud from the item page to In review, the merge to Done, and Stop 
     // the item keeps its status; the runner tells the thread to stop
     expect((await itemOf(client, org, `${KEY}-2`)).status).toBe('in_progress')
   } finally {
+    await setFlag('specs.run_check', '--remove-deny-org', org.slug)
     await page.close()
     await deleteWorkspaces(org)
   }
@@ -278,12 +296,12 @@ test('the six steps of a run on the new screens: live in the item and on its pag
     const report = offeredToolName(body, /report_to_project$/)!
     const branch = /on the branch `([^`]+)`/.exec(firstUserText(body))?.[1]
     const round = lastUserText(body).includes('Sixty days') || allMessagesText(body).includes('begins round 2') ? 2 : 1
-    const at = stepOf(body)
     if (round === 2) {
-      if (at === 0) return { toolCalls: [{ name: bash, arguments: { command: `sed -i 's/keepDays = 60/keepDays = 90/' basket.mjs && sed -i 's/, 60)/, 90)/' basket.test.mjs` } }] }
+      if (stepOf(body) === 0) return { toolCalls: [{ name: bash, arguments: { command: `sed -i 's/keepDays = 60/keepDays = 90/' basket.mjs && sed -i 's/, 60)/, 90)/' basket.test.mjs` } }] }
       return { holdUntil: secondBuild.promise, toolCalls: [{ name: bash, arguments: { command: 'sleep 240' } }] }
     }
-    switch (at) {
+    // counted over the whole conversation: a message of the app in the middle does not begin the work again
+    switch (toolResultTexts(body).length) {
       case 0:
         return { toolCalls: [{ name: offeredToolName(body, /new_parallel_tasks$/)!, arguments: { tasks: [{ mode: 'explore', message: 'Read what is wanted.' }, { mode: 'explore', message: 'Read the code.' }] } }] }
       case 1:
@@ -301,12 +319,14 @@ test('the six steps of a run on the new screens: live in the item and on its pag
       case 7:
         return { toolCalls: [{ name: step, arguments: { step: 'tests', state: 'done', summary: 'All tests pass, also the new ones.' } }] }
       case 8:
-        return { toolCalls: [{ name: bash, arguments: { command: `git add basket.mjs basket.test.mjs && git commit -qm '${KEY}-1: keep the basket for sixty days'` } }] }
+        return { toolCalls: [{ name: offeredToolName(body, /try_it_out$/)!, arguments: {} }] }
       case 9:
-        return { toolCalls: [{ name: bash, arguments: { command: `git push -u origin ${branch}` } }] }
+        return { toolCalls: [{ name: bash, arguments: { command: `git add basket.mjs basket.test.mjs && git commit -qm '${KEY}-1: keep the basket for sixty days'` } }] }
       case 10:
-        return { toolCalls: [{ name: bash, arguments: { command: `printf 'Closes ${KEY}-1\\n' | gh pr create --base main --head ${branch} --title '${KEY}-1: Keep the basket for sixty days' --body-file -` } }] }
+        return { toolCalls: [{ name: bash, arguments: { command: `git push -u origin ${branch}` } }] }
       case 11:
+        return { toolCalls: [{ name: bash, arguments: { command: `printf 'Closes ${KEY}-1\\n' | gh pr create --base main --head ${branch} --title '${KEY}-1: Keep the basket for sixty days' --body-file -` } }] }
+      case 12:
         return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'The basket is kept for sixty days.', did: 'Built, tested, opened the PR.' } }] }
       default:
         return { content: 'Reported.' }
@@ -315,6 +335,8 @@ test('the six steps of a run on the new screens: live in the item and on its pag
   const team = await specsTeam(browser, [{ email: VICTOR, orgRole: 'viewer' }])
   const { org } = team
   try {
+    // the agent that checks the code is a step of its own (CWK-3)
+    await setFlag('specs.run_check', '--deny-org', org.slug)
     const { workspace, installed, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
     await startThreadsWithoutAsking(page, route)
     const repo = installed.repositories[0]!
@@ -333,7 +355,7 @@ test('the six steps of a run on the new screens: live in the item and on its pag
     await page.locator('[data-run-in-cloud="run"]').click()
     await runFromDialog(page, workspace.id, '5')
     await expect(box(page)).toBeVisible({ timeout: 30_000 })
-    await expect(box(page).locator('[data-run-bar]')).toHaveCount(4)
+    await expect(box(page).locator('[data-run-bar]')).toHaveCount(5)
     await openShown(victor, team, address, box(victor))
     const inItem = await watchSteps(victor)
     await box(page).locator('[data-run-watch]').click()
@@ -345,7 +367,7 @@ test('the six steps of a run on the new screens: live in the item and on its pag
     await expect(box(victor).locator('[data-run-now]')).toHaveText('Now: 2 of 3 tests pass', { timeout: 120_000 })
     await expect(page.locator('[data-run-now]')).toHaveText('Now: 2 of 3 tests pass')
     await expect(bar(victor, 'tests')).toHaveAttribute('data-state', 'running')
-    await expect(bar(victor, 'tests').locator('.sr-only')).toHaveText('Step 3 of 4, Tests, running')
+    await expect(bar(victor, 'tests').locator('.sr-only')).toHaveText('Step 3 of 5, Tests, running')
     await expect(row(page, 'plan')).toContainText('2 agents read first')
     await expect(row(page, 'plan').locator('[data-run-step-facts]')).toContainText('1 file of code')
     await expect(row(page, 'plan')).toContainText('The basket is saved for thirty days today and is to stay longer.')
@@ -372,6 +394,11 @@ test('the six steps of a run on the new screens: live in the item and on its pag
       await expect(row(page, name)).toHaveAttribute('data-state', 'done')
       await expect(bar(victor, name)).toHaveAttribute('data-state', 'done')
     }
+    // Nothing in this repository says how it starts: the step says so and the run went on (CWK-4)
+    await expect(row(page, 'try')).toHaveAttribute('data-state', 'not_possible')
+    await expect(row(page, 'try')).toContainText('The application could not be started: ')
+    await expect(bar(victor, 'try')).toHaveAttribute('data-state', 'not_possible')
+    await expect(page.locator('[data-run-done-when]')).toHaveCount(0)
     // From the end of a step in the workspace to the screen: under five seconds, in the item and on the page
     const runId = page.url().split('/').at(-1)!
     const { run: stored } = await client.call('specs.cloudRuns.get', { params: { orgId: org.id, runId } })
@@ -389,6 +416,7 @@ test('the six steps of a run on the new screens: live in the item and on its pag
     // The numbers are those of the pull request and of what is stored
     const [pr] = await fakeGithub.pullRequests(repo.fullName)
     const files = await fakeGithub.pullRequestFiles(repo.fullName, pr!.number) as Array<{ additions: number; deletions: number }>
+    await expect.poll(async () => (await fakeGithub.pullRequests(repo.fullName) as Array<{ body?: string }>)[0]!.body, { timeout: FOLLOW_MS }).toMatch(NOT_TRIED)
     const lines = files.reduce((sum, file) => sum + file.additions + file.deletions, 0)
     await expect(row(page, 'build').locator('[data-run-step-facts]')).toHaveText(`${files.length} files changed, ${lines} lines, on a branch of its own`)
     await expect(row(page, 'tests').locator('[data-run-step-facts]')).toHaveText('3 of 3 pass, 3 of them new')
@@ -441,6 +469,7 @@ test('the six steps of a run on the new screens: live in the item and on its pag
   } finally {
     testsFailed.open()
     secondBuild.open()
+    await setFlag('specs.run_check', '--remove-deny-org', org.slug)
     await page.close()
     await deleteWorkspaces(org)
   }
