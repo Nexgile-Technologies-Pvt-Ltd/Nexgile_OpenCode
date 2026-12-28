@@ -493,7 +493,6 @@
 
   & > .frame-bar-slot { min-width: 0; flex: 1; }
   & .page-bar { height: calc(var(--head) - 1px); border: 0; padding-inline: .8125rem; }
-  @media (pointer: coarse) { & .page-bar-button::before { inset-block: -.5rem; } }
 }
 
 /* What a press in the bar has to say (PGE-2). It hangs under the bar over the text, so that nothing moves */

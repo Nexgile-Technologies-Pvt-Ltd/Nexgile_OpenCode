@@ -68,7 +68,7 @@ export function ViewsBar(props: ViewsBarProps) {
         <ChoiceMenu
           id={`${id}-view`}
           data-view-select=""
-          className={quiet ? 'h-8 max-w-full gap-x-2 bg-background sm:max-w-64 pointer-coarse:h-10' : 'h-9 max-w-full gap-x-4 bg-background sm:min-w-40 sm:max-w-64'}
+          className={quiet ? 'h-8 max-w-full gap-x-2 bg-background sm:max-w-64 pointer-coarse:h-11' : 'h-9 max-w-full gap-x-4 bg-background sm:min-w-40 sm:max-w-64'}
           value={props.openId}
           onChange={props.onOpen}
           placeholder={t('specs.views.custom')}

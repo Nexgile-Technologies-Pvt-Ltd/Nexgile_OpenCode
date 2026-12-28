@@ -32,7 +32,7 @@ export function NextItem({ orgSlug, projectKey, next, canBuild, isAsking, onBuil
     if (!canBuild) return <ItemLink orgSlug={orgSlug} projectKey={projectKey} itemKey={item.key} title={hint} className="next-is" data-next-item={item.key} {...stop}>{t('specs.next.is', { key: item.key })}</ItemLink>
     return (
       <SecondaryButton
-        className="next-build h-7 !px-2.5 text-label-sm pointer-coarse:h-10"
+        className="next-build h-7 !px-2.5 text-label-sm pointer-coarse:h-11"
         title={hint}
         aria-label={t('specs.next.buildLabel', { key: item.key, title: item.title })}
         aria-disabled={isAsking}

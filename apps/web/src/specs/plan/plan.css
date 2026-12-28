@@ -113,7 +113,7 @@
 .plan-side .tickets-types > div { gap: .75rem; padding-block: .5rem; }
 .tickets-types dt { flex: none; }
 .tickets-types dd { min-width: 0; flex: 0 1 11rem; }
-.tickets-types select { width: 100%; min-height: 2.25rem; padding: .25rem .5rem; border: 1px solid var(--border-control); border-radius: .5rem; background: var(--surface-raised); font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; text-overflow: ellipsis; }
+.tickets-types select { width: 100%; min-height: var(--control, 2.25rem); padding: .25rem .5rem; border: 1px solid var(--border-control); border-radius: .5rem; background: var(--surface-raised); font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; text-overflow: ellipsis; }
 .tickets-types select:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -1px; }
 .tickets summary { cursor: pointer; font-size: var(--fs-label); font-weight: 500; line-height: 1.375rem; }
 .tickets-sample { display: grid; gap: .375rem; margin-top: .625rem; padding: .875rem 1rem; border: 1px solid var(--border-control); border-radius: .75rem; overflow-wrap: anywhere; }

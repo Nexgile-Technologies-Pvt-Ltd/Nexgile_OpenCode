@@ -81,6 +81,10 @@
   line-height: 1;
   align-self: center;
 }
+@media (pointer: coarse) {
+  .spec-editor .spec-task-box { position: relative; }
+  .spec-editor .spec-task-box::after { position: absolute; inset: -0.8125rem; content: ""; }
+}
 .spec-editor .spec-task-box[aria-checked="true"] { background: var(--accent-solid); border-color: var(--accent-solid); color: #ffffff; }
 .spec-editor .spec-task-box[aria-checked="mixed"] { border-color: var(--accent-solid); color: var(--accent-text); }
 .spec-editor .spec-task-box[aria-disabled="true"] { cursor: default; }

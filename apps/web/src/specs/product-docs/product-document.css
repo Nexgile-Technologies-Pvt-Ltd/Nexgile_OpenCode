@@ -41,7 +41,7 @@
 }
 
 .product-document [data-document-toolbar] > button {
-  min-height: 2rem;
+  min-height: var(--control, 2rem);
   border-radius: var(--radius-sm);
   background: var(--surface-paper);
   text-align: start;
@@ -99,7 +99,7 @@
 }
 
 .product-document [data-outline-entry] {
-  min-height: 1.75rem;
+  min-height: var(--control, 1.75rem);
   border-radius: var(--radius-sm);
   text-align: start;
 }
@@ -115,7 +115,7 @@
 }
 
 .product-document [data-side-panel-tab] {
-  min-height: 1.875rem;
+  min-height: var(--control, 1.875rem);
   margin: 0;
   border: 0;
   border-radius: var(--radius-sm);

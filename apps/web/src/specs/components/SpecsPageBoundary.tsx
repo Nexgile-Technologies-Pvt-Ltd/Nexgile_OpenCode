@@ -10,6 +10,7 @@ import { menuPlaceOf, type PlaceId } from './project-places'
 import { ProjectPlaceholder, PublishFrame, type LoadingFrame } from './project-frame-context'
 import { SkeletonRows } from './parts'
 import { SPECS_PAGE } from './specs-styles'
+import './thumb.css'
 
 // Highlight the destination while its module and project access check are pending.
 // Standalone file viewers have no project tabs.
@@ -101,7 +102,7 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
   return (
     <>
       {isWithMenu && (project ? <ProjectMenu org={org} project={project} current={menuPlaceOf(place)} page={address} firstSteps={firstSteps} /> : <ProjectMenuLoading />)}
-      <div className="min-w-0 flex-1" data-specs-page="">
+      <div className={`min-w-0 flex-1 ${newScreens ? 'specs-thumb' : ''}`} data-specs-page="">
         {above}
         <PublishFrame.Provider value={publish}>
           <ProjectPlaceholder.Provider value={placeholder}>

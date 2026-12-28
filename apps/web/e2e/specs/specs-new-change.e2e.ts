@@ -33,6 +33,7 @@ import { holds } from '../support/waits.ts'
 import { finishWith, literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamMember } from './support/specs-fixtures.ts'
+import { missedByThumb } from './support/thumb.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -56,16 +57,6 @@ const dropped = (page: Page, files: ReadonlyArray<{ name: string; mimeType: stri
     for (const one of given) data.items.add(new File([Uint8Array.from(atob(one.text), (c) => c.charCodeAt(0))], one.name, { type: one.mimeType }))
     box.closest('form')!.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }))
   }, files.map(({ name, mimeType, buffer }) => ({ name, mimeType, text: buffer.toString('base64') })))
-
-/** What a thumb misses on the page: buttons and fields smaller than 44 by 44 pixels. A link inside a sentence is text; the line of the page is every page's (SHL-6). */
-const missedByThumb = (page: Page): Promise<string[]> =>
-  page.locator('#main').evaluate((main) =>
-    [...main.querySelectorAll<HTMLElement>('button, select, input:not([type="file"]), textarea, a[href]')]
-      .filter((one) => one.checkVisibility({ visibilityProperty: true }) && one.closest('p, [data-page-bar]') === null)
-      .map((one) => ({ one, at: one.getBoundingClientRect() }))
-      .filter(({ at }) => at.width > 1 && (Math.round(at.height) < 44 || Math.round(at.width) < 44))
-      .map(({ one, at }) => `${one.tagName.toLowerCase()} "${(one.getAttribute('aria-label') ?? one.textContent ?? '').trim().slice(0, 40)}" ${Math.round(at.width)} x ${Math.round(at.height)}`),
-  )
 
 const specsOf = async (team: SpecsTeam, projectId: string) => (await clientOf(team).call('specs.specs.list', { params: { orgId: team.orgId, projectId }, query: {} })).items
 const documentOf = async (team: SpecsTeam, specId: string) => (await clientOf(team).call('specs.specs.get', { params: { orgId: team.orgId, specId } })).documents[0]!
