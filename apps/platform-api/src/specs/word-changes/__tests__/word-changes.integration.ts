@@ -892,6 +892,20 @@ describe('what people and agents said of a rule', () => {
     expect((await rulesOf(s, f.id)).map((r) => r.id)).toEqual(ids)
   })
 
+  test('back while a suggestion still waits: it is taken away, and only rules that had the new words count as back', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The policyholder of a policy is at least 18 years old.', 'The policy ends.'])
+    await confirm(f)
+    const id = await madeAll(s, exchange())
+    expect((await put(s, id)).rules).toEqual(count({ all: 2, proposed: 1, changed: 1 }))
+    const [waiting] = await texts(s, id, '?show=proposed')
+    const undone = await back(s, id)
+    expect([undone.state, undone.rules, undone.reasons, undone.allowed]).toEqual(['back', count({ all: 2, back: 1, left: 1 }), [], []])
+    expect(await markdownOf(f.id)).toBe(f.markdown)
+    const suggestions = await w.t.admin<{ status: string }[]>`select status from spec_suggestions where id = ${waiting!.suggestionId}`
+    expect(suggestions.map((one) => one.status)).toEqual(['rejected'])
+  })
+
   test('a rule that is written again is another sentence: once it is taken, its confirmation is over, and the handbook is compared again', async () => {
     const s = await scene()
     await withCode(s)

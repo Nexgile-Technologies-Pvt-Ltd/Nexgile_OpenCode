@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Archive, Bot, Coins, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Archive, Bot, Coins, Pencil, Plus, Replace, Trash2 } from 'lucide-react'
 import { createIdempotencyKey, type OldSystem, type OldSystemNext, type OldSystemStepName, type OldSystemStepOf, type OldSystemView, type SpecProjectDetail } from '@nexgile/platform-client'
 import { isMac } from '@/lib/platform'
 import { formatList, formatNumber } from '../../format'
@@ -28,7 +28,7 @@ import { useSendOf } from '../hooks/use-send'
 import { KindBars } from '../old-specs/KindBars'
 import { oldSpecsSearch } from '../old-specs/model'
 import { WithProject } from '../pages/ProjectHomePage'
-import { featuresPath, oldSpecsPlanPath, oldSystemPath, ownDocPath, projectSettingsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath } from '../paths'
+import { featuresPath, oldSpecsPlanPath, oldSystemPath, ownDocPath, projectSettingsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, wordChangesPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { usd } from '../recovery/model'
 import { RunView } from '../recovery/RunView'
@@ -192,6 +192,8 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   }
 
   const at = system && standsAt(system, allows('start'))
+  const hasRules = system !== null && (stepOf(system, 'write').numbers?.rules ?? 0) > 0
+  const words = system && allows('change') && { id: 'words', label: t('specs.wordChanges.title'), icon: Replace, href: wordChangesPath(org.slug, project.key), notNow: hasRules ? undefined : t('specs.wordChanges.notNow'), data: { 'data-old-words': '' } }
   const step = system && stepOf(system, open)
   const why = step && reasonWords(step)
   const toAccept = system && stepOf(system, 'write').numbers?.firstToAccept
@@ -208,7 +210,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
           headingRef={heading}
           state={at && { label: at.step ? t('specs.oldSystem.standsAt', { step: t(STEP_KEYS[at.step]), state: t(at.state) }) : t(at.state), tone: at.tone }}
           fact={system && system.spentUsd !== null && system.spentUsd > 0 ? t('specs.recovery.facts.spent', { spent: usd(system.spentUsd) }) : null}
-          actions={[{ id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }]}
+          actions={[words, { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), expanded: drawer.open, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: (from) => toggleAgentDrawer({ from }) }]}
           menu={[
             {
               id: 'system',

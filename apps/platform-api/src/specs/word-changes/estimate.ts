@@ -12,10 +12,10 @@ export const BATCH: Readonly<Record<WordStep, { texts: number; chars: number }>>
 
 /** What an agent writes costs so many times what it reads. */
 const WRITTEN = 4
-/** Read before the first text: what the agent is told of itself, of the task and of the answer. */
-const BEFORE_TEXTS = 3_000
-/** Written for one text besides itself: its place in the answer and what the agent thinks of it. */
-const BESIDES: Readonly<Record<WordStep, number>> = { read: 25, write: 60, check: 150 }
+/** Read before the first text: what the agent is told of itself, of the task and of the answer. It is much more, but most of it comes from the model's cache. */
+const BEFORE_TEXTS = 2_000
+/** Written for one text besides itself: its place in the answer and what the agent thinks of it. As a run with a real model used them (bench/old-systems/README.md). */
+const BESIDES: Readonly<Record<WordStep, number>> = { read: 60, write: 60, check: 150 }
 /** Code around the lines of one rule, before any was read. */
 const CODE_OF_RULE = 1_500
 const CHARS_OF_TOKEN = 4
@@ -49,9 +49,16 @@ export interface Ended {
   costUsd: number
 }
 
-/** Null when no text waits for an agent. A text that is written again is checked afterwards, too. */
+/** Of the texts that are written again those that are checked afterwards: all, or as many as so far. One that is right as it stands is checked by nobody. */
+function shareChecked(ended: readonly Ended[]): number {
+  const texts = (step: WordStep) => ended.filter((e) => e.step === step).reduce((n, e) => n + e.texts, 0)
+  return texts('write') > 0 && texts('check') > 0 ? Math.min(1, texts('check') / texts('write')) : 1
+}
+
+/** Null when no text waits for an agent. */
 export function estimateOf(waiting: readonly Waiting[], ended: readonly Ended[]): WordChangeEstimate | null {
-  const left = waiting.flatMap((w) => (w.step === 'write' ? [w, { ...w, step: 'check' as const }] : [w])).filter((w) => w.n > 0)
+  const share = shareChecked(ended)
+  const left = waiting.flatMap((w) => (w.step === 'write' ? [w, { step: 'check' as const, n: Math.ceil(w.n * share), chars: w.chars * share }] : [w])).filter((w) => w.n > 0)
   if (left.length === 0) return null
   const price = priceOf(ended)
   const tokens = left.reduce((sum, w) => {

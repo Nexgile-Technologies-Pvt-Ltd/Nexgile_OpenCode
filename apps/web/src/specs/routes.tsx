@@ -121,6 +121,7 @@ const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
 const MergePage = lazy(() => import('./merge/MergePage'))
 const RecoveryPage = lazy(() => import('./recovery/RecoveryPage'))
 const OldSystemPage = lazy(() => import('./old-system/OldSystemPage'))
+const WordChangesPage = lazy(() => import('./word-changes/WordChangesPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const CompareSystemsPage = lazy(() => import('./compare-systems/CompareSystemsPage'))
 const ComparisonPage = lazy(() => import('./compare-systems/ComparisonPage'))
@@ -389,6 +390,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'oldSystem':
       // before the switch the long recovery runs are the page of an old system
       return newScreens ? <OldSystemPage key={`${route.key}/old-system`} projectKey={route.key} /> : <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
+    case 'wordChanges':
+      return newScreens ? <WordChangesPage key={`${route.key}/old-system/words`} projectKey={route.key} /> : <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
     case 'sharedRequirements':
       return <SharedRequirementsPage key={`${route.key}/shared-requirements`} projectKey={route.key} />
     case 'sharedRequirement':

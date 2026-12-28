@@ -159,3 +159,44 @@ How to read this:
   are listed under "Only in the handbook", where a person decides them.
 - Without the documents in the question, when only the second direction finds something, it was 35 of 40, 34 with the right kind.
 - No prompt was changed after the first run. It is one handbook of eight pages and one model: a scanned one, or one of 300 pages, can be quite different.
+
+## Another word, and the grammar after it (OLD-6)
+
+`words.json`: 50 sentences in English, German and French, all with a word that is exchanged. In German and French the new word has another
+gender than the old one, so articles, adjectives and pronouns have to follow. 20 of them, all in English, are right as soon as the word is
+exchanged; an agent reads those as well and must leave them alone.
+
+`words.ts` exchanges the words as the product does, asks with the product's own words, and takes the answers through the product's own check
+(only small words may change, no name, no number). Then another model judges each sentence alone, and also the one from before: a mistake
+that stood there already is not of the exchange. It ends with an error when more than 2 of 50 read badly.
+
+```sh
+cd apps/platform-api
+ANTHROPIC_API_KEY=... bun bench/old-systems/words.ts --model <model> --prices <in>,<out> --reader <model> --reader-prices <in>,<out> [--show]
+```
+
+### Measured on 2026-12-28
+
+| | `deepseek-flash`, judged by `deepseek-v4-pro` |
+|---|---|
+| **Read badly afterwards** | **0 of 50** |
+| Put in order by the model | 30 |
+| Right as the program wrote them | 20 |
+| Left to a person | 0 |
+| Cost, with the judge | US$0.07 |
+
+How to read this:
+
+- The first run had 4 of 50. One was real: "Zieht der Kunde um, so bleibt seine Police bestehen" got "die Person … sein Vertrag". The prompt now
+  names pronouns further on in the sentence. Three stood in the sentences of the list before the exchange, and are repaired there.
+- The sentences are written for this list. It is one model as writer and one as judge; no person who speaks French has read them.
+
+The same in the running application, with runner containers and `deepseek-flash`:
+
+| | Exchange: 120 German rules, "Police" to "Vertrag" | Written again: 36 English rules, each read beside its code |
+|---|---|---|
+| The trial, ten rules | US$0.0011 | US$0.0044 |
+| The rest | US$0.0091 | US$0.0095 |
+| Texts | 120 of 120 read well | 9 stay as they are, 27 go to a person: the code says other numbers, and it does |
+
+From these runs come the numbers in `src/specs/word-changes/estimate.ts`; `estimate.test.ts` holds them to a quarter of what the rest cost.

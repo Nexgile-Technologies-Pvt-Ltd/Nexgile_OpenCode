@@ -339,7 +339,8 @@ async function withdrawn(env: WordChangesEnv, w: Writing, text: TextRow): Promis
     // somebody decided it in this moment: the next look at the change sees what
     return stays(text, true, 'changed_meanwhile')
   }
-  return written(text, true)
+  // as whoever looks at the change in this moment settles it: the rule had its old words all the time
+  return { ...text, state: 'left', reason: null }
 }
 
 async function putNames(env: WordChangesEnv, w: Writing, documentId: string, texts: readonly TextRow[]): Promise<void> {
