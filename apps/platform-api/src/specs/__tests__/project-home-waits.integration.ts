@@ -1,0 +1,531 @@
+/**
+ * SHL-3 on PostgreSQL: "Waits for you" of a project's home. One of each of the thirteen kinds for one person: the order, the word on
+ * the button, and that the list has exactly the things of the twelve lists of `needsAttention` and of the differences, for seven
+ * people; who gets what (a Viewer, a guest, somebody with a part of the project, a deputy, another organisation); "Not today" at
+ * 23:59 and 00:01 in two time zones; who did it when somebody was faster; 300 entries in pages; a kind that cannot be read; and the
+ * time of the home. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { PROJECT_WAIT_KINDS, PROJECT_WAIT_WEIGHTS, ProjectHome, ProjectWaitList, ProjectWaitState, PutOffResult, type ProjectWait, type ProjectWaitKind, type ProjectWaits } from '@nexgile/platform-client'
+import { guestRows } from '../../../test/helpers/guests.ts'
+import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
+import { changeFlag } from '../../flags/store.ts'
+import { aBlockedItem, aCall, aComment, aDifference, anApproval, aSuggestion, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
+import { createProjectDoc } from '../project-docs.ts'
+import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
+import { seedLargeProject } from '../work-items/seed-large.ts'
+
+setDefaultTimeout(60_000)
+
+const MINUTE = 60_000
+const DAY = 86_400_000
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let A = ''
+let sctx: SpecsContext
+const P = {} as Record<'owner' | 'admin' | 'editor' | 'mia' | 'commenter' | 'viewer' | 'stranger' | 'outsider', Person>
+
+const flag = async (key: string, on: boolean) => {
+  await changeFlag(w.t.db, key, () => (on ? { enabled: true, percent: 100 } : { enabled: false }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `SHL-3 test: ${key}` })
+  await w.deps.flags.refresh()
+}
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  c = await twoOrgs(w, 'waits')
+  A = c.orgA.id
+  P.owner = c.members.A.owner
+  P.admin = c.members.A.admin
+  P.editor = c.members.A.editor
+  P.viewer = c.members.A.viewer
+  P.outsider = c.members.B.owner
+  for (const who of ['mia', 'commenter', 'stranger'] as const) {
+    P[who] = await w.signIn(uniqueEmail(who))
+    await addMember(w, A, P[who], 'editor')
+  }
+  sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxDocumentsPerProject: 5000 }, now: () => w.clock.now }
+  await flag('specs.new_screens', true)
+}, 120_000)
+
+afterAll(async () => {
+  await w?.close()
+}, 60_000)
+
+// each test has its own minute, which the limits on calls count in
+beforeEach(() => {
+  w.clock.now += 61_000
+})
+
+const by = () => ({ userId: P.owner.userId, source: 'person' as const })
+const inA = <T>(fn: Parameters<OrgsWorld['t']['db']['withOrg']>[1]) => w.t.db.withOrg(A, fn, { userId: P.owner.userId }) as Promise<T>
+const at = (projectId: string, rest = '') => `/api/v1/orgs/${A}/spec-projects/${projectId}${rest}`
+const ok = async (call: Promise<{ status: number; body: any }>, status = 200) => {
+  const res = await call
+  expect([res.status, res.body?.error?.code]).toEqual([status, undefined])
+  return res.body
+}
+
+let keys = 0
+async function newProject(): Promise<string> {
+  const key = `WT${(++keys).toString(36).toUpperCase().padStart(2, '0')}`
+  return inA(async (tx) => {
+    const project = await createProject(tx, sctx, by(), { name: `Waits ${key}`, key, visibility: 'private' })
+    for (const [who, role] of [['admin', 'admin'], ['editor', 'editor'], ['mia', 'editor'], ['commenter', 'commenter'], ['viewer', 'viewer']] as const) await putMember(tx, sctx, by(), project.id, P[who].userId, role)
+    return project.id
+  })
+}
+const forMia = (projectId: string): WaitsFor => ({ orgId: A, projectId, person: P.mia.userId, other: P.owner.userId, now: w.clock.now })
+const newSpec = (projectId: string, name: string) =>
+  inA<{ id: string; slug: string; docs: Record<string, string> }>(async (tx) => {
+    const made = await createSpec(tx, sctx, by(), projectId, { name, type: 'feature', flow: 'requirements-first' } as never)
+    return { id: made.spec.id, slug: made.spec.slug, docs: Object.fromEntries(made.documents.map((d) => [d.kind, d.id])) }
+  })
+
+const homeOf = async (who: Person, projectId: string) => ProjectHome.parse(await ok(w.call(who, 'GET', at(projectId, '/home'))))
+async function waitsOf(who: Person, projectId: string): Promise<ProjectWaits> {
+  const { waits } = await homeOf(who, projectId)
+  expect(waits).toBeDefined()
+  return waits!
+}
+const listOf = async (who: Person, projectId: string, query = '') => ProjectWaitList.parse(await ok(w.call(who, 'GET', at(projectId, `/waits${query}`))))
+/** The whole list, in pages of `limit`. */
+async function allOf(who: Person, projectId: string, limit = 100, query = ''): Promise<ProjectWait[]> {
+  const items: ProjectWait[] = []
+  for (let cursor: string | null = ''; cursor !== null; ) {
+    const page: ProjectWaitList = await listOf(who, projectId, `?limit=${limit}${query}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
+    items.push(...page.items)
+    cursor = page.nextCursor
+  }
+  return items
+}
+const stateOf = async (who: Person, projectId: string, entry: string) => ProjectWaitState.parse(await ok(w.call(who, 'GET', at(projectId, `/waits/${entry.replace(':', '/')}`))))
+const putOff = (who: Person, projectId: string, entry: string, body: unknown = { putOff: true, timeZone: 'UTC' }) => w.call(who, 'PUT', at(projectId, `/waits/${entry.replace(':', '/')}/put-off`), body)
+const ids = (list: ReadonlyArray<{ id: string }>) => list.map((i) => i.id)
+const kindsOf = (list: readonly ProjectWait[]) => list.map((i) => i.kind)
+
+describe('the list', () => {
+  test('one of each kind: the heaviest first, five on the home, each with its word; the whole list has the counts by kind', async () => {
+    const p = await newProject()
+    expect(await waitsOf(P.mia, p)).toEqual({ total: 0, items: [], putOff: 0, missing: [] })
+    const made = await oneOfEach(w.t.admin, forMia(p))
+    const waits = await waitsOf(P.mia, p)
+    expect([waits.total, waits.putOff, waits.missing]).toEqual([13, 0, []])
+    expect(ids(waits.items)).toEqual(IN_ORDER.slice(0, 5).map((kind) => `${kind}:${made[kind]}`))
+    const list = await listOf(P.mia, p)
+    expect(ids(list.items)).toEqual(IN_ORDER.map((kind) => `${kind}:${made[kind]}`))
+    expect(list).toMatchObject({ total: 13, putOff: 0, nextCursor: null, missing: [], counts: PROJECT_WAIT_KINDS.map((kind) => ({ kind, count: 1 })) })
+    expect(list.items.map((i) => [i.kind, i.weight, i.action])).toEqual([
+      ['urgent_fix', 'urgent', 'settle'],
+      ['contract_clause', 'stops_others', 'read'],
+      ['restricted_text', 'stops_others', 'decide'],
+      ['expert_question', 'stops_others', 'answer'],
+      ['rule_check', 'stops_others', 'answer'],
+      ['question_set', 'stops_others', 'answer'],
+      ['automation_call', 'stops_others', 'decide'],
+      ['blocked_item', 'stops_others', 'unblock'],
+      ['comment', 'stops_others', 'answer'],
+      ['approval', 'stops_others', 'review'],
+      ['difference', 'differs', 'decide'],
+      ['status_proposal', 'proposed', 'review'],
+      ['suggestion', 'proposed', 'review'],
+    ])
+    const of = Object.fromEntries(list.items.map((i) => [i.kind, i])) as { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> }
+    expect(of.approval).toMatchObject({ title: 'Pay by card', phase: 'requirements', byAgent: false, standsInFor: null, comments: { open: 0, settled: 0 }, document: { kind: 'requirements', specName: 'Pay by card' } })
+    expect(of.approval.person?.name).toEqual(expect.any(String))
+    expect(of.comment).toMatchObject({ title: 'How long does the basket stay?', quote: 'the basket', finding: null, threadId: made.comment, document: { specName: 'The basket' } })
+    expect(of.blocked_item).toMatchObject({ title: 'Send the receipt', reason: 'The bank has not answered.', key: expect.stringMatching(/^WT\w+-\d+$/), dueOn: null })
+    expect(of.automation_call).toMatchObject({ tool: 'triage_feedback', test: false, byAgent: true, title: expect.stringContaining('Read what people say') })
+    expect(of.urgent_fix).toMatchObject({ title: 'The server was down', dueOn: dayAt(w.clock.now, -2), fixId: made.urgent_fix, key: null })
+    expect(of.contract_clause).toMatchObject({ title: 'The shop hands over its data.', number: '2.4', dueOn: dayAt(w.clock.now, 13), delivery: 'not_started' })
+    expect(of.question_set).toMatchObject({ title: 'Before we build the basket', waiting: 1, setId: made.question_set })
+    expect([of.rule_check.waiting, of.expert_question.waiting, of.expert_question.toRead, of.restricted_text.waiting]).toEqual([1, 2, 0, 1])
+    expect(of.difference).toMatchObject({ title: 'How long is a basket kept?', sides: [{ kind: 'requirement', value: '30 days' }, { kind: 'code', value: '90 days' }], document: { kind: 'requirements' }, anchor: '1.1' })
+    expect(of.suggestion).toMatchObject({ title: 'The basket', pending: 1, byAgent: true, document: { kind: 'design' } })
+    expect(of.status_proposal).toMatchObject({ title: 'Keep the basket', verdict: 'done', proposalId: made.status_proposal })
+  })
+
+  test('nothing of the twelve lists is lost, and nothing is there twice: seven people get the same things in both', async () => {
+    const p = await newProject()
+    const other = await newProject()
+    await oneOfEach(w.t.admin, forMia(p))
+    await oneOfEach(w.t.admin, { ...forMia(p), person: P.owner.userId, other: P.editor.userId })
+    await oneOfEach(w.t.admin, { ...forMia(p), person: P.commenter.userId, other: P.editor.userId })
+    await oneOfEach(w.t.admin, forMia(other))
+    const spec = await newSpec(p, 'Two in one document')
+    for (const minutes of [3, 2, 1]) await aComment(w.t.admin, forMia(p), spec.docs.requirements!, { at: new Date(w.clock.now - minutes * MINUTE), mentions: [P.mia.userId, P.viewer.userId] })
+    const guest = await w.signIn(uniqueEmail('gina', 'partner.test'))
+    await guestRows(w.t.admin, { orgId: A, projectId: p, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+    for (const [name, who] of Object.entries({ owner: P.owner, admin: P.admin, editor: P.editor, mia: P.mia, commenter: P.commenter, viewer: P.viewer, guest })) {
+      const { needsAttention: old, waits } = await homeOf(who, p)
+      const list = await allOf(who, p, 7)
+      const idsOf = (kind: ProjectWaitKind) => list.flatMap((i) => (i.kind === kind ? [i.id.slice(kind.length + 1)] : [])).toSorted()
+      const same = (kind: ProjectWaitKind, before: string[]) => expect([name, kind, idsOf(kind)]).toEqual([name, kind, before.toSorted()])
+      same('approval', old.approvals.items.map((i) => i.requestId))
+      same('suggestion', old.suggestions.items.map((i) => i.documentId))
+      same('status_proposal', old.statusProposals.items.map((i) => i.proposalId))
+      same('blocked_item', old.blockedItems.items.map((i) => i.workItemId))
+      same('automation_call', old.automationCalls.items.map((i) => i.callId))
+      same('urgent_fix', old.urgentFixes.items.map((i) => i.fixId))
+      same('contract_clause', old.contractClauses.items.map((i) => i.demandId))
+      same('question_set', old.questionSets.items.map((i) => i.setId))
+      const comments = list.filter((i) => i.kind === 'comment')
+      expect([name, comments.length]).toEqual([name, old.comments.items.reduce((sum, i) => sum + i.threads, 0)])
+      expect([name, [...new Set(comments.map((i) => i.document.documentId))].toSorted()]).toEqual([name, old.comments.items.map((i) => i.documentId).toSorted()])
+      for (const [kind, before] of [['rule_check', old.ruleChecks], ['expert_question', old.expertQuestions], ['restricted_text', old.restrictedTexts]] as const) {
+        const now = list.flatMap((i) => (i.kind === kind && 'waiting' in i ? [i.waiting] : []))
+        expect([name, kind, now]).toEqual([name, kind, before.items.map((i) => i.waiting)])
+      }
+      const mine = await w.call(who, 'GET', at(p, '/differences?mine=true&limit=50'))
+      same('difference', mine.status === 200 ? mine.body.items.map((d: { id: string }) => d.id) : [])
+      expect([name, new Set(ids(list)).size, waits!.total]).toEqual([name, list.length, list.length])
+      expect(ids(waits!.items)).toEqual(ids(list).slice(0, 5))
+    }
+    expect(kindsOf(await allOf(P.viewer, p))).toEqual(['comment', 'comment', 'comment'])
+    // nothing waits for a person whom nothing asks, and the other project has its own
+    expect((await allOf(P.mia, other)).length).toBe(13)
+  })
+
+  test('of the same weight the one that waits longest is first; two for one document are two; a flag of the agent is no question, an item that is late is urgent', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const spec = await newSpec(p, 'Order')
+    const ago = (minutes: number) => new Date(w.clock.now - minutes * MINUTE)
+    const young = await aComment(w.t.admin, o, spec.docs.requirements!, { at: ago(5) })
+    const old = await aComment(w.t.admin, o, spec.docs.requirements!, { at: ago(50), body: '> quoted\n\n**Which** [bank](https://bank.test)?' })
+    const finding = await aComment(w.t.admin, o, spec.docs.design!, { at: ago(500), kind: 'contradicts', source: 'agent', body: 'Says 90 days, the requirement says 30.' })
+    const byHand = await aComment(w.t.admin, o, spec.docs.design!, { at: ago(20), kind: 'unclear' })
+    const waiting = await aBlockedItem(w.t.admin, o, { at: ago(30) })
+    const late = await aBlockedItem(w.t.admin, o, { at: ago(1), dueOn: dayAt(w.clock.now, -1) })
+    const today = await aBlockedItem(w.t.admin, o, { at: ago(40), dueOn: dayAt(w.clock.now, 0) })
+    const urgent = await aBlockedItem(w.t.admin, o, { at: ago(2), priority: 'urgent' })
+    const lastDay = await aCall(w.t.admin, o, { at: ago(3), expiresAt: new Date(w.clock.now + 23 * 3_600_000) })
+    const between = await aDifference(w.t.admin, o, { requirement: spec.docs.requirements!, design: spec.docs.design! }, { at: ago(600) })
+    const list = await allOf(P.mia, p, 4)
+    expect(ids(list)).toEqual([
+      `automation_call:${lastDay}`, `blocked_item:${urgent}`, `blocked_item:${late}`,
+      `comment:${old}`, `blocked_item:${today}`, `blocked_item:${waiting}`, `comment:${byHand}`, `comment:${young}`,
+      `difference:${between}`, `comment:${finding}`,
+    ])
+    expect(list.find((i) => i.id === `comment:${old}`)?.title).toBe('Which bank?')
+    expect(list.find((i) => i.id === `comment:${finding}`)).toMatchObject({ weight: 'differs', action: 'settle', finding: 'contradicts', byAgent: true })
+    expect(list.find((i) => i.id === `difference:${between}`)).toMatchObject({ action: 'settle', sides: [{ value: '30 days' }, { value: '90 days' }] })
+    const places = list.map((i) => PROJECT_WAIT_WEIGHTS.indexOf(i.weight))
+    expect(places).toEqual(places.toSorted((a, b) => a - b))
+  })
+
+  test('an entry goes when it is done, for the person who did it and for everybody else', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const spec = await newSpec(p, 'Done soon')
+    const thread = await aComment(w.t.admin, o, spec.docs.requirements!)
+    await aSuggestion(w.t.admin, o, spec.docs.design!)
+    expect(kindsOf((await waitsOf(P.mia, p)).items)).toEqual(['comment', 'suggestion'])
+    w.clock.now += 5_000
+    expect((await w.call(P.mia, 'POST', `/api/v1/orgs/${A}/comment-threads/${thread}/read`)).status).toBe(204)
+    expect(kindsOf((await waitsOf(P.mia, p)).items)).toEqual(['suggestion'])
+    await w.t.admin`update spec_suggestions set status = 'accepted', decided_at = now(), decided_by = ${P.editor.userId} where document_id = ${spec.docs.design!}`
+    for (const who of [P.mia, P.editor, P.admin]) expect((await waitsOf(who, p)).total).toBe(0)
+    // of a deleted spec nothing waits
+    await aComment(w.t.admin, forMia(p), spec.docs.requirements!, { at: new Date(w.clock.now) })
+    expect((await waitsOf(P.mia, p)).total).toBe(1)
+    await ok(w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/specs/${spec.id}`), 204)
+    expect((await waitsOf(P.mia, p)).total).toBe(0)
+  })
+
+  test('six are five on the home and a number; three hundred come in pages, each once and in order', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    for (let i = 0; i < 6; i++) await aBlockedItem(w.t.admin, o, { at: new Date(w.clock.now - i * MINUTE), title: `Item ${i}` })
+    const six = await waitsOf(P.mia, p)
+    expect([six.total, six.items.map((i) => i.title)]).toEqual([6, ['Item 5', 'Item 4', 'Item 3', 'Item 2', 'Item 1']])
+    const spec = await newSpec(p, 'Many')
+    await w.t.admin`
+      with made as (insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, created_by, created_at, updated_at)
+        select gen_random_uuid(), ${A}, ${p}, ${spec.docs.requirements!}, '{"type": "document"}'::jsonb, ${P.owner.userId}, ${new Date(w.clock.now)}::timestamptz - make_interval(hours => g / 2), now() from generate_series(1, 294) g returning id, created_at)
+      insert into spec_comments (id, org_id, thread_id, author_user_id, source, body, mentions, created_at)
+      select gen_random_uuid(), ${A}, id, ${P.owner.userId}, 'person', 'Which one?', array[${P.mia.userId}::uuid], created_at from made`
+    const list = await allOf(P.mia, p, 37)
+    expect([list.length, new Set(ids(list)).size, (await waitsOf(P.mia, p)).total]).toEqual([300, 300, 300])
+    expect(list.map((i) => i.since)).toEqual(list.map((i) => i.since).toSorted())
+    expect((await allOf(P.mia, p, 100, '&kind=blocked_item')).map((i) => i.title)).toEqual(['Item 5', 'Item 4', 'Item 3', 'Item 2', 'Item 1', 'Item 0'])
+    // an entry that is done between two pages moves none of the others
+    const first = await listOf(P.mia, p, '?limit=10')
+    await w.t.admin`delete from spec_comment_threads where id = ${first.items[4]!.id.slice('comment:'.length)}`
+    const second = await listOf(P.mia, p, `?limit=10&cursor=${first.nextCursor}`)
+    expect(ids(second.items)).toEqual(ids(list).slice(10, 20))
+  })
+})
+
+describe('who gets what', () => {
+  test('while the new screens are off the home has no list, and is as it was', async () => {
+    const p = await newProject()
+    await oneOfEach(w.t.admin, forMia(p))
+    await flag('specs.new_screens', false)
+    const before = await homeOf(P.mia, p)
+    await flag('specs.new_screens', true)
+    const { waits, stages, ...after } = await homeOf(P.mia, p)
+    expect([before.waits, waits?.total, stages === undefined]).toEqual([undefined, 13, false])
+    expect(after).toEqual(before)
+  })
+
+  test('somebody with a part of the project: what is of that part, and no word of the rest', async () => {
+    const p = await newProject()
+    const feature = (title: string) => inA<string>(async (tx) => (await createProjectDoc(tx, sctx, by(), p, { kind: 'feature', name: title.toLowerCase().replaceAll(' ', '-'), title } as never)).id)
+    const [theirs, hidden] = [await feature('Theirs'), await feature('Secret plan')]
+    await ok(w.call(P.owner, 'PUT', at(p, `/area-members/${P.stranger.userId}`), { role: 'editor', documentIds: [theirs] }))
+    const o = { ...forMia(p), person: P.stranger.userId }
+    const [seen] = [await aComment(w.t.admin, o, theirs), await aComment(w.t.admin, o, hidden)]
+    await aSuggestion(w.t.admin, o, theirs)
+    await aSuggestion(w.t.admin, o, hidden)
+    await aDifference(w.t.admin, o, { requirement: hidden, design: hidden })
+    const code = await aDifference(w.t.admin, o, { requirement: theirs })
+    const res = await w.call(P.stranger, 'GET', at(p, '/waits'))
+    const list = ProjectWaitList.parse(res.body)
+    expect(ids(list.items).toSorted()).toEqual([`comment:${seen}`, `suggestion:${theirs}`, ...(list.items.some((i) => i.kind === 'difference') ? [`difference:${code}`] : [])].toSorted())
+    for (const i of list.items) if (i.kind === 'difference') expect(i.sides).toEqual([{ kind: 'requirement', value: '30 days' }, { kind: 'code', value: null }])
+    const text = res.text + JSON.stringify((await homeOf(P.stranger, p)).waits)
+    for (const secret of ['Secret plan', 'secret-plan', hidden]) expect(text).not.toContain(secret)
+    // and asked for one by one they are not there either
+    expect(await stateOf(P.stranger, p, `suggestion:${hidden}`)).toEqual({ waits: false, done: null })
+    expect((await putOff(P.stranger, p, `suggestion:${hidden}`)).status).toBe(404)
+  })
+
+  test('a deputy gets what waits for the person who is away, and whose it is', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const asked = await anApproval(w.t.admin, o)
+    const spec = await newSpec(p, 'Differs')
+    const difference = await aDifference(w.t.admin, o, { requirement: spec.docs.requirements!, design: spec.docs.design! })
+    expect((await waitsOf(P.editor, p)).total).toBe(0)
+    const day = (n: number) => dayAt(w.clock.now, n)
+    await ok(w.call(P.mia, 'POST', `/api/v1/orgs/${A}/spec-deputies`, { deputyUserId: P.editor.userId, from: day(0), until: day(3), timeZone: 'UTC', projectIds: null }), 201)
+    const list = await allOf(P.editor, p)
+    expect(ids(list)).toEqual([`approval:${asked.id}`, `difference:${difference}`])
+    expect(list[0]).toMatchObject({ standsInFor: { name: expect.any(String) } })
+    expect((await waitsOf(P.mia, p)).total).toBe(2)
+    w.clock.now += 4 * DAY
+    expect((await waitsOf(P.editor, p)).total).toBe(0)
+  })
+
+  test('another organisation, a stranger to a private project, an unknown project and signed out get nothing, from any of the three', async () => {
+    const p = await newProject()
+    const made = await oneOfEach(w.t.admin, forMia(p))
+    const entry = `/waits/comment/${made.comment}`
+    const body = { putOff: true, timeZone: 'UTC' }
+    for (const [method, path, sent] of [['GET', '/waits', undefined], ['GET', entry, undefined], ['PUT', `${entry}/put-off`, body]] as const) {
+      expect((await w.call(null, method, at(p, path), sent)).status).toBe(401)
+      for (const who of [P.outsider, P.stranger]) {
+        const res = await w.call(who, method, at(p, path), sent)
+        expect([method, path, res.status, res.text.includes('basket')]).toEqual([method, path, 404, false])
+      }
+      expect((await w.call(P.mia, method, at(Bun.randomUUIDv7(), path), sent)).status).toBe(404)
+      // the project asked for under the other organisation
+      expect((await w.call(P.outsider, method, `/api/v1/orgs/${c.orgB.id}/spec-projects/${p}${path}`, sent)).status).toBe(404)
+    }
+  })
+})
+
+describe('"Not today"', () => {
+  test('the entry is gone until the next day begins where the person is, on all of their devices and for nobody else; it can be taken back', async () => {
+    const p = await newProject()
+    const spec = await newSpec(p, 'Put off')
+    const thread = await aComment(w.t.admin, forMia(p), spec.docs.requirements!, { mentions: [P.mia.userId, P.editor.userId] })
+    const item = await aBlockedItem(w.t.admin, forMia(p))
+    const entry = `comment:${thread}`
+    const { until } = PutOffResult.parse(await ok(putOff(P.mia, p, entry)))
+    expect(until).toBe(`${dayAt(w.clock.now, 1)}T00:00:00.000Z`)
+    const again = await w.signIn(P.mia.email)
+    for (const device of [P.mia, again]) {
+      const waits = await waitsOf(device, p)
+      expect([ids(waits.items), waits.total, waits.putOff]).toEqual([[`blocked_item:${item}`], 1, 1])
+    }
+    expect(ids((await waitsOf(P.editor, p)).items)).toEqual([entry])
+    const away = await listOf(P.mia, p, '?show=put_off')
+    expect([ids(away.items), away.total, away.putOff, away.counts]).toEqual([[entry], 1, 1, [{ kind: 'comment', count: 1 }]])
+    // it still waits: its button leads to it
+    expect(await stateOf(P.mia, p, entry)).toEqual({ waits: true, done: null })
+    expect(PutOffResult.parse(await ok(putOff(P.mia, p, entry, { putOff: false, timeZone: 'UTC' })))).toEqual({ until: null })
+    expect((await waitsOf(P.mia, p)).total).toBe(2)
+    // done while it was put off: it does not come back
+    await ok(putOff(P.mia, p, entry))
+    await w.t.admin`update spec_comment_threads set status = 'resolved', resolved_at = now(), resolved_by = ${P.editor.userId} where id = ${thread}`
+    const waits = await waitsOf(P.mia, p)
+    expect([waits.total, waits.putOff]).toEqual([1, 0])
+  })
+
+  test('at 23:59 and 00:01 in Kolkata and in San Francisco', async () => {
+    const p = await newProject()
+    const start = w.clock.now
+    for (const [timeZone, midnight] of [['Asia/Kolkata', '2027-03-09T18:30:00.000Z'], ['America/Los_Angeles', '2027-03-10T08:00:00.000Z'], ['America/Los_Angeles', '2027-03-15T07:00:00.000Z']] as const) {
+      const at0 = Date.parse(midnight)
+      const item = `blocked_item:${await aBlockedItem(w.t.admin, { ...forMia(p), now: at0 - DAY })}`
+      const me = await signedInAt(at0 - MINUTE)
+      // a minute before midnight it is a minute
+      expect([timeZone, PutOffResult.parse(await ok(putOff(me, p, item, { putOff: true, timeZone })))]).toEqual([timeZone, { until: midnight }])
+      expect(ids((await waitsOf(me, p)).items)).not.toContain(item)
+      w.clock.now = at0
+      expect(ids((await waitsOf(me, p)).items)).toContain(item)
+      // a minute after it the whole day, also the one of 23 hours in which the clocks go forward
+      w.clock.now = at0 + MINUTE
+      const { until } = PutOffResult.parse(await ok(putOff(me, p, item, { putOff: true, timeZone })))
+      const hours = (Date.parse(until!) - at0) / 3_600_000
+      expect([timeZone, midnight, hours]).toEqual([timeZone, midnight, 24])
+      await w.t.admin`delete from work_items where id = ${item.slice('blocked_item:'.length)}`
+    }
+    w.clock.now = start
+  })
+  const signedInAt = async (now: number): Promise<Person> => {
+    w.clock.now = now
+    return w.signIn(P.mia.email)
+  }
+
+  test('twice, and from two devices at once: one row; what does not wait, or waits for somebody else, is not there; the rows of days that are over go', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const [mine, theirs] = [`blocked_item:${await aBlockedItem(w.t.admin, o)}`, `blocked_item:${await aBlockedItem(w.t.admin, { ...o, person: P.editor.userId })}`]
+    const answers = await Promise.all(Array.from({ length: 8 }, () => putOff(P.mia, p, mine)))
+    expect(answers.map((a) => a.status)).toEqual(Array.from({ length: 8 }, () => 200))
+    const rows = async () => ((await w.t.admin`select kind, subject_id::text as id from spec_put_offs where project_id = ${p} order by created_at`) as Array<{ kind: string; id: string }>).map((r) => `${r.kind}:${r.id}`)
+    expect(await rows()).toEqual([mine])
+    for (const entry of [theirs, `comment:${Bun.randomUUIDv7()}`, `approval:${mine.slice('blocked_item:'.length)}`]) expect([entry, (await putOff(P.mia, p, entry)).status]).toEqual([entry, 404])
+    expect(await rows()).toEqual([mine])
+    const later = `blocked_item:${await aBlockedItem(w.t.admin, o, { title: 'Later' })}`
+    w.clock.now += 2 * DAY
+    const me = await w.signIn(P.mia.email)
+    expect((await waitsOf(me, p)).total).toBe(2)
+    await ok(putOff(me, p, later))
+    expect(await rows()).toEqual([later])
+  })
+})
+
+describe('somebody was faster', () => {
+  test('the page can say who did it, for each kind that another person can do', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const made = await oneOfEach(w.t.admin, o)
+    const entries = Object.entries(made).map(([kind, id]) => `${kind}:${id}`)
+    for (const entry of entries) expect([entry, await stateOf(P.mia, p, entry)]).toEqual([entry, { waits: true, done: null }])
+    const e = P.editor.userId
+    const [approval] = (await w.t.admin`select spec_id as "specId" from spec_review_requests where id = ${made.approval}`) as Array<{ specId: string }>
+    await w.t.admin`update specs set approval_policy = approval_policy || ${{ approvers: [P.mia.userId, e] }}::jsonb where id = ${approval!.specId}`
+    const approve = (revision: number) => w.call(P.editor, 'POST', `/api/v1/orgs/${A}/specs/${approval!.specId}/phases/requirements/approve`, { revision })
+    await ok(approve((await approve(99)).body.error.details.revision))
+    await w.t.admin`update spec_comment_threads set status = 'resolved', resolved_at = now(), resolved_by = ${e} where id = ${made.comment}`
+    await w.t.admin`update spec_suggestions set status = 'accepted', decided_at = now(), decided_by = ${e} where document_id = ${made.suggestion}`
+    await w.t.admin`update work_item_status_proposals set state = 'accepted', decided_at = now(), decided_by = ${e} where id = ${made.status_proposal}`
+    const [item] = (await w.t.admin`select sp.key || '-' || i.number as key, i.version from work_items i join spec_projects sp on sp.id = i.project_id where i.id = ${made.blocked_item}`) as Array<{ key: string; version: number }>
+    await ok(w.call(P.editor, 'PATCH', `/api/v1/orgs/${A}/work-items/${item!.key}`, { version: item!.version, status: 'in_progress' }))
+    await w.t.admin`update automation_pending_calls set status = 'approved', decided_at = now(), decided_by = ${e} where id = ${made.automation_call}`
+    await w.t.admin`update urgent_fixes set state = 'done', closed_at = now(), closed_by = ${e} where id = ${made.urgent_fix}`
+    await w.t.admin`update demand_answers set accepted_on = current_date, accepted_at = now(), accepted_by = ${e}, accepted_proof = 'Protocol 7' where demand_id = ${made.contract_clause}`
+    await w.t.admin`update question_sets set state = 'closed', closed_at = now(), closed_by = ${e} where id = ${made.question_set}`
+    await w.t.admin`update drift_differences set state = 'code_wrong', decided_at = now(), decided_by = ${e} where id = ${made.difference}`
+    const [{ name }] = (await w.t.admin`select display_name as name from users where id = ${e}`) as [{ name: string }]
+    for (const entry of entries) {
+      const state = await stateOf(P.mia, p, entry)
+      const isOwn = ['rule_check', 'expert_question', 'restricted_text'].includes(entry.split(':')[0]!)
+      expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: { by: name, byMe: false, at: expect.any(String) } }])
+    }
+    expect((await allOf(P.mia, p)).length).toBe(3)
+    // the editor did it, and is told so
+    expect((await stateOf(P.editor, p, `comment:${made.comment}`)).done).toMatchObject({ byMe: true })
+    // a thing that never was
+    expect(await stateOf(P.mia, p, `comment:${Bun.randomUUIDv7()}`)).toEqual({ waits: false, done: null })
+  })
+})
+
+describe('when something is wrong', () => {
+  test('one kind that cannot be read is named, on the home and in the list; the rest is there, and the next answer has all', async () => {
+    const p = await newProject()
+    await oneOfEach(w.t.admin, forMia(p))
+    for (const [table, kind] of [['work_item_status_proposals', 'status_proposal'], ['automation_pending_calls', 'automation_call'], ['urgent_fixes', 'urgent_fix'], ['question_sets', 'question_set'], ['demand_answers', 'contract_clause'], ['drift_differences', 'difference']] as const) {
+      await w.t.admin.unsafe(`revoke select on ${table} from nexgile_app`)
+      try {
+        const { waits, needsAttention } = await homeOf(P.mia, p)
+        expect([kind, waits!.missing, waits!.total]).toEqual([kind, [kind], 12])
+        expect(needsAttention.comments.count).toBe(1)
+        const list = await listOf(P.mia, p)
+        expect([kind, list.missing, list.items.length]).toEqual([kind, [kind], 12])
+      } finally {
+        await w.t.admin.unsafe(`grant select on ${table} to nexgile_app`)
+      }
+    }
+    expect((await waitsOf(P.mia, p)).total).toBe(13)
+    // what a person put off cannot be read: the home is there, and says that the list is not
+    await w.t.admin`revoke select on spec_put_offs from nexgile_app`
+    try {
+      const home = await homeOf(P.mia, p)
+      expect([home.waits!.items, home.waits!.missing.length, home.stages !== undefined, home.needsAttention.comments.count]).toEqual([[], 13, true, 1])
+    } finally {
+      await w.t.admin`grant select on spec_put_offs to nexgile_app`
+    }
+  })
+
+  test('wrong, empty and too large questions are refused with a sentence, and nothing is kept', async () => {
+    const p = await newProject()
+    const item = await aBlockedItem(w.t.admin, forMia(p))
+    const refused = async (call: ReturnType<OrgsWorld['call']>) => {
+      const res = await call
+      expect([res.status, res.body.error?.message]).toEqual([expect.any(Number), expect.stringMatching(/.{5}/)])
+      return res.status
+    }
+    for (const query of ['?kind=secrets', '?show=all', '?limit=0', '?limit=101', '?limit=x', '?cursor=nonsense', '?cursor=', `?cursor=${'a'.repeat(600)}`, `?cursor=${Buffer.from('[9,"x","y"]').toString('base64url')}`, '?more=1']) {
+      expect([query, await refused(w.call(P.mia, 'GET', at(p, `/waits${query}`)))]).toEqual([query, 400])
+    }
+    for (const path of ['/waits/comment/none', `/waits/secrets/${item}`, '/waits/comment/%27%3B--']) expect([path, await refused(w.call(P.mia, 'GET', at(p, path)))]).toEqual([path, 400])
+    for (const body of [null, [], {}, { putOff: true }, { putOff: 'yes', timeZone: 'UTC' }, { putOff: true, timeZone: 'Mars/Olympus' }, { putOff: true, timeZone: '' }, { putOff: true, timeZone: 'UTC', until: '2099-01-01' }]) {
+      expect([body, await refused(putOff(P.mia, p, `blocked_item:${item}`, body))]).toEqual([body, 400])
+    }
+    expect([400, 413]).toContain(await refused(putOff(P.mia, p, `blocked_item:${item}`, { putOff: true, timeZone: 'x'.repeat(2_000_000) })))
+    expect(await w.t.admin`select 1 from spec_put_offs where project_id = ${p}`).toHaveLength(0)
+  })
+
+  test('a title that is HTML, and one that is very long, are text', async () => {
+    const p = await newProject()
+    await aBlockedItem(w.t.admin, forMia(p), { title: '<img src=x onerror=alert(1)>', reason: `${'Long words '.repeat(100)}` })
+    const spec = await newSpec(p, 'Text')
+    await aComment(w.t.admin, forMia(p), spec.docs.requirements!, { body: `# ${'word '.repeat(700)}` })
+    const [a, b] = (await waitsOf(P.mia, p)).items
+    const [item, comment] = a!.kind === 'blocked_item' ? [a!, b!] : [b!, a!]
+    expect(item.title).toBe('<img src=x onerror=alert(1)>')
+    expect((item as { reason: string }).reason.length).toBeLessThanOrEqual(200)
+    expect(comment.title!.length).toBeLessThanOrEqual(160)
+    expect(comment.title!.startsWith('word word')).toBe(true)
+  })
+})
+
+describe('time', () => {
+  test('200 features, 2,000 items, 300 things that wait: the home answers within 300 ms at the 95th percentile', async () => {
+    const { projectId: p } = await seedLargeProject(w.t.db, { audit: w.deps.auditSink, now: () => w.clock.now, specs: sctx }, { orgId: A, projectKey: 'WTLOAD', items: 2000, seed: 20_261_228 })
+    const docs = await inA<string[]>(async (tx) => {
+      const out: string[] = []
+      for (let i = 0; i < 200; i++) out.push((await createProjectDoc(tx, sctx, by(), p, { kind: 'feature', name: `feature-${i}`, title: `Feature ${i}`, markdown: `# Feature ${i}\n\nWhat it does.\n` } as never)).id)
+      return out
+    })
+    const o = { ...forMia(p), person: P.owner.userId, other: P.editor.userId }
+    await oneOfEach(w.t.admin, o)
+    for (let i = 0; i < 100; i++) {
+      await aComment(w.t.admin, o, docs[i]!, { at: new Date(w.clock.now - i * MINUTE) })
+      await aSuggestion(w.t.admin, o, docs[i]!, { at: new Date(w.clock.now - i * MINUTE) })
+      await aBlockedItem(w.t.admin, o, { at: new Date(w.clock.now - i * MINUTE) })
+    }
+    await w.t.admin`analyze`
+    expect((await waitsOf(P.owner, p)).total).toBeGreaterThanOrEqual(313)
+    const timed = async (path: string) => {
+      const times: number[] = []
+      for (let i = 0; i < 40; i++) {
+        const t0 = performance.now()
+        await ok(w.call(P.owner, 'GET', at(p, path)))
+        times.push(performance.now() - t0)
+      }
+      times.sort((a, b) => a - b)
+      return { median: times[20]!, p95: times[Math.ceil(times.length * 0.95) - 1]! }
+    }
+    for (const path of ['/home', '/waits']) {
+      const { median, p95 } = await timed(path)
+      console.log(`[shl3-waits] ${path}: median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms`)
+      expect(p95).toBeLessThan(300)
+    }
+  }, 600_000)
+})

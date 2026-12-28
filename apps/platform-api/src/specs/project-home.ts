@@ -51,15 +51,18 @@
  *   of them have a source (source-coverage.ts); null while there is no requirement.
  * - `stages` (SHL-2, while `specs.new_screens` is on): the five numbers of the home, each counted over what the person may see
  *   (home-stages.ts), after the rest and in a transaction of their own, so that nothing else waits for them or fails with them.
+ * - `waits` (SHL-3, while `specs.new_screens` is on): the things of `needsAttention` and the differences that wait for the person as one
+ *   list, the heaviest first (home-waits/). It names a kind that cannot be read, so that list of `needsAttention` is then empty and
+ *   the home is there; without `waits` the home fails, since an empty list would say that nothing waits.
  *
  * But for the rows of a feature's rules, which are read up to its text when they are behind it, nothing is written, stored or logged beyond the request line: the answer holds ids, keys, titles and counts the
  * person may already read on the project's pages (a work item's block reason too). No new table: what the person
  * opened last is kept by their browser (step 3).
  */
 import type { OrgTx } from '@nexgile/db'
-import { DEMAND_LIMITS, PROJECT_HOME_LIMITS, type ApprovalPolicy, type ProjectHome, type ProjectHomeApproval, type ProjectHomeContractClause, type ProjectHomePrompt, type ProjectHomeQuestionSet, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
+import { PROJECT_HOME_LIMITS, type ProjectHome, type ProjectHomePrompt, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
 import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
-import { buildDesignTemplate, currentPhase, parseWorkflowState } from '@nexgile/spec-model/flows'
+import { buildDesignTemplate } from '@nexgile/spec-model/flows'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
@@ -71,279 +74,45 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { codingAgentWorkedOn } from '../audit/recorded.ts'
-import { roleMayUseRiskySettings } from '../automations/authz.ts'
-import { policyOf } from './approval-policy.ts'
-import { approvedTextChanged, deputyMayApprovePhase, roleMayApprovePhase } from './approvals.ts'
-import { allowedSpecsActions, effectiveRole, findLiveProject, type SpecsAction, type SpecsProjectRef, type SpecsRole } from './authz.ts'
+import { allowedSpecsActions, findLiveProject, type SpecsAction } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
-import { deputiesNow, standsInFor, type DeputiesAt } from './deputies/store.ts'
+import { deputiesNow } from './deputies/store.ts'
 import { readSpecTraceability } from './checks/handlers.ts'
-import { deliveriesOf, NOT_STARTED } from './demands/delivery.ts'
 import { contractScopeOn } from './demands/handlers.ts'
 import { requirementStarters, starterSettingsOf } from './document-facts.ts'
+import {
+  approvalsFor,
+  automationCallsFor,
+  blockedItemsFor,
+  commentsFor,
+  contractClausesFor,
+  EMPTY,
+  expertQuestionsFor,
+  orEmpty,
+  type HomeList,
+  questionSetsFor,
+  restrictedTextsFor,
+  ruleChecksFor,
+  statusProposalsFor,
+  suggestionsFor,
+  urgentFixesFor,
+} from './home-lists.ts'
 import { homeStageHandlers, projectStages, stageReader } from './home-stages.ts'
+import { homeWaits, waitHandlers, waitsOn } from './home-waits/handlers.ts'
+import { waitReader } from './home-waits/read.ts'
 import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { markedRules } from './feature-rules.ts'
 import { actorOf, projectResource, READS } from './http.ts'
 import { RULE_CERTAINTY_FLAG } from './rule-certainty.ts'
 import { expertInterviewsOn } from './expert-interviews/env.ts'
-import { mineJson } from './expert-interviews/read.ts'
 import { questionSetsOn } from './question-sets/flag.ts'
 import { ruleChecksOn } from './rule-checks/service.ts'
-import { queueOf } from './rule-checks/store.ts'
 import { coverageOn, sourceCounts } from './source-coverage.ts'
 import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
 import { menuCountHandlers } from './menu-counts.ts'
-import { waitingThreads } from './waiting-threads.ts'
-
-const ITEMS = PROJECT_HOME_LIMITS.items
 
 /** The lines of the starter product and steering documents: none of them is a team's own text. */
 const PRODUCT_STARTER_LINES = starterLines(STARTER_PROJECT_DOCS.map((d) => d.markdown))
-
-/** What a document of an entry carries for its link (the same as an Ask the agent change's document). */
-const DOCUMENT_COLUMNS = (tx: OrgTx) => tx.fragment`
-  d.id as "documentId", d.spec_id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, d.name, left(d.title, 200) as title`
-
-interface Counted {
-  total: number
-}
-
-function listOf<T extends Counted>(rows: T[]): { count: number; items: Array<Omit<T, 'total'>> } {
-  return { count: rows[0]?.total ?? 0, items: rows.slice(0, ITEMS).map(({ total: _total, ...rest }) => rest) }
-}
-
-const iso = (d: Date | string) => new Date(d).toISOString()
-
-// ---- needs attention ----
-
-interface ApprovalRow {
-  requestId: string
-  specId: string
-  specSlug: string
-  specName: string
-  phase: ProjectHome['needsAttention']['approvals']['items'][number]['phase']
-  documentId: string
-  requestedAt: Date
-  requestedByName: string | null
-  approvalPolicy: unknown
-  approvalSteps: unknown
-  workflow: unknown
-}
-
-/**
- * Open review requests naming the person, newest per spec and phase, that they may and did not yet approve; and those of
- * the people they stand in for (SGN-8).
- */
-export async function approvalsFor(tx: OrgTx, project: SpecsProjectRef, userId: string, role: SpecsRole, deputies: DeputiesAt = null): Promise<ProjectHome['needsAttention']['approvals']> {
-  const open = await requestsTo(tx, project.id, userId, userId, (policy, phase) => roleMayApprovePhase(policy, phase, userId, role))
-  for (const p of await standsInFor(tx, userId, project.id, deputies)) {
-    const person = { userId: p.userId, role: await effectiveRole(tx, p, project) }
-    const theirs = await requestsTo(tx, project.id, p.userId, userId, (policy, phase) => deputyMayApprovePhase(policy, phase, person, role))
-    open.push(...theirs.filter((r) => !open.some((o) => o.specId === r.specId && o.phase === r.phase)).map((r) => ({ ...r, standsInFor: { userId: p.userId, displayName: p.displayName } })))
-  }
-  open.sort((a, b) => (a.requestedAt === b.requestedAt ? 0 : a.requestedAt < b.requestedAt ? 1 : -1))
-  return { count: open.length, items: open.slice(0, ITEMS) }
-}
-
-/** The open requests to `userId` that `approverId`, the same person or their deputy, can answer with an approval. */
-async function requestsTo(tx: OrgTx, projectId: string, userId: string, approverId: string, mayApprove: (policy: ApprovalPolicy, phase: ApprovalRow['phase']) => boolean): Promise<ProjectHomeApproval[]> {
-  const rows = await tx.named('specs.home.approvals')<ApprovalRow>`
-    select * from (
-      select distinct on (r.spec_id, r.phase)
-        r.id as "requestId", r.spec_id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", r.phase, d.id as "documentId",
-        r.created_at as "requestedAt", left(u.display_name, 200) as "requestedByName", s.approval_policy as "approvalPolicy", s.approval_steps as "approvalSteps", s.workflow
-      from spec_review_requests r
-      join specs s on s.org_id = r.org_id and s.id = r.spec_id and s.deleted_at is null
-      join spec_documents d on d.org_id = r.org_id and d.spec_id = r.spec_id and d.kind = r.phase and d.deleted_at is null
-      left join users u on u.id = r.requested_by
-      where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.closed_at is null and ${userId}::uuid = any(r.requested_of)
-        and not exists (
-          select 1 from spec_phase_approvals a
-          where a.org_id = r.org_id and a.spec_id = r.spec_id and a.phase = r.phase and a.withdrawn_at is null
-            and (a.changed_told_at is null or not ${approvedTextChanged(tx)})
-            and (a.user_id in (${userId}::uuid, ${approverId}::uuid) or a.for_user_id in (${userId}::uuid, ${approverId}::uuid)))
-      order by r.spec_id, r.phase, r.created_at desc
-    ) newest
-    order by "requestedAt" desc, "requestId" desc`
-  const open = rows.filter((r) => {
-    const workflow = parseWorkflowState(r.workflow)
-    return workflow !== null && currentPhase(workflow) === r.phase && mayApprove(policyOf(r.approvalPolicy, r.approvalSteps), r.phase)
-  })
-  return open.map((r) => ({
-    requestId: r.requestId,
-    specId: r.specId,
-    specSlug: r.specSlug,
-    specName: r.specName,
-    phase: r.phase,
-    documentId: r.documentId,
-    requestedAt: iso(r.requestedAt),
-    requestedByName: r.requestedByName,
-  }))
-}
-
-type SuggestionsRow = Omit<ProjectHome['needsAttention']['suggestions']['items'][number], 'latestAt'> & Counted & { latestAt: Date }
-
-/** Documents with pending suggestions of other people, the newest first. */
-export async function suggestionsFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['suggestions']> {
-  const rows = await tx.named('specs.home.suggestions')<SuggestionsRow>`
-    select ${DOCUMENT_COLUMNS(tx)}, count(*)::int as pending, max(g.created_at) as "latestAt", count(*) over ()::int as total
-    from spec_suggestions g
-    join spec_documents d on d.org_id = g.org_id and d.id = g.document_id and d.deleted_at is null
-    left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where g.org_id = ${tx.orgId} and g.project_id = ${projectId} and g.status = 'pending'
-      and g.author_user_id is distinct from ${userId}::uuid and (d.spec_id is null or s.deleted_at is null)
-    group by d.id, s.id
-    order by max(g.created_at) desc, d.id
-    limit ${ITEMS}`
-  const list = listOf(rows)
-  return { count: list.count, items: list.items.map((r) => ({ ...r, latestAt: iso(r.latestAt) })) }
-}
-
-type CommentsRow = Omit<ProjectHome['needsAttention']['comments']['items'][number], 'latestAt'> & Counted & { latestAt: Date }
-
-/**
- * Documents with open threads of the person's (they started it, wrote in it or were mentioned in it) where someone
- * else wrote since they last opened it or last wrote in it; the link opens the thread with the newest such comment.
- */
-export async function commentsFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['comments']> {
-  const rows = await tx.named('specs.home.comments')<CommentsRow>`
-    with unseen as (${waitingThreads(tx, projectId, userId)})
-    select ${DOCUMENT_COLUMNS(tx)}, count(*)::int as threads, (array_agg(u.thread_id order by u.latest desc, u.thread_id))[1] as "threadId",
-      max(u.latest) as "latestAt", count(*) over ()::int as total
-    from unseen u
-    join spec_documents d on d.org_id = ${tx.orgId} and d.id = u.document_id and d.deleted_at is null
-    left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where d.spec_id is null or s.deleted_at is null
-    group by d.id, s.id
-    order by max(u.latest) desc, d.id
-    limit ${ITEMS}`
-  const list = listOf(rows)
-  return { count: list.count, items: list.items.map((r) => ({ ...r, latestAt: iso(r.latestAt) })) }
-}
-
-type ProposalRow = Omit<ProjectHome['needsAttention']['statusProposals']['items'][number], 'createdAt'> & Counted & { createdAt: Date }
-
-/** Open status proposals of the project's agent jobs, the newest first. */
-export async function statusProposalsFor(tx: OrgTx, projectId: string): Promise<ProjectHome['needsAttention']['statusProposals']> {
-  const rows = await tx.named('specs.home.status_proposals')<ProposalRow>`
-    select p.id as "proposalId", p.job_id as "jobId", w.id as "workItemId", sp.key || '-' || w.number::text as key, w.title, p.verdict,
-      p.created_at as "createdAt", count(*) over ()::int as total
-    from work_item_status_proposals p
-    join agent_jobs j on j.org_id = p.org_id and j.id = p.job_id
-    join work_items w on w.org_id = p.org_id and w.id = p.work_item_id
-    join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
-    where p.org_id = ${tx.orgId} and j.project_id = ${projectId} and w.project_id = ${projectId} and p.state = 'open'
-    order by p.created_at desc, p.id
-    limit ${ITEMS}`
-  const list = listOf(rows)
-  return { count: list.count, items: list.items.map((r) => ({ ...r, createdAt: iso(r.createdAt) })) }
-}
-
-type BlockedRow = Omit<ProjectHome['needsAttention']['blockedItems']['items'][number], 'updatedAt'> & Counted & { updatedAt: Date }
-
-/** The person's blocked work items, the most recently changed first. */
-export async function blockedItemsFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['blockedItems']> {
-  const rows = await tx.named('specs.home.blocked_items')<BlockedRow>`
-    select w.id as "workItemId", sp.key || '-' || w.number::text as key, w.title, coalesce(w.blocked_reason, '') as "blockedReason",
-      w.updated_at as "updatedAt", count(*) over ()::int as total
-    from work_items w
-    join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
-    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.assignee_user_id = ${userId}::uuid and w.status = 'blocked'
-    order by w.updated_at desc, w.number desc
-    limit ${ITEMS}`
-  const list = listOf(rows)
-  return { count: list.count, items: list.items.map((r) => ({ ...r, updatedAt: iso(r.updatedAt) })) }
-}
-
-/** IMP-5: the open urgent fixes whose spec was owed before `today`, the longest overdue first. */
-export async function urgentFixesFor(tx: OrgTx, projectId: string, today: string): Promise<ProjectHome['needsAttention']['urgentFixes']> {
-  const rows = await tx.named('specs.home.urgent_fixes')<ProjectHome['needsAttention']['urgentFixes']['items'][number] & Counted>`
-    select f.id as "fixId", f.body as text, case when w.id is null then null else sp.key || '-' || w.number::text end as "workItemKey", left(u.display_name, 200) as "ownerName",
-      f.due_on::text as "dueOn", count(*) over ()::int as total
-    from urgent_fixes f
-    join spec_projects sp on sp.org_id = f.org_id and sp.id = f.project_id
-    left join work_items w on w.org_id = f.org_id and w.id = f.work_item_id
-    left join users u on u.id = f.owner_user_id
-    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.state = 'open' and f.due_on < ${today}::date
-    order by f.due_on, f.recorded_at, f.id
-    limit ${ITEMS}`
-  return listOf(rows)
-}
-
-/** RUL-3: the rules that wait for the person, as one entry: they are answered one after the other on one page. */
-export async function ruleChecksFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['ruleChecks']> {
-  const queue = await queueOf(tx, projectId, userId)
-  return queue ? { count: 1, items: [{ waiting: queue.waiting, sentAt: iso(queue.sentAt), sentByName: queue.sentByName }] } : EMPTY
-}
-
-/** RUL-5: the questions that wait for the person, or what was made of their answers, as one entry. */
-export async function expertQuestionsFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['expertQuestions']> {
-  const { from, questions, statements } = await mineJson(tx, projectId, userId)
-  if (!from || questions.length + statements.length === 0) return EMPTY
-  return { count: 1, items: [{ waiting: questions.length, toRead: statements.length, sentAt: from.at, sentByName: from.person?.name ?? null }] }
-}
-
-export async function restrictedTextsFor(tx: OrgTx, projectId: string, userId: string, now: Date): Promise<ProjectHome['needsAttention']['restrictedTexts']> {
-  const [row] = await tx.named('specs.home.restricted_texts')<{ waiting: number; latestAt: Date | null }>`
-    select count(*)::int as waiting, max(created_at) as "latestAt" from spec_held_texts
-    where org_id = ${tx.orgId} and person_id = ${userId} and project_id = ${projectId} and state in ('waiting', 'sending') and expires_at > ${now}`
-  return row?.latestAt ? { count: 1, items: [{ waiting: row.waiting, latestAt: iso(row.latestAt) }] } : EMPTY
-}
-
-type AutomationCallRow = Omit<ProjectHome['needsAttention']['automationCalls']['items'][number], 'createdAt' | 'expiresAt'> & Counted & { createdAt: Date; expiresAt: Date }
-
-/**
- * AUTO-3: the calls of the project's automations that wait for a decision this person may make (an Admin or Owner of
- * the project: every one; anyone else: those of runs that run as them), the newest first.
- */
-export async function automationCallsFor(tx: OrgTx, projectId: string, userId: string, role: SpecsRole, now: Date): Promise<ProjectHome['needsAttention']['automationCalls']> {
-  const everyRun = roleMayUseRiskySettings(role)
-  const rows = await tx.named('specs.home.automation_calls')<AutomationCallRow>`
-    select c.id as "callId", c.run_id as "runId", a.id as "automationId", left(a.name, 200) as "automationName", left(c.tool, 64) as tool,
-      r.test, c.created_at as "createdAt", c.expires_at as "expiresAt", count(*) over ()::int as total
-    from automation_pending_calls c
-    join automation_runs r on r.org_id = c.org_id and r.id = c.run_id
-    join automations a on a.org_id = r.org_id and a.id = r.automation_id
-    where c.org_id = ${tx.orgId} and a.project_id = ${projectId} and c.status = 'pending' and c.expires_at > ${now}
-      and (${everyRun}::boolean or r.effective_permissions->>'runAsUserId' = ${userId})
-    order by c.created_at desc, c.id desc
-    limit ${ITEMS}`
-  const list = listOf(rows)
-  return { count: list.count, items: list.items.map((r) => ({ ...r, createdAt: iso(r.createdAt), expiresAt: iso(r.expiresAt) })) }
-}
-
-/** SCP-2: clauses of a contract that `userId` answers for, due soon (or before `today`) and with work still to do. */
-export async function contractClausesFor(tx: OrgTx, projectId: string, userId: string, today: string): Promise<ProjectHome['needsAttention']['contractClauses']> {
-  const rows = await tx.named('specs.home.contract_clauses')<Omit<ProjectHomeContractClause, 'delivery'>>`
-    select d.id as "demandId", l.id as "listId", l.name as "listName", d.number, coalesce(d.deliverable, left(d.body, 300)) as text, a.due_on::text as "dueOn"
-    from demand_answers a
-    join demands d on d.org_id = a.org_id and d.id = a.demand_id and d.status = 'listed'
-    join demand_lists l on l.org_id = d.org_id and l.id = d.list_id and l.kind = 'contract'
-    where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and a.owner_user_id = ${userId}::uuid and a.accepted_on is null and a.state not in ('refused', 'not_a_demand')
-      and a.due_on <= ${today}::date + ${DEMAND_LIMITS.dueSoonDays}::int
-    order by a.due_on, l.id, d.position, d.id`
-  const work = await deliveriesOf(tx, projectId, rows.map((r) => r.demandId))
-  const open = rows.flatMap((r) => {
-    const { state } = work.get(r.demandId) ?? NOT_STARTED
-    return state === 'done' ? [] : [{ ...r, delivery: state }]
-  })
-  return { count: open.length, items: open.slice(0, ITEMS) }
-}
-
-/** SCP-6: open sets of questions of the project that wait for answers of `userId`. */
-export async function questionSetsFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['questionSets']> {
-  const rows = await tx.named('specs.home.question_sets')<ProjectHomeQuestionSet & Counted>`
-    select s.id as "setId", s.title, count(*)::int as waiting, s.due_on::text as "dueOn", count(*) over ()::int as total
-    from question_set_people p
-    join question_sets s on s.org_id = p.org_id and s.id = p.set_id and s.state = 'open'
-    join question_asks a on a.org_id = p.org_id and a.person_id = p.id and a.state = 'waiting'
-    where p.org_id = ${tx.orgId} and p.user_id = ${userId}::uuid and p.ended_at is null and s.project_id = ${projectId}
-    group by s.id, s.title, s.due_on
-    order by s.due_on, s.id
-    limit ${ITEMS}`
-  return listOf(rows)
-}
 
 // ---- prompts ----
 
@@ -515,8 +284,6 @@ export async function checklistFor(tx: OrgTx, projectId: string): Promise<Projec
 
 // ---- the route ----
 
-const EMPTY = { count: 0, items: [] }
-
 export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_ROUTES> {
   return {
     'specs.projects.home': {
@@ -531,20 +298,24 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
           const { role, allowed: actions, areas, guest } = await allowedSpecsActions(tx, actor, project)
           if (!role) throw new ApiError('not_found')
           const allowed = new Set(actions)
+          const { userId } = actor
+          const isNew = waitsOn(deps, tx.orgId, userId)
+          // `waits` names a list that cannot be read, so with it the home is there without that list
+          const list = isNew ? <T>(read: () => Promise<HomeList<T>>) => orEmpty(ctx.log, tx, read) : <T>(read: () => Promise<HomeList<T>>) => read()
           const home = {
             needsAttention: {
-              approvals: await approvalsFor(tx, project, actor.userId, role, deputiesNow(deps, tx.orgId)),
-              suggestions: allowed.has('suggestion.decide') ? await suggestionsFor(tx, project.id, actor.userId) : EMPTY,
-              comments: await commentsFor(tx, project.id, actor.userId),
-              statusProposals: allowed.has('workItem.write') ? await statusProposalsFor(tx, project.id) : EMPTY,
-              blockedItems: await blockedItemsFor(tx, project.id, actor.userId),
-              automationCalls: await automationCallsFor(tx, project.id, actor.userId, role, new Date(deps.now())),
-              urgentFixes: allowed.has('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId: tx.orgId }) ? await urgentFixesFor(tx, project.id, dayOf(deps.now())) : EMPTY,
-              ruleChecks: allowed.has('document.suggest') && ruleChecksOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await ruleChecksFor(tx, project.id, actor.userId) : EMPTY,
-              expertQuestions: allowed.has('document.suggest') && expertInterviewsOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await expertQuestionsFor(tx, project.id, actor.userId) : EMPTY,
-              contractClauses: contractScopeOn(deps.flags, tx.orgId, actor.userId) ? await contractClausesFor(tx, project.id, actor.userId, dayOf(deps.now())) : EMPTY,
-              questionSets: questionSetsOn(deps.flags, tx.orgId, actor.userId) ? await questionSetsFor(tx, project.id, actor.userId) : EMPTY,
-              restrictedTexts: await restrictedTextsFor(tx, project.id, actor.userId, new Date(deps.now())),
+              approvals: await list(() => approvalsFor(tx, project, userId, role, deputiesNow(deps, tx.orgId))),
+              suggestions: allowed.has('suggestion.decide') ? await list(() => suggestionsFor(tx, project.id, userId)) : EMPTY,
+              comments: await list(() => commentsFor(tx, project.id, userId)),
+              statusProposals: allowed.has('workItem.write') ? await list(() => statusProposalsFor(tx, project.id)) : EMPTY,
+              blockedItems: await list(() => blockedItemsFor(tx, project.id, userId)),
+              automationCalls: await list(() => automationCallsFor(tx, project.id, userId, role, new Date(deps.now()))),
+              urgentFixes: allowed.has('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId: tx.orgId }) ? await list(() => urgentFixesFor(tx, project.id, dayOf(deps.now()))) : EMPTY,
+              ruleChecks: allowed.has('document.suggest') && ruleChecksOn(deps, { orgId: tx.orgId, userId }) ? await list(() => ruleChecksFor(tx, project.id, userId)) : EMPTY,
+              expertQuestions: allowed.has('document.suggest') && expertInterviewsOn(deps, { orgId: tx.orgId, userId }) ? await list(() => expertQuestionsFor(tx, project.id, userId)) : EMPTY,
+              contractClauses: contractScopeOn(deps.flags, tx.orgId, userId) ? await list(() => contractClausesFor(tx, project.id, userId, dayOf(deps.now()))) : EMPTY,
+              questionSets: questionSetsOn(deps.flags, tx.orgId, userId) ? await list(() => questionSetsFor(tx, project.id, userId)) : EMPTY,
+              restrictedTexts: await list(() => restrictedTextsFor(tx, project.id, userId, new Date(deps.now()))),
             },
             prompts: await promptsFor(ctx, deps, tx, project.id, allowed, areas === true),
             checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],
@@ -552,15 +323,20 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId: tx.orgId, userId: actor.userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
             sources: coverageOn(deps.flags, tx.orgId, actor.userId) ? await sourceCounts(tx, project.id) : null,
           }
-          return { home, reader: stageReader(deps, tx.orgId, actor.userId, { areas, guest }) }
+          return { home, project, stages: stageReader(deps, tx.orgId, userId, { areas, guest }), waits: isNew ? waitReader(deps, tx.orgId, { userId, role, allowed, isForParts: areas === true }) : null }
         }
-        const { home, reader } = await deps.db.withOrg(params.orgId, read, { userId: actor.userId, name: 'specs.projects.home.read' })
-        const stages = reader ? await projectStages({ db: deps.db, now: deps.now, logger: ctx.log }, params.orgId, params.projectId, reader) : undefined
-        return { ...home, prompts: await home.prompts(), ...(stages ? { stages } : {}) }
+        const { home, project, ...readers } = await deps.db.withOrg(params.orgId, read, { userId: actor.userId, name: 'specs.projects.home.read' })
+        const [stages, waits, prompts] = await Promise.all([
+          readers.stages && projectStages({ db: deps.db, now: deps.now, logger: ctx.log }, params.orgId, project.id, readers.stages),
+          readers.waits && homeWaits({ db: deps.db, logger: ctx.log }, params.orgId, project, readers.waits),
+          home.prompts(),
+        ])
+        return { ...home, prompts, ...(stages ? { stages } : {}), ...(waits ? { waits } : {}) }
       },
     },
     ...homeStageHandlers(deps),
     ...menuCountHandlers(deps),
+    ...waitHandlers(deps),
     ...areaStepHandlers(deps),
   }
 }

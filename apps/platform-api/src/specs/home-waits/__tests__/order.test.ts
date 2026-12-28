@@ -1,0 +1,100 @@
+/** The order of "Waits for you" and the word on each button (SHL-3): the one table that says both, and the words of a comment. */
+import { describe, expect, test } from 'bun:test'
+import { PROJECT_WAIT_ACTIONS, PROJECT_WAIT_KINDS, PROJECT_WAIT_WEIGHTS } from '@nexgile/platform-client'
+import { comparePlaces, inOrder, placeOf, WAIT_TABLE, weighed } from '../order.ts'
+import { nextDay } from '../put-off.ts'
+import { cut, firstLine } from '../words.ts'
+
+const at = (minute: number) => new Date(Date.UTC(2027, 0, 4, 9, minute)).toISOString()
+
+describe('the order', () => {
+  test('each kind has a weight and one of the six words', () => {
+    expect(Object.keys(WAIT_TABLE).toSorted()).toEqual([...PROJECT_WAIT_KINDS].toSorted())
+    for (const kind of PROJECT_WAIT_KINDS) {
+      expect(PROJECT_WAIT_WEIGHTS).toContain(WAIT_TABLE[kind].weight)
+      expect(PROJECT_WAIT_ACTIONS).toContain(WAIT_TABLE[kind].action)
+    }
+  })
+
+  test('urgent, then what somebody waits for, then what differs, then proposals; of the same weight the one that waits longest', () => {
+    const entries = [
+      { id: 'suggestion:1', weight: weighed('suggestion').weight, since: at(1) },
+      { id: 'difference:1', weight: weighed('difference').weight, since: at(2) },
+      { id: 'approval:2', weight: weighed('approval').weight, since: at(4) },
+      { id: 'comment:1', weight: weighed('comment').weight, since: at(3) },
+      { id: 'approval:1', weight: weighed('approval').weight, since: at(4) },
+      { id: 'blocked_item:1', weight: weighed('blocked_item', { isUrgent: true }).weight, since: at(9) },
+    ]
+    const ids = ['blocked_item:1', 'comment:1', 'approval:1', 'approval:2', 'difference:1', 'suggestion:1']
+    expect(inOrder(entries).map((e) => e.id)).toEqual(ids)
+    expect(inOrder(entries.toReversed()).map((e) => e.id)).toEqual(ids)
+    expect(entries.map((e) => comparePlaces(placeOf(e), placeOf(e)))).toEqual(entries.map(() => 0))
+  })
+
+  test('what makes one entry another than its kind', () => {
+    expect(weighed('comment')).toEqual({ weight: 'stops_others', action: 'answer' })
+    expect(weighed('comment', { isFlag: true })).toEqual({ weight: 'differs', action: 'settle' })
+    expect(weighed('difference')).toEqual({ weight: 'differs', action: 'decide' })
+    expect(weighed('difference', { isBetweenDocuments: true })).toEqual({ weight: 'differs', action: 'settle' })
+    expect(weighed('expert_question', { isOnlyToRead: true })).toEqual({ weight: 'stops_others', action: 'read' })
+    expect(weighed('contract_clause', { isUrgent: true })).toEqual({ weight: 'urgent', action: 'read' })
+  })
+})
+
+describe('the words of a comment as one line', () => {
+  test.each([
+    ['How long does it stay?', 'How long does it stay?'],
+    ['**Which** [bank](https://bank.test)?', 'Which bank?'],
+    ['> It stays 30 days\n\nWhy 30?', 'Why 30?'],
+    ['> only a quote', 'only a quote'],
+    ['\n\n## A heading\n\ntext', 'A heading'],
+    ['- [ ] one\n- two', 'one'],
+    ['1. first', 'first'],
+    ['@[Olivia Owner](user:0f8b5a3e-0000-7000-8000-000000000001) can you look?', '@Olivia Owner can you look?'],
+    ['`REQ-1` says _never_', 'REQ-1 says never'],
+    ['snake_case_name and 2 * 3 * 4', 'snake_case_name and 2 * 3 * 4'],
+    ['![A picture](https://x.test/a.png)', 'A picture'],
+    ['---\n\n…\n\nThe text', 'The text'],
+    ['```ts\nconst a = 1\n```', 'const a = 1'],
+    ['a \\* b', 'a * b'],
+    ['Zwei   Wörter\tmehr', 'Zwei Wörter mehr'],
+    ['<b>bold</b>', '<b>bold</b>'],
+    ['🚧🚧', ''],
+    ['', ''],
+  ])('%j', (markdown, line) => {
+    expect(firstLine(markdown, 160)).toBe(line)
+  })
+
+  test('is cut at a word, and never in the middle of a character', () => {
+    expect(cut('one two three', 13)).toBe('one two three')
+    expect(cut('one two three', 12)).toBe('one two…')
+    expect(cut('x'.repeat(20), 10)).toBe(`${'x'.repeat(9)}…`)
+    const flags = cut('👩‍💻'.repeat(100), 20)
+    expect([...flags].length).toBeLessThanOrEqual(20)
+    expect(flags).not.toContain('\ud83d…')
+    expect(firstLine('word '.repeat(10_000), 160).length).toBeLessThanOrEqual(160)
+  })
+
+  test('long and strange text takes no time', () => {
+    const start = performance.now()
+    for (const text of ['*'.repeat(4000), '['.repeat(4000), '_a'.repeat(2000), '> '.repeat(2000), '`'.repeat(4000), '~~'.repeat(2000), '('.repeat(4000)]) firstLine(text, 160)
+    expect(performance.now() - start).toBeLessThan(500)
+  })
+})
+
+describe('until the next day begins, where the person is', () => {
+  test.each([
+    ['UTC', '2027-03-09T23:59:00Z', '2027-03-10T00:00:00.000Z'],
+    ['Asia/Kolkata', '2027-03-09T18:29:00Z', '2027-03-09T18:30:00.000Z'],
+    ['Asia/Kolkata', '2027-03-09T18:31:00Z', '2027-03-10T18:30:00.000Z'],
+    ['America/Los_Angeles', '2027-03-10T07:59:00Z', '2027-03-10T08:00:00.000Z'],
+    // the day in which the clocks go forward has 23 hours, and the one in which they go back 25
+    ['America/Los_Angeles', '2027-03-14T08:01:00Z', '2027-03-15T07:00:00.000Z'],
+    ['America/Los_Angeles', '2027-11-07T07:01:00Z', '2027-11-08T08:00:00.000Z'],
+    // midnight itself does not exist
+    ['America/Santiago', '2027-09-04T20:00:00Z', '2027-09-05T04:00:00.000Z'],
+    ['Pacific/Kiritimati', '2027-12-31T09:59:00Z', '2027-12-31T10:00:00.000Z'],
+  ])('%s at %s', (timeZone, now, until) => {
+    expect(nextDay(Date.parse(now), timeZone).toISOString()).toBe(until)
+  })
+})

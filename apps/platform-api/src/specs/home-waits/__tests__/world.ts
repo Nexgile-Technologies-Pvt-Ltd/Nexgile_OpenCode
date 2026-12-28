@@ -1,0 +1,169 @@
+/**
+ * Things that wait for a made-up person, one of each kind of "Waits for you" (SHL-3), written straight into the tables: for the
+ * integration tests, and for a demo project to look at. `since` of each is a minute after the one before, in the order of `MADE`.
+ */
+import type { ProjectWaitKind } from '@nexgile/platform-client'
+import { aSpec, type Admin } from '../../../handover/__tests__/world.ts'
+
+const id = () => Bun.randomUUIDv7()
+const SHA = 'a'.repeat(64)
+const MINUTE = 60_000
+const DAY = 86_400_000
+let n = 5000
+
+export interface WaitsFor {
+  orgId: string
+  projectId: string
+  /** The user id of the person they wait for: an Editor of the project, or more. */
+  person: string
+  /** Who asked for them. */
+  other: string
+  now: number
+}
+
+/** The light kinds are made first, so that a list in the order of its age is wrong. */
+export const MADE = ['status_proposal', 'suggestion', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+/** Their places in the list. */
+export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'status_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+
+export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
+
+export async function aComment(sql: Admin, o: WaitsFor, documentId: string, of: { body?: string; at?: Date; kind?: string; source?: 'person' | 'agent'; quote?: string; mentions?: string[] } = {}): Promise<string> {
+  const thread = id()
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const anchor = of.quote === undefined ? { type: 'document' } : { type: 'range', start: {}, end: {}, quote: { exact: of.quote, prefix: '', suffix: '' } }
+  await sql`insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, kind, created_by, created_at, updated_at)
+    values (${thread}, ${o.orgId}, ${o.projectId}, ${documentId}, ${anchor}::jsonb, ${of.kind ?? null}, ${o.other}, ${at}, ${at})`
+  await sql`insert into spec_comments (id, org_id, thread_id, author_user_id, source, body, mentions, created_at)
+    values (${id()}, ${o.orgId}, ${thread}, ${o.other}, ${of.source ?? 'person'}, ${of.body ?? 'How long does the basket stay?'}, ${`{${(of.mentions ?? [o.person]).join(',')}}`}::uuid[], ${at})`
+  return thread
+}
+
+export async function aSuggestion(sql: Admin, o: WaitsFor, documentId: string, of: { at?: Date; source?: 'person' | 'agent'; author?: string } = {}): Promise<string> {
+  const suggestion = id()
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const author = of.author ?? o.other
+  await sql`insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_key, kind, anchor, after_text, created_at, updated_at)
+    values (${suggestion}, ${o.orgId}, ${o.projectId}, ${documentId}, ${author}, ${of.source ?? 'person'}, ${`${of.source ?? 'person'}:${author}`}, 'insert', ${{ type: 'document' }}::jsonb, 'The basket stays for 30 days.', ${at}, ${at})`
+  return suggestion
+}
+
+export async function anApproval(sql: Admin, o: WaitsFor, of: { at?: Date; title?: string } = {}): Promise<{ id: string; specId: string; documentId: string }> {
+  const spec = await aSpec(sql, { orgId: o.orgId, projectId: o.projectId, title: of.title ?? 'Pay by card', policy: { approvers: [o.person] } })
+  const request = id()
+  await sql`insert into spec_review_requests (id, org_id, project_id, spec_id, phase, requested_by, requested_of, created_at)
+    values (${request}, ${o.orgId}, ${o.projectId}, ${spec.id}, 'requirements', ${o.other}, ${`{${o.person}}`}::uuid[], ${of.at ?? new Date(o.now - MINUTE)})`
+  return { id: request, specId: spec.id, documentId: spec.documentId }
+}
+
+/** Numbered far above those that a test makes through the API. */
+async function aWorkItem(sql: Admin, o: WaitsFor, assignee: string, title: string): Promise<string> {
+  const item = id()
+  await sql`insert into work_items (id, org_id, project_id, number, title, assignee_user_id) values (${item}, ${o.orgId}, ${o.projectId}, ${100_000 + ++n}, ${title}, ${assignee})`
+  return item
+}
+
+export async function aBlockedItem(sql: Admin, o: WaitsFor, of: { at?: Date; title?: string; reason?: string; dueOn?: string; priority?: string } = {}): Promise<string> {
+  const item = await aWorkItem(sql, o, o.person, of.title ?? 'Send the receipt')
+  await sql`update work_items set status = 'blocked', blocked_reason = ${of.reason ?? 'The bank has not answered.'}, blocked_by = ${o.other}, blocked_source = 'person', due_date = ${of.dueOn ?? null}::date,
+    priority = coalesce(${of.priority ?? null}, priority), updated_at = ${of.at ?? new Date(o.now - MINUTE)} where id = ${item}`
+  return item
+}
+
+/** Between a requirement and its design, or (`code`) between a requirement and the code. */
+export async function aDifference(sql: Admin, o: WaitsFor, documents: { requirement: string; design?: string }, of: { at?: Date; question?: string } = {}): Promise<string> {
+  const difference = id()
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const sides = documents.design ? ['requirement', 'design'] : ['requirement', 'code']
+  await sql`insert into drift_differences (id, org_id, project_id, number, question, sides, since, responsible_user_id, created_at, updated_at)
+    values (${difference}, ${o.orgId}, ${o.projectId}, ${++n}, ${of.question ?? 'How long is a basket kept?'}, ${`{${sides.join(',')}}`}::text[], ${at}, ${o.person}, ${at}, ${at})`
+  await sql`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, document_id, anchor, anchor_text, says, value)
+    values (${o.orgId}, ${o.projectId}, ${difference}, 1, 'requirement', ${documents.requirement}, '1.1', 'THE shop SHALL keep the basket for 30 days', 'The basket is kept for 30 days.', '30 days')`
+  if (documents.design) {
+    await sql`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, document_id, anchor, says, value)
+      values (${o.orgId}, ${o.projectId}, ${difference}, 2, 'design', ${documents.design}, 'overview', 'It is kept for 90 days.', '90 days')`
+  } else {
+    const [installation, repository] = [id(), id()]
+    await sql`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${installation}, ${o.orgId}, 'github', ${String(++n)}, ${`shop-${n}`}, 'Organization')`
+    await sql`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${repository}, ${o.orgId}, ${installation}, 'github', ${String(n)}, ${`shop-${n}/web`}, 'main', false, ${`https://github.com/shop-${n}/web`}, ${`https://github.com/shop-${n}/web.git`}, now())`
+    await sql`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${id()}, ${o.orgId}, ${o.projectId}, ${repository})`
+    await sql`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, repository_id, commit_sha, path, line_from, line_to, says, value)
+      values (${o.orgId}, ${o.projectId}, ${difference}, 2, 'code', ${repository}, ${'a'.repeat(40)}, 'src/basket.ts', 12, 12, 'const DAYS = 90', '90 days')`
+  }
+  return difference
+}
+
+/** One of each kind; the ids that the list names them by. */
+export async function oneOfEach(sql: Admin, o: WaitsFor): Promise<Record<ProjectWaitKind, string>> {
+  const { orgId, projectId, person, other } = o
+  const at = Object.fromEntries(MADE.map((kind, i) => [kind, new Date(o.now - DAY + i * MINUTE)])) as Record<ProjectWaitKind, Date>
+  const out = {} as Record<ProjectWaitKind, string>
+  const spec = await aSpec(sql, { orgId, projectId, title: 'The basket' })
+  const design = id()
+  await sql`insert into spec_documents (id, org_id, project_id, spec_id, kind, title, markdown, markdown_sha256, size_bytes) values (${design}, ${orgId}, ${projectId}, ${spec.id}, 'design', 'Design of the basket', '', ${SHA}, 0)`
+
+  const item = await aWorkItem(sql, o, other, 'Keep the basket')
+  const job = id()
+  out.status_proposal = id()
+  await sql`insert into agent_jobs (id, org_id, project_id, spec_id, kind, source, requested_by, status, base_versions, max_cost_usd, base_commit, finished_at)
+    values (${job}, ${orgId}, ${projectId}, ${spec.id}, 'check_against_code', 'person', ${other}, 'succeeded', '[]'::jsonb, 1, ${'a'.repeat(40)}, ${at.status_proposal})`
+  await sql`insert into work_item_status_proposals (id, org_id, job_id, work_item_id, item_version, proposed_status, verdict, evidence, base_commit, created_at)
+    values (${out.status_proposal}, ${orgId}, ${job}, ${item}, 1, 'done', 'done', 'It is in the code', ${'a'.repeat(40)}, ${at.status_proposal})`
+
+  out.suggestion = design
+  await aSuggestion(sql, o, design, { at: at.suggestion, source: 'agent' })
+  out.difference = await aDifference(sql, o, { requirement: spec.documentId }, { at: at.difference })
+
+  // a clause waits from 14 days before its last day on: since yesterday
+  const list = id()
+  out.contract_clause = id()
+  await sql`insert into demand_lists (id, org_id, project_id, name, kind) values (${list}, ${orgId}, ${projectId}, ${`Contract ${++n}`}, 'contract')`
+  await sql`insert into demands (id, org_id, list_id, edition, position, number, number_key, body, text_key, kind, status, source) values (${out.contract_clause}, ${orgId}, ${list}, 1, 1, '2.4', '2.4', 'The shop hands over its data.', ${SHA}, 'must', 'listed', 'person')`
+  await sql`insert into demand_answers (org_id, project_id, demand_id, state, answer, reason, owner_user_id, due_on) values (${orgId}, ${projectId}, ${out.contract_clause}, 'open', '', '', ${person}, ${dayAt(o.now, 13)}::date)`
+
+  out.restricted_text = projectId
+  await sql`insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, tool, content, file_ids, created_at, expires_at)
+    values (${id()}, ${orgId}, ${projectId}, ${person}, 'program', 'token:x', 'add_comment', '{"arguments": {}}'::jsonb, array[gen_random_uuid()], ${at.restricted_text}, ${new Date(o.now + 29 * DAY)})`
+
+  const interview = id()
+  out.expert_question = projectId
+  await sql`insert into expert_interviews (id, org_id, project_id, expert_user_id, created_by, state, sent_at) values (${interview}, ${orgId}, ${projectId}, ${person}, ${other}, 'sent', ${at.expert_question})`
+  for (const position of [0, 1]) await sql`insert into expert_questions (id, org_id, project_id, interview_id, position, kind, question) values (${id()}, ${orgId}, ${projectId}, ${interview}, ${position}, 'own', ${`What happens at night? ${position}`})`
+
+  const [feature, rule] = [id(), id()]
+  out.rule_check = projectId
+  await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes, revision, rules_revision)
+    values (${feature}, ${orgId}, ${projectId}, 'feature', ${`feature-${++n}`}, 'Paying by card', '', ${SHA}, 0, 1, 1)`
+  await sql`insert into feature_rules (id, org_id, project_id, document_id, ref, text, text_key, section, position) values (${rule}, ${orgId}, ${projectId}, ${feature}, ${`REQ-PAY-${n}`}, 'A card is charged once', ${SHA}, 'requirements', 1)`
+  await sql`insert into rule_checks (id, org_id, project_id, document_id, rule_id, expert_user_id, wording, wording_key, evidence_key, sent_by, sent_at)
+    values (${id()}, ${orgId}, ${projectId}, ${feature}, ${rule}, ${person}, 'A card is charged once', ${SHA}, ${'0'.repeat(32)}, ${other}, ${at.rule_check})`
+
+  const [question, asked] = [id(), id()]
+  out.question_set = id()
+  await sql`insert into question_sets (id, org_id, project_id, state, title, due_on, sent_at, sent_by, created_by) values (${out.question_set}, ${orgId}, ${projectId}, 'open', 'Before we build the basket', ${dayAt(o.now, 7)}::date, ${at.question_set}, ${other}, ${other})`
+  await sql`insert into question_set_people (id, org_id, set_id, user_id, asked_by, created_at) values (${asked}, ${orgId}, ${out.question_set}, ${person}, ${other}, ${at.question_set})`
+  await sql`insert into question_set_questions (id, org_id, set_id, position, kind, body, same_key) values (${question}, ${orgId}, ${out.question_set}, 1, 'text', 'Who may empty it?', ${SHA})`
+  await sql`insert into question_asks (id, org_id, set_id, question_id, person_id, created_at) values (${id()}, ${orgId}, ${out.question_set}, ${question}, ${asked}, ${at.question_set})`
+
+  out.automation_call = await aCall(sql, o, { at: at.automation_call })
+  out.blocked_item = await aBlockedItem(sql, o, { at: at.blocked_item })
+  out.comment = await aComment(sql, o, spec.documentId, { at: at.comment, quote: 'the basket' })
+  out.approval = (await anApproval(sql, o, { at: at.approval })).id
+
+  out.urgent_fix = id()
+  await sql`insert into urgent_fixes (id, org_id, project_id, body, origin, recorded_at, due_on, updated_at, owner_user_id) values (${out.urgent_fix}, ${orgId}, ${projectId}, 'The server was down', 'person', ${new Date(o.now - 7 * DAY)}, ${dayAt(o.now, -2)}::date, ${new Date(o.now)}, ${other})`
+  return out
+}
+
+/** A call of an automation that runs for the person, and waits until they decide. */
+export async function aCall(sql: Admin, o: WaitsFor, of: { at?: Date; expiresAt?: Date } = {}): Promise<string> {
+  const [automation, run, call] = [id(), id(), id()]
+  const at = of.at ?? new Date(o.now - MINUTE)
+  await sql`insert into automations (id, org_id, project_id, name, run_as_user_id, run_as_accepted_at, trigger, action, restrictions, accepted_restrictions, created_by)
+    values (${automation}, ${o.orgId}, ${o.projectId}, ${`Read what people say ${++n}`}, ${o.person}, ${at}, '{"type": "schedule"}'::jsonb, '{"type": "agent_prompt"}'::jsonb, '{}'::jsonb, '{}'::jsonb, ${o.other})`
+  await sql`insert into automation_runs (id, org_id, automation_id, trigger_summary, effective_permissions, status, created_at) values (${run}, ${o.orgId}, ${automation}, '{}'::jsonb, ${{ runAsUserId: o.person }}::jsonb, 'waiting', ${at})`
+  await sql`insert into automation_pending_calls (id, org_id, run_id, chat_id, message_id, tool, arguments, status, created_at, expires_at)
+    values (${call}, ${o.orgId}, ${run}, ${id()}, ${id()}, 'triage_feedback', '{}'::jsonb, 'pending', ${at}, ${of.expiresAt ?? new Date(o.now + 6 * DAY)})`
+  return call
+}

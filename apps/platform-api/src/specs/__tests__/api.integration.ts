@@ -539,6 +539,10 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.projects.home': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/home`) },
   // SHL-2: the list behind a number of the home
   'specs.projects.stage': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/stages/requirements`) },
+  // SHL-3: what waits for the person, an entry of it, and "Not today"
+  'specs.projects.waits': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/waits`) },
+  'specs.projects.wait': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/waits/comment/${Bun.randomUUIDv7()}`) },
+  'specs.projects.putOff': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/waits/comment/${Bun.randomUUIDv7()}/put-off`, { putOff: false, timeZone: 'UTC' }) },
   // SHL-1: the numbers in the side menu
   'specs.projects.menuCounts': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/menu-counts`) },
   // RPL-4: the next step of an area dismissed for the project, by whoever may edit its documents
@@ -1600,7 +1604,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
+    const { SPECS_FEEDBACK_SENDER_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1672,6 +1676,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_FEEDBACK_ROUTES) &&
             // SCP-8: business cases take the feedback.* actions, with their own (src/feedback/__tests__/theme-cases.integration.ts)
             !(id in SPECS_THEME_CASES_ROUTES) &&
+            // BTN-1: a customer's own application, with who may set a sender up (src/feedback/__tests__/send.integration.ts)
+            !(id in SPECS_FEEDBACK_SENDER_ROUTES) &&
             // FDB-1: whether a theme is true and big enough, with its own (src/feedback/__tests__/theme-verdicts.integration.ts)
             !(id in SPECS_THEME_VERDICT_ROUTES) &&
             // IMP-10: a security finding is its people's, whatever their project role (src/specs/__tests__/findings.integration.ts)

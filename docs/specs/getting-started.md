@@ -198,6 +198,44 @@ A part that the project does not use says **Not used yet** and what it is for, w
 be counted, that one says so, with **Try again**; the others are there. Somebody with access to a part of the project, and
 a guest, do not see the number of the feedback, because feedback belongs to the whole project.
 
+### Waits for you
+
+Below the numbers, with the new screens on, stands one list of everything that waits for you in this project (SHL-3). It takes
+the place of **Needs attention**: the same things, each as one line with one button, the heaviest first. You see the
+first five, and **Show all** opens the rest.
+
+The order is always the same, for everybody and for the agent:
+
+1. **Urgent, or its last day is over**: an urgent fix whose spec is owed; a blocked work item that has the priority Urgent or is
+   overdue; a clause of a contract or a set of questions whose last day is over; a call of an automation that is dropped
+   within a day.
+2. **Somebody cannot go on without you**: an approval that you were asked for, a comment that asks you something, a blocked work item
+   of yours, a call of an automation that waits, questions, rules to confirm, texts from restricted sources, a clause that is
+   due within 14 days.
+3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
+   agent says what is wrong with a text.
+4. **Only a proposal**: suggestions of other people and of the agent, and what **Check against code** proposes.
+
+Of the same weight, the one that waits longest is first.
+
+| The button says | It leads to |
+| --- | --- |
+| **Decide** | the difference, the call of the automation in its run, or the texts that wait for your word |
+| **Answer** | the comment in its document, your questions, or the rules that you were asked about |
+| **Review** | the document that waits for your approval, the first suggestion in its document, or the proposal for a status |
+| **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
+| **Read** | a clause of a contract, or what was made of your answers |
+| **Unblock** | your blocked work item |
+
+- **Not today** puts a line off until your next day begins, where you are: at 23:59 that is a minute, at 00:01 the whole day. It is
+  gone on all of your devices and for nobody else, and what it is about does not change. **Put off** on the page of the whole
+  list shows what you put off, and brings it back.
+- A line goes when its thing is done, without a reload. If somebody else was faster, the page that opens says who did it.
+- **Let the agent go through all with me** opens the agent with a question in its box, which you send. The agent then shows you one line after
+  the other and asks what you want to do. It decides nothing by itself.
+- When one kind of these cannot be read, the list says which one, and shows the others.
+- You only see what you may see and may do. If you stand in for somebody who is away, what waits for them is in your list, with their name.
+
 ## Start with the agent
 
 A new project's home shows **Start with the agent** with a **Get started** button (GRN-1.3). The agent then walks

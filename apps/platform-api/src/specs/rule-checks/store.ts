@@ -129,9 +129,9 @@ export async function waitingFor(tx: OrgTx, projectId: string, userId: string): 
 }
 
 /** How many rules wait for a person in a project, and who sent the newest of them when; null when none waits. */
-export async function queueOf(tx: OrgTx, projectId: string, userId: string): Promise<{ waiting: number; sentAt: Date; sentByName: string | null } | null> {
-  const [row] = await tx.named('specs.rule_checks.queue_size')<{ waiting: number; sentAt: Date; sentByName: string | null }>`
-    select count(*) over ()::int as waiting, c.sent_at as "sentAt", left(u.display_name, 200) as "sentByName"
+export async function queueOf(tx: OrgTx, projectId: string, userId: string): Promise<{ waiting: number; sentAt: Date; firstSentAt: Date; sentByName: string | null } | null> {
+  const [row] = await tx.named('specs.rule_checks.queue_size')<{ waiting: number; sentAt: Date; firstSentAt: Date; sentByName: string | null }>`
+    select count(*) over ()::int as waiting, c.sent_at as "sentAt", min(c.sent_at) over () as "firstSentAt", left(u.display_name, 200) as "sentByName"
     from rule_checks c ${LIVE(tx)} left join users u on u.id = c.sent_by
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.expert_user_id = ${userId} and ${WAITS(tx)}
     order by c.sent_at desc, c.id desc limit 1`

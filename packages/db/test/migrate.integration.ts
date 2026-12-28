@@ -422,6 +422,7 @@ describe('bun run db:migrate', () => {
       'spec_project_variants',
       'spec_projects',
       'spec_publications',
+      'spec_put_offs',
       'spec_release_approvals',
       'spec_release_documents',
       'spec_release_records',

@@ -725,6 +725,21 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.counts.all).toBeGreaterThan(0)
     return out
   },
+  // SHL-3: nothing waits for the owner of a new project, which every one of the three says
+  'specs.projects.waits': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.waits', { params: { orgId: s.orgId, projectId: s.projectId }, query: {} })
+  },
+  'specs.projects.wait': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.projects.wait', { params: { orgId: s.orgId, projectId: s.projectId, kind: 'comment', id: s.projectId } })
+    expect(out.waits).toBe(false)
+    return out
+  },
+  'specs.projects.putOff': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.putOff', { params: { orgId: s.orgId, projectId: s.projectId, kind: 'comment', id: s.projectId }, body: { putOff: false, timeZone: 'UTC' } })
+  },
   // SHL-1: the numbers in the side menu
   'specs.projects.menuCounts': async () => {
     const s = await specsScene()

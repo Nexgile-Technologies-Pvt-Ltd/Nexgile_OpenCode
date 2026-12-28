@@ -41,6 +41,17 @@
  * is the list behind the numbers of the requirements, the designs and the tests; the work items and the feedback have lists of
  * their own. It reads the same rows as the number, so a number and its list never differ.
  *
+ * `waits` (SHL-3, while `specs.new_screens` is on) is everything that waits for the person as one list, the heaviest first: its
+ * first five entries and how many there are ({@link ProjectWaits}). The server puts them in order, so that every client and the
+ * agent have the same one.
+ *
+ * GET /api/v1/orgs/:orgId/spec-projects/:projectId/waits                     specs.projects.waits    specs.project.view (session)
+ * is the whole list, by kind, or what the person put off until tomorrow.
+ * GET /api/v1/orgs/:orgId/spec-projects/:projectId/waits/:kind/:id           specs.projects.wait     specs.project.view (session)
+ * says whether an entry still waits, and else who did it.
+ * PUT /api/v1/orgs/:orgId/spec-projects/:projectId/waits/:kind/:id/put-off   specs.projects.putOff   specs.project.view (session)
+ * is "Not today"; 404 for what does not wait for the person.
+ *
  * GET /api/v1/orgs/:orgId/spec-projects/:projectId/menu-counts   specs.projects.menuCounts   specs.project.view (session)
  * are the numbers in the side menu (SHL-1, {@link ProjectMenuCounts}), which stands on every page of the project.
  */
@@ -49,8 +60,11 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
+import { FINDING_KINDS } from './specs-comments.ts'
+import { DIFFERENCE_PLACE_KINDS } from './specs-differences.ts'
 import { RuleCertaintyCounts } from './specs-feature-rules.ts'
 import { SourceCounts } from './specs-sources.ts'
+import { TimeZone } from './workspaces.ts'
 
 export const PROJECT_HOME_LIMITS = {
   /** Entries of each needs-attention list (the count says how many there are). */
@@ -69,6 +83,9 @@ export const PROJECT_HOME_LIMITS = {
   /** SHL-2: rows of a page of the list behind a number, and the days that "this week" has. */
   stageRows: 100,
   stageDays: 7,
+  /** SHL-3: the entries of "Waits for you" on the home, and of a page of the whole list. */
+  waits: 5,
+  waitRows: 100,
 } as const
 
 /**
@@ -333,6 +350,153 @@ export const ProjectStageRows = z.strictObject({
 })
 export type ProjectStageRows = z.infer<typeof ProjectStageRows>
 
+/**
+ * SHL-3: everything that waits for the person, as one list with the heaviest first. The first ten kinds and `suggestion` and
+ * `status_proposal` are the twelve lists of `needsAttention`, one entry for each thing (a comment is one for each thread); a
+ * `difference` is one between the code and a document, or between two documents, that waits for this person (DFT-1).
+ */
+export const PROJECT_WAIT_KINDS = [
+  'urgent_fix',
+  'approval',
+  'comment',
+  'blocked_item',
+  'automation_call',
+  'question_set',
+  'rule_check',
+  'expert_question',
+  'restricted_text',
+  'contract_clause',
+  'difference',
+  'suggestion',
+  'status_proposal',
+] as const
+export type ProjectWaitKind = (typeof PROJECT_WAIT_KINDS)[number]
+
+/** How heavy an entry is, the heaviest first: urgent or overdue, somebody else cannot go on, two things say something different, a proposal. */
+export const PROJECT_WAIT_WEIGHTS = ['urgent', 'stops_others', 'differs', 'proposed'] as const
+export type ProjectWaitWeight = (typeof PROJECT_WAIT_WEIGHTS)[number]
+
+/** What the person does with it: the word on its button. */
+export const PROJECT_WAIT_ACTIONS = ['decide', 'answer', 'review', 'settle', 'read', 'unblock'] as const
+export type ProjectWaitAction = (typeof PROJECT_WAIT_ACTIONS)[number]
+
+/** `<kind>:<id>`: what it is about, so that it is the same entry each time it is read. */
+export const ProjectWaitId = z
+  .string()
+  .max(80)
+  .regex(new RegExp(`^(?:${PROJECT_WAIT_KINDS.join('|')}):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`))
+
+const WaitFields = {
+  id: ProjectWaitId,
+  weight: z.enum(PROJECT_WAIT_WEIGHTS),
+  action: z.enum(PROJECT_WAIT_ACTIONS),
+  /** What it is about, in the words of the project; null for a kind that is one entry for all of its things. */
+  title: z.string().max(300).nullable(),
+  /** Who asked, wrote or proposed it; the name is null when the account is gone. Null when nobody did. */
+  person: z.strictObject({ name: z.string().max(200).nullable() }).nullable(),
+  /** The agent did it, for `person` or by itself. */
+  byAgent: z.boolean(),
+  /** Since when it waits. */
+  since: Timestamp,
+  /** The last day for it, when it has one. */
+  dueOn: z.iso.date().nullable(),
+}
+const WaitDocument = z.strictObject(HomeDocumentFields)
+
+/** One thing that waits for the person, with what its line says and where its button leads. */
+export const ProjectWait = z.discriminatedUnion('kind', [
+  z.strictObject({ ...WaitFields, kind: z.literal('urgent_fix'), fixId: Id, key: z.string().max(40).nullable() }),
+  z.strictObject({
+    ...WaitFields,
+    kind: z.literal('approval'),
+    phase: SpecPhaseSchema,
+    document: WaitDocument,
+    /** The person was not asked themselves: they stand in for this one (SGN-8). */
+    standsInFor: z.strictObject({ name: z.string().max(200).nullable() }).nullable(),
+    /** The comments on the document that the person may read. */
+    comments: z.strictObject({ open: Count, settled: Count }),
+  }),
+  z.strictObject({
+    ...WaitFields,
+    kind: z.literal('comment'),
+    threadId: Id,
+    /** What is wrong with the passage, when the comment says it (RVW-1). */
+    finding: z.enum(FINDING_KINDS).nullable(),
+    document: WaitDocument,
+    /** The words it is about; null for a comment on the whole document. */
+    quote: z.string().max(200).nullable(),
+  }),
+  z.strictObject({ ...WaitFields, kind: z.literal('blocked_item'), key: z.string().max(40), reason: z.string().max(300) }),
+  z.strictObject({ ...WaitFields, kind: z.literal('automation_call'), runId: Id, tool: z.string().max(64), test: z.boolean(), expiresAt: Timestamp }),
+  z.strictObject({ ...WaitFields, kind: z.literal('question_set'), setId: Id, waiting: z.number().int().min(1) }),
+  z.strictObject({ ...WaitFields, kind: z.literal('rule_check'), waiting: z.number().int().min(1) }),
+  z.strictObject({ ...WaitFields, kind: z.literal('expert_question'), waiting: Count, toRead: Count }),
+  z.strictObject({ ...WaitFields, kind: z.literal('restricted_text'), waiting: z.number().int().min(1) }),
+  z.strictObject({ ...WaitFields, kind: z.literal('contract_clause'), demandId: Id, listId: Id, listName: z.string().max(200), number: z.string().max(60).nullable(), delivery: z.enum(['not_started', 'in_work']) }),
+  z.strictObject({
+    ...WaitFields,
+    kind: z.literal('difference'),
+    number: z.number().int().min(1),
+    /** What each side says, in a few words; null where the person may not read it, or it says nothing. */
+    sides: z.array(z.strictObject({ kind: z.enum(DIFFERENCE_PLACE_KINDS), value: z.string().max(100).nullable() })).max(5),
+    /** The first passage of it that is still there, for the way to it. */
+    document: WaitDocument.nullable(),
+    anchor: z.string().max(200).nullable(),
+    pullRequest: z.number().int().min(1).nullable(),
+  }),
+  z.strictObject({ ...WaitFields, kind: z.literal('suggestion'), document: WaitDocument, suggestionId: Id, pending: z.number().int().min(1) }),
+  z.strictObject({ ...WaitFields, kind: z.literal('status_proposal'), proposalId: Id, key: z.string().max(40), verdict: z.enum(['done', 'partial']), specId: Id.nullable() }),
+])
+export type ProjectWait = z.infer<typeof ProjectWait>
+
+/** Kinds that could not be read this time: the others are there, and the page says what is missing. */
+const WaitsMissing = z.array(z.enum(PROJECT_WAIT_KINDS)).max(PROJECT_WAIT_KINDS.length)
+
+export const ProjectWaits = z.strictObject({
+  /** How many things wait, without those that the person put off until tomorrow. */
+  total: Count,
+  /** The heaviest first, and of the same weight the one that waits longest. */
+  items: z.array(ProjectWait).max(PROJECT_HOME_LIMITS.waits),
+  /** How many the person put off until tomorrow. */
+  putOff: Count,
+  missing: WaitsMissing,
+})
+export type ProjectWaits = z.infer<typeof ProjectWaits>
+
+export const ProjectWaitList = z.strictObject({
+  total: Count,
+  putOff: Count,
+  /** How many of each kind wait, for the choices above the list; a kind with none is not there. */
+  counts: z.array(z.strictObject({ kind: z.enum(PROJECT_WAIT_KINDS), count: z.number().int().min(1) })).max(PROJECT_WAIT_KINDS.length),
+  items: z.array(ProjectWait).max(PROJECT_HOME_LIMITS.waitRows),
+  nextCursor: z.string().max(512).nullable(),
+  missing: WaitsMissing,
+})
+export type ProjectWaitList = z.infer<typeof ProjectWaitList>
+
+export const PROJECT_WAIT_SHOWS = ['waiting', 'put_off'] as const
+export type ProjectWaitShow = (typeof PROJECT_WAIT_SHOWS)[number]
+export const ListProjectWaitsQuery = z.strictObject({
+  kind: z.enum(PROJECT_WAIT_KINDS).optional(),
+  show: z.enum(PROJECT_WAIT_SHOWS).default('waiting'),
+  limit: z.coerce.number().int().min(1).max(PROJECT_HOME_LIMITS.waitRows).default(50),
+  cursor: z.string().min(1).max(512).optional(),
+})
+
+/** One entry, asked for when its button is pressed: whether it still waits, and else who did it and when, as far as that is known. */
+export const ProjectWaitState = z.strictObject({
+  waits: z.boolean(),
+  done: z.strictObject({ by: z.string().max(200).nullable(), byMe: z.boolean(), at: Timestamp }).nullable(),
+})
+export type ProjectWaitState = z.infer<typeof ProjectWaitState>
+
+/** Which entry: its kind and the rest of its id. */
+const ProjectWaitParams = z.strictObject({ orgId: Id, projectId: Id, kind: z.enum(PROJECT_WAIT_KINDS), id: Id })
+
+/** "Not today", or `putOff: false` to have it back. `until` is the first moment of the person's next day, in the time zone of their device. */
+export const PutOffBody = z.strictObject({ putOff: z.boolean(), timeZone: TimeZone })
+export const PutOffResult = z.strictObject({ until: Timestamp.nullable() })
+
 const list = <T extends z.ZodTypeAny>(item: T) => z.strictObject({ count: z.number().int().min(0), items: z.array(item).max(PROJECT_HOME_LIMITS.items) })
 
 export const ProjectHome = z.strictObject({
@@ -359,6 +523,8 @@ export const ProjectHome = z.strictObject({
   sources: SourceCounts.nullable(),
   /** SHL-2: the five numbers; only while `specs.new_screens` is on, so that a page loaded before them reads the answer. */
   stages: ProjectStages.optional(),
+  /** SHL-3: what waits for the person, as one list; only while `specs.new_screens` is on, as `stages`. */
+  waits: ProjectWaits.optional(),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']
@@ -396,6 +562,36 @@ export const SPECS_HOME_ROUTES = {
       cursor: z.string().max(1000).optional(),
     }),
     response: ProjectStageRows,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** SHL-3: the whole list "Waits for you", or what the person put off. */
+  'specs.projects.waits': defineRoute({
+    id: 'specs.projects.waits',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/waits',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    query: ListProjectWaitsQuery,
+    response: ProjectWaitList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projects.wait': defineRoute({
+    id: 'specs.projects.wait',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/waits/:kind/:id',
+    params: ProjectWaitParams,
+    response: ProjectWaitState,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projects.putOff': defineRoute({
+    id: 'specs.projects.putOff',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/waits/:kind/:id/put-off',
+    params: ProjectWaitParams,
+    body: PutOffBody,
+    response: PutOffResult,
     auth: 'session',
     scope: 'org',
   }),

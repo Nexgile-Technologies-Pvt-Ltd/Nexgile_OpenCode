@@ -1,0 +1,500 @@
+/**
+ * What waits for a person in a project, kind by kind (SHL-3): the same things as the twelve lists of the home (home-lists.ts) and the
+ * differences that wait for them (DFT-1), each as one entry, in the order of order.ts.
+ *
+ * - Each kind is one query with the person's rights, in a savepoint of its own: one that fails is named as missing, and the others are
+ *   there. Row-level security leaves out what somebody with a part of the project, or a guest, does not see.
+ * - A kind answers its count and the first `limit` of its entries. Its own order is the order of the whole list, so the first five of
+ *   everything are among the first five of each.
+ * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
+ */
+import type { OrgTx, SqlFragment } from '@nexgile/db'
+import { DEMAND_LIMITS, PROJECT_WAIT_KINDS, type DifferencePlaceKind, type FindingKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow } from '@nexgile/platform-client'
+import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
+import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { SpecsAction, SpecsProjectRef, SpecsRole } from '../authz.ts'
+import { contractScopeOn } from '../demands/handlers.ts'
+import { deputiesNow, standsInFor, type DeputiesAt } from '../deputies/store.ts'
+import { expertInterviewsOn } from '../expert-interviews/env.ts'
+import { callsToDecide, clausesToDeliver, DOCUMENT_COLUMNS, expertQuestionsFor, iso, openApprovals } from '../home-lists.ts'
+import { pointDocuments } from '../open-points/store.ts'
+import { questionSetsOn } from '../question-sets/flag.ts'
+import { ruleChecksOn } from '../rule-checks/service.ts'
+import { queueOf } from '../rule-checks/store.ts'
+import { dayOf, URGENT_FIXES_FLAG } from '../urgent-fixes/store.ts'
+import { waitingThreads } from '../waiting-threads.ts'
+import { uuidArray } from '../work-items/rules.ts'
+import { inOrder, weighed } from './order.ts'
+import { cut, firstLine } from './words.ts'
+
+const DAY_MS = 86_400_000
+
+/** Who asks, and what is offered to them. */
+export interface WaitReader {
+  userId: string
+  role: SpecsRole
+  allowed: ReadonlySet<SpecsAction>
+  /** They have a role on parts of the project (SGN-7): no code is of a part. */
+  isForParts: boolean
+  deputies: DeputiesAt
+  now: Date
+  /** The kinds that are switched on for them. */
+  offers: ReadonlySet<ProjectWaitKind>
+}
+
+export function waitReader(deps: Pick<AppDeps, 'flags' | 'now'>, orgId: string, who: { userId: string; role: SpecsRole; allowed: ReadonlySet<SpecsAction>; isForParts: boolean }): WaitReader {
+  const at = { orgId, userId: who.userId }
+  const may = (action: SpecsAction) => who.allowed.has(action)
+  const offered: Record<ProjectWaitKind, boolean> = {
+    urgent_fix: may('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId }),
+    approval: true,
+    comment: true,
+    blocked_item: true,
+    automation_call: true,
+    question_set: questionSetsOn(deps.flags, orgId, who.userId),
+    rule_check: may('document.suggest') && ruleChecksOn(deps, at),
+    expert_question: may('document.suggest') && expertInterviewsOn(deps, at),
+    restricted_text: true,
+    contract_clause: contractScopeOn(deps.flags, orgId, who.userId),
+    difference: deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
+    suggestion: may('suggestion.decide'),
+    status_proposal: may('workItem.write'),
+  }
+  return { ...who, deputies: deputiesNow(deps, orgId), now: new Date(deps.now()), offers: new Set(PROJECT_WAIT_KINDS.filter((kind) => offered[kind])) }
+}
+
+interface Question {
+  tx: OrgTx
+  project: SpecsProjectRef
+  reader: WaitReader
+  limit: number
+  show: ProjectWaitShow
+  /** The ids of this kind that the person put off. */
+  hidden: readonly string[]
+  /** This one alone, put off or not. */
+  only: string | undefined
+}
+
+interface Found {
+  count: number
+  items: ProjectWait[]
+}
+const NOTHING: Found = { count: 0, items: [] }
+
+/** Whether the row whose id is `column` is asked for. */
+const asked = ({ tx, show, hidden, only }: Question, column: SqlFragment): SqlFragment =>
+  only === undefined ? tx.fragment`((${column} = any(${uuidArray(hidden)}::uuid[])) = ${show === 'put_off'}::boolean)` : tx.fragment`${column} = ${only}::uuid`
+const isAsked = ({ show, hidden, only }: Question, id: string): boolean => (only === undefined ? hidden.includes(id) === (show === 'put_off') : id === only)
+
+interface Counted {
+  total: number
+}
+const found = <T extends Counted>(rows: readonly T[], entry: (row: T) => ProjectWait): Found => ({ count: rows[0]?.total ?? 0, items: rows.map(entry) })
+/** A kind that is worked out in the program and not in a query: all of it is there. */
+const foundAll = (q: Question, all: ProjectWait[]): Found => ({ count: all.length, items: inOrder(all).slice(0, q.limit) })
+
+interface DocumentRow {
+  documentId: string
+  specId: string | null
+  specSlug: string | null
+  specName: string | null
+  kind: Extract<ProjectWait, { kind: 'comment' }>['document']['kind']
+  name: string | null
+  title: string
+}
+const documentOf = (r: DocumentRow) => ({ documentId: r.documentId, specId: r.specId, specSlug: r.specSlug, specName: r.specName, kind: r.kind, name: r.name, title: r.title })
+/** The sides without a passage that the person may read, as the page of the difference has them. */
+function sidesLeft(sides: readonly DifferencePlaceKind[], own: ReadonlyArray<{ kind: DifferencePlaceKind }>): DifferencePlaceKind[] {
+  const seen = own.map((p) => p.kind)
+  return sides.filter((kind) => {
+    const i = seen.indexOf(kind)
+    if (i >= 0) seen.splice(i, 1)
+    return i < 0
+  })
+}
+const person = (name: string | null | undefined) => (name === undefined ? null : { name })
+
+// ── the kinds ───────────────────────────────────────────────────────────────
+
+const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
+  async approval(q) {
+    const { tx, project, reader } = q
+    const open = (await openApprovals(tx, project, reader.userId, reader.role, reader.deputies)).filter((r) => isAsked(q, r.requestId))
+    const first = [...open].sort((a, b) => (a.requestedAt < b.requestedAt ? -1 : a.requestedAt > b.requestedAt ? 1 : a.requestId < b.requestId ? -1 : 1)).slice(0, q.limit)
+    if (first.length === 0) return NOTHING
+    const ids = first.map((r) => r.documentId)
+    const documents = await pointDocuments(tx, ids)
+    const threads = await tx.named('specs.home.waits.approval_comments')<{ documentId: string; open: number; settled: number }>`
+      select t.document_id as "documentId", count(*) filter (where t.status = 'open')::int as open, count(*) filter (where t.status <> 'open')::int as settled
+      from spec_comment_threads t where t.org_id = ${tx.orgId} and t.document_id = any(${uuidArray(ids)}::uuid[]) group by t.document_id`
+    const comments = new Map(threads.map(({ documentId, ...n }) => [documentId, n]))
+    return {
+      count: open.length,
+      items: first.map((r) => ({
+        id: `approval:${r.requestId}`,
+        kind: 'approval',
+        ...weighed('approval'),
+        title: r.specName,
+        person: person(r.requestedByName),
+        byAgent: false,
+        since: r.requestedAt,
+        dueOn: null,
+        phase: r.phase,
+        document: { documentId: r.documentId, specId: r.specId, specSlug: r.specSlug, specName: r.specName, kind: r.phase, name: null, title: cut(documents.get(r.documentId)?.title ?? r.specName, 200) },
+        standsInFor: r.standsInFor ? { name: r.standsInFor.displayName } : null,
+        comments: comments.get(r.documentId) ?? { open: 0, settled: 0 },
+      })),
+    }
+  },
+
+  /** A thread each. A finding of the agent is a flag: it stops nobody. */
+  async comment(q) {
+    const { tx, project, reader } = q
+    const rows = await tx.named('specs.home.waits.comments')<DocumentRow & Counted & { threadId: string; finding: FindingKind | null; quote: string | null; since: Date; body: string; byAgent: boolean; by: string | null; isFlag: boolean }>`
+      with unseen as (${waitingThreads(tx, project.id, reader.userId)})
+      select ${DOCUMENT_COLUMNS(tx)}, u.thread_id as "threadId", t.kind as finding, left(t.anchor -> 'quote' ->> 'exact', 200) as quote, u.first as since,
+        left(l.body, 2000) as body, l.by_agent as "byAgent", (select left(p.display_name, 200) from users p where p.id = l.author_user_id) as by,
+        (t.kind is not null and l.by_agent) as "isFlag", count(*) over ()::int as total
+      from unseen u
+      join spec_comment_threads t on t.org_id = ${tx.orgId} and t.id = u.thread_id
+      join spec_documents d on d.org_id = ${tx.orgId} and d.id = u.document_id and d.deleted_at is null
+      left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+      cross join lateral (
+        select c.body, c.author_user_id, c.source <> 'person' as by_agent from spec_comments c
+        where c.org_id = ${tx.orgId} and c.thread_id = u.thread_id and c.deleted_at is null and c.author_user_id is distinct from ${reader.userId}::uuid
+        order by c.created_at desc, c.id desc limit 1) l
+      where (d.spec_id is null or s.deleted_at is null) and ${asked(q, tx.fragment`u.thread_id`)}
+      order by (t.kind is not null and l.by_agent), u.first, u.thread_id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `comment:${r.threadId}`,
+      kind: 'comment',
+      ...weighed('comment', { isFlag: r.isFlag }),
+      title: firstLine(r.body, 160) || null,
+      person: person(r.by),
+      byAgent: r.byAgent,
+      since: iso(r.since),
+      dueOn: null,
+      threadId: r.threadId,
+      finding: r.finding,
+      document: documentOf(r),
+      quote: r.quote ? cut(r.quote.replace(/\s+/g, ' ').trim(), 120) : null,
+    }))
+  },
+
+  /** The person's own, of a spec that is not deleted. Urgent: its priority, or its last day is over. */
+  async blocked_item(q) {
+    const { tx, project, reader } = q
+    const rows = await tx.named('specs.home.waits.blocked_items')<Counted & { id: string; key: string; title: string; reason: string | null; by: string | null; byAgent: boolean; hasBy: boolean; since: Date; dueOn: string | null; isUrgent: boolean }>`
+      select w.id, sp.key || '-' || w.number::text as key, left(w.title, 300) as title, left(w.blocked_reason, 2000) as reason, w.updated_at as since, w.due_date::text as "dueOn",
+        w.blocked_by is not null and w.blocked_by <> ${reader.userId}::uuid as "hasBy", (select left(p.display_name, 200) from users p where p.id = w.blocked_by) as by,
+        coalesce(w.blocked_source, 'person') <> 'person' as "byAgent", (w.priority = 'urgent' or coalesce(w.due_date < ${dayOf(reader.now.getTime())}::date, false)) as "isUrgent", count(*) over ()::int as total
+      from work_items w join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
+      where w.org_id = ${tx.orgId} and w.project_id = ${project.id} and w.assignee_user_id = ${reader.userId}::uuid and w.status = 'blocked' and ${asked(q, tx.fragment`w.id`)}
+      order by "isUrgent" desc, w.updated_at, w.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `blocked_item:${r.id}`,
+      kind: 'blocked_item',
+      ...weighed('blocked_item', { isUrgent: r.isUrgent }),
+      title: r.title,
+      person: r.hasBy ? person(r.by) : null,
+      byAgent: r.byAgent,
+      since: iso(r.since),
+      dueOn: r.dueOn,
+      key: r.key,
+      reason: firstLine(r.reason ?? '', 200),
+    }))
+  },
+
+  /** An agent stands still until the person decides; urgent on the last day before the call is dropped. */
+  async automation_call(q) {
+    const { tx, project, reader } = q
+    const rows = await tx.named('specs.home.waits.automation_calls')<Counted & { id: string; runId: string; automation: string; tool: string; test: boolean; since: Date; expiresAt: Date; isUrgent: boolean }>`
+      select c.id, c.run_id as "runId", left(a.name, 200) as automation, left(c.tool, 64) as tool, r.test, c.created_at as since, c.expires_at as "expiresAt",
+        c.expires_at < ${new Date(reader.now.getTime() + DAY_MS)} as "isUrgent", count(*) over ()::int as total
+      from ${callsToDecide(tx, project.id, reader)} and ${asked(q, tx.fragment`c.id`)}
+      order by "isUrgent" desc, c.created_at, c.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `automation_call:${r.id}`,
+      kind: 'automation_call',
+      ...weighed('automation_call', { isUrgent: r.isUrgent }),
+      title: r.automation,
+      person: null,
+      byAgent: true,
+      since: iso(r.since),
+      dueOn: null,
+      runId: r.runId,
+      tool: r.tool,
+      test: r.test,
+      expiresAt: iso(r.expiresAt),
+    }))
+  },
+
+  async urgent_fix(q) {
+    const { tx, project, reader } = q
+    const rows = await tx.named('specs.home.waits.urgent_fixes')<Counted & { id: string; text: string; key: string | null; owner: string | null; dueOn: string }>`
+      select f.id, f.body as text, case when w.id is null then null else sp.key || '-' || w.number::text end as key, left(u.display_name, 200) as owner, f.due_on::text as "dueOn", count(*) over ()::int as total
+      from urgent_fixes f join spec_projects sp on sp.org_id = f.org_id and sp.id = f.project_id
+      left join work_items w on w.org_id = f.org_id and w.id = f.work_item_id left join users u on u.id = f.owner_user_id
+      where f.org_id = ${tx.orgId} and f.project_id = ${project.id} and f.state = 'open' and f.due_on < ${dayOf(reader.now.getTime())}::date and ${asked(q, tx.fragment`f.id`)}
+      order by f.due_on, f.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `urgent_fix:${r.id}`,
+      kind: 'urgent_fix',
+      ...weighed('urgent_fix'),
+      title: cut(r.text, 300),
+      person: person(r.owner),
+      byAgent: false,
+      since: startOf(r.dueOn, 1),
+      dueOn: r.dueOn,
+      fixId: r.id,
+      key: r.key,
+    }))
+  },
+
+  /** One entry for the queue: its rules are answered one after the other on one page. */
+  async rule_check(q) {
+    const { tx, project, reader } = q
+    if (!isAsked(q, project.id)) return NOTHING
+    const queue = await queueOf(tx, project.id, reader.userId)
+    if (!queue) return NOTHING
+    return foundAll(q, [
+      { id: `rule_check:${project.id}`, kind: 'rule_check', ...weighed('rule_check'), title: null, person: person(queue.sentByName), byAgent: false, since: iso(queue.firstSentAt), dueOn: null, waiting: queue.waiting },
+    ])
+  },
+
+  async expert_question(q) {
+    const { tx, project, reader } = q
+    if (!isAsked(q, project.id)) return NOTHING
+    const [questions] = (await expertQuestionsFor(tx, project.id, reader.userId)).items
+    if (!questions) return NOTHING
+    const { waiting, toRead, sentAt, sentByName } = questions
+    return foundAll(q, [
+      { id: `expert_question:${project.id}`, kind: 'expert_question', ...weighed('expert_question', { isOnlyToRead: waiting === 0 }), title: null, person: person(sentByName), byAgent: false, since: sentAt, dueOn: null, waiting, toRead },
+    ])
+  },
+
+  /** One entry for all of them, as their page has them; urgent on the last day of the first. */
+  async restricted_text(q) {
+    const { tx, project, reader } = q
+    if (!isAsked(q, project.id)) return NOTHING
+    const [row] = await tx.named('specs.home.waits.restricted_texts')<{ waiting: number; first: Date | null; expiresAt: Date | null }>`
+      select count(*)::int as waiting, min(created_at) as first, min(expires_at) as "expiresAt" from spec_held_texts
+      where org_id = ${tx.orgId} and person_id = ${reader.userId} and project_id = ${project.id} and state in ('waiting', 'sending') and expires_at > ${reader.now}`
+    if (!row?.first || !row.expiresAt) return NOTHING
+    const isUrgent = new Date(row.expiresAt).getTime() < reader.now.getTime() + DAY_MS
+    return foundAll(q, [
+      { id: `restricted_text:${project.id}`, kind: 'restricted_text', ...weighed('restricted_text', { isUrgent }), title: null, person: null, byAgent: true, since: iso(row.first), dueOn: null, waiting: row.waiting },
+    ])
+  },
+
+  /** It waits from `dueSoonDays` before its last day on; overdue the day after. */
+  async contract_clause(q) {
+    const { tx, project, reader } = q
+    const today = dayOf(reader.now.getTime())
+    const open = (await clausesToDeliver(tx, project.id, reader.userId, today)).filter((c) => isAsked(q, c.demandId))
+    return foundAll(
+      q,
+      open.map((c) => ({
+        id: `contract_clause:${c.demandId}`,
+        kind: 'contract_clause',
+        ...weighed('contract_clause', { isUrgent: c.dueOn < today }),
+        title: firstLine(c.text, 300) || null,
+        person: null,
+        byAgent: false,
+        since: startOf(c.dueOn, -DEMAND_LIMITS.dueSoonDays),
+        dueOn: c.dueOn,
+        demandId: c.demandId,
+        listId: c.listId,
+        listName: c.listName,
+        number: c.number,
+        delivery: c.delivery,
+      })),
+    )
+  },
+
+  async question_set(q) {
+    const { tx, project, reader } = q
+    const rows = await tx.named('specs.home.waits.question_sets')<Counted & { id: string; title: string; waiting: number; dueOn: string; since: Date; by: string | null; isOverdue: boolean }>`
+      select s.id, left(s.title, 200) as title, count(*)::int as waiting, s.due_on::text as "dueOn", min(p.created_at) as since, (select left(u.display_name, 200) from users u where u.id = s.sent_by) as by,
+        s.due_on < ${dayOf(reader.now.getTime())}::date as "isOverdue", count(*) over ()::int as total
+      from question_set_people p
+      join question_sets s on s.org_id = p.org_id and s.id = p.set_id and s.state = 'open'
+      join question_asks a on a.org_id = p.org_id and a.person_id = p.id and a.state = 'waiting'
+      where p.org_id = ${tx.orgId} and p.user_id = ${reader.userId}::uuid and p.ended_at is null and s.project_id = ${project.id} and ${asked(q, tx.fragment`s.id`)}
+      group by s.id, s.title, s.due_on, s.sent_by
+      order by "isOverdue" desc, min(p.created_at), s.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `question_set:${r.id}`,
+      kind: 'question_set',
+      ...weighed('question_set', { isUrgent: r.isOverdue }),
+      title: r.title,
+      person: person(r.by),
+      byAgent: false,
+      since: iso(r.since),
+      dueOn: r.dueOn,
+      setId: r.id,
+      waiting: r.waiting,
+    }))
+  },
+
+  /**
+   * Those that wait for this person, or for somebody they stand in for. What the code says is there for who may read the code of the
+   * project; where the Git host has to be asked for each person (BRN-4) the page of the difference asks it, and this line does not.
+   */
+  async difference(q) {
+    const { tx, project, reader } = q
+    const people = [reader.userId, ...(await standsInFor(tx, reader.userId, project.id, reader.deputies)).map((p) => p.userId)]
+    const rows = await tx.named('specs.home.waits.differences')<Counted & { id: string; number: number; question: string; since: Date; sides: DifferencePlaceKind[]; pullRequest: number | null; hasAsked: boolean; askedBy: string | null }>`
+      select d.id, d.number, d.question, d.since, d.sides, d.pr_number as "pullRequest", d.state = 'asked' and d.asked_by is not null as "hasAsked",
+        (select left(u.display_name, 200) from users u where u.id = d.asked_by) as "askedBy", count(*) over ()::int as total
+      from drift_differences d
+      where d.org_id = ${tx.orgId} and d.project_id = ${project.id} and d.state in ('open', 'asked') and ${asked(q, tx.fragment`d.id`)} and ${waitsForSql(tx, people)} and ${waitsSql(tx, project.id)}
+      order by d.since, d.id
+      limit ${q.limit}`
+    if (rows.length === 0) return NOTHING
+    const places = await placesOf(tx, rows.map((r) => r.id))
+    const documents = await pointDocuments(tx, [...places.values()].flat().flatMap((p) => p.documentId ?? []))
+    const readsCode = !reader.isForParts && !(await orgGitSettings(tx)).agentReadsPersonAccess
+    return found(rows, (r) => {
+      const own = places.get(r.id) ?? []
+      const passage = own.find((p) => p.documentId && !p.goneAt && documents.has(p.documentId))
+      const d = passage?.documentId ? documents.get(passage.documentId) : undefined
+      return {
+        id: `difference:${r.id}`,
+        kind: 'difference',
+        ...weighed('difference', { isBetweenDocuments: !r.sides.includes('code') }),
+        title: r.question,
+        person: r.hasAsked ? person(r.askedBy) : null,
+        byAgent: false,
+        since: iso(r.since),
+        dueOn: null,
+        number: r.number,
+        sides: [...own.map((p) => ({ kind: p.kind, value: p.kind === 'code' && !readsCode ? null : p.value })), ...sidesLeft(r.sides, own).map((kind) => ({ kind, value: null }))].slice(0, 5),
+        document: d ? { documentId: d.id, specId: d.specId, specSlug: d.specSlug, specName: d.specTitle === null ? null : cut(d.specTitle, 200), kind: d.kind as DocumentRow['kind'], name: d.name, title: cut(d.title, 200) } : null,
+        anchor: d ? (passage?.anchor ?? null) : null,
+        pullRequest: r.pullRequest,
+      }
+    })
+  },
+
+  /** A document each, as the page goes through its suggestions one after the other. */
+  async suggestion(q) {
+    const { tx, project, reader } = q
+    const rows = await tx.named('specs.home.waits.suggestions')<DocumentRow & Counted & { suggestionId: string; pending: number; since: Date; byAgent: boolean; authors: number; by: string | null }>`
+      select ${DOCUMENT_COLUMNS(tx)}, g.pending, g.since, g."suggestionId", g."byAgent", g.authors, (select left(u.display_name, 200) from users u where u.id = g.author) as by, count(*) over ()::int as total
+      from (
+        select g.document_id, count(*)::int as pending, min(g.created_at) as since, (array_agg(g.id order by g.created_at, g.id))[1] as "suggestionId",
+          bool_and(g.source <> 'person') as "byAgent", count(distinct g.author_user_id)::int as authors, (array_agg(g.author_user_id order by g.created_at, g.id))[1] as author
+        from spec_suggestions g
+        where g.org_id = ${tx.orgId} and g.project_id = ${project.id} and g.status = 'pending' and g.author_user_id is distinct from ${reader.userId}::uuid
+        group by g.document_id
+      ) g
+      join spec_documents d on d.org_id = ${tx.orgId} and d.id = g.document_id and d.deleted_at is null
+      left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+      where (d.spec_id is null or s.deleted_at is null) and ${asked(q, tx.fragment`d.id`)}
+      order by g.since, d.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `suggestion:${r.documentId}`,
+      kind: 'suggestion',
+      ...weighed('suggestion'),
+      title: r.specName ?? r.title,
+      person: r.authors === 1 ? person(r.by) : null,
+      byAgent: r.byAgent,
+      since: iso(r.since),
+      dueOn: null,
+      document: documentOf(r),
+      suggestionId: r.suggestionId,
+      pending: r.pending,
+    }))
+  },
+
+  async status_proposal(q) {
+    const { tx, project } = q
+    const rows = await tx.named('specs.home.waits.status_proposals')<Counted & { id: string; key: string; title: string; verdict: 'done' | 'partial'; specId: string | null; since: Date }>`
+      select p.id, sp.key || '-' || w.number::text as key, left(w.title, 300) as title, p.verdict, w.spec_id as "specId", p.created_at as since, count(*) over ()::int as total
+      from work_item_status_proposals p
+      join agent_jobs j on j.org_id = p.org_id and j.id = p.job_id
+      join work_items w on w.org_id = p.org_id and w.id = p.work_item_id
+      join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
+      where p.org_id = ${tx.orgId} and j.project_id = ${project.id} and w.project_id = ${project.id} and p.state = 'open' and ${asked(q, tx.fragment`p.id`)}
+      order by p.created_at, p.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `status_proposal:${r.id}`,
+      kind: 'status_proposal',
+      ...weighed('status_proposal'),
+      title: r.title,
+      person: null,
+      byAgent: true,
+      since: iso(r.since),
+      dueOn: null,
+      proposalId: r.id,
+      key: r.key,
+      verdict: r.verdict,
+      specId: r.specId,
+    }))
+  },
+}
+
+/** The first moment of `day` plus `days` in UTC. */
+const startOf = (day: string, days: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString()
+
+// ── the list ────────────────────────────────────────────────────────────────
+
+export interface WaitsEnv {
+  logger: Pick<Logger, 'warn'>
+}
+
+export interface Waits {
+  total: number
+  counts: Array<{ kind: ProjectWaitKind; count: number }>
+  /** The first `limit` of each kind, all in the order of the list. */
+  items: ProjectWait[]
+  missing: ProjectWaitKind[]
+}
+
+interface Ask {
+  limit: number | ((kind: ProjectWaitKind) => number)
+  show: ProjectWaitShow
+  /** What the person put off (put-off.ts). */
+  hidden: ReadonlyMap<ProjectWaitKind, readonly string[]>
+}
+
+/** What waits for the reader, or (`show: 'put_off'`) what of it they put off. */
+export async function readWaits(env: WaitsEnv, tx: OrgTx, project: SpecsProjectRef, reader: WaitReader, { limit, show, hidden }: Ask): Promise<Waits> {
+  const out: Waits = { total: 0, counts: [], items: [], missing: [] }
+  for (const kind of PROJECT_WAIT_KINDS) {
+    if (!reader.offers.has(kind)) continue
+    const away = hidden.get(kind) ?? []
+    if (show === 'put_off' && away.length === 0) continue
+    await tx.named('specs.home.waits.begin')`savepoint home_wait`
+    try {
+      const { count, items } = await READ[kind]({ tx, project, reader, limit: typeof limit === 'number' ? limit : limit(kind), show, hidden: away, only: undefined })
+      await tx.named('specs.home.waits.end')`release savepoint home_wait`
+      out.total += count
+      if (count > 0) out.counts.push({ kind, count })
+      out.items.push(...items)
+    } catch (err) {
+      await tx.named('specs.home.waits.undo')`rollback to savepoint home_wait`
+      env.logger.warn('A part of what waits for a person could not be read', { event: 'specs.home.waits_failed', kind, project_id: project.id, err })
+      out.missing.push(kind)
+    }
+  }
+  return { ...out, items: inOrder(out.items) }
+}
+
+/** One entry, put off or not; null when it does not wait for the reader. */
+export async function readWait(tx: OrgTx, project: SpecsProjectRef, reader: WaitReader, entry: { kind: ProjectWaitKind; id: string }): Promise<ProjectWait | null> {
+  if (!reader.offers.has(entry.kind)) return null
+  const { items } = await READ[entry.kind]({ tx, project, reader, limit: 1, show: 'waiting', hidden: [], only: entry.id })
+  return items[0] ?? null
+}

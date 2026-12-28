@@ -1744,6 +1744,10 @@ The base tables:
   whether its address answers. `studio_registry_views`: the filters that a person keeps, for themselves. `studio_runtime_agent_numbers` and
   `studio_runtime_agents`: runs and cost of each agent for each day and area, when it worked last and whether it answers, as the Runtime tells
   it. `studio_release_settings.owners_needed`: a release needs somebody who answers for each agent. Expand only.
+- `0442_put_offs.sql` (SHL-3, [../specs/getting-started.md](../specs/getting-started.md#waits-for-you)) adds `spec_put_offs` on the
+  tenant convention, with `area_limit` and `own_only`: which things of the list "Waits for you" a person put off until their next
+  day. A row has the kind and the id of the thing and the moment it comes back, and no word of it; nobody else reads it, and it goes with the
+  project, with the person, or with the next thing they put off once its day has come. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

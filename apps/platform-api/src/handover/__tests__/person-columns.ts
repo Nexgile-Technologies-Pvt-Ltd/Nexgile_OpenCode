@@ -407,6 +407,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_comment_reads.user_id',
     'spec_doc_clients.user_id',
     'spec_document_files.requested_by',
+    'spec_put_offs.user_id',
     'sso_break_glass_uses.user_id',
     'tracker_people.user_id',
     'user_git_identities.user_id',

@@ -1102,6 +1102,9 @@
   "spec_publications": {
     "optional": true
   },
+  "spec_put_offs": {
+    "optional": true
+  },
   "spec_release_approvals": {
     "optional": true
   },

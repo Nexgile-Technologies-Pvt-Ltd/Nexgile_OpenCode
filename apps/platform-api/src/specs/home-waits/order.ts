@@ -1,0 +1,61 @@
+/**
+ * The order of "Waits for you" on a project's home (SHL-3), and the word on each button. Pure: `WAIT_TABLE` is the one place that
+ * says how heavy a kind is, and docs/specs/getting-started.md says the same for people.
+ *
+ * The heaviest first: what is urgent or overdue, then what somebody else cannot go on without, then what says two different things,
+ * then what was only proposed. Of the same weight, the one that waits longest.
+ */
+import { PROJECT_WAIT_WEIGHTS, type ProjectWait, type ProjectWaitAction, type ProjectWaitKind, type ProjectWaitWeight } from '@nexgile/platform-client'
+
+interface Said {
+  weight: ProjectWaitWeight
+  action: ProjectWaitAction
+}
+
+export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
+  urgent_fix: { weight: 'urgent', action: 'settle' },
+  approval: { weight: 'stops_others', action: 'review' },
+  comment: { weight: 'stops_others', action: 'answer' },
+  blocked_item: { weight: 'stops_others', action: 'unblock' },
+  automation_call: { weight: 'stops_others', action: 'decide' },
+  question_set: { weight: 'stops_others', action: 'answer' },
+  rule_check: { weight: 'stops_others', action: 'answer' },
+  expert_question: { weight: 'stops_others', action: 'answer' },
+  restricted_text: { weight: 'stops_others', action: 'decide' },
+  contract_clause: { weight: 'stops_others', action: 'read' },
+  difference: { weight: 'differs', action: 'decide' },
+  suggestion: { weight: 'proposed', action: 'review' },
+  status_proposal: { weight: 'proposed', action: 'review' },
+}
+
+/** What makes one entry of a kind another than the rest of it. */
+export interface Special {
+  /** Its last day is over, it stops waiting within a day, or its work item has the priority Urgent. */
+  isUrgent?: boolean
+  /** A comment in which the agent says what is wrong: nobody waits for an answer. */
+  isFlag?: boolean
+  /** A difference between two documents, without any code. */
+  isBetweenDocuments?: boolean
+  /** Nothing to answer is left, only what was made of the answers. */
+  isOnlyToRead?: boolean
+}
+
+export function weighed(kind: ProjectWaitKind, is: Special = {}): Said {
+  const { weight, action } = WAIT_TABLE[kind]
+  return {
+    weight: is.isUrgent ? 'urgent' : is.isFlag ? 'differs' : weight,
+    action: is.isFlag || is.isBetweenDocuments ? 'settle' : is.isOnlyToRead ? 'read' : action,
+  }
+}
+
+/** The place of an entry in the list; equal for no two of them. */
+export type WaitPlace = readonly [weight: number, since: string, id: string]
+export const placeOf = (wait: Pick<ProjectWait, 'weight' | 'since' | 'id'>): WaitPlace => [PROJECT_WAIT_WEIGHTS.indexOf(wait.weight), wait.since, wait.id]
+
+export function comparePlaces(a: WaitPlace, b: WaitPlace): number {
+  if (a[0] !== b[0]) return a[0] - b[0]
+  if (a[1] !== b[1]) return a[1] < b[1] ? -1 : 1
+  return a[2] === b[2] ? 0 : a[2] < b[2] ? -1 : 1
+}
+
+export const inOrder = <T extends Pick<ProjectWait, 'weight' | 'since' | 'id'>>(waits: readonly T[]): T[] => [...waits].sort((a, b) => comparePlaces(placeOf(a), placeOf(b)))
