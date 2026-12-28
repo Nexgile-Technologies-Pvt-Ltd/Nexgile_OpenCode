@@ -236,6 +236,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   pageBar: 'specs',
   // KNW-5 (#1944): clickable designs and slides
   drawings: 'specs',
+  // PGE-7 (#1886): the one-page summary for people who decide
+  summary: 'specs',
   // Specs product: WRK-2 (#1882). A long text that is folded to its first lines
   readOn: 'specs',
   // SHL-1: the side menu of a project and All tools.

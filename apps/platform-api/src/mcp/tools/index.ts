@@ -84,6 +84,7 @@
  * DBR-7 added the turn's `propose_test_links` (chat-only), not listed while `specs.test_case_rules` is off.
  * OLD-8 added the turn's `propose_test_data` (chat-only), not listed while `specs.test_data` is off.
  * KNW-5 added the turn's `propose_drawing` and `read_drawing` (chat-only), not listed while `specs.drawings` is off.
+ * PGE-7 added the turn's `propose_summary` (chat-only), not listed while `specs.one_page_summaries` is off.
  * DFT-2 added `report_difference` (agent-only), not listed while `specs.drift_differences` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -139,6 +140,7 @@ import { listOpenPointsTool, OPEN_POINTS_OFF, openPointsToolOn } from './list-op
 import { listTermsTool, TERMS_OFF, termsOn } from './list-terms.ts'
 import { proposeTestDataTool, TEST_DATA_OFF, testDataToolOn } from './propose-test-data.ts'
 import { DRAWINGS_OFF, drawingsToolOn, proposeDrawingTool, readDrawingTool } from './drawings.ts'
+import { proposeSummaryTool, SUMMARIES_OFF, summariesToolOn } from './propose-summary.ts'
 import { proposeTestLinksTool, TEST_LINKS_OFF, testLinksToolOn } from './propose-test-links.ts'
 import { listTrackerItemsTool, TRACKER_ITEMS_OFF, trackerItemsOn } from './list-tracker-items.ts'
 import { readTicketFileTool } from './read-ticket-file.ts'
@@ -302,6 +304,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeTestLinksTool,
   proposeTestDataTool,
   proposeDrawingTool,
+  proposeSummaryTool,
   proposeTestCasesTool,
   askQuestionsTool,
   readDrawingTool,
@@ -397,6 +400,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const testDataOff = (name: string) => name === 'propose_test_data' && !testDataToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // KNW-5: clickable designs and slides only while their kill switch is on
   const drawingsOff = (name: string) => (name === 'propose_drawing' || name === 'read_drawing') && !drawingsToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // PGE-7: one-page summaries only while their kill switch is on
+  const summariesOff = (name: string) => name === 'propose_summary' && !summariesToolOn(deps, ctx, ctx.agentTurn?.orgId)
   const testLinksOff = (name: string) => name === 'propose_test_links' && !testLinksToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-5: the questions and the targets only while their kill switch is on
   const qualityOff = (name: string) => (name === 'list_quality_questions' || name === 'suggest_quality_targets') && !qualityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
@@ -455,7 +460,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // CNX-12: what the catalogue of ready connections has, only while its part of Studio is on
   const readyConnectionsOff = (name: string) =>
     (name === 'read_ready_connections' || name === 'propose_systems') && ctx.studioTurn != null && !deps.app.flags.isEnabled('studio.gaps.cnx', { orgId: ctx.studioTurn.orgId, userId: ctx.principal.userId })
-  const listed = (name: string) => listedWhenOn(name) && !readyConnectionsOff(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !drawingsOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !waitsOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !readyConnectionsOff(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !drawingsOff(name) && !summariesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !waitsOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -492,6 +497,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                             ? TEST_DATA_OFF
                           : drawingsOff(name)
                             ? DRAWINGS_OFF
+                          : summariesOff(name)
+                            ? SUMMARIES_OFF
                           : qualityOff(name)
                             ? QUALITY_OFF
                             : variantsOff(name)

@@ -48,6 +48,8 @@ import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { wordingKey } from '../rule-certainty.ts'
+import { createSummaryPage, SUMMARIES_FLAG } from '../summaries/service.ts'
+import type { StoredSource } from '../summaries/sources.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { readBug } from '../../testing/bug-store.ts'
@@ -88,7 +90,10 @@ interface ProposalPlace {
  */
 export type ProposalCode = Omit<CheckedCode, 'checkedAt'> & { checkedAt: string | null }
 
-export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }> & { sources?: ProposalSource[] }
+/** PGE-7: what Create keeps beside a one-page summary: what it rests on, as it was when the agent wrote it. */
+export type OnePageProposal = NonNullable<Extract<AgentChatProposal, { kind: 'document' }>['onePage']> & { rests: StoredSource[]; comparedAt: string }
+
+export type DocumentProposal = Omit<Extract<AgentChatProposal, { kind: 'document' }>, 'onePage'> & { sources?: ProposalSource[]; onePage?: OnePageProposal }
 export type NewDocumentProposal = Omit<DocumentProposal, 'id' | 'applied'>
 export type TestCasesProposal = Extract<AgentChatProposal, { kind: 'test_cases' }>
 export type TargetProposal = Extract<AgentChatProposal, { kind: 'rename' | 'move' | 'delete' }>
@@ -352,6 +357,8 @@ export interface ProposalServices {
   comments?: CommentsEnv
   /** DOC-7: the kill switch `specs.folders`. */
   foldersEnabled?: (ctx: { orgId: string; userId: string }) => boolean
+  /** PGE-7: the kill switch `specs.one_page_summaries`. */
+  summariesEnabled?: (ctx: { orgId: string; userId: string }) => boolean
   /** HLP-2: a template that is not the usual one can be turned off for an organisation. */
   templateOn?: (ctx: { orgId: string; userId: string }, template: SpecStarterTemplate) => boolean
   knowledge?: {
@@ -421,6 +428,13 @@ export async function createProposedDocument(
   }
   if (proposal.documentType === 'note') throw new Error('a note is made by createProposedNote')
   await s.checkSpecs(tx, person, 'spec.create', { projectId })
+  if (proposal.onePage) {
+    const who = { orgId: tx.orgId, userId: person.userId }
+    if (!s.summariesEnabled?.(who)) throw new ApiError('feature_disabled', 'One-page summaries are turned off for now.', { details: { flag: SUMMARIES_FLAG } })
+    const { of: about, rests, comparedAt } = proposal.onePage
+    const page = await createSummaryPage(tx, s.specs, { folders: s.foldersEnabled?.(who) ?? false }, person, projectId, { title: proposal.title, markdown: proposal.markdown, about, sources: rests, comparedAt: new Date(comparedAt) })
+    return { type: 'product', id: page.id, specId: null, specSlug: null, name: page.name }
+  }
   const name = proposal.name ?? ''
   const scope = proposal.scope ?? 'overview'
   const hasSections = agentChatDocumentSections(proposal.markdown).length > 0

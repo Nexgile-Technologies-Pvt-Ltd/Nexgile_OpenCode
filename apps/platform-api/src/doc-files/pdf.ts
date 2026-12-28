@@ -13,9 +13,10 @@ import init, { get_font_info, TypstCompilerBuilder } from '@myriaddreamin/typst-
 import type { DocFileHead } from './content.ts'
 import { fontBytes, NoFont, PDF_FONTS } from './fonts.ts'
 import { appendixHeadings, headingsOf, levelShift, textOfTree, type FileItem } from './items.ts'
+import { levelUnderTitle, onePageOf, onOnePage, underTitle } from './one-page.ts'
 import { A4, LETTER } from './page-layout.ts'
 import { PdfBody } from './pdf-body.ts'
-import { finishPdf } from './pdf-finish.ts'
+import { finishPdf, pagesOf } from './pdf-finish.ts'
 import { builtInEdges, INK, lookSource, type PdfLook } from './pdf-look.ts'
 import { lookOfTemplate } from './pdf-template.ts'
 import { eastAsianLanguage, isRightToLeft } from './scripts.ts'
@@ -75,14 +76,17 @@ export async function makePdf(head: DocFileHead, items: readonly FileItem[], tem
     }
     return name
   }
-  const look: PdfLook = template ? await lookOfTemplate(head, template, picture) : { page: head.paper === 'letter' ? LETTER : A4, ink: INK, headingColour: INK, ...builtInEdges(head) }
+  const paper = head.paper === 'letter' ? LETTER : A4
+  const look: PdfLook = template ? await lookOfTemplate(head, template, picture) : { page: head.isOnePage ? onePageOf(paper, head.paper) : paper, ink: INK, headingColour: INK, ...builtInEdges(head) }
+  const hasContents = head.hasContents !== false && !head.isOnePage
   const body = new PdfBody({
     words: head.words,
     page: look.page,
     documents: new Map(items.map((item, i) => [item.id, i + 1])),
     language: head.language,
     picture,
-    goesOn: head.hasContents === false,
+    goesOn: !hasContents,
+    withoutTitle: head.isOnePage === true,
   })
   const add = (path: string, code: string) => compiler.add_source(path, shown(code, fonts))
   const start = '#import "/look.typ": *\n'
@@ -92,16 +96,17 @@ export async function makePdf(head: DocFileHead, items: readonly FileItem[], tem
   let headings = appendixHeadings(head).length
   let eastAsian: ReturnType<typeof eastAsianLanguage> = null
   for (const [i, item] of items.entries()) {
-    const blocks: readonly TreeBlock[] = await item.blocks()
-    headings += headingsOf(item, blocks, shift).length
+    const blocks: readonly TreeBlock[] = head.isOnePage ? underTitle(head, await item.blocks()) : await item.blocks()
+    const levels = head.isOnePage ? levelUnderTitle(blocks) : shift
+    headings += headingsOf(item, blocks, levels).length
     // kana anywhere in the file make its titles Japanese too
     if (eastAsian !== 'ja') eastAsian = eastAsianLanguage(textOfTree(blocks)) ?? eastAsian
     files.push(`/document${i + 1}.typ`)
-    add(files.at(-1)!, `${start}#{\n${body.write(item, i + 1, shift, blocks, await item.parts(blocks))}\n}\n`)
+    add(files.at(-1)!, `${start}#{\n${body.write(item, i + 1, levels, blocks, await item.parts(blocks))}\n}\n`)
   }
   add('/end.typ', `${start}#{\n${[...head.appendices.map((a) => body.appendix(a)), body.notes()].join('\n')}\n}\n`)
 
-  add('/look.typ', lookSource(look, eastAsian ?? eastAsianLanguage([head.title, ...head.subtitles, head.project].join(' '))))
+  eastAsian ??= eastAsianLanguage([head.title, ...head.subtitles, head.project].join(' '))
 
   const [language, region] = head.language.split('-') as [string, string?]
   const line = (text: string, content: string) => (isRightToLeft(text) ? `to-left(${str(language)}, ${content})` : content)
@@ -110,7 +115,7 @@ export async function makePdf(head: DocFileHead, items: readonly FileItem[], tem
     '/main.typ',
     `${start}#show: body => look(${[str(head.title), str(language), region ? str(region) : 'none', ['ar', 'he'].includes(language) ? 'rtl' : 'ltr', 'body'].join(', ')})\n#{\n${[
       line(head.title, 'title()'),
-      ...head.subtitles.map((text) => line(text, `par(text(size: 12pt, fill: muted, ${str(text)}))`)),
+      ...head.subtitles.map((text) => line(text, `under-title(${str(text)})`)),
       ...(head.banner
         ? [
             line(head.banner.text, `par[#text(${str(`${head.banner.text} `)})#out(${str(head.banner.link.href)}, ${str(head.banner.link.text)})]`),
@@ -118,14 +123,24 @@ export async function makePdf(head: DocFileHead, items: readonly FileItem[], tem
           ]
         : []),
       ...(authors.length > 0 ? [`par(${block([`small(${str(`${head.words.suggestions} `)})`, `added(${str(head.words.suggestionAdded)})`, '" · "', `gone(${str(head.words.suggestionGone)})`, `small(${str(` · ${authors.join(', ')}`)})`])})`] : []),
-      ...(headings > 0 && head.hasContents !== false ? [`outline(title: ${str(head.words.contents)}, indent: 11pt)`] : []),
+      ...(headings > 0 && hasContents ? [`outline(title: ${str(head.words.contents)}, indent: 11pt)`] : []),
       ...files.map((file) => `include ${str(file)}`),
       'include "/end.typ"',
     ].join('\n')}\n}\n`,
   )
-  const made = compiler.compile('/main.typ', undefined, 'pdf', 3) as { result?: Uint8Array; diagnostics?: unknown[] }
-  if (!made.result) throw new Error(`Typst made no file: ${JSON.stringify(made.diagnostics?.[0] ?? made)}`)
-  const bytes = finishPdf(made.result, {
+  const compiled = (scale: number | null): Uint8Array => {
+    add('/look.typ', lookSource({ ...look, onePageScale: scale }, eastAsian))
+    const made = compiler.compile('/main.typ', undefined, 'pdf', 3) as { result?: Uint8Array; diagnostics?: unknown[] }
+    if (!made.result) throw new Error(`Typst made no file: ${JSON.stringify(made.diagnostics?.[0] ?? made)}`)
+    return made.result
+  }
+  const made = head.isOnePage
+    ? await onOnePage(async (scale) => {
+        const file = compiled(scale)
+        return { pages: pagesOf(file), file }
+      })
+    : compiled(null)
+  const bytes = finishPdf(made, {
     title: head.title,
     subject: head.project,
     language: head.language,

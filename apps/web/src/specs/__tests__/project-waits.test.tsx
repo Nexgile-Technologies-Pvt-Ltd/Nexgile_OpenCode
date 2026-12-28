@@ -112,6 +112,7 @@ describe('the words of a line', () => {
     expect(lines).toEqual([
       ['No test', '1 criterion has no test · 3 hours ago', 'untested'],
       ['Source changed', '1 source of it has changed · 3 hours ago', 'source_changed'],
+      ['Source changed', '1 source changed · 3 hours ago', 'summary_behind'],
       ['Out of date', 'The design is out of date · 3 hours ago', 'design_behind'],
       ['Ready', 'Nobody was asked to approve it yet · 3 hours ago', 'ready'],
     ])

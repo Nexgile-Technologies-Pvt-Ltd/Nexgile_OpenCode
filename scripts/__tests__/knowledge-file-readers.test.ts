@@ -90,6 +90,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'specs/requirement-sources.ts': 'locks the files of sources, so that none is deleted meanwhile',
   'specs/source-changes/rows.ts': 'which places have a source that changed, and how many: the same for everyone, so nobody approves past one; `sourcesFor` leaves the words and names out',
   'specs/source-changes/validity.ts': 'whether a place is asked about because its file ends, the same for everyone; `sourcesFor` leaves the days out',
+  'specs/summaries/sources.ts': 'whether a file that a one-page summary rests on changed or is gone, or is only hidden from the person: a hidden one is a number, no name (PGE-7)',
   'specs/work-items/context-count.ts': 'how much context an item has, the same number for everyone',
   'modules/storage/handlers.ts': 'how many files of the organisation stay at their source, with their size, for its Owners and Admins',
   'standards/routes.ts': 'how many standards a project has, for the limit',

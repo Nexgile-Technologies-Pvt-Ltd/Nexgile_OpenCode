@@ -16,6 +16,7 @@ import { NothingFound } from '../help/NothingFound'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { contentsPath } from '../paths'
 import { phaseChoices, PHASE_FILTER_KEYS, TYPE_KEYS } from '../phase'
+import type { SpecsProblem } from '../specs-errors'
 import type { ContentsAgent } from './ask-agent'
 import { ContentsTable, type RowAction } from './ContentsTable'
 import { DeleteFolderDialog, FolderDialog, MoveDialog } from './FolderDialogs'
@@ -47,13 +48,15 @@ export interface ContentsViewProps {
   onSetUp?: () => void
   /** What the agent can be asked from here; absent where it is not offered. */
   agent?: ContentsAgent | null
+  /** Puts a folder on one page (PGE-7), and why it could not; absent where it is not offered. */
+  summary?: { make(folder: SpecFolder): void; problem: SpecsProblem | null } | null
   /** The downloads of one folder; absent where they are not offered. */
   downloads?: PartDownloads | null
   /** The downloads for what shows: undefined for every spec. */
   download?(specIds: readonly string[] | undefined): ReactElement | null
 }
 
-export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, now, view, onView, onRetry, onNewSpec, onSetUp, agent = null, downloads = null, download }: ContentsViewProps) {
+export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, now, view, onView, onRetry, onNewSpec, onSetUp, agent = null, summary = null, downloads = null, download }: ContentsViewProps) {
   const { t } = useTranslation()
   const newScreens = useNewScreens()
   const [filter, setFilter] = useState<PartFilter>(NO_FILTER)
@@ -101,6 +104,7 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
     else if (action === 'delete') setDialog({ is: 'delete', folder: row.folder! })
     else if (action === 'divide') agent?.divide(row.item!, null)
     else if (action === 'review') agent?.review(pathNames(contents.tree.folders, row.folder!.id), null)
+    else if (action === 'summary') summary?.make(row.folder!)
     else if (action === 'downloadOne') void downloads?.one(downloadFolder(row))
     else if (action === 'downloadFile') downloads?.file(downloadFolder(row))
     else if (action === 'takeOut') void move({ entries: [entryOf(row)], to: null })
@@ -181,7 +185,7 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
         </div>
       )}
       {downloads && <p role="status" className={downloads.busy ? 'text-label-sm text-muted-foreground' : 'sr-only'} data-contents-downloading={downloads.busy ? '' : undefined}>{downloads.busy ? t('specs.repo.combined.preparing') : ''}</p>}
-      <SpecsProblemNotice problem={downloads?.problem ?? null} />
+      <SpecsProblemNotice problem={summary?.problem ?? downloads?.problem ?? null} />
       {rows.length > 0 && (
         <ContentsTable
           folders={contents.tree.folders}
@@ -192,6 +196,7 @@ export function ContentsView({ state, actions, orgSlug, projectKey, mayCreate, n
           mayEdit={mayEdit}
           mayCreate={mayCreate && contents.enabled}
           mayAsk={agent !== null}
+          maySum={summary !== null}
           mayDownload={downloads === null ? 'none' : downloads.files ? 'files' : 'one'}
           partial={contents.partial}
           now={now}

@@ -49,8 +49,10 @@ const again = async (page: Page, pages: AlertPages) => {
   await answered
 }
 
+/** Those of a page of the specification; that of a one-page summary has its own test (specs-one-page-summary.e2e.ts). */
+type Kind = Exclude<PageAlertKind, 'summary_behind'>
 /** The words of the card, and the place that its button leads to. */
-const KINDS: Readonly<Record<PageAlertKind, { title: string; text: string; button: string; leads(page: Page): Promise<void> }>> = {
+const KINDS: Readonly<Record<Kind, { title: string; text: string; button: string; leads(page: Page): Promise<void> }>> = {
   difference: {
     title: 'Code and requirement differ', text: 'How long is a basket kept?', button: 'Decide',
     leads: async (page) => {
@@ -101,7 +103,7 @@ const KINDS: Readonly<Record<PageAlertKind, { title: string; text: string; butto
 test('each of the seven kinds: its card on its page says what is open, one press leads to the place, and with the cause it goes', async ({ browser, specsTeam }) => {
   test.setTimeout(420_000)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
-  for (const [at, kind] of (Object.keys(KINDS) as PageAlertKind[]).entries()) {
+  for (const [at, kind] of (Object.keys(KINDS) as Kind[]).entries()) {
     await test.step(kind, async () => {
       const pages = await alertPages(team, { [EDDIE]: 'editor' }, { key: `K${at}K` })
       const { page } = team.people[EDDIE]!

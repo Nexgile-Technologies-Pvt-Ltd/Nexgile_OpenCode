@@ -109,6 +109,15 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // PGE-7: `sources` are ids and hashes; the text is the document's
+  document_summaries: {
+    columns: ['document_id', 'org_id', 'project_id', 'of_kind', 'of_id', 'sources', 'made_by', 'made_at', 'compared_at', 'confirmed_by', 'confirmed_at', 'confirmed_sha256', 'suggesting_since'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_document_summaries')<Row>`
+        select t.document_id, t.org_id, t.project_id, t.of_kind, t.of_id, t.sources, t.made_by, t.made_at, t.compared_at, t.confirmed_by, t.confirmed_at, t.confirmed_sha256, t.suggesting_since
+        from document_summaries t
+        where t.org_id = ${tx.orgId} and (${afterKey(after, 'document_id')}::uuid is null or t.document_id > ${afterKey(after, 'document_id')}::uuid)
+        order by t.document_id limit ${limit}`,
+  },
   // KNW-5: a draft of the agent that nobody kept is for who asked for it alone, and in nobody's export
   spec_drawings: {
     columns: ['id', 'org_id', 'project_id', 'kind', 'title', 'document_id', 'requirement', 'created_by', 'created_at', 'updated_at'],

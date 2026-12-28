@@ -2593,6 +2593,26 @@ function drawingFixture(make: (d: { projectId: string; documentId: string; drawi
   }
 }
 
+/** PGE-7: a one-page summary of A's product, that A's owner called right. */
+function summaryFixture(make: (s: { projectId: string; documentId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const at = new Date(ctx.world.clock.now)
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const { id: documentId } = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => createProjectDoc(tx, sctx, { userId: owner, source: 'person' }, p.projectId, { kind: 'product', name: `a-secret-summary-${p.key.toLowerCase()}`, title: 'A secret summary' }),
+        { userId: owner },
+      )
+      await ctx.world.t.admin`insert into document_summaries (document_id, org_id, project_id, of_kind, sources, made_by, made_at, compared_at) values (${documentId}, ${A(ctx)}, ${p.projectId}, 'product', '[]'::jsonb, ${owner}, ${at}, ${at})`
+      const input = make({ projectId: p.projectId, documentId }, ctx)
+      return { input, ids: [...p.ids, documentId, 'A secret summary'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** DSI-7: a test set of A with one run. */
 function aiTestSetFixture(make: (s: { projectId: string; setId: string; resultId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -6552,6 +6572,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testCases.comment': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId }, body: { body: 'Written by B' } })),
   'specs.testCases.attachments': testCaseFixture((c, ctx) => ({ params: { orgId: A(ctx), caseId: c.caseId } })),
   // OLD-8: A's test data; B's members get 404, nothing of A (no name, column or value), and nothing is made, kept, changed or deleted
+  'specs.summaries.get': summaryFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId } })),
+  'specs.summaries.confirm': summaryFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: { right: true, seen: 'B was here' } })),
+  'specs.summaries.list': summaryFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),
   'specs.drawings.list': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId } })),
   'specs.drawings.create': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), projectId: d.projectId }, body: { kind: 'clickable', title: 'B was here', html: '<!doctype html><title>B</title><p>B</p>', documentId: d.documentId } })),
   'specs.drawings.ofDocument': drawingFixture((d, ctx) => ({ params: { orgId: A(ctx), documentId: d.documentId } })),

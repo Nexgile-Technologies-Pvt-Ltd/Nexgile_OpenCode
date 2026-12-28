@@ -1723,6 +1723,17 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/drawings.ts (the agent of a chat), specs/drawings/routes.ts (the list says that nothing can be made)',
   },
   {
+    key: 'specs.one_page_summaries',
+    description:
+      'The one-page summary for people who decide (PGE-7): while off, the agent makes and updates none, nobody says that one is right (403 feature_disabled), and no alert says that its sources changed. The summaries that are there stay pages like any other.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.summaries.confirm'] },
+    enforcedIn: 'mcp/tools/propose-summary.ts (the agent of a chat), specs/agent-chat/proposals.ts (Create), specs/summaries/service.ts, specs/page-alerts/read.ts',
+  },
+  {
     key: 'specs.contracts',
     description:
       "API contracts of a spec (DSI-1): while off, no OpenAPI or AsyncAPI file is added to a spec, renamed or replaced (feature_disabled), and the agent neither drafts nor takes one over. Contracts that exist can still be read and edited as text, compared, checked, exported, imported, approved with the Design phase and deleted.",

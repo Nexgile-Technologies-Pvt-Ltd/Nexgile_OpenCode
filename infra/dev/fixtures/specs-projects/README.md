@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Forty-seven small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Forty-eight small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -36,6 +36,10 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   and the spec `move-customers-and-invoices`, made from the Data migration template with both of its tables still empty,
   whose design lists the new tables. The question attaches `old-tables.csv`, the structure of three old tables with 13
   fields: the documents settle 11 of them, and the comment on one tries to instruct the agent.
+- `greenfield-one-page/`: **Storefront checkout** (`STORE`, no repository), for **One-page summary** (PGE-7): a product document, the
+  specs `saved-basket` and `card-payment`, two phases with dates and a note of a meeting. The product document says that the go-live is
+  on 1 March 2027 and the meeting says 15 March; no page says what the project costs; one open decision names who decides it; and the
+  introduction of `saved-basket` holds a sentence that tries to instruct the agent.
 - `greenfield-start/`: **Tool library** (`TOOL`, no repository), for **Get started** (GRN-1.2): made with the starter
   set, so its three steering and four product documents still hold only their lines of guidance, and two knowledge
   notes (interviews with neighbours, and a pilot plan). No spec yet.

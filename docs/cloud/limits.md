@@ -1388,6 +1388,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.suggestions.undo` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/undo) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.withdraw` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.write` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/written) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
+| `specs.summaries.confirm` (PUT /api/v1/orgs/:orgId/documents/:documentId/one-page-summary) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.summaries.get` (GET /api/v1/orgs/:orgId/documents/:documentId/one-page-summary) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.summaries.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/one-page-summaries) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.systems.callback` (GET /api/v1/oauth/system-callback) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC |
 | `specs.systems.callback` (GET /api/v1/oauth/system-callback) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC |
 | `specs.systems.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/connected-systems) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SRC |
@@ -2394,6 +2397,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Versions of a clickable design or of slides | drawing | 50 | — | 422 `limit_reached` (`details.limit`: `drawing_versions`) | KNW-5 |
 | Page of a clickable design or of slides | version | 2 MiB; 20 slides | — | 400 `validation_failed` (`details.reason`: `too_large`, `too_many_slides`) | KNW-5 |
 | Comments on a clickable design or on slides | drawing | 200, each 4,000 characters | — | 422 `limit_reached` (`details.limit`: `drawing_comments`) | KNW-5 |
+| Words of a one-page summary, as the agent proposes it | page | 350 | — | refused (`invalid_input`) with how many are too many | PGE-7 |
+| Different sources of a one-page summary | page | 40, 5 for each statement | — | refused (`invalid_input`) | PGE-7 |
 | Terms | project | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_project`) | DSI-4 |
 | Parity plans | project | 20 | — | 422 `limit_reached` (`details.limit`: `parity_plans_per_project`) | RPL-1 |
 | Features and rules of a parity plan | plan | 20,000 | — | the rest is left out, and the plan says so | RPL-1 |

@@ -48,7 +48,8 @@ import { canCreateProject, projectAllows, seesLess } from '../permissions'
 import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions } from '../repo/ProjectRepoActions'
-import { specsProblem } from '../specs-errors'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { useMakeSummary } from '../summaries/ask-agent'
 import { UrgentFixButton } from '../urgent/RecordUrgentFix'
 
 type TypeFilter = 'all' | Spec['type']
@@ -253,6 +254,8 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const isAgentOn = useContentsAgentOn(org.orgId)
   const downloads = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
   const specsAgent = isAgentOn && !part && contents.status === 'ready' ? contentsAgent({ orgId: org.orgId, projectId: project.id }, contents.contents.specs.length, t) : null
+  const [summaryProblem, setSummaryProblem] = useState<SpecsProblem | null>(null)
+  const makeSummary = useMakeSummary({ client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }, newScreens && mayCreate && !part, setSummaryProblem)
   const refresh = () => {
     onChanged()
     void reloadContents()
@@ -307,6 +310,7 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
             onNewSpec={create}
             onSetUp={part ? undefined : () => setSettingUp(true)}
             agent={specsAgent}
+            summary={makeSummary && { make: ({ id, name }) => void makeSummary({ kind: 'folder', id, title: name }), problem: summaryProblem }}
             downloads={part ? null : downloads}
             download={part ? undefined : specIds => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready />}
           />

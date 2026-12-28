@@ -1,0 +1,40 @@
+/* The one-page summary (PGE-7): the sources behind a statement are chips, so that the sentence is read first */
+.spec-editor .spec-editor-content .one-page-source {
+  padding: .0625rem .375rem;
+  border-radius: .375rem;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  color: var(--text-secondary);
+  font-size: .8125em;
+  text-decoration: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+
+  & a { color: inherit; text-decoration: none; }
+  &:hover, &:hover a, & a:focus-visible { color: var(--accent-text); text-decoration: underline; }
+  @media (forced-colors: active) { outline: 1px solid; outline-offset: -1px; }
+}
+/* What nobody decided yet stands out from what is said */
+.spec-editor .spec-editor-content .one-page-undecided {
+  padding: .125rem .5rem;
+  border-radius: .4375rem;
+  background: var(--info-tint);
+  color: var(--info-text);
+  font-weight: 550;
+  @media (forced-colors: active) { outline: 1px solid; outline-offset: -1px; }
+}
+
+/* What it was made from, in the panel */
+.one-page-sources {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .375rem;
+  font-size: var(--fs-label-sm);
+
+  & > li { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: .125rem .5rem; }
+  @media (pointer: coarse) {
+    & > li { gap: 0 .75rem; }
+    & a { padding-block: .625rem; }
+  }
+}
+.one-page-newer { flex: none; padding: .0625rem .375rem; border-radius: .375rem; background: var(--info-tint); color: var(--info-text); }

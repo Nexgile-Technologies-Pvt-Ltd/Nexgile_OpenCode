@@ -295,11 +295,11 @@ export async function moveContents(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   return contents.tree()
 }
 
-/** Puts a spec that was just made last into a folder; making it was recorded, and this is part of it. */
-export async function placeNewSpec(tx: OrgTx, projectId: string, specId: string, folderId: string): Promise<void> {
+/** Puts a spec or a document that was just made last into a folder; making it was recorded, and this is part of it. */
+export async function placeNew(tx: OrgTx, projectId: string, entry: ContentsEntry & { kind: 'spec' | 'document' }, folderId: string): Promise<void> {
   const contents = await Contents.lock(tx, projectId)
   contents.folder(folderId)
-  await contents.move({ entries: [{ kind: 'spec', id: specId }], to: folderId })
+  await contents.move({ entries: [entry], to: folderId })
 }
 
 /**

@@ -13,7 +13,7 @@
  * under the bar ("Link copied"), and so is a failure: throw a `SaidProblem` to choose its words.
  */
 import { createContext, useContext } from 'react'
-import type { PageBarEntry, PageBarGroup } from '../components/PageBar'
+import type { PageBarAction, PageBarEntry, PageBarGroup, PageBarState } from '../components/PageBar'
 import type { SpecsProblem } from '../specs-errors'
 import { PageList, useGiven, usePageList, type Maybe } from './page-list'
 import { DOCUMENT_MENU_GROUPS, type DocumentMenuGroup } from './registries'
@@ -32,9 +32,19 @@ export class SaidProblem extends Error {
   }
 }
 
+/** What the bar says and has of one kind of document in place of what it has of all of them (PGE-7): a one-page summary is a draft until somebody says that it is right. */
+export interface OwnBar {
+  id: string
+  state: PageBarState
+  fact: string
+  /** The first ones in the bar. What stands there on every document has the room that is left, and is in the menu otherwise. */
+  buttons: ReadonlyArray<Exclude<PageBarAction, { href: string }>>
+}
+
 export class DocumentMenu extends PageList<DocumentMenuEntry> {
   /** Says something under the bar, for a window that was opened from the menu and is done (`DocumentPageBar` puts it here). */
   say: (words: string) => void = () => {}
+  readonly ownBar = new PageList<OwnBar>()
 }
 
 /** The menu of the page around, or null on the screens of before. */
@@ -60,6 +70,18 @@ export function useInDocumentMenu(owner: string, entries: ReadonlyArray<Maybe<Do
 export function InDocumentMenu({ owner, entries }: { owner: string; entries: ReadonlyArray<Maybe<DocumentMenuEntry>> }): null {
   useInDocumentMenu(owner, entries)
   return null
+}
+
+/** Gives the bar of the page what is this document's own, for as long as the component is there. */
+export function useOwnBar(owner: string, bar: Maybe<OwnBar>): void {
+  useGiven(useContext(DocumentMenuContext)?.ownBar ?? null, owner, [bar])
+}
+
+/** What a component of the page gave the bar; a press runs what the component drew last. */
+export function useOwnBarOfPage(): OwnBar | null {
+  const list = useContext(DocumentMenuContext)?.ownBar ?? null
+  const [own] = usePageList(list)
+  return own ? { ...own, buttons: own.buttons.map((button) => ({ ...button, onSelect: (from) => list?.now(own.id)?.buttons.find(({ id }) => id === button.id)?.onSelect(from) })) } : null
 }
 
 /** Whether the page has such a menu: a component whose buttons are all in it may have nothing left to draw. */

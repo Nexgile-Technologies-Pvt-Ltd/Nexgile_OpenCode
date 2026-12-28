@@ -255,6 +255,7 @@ const LabelOrigin = z.enum(['own', 'microsoft', 'confluence'])
 const RestrictedWay = z.enum(RESTRICTED_WAYS)
 /** Fields of a work item that a ticket sets, or gets (JSY-2). */
 /** PGE-6: which alert beside a page, and the number of its causes. */
+const ONE_PAGE_SUMMARY = { project_id: Uuid, document_id: Uuid, sources: z.number().int().min(0) }
 const PAGE_ALERT = { project_id: Uuid, document_id: Uuid, kind: z.enum(PAGE_ALERT_KINDS), count: z.number().int().min(1) }
 /** DFT-1: which difference an entry is about. */
 const DIFFERENCE = { project_id: Uuid, difference_id: Uuid, number: z.number().int().min(1) }
@@ -4526,6 +4527,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ ...PAGE_ALERT }),
     description: 'An editor had an alert beside a page shown again that was hidden for everybody (PGE-6).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'untested', count: 3 },
+  },
+  // PGE-7: the one-page summary for people who decide. Never a title or a word of it.
+  'specs.summary.confirmed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ ...ONE_PAGE_SUMMARY }),
+    description: 'An editor said that a one-page summary is right as it stands (PGE-7), and what it rests on. It is a draft again once its text changes.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 9 },
+  },
+  'specs.summary.taken_back': {
+    targetType: 'spec_document',
+    details: z.strictObject({ ...ONE_PAGE_SUMMARY }),
+    description: 'An editor made a one-page summary a draft again that somebody had called right (PGE-7).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 9 },
   },
   'specs.looked_after.changed': {
     targetType: 'spec_document',

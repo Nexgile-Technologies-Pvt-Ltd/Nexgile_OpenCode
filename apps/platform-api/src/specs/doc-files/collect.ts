@@ -35,6 +35,7 @@ import { listThreads, type ThreadView } from '../comments.ts'
 import { combinedContents, combinedFileStem, combinedFileTitle, combinedParts, combinedTitle, foldersBegun, numbered, type ChosenFolder, type CombinedEntry, type CombinedPart } from '../repo-sync/combined.ts'
 import { listSources } from '../requirement-sources.ts'
 import { signatureGroup, standingSignatures } from '../signatures/print.ts'
+import { readSummaryRow } from '../summaries/store.ts'
 import { chosenVariant, variantFileName, type ChosenVariant } from '../variants/store.ts'
 import { DETECT_MAX_CHARS } from '../../text-search/language.ts'
 import type { DocFileAppendix, DocFileChanges, DocFileComment, DocFileDocument, DocFileItem, DocFileJob } from '../../doc-files/content.ts'
@@ -49,6 +50,8 @@ interface FileOptions {
 }
 /** A file of documents. */
 export interface DocumentsRequest extends FileOptions {
+  /** PGE-7: everything on one page of this paper (one document only). */
+  onePage?: 'a4' | 'letter'
   of: { documentId: string } | Exclude<DocumentFileSet, { parityPlanId: string } | { cutoverPlanId: string }>
 }
 /** A file of a parity plan's list (`parity.ts`). */
@@ -205,7 +208,7 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
   if (request.include.includes('approvals')) appendices.push({ title: t('specs.docFiles.file.approvals.title'), groups: await approvalGroups(inOrg, scope, userId, one, dates, t) })
   if (request.include.includes('sources')) appendices.push({ title: t('specs.docFiles.file.sources.title'), groups: sources.length > 0 ? sources : [{ title: null, columns: sourceColumns(t), rows: [], empty: t('specs.docFiles.file.sources.none') }] })
 
-  const only = one ? { version: t('specs.docFiles.file.revision', { revision: items[0]!.revision }), state: stateOf(entries[0]!.document, entries[0]!.spec, t) } : { version: '', state: '' }
+  const only = one ? { version: t('specs.docFiles.file.revision', { revision: items[0]!.revision }), state: await inOrg((tx) => stateOfOne(tx, entries[0]!, t)) } : { version: '', state: '' }
   const date = dates.format(new Date(env.now()))
   const job: DocFileJob = {
     format: request.format,
@@ -219,6 +222,7 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
       language: languageTag(sample),
       words: fileWords(t),
       appendices,
+      ...(request.onePage ? { isOnePage: true, paper: request.onePage } : {}),
     },
     items,
     template: null,
@@ -236,6 +240,12 @@ async function storedSum(tx: OrgTx, documentId: string): Promise<string | null> 
 }
 
 const stateOf = (d: CombinedEntry, spec: CombinedPart['spec'], t: Translate): string => (d.approved ? t('specs.docFiles.file.approved') : spec?.gated ? t('specs.docFiles.file.notApproved') : '')
+
+/** PGE-7: a one-page summary says that it is a draft, until a person said that this text is right. */
+async function stateOfOne(tx: OrgTx, { document, spec }: { document: CombinedEntry; spec: CombinedPart['spec'] }, t: Translate): Promise<string> {
+  const summary = document.kind === 'product' ? await readSummaryRow(tx, document.id) : null
+  return summary && summary.right?.sha !== summary.sha ? t('specs.docFiles.file.draft') : stateOf(document, spec, t)
+}
 
 const versionLine = (d: CombinedEntry, spec: CombinedPart['spec'], t: Translate): string => [t('specs.docFiles.file.revision', { revision: d.revision }), stateOf(d, spec, t)].filter(Boolean).join(' · ')
 

@@ -212,6 +212,9 @@
   "document_restricted_sources": {
     "optional": true
   },
+  "document_summaries": {
+    "optional": true
+  },
   "drift_checks": {
     "optional": true
   },

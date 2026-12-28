@@ -302,6 +302,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_document_shares.shared_by',
     'spec_document_updates.actor_user_id',
     'spec_document_versions.named_by',
+    'document_summaries.confirmed_by',
+    'document_summaries.made_by',
     'spec_drawing_comments.author_id',
     'spec_drawing_comments.done_by',
     'spec_drawing_versions.kept_by',

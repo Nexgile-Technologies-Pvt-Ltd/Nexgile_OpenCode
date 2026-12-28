@@ -69,6 +69,7 @@ const CHANGE_WORDS: Readonly<Record<SkillProposalKind, string>> = {
 const ALERT_WORDS: Readonly<Record<HomePageAlert, (count: number) => string>> = {
   untested: (n) => `${many(n, 'criterion has', 'criteria have')} no test`,
   source_changed: (n) => `${many(n, 'source that it rests on was', 'sources that it rests on were')} changed, and nobody looked at it since`,
+  summary_behind: (n) => `${many(n, 'page that this one-page summary was made from is another one', 'things that this one-page summary was made from are other ones')} now`,
   design_behind: () => 'the design is older than what it was made for',
   ready: () => 'it looks ready, and nobody was asked to approve it yet',
 }

@@ -120,6 +120,7 @@ describe('bun run db:migrate', () => {
       'design_standards',
       'document_mark_removals',
       'document_restricted_sources',
+      'document_summaries',
       'drift_checks',
       'drift_difference_asks',
       'drift_difference_findings',

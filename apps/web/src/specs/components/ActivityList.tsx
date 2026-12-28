@@ -506,6 +506,8 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.test_bug.commented': 'specs.project.activity.testBugCommented',
   'specs.test_bug.resolved': 'specs.project.activity.testBugResolved',
   'specs.test_bug.deleted': 'specs.project.activity.testBugDeleted',
+  'specs.summary.confirmed': 'specs.project.activity.summaryConfirmed',
+  'specs.summary.taken_back': 'specs.project.activity.summaryTakenBack',
   'specs.drawing.created': 'specs.project.activity.drawingCreated',
   'specs.drawing.changed': 'specs.project.activity.drawingChanged',
   'specs.drawing.deleted': 'specs.project.activity.drawingDeleted',

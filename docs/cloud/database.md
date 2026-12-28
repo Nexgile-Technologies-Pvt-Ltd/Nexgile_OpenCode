@@ -1983,6 +1983,9 @@ The base tables:
   `project_access`: an answer that a step or a system gave in a try, for the next tries of a person or of everybody in the project, encrypted
   with the organisation's key. One's own go with the membership, and all of them 90 days after the last try that had them. `studio_tries.pins`: with
   how many of them a try began. Expand only.
+- `0509_document_summaries.sql` (PGE-7, [../specs/one-page-summary.md](../specs/one-page-summary.md)) adds `document_summaries` on the tenant
+  convention, with `area_limit` and `private_area`: which product documents are one-page summaries, of what, the ids of what their statements rest
+  on with a hash of each as it was, and who said that the page is right, of which text. It goes with its document. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
