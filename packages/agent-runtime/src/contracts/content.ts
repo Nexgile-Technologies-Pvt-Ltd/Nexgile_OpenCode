@@ -11,8 +11,18 @@ import type { Json, JsonObject } from './json.ts'
 export const CONTENT_PLACES = ['input', 'from_outside', 'to_model', 'to_system'] as const
 export type ContentPlace = (typeof CONTENT_PLACES)[number]
 
-/** What is found by its shape, in the order in which it is listed to people. `own`: a word or a pattern that the area has written itself. */
-export const CONTENT_SHAPES = ['card', 'iban', 'us_ssn', 'email', 'phone', 'secret'] as const
+/**
+ * What the Runtime finds by itself, in the order in which it is listed to people: by its shape, its check digits and the words beside it, and
+ * `CONTENT_MEANINGS` by what it means. `own`: a word or a pattern that the area has written itself.
+ */
+export const CONTENT_SHAPES = [
+  'card', 'iban', 'us_ssn', 'email', 'phone', 'secret',
+  'name', 'address', 'birth_date', 'user_name',
+  'tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'bank_code',
+  'ip_address', 'mac_address', 'location',
+] as const
+/** Found by a small model that runs beside the Runtime, in its own process. Where it cannot run, no text of an area that asks for one goes on. */
+export const CONTENT_MEANINGS = ['name', 'address', 'user_name'] as const satisfies ReadonlyArray<(typeof CONTENT_SHAPES)[number]>
 export type ContentShape = (typeof CONTENT_SHAPES)[number]
 export const CONTENT_KINDS = [...CONTENT_SHAPES, 'own'] as const
 export type ContentKind = (typeof CONTENT_KINDS)[number]

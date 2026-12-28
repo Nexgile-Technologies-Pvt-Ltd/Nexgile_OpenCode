@@ -646,6 +646,146 @@
                                     "ask",
                                     "refuse"
                                   ]
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "address": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "birth_date": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "user_name": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "tax_id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "national_id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "health_id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "passport": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "driving_licence": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "number_plate": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "bank_code": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "ip_address": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "mac_address": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "location": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
                                 }
                               },
                               "required": [
@@ -654,7 +794,21 @@
                                 "us_ssn",
                                 "email",
                                 "phone",
-                                "secret"
+                                "secret",
+                                "name",
+                                "address",
+                                "birth_date",
+                                "user_name",
+                                "tax_id",
+                                "national_id",
+                                "health_id",
+                                "passport",
+                                "driving_licence",
+                                "number_plate",
+                                "bank_code",
+                                "ip_address",
+                                "mac_address",
+                                "location"
                               ],
                               "additionalProperties": false
                             },
@@ -720,6 +874,146 @@
                                     "ask",
                                     "refuse"
                                   ]
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "address": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "birth_date": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "user_name": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "tax_id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "national_id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "health_id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "passport": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "driving_licence": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "number_plate": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "bank_code": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "ip_address": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "mac_address": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "location": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
                                 }
                               },
                               "required": [
@@ -728,7 +1022,21 @@
                                 "us_ssn",
                                 "email",
                                 "phone",
-                                "secret"
+                                "secret",
+                                "name",
+                                "address",
+                                "birth_date",
+                                "user_name",
+                                "tax_id",
+                                "national_id",
+                                "health_id",
+                                "passport",
+                                "driving_licence",
+                                "number_plate",
+                                "bank_code",
+                                "ip_address",
+                                "mac_address",
+                                "location"
                               ],
                               "additionalProperties": false
                             },
@@ -794,6 +1102,146 @@
                                     "ask",
                                     "refuse"
                                   ]
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "address": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "birth_date": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "user_name": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "tax_id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "national_id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "health_id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "passport": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "driving_licence": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "number_plate": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "bank_code": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "ip_address": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "mac_address": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "location": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
                                 }
                               },
                               "required": [
@@ -802,7 +1250,21 @@
                                 "us_ssn",
                                 "email",
                                 "phone",
-                                "secret"
+                                "secret",
+                                "name",
+                                "address",
+                                "birth_date",
+                                "user_name",
+                                "tax_id",
+                                "national_id",
+                                "health_id",
+                                "passport",
+                                "driving_licence",
+                                "number_plate",
+                                "bank_code",
+                                "ip_address",
+                                "mac_address",
+                                "location"
                               ],
                               "additionalProperties": false
                             },
@@ -868,6 +1330,146 @@
                                     "ask",
                                     "refuse"
                                   ]
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "address": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "birth_date": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "user_name": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "tax_id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "national_id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "health_id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "passport": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "driving_licence": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "number_plate": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "bank_code": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "ip_address": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "mac_address": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "location": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
                                 }
                               },
                               "required": [
@@ -876,7 +1478,21 @@
                                 "us_ssn",
                                 "email",
                                 "phone",
-                                "secret"
+                                "secret",
+                                "name",
+                                "address",
+                                "birth_date",
+                                "user_name",
+                                "tax_id",
+                                "national_id",
+                                "health_id",
+                                "passport",
+                                "driving_licence",
+                                "number_plate",
+                                "bank_code",
+                                "ip_address",
+                                "mac_address",
+                                "location"
                               ],
                               "additionalProperties": false
                             }
@@ -1046,6 +1662,55 @@
                             "additionalProperties": false
                           }
                         },
+                        "readable": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "shownToPeople": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "card",
+                              "iban",
+                              "us_ssn",
+                              "email",
+                              "phone",
+                              "secret",
+                              "name",
+                              "address",
+                              "birth_date",
+                              "user_name",
+                              "tax_id",
+                              "national_id",
+                              "health_id",
+                              "passport",
+                              "driving_licence",
+                              "number_plate",
+                              "bank_code",
+                              "ip_address",
+                              "mac_address",
+                              "location"
+                            ]
+                          }
+                        },
+                        "namesNotPossible": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "too_little_memory",
+                                "does_not_start",
+                                "closed"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "limits": {
                           "type": "array",
                           "items": {
@@ -1066,6 +1731,9 @@
                         "marks",
                         "own",
                         "topics",
+                        "readable",
+                        "shownToPeople",
+                        "namesNotPossible",
                         "limits"
                       ],
                       "additionalProperties": false
@@ -26798,6 +27466,34 @@
                         "deleted"
                       ]
                     },
+                    "trueValues": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "card",
+                          "iban",
+                          "us_ssn",
+                          "email",
+                          "phone",
+                          "secret",
+                          "name",
+                          "address",
+                          "birth_date",
+                          "user_name",
+                          "tax_id",
+                          "national_id",
+                          "health_id",
+                          "passport",
+                          "driving_licence",
+                          "number_plate",
+                          "bank_code",
+                          "ip_address",
+                          "mac_address",
+                          "location"
+                        ]
+                      }
+                    },
                     "title": {
                       "type": "string"
                     },
@@ -27834,6 +28530,7 @@
                     "id",
                     "state",
                     "values",
+                    "trueValues",
                     "title",
                     "action",
                     "takesBack",
@@ -28343,6 +29040,34 @@
                             "deleted"
                           ]
                         },
+                        "trueValues": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "card",
+                              "iban",
+                              "us_ssn",
+                              "email",
+                              "phone",
+                              "secret",
+                              "name",
+                              "address",
+                              "birth_date",
+                              "user_name",
+                              "tax_id",
+                              "national_id",
+                              "health_id",
+                              "passport",
+                              "driving_licence",
+                              "number_plate",
+                              "bank_code",
+                              "ip_address",
+                              "mac_address",
+                              "location"
+                            ]
+                          }
+                        },
                         "title": {
                           "type": "string"
                         },
@@ -29379,6 +30104,7 @@
                         "id",
                         "state",
                         "values",
+                        "trueValues",
                         "title",
                         "action",
                         "takesBack",
@@ -29687,6 +30413,34 @@
                             "deleted"
                           ]
                         },
+                        "trueValues": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "card",
+                              "iban",
+                              "us_ssn",
+                              "email",
+                              "phone",
+                              "secret",
+                              "name",
+                              "address",
+                              "birth_date",
+                              "user_name",
+                              "tax_id",
+                              "national_id",
+                              "health_id",
+                              "passport",
+                              "driving_licence",
+                              "number_plate",
+                              "bank_code",
+                              "ip_address",
+                              "mac_address",
+                              "location"
+                            ]
+                          }
+                        },
                         "title": {
                           "type": "string"
                         },
@@ -30723,6 +31477,7 @@
                         "id",
                         "state",
                         "values",
+                        "trueValues",
                         "title",
                         "action",
                         "takesBack",
@@ -31012,6 +31767,34 @@
                             "deleted"
                           ]
                         },
+                        "trueValues": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "card",
+                              "iban",
+                              "us_ssn",
+                              "email",
+                              "phone",
+                              "secret",
+                              "name",
+                              "address",
+                              "birth_date",
+                              "user_name",
+                              "tax_id",
+                              "national_id",
+                              "health_id",
+                              "passport",
+                              "driving_licence",
+                              "number_plate",
+                              "bank_code",
+                              "ip_address",
+                              "mac_address",
+                              "location"
+                            ]
+                          }
+                        },
                         "title": {
                           "type": "string"
                         },
@@ -32048,6 +32831,7 @@
                         "id",
                         "state",
                         "values",
+                        "trueValues",
                         "title",
                         "action",
                         "takesBack",
@@ -32979,6 +33763,34 @@
                         "other_person"
                       ]
                     },
+                    "trueValues": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "card",
+                          "iban",
+                          "us_ssn",
+                          "email",
+                          "phone",
+                          "secret",
+                          "name",
+                          "address",
+                          "birth_date",
+                          "user_name",
+                          "tax_id",
+                          "national_id",
+                          "health_id",
+                          "passport",
+                          "driving_licence",
+                          "number_plate",
+                          "bank_code",
+                          "ip_address",
+                          "mac_address",
+                          "location"
+                        ]
+                      }
+                    },
                     "title": {
                       "type": "string"
                     },
@@ -33289,6 +34101,7 @@
                     "id",
                     "state",
                     "values",
+                    "trueValues",
                     "title",
                     "text",
                     "form",
@@ -33555,6 +34368,34 @@
                             "deleted",
                             "other_person"
                           ]
+                        },
+                        "trueValues": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "card",
+                              "iban",
+                              "us_ssn",
+                              "email",
+                              "phone",
+                              "secret",
+                              "name",
+                              "address",
+                              "birth_date",
+                              "user_name",
+                              "tax_id",
+                              "national_id",
+                              "health_id",
+                              "passport",
+                              "driving_licence",
+                              "number_plate",
+                              "bank_code",
+                              "ip_address",
+                              "mac_address",
+                              "location"
+                            ]
+                          }
                         },
                         "title": {
                           "type": "string"
@@ -33866,6 +34707,7 @@
                         "id",
                         "state",
                         "values",
+                        "trueValues",
                         "title",
                         "text",
                         "form",

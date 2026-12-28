@@ -1,7 +1,7 @@
 /** Who the caller is, and what they may do where. The first request of the console, and of a program that tests its key. */
 import { getArea, listRuns, rolesInAreas, ROLES, type Store } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
-import { CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, TOPIC_RULES } from '@nexgile/agent-runtime/content-checks'
+import { asksForMeanings, CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, TOPIC_RULES } from '@nexgile/agent-runtime/content-checks'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { z } from 'zod'
 import { AREA_FEATURES, type AreaFeature } from '../features.ts'
@@ -48,6 +48,12 @@ const Content = z.object({
   own: z.array(z.object({ name: z.string(), places: z.object(record(CONTENT_PLACES, z.enum(CONTENT_RULES))) })),
   /** Subjects that a model looks for. */
   topics: z.array(z.object({ name: z.string(), about: z.string(), places: z.array(z.enum(CONTENT_PLACES)), then: z.enum(TOPIC_RULES) })),
+  /** The company, its products and its own people, which stay readable. */
+  readable: z.array(z.string()),
+  /** Whoever decides about an approval or answers a question reads the true values of these kinds. */
+  shownToPeople: z.array(z.enum(CONTENT_SHAPES)),
+  /** Why names and addresses cannot be looked for here now, so that the area takes nothing in. Null: they can, or the area does not ask for it. */
+  namesNotPossible: z.enum(['too_little_memory', 'does_not_start', 'closed']).nullable(),
   /** What nobody looks at. */
   limits: z.array(z.enum(CONTENT_CHECK_LIMITS)),
 })
@@ -87,8 +93,10 @@ export const meRoutes = [
     handle: async ({ runtime, area }) => {
       const found = await runtime.store.inArea(area, (tx) => getArea(tx))
       if (!found) throw new HttpError('not_found', 'There is no such area, or you have no role in it.')
-      const { places, marks, own, topics } = runtime.settings.areas.find(({ id }) => id === area)?.content ?? DEFAULT_CONTENT_POLICY
-      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
+      const content = runtime.settings.areas.find(({ id }) => id === area)?.content ?? DEFAULT_CONTENT_POLICY
+      const { places, marks, own, topics, readable, shownToPeople } = content
+      const namesNotPossible = asksForMeanings(content) ? await runtime.meanings.whyNot() : null
+      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], namesNotPossible, limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
     },
   }),
 ]

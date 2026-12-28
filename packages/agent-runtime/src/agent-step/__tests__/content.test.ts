@@ -120,6 +120,25 @@ describe('what the area hides', () => {
     expect(again).toBe(first!)
   })
 
+  test('five digits in the name of a border are no postcode: both ends keep one name', async () => {
+    // it takes every group of five digits, also in the middle of a word, for something to hide
+    const eager: ContentChecks = {
+      check: async ({ value }) => ({ verdict: 'pass', value: JSON.parse(JSON.stringify(value).replace(/\d{5}/g, '[address 1 kfzqt]')), found: [], marks: [], gaps: [], raisesApproval: false }),
+      reveal: async ({ value }) => ({ value: value as never, revealed: [], unknown: [] }),
+    }
+    for (let i = 0; i < 60; i++) {
+      const model = new PlayedModel([says(GOOD)])
+      const request = stepRequest()
+      request.documents = [{ source: 'a', text: `letter ${i}` }, { source: 'b', text: `lives in 10117 Berlin, house ${i}` }]
+      await runAgentStep(request, services(model, undefined, { content: eager }))
+      const text = model.requests[0]!.messages[0]!.text
+      const names = [...text.matchAll(/<(\/?)data-([^ >]*)/g)].map(([, close, name]) => `${close}${name}`)
+      expect(names).toHaveLength(6)
+      for (const [k, name] of names.entries()) expect(name).toMatch(k % 2 === 0 ? /^[0-9a-f]{16}$/ : new RegExp(`^/${names[k - 1]}$`))
+      expect(text).toContain('lives in [address 1 kfzqt] Berlin')
+    }
+  })
+
   test('a clean step goes to the model as it is, and nothing is written about it', async () => {
     const model = new PlayedModel([says(GOOD)])
     const parts = services(model)

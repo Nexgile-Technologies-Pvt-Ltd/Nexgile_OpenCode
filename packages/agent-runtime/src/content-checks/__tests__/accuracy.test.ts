@@ -23,7 +23,7 @@ function measure(seed: number): { counts: Record<Expected, Count>; clean: number
   const cleanMarked: string[] = []
   let clean = 0
   for (const { text, expected } of testSet(seed)) {
-    const hits: Array<{ kind: Expected; written: string }> = findInText(text).map(({ kind, start, end }) => ({ kind, written: text.slice(start, end) }))
+    const hits: Array<{ kind: Expected; written: string }> = findInText(text).map(({ kind, start, end }) => ({ kind: kind as Expected, written: text.slice(start, end) }))
     const signs = orderSigns(text, readingOf(text))
     if (signs.orders > 0) hits.push({ kind: 'order', written: text })
     const other = signs.unseen + signs.coded + signs.invisible.length

@@ -151,7 +151,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever. A shorter time than before holds [a week later](record.md#how-long-it-stays) |
 | `areas.<id>.observationDays` | no | How many days the Runtime keeps [what agents have read](observations.md), to compare it before something is changed. 90 without it |
-| `areas.<id>.content` | no | What happens with card numbers, email addresses, keys and hidden orders in texts ([content-checks.md](content-checks.md#what-an-area-chooses)). Without it, the careful values hold |
+| `areas.<id>.content` | no | What happens with card numbers, email addresses, keys and hidden orders in texts ([content-checks.md](content-checks.md#what-an-area-chooses)), and with names, addresses and the numbers of a person ([personal-data.md](personal-data.md#switch-it-on)). Without it, the careful values hold |
 | `areas.<id>.connections.<name>` | no | A business system that agents and workflows of this area may call. A package names it in its `connections.yaml` with the same name, at most 63 small letters, digits and `-`. No other area reaches it. With `sign_in: { person: … }` each person uses [their own account](person-access.md) there |
 | `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)), `servicenow` ([servicenow.md](servicenow.md)), `sharepoint` ([sharepoint.md](sharepoint.md)), `sql` ([databases.md](databases.md)) or `worker`, for [your own functions](workers.md#let-it-in) |
 | `….settings` | yes | Where the system is and how the Runtime signs in, as the page of the kind says |

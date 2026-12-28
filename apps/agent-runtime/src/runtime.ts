@@ -3,6 +3,7 @@ import type { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
+import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
@@ -63,6 +64,7 @@ export interface Runtime {
   readonly questions: PostgresQuestions
   /** Looks at every text before it goes on, with the rules of its area. */
   readonly content: ContentChecks
+  readonly meanings: MeaningFinder
   /** Which stop holds for something that is about to begin. */
   readonly stops: StoredStops
   /** Sets a stop and takes it away. */

@@ -14,7 +14,7 @@ import {
 import { askedOfQuestion, askFirst, finishQuestion, scopeOf, stepQuestion } from './change.ts'
 import type { PeopleDeps } from './deps.ts'
 import { checkAnswer, detailsOf, FORM_LIMITS, formProblem, isFileField, takesKind, type AnswerProblem } from './form.ts'
-import { MAY_NOT, NOT_FOUND, refused, type Refused } from './refusals.ts'
+import { MAY_NOT, NOT_FOUND, refused, whyNotTaken, type Refused } from './refusals.ts'
 import { askedIn, tellRun, toQuestion } from './signals.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
 import { planOf } from './times.ts'
@@ -200,12 +200,11 @@ export class PostgresQuestions implements Questions {
 
 const NOT_TAKEN = 'The rules of this area do not take what stands here, such as the number of a card.'
 /** Nothing of it is kept, so the person can write it in another way. */
-function refusedContent({ found, refusedBy }: ContentNote): Refused {
+function refusedContent(note: ContentNote): Refused {
   // the place is a JSON pointer such as `/lines/0`, and the name of a field has no other characters than letters, digits and underscores
-  const fields = [...new Set(found.filter(({ rule }) => rule === 'refuse').flatMap(({ paths }) => paths.map(path => path.split('/')[1] ?? '')))]
+  const fields = [...new Set(note.found.filter(({ rule }) => rule === 'refuse').flatMap(({ paths }) => paths.map(path => path.split('/')[1] ?? '')))]
   const problems: AnswerProblem[] = fields.map(field => ({ field, code: 'not_taken', message: NOT_TAKEN }))
-  const why = refusedBy ? `The check "${refusedBy.name}" does not let it in: ${refusedBy.reason}` : 'The rules of this area do not take something that it holds, such as the number of a card.'
-  return { kind: 'refused', problem: { code: 'content_refused', message: `The answer was not kept. ${why}`, details: { problems: problems as unknown as Json } } }
+  return { kind: 'refused', problem: { code: 'content_refused', message: `The answer was not kept. ${whyNotTaken(note)}`, details: { problems: problems as unknown as Json } } }
 }
 const refusedAnswer = (problems: ReadonlyArray<AnswerProblem>): Refused => ({
   kind: 'refused',

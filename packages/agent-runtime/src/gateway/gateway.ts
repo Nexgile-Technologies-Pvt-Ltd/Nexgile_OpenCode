@@ -26,7 +26,7 @@
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
-  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
+  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
 } from '../contracts/index.ts'
 import { NoRoom, onlyReads } from '../engine/large.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
@@ -1131,7 +1131,7 @@ export class Gateway implements ActionGateway {
     this.parts.log.warn('gateway_check_failed', { tool, problem: errorName(err) })
     const key = keyNotHere(err)
     const [message, details] = [key?.isLost ? `Nobody has the key "${key.keyId}" of the Runtime any more that opens the data of this case, so nothing was done.` : CHECK_FAILED, { problem: errorName(err) }]
-    return isDown(err) || isKeyAway(err) || (err instanceof SecretUnreadable && err.code === 'away') ? new RefusedForNow(message, details) : new Refused('unavailable', message, details)
+    return isDown(err) || isKeyAway(err) || NotNow.is(err) || (err instanceof SecretUnreadable && err.code === 'away') ? new RefusedForNow(message, details) : new Refused('unavailable', message, details)
   }
 
   private async refuse(asked: Asked, refused: Refused): Promise<ActionResult & { kind: 'refused' }> {

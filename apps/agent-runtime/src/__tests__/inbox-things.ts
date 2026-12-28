@@ -39,6 +39,7 @@ export async function readBefore(program: Program, run: string, output: JsonObje
 
 export interface AskOptions extends Partial<Omit<ApprovalRequest, 'scope' | 'digest' | 'people'>> {
   run?: string
+  area?: string
   role?: string
   standIn?: string | null
   /** Hours until the stand-in is asked, or until it is over. */
@@ -46,8 +47,8 @@ export interface AskOptions extends Partial<Omit<ApprovalRequest, 'scope' | 'dig
 }
 
 /** `book-refund` over 800.00 EUR, which waits for `role`. Returns its id. */
-export async function askApproval(program: Program, { run, role = 'approver', standIn = null, hours = 48, ...more }: AskOptions = {}): Promise<string> {
-  const scope = await scopeOf(program, run ?? (await openRun(program)))
+export async function askApproval(program: Program, { run, area = 'finance', role = 'approver', standIn = null, hours = 48, ...more }: AskOptions = {}): Promise<string> {
+  const scope = await scopeOf(program, run ?? (await openRun(program, { area })), area)
   const request = {
     requestKey: 'book', actionId: 'book-refund', input: { invoice_id: 'INV-1', amount: '800.00', currency: 'EUR' }, title: 'Book the refund', amount: { value: '800.00', currency: 'EUR' }, effect: 'final' as const,
     observationIds: [], limits: [{ counter: 'refunds/book-refund/0/all', amount: '800.00', max: '5000.00', currency: 'EUR', per: 'day' as const, timeZone: 'Europe/Berlin' }], askedBy: 'action:book-refund', because: 'decimal(${input.amount}) > 500',

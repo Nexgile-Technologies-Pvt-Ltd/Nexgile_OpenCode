@@ -3,7 +3,7 @@
  * or not known gets the value of `DEFAULT_CONTENT_POLICY`, which is the careful one.
  */
 
-import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, type ContentPlace, type ContentRule, type ContentShape, type OrderMark } from '../contracts/index.ts'
+import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, type ContentPlace, type ContentRule, type ContentShape, type OrderMark } from '../contracts/index.ts'
 import type { OwnRule } from './own-rules.ts'
 
 /** `approval`: the next action of the case that changes something waits for a person. `note`: it only stands in the record. */
@@ -27,23 +27,37 @@ export interface ContentPolicy {
   /** Words and patterns that the area has written itself. */
   own: readonly OwnRule[]
   topics: readonly Topic[]
+  /** The company, its products and its own people: names, addresses, mailboxes and phone numbers that everybody may read (`readable.ts`). */
+  readable: readonly string[]
+  /** Whoever decides about an approval or answers a question reads the true values of these kinds, and no signs. */
+  shownToPeople: readonly ContentShape[]
   /** What follows when an outside check cannot be reached or takes too long. */
   outsideCheckFails: 'approval' | 'note' | 'refuse'
 }
 
 /**
- * Numbers that open an account and keys are hidden everywhere. An email address and a phone number go through: most work is
- * impossible without them, and an area that wants them hidden says so.
+ * Numbers that open an account and keys are hidden everywhere. Everything else goes through: most work is impossible without an email address
+ * or a name, and an area that wants them hidden says so.
  */
-const HIDDEN: Readonly<Record<ContentShape, ContentRule>> = { card: 'hide', iban: 'hide', us_ssn: 'hide', email: 'let_through', phone: 'let_through', secret: 'hide' }
+const HIDDEN = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, ['card', 'iban', 'us_ssn', 'secret'].includes(kind) ? 'hide' : 'let_through'])) as Readonly<Record<ContentShape, ContentRule>>
+
+/** What people may see behind a sign. A key or a token never: nobody has to read one to decide. */
+export const SHAPES_FOR_PEOPLE = CONTENT_SHAPES.filter((kind) => kind !== 'secret')
+/** Nobody can decide about a letter to `[person 1]`. Of the kinds that were there before SAF-3 people see the sign, until an area says so. */
+const SHOWN_AT_FIRST = SHAPES_FOR_PEOPLE.filter((kind) => !['card', 'iban', 'us_ssn', 'email', 'phone'].includes(kind))
 
 export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   places: { input: HIDDEN, from_outside: HIDDEN, to_model: HIDDEN, to_system: HIDDEN },
   marks: { speaks_to_model: 'approval', invisible_characters: 'approval', unseen_text: 'approval', coded_part: 'approval', foreign_sign: 'approval' },
   own: [],
   topics: [],
+  readable: [],
+  shownToPeople: SHOWN_AT_FIRST,
   outsideCheckFails: 'approval',
 }
+
+/** Whether the area does something with what only the small model finds: names, addresses, user names. */
+export const asksForMeanings = ({ places }: ContentPolicy): boolean => CONTENT_PLACES.some((place) => CONTENT_MEANINGS.some((kind) => places[place][kind] !== 'let_through'))
 
 const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
 /** An own property alone: `constructor` in a stored object is none. */
@@ -73,6 +87,8 @@ export function parseContentPolicy(stored: unknown): ContentPolicy {
       places: own(topic, 'places') === undefined ? ['to_system'] : CONTENT_PLACES.filter((place) => list(own(topic, 'places')).includes(place)),
       then: pick(own(topic, 'then'), TOPIC_RULES, 'refuse'),
     })),
+    readable: list(own(stored, 'readable')).filter((entry) => typeof entry === 'string'),
+    shownToPeople: own(stored, 'shownToPeople') === undefined ? SHOWN_AT_FIRST : SHAPES_FOR_PEOPLE.filter((kind) => list(own(stored, 'shownToPeople')).includes(kind)),
     outsideCheckFails: pick(own(stored, 'outsideCheckFails'), ['approval', 'note', 'refuse'] as const, DEFAULT_CONTENT_POLICY.outsideCheckFails),
   }
 }
@@ -81,7 +97,7 @@ export function parseContentPolicy(stored: unknown): ContentPolicy {
  * What these checks do not do. An area reads it beside its settings, in its language (the Console has the sentences).
  *
  * - `pictures`: text in pictures, scans, sound and video. A text that holds a picture is noted in the record
- * - `names`: names, postal addresses and dates of birth have no shape that a rule can check
+ * - `names`: a few names and addresses in a hundred that the small model misses, and names in letters that are neither Latin, Greek nor Cyrillic
  * - `passwords`: one without a known shape
  * - `spread`: a number that is spread over several fields of a system, or written in words
  * - `own_words`: a word or a pattern of the area in other words, in another language, spelled letter by letter, or longer than 500 characters

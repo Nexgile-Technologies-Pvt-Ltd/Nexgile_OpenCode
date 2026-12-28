@@ -57,3 +57,19 @@ The container image "knowledge-extract" holds the models that write recorded mee
   under CC-BY 4.0, as ONNX files. They tell voices apart.
 
 Their files are used unchanged from those pages.
+
+---
+
+The Agent Runtime holds a small model that finds names of people, postal addresses and user names in texts
+(packages/agent-runtime/src/content-checks/meaning/model.bin). Nexgile trained it. The file holds numbers and no text. What it learned from:
+
+- WikiNER (https://huggingface.co/datasets/mnaguib/WikiNER), sentences of Wikipedia with their names marked, by Joel Nothman and others,
+  CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+- "Nemotron-PII" (https://huggingface.co/datasets/nvidia/Nemotron-PII), made by NVIDIA, CC-BY 4.0.
+- "synthetic_pii_finance_multilingual" (https://huggingface.co/datasets/gretelai/synthetic_pii_finance_multilingual), made by Gretel, Apache
+  License, Version 2.0.
+- "nym-pii-multilingual-data" (https://huggingface.co/datasets/Wismut/nym-pii-multilingual-data), MIT.
+- Names of towns with their postcodes from GeoNames (https://www.geonames.org), CC-BY 4.0.
+- Names, and how many people bear them, from Wikidata (https://www.wikidata.org), CC0.
+- How often words are written small in Wikipedia (https://www.wikipedia.org, CC-BY-SA) and in the sentences of Tatoeba (https://tatoeba.org,
+  CC-BY 2.0 FR): only counts.

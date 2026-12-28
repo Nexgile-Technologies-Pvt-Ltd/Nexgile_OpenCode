@@ -20,6 +20,7 @@ import { dataBehind, Seen } from './data-behind.ts'
 import { Fields, fieldsOf, inOrder } from './fields.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { mayDecideNow, seesAll, Sight, sightOf } from './sight.ts'
+import { TrueValues, withTrueValues } from './true-values.ts'
 
 /** Values of a case, in the form in which the action or the system has them. */
 const Values = z.record(z.string(), z.unknown())
@@ -45,6 +46,8 @@ export const ApprovalView = z.object({
   id: Id,
   state: State,
   values: Sight,
+  /** Of these kinds the person reads the true values here, because they decide. The model read signs in their place. */
+  trueValues: TrueValues,
   /** What will happen, in the words of the package. */
   title: z.string(),
   action: z.string(),
@@ -180,7 +183,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
         ? [{ person: personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, saw: shows ? saw : '' }]
         : [])
 
-  return {
+  const view: Omit<ApprovalView, 'trueValues'> = {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
     askedBy: row.rule, hasOpenDocuments: request?.hasOpenDocuments ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
@@ -198,6 +201,11 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     you: rightsOf(row, may, found.decisions.some((d) => d.person === personId && d.answer === 'yes')),
     names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
   }
+  if (!shows || !(may.may || found.decisions.some((d) => d.person === personId))) return { ...view, trueValues: [] }
+  // the names in the package and those of the people who decide here hold no sign
+  const { names: ofPackage, run: itsRun, inputFields, limits: left, ...texts } = view
+  const { view: shown, trueValues } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)
+  return { ...shown, names: ofPackage, run: itsRun, inputFields, limits: left, trueValues }
 }
 
 async function takenBackOf(runtime: Runtime, area: string, request: ApprovalRequest | null): Promise<z.input<typeof ApprovalView>['takenBack']> {

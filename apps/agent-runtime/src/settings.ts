@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
-import { parseContentPolicy, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
+import { LONGEST_READABLE, parseContentPolicy, READABLE_MOST, SHAPES_FOR_PEOPLE, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings } from '@nexgile/agent-runtime/http'
 import { modelSettings, type ModelSettings } from '@nexgile/agent-runtime/models'
@@ -393,6 +393,8 @@ function schemas({ folder, env }: SettingsSource) {
       marks: partly(ORDER_MARKS, z.enum(['approval', 'note'])).optional(),
       own: z.array(ownRule).max(50).refine(...eachNameOnce).optional(),
       topics: z.array(topic).max(20).refine(...eachNameOnce).optional(),
+      readable: z.array(z.string().trim().min(2, 'has fewer than 2 characters').max(LONGEST_READABLE, `has more than ${LONGEST_READABLE} characters`)).max(READABLE_MOST).optional(),
+      shownToPeople: z.array(z.enum(SHAPES_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
       outsideCheckFails: z.enum(['approval', 'note', 'refuse']).optional(),
     })
     .nullish()

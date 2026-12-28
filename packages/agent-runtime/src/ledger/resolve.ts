@@ -4,7 +4,7 @@
  * action, and the sweep for what a stopped process left behind.
  */
 import { pause } from '../clock/index.ts'
-import { LedgerRefused, type Clock, type Problem } from '../contracts/index.ts'
+import { LedgerRefused, NotNow, type Clock, type Problem } from '../contracts/index.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import { NotRecorded } from '../record/run-record.ts'
 import { isAway } from '../store/index.ts'
@@ -65,7 +65,7 @@ export async function untilItAnswers<T>({ clock, signal }: Pick<ResolveOptions, 
     } catch (err) {
       // what the ledger or the record refuses, it refuses the next time too: to ask again would only hold up whoever looks after the other calls
       if (err instanceof LedgerRefused || err instanceof NotRecorded || (signal.aborted && ++last >= LAST_TRIES)) throw err
-      const wait = SAVE_PAUSES_MS[tries] ?? (isAway(err) && waited < LONGEST_AWAY_MS ? SAVE_PAUSES_MS.at(-1)! : null)
+      const wait = SAVE_PAUSES_MS[tries] ?? ((isAway(err) || NotNow.is(err)) && waited < LONGEST_AWAY_MS ? SAVE_PAUSES_MS.at(-1)! : null)
       if (wait === null) throw err
       waited += wait
       await (signal.aborted ? pause(clock, SAVE_PAUSES_MS[0]) : pause(clock, wait, signal).catch(() => {}))
@@ -79,7 +79,7 @@ const unclear = (err: unknown): Evidence => ({ saw: 'unclear', code: 'not_known'
 /** One look. It rejects when our own database cut it short: such a look has asked nothing, so it must not count as one that proved nothing. */
 const lookAt = (a: LedgerAttempt, tools: AttemptTools, signal: AbortSignal): Promise<Evidence> =>
   tools.look(a, signal).catch((err: unknown) => {
-    if (isAway(err) || isKeyAway(err)) throw err
+    if (isAway(err) || isKeyAway(err) || NotNow.is(err)) throw err
     return unclear(err)
   })
 

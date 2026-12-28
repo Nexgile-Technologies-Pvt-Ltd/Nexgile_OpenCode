@@ -10,6 +10,7 @@ import { Time } from '../http/fields.ts'
 import { othersDataOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { MOST_BYTES } from './data-behind.ts'
+import { caseForDecider, holdsSigns, withTrueValues } from './true-values.ts'
 
 /** Whoever looks in this time after another one gets the same answer: many people can have the page open, and the system is asked once. */
 const FRESH_MS = 10_000
@@ -77,5 +78,7 @@ export async function whatIsNow(runtime: Runtime, areaId: string, { id, runId }:
     bytes += JSON.stringify([before, now]).length
     return bytes > MOST_BYTES ? { ...all, values: 'too_large' } : { ...all, values: 'shown', ...(before === undefined ? {} : { before }), ...(now === undefined ? {} : { now }) }
   })
-  return { kind: 'changed', why: null, at, changes, isCut: looked.changes.length > MOST_SHOWN }
+  const caseId = holdsSigns(changes) ? await caseForDecider(runtime, areaId, id, person) : null
+  const { view: shown } = caseId === null ? { view: changes } : await withTrueValues(runtime, { area: areaId, caseId }, changes)
+  return { kind: 'changed', why: null, at, changes: shown, isCut: looked.changes.length > MOST_SHOWN }
 }

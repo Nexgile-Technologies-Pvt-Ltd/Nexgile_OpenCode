@@ -8,6 +8,7 @@ import { othersDataOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { seesAll } from './sight.ts'
+import { TrueValues, withTrueValues } from './true-values.ts'
 
 const File = z.object({ id: Id, field: z.string(), name: z.string(), type: z.string(), size: z.int(), addedAt: Time })
 export const QuestionFileView = File
@@ -21,6 +22,8 @@ export const QuestionView = z.object({
    *   else, and no package has decided that an operator reads them. The title is there
    */
   values: z.enum(['shown', 'not_yet', 'no_right', 'deleted', 'other_person']),
+  /** Of these kinds the person reads the true values here, because they answer. The model read signs in their place. */
+  trueValues: TrueValues,
   title: z.string(),
   text: z.string(),
   /** An object of a package (`docs/agents/packages.md`): each field with its kind, its title and its limits. */
@@ -95,7 +98,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
   const answer = shows && row.answer ? ((await store.load(area, row.answer)) satisfies Json) : null
   // a file that was chosen by mistake and replaced before the answer is nobody's business
   const given = new Set<unknown>(answer === null ? [] : Object.values(answer))
-  return {
+  const view: Omit<QuestionView, 'trueValues'> = {
     id, state: row.state, values, title: shows || isOthers ? row.title : '', text: request?.text ?? '', form: request?.form ?? {}, details: request?.details ?? {},
     answer, answeredBy: row.answeredBy?.name ?? null,
     files: shows ? found.files.filter((file) => (isOpen ? file.personId === personId : given.has(file.id))).map(({ id, field, name, type, size, addedAt }) => ({ id, field, name, type, size, addedAt })) : [],
@@ -105,4 +108,8 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, run: found.run,
     you: { may: isOpen && may.may, why: !isOpen ? 'closed' : may.may ? null : may.why, asStandIn: may.may && may.asStandIn },
   }
+  if (!shows || !(may.may || row.answeredBy?.id === personId || row.about?.askedBy === personId)) return { ...view, trueValues: [] }
+  const { run: itsRun, details, ...texts } = view
+  const { view: shown, trueValues } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)
+  return { ...shown, run: itsRun, details, trueValues }
 }

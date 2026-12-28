@@ -1,0 +1,188 @@
+/**
+ * Personal data with a form that is looked for only where an area asks for it: the numbers of `numbers.ts`, dates of birth, addresses of
+ * computers, and places on the map. An area that asks for none of them pays nothing.
+ */
+
+import type { ContentShape } from '../contracts/index.ts'
+import { type Beside, besideIn } from './beside.ts'
+import { dayExists, documentCheckDigit, ipv4Parts } from './check-digits.ts'
+import { NUMBER_SHAPES } from './numbers.ts'
+import { eachMatch, isLong, type Rest } from './reading.ts'
+
+type Found = (kind: ContentShape, start: number, end: number, value: string) => void
+
+const compactOf = (value: string) => value.replace(/[\s./-]/g, '').toUpperCase()
+
+function* findNumbers(text: string, kinds: ReadonlySet<ContentShape>, beside: Beside, out: Found): Generator<void, void> {
+  for (const { kind, pattern, valid, weak, words } of NUMBER_SHAPES) {
+    // a weak shape is looked for only when its word stands in the text at all
+    if (!kinds.has(kind) || (weak && text.search(words) === -1)) continue
+    const rest = eachMatch(text, pattern, (match) => {
+      const compact = compactOf(match[0])
+      if ((valid && !valid(compact)) || (weak && !beside.says(match.index, words))) return
+      out(kind, match.index, match.index + match[0].length, match[0])
+    })
+    if (rest) yield* rest
+    if (isLong(text)) yield
+  }
+}
+
+// ── the lines at the foot of a passport ─────────────────────────────────────
+
+/** Two lines of 44 or 36, or three of 30, of capital letters, digits and `<`. */
+const MACHINE_READABLE = /(?<![A-Z0-9<])(?:[PVACI][A-Z0-9<]{29}\s{1,4}[A-Z0-9<]{30}\s{1,4}[A-Z<]{30}|[PVACI][A-Z0-9<]{43}\s{1,4}[A-Z0-9<]{44}|[PVACI][A-Z0-9<]{35}\s{1,4}[A-Z0-9<]{36})(?![A-Z0-9<])/g
+
+const findMachineReadable = (text: string, out: Found): Rest =>
+  eachMatch(text, MACHINE_READABLE, (match) => {
+    const lines = match[0].split(/\s+/)
+    // the date of birth and the day on which it ends have check digits of their own
+    const [birth, end] = lines.length === 3 ? [lines[1]!.slice(0, 7), lines[1]!.slice(8, 15)] : [lines[1]!.slice(13, 20), lines[1]!.slice(21, 28)]
+    const holds = (field: string) => /^[\d<]{6}\d$/.test(field) && documentCheckDigit(field.slice(0, 6)) === Number(field[6])
+    if (holds(birth) && holds(end)) out('passport', match.index, match.index + match[0].length, match[0])
+  })
+
+// ── dates of birth ──────────────────────────────────────────────────────────
+
+const MONTH = String.raw`(?:jan(?:uary|uar|vier)?|j[äa]nner|feb(?:ruary|ruar)?|f[ée]vrier|f[ée]vr|mar(?:ch|s|zo|zec|ca)?|m[äa]rz|maart|mrt|apr(?:il|ile)?|avr(?:il)?|may|mai|mei|mayo|maggio|maja|june?|juni|juin|junio|giugno|czerwca|july?|juli|juillet|julio|luglio|lipca|aug(?:ust|ustus)?|ao[ûu]t|agosto|ago|sierpnia|sep(?:t(?:ember|embre|iembre)?)?|settembre|setiembre|wrze[śs]nia|o[ck]t(?:ober|obre|ubre)?|ottobre|pa[źz]dziernika|nov(?:ember|embre|iembre)?|listopada|de[cz](?:ember|embre)?|diciembre|dicembre|d[ée]cembre|grudnia|enero|ene|gennaio|gen|stycznia|febrero|febbraio|lutego|abril|abr|aprile|kwietnia)\.?`
+const DATE = String.raw`(?:(?:18|19|20)\d{2}(?:-\d{1,2}-|/\d{1,2}/|\.\d{1,2}\.)\d{1,2}|(?:19|20)\d{2} ?年 ?\d{1,2} ?月 ?\d{1,2} ?[日号號]|\d{1,2} ?[./-] ?\d{1,2} ?[./-] ?(?:(?:18|19|20)\d{2}|\d{2})(?!\p{N})|\d{1,2}(?:\.|st|nd|rd|th|er|º)?[ -](?:of |de |di )?${MONTH},?(?:[ -]de[l]?)?[ -](?:18|19|20)\d{2}|${MONTH} \d{1,2}(?:st|nd|rd|th)?,? (?:18|19|20)\d{2})`
+const BORN = String.raw`date[ _-]?of[ _-]?birth|birth[ _-]?da(?:te|y)|d\.?o\.?b\.?|born(?: on)?|geboren(?: am| op)?|geb\.?(?: am)?|geburtsdatum|geburtstag|geb[.-]?datum|geboortedatum|date[ _]de[ _]naissance|naissance|n[ée]e?(?:\(e\))?(?: le)?|nacid[oa](?:\/a)?(?: el)?|naci[óo](?: el)?|fecha[ _]de[ _]nacimiento|f\. ?nac\.?|nat[oa](?: il)?|data[ _]di[ _]nascita|data[ _]urodzenia|urodzon[ya](?: dnia)?|ur\.`
+const BIRTH_DATE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:(?:${BORN})(?:["'’*_]{0,3}[\s:=,|(]{0,6}["'’*_]{0,3}\s?|[ ]in [\p{L} .-]{2,40}[ ](?:am|on|le|el) )|\*\s?)(${DATE})(?![\p{LC}\p{N}])`, 'giu')
+/** In Chinese the word may stand behind the date too: `1990年5月1日出生`. */
+const BIRTH_DATE_CHINESE = new RegExp(String.raw`(?:(?:出生(?:日期|年月日?|于|於)?|生日|生[于於])[^\p{L}\p{N}\n]{0,6}(${DATE})(?![\p{LC}\p{N}])|(?<![\p{LC}\p{N}])(${DATE}) ?出生)`, 'giu')
+/** `Priya Young (9 November 1972)`: in brackets behind two words of a name, and too old for the day of a letter or of an order. */
+const IN_BRACKETS = new RegExp(String.raw`\((${DATE})\)`, 'giu')
+const A_NAME = /\p{Lu}[\p{L}'’.-]{0,30}\s(?:\p{Ll}{1,4}\s){0,2}\p{Lu}[\p{L}'’-]{1,40}\s?$/u
+const LAST_BIRTH_YEAR = 2015
+const BORN_HEAD = new RegExp(String.raw`(?<![\p{L}])(?:${BORN})(?![\p{L}])`, 'giu')
+/** `Date of birth of the applicant: 4 May 1980`, and not `Born in the USA, sold on 4 May 1980`. */
+const BEFORE_BIRTH = /^[^,.;]{0,40}[:=]\s*["'*]{0,3}$|^[\s"'*_:=(-]*$/u
+const ANY_DATE = new RegExp(String.raw`(?<![\p{LC}\p{N}./-])${DATE}(?![\p{LC}\p{N}])`, 'giu')
+
+/** A date that can be, with its day before or behind its month. */
+function isDate(value: string): boolean {
+  const numbers = value.split(/\D+/).filter(Boolean).map(Number)
+  if (/\p{L}{3}/u.test(value)) return numbers.some((n) => n >= 1 && n <= 31)
+  if (numbers.length !== 3) return false
+  const [a, b, c] = numbers as [number, number, number]
+  return a > 31 ? dayExists(c, b) : dayExists(a, b) || dayExists(b, a)
+}
+
+function* findBirthDates(text: string, beside: Beside, out: Found): Generator<void, void> {
+  const add = (start: number, value: string) => {
+    if (isDate(value)) out('birth_date', start, start + value.length, value)
+  }
+  const [first, second, third] = [eachMatch(text, BIRTH_DATE, (m) => add(m.index + m[0].length - m[1]!.length, m[1]!)), eachMatch(text, BIRTH_DATE_CHINESE, (m) => add(m.index + (m[1] ? m[0].length - m[1].length : 0), m[1] ?? m[2]!)), eachMatch(text, IN_BRACKETS, (m) => {
+    if (Number(/\d{4}/.exec(m[1]!)?.[0] ?? Infinity) <= LAST_BIRTH_YEAR && A_NAME.test(text.slice(Math.max(0, m.index - 120), m.index))) add(m.index + 1, m[1]!)
+  })]
+  yield* both(first, second, third)
+  // under the head of a column, or behind a word a little further away
+  if (text.search(BORN_HEAD) === -1) return
+  const rest = eachMatch(text, ANY_DATE, (m) => {
+    if (beside.says(m.index, BORN_HEAD, BEFORE_BIRTH) && !/\p{L}{3}/u.test(text.slice(Math.max(0, m.index - 4), m.index))) add(m.index, m[0])
+  })
+  if (rest) yield* rest
+}
+
+// ── addresses of computers ──────────────────────────────────────────────────
+
+const IPV4 = /(?<![\p{LC}\p{N}_.-])(?:\d{1,3}\.){3}\d{1,3}(?![\p{LC}\p{N}_]|[.-]\p{N})/gu
+const IPV6 = /(?<![\p{LC}\p{N}_:.])(?:[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){2,7}|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})(?![\p{LC}\p{N}_:])/giu
+const VERSION_WORD = /(?<![\p{L}])(?:v|versi[oó]n\w*|vers?\.?|releases?|build|firmware|assembly|section|chapter|kapitel|abschnitt|punkt|nummer|§|versie|wersja|版本号?|版號|章|节|節)[\s=:"'`(：（]*$/iu
+/** The name of a field: `client_ip`. */
+const IP_FIELD = /(?<![\p{L}])ip(?:v[46])?(?![\p{Ll}])/giu
+const IP_WORD = /(?<![\p{L}])(?:ip(?:v4)?(?:-?(?:adresse|address|addr))?|address|adresse|direcci[óo]n|indirizzo|host|server|client|gateway|dns|from|von|de)[\s=:"'`([]*$/iu
+
+const findIpAddresses = (text: string, out: Found): Rest => {
+  const rest = eachMatch(text, IPV4, (m) => {
+    const parts = ipv4Parts(m[0])
+    // this computer itself, and what is no address of a computer
+    if (!parts || parts[0] === 127 || parts[0] === 0 || m[0] === '255.255.255.255' || (parts[0] === 255 && parts[3] === 0)) return
+    const line = text.slice(Math.max(0, m.index - 30), m.index)
+    if (VERSION_WORD.test(line)) return
+    // `1.2.3.4` is a version, `4.2.1.3` a section: an address of the internet has nearly always one part of 64 or more
+    const isPrivate = parts[0] === 10 || (parts[0] === 192 && parts[1] === 168) || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31)
+    if (Math.max(...parts) < 64 && !isPrivate && !IP_WORD.test(line)) return
+    out('ip_address', m.index, m.index + m[0].length, m[0])
+  })
+  const second = eachMatch(text, IPV6, (m) => {
+    if (isIpv6(m[0])) out('ip_address', m.index, m.index + m[0].length, m[0])
+  })
+  return rest || second ? both(rest, second) : null
+}
+
+function* both(...all: Rest[]): Generator<void, void> {
+  for (const rest of all) if (rest) yield* rest
+}
+
+/** Not a time of the day (`12:30:45`), and not `::1`, which is the computer itself. */
+function isIpv6(text: string): boolean {
+  const halves = text.split('::')
+  if (halves.length > 2) return false
+  const groups = halves.flatMap((half) => (half === '' ? [] : half.split(':')))
+  if (groups.some((group) => group === '') || (halves.length === 1 ? groups.length !== 8 : groups.length > 7 || groups.length < 2)) return false
+  return !/^\d{1,2}(?::\d{2}){1,2}$/.test(text) && Number.parseInt(groups[0]!, 16) > 0xff
+}
+
+const MAC = /(?<![\p{LC}\p{N}_:.-])(?:[0-9a-f]{2}(?::[0-9a-f]{2}){5}|[0-9a-f]{2}(?:-[0-9a-f]{2}){5}|[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4})(?![\p{LC}\p{N}_]|[:.-][0-9a-f])/giu
+const findMacAddresses = (text: string, out: Found): Rest =>
+  eachMatch(text, MAC, (m) => {
+    const digits = m[0].replace(/[:.-]/g, '').toLowerCase()
+    // nobody's: all the same. `12-30-45-12-30-45` could be anything, an address nearly always has a letter
+    if (/^(.)\1+$/.test(digits) || (!/[a-f]/.test(digits) && !m[0].includes(':'))) return
+    out('mac_address', m.index, m.index + m[0].length, m[0])
+  })
+
+// ── places on the map ───────────────────────────────────────────────────────
+
+const DEGREES = /(?<![\p{L}\p{N}.,+-])[+-]?\d{1,3}[.,]\d{3,10}°?\s?[NSns]?\s{0,2}(?:[,;/|]|\s)\s{0,2}[+-]?\d{1,3}[.,]\d{3,10}°?\s?[EWOewo]?(?![\p{L}\p{N}]|[.,]\p{N})/gu
+const DEGREES_MINUTES = /(?<![\p{L}\p{N}.])\d{1,2}\s?°\s?\d{1,2}(?:[.,]\d{1,6})?\s?['’′](?:\s?\d{1,2}(?:[.,]\d{1,4})?\s?(?:["”″]|''))?\s?[NS]\s?[,;/]?\s{0,2}\d{1,3}\s?°\s?\d{1,2}(?:[.,]\d{1,6})?\s?['’′](?:\s?\d{1,2}(?:[.,]\d{1,4})?\s?(?:["”″]|''))?\s?[EWO](?!\p{L})/gu
+const PLUS_CODE = /(?<![\p{L}\p{N}+])[2-9CFGHJMPQRVWX]{8}\+[2-9CFGHJMPQRVWX]{2,3}(?![\p{L}\p{N}+])/gu
+const THREE_WORDS = /(?<![\p{L}\p{N}/:])\/\/\/\p{Ll}{2,20}\.\p{Ll}{2,20}\.\p{Ll}{2,20}(?![\p{L}.])/gu
+const IN_LINK = /(?:geo:|[@=]|[?&](?:q|ll|query|center|destination|daddr)=(?:loc:)?)([+-]?\d{1,2}\.\d{2,10}(?:,|%2C)[+-]?\d{1,3}\.\d{2,10})(?!\d)/giu
+const PLACE_WORDS = /(?<![\p{L}])(?:gps|koordinat\w*|coordinat\w*|coordonn[ée]\w*|coordenada\w*|standort|position|posici[óo]n|ubicaci[óo]n|location|lat(?:itude)?|breite\w*|geo|lage|współrzędne)(?![\p{Ll}])/giu
+const ONE_DEGREE = /(?<![\p{L}\p{N}.,+-])[+-]?\d{1,3}[.,]\d{2,12}(?![\p{L}\p{N}]|[.,]\p{N})/gu
+const ONE_WORDS = /(?<![\p{L}])(?:lat|latitude|latitud|lng|lon|long|longitude|longitud|l[äa]ngengrad|breitengrad|geogr\w*)(?![\p{Ll}])/giu
+
+function* findPlaces(text: string, beside: Beside, out: Found): Generator<void, void> {
+  const add = (match: RegExpMatchArray, start = match.index!, value = match[0]) => out('location', start, start + value.length, value)
+  const inRange = (value: string) => {
+    const [north, east] = [...value.matchAll(/[+-]?\d{1,3}[.,]\d+/g)].map((one) => Number(one[0].replace(',', '.')))
+    return north !== undefined && east !== undefined && Math.abs(north) <= 90 && Math.abs(east) <= 180
+  }
+  yield* both(
+    eachMatch(text, DEGREES, (m) => {
+      const isSure = /[°]|[NSns]\s*[,;/|\s]/.test(m[0]) || [...m[0].matchAll(/[.,](\d+)/g)].every((one) => one[1]!.length >= 4)
+      if (inRange(m[0]) && (isSure || beside.says(m.index, PLACE_WORDS))) add(m)
+    }),
+    eachMatch(text, DEGREES_MINUTES, (m) => add(m)),
+    eachMatch(text, PLUS_CODE, (m) => add(m)),
+    eachMatch(text, THREE_WORDS, (m) => add(m)),
+    eachMatch(text, IN_LINK, (m) => add(m, m.index + m[0].length - m[1]!.length, m[1])),
+  )
+  if (text.search(ONE_WORDS) === -1) return
+  yield* both(
+    eachMatch(text, ONE_DEGREE, (m) => {
+      if (Math.abs(Number(m[0].replace(',', '.'))) <= 180 && beside.says(m.index, ONE_WORDS)) add(m)
+    }),
+  )
+}
+
+// ── all of them ─────────────────────────────────────────────────────────────
+
+/** The kinds of this file and of `numbers.ts`. */
+export const MORE_SHAPES = ['tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'ip_address', 'mac_address', 'location', 'bank_code', 'birth_date'] as const satisfies readonly ContentShape[]
+
+/** Whether these words, such as the name of a field, say what a weak shape beside them is. */
+export const besideWords = (words: string): boolean => [BORN_HEAD, PLACE_WORDS, ONE_WORDS, IP_FIELD, ...NUMBER_SHAPES.map((one) => one.words)].some((one) => words.search(one) !== -1)
+
+/** What a text holds of `kinds`. Two finds may lie over each other: the caller takes the surer one. */
+export function* findMore(text: string, kinds: ReadonlySet<ContentShape>, out: Found): Generator<void, void> {
+  if (!/\d/.test(text) && !text.includes('///') && !text.includes('::') && !(kinds.has('bank_code') && /[A-Z]{6}/.test(text))) return
+  const beside = besideIn(text)
+  yield* findNumbers(text, kinds, beside, out)
+  if (kinds.has('passport')) yield* both(findMachineReadable(text, out))
+  if (kinds.has('birth_date')) yield* findBirthDates(text, beside, out)
+  if (kinds.has('ip_address')) yield* both(findIpAddresses(text, out))
+  if (kinds.has('mac_address')) yield* both(findMacAddresses(text, out))
+  if (kinds.has('location')) yield* findPlaces(text, beside, out)
+}

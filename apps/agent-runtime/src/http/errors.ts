@@ -1,4 +1,5 @@
 /** What a route answers when it cannot do what was asked: `{ "error": { "code", "message" } }`, or a page for whoever has opened the address in a browser (error-page.ts). */
+import { MeaningsAway } from '@nexgile/agent-runtime/content-checks'
 import { keyNotHere } from '@nexgile/agent-runtime/keys'
 import { StoreError } from '@nexgile/agent-runtime/store'
 
@@ -38,6 +39,7 @@ export function httpError(err: unknown): HttpError {
     if (err.code === 'login_refused' || err.code === 'certificate_refused') return new HttpError('unavailable', `The database ${err.code === 'login_refused' ? 'refuses the login of the Runtime, as after its password was changed' : 'shows a certificate that the Runtime does not trust'}. Nothing was done now. Try again when an operator has given it the new one.`, { headers: { 'retry-after': '5' } })
     if (err.code === 'full') return new HttpError('unavailable', 'The disk of the database or of the object store is full. Nothing was changed.')
   }
+  if (err instanceof MeaningsAway) return new HttpError('unavailable', `${err.message} This area hides them, so nothing was done. Try again in a moment. If it stays so, an operator gives the Runtime more memory.`, { headers: { 'retry-after': '15' }, reason: 'names_not_possible' })
   const key = keyNotHere(err)
   if (key?.isLost) return new HttpError('conflict', `This is encrypted with the key "${key.keyId}" of the Runtime, and nobody has that any more. It cannot be read again.`, { reason: 'key_lost' })
   if (key) return new HttpError('unavailable', `This is encrypted with the key "${key.keyId}", which this program of the Runtime does not have. Nothing was changed. An operator puts the key into its settings ("encryptionKeys").`, { reason: 'key_missing' })

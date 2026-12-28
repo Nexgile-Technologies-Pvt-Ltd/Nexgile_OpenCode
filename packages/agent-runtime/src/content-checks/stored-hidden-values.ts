@@ -4,9 +4,10 @@
  */
 import type { ContentKind } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { forgetHiddenValues, getHiddenValues, type HiddenValueRow, hideValues, type NewHiddenValue, type Store } from '../store/index.ts'
+import { forgetHiddenValues, getHiddenValues, type HiddenValueRow, hideValues, type NewHiddenValue, type NumberPeople, type Store } from '../store/index.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { createSealer, type Sealer } from './seal.ts'
+import { People } from './persons.ts'
 import { newTag, signOf, signsIn } from './signs.ts'
 
 export interface StoredHiddenValuesOptions {
@@ -22,6 +23,20 @@ export const aboutHiddenValue = (ref: CaseRef, kind: ContentKind): string[] => [
 /** What a sign stands for. Fails with `CannotDecrypt` when the settings lack the key, or the bytes were changed. */
 export const openHiddenValue = (sealer: Sealer, ref: CaseRef, { kind, ciphertext, keyId }: Pick<HiddenValueRow, 'kind' | 'ciphertext' | 'keyId'>): string => sealer.open({ bytes: ciphertext, keyId }, aboutHiddenValue(ref, kind))
 
+/** The same person keeps one number in a case (`persons.ts`). A name whose key is not here belongs to nobody that comes later. */
+const peopleOf = (sealer: Sealer, ref: CaseRef, values: readonly ValueToHide[]): NumberPeople => (known, last) => {
+  const people = new People(known.map((row) => ({ number: row.number, name: nameIn(sealer, ref, row) })), last)
+  return (index) => people.numberFor(values[index]!.value)
+}
+
+function nameIn(sealer: Sealer, ref: CaseRef, row: HiddenValueRow): string | null {
+  try {
+    return openHiddenValue(sealer, ref, row)
+  } catch {
+    return null
+  }
+}
+
 export function storedHiddenValues({ store, keys, now = () => new Date() }: StoredHiddenValuesOptions): HiddenValues {
   const sealer = createSealer(keys)
   return {
@@ -30,11 +45,12 @@ export function storedHiddenValues({ store, keys, now = () => new Date() }: Stor
       const idOf = ({ kind, key }: ValueToHide) => `${kind}:${key}`
       const first = new Map<string, ValueToHide>()
       for (const value of values) if (!first.has(idOf(value))) first.set(idOf(value), value)
-      const wanted = [...first].map(([, { kind, key, value }]): NewHiddenValue => {
+      const all = [...first.values()]
+      const wanted = all.map(({ kind, key, value }): NewHiddenValue => {
         const sealed = sealer.seal(value, aboutHiddenValue(ref, kind))
         return { kind, digests: sealer.digests(key, aboutHiddenValue(ref, kind)), ciphertext: sealed.bytes, keyId: sealed.keyId }
       })
-      const known = await store.inArea(ref.areaId, (tx) => hideValues(tx, { caseId: ref.caseId, tag: newTag(), values: wanted, at: now() }), 'hidden_values.hide')
+      const known = await store.inArea(ref.areaId, (tx) => hideValues(tx, { caseId: ref.caseId, tag: newTag(), values: wanted, numberPeople: peopleOf(sealer, ref, all), at: now() }), 'hidden_values.hide')
       const signs = new Map([...first.keys()].map((id, i) => [id, signOf(known.values[i]!.kind, known.values[i]!.number, known.tag)]))
       return values.map((value) => signs.get(idOf(value))!)
     },

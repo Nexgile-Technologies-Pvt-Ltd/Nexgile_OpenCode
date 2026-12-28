@@ -8,7 +8,7 @@
  */
 import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { BoxLimit, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPublicKey } from '@nexgile/agent-spec/release'
@@ -98,11 +98,26 @@ BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
   `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
+/** An area that hides personal data (SAF-3), with a long list of what stays readable. */
+const CLINIC = `  clinic:
+    name: Clinic
+    timeZone: Europe/Berlin
+    roles:
+      administrator: { people: [owner@acme.test] }
+    content:
+      places:
+        input: { passport: hide, tax_id: hide, national_id: hide, health_id: hide, email: note, phone: note, ip_address: note }
+        from_outside: { passport: hide, tax_id: hide, national_id: hide, health_id: hide, email: note, phone: note, ip_address: note }
+        to_model: { name: hide, address: hide, birth_date: hide, passport: hide, tax_id: hide, national_id: hide, health_id: hide, email: note, phone: note, ip_address: note }
+        to_system: { passport: hide, tax_id: hide, national_id: hide, health_id: hide, email: note, phone: note, ip_address: note, bank_code: ask }
+      readable: ${JSON.stringify(['Rose & Partner', 'مستشفى النور', `Klinik ${'Donaudampfschifffahrt'.repeat(8)}`, '<b>Bold</b> 🏥', ...Array.from({ length: 996 }, (_, i) => `Doctor No. ${i + 1}`)])}
+`
+
 /** Beside the model that `withLedgerly` gives to `finance`. */
 const withBookings = (text: string): string =>
   `${text
     .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n`)
-    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n$&${BOOKING_AREAS.map((id) => `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}network: { noProxy: [127.0.0.1] }\n${boxes.settings}`
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n$&${BOOKING_AREAS.map((id) => `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}network: { noProxy: [127.0.0.1] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
 const READ_AS_PERSON = {
@@ -267,6 +282,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const observationIds: string[] = []
     for (const { output, ...more } of reads) observationIds.push(await readBefore(program!, id, output, more))
     return { run: id, id: await askApproval(program!, { observationIds, ...options, run: id }) }
+  },
+  /** A letter to a patient waits for a yes in the area `clinic`: the model has written it with signs, and the case knows what they stand for. */
+  async hiddenLetter({ role, letter }) {
+    const { runtime } = program!
+    const run = await openRun(program!, { area: 'clinic' })
+    const { caseId } = await scopeOf(program!, run, 'clinic')
+    const { value: input } = await runtime.content.check({ areaId: 'clinic', caseId, place: 'to_model', value: letter as JsonObject })
+    return { run, input, id: await askApproval(program!, { run, area: 'clinic', role, input, amount: null, limits: [], actionId: 'send-letter', title: 'Send the letter', askedBy: 'action:send-letter', because: null }) }
   },
   /** `reads`: as for `ask`. */
   async question({ caseKey, run, reads = [], ...options }) {

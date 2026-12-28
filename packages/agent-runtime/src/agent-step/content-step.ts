@@ -39,6 +39,20 @@ const WORDS: Readonly<Record<ContentShape, readonly [one: string, several: strin
   email: ['email address', 'email addresses'],
   phone: ['phone number', 'phone numbers'],
   secret: ['key or password', 'keys or passwords'],
+  name: ['name of a person', 'names of people'],
+  address: ['postal address', 'postal addresses'],
+  birth_date: ['date of birth', 'dates of birth'],
+  user_name: ['user name', 'user names'],
+  tax_id: ['tax number', 'tax numbers'],
+  national_id: ['identity or social insurance number', 'identity or social insurance numbers'],
+  health_id: ['health insurance number', 'health insurance numbers'],
+  passport: ['passport number', 'passport numbers'],
+  driving_licence: ['driving licence number', 'driving licence numbers'],
+  number_plate: ['number plate', 'number plates'],
+  bank_code: ['bank code', 'bank codes'],
+  ip_address: ['IP address', 'IP addresses'],
+  mac_address: ['MAC address', 'MAC addresses'],
+  location: ['place on the map', 'places on the map'],
 }
 
 /** The request as the model may get it. The ids, the names of the tools and what the vendor wants back unchanged stay. */
@@ -49,6 +63,7 @@ export async function checkForModel(
   allowed: readonly ContentAllowed[],
   signal: AbortSignal,
 ): Promise<CheckedRequest> {
+  const texts = request.messages.map(({ text }) => withoutDigits(text))
   const { value, ...note } = await checks.check(
     {
       areaId: scope.areaId,
@@ -57,11 +72,10 @@ export async function checkForModel(
       value: {
         instructions: request.instructions,
         tools: request.tools.map(({ description, input }) => ({ description, input })),
-        messages: request.messages.map((message): JsonObject =>
-          message.role === 'assistant'
-            ? { text: message.text, inputs: message.toolCalls.map((call) => call.input) }
-            : { text: message.text },
-        ),
+        messages: request.messages.map((message, index): JsonObject => ({
+          text: texts[index]!,
+          ...(message.role === 'assistant' && { inputs: message.toolCalls.map((call) => call.input) }),
+        })),
       },
       allowed,
     },
@@ -77,29 +91,40 @@ export async function checkForModel(
       ...request,
       instructions: checked.instructions,
       tools: request.tools.map((tool, index) => ({ ...tool, ...checked.tools[index]! })),
-      messages: request.messages.map((message, index) => asChecked(message, checked.messages[index]!)),
+      messages: request.messages.map((message, index) => asChecked(message, texts[index]!, checked.messages[index]!)),
     },
     note,
   }
 }
 
-function asChecked(message: ModelMessage, { text, inputs }: { text: string; inputs?: JsonObject[] }): ModelMessage {
+function asChecked(message: ModelMessage, given: string, { text, inputs }: { text: string; inputs?: JsonObject[] }): ModelMessage {
+  const said = text === given ? message.text : withNewBorders(message.text, text)
   if (message.role === 'assistant') {
-    return { ...message, text, toolCalls: message.toolCalls.map((call, index) => ({ ...call, input: inputs![index]! })) }
+    return { ...message, text: said, toolCalls: message.toolCalls.map((call, index) => ({ ...call, input: inputs![index]! })) }
   }
-  return text === message.text ? message : { ...message, text: withNewBorders(text) }
+  return text === given ? message : { ...message, text: said }
 }
 
 const BORDER = /(?<=<\/?data-)[0-9a-f]{16}(?=[ >])/g
+const LETTERS = 'ghijklmnopqrstuv'
+/** The digest `5b2402ed…` in letters that no digest has: `lgiiknu…`. */
+const inLetters = (name: string): string => name.replace(/./g, (digit) => LETTERS[Number.parseInt(digit, 16)]!)
+/**
+ * The names of the borders are digests, and five of their digits in a row can be the number or the postcode that the checks look for. One of
+ * the two ends would then have another name than the other. So the checks see each name in letters.
+ */
+const withoutDigits = (text: string): string => text.replace(BORDER, inLetters)
 
 /**
  * The name of a border is a digest of the text in it (`markAsData`). When a value in the text was hidden, the old name would
  * still tell it to somebody who tries out all card numbers. So the border gets a name from the text without the value.
  */
-function withNewBorders(text: string): string {
-  const old = [...new Set(text.match(BORDER))]
-  const digest = createHash('sha256').update(text.replace(BORDER, '')).digest('hex')
-  return text.replace(BORDER, (name) =>
+function withNewBorders(before: string, checked: string): string {
+  const old = [...new Set(before.match(BORDER))].map(inLetters)
+  // what looks like one in the text itself is none, and stays
+  const border = new RegExp(String.raw`(?<=<\/?data-)(?:${old.join('|') || '(?!)'})(?=[ >])`, 'g')
+  const digest = createHash('sha256').update(checked.replace(border, '')).digest('hex')
+  return checked.replace(border, (name) =>
     createHash('sha256').update(`${digest} ${old.indexOf(name)}`).digest('hex').slice(0, 16),
   )
 }

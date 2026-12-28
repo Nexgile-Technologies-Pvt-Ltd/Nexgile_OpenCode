@@ -11,6 +11,9 @@ const OTHER_CARD = '5555 5555 5555 4444'
 const keys = (...bytes: number[]): RuntimeKeys => ({ current: `key-${bytes[0]}`, keys: new Map(bytes.map((byte) => [`key-${byte}`, new Uint8Array(32).fill(byte)])) })
 const card = (value: string): ValueToHide => ({ kind: 'card', key: value.replaceAll(' ', ''), value })
 const email = (value: string): ValueToHide => ({ kind: 'email', key: value.toLowerCase(), value })
+const name = (value: string): ValueToHide => ({ kind: 'name', key: value.toLowerCase(), value })
+/** `[person 1.2 kfzqt]` as `person 1.2`. */
+const plain = (signs: readonly string[]) => signs.map((sign) => sign.slice(1, -7))
 
 let t: TestStore
 let owner: SQL
@@ -123,6 +126,70 @@ describe('hidden values in the database', () => {
     expect((await values.valuesOf(ref, signs)).get(signs[4999]!)).toBe('person.4999@example.com')
     expect(first).toBeLessThan(5000)
     // the three together may take longer than the 5 seconds that a test has by itself
+  }, 30_000)
+})
+
+describe('people in the database', () => {
+  test('one person has one number in a case, for every program, after a restart and after a change of the key', async () => {
+    const ref = newCase()
+    const signs = await values.signsFor(ref, ['Petra Klein', 'Klein', 'Omar Haddad', 'PETRA KLEIN'].map(name))
+    // the last one is another spelling only for the eye: it is the same key
+    expect(plain(signs)).toEqual(['person 1', 'person 1.2', 'person 2', 'person 1'])
+    const store = await openStore({ url: t.ownerUrl, objects: new FolderObjects(t.folder), allowOwner: true, connections: 2 })
+    const restarted = storedHiddenValues({ store, keys: keys(2, 1) })
+    const later = await restarted.signsFor(ref, ['P. Klein', 'Haddad', 'Klein', 'Nora Weiß'].map(name))
+    expect(plain(later)).toEqual(['person 1.3', 'person 2.2', 'person 1.2', 'person 3'])
+    // each sign stands for the exact words that were there
+    expect([...(await restarted.valuesOf(ref, [...signs, ...later])).values()].toSorted()).toEqual(['Haddad', 'Klein', 'Nora Weiß', 'Omar Haddad', 'P. Klein', 'Petra Klein'])
+    await store.close()
+    // another case knows nothing of them
+    expect(plain(await values.signsFor(newCase(), ['Klein', 'Petra Klein'].map(name)))).toEqual(['person 1', 'person 1.2'])
+  })
+
+  test('a name whose key is lost belongs to nobody that comes later, and nothing else stops', async () => {
+    const ref = newCase()
+    await values.signsFor(ref, [name('Petra Klein')])
+    const without = storedHiddenValues({ store: t.store, keys: keys(3) })
+    expect(plain(await without.signsFor(ref, ['Klein', 'Omar Haddad'].map(name)))).toEqual(['person 2', 'person 3'])
+  })
+
+  test('twenty programs at the same moment: a person keeps one number, and no two people share one', async () => {
+    const ref = newCase()
+    const people = ['Petra Klein', 'Omar Haddad', 'Nora Weiß', 'Ines Moreau', 'Tomás Rivas']
+    const all = await Promise.all(Array.from({ length: 20 }, async (_, i) => {
+      const [first, last] = people[i % 5]!.split(' ')
+      const [whole, short] = plain(await values.signsFor(ref, [people[i % 5]!, i < 10 ? last! : `${first![0]}. ${last}`].map(name)))
+      return { who: i % 5, whole: whole!, short: short! }
+    }))
+    const numbers = new Map(all.map(({ who, whole }) => [who, whole]))
+    expect(new Set(numbers.values()).size).toBe(5)
+    for (const { who, whole, short } of all) {
+      expect(whole).toBe(numbers.get(who)!)
+      expect(short).toStartWith(`${whole}.`)
+    }
+    expect(new Set(all.map(({ short }) => short)).size).toBe(10)
+  })
+
+  test('after its personal data was deleted, a case gives no number a second time', async () => {
+    const ref = newCase()
+    const [klein, haddad] = await values.signsFor(ref, ['Petra Klein', 'Omar Haddad'].map(name))
+    await values.forget(ref)
+    const [next] = await values.signsFor(ref, [name('Klein')])
+    expect(plain([next!])).toEqual(['person 3'])
+    expect(await values.valuesOf(ref, [klein!, haddad!])).toEqual(new Map())
+  })
+
+  test('3,000 people in one answer, and one more in a case that knows them', async () => {
+    const ref = newCase()
+    const letters = (n: number) => String.fromCharCode(97 + (n % 26), 97 + (Math.floor(n / 26) % 26), 97 + (Math.floor(n / 676) % 26))
+    const list = Array.from({ length: 3000 }, (_, i) => name(`Anna Be${letters(i)}mann`))
+    let started = performance.now()
+    const signs = await values.signsFor(ref, list)
+    expect(new Set(signs).size).toBe(3000)
+    expect(performance.now() - started).toBeLessThan(5000)
+    started = performance.now()
+    expect(plain(await values.signsFor(ref, [name('Beaaamann')]))).toEqual(['person 1.2'])
+    expect(performance.now() - started).toBeLessThan(1000)
   }, 30_000)
 })
 

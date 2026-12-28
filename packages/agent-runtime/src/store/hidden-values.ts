@@ -24,6 +24,12 @@ export interface HiddenValueRow extends HiddenValueRef {
   keyId: string
 }
 
+/**
+ * Gives the names of people their numbers, one after the other, because the same person keeps one: it says for the value at `index` its number,
+ * and the last number of the count then. It knows what the encrypted names say, and the database does not.
+ */
+export type NumberPeople = (known: readonly HiddenValueRow[], last: number) => (index: number) => { number: number; last: number }
+
 async function knownValues(tx: AreaTx, caseId: string, digests: readonly string[]): Promise<Map<string, HiddenValueRef>> {
   const rows = await sqlOf(tx)<HiddenValueRef & { digest: string }>`
     select kind, number, digest from hidden_values
@@ -37,7 +43,7 @@ async function knownValues(tx: AreaTx, caseId: string, digests: readonly string[
  */
 export async function hideValues(
   tx: AreaTx,
-  { caseId, tag, values, at }: { caseId: string; tag: string; values: readonly NewHiddenValue[]; at: Date },
+  { caseId, tag, values, numberPeople, at }: { caseId: string; tag: string; values: readonly NewHiddenValue[]; numberPeople?: NumberPeople; at: Date },
 ): Promise<{ tag: string; values: HiddenValueRef[] }> {
   const sql = sqlOf(tx)
   const digests = values.flatMap((value) => value.digests)
@@ -55,12 +61,14 @@ export async function hideValues(
     on conflict (area_id, case_id) do update set tag = s.tag returning tag, counts::text as counts`
   known = await knownValues(tx, caseId, digests)
   const counts = JSON.parse(signs!.counts) as Partial<Record<ContentKind, number>>
+  const isNew = (value: NewHiddenValue) => find(known, value) === undefined
+  const people = numberPeople && values.some((value) => value.kind === 'name' && isNew(value)) ? numberPeople(await namesOf(tx, caseId), counts.name ?? 0) : null
   const added: Array<HiddenValueRef & { digest: string; ciphertext: string; keyId: string }> = []
-  const refs = values.map((value): HiddenValueRef => {
+  const refs = values.map((value, index): HiddenValueRef => {
     const old = find(known, value)
     if (old) return old
-    const number = (counts[value.kind] ?? 0) + 1
-    counts[value.kind] = number
+    const { number, last } = value.kind === 'name' && people ? people(index) : { number: (counts[value.kind] ?? 0) + 1, last: (counts[value.kind] ?? 0) + 1 }
+    counts[value.kind] = last
     added.push({ kind: value.kind, number, digest: value.digests[0]!, ciphertext: Buffer.from(value.ciphertext).toString('hex'), keyId: value.keyId })
     return { kind: value.kind, number }
   })
@@ -74,6 +82,13 @@ export async function hideValues(
     await sql`update case_signs set counts = ${JSON.stringify(counts)}::text::jsonb where area_id = ${tx.area} and case_id = ${caseId}`
   }
   return { tag: signs!.tag, values: refs }
+}
+
+async function namesOf(tx: AreaTx, caseId: string): Promise<HiddenValueRow[]> {
+  return all(await sqlOf(tx)<HiddenValueRow>`
+    select v.kind, v.number, s.tag, v.ciphertext, v.key_id as "keyId"
+    from hidden_values v join case_signs s on s.area_id = v.area_id and s.case_id = v.case_id
+    where v.area_id = ${tx.area} and v.case_id = ${caseId} and v.kind = 'name' order by v.number`)
 }
 
 /** Those of the values that the case has. */

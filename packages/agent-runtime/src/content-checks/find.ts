@@ -14,6 +14,7 @@
 import { findSecrets } from '@nexgile/agent-spec/secrets'
 import type { ContentKind, ContentShape } from '../contracts/index.ts'
 import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from './check-digits.ts'
+import { findMore, MORE_SHAPES } from './find-more.ts'
 import type { ContentHit } from './kinds.ts'
 import { atOnce } from '../clock/index.ts'
 import { eachMatch, isLong, readingOf, type Reading, type Rest } from './reading.ts'
@@ -27,7 +28,7 @@ function before(text: string, start: number, chars = CONTEXT_CHARS): string {
   return part.slice(part.lastIndexOf('\n') + 1)
 }
 
-type Found = (kind: ContentShape, start: number, end: number, value: string) => void
+type Found = (kind: FirstShape, start: number, end: number, value: string) => void
 
 // ── cards ───────────────────────────────────────────────────────────────────
 
@@ -274,17 +275,28 @@ const findNationalPhones = (text: string, out: Found): Rest =>
 const digitsOf = (value: string) => value.replace(/\D/g, '')
 
 /** The surer kind wins where two overlap: a key that holds the digits of a card, a card that also looks like a phone number. */
-const RANK: Readonly<Record<ContentShape, number>> = { secret: 0, iban: 1, card: 2, us_ssn: 3, email: 4, phone: 5 }
+const FIRST_SHAPES = ['secret', 'iban', 'card', 'us_ssn', 'email', 'phone'] as const satisfies readonly ContentShape[]
+type FirstShape = (typeof FIRST_SHAPES)[number]
+const RANK = Object.fromEntries(FIRST_SHAPES.map((kind, i) => [kind, i])) as Readonly<Record<FirstShape, number>>
+/** The same for what is looked for only where an area asks for it. */
+const MORE_RANK: readonly ContentShape[] = ['passport', 'health_id', 'national_id', 'tax_id', 'bank_code', 'driving_licence', 'birth_date', 'ip_address', 'mac_address', 'location', 'number_plate', 'user_name', 'address', 'name']
+/** What is found by its form in this file and in `find-more.ts`. */
+const NOTHING_MORE: ReadonlySet<ContentShape> = new Set()
 
 const WITH_DIGITS = [findCards, findIbans, findSocialSecurityNumbers, findPhonesWithCountry, findAmericanPhones, findChinesePhones, findNationalPhones]
 
 /** Every value in a text that was read already, by its place in the text as it is written, in order and without overlaps. */
-export const findInReading = (text: string, reading: Reading): ContentHit[] => atOnce(findAll(text, reading))
+export const findInReading = (text: string, reading: Reading, asked?: ReadonlySet<ContentShape>): ContentHit[] => atOnce(findAll(text, reading, asked))
 
-/** In a long text it rests between two kinds, and after many places of one. */
-export function* findAll(text: string, { read, startOf, endOf }: Reading): Generator<void, ContentHit[]> {
+/**
+ * `asked`: the kinds that the area does something with in this place. What is looked for only on request counts from there, and the first six
+ * kinds as ever: they are found also when the area lets them through.
+ *
+ * In a long text it rests between two kinds, and after many places of one.
+ */
+export function* findAll(text: string, { read, startOf, endOf }: Reading, asked: ReadonlySet<ContentShape> = NOTHING_MORE): Generator<void, ContentHit[]> {
   const rests = isLong(read)
-  const found: ContentHit[] = []
+  const found: Array<ContentHit & { kind: FirstShape }> = []
   const add: Found = (kind, start, end, value) => found.push({ kind, start, end, value })
   for (const [start, end] of yield* findSecrets(read)) add('secret', start, end, read.slice(start, end))
   if (rests) yield
@@ -303,12 +315,42 @@ export function* findAll(text: string, { read, startOf, endOf }: Reading): Gener
   for (const hit of found) {
     const last = out.at(-1)
     if (!last || hit.start >= last.end) out.push(hit)
-    else if (RANK[hit.kind] < RANK[last.kind]) out[out.length - 1] = hit
+    else if (RANK[hit.kind] < RANK[last.kind as FirstShape]) out[out.length - 1] = hit
   }
-  return read === text ? out : out.map((hit) => ({ ...hit, start: startOf(hit.start), end: endOf(hit.end) }))
+  const more: ContentHit[] = []
+  if (asksForMore(asked)) yield* findMore(read, asked, (kind, start, end, value) => more.push({ kind, start, end, value }))
+  const all = more.length === 0 ? out : withMore(read, out, more, asked)
+  return read === text ? all : all.map((hit) => ({ ...hit, start: startOf(hit.start), end: endOf(hit.end) }))
 }
 
-export const findInText = (text: string): ContentHit[] => findInReading(text, readingOf(text))
+/** Whether one of the kinds that `findAll` looks for only on request is asked for. */
+export const asksForMore = (asked: ReadonlySet<ContentShape>): boolean => MORE_SHAPES.some((kind) => asked.has(kind))
+
+/**
+ * What was found on request, beside what is always found. Where two lie over each other, one takes the place of both, from the first character
+ * to the last, so that no part of either is left. A kind that the area lets through gives way.
+ */
+export function withMore(text: string, first: readonly ContentHit[], more: readonly ContentHit[], asked: ReadonlySet<ContentShape>): ContentHit[] {
+  const rank = (kind: ContentShape): number => (asked.has(kind) ? (Object.hasOwn(RANK, kind) ? RANK[kind as FirstShape] : FIRST_SHAPES.length + MORE_RANK.indexOf(kind)) : Infinity)
+  const all = [...first, ...more].sort((a, b) => a.start - b.start || rank(a.kind) - rank(b.kind) || b.end - a.end)
+  const out: ContentHit[] = []
+  for (const hit of all) {
+    const last = out.at(-1)
+    if (!last || hit.start >= last.end) out.push(hit)
+    else if (!asked.has(hit.kind)) continue
+    // what goes through is not in the way
+    else if (!asked.has(last.kind)) out[out.length - 1] = hit
+    else {
+      const [start, end] = [last.start, Math.max(last.end, hit.end)]
+      const kind = rank(hit.kind) < rank(last.kind) ? hit.kind : last.kind
+      const whole = [last, hit].find((one) => one.kind === kind && one.start === start && one.end === end)
+      out[out.length - 1] = whole ?? { kind, start, end, value: text.slice(start, end) }
+    }
+  }
+  return out
+}
+
+export const findInText = (text: string, asked?: ReadonlySet<ContentShape>): ContentHit[] => findInReading(text, readingOf(text), asked)
 
 /** A number that a system gave as a number: only a card is known by its digits alone. */
 export function cardInNumber(value: number): string | null {
@@ -317,9 +359,17 @@ export function cardInNumber(value: number): string | null {
   return cardValid(digits) ? digits : null
 }
 
+/** Numbers in which spaces, dashes, dots and slashes say nothing. */
+const COMPACT: ReadonlySet<ContentKind> = new Set<ContentKind>(['tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'bank_code', 'mac_address'])
+
 /** The same value, whatever its spelling: `DE59 6474 …` and `de596474…`, `Anna@…` and `anna@…`, `0049 30 …` and `+49 30 …`. */
 export function sameValueKey({ kind, value }: { kind: ContentKind; value: string }): string {
-  if (kind === 'email') return value.toLowerCase()
+  if (kind === 'email' || kind === 'ip_address') return value.toLowerCase()
   if (kind === 'phone') return digitsOf(value.replace(/^\s*\+/, '00').replace(/^(00\d{1,3})\s*\(0\)/, '$1'))
+  if (kind === 'name') return keptValue({ kind, value })
+  if (COMPACT.has(kind)) return value.replace(/[\s:./-]/g, '').toUpperCase()
   return value
 }
+
+/** What is kept for a find: `Petra` and `Klein` on two lines are a name on one, wherever it is written next. */
+export const keptValue = ({ kind, value }: { kind: ContentKind; value: string }): string => (kind === 'name' ? value.replace(/\s+/g, ' ') : value)

@@ -26,6 +26,7 @@ approvals of the gateway hold also when nothing is found here.
 | `secret` | keys and tokens of known shapes, private keys, the password in an address | hidden |
 | `email` | every address | goes through |
 | `phone` | with its country or in the American form; else only behind a word such as "Tel." | goes through |
+| names, postal addresses, user names, dates of birth, the numbers for the tax, the health insurance and the identity of a person, passports, driving licences, plates, bank codes, addresses of computers, places on the map | [personal-data.md](personal-data.md) lists them, with the small model that finds names | goes through |
 
 What comes in is looked at **before the first row is written**: the input of a run by whoever starts it (`triggers/starts.ts`), the
 answer of a person by the inbox (`people/questions.ts`), and an event for a step that waits by the way in for events
@@ -53,7 +54,11 @@ areas:
         to_system: { secret: refuse }
       marks: { coded_part: note }
       outsideCheckFails: approval
+      readable: [Harbour Insurance]           # what is never hidden: the company, its products, its own people
+      shownToPeople: [name, address, email]   # whoever decides reads these, and no signs
 ```
+
+[personal-data.md](personal-data.md) explains `readable` and `shownToPeople`.
 
 Everybody with a role in the area sees on the first page of the Console what holds there.
 
@@ -111,7 +116,8 @@ models:
 
 ## Signs
 
-A hidden value gives way to a sign such as `[card 1 kfzqt]`. The number counts the values of a kind in the case. The five
+A hidden value gives way to a sign such as `[card 1 kfzqt]`. The number counts the values of a kind in the case, and people have
+[numbers of their own](personal-data.md#signs-of-a-person). The five
 letters belong to the case and are drawn by chance, so:
 
 - the same value has the same sign all through a case, however it is written;
@@ -154,7 +160,7 @@ workflow knows the true value, for the length of one durable step (`packages/age
 | `when` of a step or of a branch, `until` of a loop | Is asked about the true value. Only yes or no comes out |
 | A step `rule` with a table or `expressions` | Decides about the true value. The record and the output hold the sign, also where the rule wrote the value in other letters |
 | `key` of a step `wait` | The event is heard when it brings the true value. The table `event_waits` keeps only a digest, made with a key of the Runtime that is never in the database: nobody can try all numbers |
-| `with`, `output`, the words of a question, a rule with `decided_by` | Hold the sign. People see the sign too |
+| `with`, `output`, the words of a question, a rule with `decided_by` | Hold the sign. Whoever decides reads the true value of the kinds in [`shownToPeople`](personal-data.md#where-the-true-value-comes-back), everybody else the sign |
 | `with` of an `action` or of a `code` step | The business system and the function get the true value (above) |
 
 - A key or a token stays a sign, also for a condition and a rule.
@@ -200,11 +206,10 @@ A reader of files that sees more than the text (white words in a PDF) hands its 
 The Console shows an area these limits on its first page, beside what is looked for (`CONTENT_CHECK_LIMITS`):
 
 - Text in pictures, scans, sound and video. A text that holds a picture is noted in the record.
-- Names, postal addresses and dates of birth: they have no shape that a rule can check
-  ([ADR 0020](../adr/0020-personal-data-names.md)).
+- Names, postal addresses, dates of birth and the numbers of a person, until the area [asks for them](personal-data.md#switch-it-on). Then a few
+  names in a hundred are still missed.
 - A password without a known shape.
 - A number that is spread over several fields of a system, or written in words.
-- What a person writes beside a yes or a no, and what an approver asks back. The answer to that is looked at.
 - A file that a person gives with an answer, and its name.
 - Orders in other words than the usual ones. Somebody who knows the rules can write around them.
 - The words and patterns of an area in other words, in another language, or spelled letter by letter.

@@ -4,6 +4,7 @@
  */
 
 import type { ContentKind } from '../contracts/index.ts'
+import { People } from './persons.ts'
 import { newTag, signOf } from './signs.ts'
 
 export interface CaseRef {
@@ -22,7 +23,8 @@ export interface ValueToHide {
 export interface HiddenValues {
   /**
    * The signs for these values, in their order. A value that the case knows keeps its sign, also when two programs ask at the
-   * same moment and after a restart. The value is kept as the first one was given.
+   * same moment and after a restart. The value is kept as the first one was given. Names of the same person have the same number, and each
+   * spelling a sign of its own (`persons.ts`).
    */
   signsFor(ref: CaseRef, values: readonly ValueToHide[]): Promise<string[]>
   /** The true values of signs of this case. A sign that it does not know, of another case or of an area, is left out. */
@@ -36,6 +38,7 @@ interface CaseValues {
   counts: Map<ContentKind, number>
   signs: Map<string, string>
   values: Map<string, string>
+  people: People
 }
 
 export class MemoryHiddenValues implements HiddenValues {
@@ -50,15 +53,16 @@ export class MemoryHiddenValues implements HiddenValues {
   async signsFor(ref: CaseRef, values: readonly ValueToHide[]): Promise<string[]> {
     if (values.length === 0) return []
     let known = this.cases.get(this.key(ref))
-    if (!known) this.cases.set(this.key(ref), (known = { tag: this.tag(), counts: new Map(), signs: new Map(), values: new Map() }))
+    if (!known) this.cases.set(this.key(ref), (known = { tag: this.tag(), counts: new Map(), signs: new Map(), values: new Map(), people: new People([], 0) }))
     const { tag, counts, signs, values: kept } = known
     return values.map(({ kind, key, value }) => {
       const id = `${kind}:${key}`
       const old = signs.get(id)
       if (old) return old
-      const number = (counts.get(kind) ?? 0) + 1
+      const next = (counts.get(kind) ?? 0) + 1
+      const { number, last } = kind === 'name' ? known.people.numberFor(value) : { number: next, last: next }
       const sign = signOf(kind, number, tag)
-      counts.set(kind, number)
+      counts.set(kind, last)
       signs.set(id, sign)
       kept.set(sign, value)
       return sign
@@ -76,5 +80,6 @@ export class MemoryHiddenValues implements HiddenValues {
     // the tag and the counts stay: a new value must not get the sign of one that was deleted
     known.signs.clear()
     known.values.clear()
+    known.people = new People([], known.counts.get('name') ?? 0)
   }
 }

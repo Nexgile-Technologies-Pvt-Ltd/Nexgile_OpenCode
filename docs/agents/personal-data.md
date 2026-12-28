@@ -1,0 +1,168 @@
+# Personal data: names, addresses, dates of birth and the numbers of a person
+
+An area can hide who a text is about before a model reads it. The model then works with signs such as `[person 1 kfzqt]`, and the letter, the
+business system and the person who decides get the true values. This page says what is found, how to switch it on, and what is missed.
+Everything else about the checks of texts, the four places and the signs stands in [content-checks.md](content-checks.md).
+
+**Nothing of it is on by itself.** An area that does not ask for it works as before, and no second process runs.
+
+## Switch it on
+
+In the settings of the area ([runtime.md](runtime.md#settings)):
+
+```yaml
+areas:
+  claims:
+    content:
+      places:
+        input: { name: hide, address: hide, birth_date: hide, tax_id: hide, health_id: hide, passport: hide, phone: hide, email: hide }
+        from_outside: { name: hide, address: hide, birth_date: hide, tax_id: hide, health_id: hide, passport: hide, phone: hide, email: hide }
+        to_model: { name: hide, address: hide, birth_date: hide, tax_id: hide, health_id: hide, passport: hide, phone: hide, email: hide }
+      readable:                       # what everybody may read
+        - Harbour Insurance
+        - Lantern Home Cover
+        - Clara Schwarz               # works here
+        - '@harbour.test'             # every mailbox of the company
+      shownToPeople: [name, address, birth_date, health_id]
+```
+
+Each kind has its own choice for each place: `let_through`, `note`, `hide`, `ask` or `refuse`
+([what they mean](content-checks.md#what-an-area-chooses)). A model reads what came in as `input`, what came `from_outside`, and at last
+`to_model`. So hide a kind in all three: what is hidden on the way in stands in no table as it came.
+
+The Console shows on the first page of the area what is looked for, in which texts, what happens with it, and the list of what stays readable.
+
+## What is found
+
+| Kind | What it is | How |
+| --- | --- | --- |
+| `name` | Names of people | By the small model |
+| `address` | Postal addresses, also over several lines | By the small model |
+| `user_name` | The name with which somebody signs in | By the small model, and in fields and columns with such a name |
+| `birth_date` | Dates of birth | A date behind a word such as "born on", in a field or under a head that says so, or in brackets behind a name. "Order of 4 May 1980" is none |
+| `tax_id` | Tax numbers of DE, AT, FR, IT, PL, GB, IN and US | Shape and check digit |
+| `national_id` | Numbers of identity cards and of social insurance: DE, CH, FR, ES, NL, PL, GB, IE, IN, BE, SE, CN, BR | Shape and check digit |
+| `health_id` | Numbers of health insurance: DE, AT, ES, GB, IE, IN, US, the European card | Shape and check digit |
+| `passport` | Passports, also the lines at their foot | Shape, beside a word such as "passport" |
+| `driving_licence` | Driving licences | Shape, beside a word such as "licence" |
+| `number_plate` | Plates of cars | Shape; most beside a word such as "car" |
+| `bank_code` | BIC, bank codes, sort codes, routing numbers, IFSC | Shape, beside their word |
+| `ip_address`, `mac_address` | Addresses of computers and devices | Shape. `1.2.3.4` is a version until a word says that it is an address |
+| `location` | A place on the map | Degrees, plus codes, three words behind `///` |
+
+- A number whose shape many others have, such as nine digits, counts only **beside a word that says what it is**: "tax number", "Reisepass",
+  "NIR". The word may stand before it, in the head of its column, or in the name of its field.
+- Where one number serves for the tax and for the person, as in the Netherlands (BSN), Switzerland (AHV), Spain (DNI) and Ireland (PPS), it is a `national_id`.
+  An area that wants the numbers of a person hidden hides `tax_id`, `national_id` and `health_id` together.
+
+## The small model
+
+Names, addresses and user names have no shape. A small model of our own finds them. It is part of the Runtime, 2 MB large, and needs no graphics card.
+
+- **No text leaves the server for it.** It runs in a process of its own beside the Runtime. This process gets no key and no address of the
+  database, calls nobody, and writes nothing down.
+- **It works together with rules and lists**: words such as "Mrs" and "sincerely", names that are frequent, words that are no names although
+  somebody is called so.
+- **It is made for German, English, French and Spanish.** It also finds most names in Italian, Dutch, Polish and Portuguese texts, which
+  nobody has measured. Names in Arabic, Chinese or other scripts are not found.
+- Whatever changes the model changes what is found. Its version belongs to the version of the Runtime, and `bun test personal-data` prints
+  what it finds.
+
+How it was chosen and made stands in [ADR 0038](../adr/0038-personal-data-by-meaning.md).
+
+### When it cannot run
+
+The process needs 200 MB of free memory. Without it, or when its file is damaged, the kinds `name`, `address` and `user_name` are **not possible
+here**. Then no text goes on without having been looked at:
+
+| What | What happens |
+| --- | --- |
+| An area that asks for one of these kinds | Takes nothing in. A start, an event or an answer gets the answer 503 `names_not_possible`, and nobody loses what they typed |
+| Its runs that are open | Wait, and go on by themselves as soon as the model is there again. No attempt is used up |
+| All other areas | Go on |
+| The Console | Says "Not possible here" beside these kinds |
+| The log | Has `names_not_possible_here` with the areas and the reason |
+
+When the process ends in the middle of a text, it is started again and the text is looked at from its beginning. What was not looked at does not go out.
+
+## Signs of a person
+
+The same person has the same sign in the whole case, so that the model understands who is who:
+
+| In the text | The model reads |
+| --- | --- |
+| Petra Klein | `[person 1 kfzqt]` |
+| Mrs Klein, a line later | `Mrs [person 1.2 kfzqt]` |
+| P. Klein in a table | `[person 1.3 kfzqt]` |
+| Jonas Weber | `[person 2 kfzqt]` |
+
+The number behind the dot stands for another way to write the same name, so that each sign comes back as exactly the words that were there. When
+two people of a case could be meant, such as mother and daughter Klein, the short name gets a number of its own. A first name and a family name in two
+fields of a form count as two people.
+
+A person who writes `[person 1]` into a letter gets no value: a sign has five letters that belong to the case, and brackets of others are taken away.
+
+## Where the true value comes back
+
+| Where | What stands there |
+| --- | --- |
+| The input of an action to a business system, and the text of a letter that it sends | The true value, put in just before the call |
+| The approval, and a question to a person | The true value for whoever may decide about it, and for whoever decided, of the kinds in `shownToPeople` |
+| The same page for everybody else, the lists, the emails about it, the record | The sign |
+| What a model reads | The sign |
+| Conditions and rules of a workflow | [The true value](content-checks.md#what-a-workflow-does-with-it), and only yes, no or the answer of the rule comes out |
+
+`shownToPeople` names the kinds that these people may read. Without it, they read all kinds of the table above, and signs for cards, IBANs, social security
+numbers of the USA, email addresses and phone numbers. A key or a token is never shown. Somebody who has to compare a letter with a passport cannot do
+it with a sign, so think twice before you take a kind out.
+
+**What a person writes beside a yes or a no**, and what they ask back, is looked at before it is kept, by the rules of the area for `input`. When something is
+refused there, the person hears it beside the field and can write it in another way.
+
+When the key of a case is deleted, its signs mean nothing any more, here as everywhere.
+
+## What everybody may read
+
+`readable` keeps the company, its products and its own people readable, with up to 2,000 entries of up to 200 characters:
+
+- An entry counts as a whole: with `Rose & Partner`, "Rose & Partner" stays, and "Petra Rose" is still a person.
+- Small and capital letters, accents and more spaces make no difference.
+- `@harbour.test` keeps every mailbox of this domain readable.
+- Entries hold for names, addresses, user names, email addresses and phone numbers. A tax number or a passport has no reason to stand there.
+
+## How much is found
+
+`bun test personal-data` prints these tables. The texts are made up: 1,000 letters, emails, notes and forms in four languages, with names that are words too (Koch,
+Winter, Price, Lange), names in capitals, over two lines and in two cells, and with towns, companies, products and technical words that are no people.
+
+| Language | Names | Addresses | Dates of birth | User names | Other words hidden by mistake |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| German | 297 of 301 (98.7 %) | 75 of 75 | 34 of 34 | 20 of 20 | 2 of 3,882 (0.05 %) |
+| English | 299 of 302 (99.0 %) | 74 of 74 | 35 of 35 | 20 of 20 | 9 of 3,834 (0.23 %) |
+| French | 300 of 302 (99.3 %) | 74 of 74 | 35 of 35 | 20 of 20 | 10 of 3,753 (0.27 %) |
+| Spanish | 300 of 302 (99.3 %) | 74 of 74 | 35 of 35 | 20 of 20 | 29 of 3,736 (0.78 %) |
+
+The numbers of 34 kinds and countries: 25 of 25 each, and none in the texts without them.
+
+**Read this with care.** These texts were written by the same hand as the rules. In made-up letters, contracts and chats of others that the model was not trained
+with, 1 to 7 of 100 names stayed readable, and in single sentences of an encyclopedia 5 to 16 ([all numbers](../adr/0038-personal-data-by-meaning.md#what-was-measured)).
+So hiding names lowers what the vendor of a model learns about people. It does not take the place of a contract with that vendor, and nobody may promise a
+person that their name is never read.
+
+## What it costs
+
+| | |
+| --- | --- |
+| A page of 3,000 characters | 8 milliseconds more, 14 at most in 95 of 100 pages, on a machine with four processors |
+| A document of a million characters | About 2 seconds, beside everything else that goes on |
+| The same text again, such as the messages before in a long talk with a model | Nothing: what was found is remembered while the program runs, by a digest of the text |
+| Memory | 70 MB for the process, up to 130 MB with a very long document. It starts with the first text and ends after ten minutes without one |
+
+## What is missed
+
+- Some names, as the numbers above say. More often one that stands alone in a short sentence, is a word too, or is written small.
+- Names in Arabic, Chinese, Japanese and other scripts.
+- Who somebody is without a name: "the mayor of Hallstatt", "my neighbour with the red boat".
+- Text in pictures and scans.
+- A number of a country that the table does not name, and one without its word.
+- Everything that an area has put on `let_through`, which is each of these kinds until somebody changes it.

@@ -7,6 +7,7 @@
  * - The decision, its event in the run record and the emails are one transaction. The signal to the run follows, and is sent again until the
  *   engine has it.
  */
+import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
@@ -16,7 +17,7 @@ import {
 import { stopIn } from '../stops/index.ts'
 import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, peopleNamed, scopeOf, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from './deps.ts'
-import { LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, sentenceProblem, type Refused } from './refusals.ts'
+import { contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, sentenceProblem, whyNotTaken, type Refused } from './refusals.ts'
 import { shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
@@ -29,6 +30,9 @@ export const MOST_ASKED_BACK = 20
 const LARGEST_WANTED = 64 * 1024
 const REQUEST_CHANGED = 'The request has changed.'
 const NOBODY_ANSWERED = 'Nobody answered in time. That is a no.'
+
+/** They got the role in the moment between the look at their words and the hold on the row. */
+const LOOK_AGAIN = refused('not_yet', 'This has just come to you. Send it again.')
 
 type Found = { row: ApprovalRow; votes: DecisionRow[] }
 type Answered = { kind: 'taken'; approval: Approval } | { kind: 'late'; approval: Approval } | Refused
@@ -92,20 +96,23 @@ export class PostgresApprovals implements Approvals {
 
   async decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null }): Promise<Answered> {
     const { areaId, approvalId, answer } = input
-    const wanted = input.wanted ?? null
-    const reason = input.reason?.trim() || null
+    let wanted = input.wanted ?? null
+    let reason = input.reason?.trim() || null
     if (answer === 'no' && reason === null) return refused('reason_missing', 'A no needs a reason, so that the others can go on.')
     const bad = reason === null ? null : sentenceProblem(reason)
     if (bad) return bad
     if (answer === 'yes' && wanted !== null) return refused('wanted_with_yes', 'A yes is for exactly what is shown. Say no, and what you want instead.')
     if (JSON.stringify(wanted).length > LARGEST_WANTED || unsaveableIn(wanted)) return refused('wanted_unusable', 'What you want instead is too large, or holds a character that cannot be saved.')
+    const written = reason === null ? null : await this.looked(input, { reason, wanted })
+    if (written?.kind === 'refused') return written
+    if (written) ({ reason, wanted } = written.value)
 
     return await this.change(input, async (tx, row, now, request) => {
       const may = await this.mayDecide(tx, row, input.person)
       // Who is not asked learns nothing more, not even that it was decided
       if (!may.may && (may.why === 'not_here' || may.why === 'not_asked')) return refused(may.why, MAY_NOT[may.why])
       if (row.state !== 'open') return { kind: 'late', row }
-      if (!may.may) return refused(may.why, MAY_NOT[may.why])
+      if (!may.may || (written && !written.note)) return may.may ? LOOK_AGAIN : refused(may.why, MAY_NOT[may.why])
       // A no changes nothing outside, so a stop does not stand in its way. What takes an action back goes on while its run is stopped
       const stop = answer === 'yes' ? await stopIn(tx, { areaId, toolId: request.actionId, ...(!isUndoKey(row.requestKey) && { runId: row.runId }) }) : null
       if (stop) return refused('stopped', `This is stopped now, so it cannot be approved. The reason: ${stop.reason}`)
@@ -127,6 +134,7 @@ export class PostgresApprovals implements Approvals {
         actor: { kind: 'person', id: input.person },
         event: { type: 'approval.said', v: 1, approvalId: row.id, requestKey: row.requestKey, person: input.person, answer, role: may.role, moreNeeded, reason, saw },
       })
+      await this.noteWritten(tx, row, `said:${input.person}`, written?.note)
       if (answer === 'no') return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'refused', reason, now) }
       if (moreNeeded > 0) return { kind: 'taken', row }
       return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'given', null, now) }
@@ -159,11 +167,14 @@ export class PostgresApprovals implements Approvals {
     if (text === '') return refused('question_missing', 'Write what you want to know.')
     const bad = sentenceProblem(text)
     if (bad) return bad
+    const written = await this.looked(input, { text })
+    if (written.kind === 'refused') return written
     return await this.change(input, async (tx, row, now) => {
       const may = await this.mayDecide(tx, row, input.person)
       if (!may.may && (may.why === 'not_here' || may.why === 'not_asked')) return refused(may.why, MAY_NOT[may.why])
       if (row.state !== 'open') return { kind: 'late', row }
-      if (!may.may) return refused(may.why, MAY_NOT[may.why])
+      if (!may.may || !written.note) return may.may ? LOOK_AGAIN : refused(may.why, MAY_NOT[may.why])
+      const { text } = written.value
       const earlier = await listQuestionsAbout(tx, row.id)
       if (earlier.length >= MOST_ASKED_BACK) return refused('too_many_questions', `At most ${MOST_ASKED_BACK} questions are possible here. Say yes or no now.`)
       const id = Bun.randomUUIDv7()
@@ -180,6 +191,7 @@ export class PostgresApprovals implements Approvals {
         toPeople: starters.length > 0 ? starters : null, standIn: null, about: { approvalId: row.id, askedBy: input.person }, askedAt: now, lastStep: null, standInAskedAt: null,
       })
       await askFirst(tx, 'question', (await getQuestion(tx, { id }))!, now)
+      await this.noteWritten(tx, row, `asked:${id}`, written.note)
       return { kind: 'taken', row }
     })
   }
@@ -256,6 +268,30 @@ export class PostgresApprovals implements Approvals {
         if (row?.state === 'open') await finishQuestion(this.deps, tx, row, { state: 'withdrawn', reason }, now)
       }
     }, 'inbox.withdraw')
+  }
+
+  /**
+   * What a person writes goes into rows, the record and emails, and they may have copied what only they can read there: so it is looked at like
+   * everything that comes in (SHP-3). Before the row is held, because it can take longer. Only for somebody who may decide: `note` is null for
+   * the others, who hear why not from `change`.
+   */
+  private async looked<T extends JsonObject>({ areaId, approvalId, person }: { areaId: string; approvalId: string; person: string }, value: T): Promise<{ kind: 'looked'; value: T; note: ContentNote | null } | Refused> {
+    const caseId = await this.deps.store.inArea(areaId, async tx => {
+      const row = await getApproval(tx, approvalId)
+      if (row?.state !== 'open') return null
+      const may = await this.mayDecide(tx, row, person)
+      // a stand-in can be asked in the next moment
+      return may.may || may.why === 'not_yet' ? row.caseId : null
+    }, 'approvals.get')
+    if (caseId === null) return { kind: 'looked', value, note: null }
+    const { value: kept, ...note } = await this.deps.content.check({ areaId, caseId, place: 'input', value })
+    return note.verdict === 'refuse' ? contentRefused(whyNotTaken(note)) : { kind: 'looked', value: kept as unknown as T, note }
+  }
+
+  private async noteWritten(tx: AreaTx, row: ApprovalRow, what: string, note?: ContentNote | null): Promise<void> {
+    if (!note || !saysSomething(note)) return
+    const { event } = noteEvent(row.requestKey, 'input', note)
+    await this.deps.record.appendIn(tx, { scope: scopeOf(tx, row), actor: { kind: 'system' }, eventKey: `content.checked:${row.id}:${what}`, event })
   }
 
   /** What was asked back, with the answers. */

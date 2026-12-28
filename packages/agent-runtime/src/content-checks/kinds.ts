@@ -10,7 +10,7 @@ export interface ContentHit {
   kind: ContentShape
   start: number
   end: number
-  /** The value in one spelling, so that the same card with and without spaces is the same value. */
+  /** A card, an account or a phone number in one spelling, and everything else as it is written. */
   value: string
 }
 

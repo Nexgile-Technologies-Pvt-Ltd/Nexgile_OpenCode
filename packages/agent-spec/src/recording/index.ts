@@ -43,7 +43,7 @@ export const ownValues = (run: { id: string; caseId: string; at: string }, inner
 })
 
 /** The sign of a hidden value, `[card 1 kfzqt]`: the letters are drawn anew for each case (`content-checks/signs.ts` of the Runtime). */
-const SIGN = /\[([a-z]{2,10} \d{1,9}) ([bcdfghjkmnpqrstvwxz]{5})\]/g
+const SIGN = /\[([a-z]{2,10} \d{1,9}(?:\.\d{1,3})?) ([bcdfghjkmnpqrstvwxz]{5})\]/g
 const LETTERS = '${letters}'
 
 /** Puts the names in the place of the values. */

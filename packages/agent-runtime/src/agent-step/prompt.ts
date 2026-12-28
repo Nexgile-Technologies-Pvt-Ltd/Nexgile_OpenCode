@@ -70,8 +70,9 @@ const ACTION_RULE =
 
 const SIGN_RULE =
   'A sign in square brackets, such as "[card 1 ...]" or "[email 2 ...]", stands for a value that you may not see. The ' +
-  'same sign is the same value. Where the value belongs, write the whole sign exactly as you read it: it is replaced ' +
-  'when an action is done. Never make up a value or a sign.'
+  'same sign is the same value. "[person 1 ...]" and "[person 1.2 ...]" are one person, whose name is written in two ' +
+  'ways. Where the value belongs, write the whole sign exactly as you read it: it is replaced when an action is done. ' +
+  'Never make up a value or a sign.'
 
 const HELPER_RULE =
   'Some of your tools are helpers: other agents with a task of their own. A helper knows only what you give it, so give it ' +

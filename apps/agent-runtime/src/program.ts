@@ -6,7 +6,7 @@ import { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
-import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
+import { asksForMeanings, type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, type MeaningFinder, processMeaningFinder, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
 import { pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities, tellKeyEnds } from '@nexgile/agent-runtime/identity'
@@ -109,6 +109,8 @@ export interface ProgramOptions {
   aroundModels?: (client: ModelClient) => ModelClient
   /** The same for the files that people gave with an answer, when an agent reads them. */
   aroundFiles?: InterpreterBase['aroundFiles']
+  /** Finds names and addresses in place of the process that does it. */
+  meanings?: MeaningFinder
   /** What the runs of an area take instead of the package that is installed there. All tests of a package install the same release, and each adds its start. */
   inTest?: ReleasesOptions['inTest']
   /** Shorter times for the lost workers of a test. */
@@ -263,6 +265,16 @@ async function putAreas(settings: Settings, store: Store, log: Log, clock: Clock
 const sayStillOpen = (count: number): string =>
   `is missing, and ${count === 1 ? 'one of its runs is' : `${count} of its runs are`} not over. Put it back: an area keeps its id, and only its "name" can change. To close it, end its runs first with a stop of the whole area, and take it out then. Nothing was changed`
 
+/**
+ * An area that hides names or addresses takes nothing in while they cannot be looked for: with too little memory. The others go on, and this
+ * one does as soon as there is room again, without a new start.
+ */
+async function lookAtMeanings(settings: Settings, meanings: MeaningFinder, log: Log): Promise<void> {
+  const areas = settings.areas.filter(({ content }) => asksForMeanings(content)).map(({ id }) => id)
+  const why = areas.length === 0 ? null : await meanings.whyNot()
+  if (why !== null) log.error('names_not_possible_here', { areas: areas.join(', '), why, needs: 'the area takes nothing in until 200 MB of memory are free' })
+}
+
 export async function startProgram(settings: Settings, options: ProgramOptions = {}): Promise<Program> {
   const { log: ownLog = jsonLog(), clock: ownClock = systemClock, waitForDatabaseMs = 60_000, stopMs = STOP_MS, goodbyeMs = 0, env = process.env } = options
   const recording = settings.development?.recording ?? null
@@ -284,6 +296,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   const store = await openDatabase(settings, objects, waitForDatabaseMs, log, machineClock, options)
   logSender?.start(network.fetch)
   const closing = new AbortController()
+  const meanings = options.meanings ?? processMeaningFinder({ log })
   try {
     // a developer has one program and one machine
     const time = await createSharedTime(machineClock, options.clock || replayClock || settings.development ? null : options.sharedTime ?? (() => store.time()), log)
@@ -298,8 +311,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const policyOf = (area: string): ContentPolicy => policies.get(area) ?? DEFAULT_CONTENT_POLICY
     // the models come later, and nobody asks one before the Runtime is ready
     const askModel: ModelClient['call'] = (request, signal) => models.call(request, signal)
-    const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }), policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf })] })
-    const hidesInName = hidesInNames(policyOf)
+    const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }), policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf })], meanings })
+    const hidesInName = hidesInNames(policyOf, meanings)
+    await lookAtMeanings(settings, meanings, log)
     const { part: filesPart, files } = createFiles({ settings, store, clock, log, fetchFile: (...args) => connectors.fetchFile(...args) })
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, content, files, log, clock })
     const stops = new StoredStops({ store, record, clock })
@@ -350,7 +364,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
     const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, channels: channelsPart, files: filesPart, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, pages: approvedPages, personAccess, tools, sources, signs, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
-    const runtime: Runtime = { settings, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, content, stops, switches, installation, recoveries, identities, releases, network, models, files, starts, eventDoor, workflows, workers, door, channels, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    const runtime: Runtime = { settings, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, files, starts, eventDoor, workflows, workers, door, channels, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })
@@ -405,7 +419,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       const end = performance.now() + 5000
       while (running > 0 && performance.now() < end) await Bun.sleep(20)
       await server.stop(true)
-      await Promise.all([connectors.close(), trySystems.stop()])
+      await Promise.all([connectors.close(), trySystems.stop(), meanings.close()])
       await store.close()
       log.info('stopped', { late: late.join(', ') || null })
       await logSender?.stop()
@@ -414,6 +428,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     return { runtime, url: `http://${settings.listen.host.includes(':') ? `[${settings.listen.host}]` : settings.listen.host}:${server.port}`, stop: () => (stopped ??= stop()) }
   } catch (err) {
     log.error('start_failed', errorWords(err))
+    await meanings.close()
     await store.close()
     await logSender?.stop()
     throw err

@@ -7,6 +7,7 @@ import type { Runtime } from '../runtime.ts'
 import { packageOf } from '../runs/packages.ts'
 import { Fields, fieldsOf, inOrder } from './fields.ts'
 import { mayDecideNow } from './sight.ts'
+import { withTrueValues } from './true-values.ts'
 
 export const AlikeLine = z.object({
   id: Id,
@@ -51,6 +52,9 @@ export async function alikeOf(runtime: Runtime, area: string, person: PersonInAr
   }
   return {
     reason: first.request.together,
-    approvals: shown.map(({ row, request }) => ({ id: row.id, title: row.title, amount: row.amount, input: inOrder(schemaOf(request), request.input) as JsonObject, inputFields: fieldsOf(schemaOf(request)), until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, run: row.runId, ...runNames(runs.get(row.runId)) })),
+    approvals: await Promise.all(shown.map(async ({ row, request }): Promise<AlikeLine> => {
+      const { title, input } = (await withTrueValues(runtime, { area, caseId: row.caseId }, { title: row.title, input: request.input })).view
+      return { id: row.id, title, amount: row.amount, input: inOrder(schemaOf(request), input) as JsonObject, inputFields: fieldsOf(schemaOf(request)), until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, run: row.runId, ...runNames(runs.get(row.runId)) }
+    })),
   }
 }

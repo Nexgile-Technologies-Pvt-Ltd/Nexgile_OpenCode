@@ -7,8 +7,17 @@
  */
 
 import type { ContentKind } from '../contracts/index.ts'
+import { numberOfPerson, personOf } from './persons.ts'
 
-const LABELS: Readonly<Record<ContentKind, string>> = { card: 'card', iban: 'iban', us_ssn: 'ssn', email: 'email', phone: 'phone', secret: 'key', own: 'own' }
+const LABELS: Readonly<Record<ContentKind, string>> = {
+  card: 'card', iban: 'iban', us_ssn: 'ssn', email: 'email', phone: 'phone', secret: 'key', own: 'own',
+  name: 'person', address: 'address', birth_date: 'birthdate', user_name: 'user',
+  tax_id: 'taxid', national_id: 'idnumber', health_id: 'healthid', passport: 'passport', driving_licence: 'licence', number_plate: 'plate', bank_code: 'bank',
+  ip_address: 'ip', mac_address: 'mac', location: 'place',
+}
+const NO_KINDS: ReadonlySet<ContentKind> = new Set()
+/** The kinds of the first version. What looks like one of their signs is always foreign, also without its five letters. */
+const FIRST_LABELS = ['card', 'iban', 'ssn', 'email', 'phone', 'key', 'own']
 /** Without vowels, so that they make no word, and without letters that are taken for another one. */
 const LETTERS = 'bcdfghjkmnpqrstvwxz'
 const TAG_LENGTH = 5
@@ -17,12 +26,15 @@ const TAG_LENGTH = 5
  * Our own signs, also as a model may give them back: escaped in Markdown, in capitals, with another space. Markdown escapes both brackets:
  * a backslash before the first one alone belongs to the text, as in the path of a file.
  */
-const SIGN = new RegExp(String.raw`(?:\\(?=\[[^\]\\]{1,40}\\\]))?\[(${Object.values(LABELS).join('|')})[ \u00A0](\d{1,9})[ \u00A0]([${LETTERS}]{${TAG_LENGTH}})\\?\]`, 'gi')
+const SIGN = new RegExp(String.raw`(?:\\(?=\[[^\]\\]{1,40}\\\]))?\[(${Object.values(LABELS).join('|')})[ \u00A0](\d{1,9}(?:\.\d{1,3})?)[ \u00A0]([${LETTERS}]{${TAG_LENGTH}})\\?\]`, 'gi')
 /** What a person or a program outside wrote to look like one. */
-const LIKE_A_SIGN = new RegExp(String.raw`\[\s{0,5}((?:${Object.values(LABELS).join('|')})\s{1,5}\d{1,9})(?:\s{1,5}[a-z]{${TAG_LENGTH}})?\s{0,5}\\?\]`, 'gi')
+const LIKE_A_SIGN = new RegExp(String.raw`\[\s{0,5}((?:${Object.values(LABELS).join('|')})\s{1,5}\d{1,9}(?:\.\d{1,3})?)(\s{1,5}[a-z]{${TAG_LENGTH}})?\s{0,5}\\?\]`, 'gi')
 
+/** `number`: for a name, person and spelling in one (`persons.ts`). */
 export function signOf(kind: ContentKind, number: number, tag: string): string {
-  return `[${LABELS[kind]} ${number} ${tag}]`
+  if (kind !== 'name') return `[${LABELS[kind]} ${number} ${tag}]`
+  const { person, spelling } = personOf(number)
+  return `[${LABELS[kind]} ${person}${spelling === 1 ? '' : `.${spelling}`} ${tag}]`
 }
 
 /** The letters of a new case. 19^5 are about 2.5 million: enough that a guess fails and is seen. */
@@ -43,16 +55,22 @@ export interface SignPlace {
   /** As this Runtime writes it. */
   sign: string
   kind: ContentKind
-  /** Counts the values of this kind in the case. */
+  /** Counts the values of this kind in the case; for a name, person and spelling in one (`persons.ts`). */
   number: number
 }
 
 /** The signs in a text of our own side: an action's input, a model's answer. */
 export function signsIn(text: string): SignPlace[] {
   if (!text.includes('[')) return []
-  return [...text.matchAll(SIGN)].map((match) => {
+  return [...text.matchAll(SIGN)].flatMap((match) => {
     const kind = (Object.keys(LABELS) as ContentKind[]).find((k) => LABELS[k] === match[1]!.toLowerCase())!
-    return { start: match.index, end: match.index + match[0].length, sign: signOf(kind, Number(match[2]), match[3]!.toLowerCase()), kind, number: Number(match[2]) }
+    const [count, spelling] = match[2]!.split('.').map(Number) as [number, number | undefined]
+    // only a name has spellings
+    if (kind !== 'name' && spelling !== undefined) return []
+    const number = kind === 'name' ? numberOfPerson(count, spelling ?? 1) : count
+    // no case has so many, and the database could not even look for it
+    if (number > 2_147_483_647) return []
+    return [{ start: match.index, end: match.index + match[0].length, sign: signOf(kind, number, match[3]!.toLowerCase()), kind, number }]
   })
 }
 
@@ -64,13 +82,16 @@ const LIKE_A_BORDER = /<(?=[\s/]{0,20}data-[0-9a-f]{4,64}\b)/gi
 
 /**
  * A text from outside without anything that looks like a sign or like the border around a text from outside: the brackets
- * go, and with them the meaning.
+ * go, and with them the meaning. `[address 2]` without the five letters is a footnote in most texts: it counts only where the area hides
+ * addresses (`kinds`).
  */
-export function withoutForeignSigns(text: string): { text: string; count: number } {
+export function withoutForeignSigns(text: string, kinds: ReadonlySet<ContentKind> = NO_KINDS): { text: string; count: number } {
   let count = 0
   let out = text
   if (out.includes('[')) {
-    out = out.replace(LIKE_A_SIGN, (_, words: string) => {
+    out = out.replace(LIKE_A_SIGN, (written, words: string, tag: string | undefined) => {
+      const label = /^[a-z]+/i.exec(words)![0].toLowerCase()
+      if (tag === undefined && !FIRST_LABELS.includes(label) && ![...kinds].some((kind) => LABELS[kind] === label)) return written
       count++
       return `(${words.replace(/\s+/g, ' ')})`
     })
