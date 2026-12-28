@@ -133,15 +133,16 @@ beforeAll(() => {
 })
 afterAll(() => { rmSync(made, { recursive: true, force: true }) })
 
+/** A port that is free now, and the next one too: the application of a thread gets the one after the setting's. */
 async function freePort(): Promise<number> {
+  const free = (port: number) => new Promise<boolean>(resolve => {
+    const server = createServer()
+    server.once('error', () => resolve(false))
+    server.listen(port, '0.0.0.0', () => server.close(() => resolve(true)))
+  })
   for (;;) {
     const port = 20_000 + Math.floor(Math.random() * 30_000)
-    const ok = await new Promise<boolean>(resolve => {
-      const server = createServer()
-      server.once('error', () => resolve(false))
-      server.listen(port, '0.0.0.0', () => server.close(() => resolve(true)))
-    })
-    if (ok) return port
+    if (await free(port) && await free(port + 1)) return port
   }
 }
 
