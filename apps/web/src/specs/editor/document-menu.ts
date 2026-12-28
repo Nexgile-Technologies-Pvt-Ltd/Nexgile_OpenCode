@@ -87,8 +87,8 @@ export function useOwnBarOfPage(): OwnBar | null {
 /** Whether the page has such a menu: a component whose buttons are all in it may have nothing left to draw. */
 export const useHasDocumentMenu = (): boolean => useContext(DocumentMenuContext) !== null
 
-/** The entries in the groups of the menu. A group without an entry is not there. */
-export function menuGroups(entries: readonly DocumentMenuEntry[], labelOf: (group: DocumentMenuGroup) => string): PageBarGroup[] {
+/** The entries in the groups of the menu, each with its other words (`also-called.ts`). A group without an entry is not there. */
+export function menuGroups(entries: readonly DocumentMenuEntry[], labelOf: (group: DocumentMenuGroup) => string, alsoOf: (id: string) => string | undefined = () => undefined): PageBarGroup[] {
   const orderOf = (entry: DocumentMenuEntry) => entry.order ?? FEATURE_ORDER
-  return DOCUMENT_MENU_GROUPS.map((id) => ({ id, label: labelOf(id), entries: entries.filter((entry) => entry.group === id).sort((a, b) => orderOf(a) - orderOf(b)) })).filter((group) => group.entries.length > 0)
+  return DOCUMENT_MENU_GROUPS.map((id) => ({ id, label: labelOf(id), entries: entries.filter((entry) => entry.group === id).sort((a, b) => orderOf(a) - orderOf(b)).map((entry) => ({ ...entry, also: entry.also ?? alsoOf(entry.id) })) })).filter((group) => group.entries.length > 0)
 }

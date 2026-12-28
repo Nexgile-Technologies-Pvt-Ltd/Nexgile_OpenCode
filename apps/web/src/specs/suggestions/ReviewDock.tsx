@@ -30,6 +30,9 @@ import { useChatChanges } from '../agent/chat/changes-live'
 import { GoesOn } from '../agent/chat/TodoCard'
 import { requestApprove, useSpecApprovals } from '../approvals/store'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
+import { inOrder, isOpenFinding } from '../comments/kinds'
+import { useDocumentComments, useFindings } from '../comments/useFindings'
+import { useGoThrough } from '../comments/walk/useGoThrough'
 import { MoreMenu, type PageBarGroup } from '../components/PageBar'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { choosingWords } from '../editor/chosen-words'
@@ -91,6 +94,11 @@ export interface ReviewDockViewProps {
   undoWaits?: boolean
   /** The file that the person may approve now, once nothing is left in it. */
   approveFile: string | null
+  /** Flags that are open in the document: they come before the approval. */
+  flags?: number
+  /** The questions about the flags stand beside the text already. */
+  isAskedAboutFlags?: boolean
+  onFlags?(): void
   note: DockNote | null
   problem: string | null
   problemAction?: ReactNode
@@ -151,7 +159,9 @@ export function ReviewDockView(props: ReviewDockViewProps) {
   const isEmpty = total === 0
   const isDone = isEmpty && !props.isReading
   const { accept: accepted, reject: rejected } = props.decided
-  const decidedWords = [accepted > 0 && t('specs.suggestions.dock.accepted', { count: accepted }), rejected > 0 && t('specs.suggestions.dock.rejected', { count: rejected })].filter(Boolean).join(', ')
+  // the bar is about what is left here: with another document next, or other changes, the flags wait for their turn
+  const flags = isDone && props.hidden === 0 && props.next === null ? (props.flags ?? 0) : 0
+  const decidedWords = [accepted > 0 && t('specs.suggestions.dock.accepted', { count: accepted }), rejected > 0 && t('specs.suggestions.dock.rejected', { count: rejected }), flags > 0 && t('specs.suggestions.dock.flags', { count: flags })].filter(Boolean).join(', ')
   const isWaiting = busy !== null
   const place = props.place !== null && props.place.documents > 1 ? props.place : null
   return (
@@ -198,13 +208,14 @@ export function ReviewDockView(props: ReviewDockViewProps) {
             <span className="review-dock-words" data-dock-all-decided="">
               <CircleCheck aria-hidden="true" />
               <span>
-                <strong>{props.hidden > 0 ? t('specs.suggestions.dock.noneOfThese') : props.next !== null ? t('specs.suggestions.dock.allDecidedHere') : t('specs.suggestions.dock.allDecided')}</strong>
+                <strong>{props.hidden > 0 ? t('specs.suggestions.dock.noneOfThese') : props.next !== null ? t('specs.suggestions.dock.allDecidedHere') : flags > 0 ? t('specs.suggestions.dock.allChangesDecided') : t('specs.suggestions.dock.allDecided')}</strong>
                 {decidedWords !== '' && <span data-dock-decided={`${accepted}/${rejected}`}> {decidedWords}</span>}
               </span>
             </span>
             {props.hidden > 0 && <DockButton onClick={props.onShowAll} data={{ 'data-dock-show-all': '' }}>{t('specs.suggestions.dock.showOthers', { count: props.hidden })}</DockButton>}
             {props.undo !== null && <DockButton hint={props.undo} busy={busy === 'undo'} off={isWaiting || props.undoWaits === true} onClick={props.onUndo} data={{ 'data-dock-undo': '' }}>{t('specs.suggestions.dock.undo')}</DockButton>}
-            {props.approveFile !== null && <DockButton look="main" onClick={props.onApprove} data={{ 'data-dock-approve': '' }}>{t('specs.approvals.actions.approveFile', { file: props.approveFile })}</DockButton>}
+            {flags > 0 && !props.isAskedAboutFlags && <DockButton look="main" onClick={() => props.onFlags?.()} data={{ 'data-dock-flags': String(flags) }}>{t('specs.alerts.goThrough', { count: flags })}</DockButton>}
+            {flags === 0 && props.approveFile !== null && <DockButton look="main" onClick={props.onApprove} data={{ 'data-dock-approve': '' }}>{t('specs.approvals.actions.approveFile', { file: props.approveFile })}</DockButton>}
           </div>
         )}
         <div className="review-dock-end">
@@ -357,6 +368,11 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const mac = deps.mac ?? isMac
   const navigate = deps.navigate ?? navigateShell
   const me = useSession().session?.user.id ?? null
+
+  // a flag is a question about the text: whoever approves it answers that first
+  const comments = useDocumentComments(ctx)
+  const { threads, all: flags, positions: places } = useFindings(comments)
+  const { isWalking, go } = useGoThrough(ctx, comments)
 
   // ── what waits in the text ─────────────────────────────────────────────────
   const records = useMemo(() => deps.records ?? suggestionRecordsFor(client, orgId, documentId), [client, documentId, orgId, deps.records])
@@ -602,7 +618,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     const nextId = changeAfter(settling.order, new Set(gone), new Set(list.map((r) => r.id)))
     if (nextId === null) {
       if (settling.from !== 'text') focusNext.current = { until: Date.now() }
-      announce([settling.said, nextDocument ? t('specs.suggestions.dock.allDecidedHere') : t('specs.suggestions.dock.allDecided'), nextDocument && t('specs.suggestions.dock.nextDocument', { name: changedDocumentName(nextDocument, t) })].filter(Boolean).join(' '))
+      announce([settling.said, nextDocument ? t('specs.suggestions.dock.allDecidedHere') : flags > 0 ? `${t('specs.suggestions.dock.allChangesDecided')} ${t('specs.suggestions.dock.flags', { count: flags })}.` : t('specs.suggestions.dock.allDecided'), nextDocument && t('specs.suggestions.dock.nextDocument', { name: changedDocumentName(nextDocument, t) })].filter(Boolean).join(' '))
       return
     }
     show(nextId, { ...(settling.from === 'card' ? { focus: settling.decision } : {}), select: settling.from === 'text' })
@@ -813,6 +829,12 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         undo={last && undoWords(last, t)}
         undoWaits={unanswered > 0}
         approveFile={approvePhase ? documentName(approvePhase) : null}
+        flags={flags}
+        isAskedAboutFlags={isWalking}
+        onFlags={() => {
+          const flag = inOrder(threads.filter(isOpenFinding), places, 'text')[0]
+          if (flag) void go(flag.id)
+        }}
         note={note}
         problem={problem?.key ?? null}
         problemAction={problem && problem.ids.length > 0 ? <WriteRequestLink errorKey={problem.key} suggestionIds={problem.ids} documentId={documentId} /> : null}

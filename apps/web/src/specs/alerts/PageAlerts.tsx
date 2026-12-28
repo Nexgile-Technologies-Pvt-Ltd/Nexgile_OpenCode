@@ -9,18 +9,16 @@
  * - Who may do nothing about it tells the person who looks after the page.
  * - `?alert=<kind>` (the home, a notification) puts that card first.
  */
-import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PAGE_ALERT_REASONS, type AnswerPageAlertBody, type PageAlert, type PageAlertKind, type PageAlerts as Alerts } from '@nexgile/platform-client'
 import { codeOf, reasonOf } from '../../shell/errors'
-import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
-import { openThread } from '../comments/attach'
 import { differenceSheet } from '../comments/OpenDifference'
 import { useDocumentComments } from '../comments/useFindings'
-import { mayWalk, walkStoreFor } from '../comments/walk/useWalk'
+import { useGoThrough, useHasWalk } from '../comments/walk/useGoThrough'
 import type { PieceAction } from '../components/piece-actions'
 import { openSheet } from '../components/sheet-address'
 import { DocumentAlertsContext, useDocumentAlerts, type DocumentAlert } from '../editor/DocumentAlerts'
@@ -162,20 +160,15 @@ function useAskedAlert(): PageAlertKind | null {
   return asked
 }
 
-const useHasWalk = (ctx: SpecDocumentContext): boolean => useFlag('specs.suggestion_answers', ctx.orgId) && mayWalk(ctx)
-
 /** What the button of each kind does. Null: the page has nothing yet that does it. */
 function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAction | null {
   const { t } = useTranslation()
   const org = useOptionalCurrentOrg()
-  const reveal = useDocumentFrame()?.reveal
   const menu = useContext(DocumentMenuContext)
   // an entry of the menu comes with what the page reads: the card is drawn again then
   const entries = new Set(usePageList(menu).map(({ id }) => id))
   const comments = useDocumentComments(ctx)
-  const walk = walkStoreFor(platform, comments)
-  const isWalking = useSyncExternalStore(walk.subscribe, () => walk.snapshot().isOpen, () => false)
-  const hasWalk = useHasWalk(ctx)
+  const { isWalking, go } = useGoThrough(ctx, comments)
   const [slug, key] = [org?.slug ?? null, projectKeyOfPage()]
   const place = slug !== null && key !== null ? { slug, key: decodeURIComponent(key) } : null
 
@@ -192,11 +185,7 @@ function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAct
         return {
           label: t('specs.alerts.goThrough', { count: alert.count }),
           data: { 'data-alert-walk': '' },
-          onPress: async () => {
-            if (!hasWalk) return openThread(comments, alert.threadId)
-            reveal?.('comments')
-            await walk.start()
-          },
+          onPress: () => go(alert.threadId),
         }
       case 'untested':
         if (!ctx.withoutAgent && draftFlagsOn(ctx.orgId)) return { label: t('specs.alerts.draftTests'), onPress: () => draftTestCases(ctx), data: { 'data-alert-draft-tests': '' } }

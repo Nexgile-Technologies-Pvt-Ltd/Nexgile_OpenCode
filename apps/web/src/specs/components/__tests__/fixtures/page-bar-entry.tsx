@@ -69,9 +69,9 @@ function Fixture() {
         menu={shown.hasMenu ? [
           { id: 'go', label: 'Go to', entries: [{ id: 'history', label: 'History', icon: History, href: '/history' }, { id: 'search', label: 'Search', icon: Search, onSelect: run('search') }] },
           { id: 'this', label: 'This page', entries: [
-            { id: 'link', label: 'Copy link', icon: Link2, onSelect: run('link') },
+            { id: 'link', label: 'Copy link', also: 'share, address, insert elsewhere', icon: Link2, onSelect: run('link') },
             shown.leadsOn && { id: 'next', label: 'Next page', onSelect: () => setShown(before => ({ ...before, bar: before.bar + 1 })) },
-            { id: 'watch', label: 'Watch', checked: true, onSelect: run('watch') },
+            { id: 'watch', label: 'Watch', also: 'look at it, follow', checked: true, onSelect: run('watch') },
             { id: 'archive', label: 'Archive', icon: Archive, danger: true, notNow: 'Only an admin can do this', onSelect: run('archive') },
           ] },
           { id: 'many', label: 'Add to the text', entries: Array.from({ length: shown.many }, (_, index) => ({ id: `add-${index + 1}`, label: `Insert part ${index + 1}`, onSelect: run(`add-${index + 1}`) })) },
