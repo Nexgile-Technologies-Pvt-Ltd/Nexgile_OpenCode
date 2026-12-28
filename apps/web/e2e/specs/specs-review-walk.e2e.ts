@@ -16,6 +16,7 @@ import type { Page, Route } from '@playwright/test'
 import type { SpecCommentThread, Suggestion } from '@nexgile/platform-client'
 import { lastUserText } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { closeMessages } from '../support/notices.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { sideways } from '../support/sideways.ts'
@@ -45,6 +46,8 @@ const threads = async (team: SpecsTeam, documentId: string): Promise<SpecComment
 const suggestions = async (team: SpecsTeam, documentId: string): Promise<Suggestion[]> => (await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items
 
 async function openPage(page: Page, team: SpecsTeam, { target }: { target: Pick<FindingsPage['target'], 'project' | 'spec'> }, query = ''): Promise<void> {
+  // a message about somebody else's answer covers the buttons of the card
+  await closeMessages(page)
   await openDocument(page, team, target, 'requirements', query)
   await showThisPage(page)
   if (!query) await commentsTab(page).click()
