@@ -24264,6 +24264,7 @@
   "specs.oldSystem.repositories.tooMany": "Choose at most {{max}} repositories.",
   "specs.oldSystem.size": "{{languages}}, {{size}}",
   "specs.oldSystem.sort.how": "When the code is read, two agents say of each piece whether it is about the business or only technical. Where they do not agree, a person decides.",
+  "specs.oldSystem.spent": "{{spent}} so far",
   "specs.oldSystem.standsAt": "{{step}}: {{state}}",
   "specs.oldSystem.state.allDone": "All steps are done",
   "specs.oldSystem.state.done": "done",
