@@ -23,6 +23,12 @@ const LOCK = 7_241_994
 const LOCK_TIMEOUT = '10s'
 const STATEMENT_TIMEOUT = '30min'
 
+/**
+ * More than pgvector takes by itself. A form that stands in thousands of documents is a group of vectors that are nearly the same, and with fewer
+ * ties the index does not find its way out of such a group: a question got parts that have nothing to do with it.
+ */
+const TIES = { neighbours: 32, chosenFrom: 200 }
+
 export type IndexesMade = { support: VectorSupport; made: string[]; problem: string | null }
 
 /** Rejects only when the database is away. An index that cannot be made is a `problem`, and the next run tries again. */
@@ -36,7 +42,7 @@ export async function makeSearchIndexes(ownerUrl: string): Promise<IndexesMade> 
       try {
         await conn`select set_config('lock_timeout', ${LOCK_TIMEOUT}, false), set_config('statement_timeout', ${STATEMENT_TIMEOUT}, false)`
         await conn`select pg_advisory_lock(${LOCK})`
-        return { support, made: await ensureVectorIndexes(conn, { name: 'search_vectors', lengths: VECTOR_SIZES }), problem: null }
+        return { support, made: await ensureVectorIndexes(conn, { name: 'search_vectors', lengths: VECTOR_SIZES, ties: TIES }), problem: null }
       } catch (err) {
         return { support, made: [], problem: `SQLSTATE ${sqlState(err) ?? 'unknown'}` }
       }

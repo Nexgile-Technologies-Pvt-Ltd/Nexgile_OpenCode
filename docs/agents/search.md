@@ -132,10 +132,10 @@ No question was worse off with `both` than with words. Of 20 questions that the 
 | Parts in one package | Words | Meaning | Both |
 | --- | --- | --- | --- |
 | 20,000, with pgvector | 80 ms | 10 ms | 76 ms |
-| 100,000, with pgvector | 133 ms | 18 ms | 145 ms |
+| 100,000, with pgvector | 132 ms | 28 ms | 132 ms |
 | 50,000, without pgvector | 107 ms | 47 ms | 118 ms |
 
-The index does not look at every vector. Of the ten parts that are really the nearest, it found 99.8 of 100 in the made-up ones, and 99.2 of 100 in 1,959 parts of real texts.
+The index does not look at every vector. Of the ten parts that are really the nearest, it found all in the made-up ones, also beside hundreds of texts that are nearly the same, such as a form that stands in many documents. For that, it ties each vector to 32 others and looks at 1,000 of them for a question. PostgreSQL needed 2 minutes and 31 seconds to make it over 100,000 parts at once, with `maintenance_work_mem` at its 64 MB. With more, it is quicker.
 
 **How long does it take to read documents?** The model on this machine read 1,000 pages of 1,800 characters in 5 minutes and 54 seconds with four processes: 5.5 parts of 900 characters in a second. The processors are the limit: each of them reads about 400 tokens in a second, whatever the way of asking. A text that is there already is not read again.
 
