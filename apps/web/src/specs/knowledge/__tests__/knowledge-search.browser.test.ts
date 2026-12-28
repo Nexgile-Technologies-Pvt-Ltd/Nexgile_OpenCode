@@ -68,6 +68,8 @@ describe.skipIf(fixture.isMissing)('the search of Knowledge', () => {
       await page.evaluate(() => (window as unknown as KnowledgeSearchPage).again())
       await asked(page, ['org', 'org', 'passages', 'passages', 'project', 'project'], 'price')
       await answer(page, 'price', { project: [], org: [], passages: null })
+      // time enough to draw it
+      await page.evaluate(() => new Promise((done) => setTimeout(done, 100)))
       expect(await words(page)).toBe('searching')
       await answer(page, 'price', { project: [], org: [], passages: ['Returns'] })
       await shows(page, 'price: Returns; no name')
