@@ -197,6 +197,8 @@ test('one press opens each of the five; the pull request is a link of its own; w
   await expect(line(page, 'automation_run').locator('[data-work-side]')).toContainText(w('waits.yourDecision'))
   await expect(line(page, 'automation_run').locator('[data-work-below]')).toContainText('and 1 more decision')
   await expect(line(page, 'cloud_run').locator('[data-work-side]')).toHaveText(new RegExp(`^${w('video', { time: '0:48' })}, 2[56] minutes ago$`))
+  // as it is shown: no space is lost between the two links
+  expect(await line(page, 'cloud_run').locator('[data-work-words]').innerText()).toMatch(/^Built OPEN-\d+, pull request 211/)
   const pullRequest = line(page, 'cloud_run').locator('[data-work-pull-request]')
   await expect(pullRequest).toHaveAttribute('href', 'https://github.com/shop/shop/pull/211')
   await expect(pullRequest).toHaveAttribute('target', '_blank')

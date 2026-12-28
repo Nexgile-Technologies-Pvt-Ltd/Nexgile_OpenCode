@@ -85,8 +85,9 @@ function Line({ work, place, now, locale }: { work: AgentWork; place: HomePlace;
   const { t } = useTranslation()
   const { icon: Icon, look } = STATE_ICONS[work.state]
   const parts = workParts(work, t, locale)
-  // The pull request stands at the end, behind the words that lead to the run
-  const at = parts.findIndex((part) => part.is === 'pullRequest')
+  // The pull request stands at the end, behind the words that lead to the run; the comma between them is of neither link
+  const pullRequest = parts.findIndex((part) => part.is === 'pullRequest')
+  const at = pullRequest > 1 && parts[pullRequest - 1]!.is === 'plain' ? pullRequest - 1 : pullRequest
   const [own, behind] = at < 0 ? [parts, []] : [parts.slice(0, at), parts.slice(at)]
   const href = workHref(work, place)
   const below = belowWords(work, t, locale)
