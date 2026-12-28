@@ -12,7 +12,7 @@
  *   spec with its documents, written with `seedDocument`;
  * - GRN-5.1: its feature documents, each moved under its parent as `features/tree.json` says (parents first);
  * - the comments on the specs' documents (GRN-3.1), each a thread the team's owner starts on its passage, with its
- *   replies and resolved when the fixture's is (KB-4);
+ *   replies and resolved when the fixture's is (KB-4), of its kind and with the reason when it is not a problem (RVW-3);
  * - its knowledge notes, waited for until they are indexed (Ready), so `search_knowledge` finds them;
  * - its test cases, with the keys the fixture gives them (`TC-1`).
  *
@@ -108,10 +108,12 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
     expect(documentId, 'the comment is on a document of the fixture').toBeTruthy()
     // the fixture names its author; on the stack the team's owner writes it, the body unchanged. Its quote is Markdown,
     // and a comment is put on the words as they are read
-    const thread = await client.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: documentId! }, body: { anchor: c.quote ? { type: 'quote', quote: { exact: plainRuleText(c.quote) } } : { type: 'document' }, body: c.body } })
+    const thread = await client.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: documentId! }, body: { anchor: c.quote ? { type: 'quote', quote: { exact: plainRuleText(c.quote) } } : { type: 'document' }, body: c.body, ...(c.kind ? { kind: c.kind } : {}) } })
     // KB-4: its replies, then resolved when the fixture's thread is (the dates are the stack's own)
-    for (const r of c.replies) await client.call('specs.comments.reply', { params: { orgId: team.orgId, threadId: thread.id }, body: { body: r.body } })
-    if (c.status === 'resolved') await client.call('specs.comments.resolve', { params: { orgId: team.orgId, threadId: thread.id } })
+    // RVW-3: the last reply of a finding that is not a problem is the reason
+    const reason = c.notAProblem ? c.replies.at(-1)!.body : null
+    for (const r of reason ? c.replies.slice(0, -1) : c.replies) await client.call('specs.comments.reply', { params: { orgId: team.orgId, threadId: thread.id }, body: { body: r.body } })
+    if (c.status === 'resolved') await client.call('specs.comments.resolve', { params: { orgId: team.orgId, threadId: thread.id }, ...(reason ? { body: { notAProblem: reason } } : {}) })
     threads.push({ id: thread.id, documentId: documentId!, quote: c.quote, body: c.body, status: c.status })
   }
   const noteIds: Record<string, string> = {}

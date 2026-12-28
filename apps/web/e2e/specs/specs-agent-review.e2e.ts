@@ -15,17 +15,27 @@
  *   the agent's threads on their passages (the Agent badge, a Conflict whose link is the requirements' page). The
  *   Viewer reads the threads; their own chat with Review design chosen writes nothing: the server refuses each of
  *   its two comments for the Viewer's role, and no thread is added.
+ *
+ * RVW-3, on the skills' test set (`specs-projects/greenfield-findings`, whose "Basket merge" is the page of the target picture):
+ * without an AI connection the drawer says what to do. The review leaves 2 that contradict, 3 that are missing and 2 unclear, each with its
+ * kind, its other place and its change in fields and no label in the text; the document stays as it is. After one is called not a problem,
+ * two people review at the same moment: nothing is added, and the agent hears the reason. A project's own old copy of the skill, which
+ * writes labels, still gets kinds. What a model calls wrongly, or about a document that the person may not read, is refused and leaves nothing.
+ * A clean document gets no comment.
  */
 import type { Page } from '@playwright/test'
-import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { scoreFindings, PLANTED_FINDINGS } from '@nexgile/spec-model/skills/examples/review-findings'
+import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { documentAction, documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
-import { buildSkillProject } from './support/skill-projects.ts'
-import { addProjectMember, clientOf, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { bar, cards } from './support/findings.ts'
+import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
+import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -279,5 +289,236 @@ test.describe('GRN-4.3: a review run from the toolbar, with runner containers', 
     expect(viewerResults).toHaveLength(2)
     for (const result of viewerResults) expect(result).toMatch(/forbidden|role|not allowed|may not|cannot/i)
     expect(await threads()).toHaveLength(2)
+  })
+})
+
+/** How often the model answered since the person's last message. */
+function answersSoFar(body: unknown): number {
+  const roles = ((body as { messages?: Array<{ role?: string }> }).messages ?? []).map((m) => m.role)
+  return roles.slice(roles.lastIndexOf('user') + 1).filter((role) => role === 'assistant').length
+}
+
+/** A tool call of the scripted model, by the tool's own name: the runner offers it with its server's name in front. */
+type Call = { name: string; arguments: Record<string, unknown> }
+const offeredAs = (body: unknown, call: Call) => ({ ...call, name: offeredToolName(body, new RegExp(`${call.name}$`)) ?? call.name })
+
+/** The comments that the skill says to write on the planted findings of a document of the test set. */
+function commentsOnPlanted(built: BuiltSkillProject, at: string): Call[] {
+  const idOf = (place: string) => {
+    const [spec, kind] = place.split('/')
+    return built.documentIds[built.fixture.documents.find((d) => (kind ? d.spec?.slug === spec && d.kind === kind : d.kind === place))!.id]!
+  }
+  return PLANTED_FINDINGS.filter((f) => f.document === at).map((f) => ({
+    name: 'comment_on_document',
+    arguments: {
+      document: idOf(at),
+      quote: { exact: f.passages[0]! },
+      kind: f.kind,
+      body: f.says,
+      ...(f.other?.document ? { other: { documentId: idOf(f.other.document), ...(f.other.anchor ? { anchor: f.other.anchor } : {}), quote: f.other.quote } } : {}),
+      ...(f.offer ? { offer: { change: f.offer.change, text: f.offer.text, label: f.offer.label } } : {}),
+    },
+  }))
+}
+
+/** Sends the review of the open document as **Review with agent** writes it, and waits for the answer. */
+async function review(page: Page, says: string): Promise<void> {
+  await runDocumentAction(page, ACTION)
+  await expect(box(page)).toHaveValue(REQUEST)
+  await drawer(page).locator('[data-chat-send]').click()
+  const answer = drawer(page).locator('[data-chat-message="agent"]').last()
+  await expect(answer).toHaveAttribute('data-answer-status', 'done', { timeout: 420_000 })
+  await expect(answer).toContainText(says)
+  await drawer(page).locator('[data-agent-drawer-close]').click()
+}
+
+test.describe('RVW-3: the review writes kinds, other places and changes, with runner containers', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+  const people = [
+    { email: EDITOR, orgRole: 'editor' },
+    { email: COMMENTER, orgRole: 'editor' },
+  ] as const
+  const LEFT = 'I left 7 comments: 2 contradict, 3 missing, 2 unclear.'
+  const REASON = 'Both numbers are shown, and the customer picks one.'
+
+  test('the page of the picture gets 2 contradict, 3 missing and 2 unclear; after "Not a problem" a review of two people at once adds nothing', async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
+    test.setTimeout(900_000)
+    let built: BuiltSkillProject | null = null
+    const results: string[][] = []
+    const model = await scriptedModel((body) => {
+      if (!built || !offeredToolName(body, /comment_on_document$/) || !lastUserText(body).includes(REQUEST)) return undefined
+      const document = built.documentIds[built.fixture.documents.find((d) => d.spec?.slug === 'basket-merge')!.id]!
+      const step = answersSoFar(body)
+      if (step === 0) return { toolCalls: [{ name: 'list_document_comments', arguments: { document } }, { name: 'read_spec_document', arguments: { document } }].map((c) => offeredAs(body, c)) }
+      if (step === 1) return { toolCalls: commentsOnPlanted(built, 'basket-merge/requirements').map((c) => offeredAs(body, c)) }
+      results.push(toolResultTexts(body))
+      return { content: LEFT }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [...people])
+    consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    await setNewScreens(team, true)
+    const made = await buildSkillProject(team, 'greenfield-findings', { editor: EDITOR, fakeGithub })
+    built = made
+    await addProjectMember(team, made.projectId, COMMENTER, 'commenter')
+    const documentId = made.documentIds[made.fixture.documents.find((d) => d.spec?.slug === 'basket-merge')!.id]!
+    const savedId = made.documentIds[made.fixture.documents.find((d) => d.spec?.slug === 'saved-basket')!.id]!
+    const path = `${specsPaths.project(team.orgSlug, made.key)}/s/basket-merge/requirements`
+    const threads = async () => (await clientOf(team).call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items
+    const before = await storedMarkdown(team, documentId)
+
+    // no AI connection yet: the drawer says so, and nothing can be sent
+    const editor = team.people[EDITOR]!.page
+    await editor.setViewportSize({ width: 1440, height: 900 })
+    await openAt(editor, path)
+    await runDocumentAction(editor, ACTION)
+    await expect(drawer(editor)).toContainText(/AI connection/i)
+    await expect(drawer(editor).locator('[data-chat-send]')).toHaveCount(0)
+    await drawer(editor).locator('[data-agent-drawer-close]').click()
+    await shareConnection(team, model)
+    await openAt(editor, path)
+
+    await review(editor, LEFT)
+    const written = await threads()
+    const planted = PLANTED_FINDINGS.filter((f) => f.document === 'basket-merge/requirements')
+    expect(written).toHaveLength(7)
+    for (const f of planted) {
+      const thread = written.find((t) => t.comments[0]!.body === f.says)
+      expect(thread, `${f.id}: its text is stored as it was said, with no label in front`).toBeDefined()
+      expect([thread!.kind, thread!.byAgent, thread!.status, thread!.offer?.label ?? null, thread!.offer?.text ?? null]).toEqual([f.kind, true, 'open', f.offer?.label ?? null, f.offer?.text ?? null])
+      if (f.other) expect(thread!.other).toMatchObject({ readable: true, name: 'Saved basket', document: { id: savedId, specSlug: 'saved-basket' }, quote: f.other.quote })
+      else expect(thread!.other).toBeNull()
+    }
+    const score = scoreFindings(
+      'basket-merge/requirements',
+      written.map((t) => ({ quote: t.anchor.type === 'range' ? t.anchor.quote.exact : null, body: t.comments[0]!.body, kind: t.kind })),
+    )
+    expect([score.found.filter((f) => f.rightKind).length, score.missed.length, score.traps.length, score.others.length]).toEqual([7, 0, 0, 0])
+    expect(await storedMarkdown(team, documentId), 'a review changes nothing of the document').toBe(before)
+
+    // the page counts them, and its cards say the problem without a label
+    await expect(bar(editor)).toContainText(/2 contradict\s*3 missing\s*2 unclear/i)
+    await editor.locator('[data-side-panel-tab="comments"]').click()
+    await expect(cards(editor)).toHaveCount(7)
+    await expect(cards(editor).filter({ hasText: /Conflict:|Gap:|Ambiguity:|Duplicate:/ })).toHaveCount(0)
+    await expectNoSeriousViolations(editor)
+
+    // a person calls one of them not a problem
+    const first = cards(editor).filter({ hasText: planted[0]!.says })
+    await first.locator('[data-finding-dismiss]').click()
+    await first.getByLabel('Why is it not a problem?').fill(REASON)
+    await editor.keyboard.press('Enter')
+    await expect(cards(editor)).toHaveCount(6)
+
+    // two people review the page at the same moment
+    const commenter = team.people[COMMENTER]!.page
+    await openAt(commenter, path)
+    results.length = 0
+    await Promise.all([review(editor, LEFT), review(commenter, LEFT)])
+    const after = await threads()
+    expect(after.map((t) => t.id).sort()).toEqual(written.map((t) => t.id).sort())
+    expect(after.filter((t) => t.status === 'open')).toHaveLength(6)
+    expect(after.reduce((n, t) => n + t.comments.length, 0), 'seven findings and one reason').toBe(8)
+    expect(results).toHaveLength(2)
+    for (const [comments, , ...answers] of results) {
+      // read before the first comment: the six open ones, and the one that is not a problem with its reason
+      expect(comments).toContain(REASON)
+      expect(answers).toHaveLength(7)
+      expect(answers[0]).toContain(REASON)
+    }
+    await expect(cards(commenter)).toHaveCount(0)
+    await commenter.locator('[data-side-panel-tab="comments"]').click()
+    await expect(cards(commenter)).toHaveCount(6)
+  })
+
+  test("an old copy of the skill keeps its labels and gets kinds; wrong calls and a page that the person may not read leave nothing; a clean page gets no comment", async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
+    test.setTimeout(900_000)
+    const OLD = 'Start the body with the label and a colon (our own copy).'
+    const NOTHING = 'I found nothing that blocks building.'
+    /** The page that is reviewed now (one after the other). */
+    let page = ''
+    const calls: Record<string, Call[]> = {}
+    const results: Record<string, string[]> = {}
+    const prompts: Record<string, string> = {}
+    const model = await scriptedModel((body) => {
+      if (!offeredToolName(body, /comment_on_document$/) || !lastUserText(body).includes(REQUEST)) return undefined
+      prompts[page] = allMessagesText(body)
+      if (answersSoFar(body) === 0 && calls[page]!.length > 0) return { toolCalls: calls[page]!.map((c) => offeredAs(body, c)) }
+      results[page] = toolResultTexts(body)
+      return { content: calls[page]!.length > 0 ? 'I am done.' : NOTHING }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [...people])
+    consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    await setNewScreens(team, true)
+    await shareConnection(team, model)
+    const built = await buildSkillProject(team, 'greenfield-findings', { editor: EDITOR, fakeGithub })
+    const idOf = (slug: string) => built.documentIds[built.fixture.documents.find((d) => d.spec?.slug === slug && d.kind === 'requirements')!.id]!
+    const threadsOf = async (documentId: string) => (await clientOf(team).call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items
+    const [payment, returns, saved] = [idOf('payment'), idOf('returns'), idOf('saved-basket')]
+    const comment = (document: string, exact: string, more: Record<string, unknown>): Call => ({ name: 'comment_on_document', arguments: { document, quote: { exact }, ...more } })
+    const editor = team.people[EDITOR]!.page
+    const reviewed = async (slug: string, says: string) => {
+      page = idOf(slug)
+      await openAt(editor, `${specsPaths.project(team.orgSlug, built.key)}/s/${slug}/requirements`)
+      await review(editor, says)
+    }
+
+    // the project changed its copy of the skill, which still says to write labels
+    const skill = built.skills['review-requirements']!.id
+    await seedDocument(team, skill, `${await storedMarkdown(team, skill)}\n\n${OLD}\n`)
+    const PAY = 'WHEN a guest presses Pay THEN the shop SHALL ask them to sign in before it takes the order.'
+    const AGAIN = 'WHEN the payment service does not answer THEN the shop SHALL ask it again a few times.'
+    calls[payment] = [
+      comment(payment, PAY, { body: '**Conflict:** the product page says that guests can order.' }),
+      comment(payment, AGAIN, { body: 'Ambiguity: how many times?' }),
+      comment(payment, AGAIN, { body: 'Gap: what happens after the last try?' }),
+      // the same once more, now with the kind in its field: it is there already
+      comment(payment, PAY, { kind: 'contradicts', body: 'The product page says that guests can order.' }),
+    ]
+    await reviewed('payment', 'I am done.')
+    expect(prompts[payment]).toContain(OLD)
+    expect((await threadsOf(payment)).map((t) => [t.kind, t.comments[0]!.body]).sort()).toEqual([
+      ['contradicts', '**Conflict:** the product page says that guests can order.'],
+      ['missing', 'Gap: what happens after the last try?'],
+      ['unclear', 'Ambiguity: how many times?'],
+    ])
+    await expect(bar(editor)).toContainText(/1 contradicts?\s*1 missing\s*1 unclear/i)
+
+    // what a model calls wrongly, and a page of a project that the person is not in
+    const hidden = await createProject(team, { name: 'Board papers', key: 'BOARD', visibility: 'private' })
+    const secret = await createSpec(team, hidden.id, { name: 'Sale of the market hall', type: 'feature' })
+    const secretId = secret.documents.find((d) => d.kind === 'requirements')!.id
+    await seedDocument(team, secretId, '# Sale of the market hall\n\nThe hall is sold in March.\n')
+    const place = built.fixture.documents.find((d) => d.spec?.slug === 'returns')!.markdown.match(/^1\. (.+)$/m)![1]!
+    const says = 'Another page says something else.'
+    const wrong: Record<string, Record<string, unknown>> = {
+      'a kind that there is not': { kind: 'banana', body: says },
+      'a change without its words': { kind: 'unclear', body: says, offer: { change: 'replace', label: 'Use it' } },
+      'a kind of change that there is not': { kind: 'unclear', body: says, offer: { change: 'approve', label: 'Approve', text: 'Approved' } },
+      'an empty text': { kind: 'missing', body: '  ' },
+      'a text of 200,000 characters': { kind: 'missing', body: 'x'.repeat(200_000) },
+      'words that the other page does not have': { kind: 'contradicts', body: says, other: { documentId: saved, quote: 'the shop SHALL sell the hall' } },
+      'an id that is none': { kind: 'contradicts', body: says, other: { documentId: 'the-other-page', quote: 'one' } },
+      'a page that the person may not read': { kind: 'contradicts', body: says, other: { documentId: secretId, quote: 'The hall is sold in March.' } },
+    }
+    calls[returns] = [...Object.values(wrong).map((more) => comment(returns, place, more)), comment(returns, 'words that stand nowhere in this page', { kind: 'missing', body: says })]
+    await reviewed('returns', 'I am done.')
+    expect(results[returns]).toHaveLength(Object.keys(wrong).length + 1)
+    for (const [i, name] of [...Object.keys(wrong), 'words that the page does not have'].entries()) {
+      const said = results[returns]![i]!
+      console.log(`[rvw-3] ${name}: ${said.replace(/\s+/g, ' ').slice(0, 220)}`)
+      expect(said, name).toMatch(/validation failed|error|invalid|not_found|not found|must|expected/i)
+      expect(said, name).not.toMatch(/Sale of the market hall|sold in March/)
+    }
+    expect(await threadsOf(returns)).toEqual([])
+    expect(await threadsOf(secretId)).toEqual([])
+    await expect(bar(editor)).toHaveCount(0)
+
+    // a clean page
+    calls[saved] = []
+    await reviewed('saved-basket', NOTHING)
+    expect(await threadsOf(saved)).toEqual([])
+    await expect(bar(editor)).toHaveCount(0)
   })
 })
