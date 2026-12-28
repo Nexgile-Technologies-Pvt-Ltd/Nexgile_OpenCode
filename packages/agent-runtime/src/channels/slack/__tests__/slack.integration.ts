@@ -78,6 +78,21 @@ describe('who sends an event', () => {
     expect(w.talks.said.map(({ text }) => text)).toEqual(['Was it paid?'])
   })
 
+  test('another bot writes to ours: only its number says that it is one', async () => {
+    const { signatureOf } = await import('../index.ts')
+    const time = String(Math.floor(w.clock.now().getTime() / 1000))
+    const send = (said: object) => {
+      const body = new TextEncoder().encode(JSON.stringify({ type: 'event_callback', event: { user: 'U0BOT', text: '<@U0> Hello', ts: '1766900000.000100', ...said } }))
+      return w.desk.take('finance', 'slack', { headers: new Headers({ 'x-slack-request-timestamp': time, 'x-slack-signature': signatureOf(DEV_SLACK_APP.signingSecret, time, body) }), body })
+    }
+    for (const place of [{ type: 'app_mention', channel: 'C0' }, { type: 'message', channel_type: 'im', channel: 'D0' }]) {
+      expect(await send({ ...place, bot_id: 'B0' })).toEqual({ kind: 'nothing' })
+      expect(await send({ ...place, bot_profile: { id: 'B0' } })).toEqual({ kind: 'nothing' })
+      // the same from a person is an event
+      expect(await send(place)).not.toEqual({ kind: 'nothing' })
+    }
+  })
+
   test('words that are no event', async () => {
     const { signatureOf } = await import('../index.ts')
     const time = String(Math.floor(w.clock.now().getTime() / 1000))
@@ -229,6 +244,13 @@ describe('in a channel', () => {
     await later()
     expect(w.talks.said[1]).toMatchObject({ conversation: 'talk-1', text: 'and the other one?' })
     expect(w.talks.said[1]!.before!.map(({ text }) => text)).toEqual(['Thank you both.'])
+
+    // what somebody writes after a question, while it waits, is no part of it
+    await say('and the last one?', { channel: 'finance', thread_ts: ts })
+    await w.do('say', { person: 'adam', channel: 'finance', mention: false, thread_ts: ts, text: 'Forget it.' })
+    await later()
+    expect(w.talks.said[2]).toMatchObject({ text: 'and the last one?' })
+    expect(w.talks.said[2]!.before ?? []).toEqual([])
   })
 
   test('a mention that begins a thread has nothing before it, and somebody else in it is answered with their own rights', async () => {

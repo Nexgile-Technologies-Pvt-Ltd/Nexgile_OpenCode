@@ -232,7 +232,7 @@ export class SlackChannel implements Channel {
     const own = await this.whoAmI()
     const all = found.filter(({ ts, text, files }) => {
       const at = wordIn(ts)
-      return at !== '' && Number(at) < Number(latest) && (oldest === undefined || Number(at) > Number(oldest)) && !without.has(at) && (wordIn(text).trim() !== '' || listIn(files).length > 0)
+      return at !== '' && (oldest === undefined || Number(at) > Number(oldest)) && !without.has(at) && (wordIn(text).trim() !== '' || listIn(files).length > 0)
     })
     const [first, ...others] = all
     if (first === undefined) return []
