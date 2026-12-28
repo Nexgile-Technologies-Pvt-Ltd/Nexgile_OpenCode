@@ -228,6 +228,7 @@ describe('the signed lists', () => {
     await w.sql`update runs set event_count = 4, event_digest = ${rows[3]!.digest} where id = ${scope.runId}`
     expect(await check(scope)).toMatchObject({ code: 'missing', number: 5 })
     await w.sql`delete from run_events where run_id = ${gone.runId}`
+    await w.sql`delete from run_facts where run_id = ${gone.runId}`
     await w.sql`delete from runs where id = ${gone.runId}`
     expect(await check(gone)).toMatchObject({ code: 'run_missing', message: expect.stringContaining('signed list 1 with 2 events') })
     expect((await verifyArea(options, 'finance')).problems.map((p) => [p.code, p.runId])).toEqual([['run_missing', gone.runId], ['missing', scope.runId]])

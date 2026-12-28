@@ -8,7 +8,7 @@ import { sqlOf } from '../internal.ts'
 
 /**
  * Runs with a case, a start, four events, three steps, a read, an action that failed and one that was done, a question, an approval, two
- * notices, their place on a signed list, and what the engine keeps of them. One half is over. The other half waits for the answer to its
+ * notices, their place on a signed list, the facts by which they are found, and what the engine keeps of them. One half is over. The other half waits for the answer to its
  * question, in the memory of no program; with `waiting`, only so many of the newest runs do. They are in the area as somebody who looks for
  * rows of an area finds them. What is in them is not true, and no chain of events holds.
  */
@@ -22,6 +22,9 @@ export async function addHistory(owner: SQL, { area, release, runs, waiting }: {
     await sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select ${area}, id, 'refunds', 'refund', id, id, at, at from old`
     await sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, deadline_at, ended_at, event_count, event_digest, listed_count)
       select ${area}, id, id, ${release}, 'refunds', 'refund', case when waits then 'waiting' else 'done' end, 'event', 'trigger-1', '{}', at, at, later, ended, 4, digest, 4 from old`
+    await sql`insert into run_facts (area_id, run_id, case_id, at, package, workflow, release_id, state, started_by_kind, started_by, worked_ms, uses)
+      select ${area}, id, id, at, 'refunds', 'refund', ${release}, case when waits then 'waiting' else 'done' end, 'event', 'trigger-1', 1000, '{tool:get-invoice,tool:book-refund}' from old`
+    await sql`insert into run_uses (area_id, run_id, kind, name, times, errors, refused, took_ms) select ${area}, id, kind, name, times, errors, 0, 500 from old cross join (values ('read', 'get-invoice', 1, 0), ('action', 'book-refund', 2, 1)) as uses (kind, name, times, errors)`
     await sql`insert into starts (area_id, run_id, trigger_id, asked_at, begun_at, given_at) select ${area}, id, 'trigger-1', at, at, at from old`
     await sql`insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, release_digest, previous_digest, digest)
       select ${area}, id, n, 'event ' || n, at, (array['run.started', 'content.checked', 'action.asked', 'action.decided'])[n], 1, 'system', digest, case when n > 1 then digest end, digest
