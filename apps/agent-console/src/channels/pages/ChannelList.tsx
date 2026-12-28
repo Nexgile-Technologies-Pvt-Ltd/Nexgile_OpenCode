@@ -1,19 +1,17 @@
 /** The chat programs in which agents of the area answer: how each is, who answers there, and a test message to the one who looks. */
-import { useState, type ReactNode } from 'react'
-import { ApiError, type Answer } from '../../api/client.ts'
+import type { ReactNode } from 'react'
+import type { Answer } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import type { Tone } from '../../runs/sentence.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { maySee } from '../../pages/index.ts'
-import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
-import { Lost } from '../../state/lost.ts'
-import { Button } from '../../ui/Button.tsx'
-import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
+import { LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { agoIn, momentIn } from '../../ui/time.ts'
-import { Said } from '../../ui/Voice.tsx'
+import { TestMessage } from './TestMessage.tsx'
 
 type Channel = Answer<'channels.list'>['channels'][number]
 
@@ -22,11 +20,16 @@ const TONES: Record<Channel['state'], Tone> = { no_secret: 'waiting', not_tried:
 const COLUMNS = 'lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,4fr)_minmax(0,3fr)_minmax(0,4fr)_minmax(0,4fr)_minmax(0,3fr)] lg:gap-x-4'
 const DAY_MS = 86_400_000
 
-export function ChannelList({ area }: { area: AreaOfMe }) {
+export interface ChannelListProps {
+  area: AreaOfMe
+  /** The page with the settings of this channel open. */
+  pathTo(channel: string): string
+}
+
+export function ChannelList({ area, pathTo }: ChannelListProps) {
   const { t } = useTexts()
   const known = useAnswer('channels.list', { params: { area: area.id } })
   const { data } = known
-  const mayTest = maySee({ needs: 'channels.test' }, area.roles)
   return (
     <section aria-labelledby="channels" className="min-w-0 xl:col-span-2">
       <h2 id="channels" className="sr-only">
@@ -34,7 +37,7 @@ export function ChannelList({ area }: { area: AreaOfMe }) {
       </h2>
       <KnownPart known={known}>
         {data?.channels.length === 0 ? (
-          <Notice title={t('channels.none')}>{t('channels.none.more')}</Notice>
+          <Notice title={t('channels.none')}>{t(data.others.length > 0 && maySee({ needs: 'channels.save' }, area.roles) ? 'channels.none.add' : 'channels.none.more')}</Notice>
         ) : (
           <div className="rounded-lg border bg-paper">
             <div aria-hidden className={`hidden border-b border-subtle px-4 py-2 text-label text-secondary ${COLUMNS}`}>
@@ -44,7 +47,7 @@ export function ChannelList({ area }: { area: AreaOfMe }) {
             </div>
             <ul className="divide-y divide-subtle">
               {data?.channels.map((channel) => (
-                <OneChannel key={channel.channel} area={area.id} channel={channel} mayTest={mayTest} />
+                <OneChannel key={channel.channel} area={area} channel={channel} pathTo={pathTo} />
               ))}
             </ul>
           </div>
@@ -54,11 +57,12 @@ export function ChannelList({ area }: { area: AreaOfMe }) {
   )
 }
 
-function OneChannel({ area, channel, mayTest }: { area: string; channel: Channel; mayTest: boolean }) {
+function OneChannel({ area, channel, pathTo }: ChannelListProps & { channel: Channel }) {
   const { t, language } = useTexts()
   const now = useNow()
   const { title, state, bot, place, people, linked, agents, lastAt, refused, refusedAt } = channel
   const last = lastAt === null ? null : Date.parse(lastAt)
+  const lacksSecret = (state === 'login' || state === 'no_secret') && maySee({ needs: 'channels.put_secret' }, area.roles)
   return (
     <li className={`px-4 py-3 ${COLUMNS}`}>
       <div className="flex min-w-0 gap-3">
@@ -82,7 +86,15 @@ function OneChannel({ area, channel, mayTest }: { area: string; channel: Channel
         <Cell name={t('channels.column.agents')}>{agents.length === 0 ? t('channels.agents.none') : agents.map(({ id, title: name }) => (name === null ? t('channels.agents.away', { agent: id }) : visible(name))).join(', ')}</Cell>
         <Cell name={t('channels.column.last')}>{last === null ? t('channels.last.none') : now - last < DAY_MS ? agoIn(language, now - last) : momentIn(language, last)}</Cell>
       </dl>
-      {mayTest && <TestMessage area={area} channel={channel} />}
+      {maySee({ needs: 'channels.get' }, area.roles) ? (
+        <div className="mt-3 lg:mt-0 lg:justify-self-end">
+          <LinkButton to={pathTo(channel.channel)} aria-label={t(lacksSecret ? 'channels.secret.new.of' : 'channels.settings.of', { channel: title })}>
+            {t(lacksSecret ? 'channels.secret.new' : 'channels.settings')}
+          </LinkButton>
+        </div>
+      ) : (
+        maySee({ needs: 'channels.test' }, area.roles) && <TestMessage area={area.id} channel={channel} />
+      )}
     </li>
   )
 }
@@ -97,37 +109,5 @@ function Cell({ name, children }: { name: string; children: ReactNode }) {
       </dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </div>
-  )
-}
-
-/** To the one who presses it, in their own chat with the bot. Two of them do no harm, so nobody has to find out whether the first one was sent. */
-function TestMessage({ area, channel: { channel, title } }: { area: string; channel: Channel }) {
-  const { t, language } = useTexts()
-  const { client } = useConsole()
-  const [state, setState] = useState<'idle' | 'sends' | { outcome: Answer<'channels.test'>['outcome'] } | Lost | ApiError>('idle')
-  const send = async (): Promise<void> => {
-    setState('sends')
-    try {
-      setState(await client('channels.test', { params: { area, channel }, body: { language } }))
-    } catch (error) {
-      setState(error instanceof ApiError ? error : new Lost())
-    }
-  }
-  const isKnown = typeof state === 'object' && 'outcome' in state
-  return (
-    <>
-      <div className="mt-3 lg:mt-0 lg:justify-self-end">
-        <Button aria-label={t('channels.test.of', { channel: title })} disabled={state === 'sends'} onClick={() => void send()}>
-          {t('channels.test')}
-        </Button>
-      </div>
-      <Said when={isKnown ? state : null} className="mt-3 empty:hidden lg:col-span-full">
-        {isKnown && <Notice kind={state.outcome === 'sent' ? 'good' : 'info'}>{t(`channels.test.${state.outcome}`, { channel: title })}</Notice>}
-      </Said>
-      <div role="alert" className="mt-3 empty:hidden lg:col-span-full">
-        {state instanceof Lost && <Notice kind="bad">{t('channels.test.unsure')}</Notice>}
-      </div>
-      {state instanceof ApiError && <div className="mt-3 lg:col-span-full"><ErrorNotice error={state} /></div>}
-    </>
   )
 }

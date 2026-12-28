@@ -2,9 +2,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { CopyText } from '../../ui/CopyText.tsx'
 import { openDialog } from '../../ui/open-dialog.ts'
 import { Field } from '../../ui/PageField.tsx'
-import { CopyText } from '../parts.tsx'
 
 const TODAY = ['api', 'mcp', 'db', 'own', 'worker'] as const
 

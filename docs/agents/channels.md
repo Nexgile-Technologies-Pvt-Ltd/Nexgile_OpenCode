@@ -44,7 +44,7 @@ A channel is made in two places: in the chat program, where an administrator of 
 | --- | --- |
 | Microsoft Teams | [Teams, step by step](teams-channel.md) |
 
-Here it is a setting of the area, `channels.<program>`. It stands in the settings file, or an administrator of the area saves it in the Console ([settings that administrators change](area-settings.md)). A chat program that the file names stays with the file.
+Here it is a setting of the area, `channels.<program>`. It stands in the settings file, or an administrator of the area adds it on the page **Channels** ([settings that administrators change](area-settings.md)). A chat program that the file names stays with the file.
 
 ```yaml
 areas:
@@ -78,6 +78,8 @@ The page **Channels** (`areas/<area>/channels`) shows each chat program of the a
 | Agents | Who answers there. An agent that is not active in the area stands there with "does not run here" |
 | Last message | When somebody last wrote to the bot |
 
+**Add a channel** and **Settings** open a box with everything that the chat program asks for, and the address that its administrator needs. The box says so when the chat program cannot reach this address, such as one inside your network. A secret is typed in and never shown again: afterwards the box says who gave it, and when. Two administrators at the same moment do not write over each other: the second one sees the change of the first. **Remove** takes the channel away, and deletes the secrets of its bot. The links of the people stay, for when the channel comes back.
+
 Events that did not show who sent them are counted under the state. A few after a change of the secret are usual. Many, or some that go on, mean that the bot has another secret here than there, or that somebody tries.
 
 **Test message** sends a sentence to you alone, over the same way as an answer. The bot has to know you first.
@@ -86,9 +88,9 @@ Events that did not show who sent them are counted under the state. A few after 
 
 | Role | Sees | May |
 | --- | --- | --- |
-| `administrator` | Everything | Send a test message, undo every link |
+| `administrator` | Everything | Add, change and remove a channel, give its secrets, get its app file, send a test message, undo every link |
 | `operator` | The channels | Send a test message |
-| `auditor` | Everything | Nothing |
+| `auditor` | Everything, but no secret | Nothing |
 | Every other role, also one of a package | Their own links | Undo them |
 
 ### When somebody leaves

@@ -28,7 +28,7 @@ export interface ChannelsBase {
 
 /** Of a test. */
 export interface ChannelsOf {
-  /** The chat programs of each area in place of those of the settings. An area has them only when its settings switch `channels` on. */
+  /** The chat programs of an area in place of those of its settings. It has them only when they switch `channels` on. */
   areas?: ReadonlyMap<string, readonly ChannelOfArea[]>
   /** Other conversations than those of the Runtime. */
   talks?: Talks
@@ -56,7 +56,7 @@ export function createChannels(base: ChannelsBase, { areas: made, talks = base.t
 
   /** The bots as the settings of the area name them now. One that stays the same keeps its token. */
   const channelsOf = (area: string): readonly ChannelOfArea[] =>
-    made?.get(area) ?? (made ? [] : Object.entries(areaSettings.of(area, 'channels')).map(([kind, given]) => {
+    made?.get(area) ?? Object.entries(areaSettings.of(area, 'channels')).map(([kind, given]) => {
       const { agents, inChannels, ...own } = given
       const [name, text] = [JSON.stringify([area, kind]), JSON.stringify(own)]
       const before = known.get(name)
@@ -70,7 +70,7 @@ export function createChannels(base: ChannelsBase, { areas: made, talks = base.t
       })
       known.set(name, { settings: text, channel })
       return { channel, agents, inChannels }
-    }))
+    })
 
   const areas = new Map(settings.areas.filter(({ id }) => hasFeature(settings, id, 'channels')).map(({ id }) => [id, channelsOf(id)]))
   const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, address: `${origin}${path}`, channels: areas, ...(leaseMs !== undefined && { leaseMs }) })

@@ -56,6 +56,10 @@ With a certificate the bot needs no client secret at all. Both end one day: writ
 
 ## 3. Give it its agents here
 
+**In the Console**, an administrator of the area opens the page **Channels** and presses **Add a channel**. The box shows the address for step 1, and asks for the Microsoft App ID, the tenant, the name, the secret and the agents. It holds within five seconds. The certificate goes under **Certificate of the bot**, **Give it**: the whole text of `bot.pem`, or the file.
+
+**Or in the settings file.** What stands there, no page changes:
+
 ```yaml
 areas:
   finance:
@@ -84,7 +88,7 @@ The page **Channels** of the Console then says **Works**, or what Microsoft Entr
 
 ## 4. Install the app in Teams
 
-1. Get the app file from the Runtime. It is a ZIP file with the name of the bot, its pictures and its address, and there is no secret in it. An administrator of the area gets it from `GET /api/v1/areas/<area>/channels/teams/app-file`.
+1. Get the app file from the Runtime. It is a ZIP file with the name of the bot, its pictures and its address, and there is no secret in it. An administrator of the area presses **Download the app file** on the page **Channels**, under **Settings**. A program gets it from `GET /api/v1/areas/<area>/channels/teams/app-file`.
 2. In the [Teams admin center](https://admin.teams.microsoft.com/policies/manage-apps), under **Teams apps**, **Manage apps**, choose **Upload new app** and the file. Microsoft says that it can take a few hours until everybody finds it, under **Built for your org**.
 3. To try it at once, somebody who may upload apps does the same in Teams itself: **Apps**, **Manage your apps**, **Upload an app**.
 4. Write to the bot. It asks you once to [show who you are](channels.md#for-the-people-who-ask).
@@ -101,7 +105,7 @@ Without this step, everybody links their account once. With it, Teams says who s
 2. Under **Expose an API**, set the **Application ID URI** to `api://botid-<Microsoft App ID>`.
 3. **Add a scope** with the name `access_as_user`, for **Admins and users**.
 4. Under **Authorized client applications**, add both programs of Teams for this scope: `1fec8e78-bce4-4aaf-ab1b-5451cc387264` (desktop and mobile) and `5e3ce6c0-2b1f-4285-8d4b-75ee78787346` (web).
-5. Set `knowsPeople: true`, get the app file anew, and upload it.
+5. Switch on **People need no link**, or set `knowsPeople: true`. Get the app file anew, and upload it.
 
 Teams does this in chats, and [not in channels](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/authentication/bot-sso-overview). Whoever asks first in a channel writes to the bot alone once. Whoever has no account in the Runtime yet, or for whom it does not work, gets the button for the link as before.
 
@@ -120,7 +124,8 @@ Teams does this in chats, and [not in channels](https://learn.microsoft.com/en-u
 
 | You see | Look at |
 | --- | --- |
-| **The login of the bot is refused** | The secret has ended, or is the **Secret ID**. Or the app belongs to another tenant than the one that stands here |
+| **The login of the bot is refused** | The secret has ended, or is the **Secret ID**: press **New secret** beside it. Or the app belongs to another tenant than the one that stands here |
+| **The secret of the bot is missing** | Nobody has given it yet, or the bot has become another one. An administrator gives it under **Settings** |
 | Nothing at all happens when somebody writes | **Not tried yet** in the column **Last message** means that nothing reached the Runtime: the messaging endpoint, the gateway, or **Microsoft Teams** under **Channels** is not right. A count of refused messages under the state means that they come and do not fit: the App ID here is another one |
 | The bot answers in a chat and not in a channel | `inChannels` is `false`, or nobody added the app to the team |
 | "I could not open what you have sent" | There is no certificate, or it has ended. The [problems](console.md#problems) of the area name it |

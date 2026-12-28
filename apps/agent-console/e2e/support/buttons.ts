@@ -295,6 +295,30 @@ async function mcpServer(bench: Bench, context: BrowserContext, { isThere = fals
   return { ...opened, connection, one, written, tool: main(page).getByRole('region', { name: /^Tools/ }).getByRole('switch').first() }
 }
 
+const channelRow = (page: Page): Locator => main(page).getByRole('region', { name: 'The channels of this area' }).getByRole('listitem')
+async function fillTeams(box: Locator, { appId, tenant, secret }: Record<string, string>): Promise<void> {
+  await box.getByLabel('Microsoft App ID').fill(appId!)
+  await box.getByLabel('Tenant').fill(tenant!)
+  await box.getByLabel('Name of the bot').fill('Finance agents')
+  await box.getByLabel('Secret of the bot, never shown again').fill(secret!)
+  await box.getByRole('checkbox', { name: /^Help desk/ }).check()
+}
+/** The box in which Microsoft Teams is set up, in an area of its own. */
+async function teams(bench: Bench, context: BrowserContext, isThere = false) {
+  const bot = await bench.tell('teamsBot', { area: 'quay' })
+  const { appId, tenant, secret } = bot
+  const { page, get } = await at(bench, context, 'quay', 'channels?open=teams', ['administrator'], {
+    async first(send) {
+      const now = async (): Promise<{ from: string | null; change: number | null }> => (await context.request.get(`${bench.address}/api/v1/areas/quay/channels/teams`)).json()
+      const { from, change } = await now()
+      if (from !== null) await send('POST', 'settings/channels.teams/back', { to: 0, replaces: change, reason: 'For a test' })
+      if (isThere) await send('PUT', 'channels/teams', { settings: { appId, tenant, name: 'Finance agents', agents: ['help.desk'] }, secrets: { secret }, replaces: (await now()).change, reason: 'For a test' })
+    },
+  })
+  await settled(page)
+  return { page, bot, box: main(page).getByRole('region', { name: isThere ? 'Microsoft Teams' : 'Add Microsoft Teams', exact: true }), one: () => get('channels/teams') }
+}
+
 /** A service over HTTP with a password (#2021), with its page open. `isThere`: it is saved already. */
 async function httpService(bench: Bench, context: BrowserContext, { isThere = false } = {}) {
   const connection = unique('yard').toLowerCase()
@@ -828,6 +852,52 @@ export const BUTTONS: Record<string, PressedButton> = {
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Remove', exact: true }), 'Reason, for the record', 'Remove it now')
       const isThere = async (): Promise<boolean> => (await get('connections')).connections.some(({ name }: { name: string }) => name === connection)
       return { page, ...form, shows: () => expect(page.getByRole('heading', { level: 1, name: 'Ready connections' })).toBeVisible(), count: async () => ((await isThere()) ? 0 : 1) }
+    },
+  },
+  'a chat program that is added': {
+    route: 'channels.save',
+    hears: /^Microsoft Teams is added\.$/,
+    async open(bench, context) {
+      const { page, bot, box, one } = await teams(bench, context)
+      await fillTeams(box, bot)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Add it' }), 'Reason, for the record', 'Add it')
+      return { page, ...form, shows: () => expect(channelRow(page)).toContainText('Works'), count: async () => ((await one()).isReady ? 1 : 0) }
+    },
+  },
+  'settings of a chat program': {
+    route: 'channels.save',
+    hears: /^The settings of Microsoft Teams are saved, and hold within five seconds\.$/,
+    async open(bench, context) {
+      const { page, box, one } = await teams(bench, context, true)
+      await box.getByLabel('Name of the bot').fill('Quay agents')
+      const form = await inDialog(page, box.getByRole('button', { name: 'Save', exact: true }), 'Reason, for the record', 'Save now')
+      return { page, ...form, shows: () => expect(box.getByText('You have changed something here. It is not saved yet.')).toHaveCount(0), count: async () => ((await one()).settings.name === 'Quay agents' ? 1 : 0) }
+    },
+  },
+  'another secret of a bot': {
+    route: 'channels.put_secret',
+    hears: /^The new secret is kept\. The table shows whether Microsoft Teams takes it\.$/,
+    // nobody can read a secret back, so a page cannot see whether this one arrived
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, bot, box, one } = await teams(bench, context, true)
+      const replace = box.getByRole('button', { name: 'Replace: Secret of the bot' })
+      await replace.click()
+      await box.getByLabel('Secret of the bot, never shown again').fill(bot.secret)
+      await box.getByRole('button', { name: 'Keep the new secret' }).click()
+      const since = async (): Promise<string> => (await one()).secrets[0].changedAt
+      const before = await since()
+      // a second time does no harm: it counts whether there is one
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Keep it' }), shows: () => expect(replace).toBeVisible(), count: async () => Number((await since()) !== before) }
+    },
+  },
+  'a chat program that is removed': {
+    route: 'settings.back',
+    hears: /^Microsoft Teams is removed\. Nobody gets an answer there any more\.$/,
+    async open(bench, context) {
+      const { page, box, one } = await teams(bench, context, true)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Remove', exact: true }), 'Reason, for the record', 'Remove it now')
+      return { page, ...form, shows: () => expect(channelRow(page)).toHaveCount(0), count: async () => ((await one()).from === null ? 1 : 0) }
     },
   },
   'a new budget': {

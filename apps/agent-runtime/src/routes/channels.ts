@@ -5,7 +5,6 @@
 import { ChannelProblem, linkAddress } from '@nexgile/agent-runtime/channels'
 import { listChannels, listWhoIsWho } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
-import { programOf } from '../channel-programs.ts'
 import { hasFeature } from '../features.ts'
 import { MAX_BODY } from '../http/body.ts'
 import type { PersonCaller } from '../http/caller.ts'
@@ -117,13 +116,13 @@ export const channelRoutes = [
       const titles = channelsIn(runtime, area)
       const { origin, path } = runtime.settings.address
       const { savedChannels, channels, store } = runtime
-      const [rows, agents, ready] = [await store.inArea(area, listChannels, 'channels.list'), await channels.agentsOf(area), await savedChannels.ready(area)]
+      const [rows, agents, without] = [await store.inArea(area, listChannels, 'channels.list'), await channels.agentsOf(area), await savedChannels.withoutSecret(area)]
       const order = [...titles.keys()]
       return {
         channels: rows.filter(({ kind }) => titles.has(kind)).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map(({ kind, state, ...row }) => ({
-          ...row, channel: kind, title: titles.get(kind)!, state: programOf(kind) && !ready.has(kind) ? 'no_secret' as const : state, address: `${origin}${path}/api/v1/channels/${kind}/${area}`, agents: agents.get(kind) ?? [],
+          ...row, channel: kind, title: titles.get(kind)!, state: without.has(kind) ? 'no_secret' as const : state, address: `${origin}${path}/api/v1/channels/${kind}/${area}`, agents: agents.get(kind) ?? [],
         })),
-        others: hasFeature(runtime.settings, area, 'settings') && hasFeature(runtime.settings, area, 'chat') ? savedChannels.others(area) : [],
+        others: hasFeature(runtime.settings, area, 'settings') && hasFeature(runtime.settings, area, 'chat') ? savedChannels.others(area).filter(({ channel }) => !titles.has(channel)) : [],
       }
     },
   }),

@@ -11,7 +11,7 @@ import { type AreaSecrets, sealSecret, SecretUnreadable, usableAsSecret } from '
 import { type AreaTx, dropChannelSecret, listChannels, listChannelSecrets, putChannelSecret, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { writeChannel } from './area-settings/channels.ts'
-import { type ChannelProgram, placeOf, PROGRAMS, programOf } from './channel-programs.ts'
+import { type ChannelProgram, type ChannelSettings, placeOf, PROGRAMS, programOf } from './channel-programs.ts'
 import { channelSecrets } from './channels-part.ts'
 import type { Settings } from './settings.ts'
 
@@ -88,11 +88,11 @@ export class SavedChannels {
     return Object.hasOwn(all, kind) ? all[kind]! : null
   }
 
-  /** The chat programs whose bot has the secrets with which it signs in. */
-  async ready(areaId: string): Promise<Set<string>> {
-    const kept = await this.options.store.inArea(areaId, listChannelSecrets, 'channels.ready')
-    const all = Object.entries(this.options.areaSettings.of(areaId, 'channels'))
-    return new Set(all.filter(([kind, now]) => programOf(kind)!.isReady((name) => Object.hasOwn(programOf(kind)!.secrets, name) && (placeOf(now, name) !== 'stored' || kept.some((one) => one.kind === kind && one.name === name)))).map(([kind]) => kind))
+  /** The chat programs whose bot lacks a secret that it needs to sign in. */
+  async withoutSecret(areaId: string): Promise<Set<string>> {
+    const kept = await this.options.store.inArea(areaId, listChannelSecrets, 'channels.without_secret')
+    const has = (kind: string, now: ChannelSettings, name: string): boolean => Object.hasOwn(programOf(kind)!.secrets, name) && (placeOf(now, name) !== 'stored' || kept.some((one) => one.kind === kind && one.name === name))
+    return new Set(Object.entries(this.options.areaSettings.of(areaId, 'channels')).filter(([kind, now]) => !programOf(kind)!.isReady((name) => has(kind, now, name))).map(([kind]) => kind))
   }
 
   /** Those that nobody has set up. */
