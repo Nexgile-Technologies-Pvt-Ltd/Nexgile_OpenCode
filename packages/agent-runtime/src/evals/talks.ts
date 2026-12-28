@@ -2,6 +2,7 @@
  * A test in which a person talks with an agent (CHT-6): their messages go into one conversation, each one when the answer before it is there, and what
  * each answer holds is compared with the test. What was done meanwhile is checked at the end, as in every other test.
  */
+import { holdsWords } from '@nexgile/agent-spec/answer-text'
 import type { PackageTest, SaidInTest } from '@nexgile/agent-spec/schema'
 import { withoutSigns } from '../agent-step/index.ts'
 import type { Json } from '../contracts/index.ts'
@@ -60,16 +61,13 @@ export function toJudge(turns: ReadonlyArray<{ message: SaidInTest; answer: Answ
 export const nameOf = ({ chat }: PackageTest, index: number, what = 'The message'): string => `${what} ${index + 1}${chat![index]!.says === '' ? '' : ` ("${shortened(chat![index]!.says, SHOWN_MESSAGE)}")`}`
 
 const shortened = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most).replace(/[\uD800-\uDBFF]$/, '')}…`).replace(/\s+/g, ' ')
-/** A line break or two spaces are the same to a reader, and so are large and small letters. */
-const plain = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim()
 
 function checkAnswer({ answer: expected = {} }: SaidInTest, { text, sources }: AnswerInRoom): string[] {
   const { has = [], has_not: hasNot = [], sources: reads = [] } = expected
   const words = withoutSigns(text)
-  const looked = plain(words)
   const quoted = (some: readonly string[]): string => some.map((one) => `"${one}"`).join(', ')
-  const missing = has.filter((one) => !looked.includes(plain(one)))
-  const wrong = hasNot.filter((one) => looked.includes(plain(one)))
+  const missing = has.filter((one) => !holdsWords(text, one))
+  const wrong = hasNot.filter((one) => holdsWords(text, one))
   const unnamed = reads.filter((read) => !sources.includes(read))
   const says = words.trim() === '' ? 'It is empty.' : `It says: "${shortened(words, SHOWN_ANSWER)}"`
   return [

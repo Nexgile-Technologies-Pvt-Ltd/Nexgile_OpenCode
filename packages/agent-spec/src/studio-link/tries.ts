@@ -138,8 +138,10 @@ const talk = z.object({
   /** `area`: no model wrote it, because the message can hurt somebody (SAF-4). */
   by: z.enum(['agent', 'area']),
   sources: list(source),
-  /** From the moment the Runtime had the message until the person could have read the first word. Null: there is none yet. */
+  /** From the moment the Runtime had the message until the person could have read the first word, without `waitedMs`. Null: there is none yet. */
   firstWordMs: Milliseconds.nullable(),
+  /** How long it waited for what somebody was asked. That time says nothing about the model. */
+  waitedMs: Milliseconds,
 })
 export type TryTalk = z.infer<typeof talk>
 export type TrySource = TryTalk['sources'][number]

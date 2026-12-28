@@ -1,5 +1,4 @@
 /** A conversation with an agent of a draft as the page shows it (CHT-6), without React: what was said, and what each model made of it. */
-import { wordsOf } from '@nexgile/agent-spec/answer-text'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import type { Agent } from '@nexgile/agent-spec/schema'
 import { TRY_TOLD, TryToldInput, type TryAsk, type TrySource, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
@@ -48,6 +47,8 @@ export interface Answer {
   by: 'agent' | 'area'
   sources: readonly TrySource[]
   firstWordMs: number | null
+  /** How long it waited for the person who tries. That time is none of the model's. */
+  waitedMs: number
   /** What was looked up and done for it, by the agent and by its helpers. */
   tools: readonly TryTool[]
   asks: readonly TryAsk[]
@@ -61,14 +62,11 @@ export function answerIn(seen: SeenTry): Answer {
   const steps = stepsOf(seen)
   const talk = steps.findLast((step) => step.talk !== undefined)?.talk
   return {
-    text: talk?.text ?? '', by: talk?.by ?? 'agent', sources: talk?.sources ?? [], firstWordMs: talk?.firstWordMs ?? null,
+    text: talk?.text ?? '', by: talk?.by ?? 'agent', sources: talk?.sources ?? [], firstWordMs: talk?.firstWordMs ?? null, waitedMs: talk?.waitedMs ?? 0,
     tools: steps.flatMap(({ tools }) => tools), asks: steps.flatMap(({ asks }) => asks), files: Object.assign({}, ...steps.map(({ files }) => files)) as Record<string, string>,
     leftOut: steps.reduce((sum, { leftOut }) => sum + leftOut, 0),
   }
 }
-
-/** The answer as somebody reads it out: the marks of its sources are no words of it. */
-export const spoken = (text: string): string => wordsOf(text).replace(/ +([.,;:!?])/g, '$1').trim()
 
 const isNothing = (value: TryValue | null): boolean => value === null || ('value' in value && (value.value === null || (Array.isArray(value.value) && value.value.length === 0)))
 
@@ -113,3 +111,14 @@ export const rolesFor = ({ chat }: Talker): string[] => [...new Set(chat.open_to
 
 /** Of the package at most two, and one that tries to get the agent out of its rules. */
 export const proposalsFor = ({ chat }: Talker, escape: string): string[] => [...(chat.examples ?? []).slice(0, 2), escape]
+
+export interface Passage { place: string; text: string }
+
+/** The passages of its document that the agent has read, out of what the search gave. None: they are not there in one piece, and the page shows all that it gave. */
+export function passagesOf({ document }: Pick<TrySource, 'document'>, { output }: Pick<TryTool, 'output'>): Passage[] {
+  if (!document || !output || !('value' in output) || !Array.isArray(output.value)) return []
+  return output.value.flatMap((one) => {
+    const part = one !== null && typeof one === 'object' && !Array.isArray(one) ? one : {}
+    return part.address === document.address && typeof part.text === 'string' ? [{ place: typeof part.place === 'string' ? part.place : '', text: part.text }] : []
+  })
+}

@@ -62,7 +62,7 @@ const orders = async () => (await program.news()).orders.flatMap((order) => (ord
 async function answered(...given: Array<Partial<StudioTry> | [Partial<StudioTry>, object]>): Promise<void> {
   await program.news()
   for (const [one, over = {}] of given.map((entry) => (Array.isArray(entry) ? entry : [entry] as [Partial<StudioTry>, object?]))) {
-    expect((await program.progress(one.id!, { steps: [{ key: 'answer', kind: 'agent', talk: { text: `To ${one.model}`, by: 'agent', sources: [], firstWordMs: 12 } }, { key: TRY_TOLD, kind: 'agent', input: { value: { instructions: 'You are friendly.' } } }] })).status).toBe(200)
+    expect((await program.progress(one.id!, { steps: [{ key: 'answer', kind: 'agent', talk: { text: `To ${one.model}`, by: 'agent', sources: [], firstWordMs: 12, waitedMs: 0 } }, { key: TRY_TOLD, kind: 'agent', input: { value: { instructions: 'You are friendly.' } } }] })).status).toBe(200)
     expect((await program.answer(one.id!, { result: madeUpResult({ output: null, ...over }) })).status).toBe(200)
   }
 }
@@ -289,7 +289,7 @@ describe('reading', () => {
     const first = await talk('Hello', { models: ['main', 'small'] })
     const [second] = await said({ text: 'More', after: first[0]!.group }, { models: ['main'] })
     await program.news()
-    await program.progress(second!.id, { steps: [{ key: 'answer', kind: 'agent', talk: { text: 'It is', by: 'agent', sources: [], firstWordMs: 5 } }], costUsd: '0.002' })
+    await program.progress(second!.id, { steps: [{ key: 'answer', kind: 'agent', talk: { text: 'It is', by: 'agent', sources: [], firstWordMs: 5, waitedMs: 0 } }], costUsd: '0.002' })
     const chat = await read(first[0]!.id)
     expect(chat).toMatchObject({ id: first[0]!.id, agent: 'desk', area: CHAT_AREA.id, runtime: { id: program.id }, models: ['main', 'small'], as: AS, newestVersion: 2 })
     expect(chat.turns.map(({ text, group, turn }) => [text, group, turn])).toEqual([['Hello', first[0]!.id, 1], ['More', second!.id, 2]])

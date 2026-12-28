@@ -4,12 +4,16 @@
  * Run by `bun run test:platform studio/tries/__tests__/real-chats` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { runTests } from '@nexgile/agent-runtime/evals'
+import { readPackage } from '@nexgile/agent-spec/files'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { TrySaid, TryStep } from '@nexgile/agent-spec/studio-link'
 import { getRun } from '@nexgile/agent-runtime/store'
 import { StudioRuntimeList, StudioRuntimeMade, StudioTryChat, StudioTryLook, type StudioTry, type StudioTryMessage } from '@nexgile/platform-client'
 import { helpdeskFiles, HelpdeskWorld, type Says } from '../../../../../agent-runtime/src/__tests__/helpdesk.ts'
 import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
+import { startBenchWorld } from '../../../../../agent-runtime/src/package-tests/__tests__/bench-world.ts'
 import type { Program } from '../../../../../agent-runtime/src/program.ts'
 import { readStudioCommand, studioCommand } from '../../../../../agent-runtime/src/studio-command.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
@@ -23,6 +27,7 @@ let c: TwoOrgContext
 let server: ReturnType<typeof Bun.serve>
 let t: TestInstallation
 let program: Program
+let isOver = false
 let runtimeId = ''
 let projectId = ''
 
@@ -60,7 +65,7 @@ beforeEach(() => {
   world.heard.length = 0
 })
 afterAll(async () => {
-  await t?.drop()
+  if (!isOver) await t?.drop()
   await w?.deps.studioLink.close()
   await server?.stop(true)
   await world.stop()
@@ -190,3 +195,66 @@ test('one of two models fails: the other answers, and the one that failed can be
   const [again] = await send({ text: 'Is anybody there?', after: sent[0]!.group }, { models: [lost.model] })
   expect((await over(again!.id)).try.state).toBe('done')
 })
+
+/** The page makes the file (apps/web). Its own types want a browser, so what is needed of them stands here. */
+const PAGE = '../../../../../web/src/studio/try/chat/chat-test.ts'
+interface MakesTests {
+  testedTurns(turns: readonly unknown[]): Array<{ group: string }>
+  proposedFor(turn: { group: string }): unknown
+  chatTestOf(pkg: { model: AgentPackage; files: ReadonlyMap<string, unknown> }, chat: { agent: string; roles: readonly string[] }, turns: readonly unknown[], wanted: ReadonlyMap<string, unknown>, title: string, kept: () => null): { path: string; text: { ok: true; text: string } | { ok: false } }
+}
+// the last one: a process has one engine, so the program that answered in Studio ends before the tests of the package run
+test('a test that the page makes of a conversation passes at once, and fails when the sentence that matters is taken out of the instructions', async () => {
+  const [RULES, REFUND] = ['A customer sends a lamp back. What are the rules?', 'Please pay INV-1 back.']
+  const MATTERS = 'Say where each fact stands.'
+  const says = (said: string, answers: readonly string[], isTold: boolean) => {
+    const of = isTold ? ` ${/\[source \d+\]/.exec(answers.join('\n'))?.[0]}` : ''
+    if (said.includes(RULES)) return answers.length === 0 ? { tool: 'find-rules', input: { question: 'How long can a lamp be returned?' } } : `It can go back within 30 days.${of}`
+    if (answers.length === 0) return { tool: 'get-invoice', input: { invoiceId: 'INV-1' } }
+    return answers.length === 1 ? { tool: 'book-refund', input: { invoiceId: 'INV-1', amount: '120.00' } } : `120.00 EUR are on their way.${of}`
+  }
+  world.script = ({ asked, answers }): Says => says(asked.at(-1)!, answers, true)
+  const [first] = await send({ text: RULES, as: AS })
+  await over(first!.id)
+  const [second] = await send({ text: REFUND, after: first!.group })
+  const asked = await sees(second!.id, 'it asks', (step) => step?.asks.some(({ state }) => state === 'open') ?? false)
+  const ask = asked.steps.flatMap(({ step }) => (step as unknown as TryStep).asks)[0]!
+  await w.call(c.members.A.editor, 'POST', tries(`/${second!.id}/say`), { what: { do: 'decide', ask: ask.id, answer: 'yes', reason: null } satisfies TrySaid })
+  await over(second!.id)
+
+  const chat = await read(first!.id)
+  const files = helpdeskFiles()
+  const { testedTurns, proposedFor, chatTestOf } = (await import(PAGE)) as MakesTests
+  const turns = testedTurns(chat.turns.map(({ tries: [one], ...turn }) => ({ ...turn, answer: { try: one!.try, seen: { ...one!.look, try: one!.try, steps: one!.look!.steps.map(({ step }) => step) } } })))
+  const made = chatTestOf({ model: packageOf(files), files }, { agent: chat.agent, roles: chat.as.roles }, turns, new Map(turns.map((turn) => [turn.group, proposedFor(turn)])), 'The rules and a refund', () => null)
+  if (!made.text.ok) throw new Error(JSON.stringify(made.text))
+  expect(made.text.text).toContain('has: [30 days]')
+
+  await t.drop()
+  isOver = true
+  const booked = world.refunds.length
+  const bench = await startBenchWorld()
+  bench.model.script = ({ system, asked: said, answers }) => {
+    const one = says(said.at(-1)!, answers, system.includes(MATTERS))
+    return typeof one === 'string' ? { words: one } : one
+  }
+  const runs = bench.bench()
+  try {
+    const results = async (change: (text: string) => string) => {
+      const changed = new Map([...files].filter(([path]) => !path.startsWith('tests/')).map(([path, bytes]) => [path, new TextEncoder().encode(change(new TextDecoder().decode(bytes)))]))
+      return (await runTests(runs, packageOf(changed.set(made.path, new TextEncoder().encode(made.text.ok ? made.text.text : ''))))).results.map(({ result, problem, failures }) => ({ result, problem, failures }))
+    }
+    expect(await results((text) => text)).toMatchObject([{ result: 'passed' }])
+    expect(await results((text) => text.replace(` ${MATTERS}`, ''))).toMatchObject([{ result: 'failed', failures: expect.any(Array) }])
+    expect(world.refunds).toHaveLength(booked)
+  } finally {
+    await runs.close()
+    await bench.stop()
+  }
+}, 120_000)
+
+function packageOf(files: ReadonlyMap<string, Uint8Array>): AgentPackage {
+  const pkg = readPackage(files)
+  if (!pkg.ok) throw new Error(pkg.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
+  return pkg.package.model
+}

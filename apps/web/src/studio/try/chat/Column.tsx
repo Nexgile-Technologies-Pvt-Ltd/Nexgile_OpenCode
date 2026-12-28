@@ -1,5 +1,5 @@
 /** What was said with one model, and what its last answer cost (CHT-6). Up to three of these stand side by side. */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Paperclip } from 'lucide-react'
 import type { PackageModel } from '@nexgile/agent-spec/files'
@@ -34,23 +34,54 @@ export interface ColumnProps {
 
 const PILL = 'inline-flex min-h-6 shrink-0 items-center rounded-full px-2 text-label-sm font-medium'
 
-/** While somebody reads the end, it stays in view when more comes. */
-function useFollow(what: unknown) {
-  const end = useRef<HTMLDivElement>(null)
+/** So near to the end somebody reads the end. */
+const NEAR = 80
+
+/**
+ * While somebody reads the end, it stays in view when more comes. Whoever scrolls up, or opens something, is left where they are, until they
+ * send a message. `sent` is another one with each message.
+ */
+function useFollow(sent: string) {
+  const box = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   const isAtEnd = useRef(true)
-  useEffect(() => {
-    if (!end.current) return
-    const watch = new IntersectionObserver(([entry]) => { isAtEnd.current = entry!.isIntersecting }, { rootMargin: '0px 0px 160px 0px' })
-    watch.observe(end.current)
-    return () => watch.disconnect()
+  const toEnd = useCallback(() => {
+    if (box.current && ownsScroll(box.current)) box.current.scrollTop = box.current.scrollHeight
+    else content.current?.lastElementChild?.scrollIntoView({ block: 'nearest' })
   }, [])
-  useIsomorphicLayout(() => {
-    if (isAtEnd.current) end.current?.scrollIntoView({ block: 'nearest' })
-  }, [what])
-  return end
+  useEffect(() => {
+    const [outer, inner] = [box.current!, content.current!]
+    const place = () => (ownsScroll(outer) ? { top: outer.scrollTop, below: outer.scrollHeight - outer.scrollTop - outer.clientHeight } : { top: window.scrollY, below: inner.getBoundingClientRect().bottom - window.innerHeight })
+    // on a narrow screen the whole page scrolls, and it opens at its beginning
+    if (!ownsScroll(outer)) isAtEnd.current = place().below < NEAR
+    let before = place().top
+    const look = ({ target }: Event) => {
+      if (target !== outer && target !== document) return
+      const { top, below } = place()
+      // more words than fit are no reason to stop: only somebody who goes up leaves the end
+      if (below < NEAR) isAtEnd.current = true
+      else if (top < before) isAtEnd.current = false
+      before = top
+    }
+    const grows = new ResizeObserver(() => { if (isAtEnd.current) toEnd() })
+    grows.observe(inner)
+    window.addEventListener('scroll', look, { capture: true, passive: true })
+    return () => {
+      grows.disconnect()
+      window.removeEventListener('scroll', look, { capture: true })
+    }
+  }, [toEnd])
+  const first = useRef(sent)
+  useEffect(() => {
+    if (first.current === sent) return
+    first.current = sent
+    isAtEnd.current = true
+    toEnd()
+  }, [sent, toEnd])
+  const stay = useCallback((event: MouseEvent) => { if ((event.target as Element).closest('summary, [data-say-no]')) isAtEnd.current = false }, [])
+  return { box, content, stay }
 }
-/** A page that is made without a browser has no layout. */
-const useIsomorphicLayout = typeof document === 'undefined' ? useEffect : useLayoutEffect
+const ownsScroll = (box: HTMLElement): boolean => getComputedStyle(box).overflowY === 'auto'
 
 export function Column({ client, params, model, title, role, turns, sending, error, mayEdit, onAgain, onAsked, isShown }: ColumnProps) {
   const { t } = useTranslation()
@@ -63,10 +94,10 @@ export function Column({ client, params, model, title, role, turns, sending, err
   const unnamed = answer && isOver && last.try.state === 'done' ? unnamedIn(answer) : []
   const named = answer?.sources.length ?? 0
   const all = turns.reduce((sum, one) => sum + Number(one.answer.try.costUsd ?? 0), 0)
-  const end = useFollow(`${turns.length} ${answer?.text.length} ${answer?.asks.length} ${sending !== null} ${isShown}`)
+  const { box, content, stay } = useFollow(`${turns.length} ${sending !== null}`)
   const open = useCallback((one: TrySource) => setSource(one), [])
   const pill = unnamed.length > 0
-    ? <button type="button" aria-expanded={isTold} onClick={() => setTold(!isTold)} className={`${PILL} bg-kind-differs-tint text-kind-differs hover:underline ${FOCUS}`} data-sources-missing={unnamed.length}>{t('studio.try.chat.source.missing', { count: unnamed.length })}</button>
+    ? <button type="button" aria-expanded={isTold} onClick={() => setTold(!isTold)} className={`${PILL} bg-info-tint text-info hover:underline ${FOCUS}`} data-sources-missing={unnamed.length}>{t('studio.try.chat.source.missing', { count: unnamed.length })}</button>
     : named > 0 && isOver && <span className={`${PILL} bg-success-tint text-[color:var(--success-text)]`} data-sources={named}>{t('studio.try.chat.source.count', { count: named })}</span>
   return (
     <section
@@ -91,24 +122,28 @@ export function Column({ client, params, model, title, role, turns, sending, err
         )}
       </header>
       {/* The keyboard reaches what scrolls */}
-      <div tabIndex={0} role="group" aria-labelledby={id} className={`flex min-w-0 flex-1 flex-col gap-3 rounded-b-lg px-4 pb-4 min-[70rem]:min-h-0 min-[70rem]:overflow-y-auto ${FOCUS} focus-visible:ring-inset`} data-chat-said="">
-        {turns.map((turn, index) => {
-          const isLast = index === turns.length - 1
-          const before = turns[index - 1]?.answer.try.version
-          const { version, state } = turn.answer.try
-          return (
-            <div key={turn.group} className="flex min-w-0 flex-col gap-3" data-chat-turn={turn.turn}>
-              {before !== undefined && before !== version && <p className="flex items-center gap-2 text-label-sm text-secondary before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border" data-version-from={version}>{t('studio.try.chat.fromVersion', { version })}</p>}
-              <Message text={turn.text} files={turn.files} />
-              <AnswerView
-                client={client} params={params} model={model} one={turn.answer} error={error} isLast={isLast} mayEdit={mayEdit} onSource={open} onAsked={onAsked}
-                onAgain={isLast && onAgain && !isOpenTry(turn.answer.try) && state !== 'done' ? () => onAgain(turn) : null}
-              />
-            </div>
-          )
-        })}
-        {sending && <><Message text={sending.text} files={sending.files} /><p role="status" className="text-secondary" data-chat-sending="">{t('studio.try.chat.sending')}</p></>}
-        <div ref={end} aria-hidden="true" />
+      <div
+        ref={box} tabIndex={0} role="group" aria-labelledby={id} onClickCapture={stay} data-chat-said=""
+        className={`min-w-0 flex-1 rounded-b-lg px-4 pb-4 min-[70rem]:min-h-0 min-[70rem]:overflow-y-auto ${FOCUS} focus-visible:ring-inset`}
+      >
+        <div ref={content} className="flex min-w-0 flex-col gap-3">
+          {turns.map((turn, index) => {
+            const isLast = index === turns.length - 1
+            const before = turns[index - 1]?.answer.try.version
+            const { version, state } = turn.answer.try
+            return (
+              <div key={turn.group} className="flex min-w-0 flex-col gap-3" data-chat-turn={turn.turn}>
+                {before !== undefined && before !== version && <p className="flex items-center gap-2 text-label-sm text-secondary before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border" data-version-from={version}>{t('studio.try.chat.fromVersion', { version })}</p>}
+                <Message text={turn.text} files={turn.files} />
+                <AnswerView
+                  client={client} params={params} model={model} one={turn.answer} error={error} isLast={isLast} mayEdit={mayEdit} onSource={open} onAsked={onAsked}
+                  onAgain={isLast && onAgain && !isOpenTry(turn.answer.try) && state !== 'done' ? () => onAgain(turn) : null}
+                />
+              </div>
+            )
+          })}
+          {sending && <><Message text={sending.text} files={sending.files} /><p role="status" className="text-secondary" data-chat-sending="">{t('studio.try.chat.sending')}</p></>}
+        </div>
       </div>
       {source && <SourceDialog source={source} tool={toolOf(source, turns.flatMap(({ answer: one }) => (one.seen ? [answerIn(one.seen)] : [])))} model={model} onClose={() => setSource(null)} />}
     </section>
@@ -118,7 +153,7 @@ export function Column({ client, params, model, title, role, turns, sending, err
 function Message({ text, files }: { text: string; files: readonly StudioTryMessageFile[] }) {
   const { t } = useTranslation()
   return (
-    <div className="flex max-w-[85%] min-w-0 flex-col gap-1.5 self-end rounded-xl bg-fill-selected px-3 py-2" data-chat-message="">
+    <div className="flex max-w-[85%] min-w-0 flex-col gap-1.5 self-end rounded-xl bg-accent-tint px-3 py-2" data-chat-message="">
       <span className="sr-only">{t('studio.try.chat.you')} </span>
       {text !== '' && <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">{text}</p>}
       {files.length > 0 && (

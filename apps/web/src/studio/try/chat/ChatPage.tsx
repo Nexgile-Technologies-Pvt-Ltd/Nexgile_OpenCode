@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { readOut } from '@nexgile/agent-spec/answer-text'
 import type { ReadResult } from '@nexgile/agent-spec/files'
 import { STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntime, type StudioTry, type StudioTryMessageFile } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
@@ -37,7 +38,7 @@ import { Column } from './Column'
 import { Composer } from './Composer'
 import { MakeChatTest } from './MakeChatTest'
 import { Choice, Compare, TwoWays } from './Setup'
-import { answerIn, isBusy, isOpenTry, proposalsFor, rolesFor, spoken, talkersOf, turnsOf, type TurnOfModel } from './talk'
+import { answerIn, isBusy, isOpenTry, proposalsFor, rolesFor, talkersOf, turnsOf, type TurnOfModel } from './talk'
 import { Instructions, ToldDialog } from './Told'
 
 export interface ChatPageProps {
@@ -331,7 +332,7 @@ export function ChatPage({ client, params, orgSlug, chatId, read, version, mayEd
             <section className="flex min-w-0 flex-col gap-2" data-chat-part="keep">
               <h2 className={PART}>{t('studio.try.chat.keep.title')}</h2>
               <p className="text-label-sm text-secondary">{t('studio.try.chat.keep.about')}</p>
-              <SecondaryButton onClick={() => setTest(true)} disabled={isWriting || !answered} data-make-test="">{t('studio.try.page.makeTest')}</SecondaryButton>
+              <SecondaryButton onClick={() => setTest(true)} disabled={isWriting || !answered} data-make-test="">{t('studio.try.chat.test.make')}</SecondaryButton>
             </section>
           )}
           {chat && <p className="text-label-sm text-secondary" data-chat-gone="">{t('studio.try.chat.gone', { count: STUDIO_TRY_LIMITS.days, time: goneOn(chat.turns[0]!.answers[0]!.try) })}</p>}
@@ -355,7 +356,7 @@ function useAnnounced(columns: ReadonlyArray<{ title: string; last: TurnOfModel 
     if (!last) continue
     const { try: one, seen } = last.answer
     if (isOpenTry(one)) seenOpen.current.add(one.id)
-    else if (seenOpen.current.has(one.id) && seen) over.push({ title, one, text: spoken(answerIn(seen).text) })
+    else if (seenOpen.current.has(one.id) && seen) over.push({ title, one, text: readOut(answerIn(seen).text) })
   }
   return over.map(({ title, one, text }) => t(one.state === 'done' ? 'studio.try.chat.said' : 'studio.try.chat.saidNothing', { model: title, text: text.slice(0, 500) })).join(' ')
 }

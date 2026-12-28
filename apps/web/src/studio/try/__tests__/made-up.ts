@@ -25,8 +25,8 @@ export const RUNTIME = '00000000-0000-4000-8000-0000000000e5'
 export const START = { kind: 'workflow', id: 'refund' } as const
 export const INPUT = { invoiceId: 'INV-7', letter: 'The lamp arrived broken.' }
 
-export const area = (more: object = {}) => ({ id: 'try-out', isTest: true, open: 0, active: [], models: [{ role: 'main', model: 'careful-1' }, { role: 'small', model: 'quick-2' }], files: false, code: 'not_here', ...more })
-export const ours = (more: object = {}): StudioTestRuntime => StudioTestRuntime.parse({ id: OTHER, name: 'Test Runtime', state: 'connected', takes: ['try'], areas: [{ id: 'try-out', isTest: true, models: [{ role: 'main', model: 'careful-1' }], files: false, code: 'not_here' }], ...more })
+export const area = (more: object = {}) => ({ id: 'try-out', isTest: true, open: 0, active: [], models: [{ role: 'main', model: 'careful-1' }, { role: 'small', model: 'quick-2' }], files: false, chat: false, code: 'not_here', ...more })
+export const ours = (more: object = {}): StudioTestRuntime => StudioTestRuntime.parse({ id: OTHER, name: 'Test Runtime', state: 'connected', takes: ['try'], areas: [{ id: 'try-out', isTest: true, models: [{ role: 'main', model: 'careful-1' }], files: false, chat: false, code: 'not_here' }], ...more })
 export const runtime = (more: object = {}): StudioRuntime => StudioRuntime.parse({
   id: RUNTIME, name: 'Berlin', state: 'connected', createdAt: AT, createdBy: OLIVIA, codeExpiresAt: null, pairedAt: AT, takenBackAt: null, lastSeenAt: AT, version: '1.2.0', clockBehindMs: null, takes: ['releases', 'try'], health: null, areas: [area()], ...more,
 })

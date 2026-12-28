@@ -2,6 +2,7 @@
  * A test out of a conversation (CHT-6, docs/agents/tests.md): the same messages, what the business systems answered as `recorded`, what the person said yes and
  * no to, and what each answer has to hold. It reaches no system, so it runs with every version from the moment when it is saved.
  */
+import { holdsWords, plainWords, readOut } from '@nexgile/agent-spec/answer-text'
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
@@ -10,7 +11,7 @@ import type { TryTool } from '@nexgile/agent-spec/studio-link'
 import type { StudioTryMessageFile } from '@nexgile/platform-client'
 import { answersOf, idFrom, type KeptAsMadeUp } from '../as-test'
 import type { SeenTry } from '../try-store'
-import { answerIn, roleOf, spoken, type Answer, type SeenChat, type TurnOfModel } from './talk'
+import { answerIn, roleOf, type Answer, type SeenChat, type TurnOfModel } from './talk'
 
 type JsonObject = { [name: string]: Json }
 const isGroup = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -33,8 +34,6 @@ export const testedTurns = (turns: readonly TurnOfModel[]): TestedTurn[] =>
 
 // ── What each answer has to hold, as a first word ────────────────────────────
 
-const plain = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim()
-export const holds = (text: string, words: string): boolean => plain(spoken(text)).includes(plain(words))
 export const linesOf = (text: string): string[] => [...new Set(text.split('\n').map((line) => line.trim()).filter((line) => line !== ''))]
 
 function textsIn(value: unknown): string[] {
@@ -46,12 +45,12 @@ function textsIn(value: unknown): string[] {
 const MOST_FACTS = 3
 /** Numbers of the answer that stand in what was read for it, with the word behind them when it stands there too: "480.00", "30 days", "inv-1001". */
 export function factsOf(text: string, tools: readonly TryTool[]): string[] {
-  const read = plain(tools.flatMap(({ kind, output }) => (kind === 'read' && output && 'value' in output ? textsIn(output.value) : [])).join('\n'))
-  const words = spoken(text).split(/\s+/).map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+  const read = plainWords(tools.flatMap(({ kind, output }) => (kind === 'read' && output && 'value' in output ? textsIn(output.value) : [])).join('\n'))
+  const words = readOut(text).split(/\s+/).map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
   const facts = words.flatMap((word, index) => {
-    if (!/\p{N}/u.test(word) || !read.includes(plain(word))) return []
+    if (!/\p{N}/u.test(word) || !read.includes(plainWords(word))) return []
     const pair = `${word} ${words[index + 1] ?? ''}`
-    return [/\p{L}$/u.test(pair) && read.includes(plain(pair)) && holds(text, pair) ? pair : word]
+    return [/\p{L}$/u.test(pair) && read.includes(plainWords(pair)) && holdsWords(text, pair) ? pair : word]
   })
   return [...new Set(facts)].slice(0, MOST_FACTS)
 }

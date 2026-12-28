@@ -201,3 +201,12 @@ export function wordsOf(text: string, source: (number: number) => string = () =>
   }
   return blocksOf(text).map(block).filter((words) => words !== '').join('\n\n')
 }
+
+/** The answer as somebody reads it out: the marks and the signs of its sources are no words of it. */
+export const readOut = (text: string): string => wordsOf(text).replace(/ {2,}/g, ' ').replace(/ ([.,;:!?])/g, '$1').trim()
+
+/** A line break or two spaces are the same to a reader, and so are large and small letters. */
+export const plainWords = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim()
+const SIGN = / ?\[source \d+\]/g
+/** Whether these words stand in an answer, as somebody reads it or with its marks. The tests of a package and the page that makes them both ask this. */
+export const holdsWords = (text: string, words: string): boolean => [readOut(text), text.replace(SIGN, '')].some((one) => plainWords(one).includes(plainWords(words)))

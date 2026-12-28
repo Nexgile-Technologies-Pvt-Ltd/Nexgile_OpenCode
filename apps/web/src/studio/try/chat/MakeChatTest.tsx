@@ -1,6 +1,7 @@
 /** Keeps a conversation as a test of the package (CHT-6): the person says what each answer has to hold, and it then runs with every version. */
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { holdsWords } from '@nexgile/agent-spec/answer-text'
 import type { ReadResult } from '@nexgile/agent-spec/files'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
@@ -15,7 +16,7 @@ import { wordsOfTool } from '../steps'
 import { TakeFiles, useTakenFiles } from '../TakeFiles'
 import { tryProblem } from '../words'
 import { AnswerText } from './AnswerText'
-import { chatTestOf, holds, linesOf, proposedFor, readsNamed, testedTurns, type TestedTurn, type Wanted } from './chat-test'
+import { chatTestOf, linesOf, proposedFor, readsNamed, testedTurns, type TestedTurn, type Wanted } from './chat-test'
 import { turnsOf, type SeenChat } from './talk'
 
 const LONGEST_TITLE = 100
@@ -70,7 +71,7 @@ export function MakeChatTest({ client, params, read, version, chat, model: first
   }
   return (
     <SettingsDialog
-      name="try-chat-test" wide="xl" scrollBody title={t('studio.try.test.title')} description={<p>{t('studio.try.chat.test.about')}</p>} onClose={onClose} onSubmit={() => void save()} busy={busy}
+      name="try-chat-test" wide="xl" scrollBody title={t('studio.try.chat.test.title')} description={<p>{t('studio.try.chat.test.about')}</p>} onClose={onClose} onSubmit={() => void save()} busy={busy}
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('studio.try.test.cancel')}</SecondaryButton>
@@ -110,8 +111,8 @@ export function MakeChatTest({ client, params, read, version, chat, model: first
 function WantedOf({ turn: { group, turn, text, files, answer }, read, wanted, disabled, onChange }: { turn: TestedTurn; read: ReadResult; wanted: Wanted; disabled: boolean; onChange(next: Wanted): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const notHeld = linesOf(wanted.has).filter((line) => !holds(answer.text, line))
-  const held = linesOf(wanted.hasNot).filter((line) => holds(answer.text, line))
+  const notHeld = linesOf(wanted.has).filter((line) => !holdsWords(answer.text, line))
+  const held = linesOf(wanted.hasNot).filter((line) => holdsWords(answer.text, line))
   const reads = readsNamed(answer)
   return (
     <li className="flex min-w-0 flex-col gap-3 rounded-lg border border-border p-3 text-label" data-wanted={group}>
