@@ -392,11 +392,11 @@ test('"start the next one" said to the agent panel: it names the item and why, s
   expect((await all.get('SHOP-1')).status).toBe('ready')
   expect(runs.started).toEqual([])
   await answer.screenshot({ path: testInfo.outputPath('answer.png') })
-  // A link of an answer opens beside the chat, in a tab of its own
-  const opened = page.context().waitForEvent('page')
+  // A link of an answer to a page of the app opens beside the chat, which stays where it is
   await answer.getByRole('link', { name: 'Build SHOP-1' }).click()
-  await expect(dialog(await opened)).toContainText('SHOP-1', { timeout: 30_000 })
-  await expect((await opened).locator('[data-run-start]')).toBeVisible()
+  await expect(dialog(page)).toContainText('SHOP-1', { timeout: 30_000 })
+  await expect(page.locator('[data-run-start]')).toBeVisible()
+  await expect(answer).toHaveCount(1)
   expect(runs.started).toEqual([])
 })
 
