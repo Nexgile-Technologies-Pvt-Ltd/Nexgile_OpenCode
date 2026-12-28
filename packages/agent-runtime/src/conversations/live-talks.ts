@@ -79,10 +79,16 @@ export class LiveTalks {
     this.bell.start()
   }
 
+  /** Sends the windows away that are open now, to another program if there is one. Whoever comes back here is still served. */
+  handOver(): void {
+    const rooms = [...this.rooms.values()]
+    this.rooms.clear()
+    for (const room of rooms) room.end('closing')
+  }
+
   async stop(): Promise<void> {
     this.isStopped = true
-    for (const room of this.rooms.values()) room.end('closing')
-    this.rooms.clear()
+    this.handOver()
     await this.bell.stop()
   }
 

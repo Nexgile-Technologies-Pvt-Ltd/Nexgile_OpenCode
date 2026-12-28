@@ -31,7 +31,7 @@ import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { createAreaSettings } from './area-settings-part.ts'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { type ChannelsOf, createChannels } from './channels-part.ts'
-import { createConversations, talksIn } from './conversations-part.ts'
+import { createConversations, createLiveTalks, talksIn } from './conversations-part.ts'
 import { connectorsInWorld, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections } from './connectors-part.ts'
 import { countingPart } from './counting.ts'
 import { createEngine, enginePart } from './engine-part.ts'
@@ -39,6 +39,7 @@ import { createDoor } from './door-part.ts'
 import { hasFeature } from './features.ts'
 import { createGateway } from './gateway-part.ts'
 import { keyCaller } from './http/caller.ts'
+import { EventStreams, type EventStreamTimes } from './http/event-streams.ts'
 import { requestHandler } from './http/handler.ts'
 import { RouteTable, type Route } from './http/routes.ts'
 import { createInbox } from './inbox-part.ts'
@@ -121,6 +122,8 @@ export interface ProgramOptions {
   tryTimes?: Partial<TryTimes>
   /** Other models for the search by meaning, for tests. */
   search?: SearchOptions
+  /** Shorter times for the answers that stay open, in a test. */
+  streamTimes?: Partial<EventStreamTimes>
   /** Chat programs and conversations in place of those of the settings, for tests. */
   channels?: ChannelsOf
   /** Where the built Console lies. */
@@ -140,6 +143,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'areaSettings' | 'store' | 'r
   workers: Part
   door: Part
   channels: Part
+  conversations: Part
   files: Part
   /** Null while no area has it switched on. */
   search: Part | null
@@ -155,7 +159,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'areaSettings' | 'store' | 'r
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, base.areaSettingsPart, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.files, base.startKeeper, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch, ...(base.search ? [base.search] : [])]), countingPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
+  return [telemetry, base.areaSettingsPart, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.files, base.startKeeper, base.conversations, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch, ...(base.search ? [base.search] : [])]), countingPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
 }
 
 export interface Program {
@@ -317,7 +321,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
     const policyOf = (area: string): ContentPolicy => areaSettings.of(area, 'content')
     // the models come later, and nobody asks one before the Runtime is ready
-    const askModel: ModelClient['call'] = (request, signal) => models.call(request, signal)
+    const askModel: ModelClient['call'] = (...args) => models.call(...args)
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }), policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf })], meanings })
     const hidesInName = hidesInNames(policyOf, meanings)
     await lookAtMeanings(settings.areas.map(({ id }) => id), areaSettings, meanings, log)
@@ -348,7 +352,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: actions, gateway, facts, ledger } = await createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys, daysOf: (area) => areaSettings.of(area, 'observationDays') }), connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, operators: recoveries, documents: search.documents, log, time })
     const approvedPages = new StoredPages({ store, clock })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: approvedPages, ownersOf: (area) => areaSettings.of(area, 'pageOwners') })
-    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, clock, ...(tape ? { around: tape } : {}) })
+    const live = createLiveTalks({ settings, areaSettings, store, content, log })
+    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, live, clock, log, ...(tape ? { around: tape } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)
     // the open door for agents of other kits (ADK-7): they act through the same gateway
@@ -365,7 +370,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       },
     })
     const signs = new SignsOfLife({ store, clock, models, stops, content, releasesOf: (area) => releases.activeReleases(area), log })
-    const conversations = createConversations({ settings, store, releases, content, engine, workflows, line, clock, files, runtime: () => runtime })
+    const { conversations, part: conversationsPart } = createConversations({ settings, areaSettings, store, releases, content, engine, workflows, line, clock, files, live, log, runtime: () => runtime })
     const { part: channelsPart, channels } = createChannels({ settings, store, talks: talksIn(settings, conversations, files), clock, log }, options.channels)
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address
@@ -373,8 +378,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
     const recordKeeper = recordPart({ settings, store, engine, conversations, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, channels: channelsPart, files: filesPart, search: search.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, pages: approvedPages, personAccess, tools, sources, signs, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
-    const runtime: Runtime = { settings, areaSettings, settingsDesk, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, files, starts, eventDoor, workflows, workers, door, conversations, channels, search, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, door: doorPart, channels: channelsPart, conversations: conversationsPart, files: filesPart, search: search.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, pages: approvedPages, personAccess, tools, sources, signs, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const runtime: Runtime = { settings, areaSettings, settingsDesk, store, pages, memory: new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys }), code, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, files, starts, eventDoor, workflows, workers, door, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), channels, search, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })
@@ -425,6 +430,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       // the port goes on to answer in the meantime: /health/ready says no, and people see the end of what they do
       const late = await stopParts(runtime.parts, deadline, log, clock)
       await Bun.sleep(Math.max(0, goodbye - performance.now()))
+      await live.stop()
       void server.stop(false)
       const end = performance.now() + 5000
       while (running > 0 && performance.now() < end) await Bun.sleep(20)

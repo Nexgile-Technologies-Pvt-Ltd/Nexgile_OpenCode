@@ -7,7 +7,7 @@ import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
-import type { Conversations } from '@nexgile/agent-runtime/conversations'
+import type { Conversations, LiveTalks } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Gateway } from '@nexgile/agent-runtime/gateway'
 import type { PostgresLedger } from '@nexgile/agent-runtime/ledger'
@@ -27,6 +27,7 @@ import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { FileDesk } from './files-part.ts'
+import type { EventStreams } from './http/event-streams.ts'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -102,6 +103,10 @@ export interface Runtime {
   readonly door: DoorHandler
   /** What people say to agents, and what these answer. */
   readonly conversations: Conversations
+  /** Brings what is said there to the windows of people while it is written. */
+  readonly live: LiveTalks
+  /** The answers that stay open and tell a page what happens. */
+  readonly streams: EventStreams
   /** Where people talk with agents in the chat program that they use anyway. */
   readonly channels: ChannelDesk
   /** The search by meaning in the documents that agents read. */

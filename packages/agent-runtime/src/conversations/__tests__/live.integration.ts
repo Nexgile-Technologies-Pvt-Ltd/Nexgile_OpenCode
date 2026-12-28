@@ -3,6 +3,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaul
 import { DEFAULT_CONTENT_POLICY, parseContentPolicy } from '../../content-checks/index.ts'
 import { MemoryGateway, type ScriptedAnswer } from '../../testing/index.ts'
 import type { LiveTalks, MessageTaken, TalkFrame } from '../index.ts'
+import { exportCase } from '../../record/index.ts'
+import { KEYS } from '../../runs/__tests__/world.ts'
 import { MIA, TalkWorld, textOf, TOM } from './world.ts'
 
 setDefaultTimeout(30_000)
@@ -77,6 +79,11 @@ const LONG = 'The invoice A-17 was paid on 4 January, and the money arrives with
 /** The engine ends a canceled run a moment before its end stands in the table. */
 const over = (runId: string) => until(async () => (await t.w.row(runId)).endedAt !== null)
 const eventsIn = async (conversation: string): Promise<number> => ((await t.w.sql`select count(*)::int as n from conversation_events where conversation_id = ${conversation}`) as Array<{ n: number }>)[0]!.n
+async function inTheCopy({ runId }: MessageTaken): Promise<unknown[]> {
+  const lines: string[] = []
+  await exportCase({ store: t.w.t.store, keys: KEYS }, { areaId: 'finance', caseId: (await t.w.row(runId)).caseId }, (line) => void lines.push(line))
+  return lines.map((line) => JSON.parse(line) as { kind: string; by: string; text: string }).filter(({ kind }) => kind === 'message').map(({ by, text }) => [by, text])
+}
 const stop = (taken: MessageTaken, turn?: number) => t.talks.stop('finance', MIA.id, taken.conversation, turn)
 
 test('the words come while the model writes them, at another program, and stand together as the whole answer', async () => {
@@ -328,9 +335,13 @@ describe('a window that was cut off', () => {
     await over(taken.runId)
     await t.talks.foldEvents('finance')
     expect(await eventsIn(taken.conversation)).toBeGreaterThan(2)
+    // whoever gives a person the copy of what is held of them gives them this too
+    const before = await inTheCopy(taken)
+    expect(before).toEqual([['person', 'Is A-17 paid?'], ['agent', 'The invoice A-17 was paid']])
     t.w.clock.forward(11 * 60_000)
     while ((await t.talks.foldEvents('finance')) > 0);
     expect([await eventsIn(taken.conversation), textOf(await t.answerNow(taken))]).toEqual([0, 'The invoice A-17 was paid'])
+    expect(await inTheCopy(taken)).toEqual(before)
     const screen = await new Screen().open(taken.conversation, { after: 1 })
     await until(() => screen.frames.length > 0)
     expect(screen.frames).toEqual([{ type: 'again', number: (await t.talks.messages('finance', MIA.id, taken.conversation))!.events }])

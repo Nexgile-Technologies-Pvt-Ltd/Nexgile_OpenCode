@@ -59,7 +59,7 @@ export async function takeWriting(tx: AreaTx, { conversationId, number, isOver }
   if (isOver || !began) await addTalkEvents(tx, { conversationId, number }, [{ type: 'turn.began', facts: {} }], at)
 }
 
-/** Gives the number of the last event. One whose `key` the turn has already is left out. The caller holds the conversation. */
+/** One whose `key` the turn has already is left out. The caller holds the conversation. */
 export async function addTalkEvents(tx: AreaTx, { conversationId, number }: Pick<HeldTurn, 'conversationId' | 'number'>, events: readonly NewTalkEvent[], at: Date): Promise<void> {
   if (events.length === 0) return
   const sql = sqlOf(tx)
@@ -69,7 +69,8 @@ export async function addTalkEvents(tx: AreaTx, { conversationId, number }: Pick
   const added = events.filter(({ key }) => key === undefined || !known.has(key))
   if (added.length === 0) return
   const [counted] = await sql<{ last: number }>`update conversations set events = events + ${added.length} where area_id = ${tx.area} and id = ${conversationId} returning events as last`
-  const rows = added.map(({ type, key = null, facts, ...event }, index) => ({ number: counted!.last - added.length + 1 + index, type, key, facts, body: 'body' in event ? Buffer.from(event.body).toString('hex') : null }))
+  if (!counted) return
+  const rows = added.map(({ type, key = null, facts, ...event }, index) => ({ number: counted.last - added.length + 1 + index, type, key, facts, body: 'body' in event ? Buffer.from(event.body).toString('hex') : null }))
   await sql`
     insert into conversation_events (area_id, conversation_id, number, turn, type, key, facts, body, at)
     select ${tx.area}, ${conversationId}, v.number, ${number}, v.type, v.key, v.facts, decode(v.body, 'hex'), ${at} from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as v (number int, type text, key text, facts jsonb, body text)`
@@ -93,7 +94,7 @@ export async function listTalkEvents(
 ): Promise<TalkEventRow[]> {
   const rows = await sqlOf(tx)<{ number: number; turn: number; runId: string; type: TalkEvent['type']; facts: string; body: Uint8Array | null; at: Date }>`
     select e.number, e.turn, t.run_id as "runId", e.type, e.facts::text as facts, e.body, e.at from conversation_events e join conversation_turns t on t.area_id = e.area_id and t.conversation_id = e.conversation_id and t.number = e.turn
-    where e.area_id = ${tx.area} and e.conversation_id = ${conversationId} and e.number > ${after} and (${upTo ?? null}::int is null or e.number <= ${upTo ?? null}) and (${turn ?? null}::int is null or e.turn = ${turn ?? null}) 
+    where e.area_id = ${tx.area} and e.conversation_id = ${conversationId} and e.number > ${after} and (${upTo ?? null}::int is null or e.number <= ${upTo ?? null}) and (${turn ?? null}::int is null or e.turn = ${turn ?? null})
       and (${goesOnBehind ?? null}::int is null or t.over_at is null or exists (select 1 from conversation_events l where l.area_id = e.area_id and l.conversation_id = e.conversation_id and l.turn = e.turn and l.number > ${goesOnBehind ?? null}))
     order by e.number limit ${limit}`
   return rows.map(({ facts, body, ...row }) => ({ ...row, facts: JSON.parse(facts) as unknown, ...(body && { body: new Uint8Array(body) }) }) as TalkEventRow)
@@ -162,8 +163,8 @@ export async function turnIsOver(tx: AreaTx, held: HeldTurn, result: 'done' | 'f
 /** Stopped answers whose runs are not over: the program that wrote them was killed before it could end them. */
 export async function listTurnsToCancel(tx: AreaTx, stoppedBefore: Date, limit = 100): Promise<string[]> {
   return all(await sqlOf(tx)<{ runId: string }>`
-    select distinct t.run_id as "runId" from conversation_events e join conversation_turns t on t.area_id = e.area_id and t.conversation_id = e.conversation_id and t.number = e.turn join runs r on r.area_id = t.area_id and r.id = t.run_id
-    where e.area_id = ${tx.area} and e.type = 'turn.ended' and t.stopped_at < ${stoppedBefore} and r.ended_at is null limit ${limit}`).map(({ runId }) => runId)
+    select distinct t.run_id as "runId" from conversation_events e join conversation_turns t on t.area_id = e.area_id and t.conversation_id = e.conversation_id and t.number = e.turn
+    where e.area_id = ${tx.area} and e.type = 'turn.ended' and t.stopped_at < ${stoppedBefore} and t.over_at is null limit ${limit}`).map(({ runId }) => runId)
 }
 
 /** Turns whose runs were over at this time, and whose events are still there. */

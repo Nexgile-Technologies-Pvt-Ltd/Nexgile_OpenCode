@@ -5,16 +5,17 @@
  * they answer 404, as if there were none. They also answer a person who has no role in the area any more: what was said stays theirs. Who
  * looks after the area sees that there are conversations and what they cost, and their words only where the settings say so.
  */
-import { conversationAsMarkdown, type ConversationView, EXPORT_LANGUAGES, type MessagesPage, type MessagesView, type MessageTaken, type TalkRefusal, type TalkRefused } from '@nexgile/agent-runtime/conversations'
+import { conversationAsMarkdown, type ConversationView, EXPORT_LANGUAGES, type Follow, type MessagesPage, type MessagesView, type MessageTaken, type TalkFrame, type TalkRefusal, type TalkRefused } from '@nexgile/agent-runtime/conversations'
 import { namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { type Caller, noSuchArea } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
+import type { StreamEvent } from '../http/event-streams.ts'
 import { Cursor, cursorOf, Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { rolesOf } from '../runs/may-see.ts'
-import { personOf } from './people.ts'
+import { assertPerson, personOf } from './people.ts'
 import { idempotencyKey } from './starts.ts'
 
 const CODES: Record<TalkRefusal, HttpErrorCode> = {
@@ -88,6 +89,10 @@ const Titled = Conversation.extend({
   titleBy: z.enum(['program', 'person']),
 })
 
+const Source = z.object({
+  kind: z.literal('source'), number: z.int(), title: z.string(), tool: z.string(), receipt: z.string(),
+  document: z.object({ page: z.string(), address: z.string(), version: z.string(), changedAt: z.string().nullable() }).nullable(),
+})
 const Part = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), text: z.string() }),
   /** What the person has sent with the message. `files.content` gives it. `type`: what a look into it has found. */
@@ -96,10 +101,7 @@ const Part = z.discriminatedUnion('kind', [
    * What the sign `[source 2]` in the text stands for. `tool`: the read that has found it. `receipt`: its number in the record. `document`: a
    * page of a source of documents, in the version that was read, and when that was written, if the source says it.
    */
-  z.object({
-    kind: z.literal('source'), number: z.int(), title: z.string(), tool: z.string(), receipt: z.string(),
-    document: z.object({ page: z.string(), address: z.string(), version: z.string(), changedAt: z.string().nullable() }).nullable(),
-  }),
+  Source,
   /** What the agent has read (`read`), and what it has changed or tried to change: the others are the states of an action. */
   z.object({ kind: z.literal('tool'), id: z.string(), tool: z.object({ kind: z.enum(['read', 'action']), id: z.string() }), title: z.string(), state: z.string(), at: Time }),
   /** What a person was asked to approve. `role`: who is asked. */
@@ -142,13 +144,52 @@ const Message = z.discriminatedUnion('role', [
     run: Id,
   }),
 ])
-const Messages = z.object({ messages: z.array(Message), hasEarlier: z.boolean(), hasLater: z.boolean() })
+const Messages = z.object({
+  messages: z.array(Message),
+  hasEarlier: z.boolean(),
+  hasLater: z.boolean(),
+  /** The number of the last event that is in these messages. `conversations.events` goes on behind it. */
+  events: z.int(),
+})
 const messagesOf = ({ messages, ...more }: MessagesView): z.input<typeof Messages> => ({ ...more, messages: messages.map(messageOf) })
 const messageOf = (one: MessagesView['messages'][number]): z.input<typeof Message> => {
   const parts = one.parts.map((part) => (part.kind === 'source' ? { ...part, document: part.document ?? null } : part))
   if (one.role === 'person') return { ...one, parts }
   const { runId, ...answer } = one
   return { ...answer, parts, run: runId }
+}
+
+const NUMBERED = {
+  /** Each event of a conversation has a higher one than those before it. Some are left out. */
+  number: z.int(),
+  /** Which message of the person is answered. */
+  turn: z.int(),
+}
+const CALL = { /** The same for all events of one call of a tool. */ call: z.string(), tool: z.object({ kind: z.enum(['read', 'action']), id: z.string() }), title: z.string() }
+/** What a page hears while an answer is made. */
+const TalkEvent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('turn.began'), ...NUMBERED }),
+  /** From the character `from` on, the answer is `text`. What stood there before gives way. */
+  z.object({ type: z.literal('text'), ...NUMBERED, from: z.int(), text: z.string() }),
+  z.object({ type: z.literal('source'), ...NUMBERED, source: Source.omit({ kind: true }) }),
+  z.object({ type: z.literal('tool.began'), ...NUMBERED, ...CALL }),
+  /** `id`: the number with which the tool stands in the messages. */
+  z.object({ type: z.literal('tool.ended'), ...NUMBERED, ...CALL, state: z.enum(['done', 'not_done', 'unknown']), id: z.string().nullable() }),
+  /** `open`: a person has to approve it before it is done, and `id` is the number of the approval. `over`: it waits no longer. */
+  z.object({ type: z.literal('approval'), ...NUMBERED, ...CALL, id: z.string(), state: z.enum(['open', 'over']) }),
+  z.object({ type: z.literal('turn.ended'), ...NUMBERED, state: z.enum(['answered', 'stopped']) }),
+  z.object({ type: z.literal('turn.failed'), ...NUMBERED, problem: z.object({ code: z.string(), message: z.string() }), canTryAgain: z.boolean() }),
+  /** How an answer stands now that is not there yet. It has no number, and comes again after a cut. */
+  z.object({ type: z.literal('state'), turn: z.int(), state: z.enum(['in_line', 'works', 'waits', 'held']) }),
+  /** What came before this number is not here any more: read the messages again. */
+  z.object({ type: z.literal('again'), number: z.int() }),
+])
+const eventOf = (frame: TalkFrame): z.output<typeof TalkEvent> => TalkEvent.parse(frame.type === 'source' ? { ...frame, source: { ...frame.source, document: frame.source.document ?? null } } : frame)
+const streamed = (frame: TalkFrame): StreamEvent => ({ ...('number' in frame && { id: frame.number }), type: frame.type, data: eventOf(frame) })
+/** What a browser sends when it comes back after a cut: the number of the last event that it has seen. */
+function lastSeen(request: Request): number | undefined {
+  const sent = request.headers.get('last-event-id') ?? ''
+  return /^\d{1,15}$/.test(sent) ? Number(sent) : undefined
 }
 
 const TalkFile = z.object({ format: z.literal('nexgile.conversation/v1'), conversation: Titled, messages: z.array(Message) })
@@ -216,7 +257,7 @@ const EXAMPLE_MESSAGES = {
       ],
     },
   ],
-  hasEarlier: false, hasLater: false,
+  hasEarlier: false, hasLater: false, events: 14,
 } as const
 
 export const conversationRoutes = [
@@ -357,6 +398,57 @@ export const conversationRoutes = [
       const result = await runtime.conversations.send({ areaId: area, person: talkerOf(caller, area), conversation: params.conversation, ...body, key: idempotencyKey(request) })
       if (result.kind === 'refused') throw refusedNow(result, caller, area)
       return takenAs(result)
+    },
+  }),
+  route({
+    id: 'conversations.events',
+    method: 'GET',
+    path: '/api/v1/areas/:area/conversations/:conversation/events',
+    who: OWN,
+    ...FEATURE,
+    summary: 'What happens in a conversation, while it happens: the words of an answer as the model writes them, its tools, its sources, and its end.',
+    params: ConversationPath,
+    query: z.object({
+      /** The number of the last event that the page has seen: `events` of the messages. The header Last-Event-ID counts before it. Without both, it begins with the answers that are on their way. */
+      after: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+      /** `stream`: an answer that stays open. `list`: what there is now, for a page that asks again and again because something on its way holds streams back. */
+      as: z.enum(['stream', 'list']).default('stream'),
+    }),
+    answer: {
+      own: 'As "stream", a text/event-stream that stays open for some minutes: each event has the "type" as its name, the "number" as its id, and as its data the JSON of one of the "events" below. An event "alive" comes at once and every 15 seconds. As "list", the JSON below.',
+      json: { 200: z.object({ events: z.array(TalkEvent), /** For `after` of the next request. */ last: z.int() }) },
+    },
+    example: { answer: { events: [{ type: 'turn.began', number: 1, turn: 1 }, { type: 'text', number: 2, turn: 1, from: 0, text: 'It was sent on 2 January' }, { type: 'text', number: 3, turn: 1, from: 24, text: ' and arrives tomorrow.' }, { type: 'turn.ended', number: 4, turn: 1, state: 'answered' }], last: 4 } },
+    errors: ['too_many'],
+    async handle({ runtime, request, area, caller, params, query }) {
+      assertPerson(caller)
+      const after = lastSeen(request) ?? query.after
+      const follow: Follow = { areaId: area, personId: caller.id, conversation: params.conversation, ...(after !== undefined && { after }) }
+      if (query.as === 'list') {
+        const news = await runtime.live.since(follow)
+        if (!news) throw noSuchConversation(caller, area)
+        return Response.json({ events: news.frames.map(eventOf), last: news.last })
+      }
+      const stream = await runtime.streams.answer(request, caller, (out) => runtime.live.follow(follow, { send: (frames) => out.send(frames.map(streamed)), end: () => out.end() }))
+      if (!stream) throw noSuchConversation(caller, area)
+      return stream
+    },
+  }),
+  route({
+    id: 'conversations.stop',
+    method: 'POST',
+    path: '/api/v1/areas/:area/conversations/:conversation/stop',
+    who: OWN,
+    ...FEATURE,
+    summary: 'Stops the answers that are on their way or wait in the line. What was shown of them stays. An action that has begun in another system comes to its end.',
+    params: ConversationPath,
+    body: z.strictObject({ /** Only the answer to this message of the person, by its `turn`. */ turn: z.int().min(1).max(1_000_000).optional() }),
+    answer: z.object({ /** The answers that this has stopped. */ turns: z.array(z.int()) }),
+    example: { body: {}, answer: { turns: [2] } },
+    async handle({ runtime, area, caller, params, body }) {
+      const turns = await runtime.conversations.stop(area, personOf(caller).id, params.conversation, body.turn)
+      if (!turns) throw noSuchConversation(caller, area)
+      return { turns }
     },
   }),
   route({

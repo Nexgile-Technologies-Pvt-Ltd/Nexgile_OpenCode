@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf']
+const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -46,6 +46,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   addSignIn: 'as putPerson',
   findSignIn: 'a request comes with a token and no area yet',
   touchSignIn: 'as findSignIn',
+  openSignIns: 'a session belongs to no area, and only the ids of those that the program knows come back',
   endSignIn: 'as findSignIn',
   takeSignInsToCheck: 'the sign-in service is asked for people, who belong to several areas',
   deleteOldGroupRoles: 'as setGroupRoles',
@@ -150,6 +151,7 @@ const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, 
 const TIMES = { repeatKey: 'k', timeoutMs: 60_000, beginBy: null }
 const TALK = { id: 'talk-of-sales', personId: PERSON, package: 'refunds', agent: 'refund-agent', title: null, beginKey: 'begun', keepMs: 1000, at }
 const TURN = { conversationId: 'talk-of-sales', body: 'digest', said: new Uint8Array([1]), at, isNewer: false }
+const heldOf = ({ runId }: Pick<Ids, 'runId'>): store.HeldTurn => ({ conversationId: TALK.id, number: 1, runId, isNotWanted: false, isAnswered: false, isOver: false, writer: null, shown: null })
 const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
 
 /**
@@ -205,6 +207,20 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listTurnTools: { call: (tx, ids) => store.listTurnTools(tx, [ids.runId]), answer: [] },
   listTurnApprovals: { call: (tx, ids) => store.listTurnApprovals(tx, [ids.runId]), answer: [] },
   listCaseKeys: { call: (tx, ids) => store.listCaseKeys(tx, [ids.caseId]).then((keys) => keys.size), answer: 0 },
+  // conversation-events.ts
+  holdTurnOfRun: { call: (tx, ids) => store.holdTurnOfRun(tx, ids.runId), answer: null },
+  takeWriting: { call: (tx, ids) => store.takeWriting(tx, heldOf(ids), 'me', at), answer: undefined },
+  addTalkEvents: { call: (tx, ids) => store.addTalkEvents(tx, heldOf(ids), [{ type: 'turn.began', facts: {} }], at), answer: undefined },
+  tellOfConversation: { call: (tx) => store.tellOfConversation(tx, TALK.id), answer: undefined },
+  listTalkEvents: { call: (tx) => store.listTalkEvents(tx, TALK.id), answer: [] },
+  standingsOfTalks: { call: (tx) => store.standingsOfTalks(tx, [TALK.id]), answer: [] },
+  stopTurns: { call: (tx) => store.stopTurns(tx, TALK.id, { at }), answer: [] },
+  turnIsOver: { call: (tx, ids) => store.turnIsOver(tx, heldOf(ids), 'failed', at), answer: undefined },
+  listTurnsToCancel: { call: (tx) => store.listTurnsToCancel(tx, new Date('2030-01-01')), answer: [] },
+  listTurnsToFold: { call: (tx) => store.listTurnsToFold(tx, new Date('2030-01-01')), answer: [] },
+  foldTurn: { call: (tx, ids) => store.foldTurn(tx, heldOf(ids), new Uint8Array([3])), answer: undefined },
+  stoppedAmong: { call: (tx, ids) => store.stoppedAmong(tx, [ids.runId]), answer: [] },
+  listSaid: { call: (tx) => store.listSaid(tx, TALK.id), answer: [] },
   // held.ts
   listRunsByCase: { call: (tx, ids) => store.listRunsByCase(tx, { caseId: ids.caseId }), answer: [] },
   countRuns: { call: (tx) => store.countRuns(tx), answer: 0 },
@@ -927,6 +943,9 @@ beforeAll(async () => {
     // the second message waits for the answer to the first one
     await store.addStart(tx, { runId: waits, triggerId: null, forPerson: null, accessKey: null, content: null, at, waits: true })
     await store.addTurn(tx, { ...TURN, number: 2, runId: waits, key: 'later' })
+    // the first one is being written, and the second one was stopped
+    await store.takeWriting(tx, (await store.holdTurnOfRun(tx, runId))!, 'writer', at)
+    await store.stopTurns(tx, TALK.id, { turn: 2, at })
     await store.giveRole(tx, { personId: PERSON, role: 'operator', by: 'p', at })
     await store.addApproval(tx, approvalIn(runId, 'approval'))
     await store.addApproval(tx, approvalIn(runId, 'given'))
@@ -1252,8 +1271,8 @@ describe('no query is made from a text', () => {
   })
 
   test('every function takes the transaction of its area first', () => {
-    // `own-connections.ts` asks for no row: it runs before there is an area. `ear.ts` only listens, and `vector-indexes.ts` belongs to the migration
-    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'vector-indexes.ts', 'ear.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts'].includes(name))) {
+    // `own-connections.ts` asks for no row: it runs before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts` belongs to the migration
+    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'own-connections.ts', 'vector-indexes.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts', 'saveable.ts'].includes(name))) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
       const heads = [...text.matchAll(/^export (?:async )?function (\w+)(?:<[^(]*>)?\(\s*([^),]*)/gm)]
       expect([file, heads.length > 0]).toEqual([file, true])

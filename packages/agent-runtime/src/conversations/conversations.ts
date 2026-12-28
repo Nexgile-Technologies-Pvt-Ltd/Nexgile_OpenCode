@@ -302,8 +302,9 @@ export class Conversations {
       return held && isOf(held, personId) ? stopTurns(tx, id, { ...(turn !== undefined && { turn }), at: clock.now() }) : null
     }, 'conversations.stop')
     if (!stopped) return null
-    // whoever writes an answer ends it, and says what it has cost. The others are ended here
-    for (const { runId, isWritten } of stopped) if (!isWritten) await cancel({ areaId, runId, parentRunId: null, reason: STOPPED })
+    // whoever writes an answer ends it, and says what it has cost. The others are ended here, and when that fails now, by `endStopped`: for the
+    // person they are stopped already
+    for (const { runId, isWritten } of stopped) if (!isWritten) await cancel({ areaId, runId, parentRunId: null, reason: STOPPED }).catch(() => false)
     if (stopped.length > 0) onWaits()
     return stopped.map((one) => one.turn)
   }

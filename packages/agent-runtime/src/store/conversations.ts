@@ -228,11 +228,17 @@ export async function forgetTurns(tx: AreaTx, runIds: readonly string[]): Promis
 }
 
 /** The message that this run has answered, with its answer, both encrypted. Null: it is no run of a conversation, or they were deleted. */
-export async function getTurnOfRun(tx: AreaTx, runId: string): Promise<(Pick<TurnRow, 'number' | 'said' | 'saidAt' | 'answered' | 'answeredAt'> & { conversationId: string; personId: string; isFirst: boolean; title: Uint8Array | null }) | null> {
-  const row = one(await sqlOf(tx)<Pick<TurnRow, 'number' | 'said' | 'saidAt' | 'answered' | 'answeredAt'> & { conversationId: string; personId: string; isFirst: boolean; title: Uint8Array | null }>`
-    select t.number, t.said, t.said_at as "saidAt", t.answered, t.answered_at as "answeredAt", c.id as "conversationId", c.person_id as "personId", c.first_run_id = t.run_id as "isFirst", c.title
+export interface TurnOfRun extends Pick<TurnRow, 'number' | 'said' | 'saidAt' | 'answered' | 'answeredAt' | 'stoppedAt' | 'shown'> {
+  conversationId: string
+  personId: string
+  isFirst: boolean
+  title: Uint8Array | null
+}
+export async function getTurnOfRun(tx: AreaTx, runId: string): Promise<TurnOfRun | null> {
+  const row = one(await sqlOf(tx)<TurnOfRun>`
+    select t.number, t.said, t.said_at as "saidAt", t.answered, t.answered_at as "answeredAt", t.stopped_at as "stoppedAt", t.shown, c.id as "conversationId", c.person_id as "personId", c.first_run_id = t.run_id as "isFirst", c.title
     from conversation_turns t join conversations c on c.area_id = t.area_id and c.id = t.conversation_id where t.area_id = ${tx.area} and t.run_id = ${runId}`)
-  return row && { ...row, said: new Uint8Array(row.said), answered: row.answered && new Uint8Array(row.answered), title: row.title && new Uint8Array(row.title) }
+  return row && { ...row, said: new Uint8Array(row.said), answered: row.answered && new Uint8Array(row.answered), shown: row.shown && new Uint8Array(row.shown), title: row.title && new Uint8Array(row.title) }
 }
 
 /** Those whose time is over and that have no open work, and those whose deletion has begun: the oldest first. */

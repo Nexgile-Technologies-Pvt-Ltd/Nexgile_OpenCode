@@ -164,12 +164,12 @@ export class Tape {
         this.keep(place, { kind: 'cost', asked, answer })
         return answer
       },
-      call: async (request, signal) => {
+      call: async (request, signal, watch) => {
         const place = await this.place(request.areaId)
-        if (!place) return client.call(request, signal)
+        if (!place) return client.call(request, signal, watch)
         const asked = askedOf(request, place.own)
         if (player) return player.askModel(place, asked, JSON.stringify([request.instructions, request.messages]))
-        const answer = await client.call(request, signal)
+        const answer = await client.call(request, signal, watch)
         this.keep(place, { kind: 'model', asked, answer })
         return answer
       },

@@ -1,7 +1,7 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
 import type { StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, BudgetLimits, Budgets, CaseFiles, RulesInUse } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, RulesInUse } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
 import type { ContentNote } from '../content-checks/note.ts'
@@ -256,4 +256,6 @@ export interface InterpreterServices {
   chats?: ChatTurns
   engine: Pick<DurableEngine, 'signal'>
   clock: Clock
+  /** Hears of what went wrong beside the work of an agent. The work goes on. */
+  onProblem?: AgentStepServices['onProblem']
 }

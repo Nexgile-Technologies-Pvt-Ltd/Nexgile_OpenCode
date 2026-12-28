@@ -26,7 +26,12 @@ export interface Heard {
   answers: string[]
   tools: string[]
 }
-export type Says = string | { tool: string; input: JsonObject } | { status: number }
+export type Says =
+  | string
+  | { tool: string; input: JsonObject }
+  | { status: number }
+  /** Comes piece by piece, `everyMs` apart. A function between them is waited for. `tool`: then it asks for one. `breaks`: then it ends without a last word. */
+  | { pieces: ReadonlyArray<string | (() => unknown)>; everyMs?: number; tool?: { tool: string; input: JsonObject }; breaks?: true }
 
 interface Sent { role: string; content: string | null | Array<{ text?: string }>; tool_calls?: unknown[] }
 const textOf = ({ content }: Sent): string => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('\n'))
@@ -89,11 +94,19 @@ export class HelpdeskWorld {
     const says = await this.script(heard)
     if (typeof says === 'object' && 'status' in says) return Response.json({ error: { message: 'Not now' } }, { status: says.status })
     const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
-    const delta = typeof says === 'string' ? { content: says } : { tool_calls: [{ index: 0, id: `call_${number}`, type: 'function', function: { name: says.tool, arguments: JSON.stringify(says.input) } }] }
-    return new Response(
-      `${[{ choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] }, { choices: [{ index: 0, delta: {}, finish_reason: typeof says === 'string' ? 'stop' : 'tool_calls' }] }, { choices: [], usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050 } }].map(piece).join('')}data: [DONE]\n\n`,
-      { headers: { 'content-type': 'text/event-stream' } },
-    )
+    const { pieces, everyMs = 0, breaks = false, tool = null } = typeof says === 'string' ? { pieces: [says] } : 'pieces' in says ? says : { pieces: [], tool: says }
+    const delta = (words: object) => piece({ choices: [{ index: 0, delta: { role: 'assistant', ...words }, finish_reason: null }] })
+    const written = async function* () {
+      for (const one of pieces) {
+        if (typeof one === 'function') await one()
+        else yield delta({ content: one })
+        if (everyMs > 0) await Bun.sleep(everyMs)
+      }
+      if (breaks) return
+      if (tool) yield delta({ tool_calls: [{ index: 0, id: `call_${number}`, type: 'function', function: { name: tool.tool, arguments: JSON.stringify(tool.input) } }] })
+      yield `${piece({ choices: [{ index: 0, delta: {}, finish_reason: tool ? 'tool_calls' : 'stop' }] })}${piece({ choices: [], usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050 } })}data: [DONE]\n\n`
+    }
+    return new Response(ReadableStream.from(written()).pipeThrough(new TextEncoderStream()), { headers: { 'content-type': 'text/event-stream' } })
   }
 }
 
@@ -127,7 +140,7 @@ export async function helpdeskWithoutSystems(program: Program, change: Parameter
 export async function quietConversation(program: Program, person: string, opensTo: string): Promise<string> {
   const { store, releases, content, settings, clock } = program.runtime
   const talks = new Conversations({
-    store, releases, content, keys: settings.encryptionKeys, clock, settingsOf: () => ({ releaseDays: 30, recordDays: null }), onReady: () => {}, onWaits: () => {}, cancel: async () => false, goOn: async () => 'not_failed',
+    store, releases, content, keys: settings.encryptionKeys, clock, settingsOf: () => ({ releaseDays: 30, recordDays: null, shownToPeople: [] }), onReady: () => {}, onWaits: () => {}, cancel: async () => false, goOn: async () => 'not_failed',
   })
   const taken = await talks.begin({ areaId: 'finance', person: { id: person, roles: [opensTo] }, ...HELPER, text: 'Is INV-1 paid?' })
   if (taken.kind === 'refused') throw new Error(taken.message)
