@@ -89,7 +89,7 @@ describe('the paths of assets', () => {
     const files = exportFiles(roots, { specs: [spec], projectDocs: [] }, { orgId: ORG, known })
     const requirements = files.find((f) => f.path === '.nexgile/specs/login/requirements.md')!
     expect(requirements.content).toContain(`![Login](assets/${A}-Login-screen.png)`)
-    const assets = assetFiles(roots, [spec], files, { orgId: ORG, known: new Map([...known].map(([id, a]) => [id, { ...a, id, objectId: `o-${id}`, sizeBytes: 2048 }])) })
+    const assets = assetFiles(roots, { specs: [spec] }, files, { orgId: ORG, known: new Map([...known].map(([id, a]) => [id, { ...a, id, objectId: `o-${id}`, sizeBytes: 2048 }])) })
     expect(assets.map((a) => [a.path, a.objectId])).toEqual([
       [`.nexgile/specs/login/assets/${A}-Login-screen.png`, `o-${A}`],
       [`.nexgile/specs/login/assets/${B}-github-workflows-x.yml.png`, `o-${B}`],

@@ -19,7 +19,7 @@
  *   WI-2's `work_item_changes` sets phases and cancels or merges items (`applyItemChanges`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType, type SpecStarterTemplate } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType, type KnowledgeTreeRef, type SpecStarterTemplate } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections, type AgentChatPastProposal } from '@nexgile/shared/specs/agent-chat-prompt'
 import { MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
@@ -29,8 +29,8 @@ import { starterTitleOnly } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { ApiError } from '../../http/errors.ts'
-import { createNote, updateFile, type KnowledgeContext } from '../../knowledge/files.ts'
-import { updateFolder } from '../../knowledge/folders.ts'
+import { createNote, lockKnowledge, type KnowledgeContext } from '../../knowledge/files.ts'
+import { moveInTree } from '../../knowledge/tree/place.ts'
 import { knowledgeActionsAt } from '../../knowledge/authz.ts'
 import { isFolderShown } from '../../knowledge/readers/folders.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -239,6 +239,9 @@ export async function findProposalTarget(tx: OrgTx, projectId: string, userId: s
     }
   }
 }
+
+/** KNW-2: how the tree of the project's knowledge names it. */
+export const knowledgeRef = ({ type, id }: Pick<AgentChatTarget, 'type' | 'id'>): KnowledgeTreeRef => (type === 'knowledge_folder' ? { folderId: id } : { fileId: id })
 
 /** KB-2: a knowledge file or folder, which a proposal only moves (with `knowledge.manage`, not a Specs right). */
 export const isKnowledgeTarget = (target: Pick<AgentChatTarget, 'type'>): target is AgentChatTarget & { type: 'knowledge_file' | 'knowledge_folder' } =>
@@ -610,7 +613,7 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
  * KB-2: a knowledge file or folder of the project into a knowledge folder of the project (or out of every folder), as
  * the person with `knowledge.manage` there, through the routes' own services (the lock, the checks and the activity
  * event). 403 while `specs.knowledge_folders` is off; 404 when the file, the folder or where it goes is gone; 409
- * `tree_invalid` for a folder that would go into itself or past five levels.
+ * `tree_invalid` for one that would go into itself or past five levels, `conflict` (`connected`) for what a connected source keeps.
  */
 async function applyKnowledgeMove(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<void> {
   const named = proposal.target
@@ -624,10 +627,10 @@ async function applyKnowledgeMove(tx: OrgTx, s: ProposalServices, person: SpecsC
   if (!(await mayManageKnowledge(tx, person.userId, projectId))) throw new ApiError('forbidden', 'Your role does not allow moving knowledge files in this project.')
   const target = await findProposalTarget(tx, projectId, person.userId, { type: named.type, id: named.id })
   if (!target) throw new ApiError('not_found', 'The knowledge file or folder this proposal names is gone.')
-  const folderId = proposal.to?.id ?? null
   const actor = { userId: person.userId, ...(person.meta ? { meta: person.meta } : {}) }
-  if (target.type === 'knowledge_file') await updateFile(tx, s.knowledge.context, actor, target.id, { folderId })
-  else await updateFolder(tx, s.knowledge.context, actor, target.id, { parentId: folderId })
+  await lockKnowledge(tx)
+  // KNW-2: a page goes with everything below it
+  await moveInTree(tx, s.knowledge.context, actor, projectId, { item: knowledgeRef(target), under: proposal.to ? { folderId: proposal.to.id } : null })
 }
 
 /**

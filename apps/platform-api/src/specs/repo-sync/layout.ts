@@ -15,6 +15,7 @@
  * | features (DOC-1.3) | `.nexgile/features/<name>.md` (whatever the roots), the text as stored |
  * | the sources of the features' rules (RUL-1) | `.nexgile/features/sources.json`, only when a feature has, or once had, a source |
  * | the folders of the specification (DOC-7) | `<specsRoot>/contents.md` and `<specsRoot>/contents.json`, only for a project with folders (contents-file.ts) |
+ * | the pages of Knowledge (KNW-2), when asked for | `.nexgile/knowledge/<folder>/…`: `<name>.md`, and `index.md` for a page with others below it (knowledge/tree/export-pages.ts) |
  * | the project's agreed terms (DSI-4) | `<steeringRoot>/glossary.md`, a table made for the export (`glossaryMarkdown`), unless a document of the project goes there |
  *
  * A file's text is the document's materialized Markdown (SPC-02), which leaves out pending suggestions (SPC-04). The
@@ -88,6 +89,8 @@ export interface LayoutFile {
   glossary?: true
   /** DOC-7: `contents.md` or `contents.json`: only a file that an export wrote is written over. */
   contents?: true
+  /** KNW-2: a page of Knowledge. Nothing reads it back, so its document is not named; only a file that an export wrote is written over. */
+  knowledge?: true
 }
 
 /** The folders of the specification for its two files (DOC-7). */
@@ -167,9 +170,9 @@ export function projectFiles(roots: ExportRoots, docs: readonly LayoutDocument[]
  * would write the same path are a 409 `conflict` naming it (a steering document named `design-x` and system design
  * document `x`, which SPC-08 refuses to create, but older rows may hold). `glossary` is the text of `glossary.md` (DSI-4),
  * which gives way to a document of the project at its path: a glossary the team writes itself. `featureSources` is the
- * text of the features' `sources.json` (RUL-1). `contents` are the folders of the specification (DOC-7).
+ * text of the features' `sources.json` (RUL-1). `contents` are the folders of the specification (DOC-7), `knowledge` the pages of Knowledge (KNW-2).
  */
-export function layoutOf(roots: ExportRoots, specs: readonly LayoutSpec[], projectDocs: readonly LayoutDocument[], glossary: string | null = null, featureSources: string | null = null, contents: LayoutContents | null = null): LayoutFile[] {
+export function layoutOf(roots: ExportRoots, specs: readonly LayoutSpec[], projectDocs: readonly LayoutDocument[], glossary: string | null = null, featureSources: string | null = null, contents: LayoutContents | null = null, knowledge: ReadonlyArray<{ path: string; markdown: string }> = []): LayoutFile[] {
   const own = projectFiles(roots, projectDocs)
   const glossaryPath = `${roots.steeringRoot}/${GLOSSARY_DOC_NAME}.md`
   const made: LayoutFile[] = glossary !== null && !own.some((f) => f.path === glossaryPath) ? [{ path: glossaryPath, content: glossary, documentId: null, specId: null, revision: null, glossary: true }] : []
@@ -177,7 +180,8 @@ export function layoutOf(roots: ExportRoots, specs: readonly LayoutSpec[], proje
   const ofSpecs = specs.flatMap((s) => specFiles(roots, s))
   const folders = contentsFiles(roots.specsRoot, contents, contentsPaths(contents, specs, ofSpecs, own))
   if (folders) for (const [name, content] of [[INDEX_FILE, folders.index], [CONTENTS_FILE, folders.json]] as const) made.push({ path: `${roots.specsRoot}/${name}`, content, documentId: null, specId: null, revision: null, contents: true })
-  const files = [...ofSpecs, ...own, ...made].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+  const pages = knowledge.map(({ path, markdown }): LayoutFile => ({ path, content: markdown, documentId: null, specId: null, revision: null, knowledge: true }))
+  const files = [...ofSpecs, ...own, ...made, ...pages].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   const designPaths = new Set(projectDocs.filter((d) => d.kind === 'system_design').map((d) => projectDocumentPath(roots, d)).filter((p): p is string => p !== null))
   for (let i = 0; i < files.length; i++) {
     assertExportPath(files[i]!.path, { ...roots, designPaths })

@@ -1966,6 +1966,8 @@ The base tables:
   words Recommended, Strong and Quick (`org_ai_policies.model_words`, with a version of its own), the word of a work item, of a cloud run
   and of an automation's agent job (`model_word`), the models that a run was started with (`work_item_runs.models`) and those that did
   each of its steps, with what each cost (`work_item_run_steps.models`). Expand only.
+- `0504_spec_export_knowledge.sql` (KNW-2, [../specs/knowledge.md](../specs/knowledge.md#knowledge-in-an-export)) adds `include_knowledge` to
+  `spec_exports`: whether the pages of Knowledge go with an export to a repository. False for every export of before. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

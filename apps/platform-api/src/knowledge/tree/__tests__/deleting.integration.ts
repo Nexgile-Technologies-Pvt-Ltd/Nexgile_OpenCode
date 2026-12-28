@@ -354,6 +354,19 @@ describe('where it comes back to', () => {
     expect((await t.bringBack(again.id, { who: 'lead', openToAll: true })).body).toMatchObject({ movedToTop: true })
     expect((await t.call('pia', 'GET', t.org(`/knowledge/${below.file.id}`))).status).toBe(200)
   })
+
+  test('into a folder that is not below such a page any more: that is asked too', async () => {
+    const closed = await t.page(own('Lease'), null, { who: 'lead' })
+    const chapter = await t.page(own('Chapter'), at(closed), { who: 'lead' })
+    const page = await t.page(own('Rent'), at(chapter), { who: 'lead' })
+    await t.page(own('Term'), at(chapter), { who: 'lead' })
+    await onlyFor(closed.file.id, 'lead')
+    const { deletion } = (await t.remove(at(page), { who: 'lead' })).body
+    expect((await t.move(at(chapter), null, undefined, 'lead', shop, true)).status).toBe(200)
+    expect(await t.bringBack(deletion.id, { who: 'lead' })).toMatchObject({ status: 409, reason: 'would_open' })
+    expect((await t.bringBack(deletion.id, { who: 'lead', openToAll: true })).body).toMatchObject({ movedToTop: false, folderId: await t.folderOf(chapter.file.id) })
+    expect((await t.call('pia', 'GET', t.org(`/knowledge/${page.file.id}`))).status).toBe(200)
+  })
 })
 
 describe('two at once, and the same twice', () => {

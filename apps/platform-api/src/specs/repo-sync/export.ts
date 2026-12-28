@@ -39,6 +39,9 @@
  * `<specs root>/<slug>/assets/<id>-<name>` (and recorded with the export's files). The stored documents keep their
  * attachment addresses. Without the object store (`objects`), links are written as they are.
  *
+ * KNW-2: with `includeKnowledge` the pages of Knowledge that everybody of the project may open go along (knowledge/tree/export-pages.ts),
+ * with their pictures. An import passes them over. A page that was moved or deleted here stays in the repository where it was.
+ *
  * DSI-1: a spec's API contracts go with it as `api/<file name>`, byte for byte: no link in them is rewritten. The contracts
  * of one export (or archive) add up to at most `REPO_SYNC_LIMITS.contractBytes` (422 `limit_reached`).
  */
@@ -65,6 +68,7 @@ import { GitRelayError, type GitRelayProblem } from '../../relay/git-errors.ts'
 import { gitBlobSha, GitHostBranchMovedError, type GitHostClient, type RepoRef } from './git-host.ts'
 import { HOST_NAMES, HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, isHostUnavailable } from './host-error-types.ts'
 import { FEATURES_ROOT } from '@nexgile/spec-model/features'
+import { KNOWLEDGE_EXPORT_ROOT } from '@nexgile/spec-model/knowledge-tree'
 import { SKILLS_ROOT } from '@nexgile/spec-model/skills'
 import { isExportedGlossary } from '@nexgile/spec-model/terms'
 import { branchToContinue } from './open-branch.ts'
@@ -152,26 +156,29 @@ const tooManyFiles = () => new ApiError('limit_reached', `An export holds at mos
 
 /**
  * The files of `sel` at the repository's roots; 422 `path_not_allowed`, 409 `conflict` for two documents on one path.
- * With `images`, each spec document's links to a known image point at its `assets/` file.
+ * With `images`, each link of a spec document and of a page of Knowledge to a known image points at its `assets/` file.
  */
-export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'> & Partial<Pick<Selection, 'glossary' | 'featureSources' | 'contents'>>, images?: ExportImages<Pick<AssetAttachment, 'name'>>): LayoutFile[] {
+export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'> & Partial<Pick<Selection, 'glossary' | 'featureSources' | 'contents' | 'knowledge'>>, images?: ExportImages<Pick<AssetAttachment, 'name'>>): LayoutFile[] {
   try {
-    const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs, sel.glossary ?? null, sel.featureSources ?? null, sel.contents ?? null)
+    const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs, sel.glossary ?? null, sel.featureSources ?? null, sel.contents ?? null, sel.knowledge?.pages)
     if (files.length > REPO_SYNC_LIMITS.filesPerTransfer) throw tooManyFiles()
-    if (!images || images.known.size === 0) return files
-    return files.map((f) => (f.specId !== null && f.documentId !== null && !f.contract ? { ...f, content: toAssetLinks(f.content, images.orgId, images.known).markdown } : f))
+    if (!images) return files
+    return files.map((f) => {
+      const known = f.knowledge ? sel.knowledge?.pictures : f.specId !== null && f.documentId !== null && !f.contract ? images.known : undefined
+      return known && known.size > 0 ? { ...f, content: toAssetLinks(f.content, images.orgId, known).markdown } : f
+    })
   } catch (err) {
     if (err instanceof LayoutClashError) throw new ApiError('conflict', `Two documents would be written to ${err.path}: rename one.`, { details: { reason: 'path_taken', path: err.path } })
     throw err
   }
 }
 
-/** An image an export commits beside its spec's documents. */
+/** An image an export commits beside its spec's documents, or beside a page of Knowledge. */
 export interface AssetFile {
   path: string
   attachmentId: string
   objectId: string
-  specId: string
+  specId: string | null
 }
 
 /**
@@ -179,20 +186,34 @@ export interface AssetFile {
  * path, each path checked (422 `path_not_allowed`); 422 `limit_reached` when they and `files` pass the files limit,
  * or the images (prototypes and videos too, EDT-3) add up to more than 100 MB.
  */
-export function assetFiles(roots: ExportRoots, specs: readonly LayoutSpec[], files: readonly LayoutFile[], images: ExportImages): AssetFile[] {
+export function assetFiles(roots: ExportRoots, sel: Pick<Selection, 'specs'> & Partial<Pick<Selection, 'knowledge'>>, files: readonly LayoutFile[], images: ExportImages): AssetFile[] {
   const out: AssetFile[] = []
-  for (const spec of specs) {
+  let bytes = 0
+  const add = (path: string, a: AssetAttachment, specId: string | null) => {
+    assertExportPath(path, roots)
+    out.push({ path, attachmentId: a.id, objectId: a.objectId, specId })
+    bytes += a.sizeBytes
+  }
+  for (const spec of sel.specs) {
     const ids = new Set<string>()
     for (const f of files) if (f.specId === spec.id && f.documentId !== null && !f.contract) for (const id of assetIdsIn(f.content)) if (images.known.has(id)) ids.add(id)
     for (const id of ids) {
       const a = images.known.get(id)!
-      const path = specFilePath(roots, spec.slug, assetPath(id, a.name))
-      assertExportPath(path, roots)
-      out.push({ path, attachmentId: id, objectId: a.objectId, specId: spec.id })
+      add(specFilePath(roots, spec.slug, assetPath(id, a.name)), a, spec.id)
+    }
+  }
+  const beside = new Set<string>()
+  for (const f of files) {
+    if (!f.knowledge) continue
+    for (const id of assetIdsIn(f.content)) {
+      const a = sel.knowledge?.pictures.get(id)
+      const path = a && f.path.slice(0, f.path.lastIndexOf('/') + 1) + assetPath(id, a.name)
+      if (!path || beside.has(path)) continue
+      beside.add(path)
+      add(path, a, null)
     }
   }
   if (files.length + out.length > REPO_SYNC_LIMITS.filesPerTransfer) throw tooManyFiles()
-  const bytes = out.reduce((sum, a) => sum + (images.known.get(a.attachmentId)?.sizeBytes ?? 0), 0)
   if (bytes > ASSET_LIMITS.exportBytes) {
     throw new ApiError('limit_reached', 'The images, prototypes and videos of an export add up to at most 100 MB: export fewer specs at once.', { details: { limit: 'export_asset_bytes', max: ASSET_LIMITS.exportBytes } })
   }
@@ -260,7 +281,7 @@ export async function changedInRepository(
   host: GitHostClient,
   ref: RepoRef,
   treeSha: string,
-  files: readonly Pick<LayoutFile, 'path' | 'content' | 'documentId' | 'glossary' | 'contents'>[],
+  files: readonly Pick<LayoutFile, 'path' | 'content' | 'documentId' | 'glossary' | 'contents' | 'knowledge'>[],
   states: ReadonlyMap<string, { baseBlobSha: string }>,
   ours: ReadonlySet<string> = new Set(),
   roots?: readonly string[],
@@ -288,7 +309,7 @@ export async function changedInRepository(
       if (!isExportedContents(f.path, new TextDecoder().decode(await host.readBlob(ref, there.sha)))) changed.push(f.path)
       continue
     }
-    if (!f.documentId) continue // workflow.json and sources.json: the export owns them (the import reads what they add separately)
+    if (!f.documentId && !f.knowledge) continue // workflow.json and sources.json: the export owns them (the import reads what they add separately)
     changed.push(f.path)
   }
   return changed
@@ -344,8 +365,8 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
       if (!syncsWith(repo.provider)) throw new ApiError('conflict', 'Export goes to repositories on GitHub, GitLab, Azure DevOps and Bitbucket only.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
       // an import being applied from this repository holds the lock exclusively
       if (!(await trySyncLock(tx, input.projectId, repo.id, 'shared'))) throw importRunning()
-      const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true, repositoryId: repo.id, ...(env.terms ? { terms: env.terms } : {}), ...(env.sources ? { sources: env.sources } : {}) })
-      if (sel.specs.length === 0 && sel.projectDocs.length === 0 && sel.glossary === null) throw new ApiError('conflict', 'There is nothing to export: the project has no specs.', { details: { reason: 'nothing_to_export' } })
+      const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true, knowledge: input.body.includeKnowledge === true, repositoryId: repo.id, ...(env.terms ? { terms: env.terms } : {}), ...(env.sources ? { sources: env.sources } : {}) })
+      if (sel.specs.length === 0 && sel.projectDocs.length === 0 && sel.glossary === null && sel.knowledge.pages.length === 0) throw new ApiError('conflict', 'There is nothing to export: the project has no specs.', { details: { reason: 'nothing_to_export' } })
       const hour = await exportsInLastHour(tx, input.projectId, now)
       if (hour.count >= REPO_SYNC_LIMITS.exportsPerHour) {
         const retryAfter = Math.max(1, Math.ceil(((hour.oldest?.getTime() ?? now.getTime()) + 3_600_000 - now.getTime()) / 1000))
@@ -359,6 +380,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
         repositoryId: repo.id,
         specIds: sel.specs.map((s) => s.id),
         includeProjectDocuments: input.body.includeProjectDocuments === true,
+        includeKnowledge: input.body.includeKnowledge === true,
         overwriteRepositoryChanges: input.body.overwriteRepositoryChanges === true,
         title: input.body.title ?? null,
         baseBranch: input.body.baseBranch ?? repo.defaultBranch ?? 'main',
@@ -374,7 +396,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
   let asked: GitHostClient | undefined
   try {
     const files = exportFiles(repo, sel, images)
-    if (images) assetFiles(repo, sel.specs, files, images)
+    if (images) assetFiles(repo, sel, files, images)
     assertNoSecrets(files)
     const host = (asked = env.host(input.orgId, repo))
     const ref = repoRefOf(input.orgId, repo)
@@ -397,8 +419,8 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
   return { exportId }
 }
 
-/** The folders an export writes under (the GitLab client lists just these): the roots, the skills' folder (SSK-1) and the features' (DOC-1.3). */
-export const rootsOfRepo = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>) => [repo.specsRoot, repo.steeringRoot, SKILLS_ROOT, FEATURES_ROOT]
+/** The folders an export writes under (the GitLab client lists just these): the roots, the skills' folder (SSK-1), the features' (DOC-1.3) and that of the pages of Knowledge (KNW-2). */
+export const rootsOfRepo = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>) => [repo.specsRoot, repo.steeringRoot, SKILLS_ROOT, FEATURES_ROOT, KNOWLEDGE_EXPORT_ROOT]
 
 /** The calls whose 404 is about the repository itself: a branch or a file has calls of its own. */
 const REPOSITORY_READS = new Set(['repositories.get', 'repos.get', 'projects.get'])
@@ -515,10 +537,10 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
       orgId,
       async (tx) => {
         const repo = await connectedRepository(tx, started.projectId, started.repositoryId)
-        const sel = await loadSelection(tx, started.projectId, { specIds: started.specIds, projectDocuments: started.includeProjectDocuments, repositoryId: started.repositoryId, ...(env.terms ? { terms: env.terms } : {}), ...(env.sources ? { sources: env.sources } : {}) })
+        const sel = await loadSelection(tx, started.projectId, { specIds: started.specIds, projectDocuments: started.includeProjectDocuments, knowledge: started.includeKnowledge, repositoryId: started.repositoryId, ...(env.terms ? { terms: env.terms } : {}), ...(env.sources ? { sources: env.sources } : {}) })
         const images = env.objects ? await exportImages(tx, started.projectId, sel) : undefined
         const files = exportFiles(repo, sel, images)
-        const assets = images ? assetFiles(repo, sel.specs, files, images) : []
+        const assets = images ? assetFiles(repo, sel, files, images) : []
         assertNoSecrets(files)
         const findings = lintFindings(files, sel.specs)
         if (!done(step, 'checked')) await updateExport(tx, exportId, { step: 'checked', findings, files: files.map(fileRecord) })
@@ -596,7 +618,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
     const continues = fresh.reusedBranch && previous?.branch === fresh.branch
     // a pull request that could not take the commit stays open until a person closes it: the new one names it
     const left = previous && !continues ? await waitingOutRateLimits(env, () => host.findOpenPullRequest(ref, previous.branch!, fresh.baseBranch)) : null
-    const body = pullRequestBody({ project: sel.project, publicUrl: env.publicUrl, exportId, repository: repo.fullName, files: fresh.files, specs: sel.specs, summaries, findings, ...(left ? { left: { url: left.url, baseBranch: fresh.baseBranch, mergeRequest: repo.provider === 'gitlab' } } : {}) })
+    const body = pullRequestBody({ project: sel.project, publicUrl: env.publicUrl, exportId, repository: repo.fullName, files: fresh.files, specs: sel.specs, summaries, findings, leftOutOfKnowledge: sel.knowledge.leftOut, ...(left ? { left: { url: left.url, baseBranch: fresh.baseBranch, mergeRequest: repo.provider === 'gitlab' } } : {}) })
     if (continues && previous?.prNumber) {
       await waitingOutRateLimits(env, () => host.updatePullRequestBody(ref, previous.prNumber!, body))
       pr = { number: previous.prNumber, url: previous.prUrl ?? '' }
@@ -694,6 +716,8 @@ export interface PullRequestBodyInput {
   specs: readonly LayoutSpec[]
   summaries: ReadonlyMap<string, SpecSummary>
   findings: readonly SpecExportFinding[]
+  /** KNW-2: how many pages of Knowledge the export was asked for and does not have. */
+  leftOutOfKnowledge?: number
   /** The pull request of the export before, when it is still open and could not take this export's commit. */
   left?: { url: string; baseBranch: string; mergeRequest: boolean }
 }
@@ -724,6 +748,8 @@ export function pullRequestBody(i: PullRequestBodyInput): string {
     const items = s?.workItems ?? { count: 0, keys: [] }
     lines.push(items.count > 0 ? `- Work items: ${items.count} (${items.keys.join(', ')}${items.count > items.keys.length ? ', …' : ''})` : '- Work items: none')
   }
+  const left = i.leftOutOfKnowledge ?? 0
+  if (left > 0) lines.push('', `${left === 1 ? 'One page of Knowledge is' : `${left} pages of Knowledge are`} not in this export: not everybody of the project may open ${left === 1 ? 'it' : 'them'}, or ${left === 1 ? 'it waits' : 'they wait'} for a decision.`)
   lines.push('', '### Checks', '')
   if (i.findings.length === 0) lines.push('No grammar findings.')
   else {

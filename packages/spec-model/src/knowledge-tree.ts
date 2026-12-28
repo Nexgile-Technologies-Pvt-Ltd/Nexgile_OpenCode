@@ -10,6 +10,9 @@
 /** Levels of folders and pages; what is at the top is on level 1. */
 export const KNOWLEDGE_TREE_LEVELS = 5;
 
+/** Where the pages of Knowledge go in a connected repository, whatever its roots are. */
+export const KNOWLEDGE_EXPORT_ROOT = '.nexgile/knowledge';
+
 export interface TreeFolder {
   id: string;
   parentId: string | null;
