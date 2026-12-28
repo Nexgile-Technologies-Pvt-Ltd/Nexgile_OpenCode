@@ -181,11 +181,12 @@ describe('beside the list', () => {
 
 describe('the page of a folder', () => {
   const none = () => undefined
-  const page = (over: Partial<TreeLevel> = {}, canManage = true) =>
+  const page = (over: Partial<TreeLevel> = {}, canManage = true, isPrivate = false) =>
     render(
       <KnowledgeFolderPage
         where={{ client: {}, orgId: 'o', orgSlug: 'acme', projectId: 'p', projectKey: 'SHOP', canManage, canDecide: false, canConnect: false, canApprove: false, canAsk: false, isGuest: false, headingRef: null } as unknown as KnowledgeWhere}
         folderId="x"
+        isPrivate={isPrivate}
         folders={[{ id: 'x', name: 'Handbook', parentId: null, fileCount: 1, folderCount: 0 } as KnowledgeFolder]}
         isRead
         level={{ items: [item()], nextCursor: null, state: 'ready', hidden: 0, noPages: null, ...over }}
@@ -211,6 +212,15 @@ describe('the page of a folder', () => {
     expect(textOf(kept)).not.toContain(adding)
     // who may only read had no button to begin with
     expect(page({ noPages: 'connected' }, false)).not.toContain('data-knowledge-folder-connected')
+  })
+  test('KNW-3: one that only the person sees says so, and they change it whatever their role; its folders lead to theirs', () => {
+    const [mine, ours] = [true, false].map((isPrivate) => page({ items: [item({ kind: 'folder', fileId: null, folderId: 'y' })] }, false, isPrivate)) as [string, string]
+    expect(textOf(mine)).toContain(en('specs.knowledge.private.name'))
+    expect(mine).toContain('data-knowledge-write')
+    expect(mine).toContain('?only-you=y')
+    expect(textOf(ours)).not.toContain(en('specs.knowledge.private.name'))
+    expect(ours).not.toContain('data-knowledge-write')
+    expect(ours).toContain('?folder=y')
   })
   test('KNW-2: on the fifth level files can still be added', () => {
     const fifth = page({ noPages: 'too_deep' })

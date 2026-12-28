@@ -1029,6 +1029,10 @@ export function knowledgeFolderPath(orgSlug: string, key: string, folderId: stri
   return `${knowledgePath(orgSlug, key)}?folder=${enc(folderId)}`
 }
 
+const PRIVATE_FOLDER = 'only-you'
+/** KNW-3: the page of a folder that only the person sees. */
+export const privateFolderPath = (orgSlug: string, key: string, folderId: string): string => `${knowledgePath(orgSlug, key)}?${PRIVATE_FOLDER}=${enc(folderId)}`
+
 /** KNW-1: the page of a connected source. */
 export function knowledgeSourcePath(orgSlug: string, key: string, sourceId: string): string {
   return `${knowledgePath(orgSlug, key)}?source=${enc(sourceId)}`
@@ -1045,13 +1049,13 @@ export function knowledgeSearchPath(orgSlug: string, key: string, text: string):
   return text === '' ? knowledgePath(orgSlug, key) : `${knowledgePath(orgSlug, key)}?q=${enc(text)}`
 }
 
-/** KNW-1: what an address of the Knowledge page names. `file`: DOC-4's address of a file from before it had a page. */
-export type KnowledgeAddress = { is: 'folder' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'deleted' } | { is: 'start' }
+/** KNW-1: what an address of the Knowledge page names. `file`: DOC-4's address of a file from before it had a page; `private`: a folder that only the person sees (KNW-3). */
+export type KnowledgeAddress = { is: 'folder' | 'private' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'deleted' } | { is: 'start' }
 
 export function knowledgeAddressOf(search: string): KnowledgeAddress {
   const query = new URLSearchParams(search)
-  for (const is of ['file', 'folder', 'source'] as const) {
-    const id = query.get(is)?.toLowerCase()
+  for (const is of ['file', 'folder', 'private', 'source'] as const) {
+    const id = query.get(is === 'private' ? PRIVATE_FOLDER : is)?.toLowerCase()
     if (id && UUID.test(id)) return { is, id }
   }
   if (query.get('source') === 'new') return { is: 'connect' }

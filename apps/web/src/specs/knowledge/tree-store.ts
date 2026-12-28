@@ -5,26 +5,33 @@
  *   so what is opened again is never old.
  * - A refresh reads everything that shows, and shows it all at once. Two of them are never on their way together, and after an event of the
  *   project they are at least `TREE_GAP_MS` apart: an upload of many files tells of each one.
+ * - KNW-3: what the person keeps for themselves has a place of its own on the server, with its own id. It is asked for once it exists, and its
+ *   levels stand among the others under `ONLY_YOU`.
  * - A move shows at once, and moves made quickly one after another are sent in order. What was asked for before one is thrown away, and
  *   everything is read again when the last is done, or refused.
  */
 import type { KnowledgeFolder, KnowledgePlaceState, KnowledgeSourceList, KnowledgeTreeItem, PlatformClient } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
 import { sessionStore } from '../../shell/session'
-import { applyMove, levelKey, OURS, type PlannedMove, type TreeLevel, type TreeLevels } from './tree-model'
+import { applyMove, levelKey, ONLY_YOU, OURS, type PlannedMove, type PrivateArea, type TreeLevel, type TreeLevels } from './tree-model'
 
 export const TREE_GAP_MS = 2_000
 /** Levels read at the same time. */
 const AT_ONCE = 6
 const STORES_KEPT = 4
+/** While the person keeps nothing for themselves, it is asked at most this often whether they do by now, in another tab. */
+const AREA_GAP_MS = 10_000
 
 export interface KnowledgeTreeData {
   /** `failed`: not even the first level could be read. */
   state: 'loading' | 'ready' | 'failed'
   error: unknown
   levels: TreeLevels
+  /** With what only the person sees. */
   place: KnowledgePlaceState | null
   folders: readonly KnowledgeFolder[]
+  /** KNW-3: null while nobody said that the person can keep something for themselves here. */
+  area: PrivateArea | null
   sources: KnowledgeSourceList | null
 }
 
@@ -41,7 +48,9 @@ interface ReadLevel {
 export type MoveAnswer = { refused: unknown } | { folderId: string | null }
 
 const TOP = levelKey(OURS, null)
-const NOTHING: KnowledgeTreeData = { state: 'loading', error: null, levels: new Map(), place: null, folders: [], sources: null }
+const PRIVATE_TOP = levelKey(ONLY_YOU, null)
+const isPrivate = (key: string): boolean => key.startsWith(`${ONLY_YOU}/`)
+const NOTHING: KnowledgeTreeData = { state: 'loading', error: null, levels: new Map(), place: null, folders: [], area: null, sources: null }
 /** It is still arriving, or being read. */
 export const isOnItsWay = (item: Pick<KnowledgeTreeItem, 'status'>): boolean => item.status === 'uploading' || item.status === 'processing'
 
@@ -59,6 +68,9 @@ export class KnowledgeTreeStore {
   private isAgain = false
   private endedAt = 0
   private timer: ReturnType<typeof setTimeout> | null = null
+  private areaAskedAt: number | null = null
+  /** How it stands with the files of the project, and with those that only the person sees. */
+  private places: { ours: KnowledgePlaceState | null; own: KnowledgePlaceState | null } = { ours: null, own: null }
 
   constructor(
     readonly client: Client,
@@ -87,7 +99,8 @@ export class KnowledgeTreeStore {
   }
 
   private shown(): string[] {
-    return [...new Set([TOP, ...[...this.needs.values()].flat()])]
+    const hasArea = !!this.data.area?.id
+    return [...new Set([TOP, ...(hasArea ? [PRIVATE_TOP] : []), ...[...this.needs.values()].flat().filter((key) => hasArea || !isPrivate(key))])]
   }
 
   /** The levels that `who` shows. */
@@ -98,12 +111,42 @@ export class KnowledgeTreeStore {
 
   /** A folder was deleted here: nobody asks for what was in it. */
   forget(folderId: string): void {
-    const gone = levelKey('', folderId)
-    for (const [who, keys] of this.needs) this.needs.set(who, keys.filter((key) => key !== gone))
+    const gone = [levelKey('', folderId), levelKey(ONLY_YOU, folderId)]
+    for (const [who, keys] of this.needs) this.needs.set(who, keys.filter((key) => !gone.includes(key)))
   }
 
-  private async read(key: string, atLeast: number, from: string | null = null): Promise<ReadLevel> {
-    const [of, folderId] = key.split('/') as [string, string]
+  /** The id of the person's own area, which is made when they keep something there for the first time. */
+  async openArea(): Promise<string> {
+    const known = this.data.area?.id
+    if (known) return known
+    const { area } = await this.client.call('specs.knowledge.private.open', { params: { orgId: this.orgId, projectId: this.projectId } })
+    this.takeArea(area.id)
+    return area.id
+  }
+
+  /** Something is kept in the person's own area, so there is one. */
+  takeArea(id: string): void {
+    if (!this.data.area?.id) this.set({ area: { id, folders: [] } })
+  }
+
+  /** What is known of the area: asked for until there is one. */
+  private async askArea(): Promise<PrivateArea | null> {
+    const { area } = this.data
+    if (area?.id || (this.areaAskedAt !== null && Date.now() - this.areaAskedAt < AREA_GAP_MS)) return area
+    this.areaAskedAt = Date.now()
+    try {
+      const found = await this.client.call('specs.knowledge.private.get', { params: { orgId: this.orgId, projectId: this.projectId } })
+      return found.area ? { id: found.area.id, folders: [] } : found.mayHave ? { id: null, folders: [] } : null
+    } catch {
+      return area
+    }
+  }
+
+  private async read(key: string, atLeast: number, from: string | null = null, areaId = this.data.area?.id): Promise<ReadLevel> {
+    const [asked, folderId] = key.split('/') as [string, string]
+    const placeId = asked === ONLY_YOU ? areaId : this.projectId
+    if (!placeId) return { items: [], nextCursor: null, place: null, hidden: 0, noPages: null }
+    const of = asked === ONLY_YOU ? OURS : asked
     const items: KnowledgeTreeItem[] = []
     let cursor = from
     let place: KnowledgePlaceState | null = null
@@ -111,7 +154,7 @@ export class KnowledgeTreeStore {
     let noPages: TreeLevel['noPages'] = null
     do {
       const page = await this.client.call('specs.knowledge.tree.level', {
-        params: { orgId: this.orgId, placeId: this.projectId },
+        params: { orgId: this.orgId, placeId },
         query: { ...(of ? { of } : {}), ...(folderId ? { in: folderId } : {}), ...(cursor ? { cursor } : {}) },
       })
       items.push(...notThere(items, page.items))
@@ -185,7 +228,7 @@ export class KnowledgeTreeStore {
   async refreshWaiting(): Promise<void> {
     if (this.running) return
     const { turn } = this
-    const keys = this.shown().filter((key) => key === TOP || this.data.levels.get(key)?.items.some(isOnItsWay))
+    const keys = this.shown().filter((key) => key === TOP || key === PRIVATE_TOP || this.data.levels.get(key)?.items.some(isOnItsWay))
     const read = await this.readLevels(keys)
     if (this.isStill(turn)) this.take(read, false)
   }
@@ -195,13 +238,13 @@ export class KnowledgeTreeStore {
     return turn === this.turn && this.moving === 0
   }
 
-  private async readLevels(keys: readonly string[]): Promise<Map<string, ReadLevel | { error: unknown }>> {
+  private async readLevels(keys: readonly string[], areaId = this.data.area?.id): Promise<Map<string, ReadLevel | { error: unknown }>> {
     const read = new Map<string, ReadLevel | { error: unknown }>()
     const left = [...keys]
     const reader = async () => {
       for (let key = left.shift(); key !== undefined; key = left.shift()) {
         try {
-          read.set(key, await this.read(key, this.data.levels.get(key)?.items.length ?? 0))
+          read.set(key, await this.read(key, this.data.levels.get(key)?.items.length ?? 0, null, areaId))
         } catch (error) {
           read.set(key, { error })
         }
@@ -214,15 +257,30 @@ export class KnowledgeTreeStore {
   private async readAll(keys: readonly string[]): Promise<void> {
     const { turn } = this
     const params = { orgId: this.orgId, projectId: this.projectId }
-    const [levels, folders, sources] = await Promise.all([
-      this.readLevels(keys),
+    const [levels, folders, sources, own] = await Promise.all([
+      this.readLevels(keys.filter((key) => !isPrivate(key))),
       this.client.call('specs.knowledge.project.folders.list', { params }).catch(() => null),
       this.client.call('specs.knowledge.project.sources.list', { params }).catch(() => null),
+      this.readArea(),
     ])
     // something was moved meanwhile: it asks for everything itself when it is done
     if (!this.isStill(turn)) return
-    this.take(levels, true, { ...(folders ? { folders: folders.folders } : {}), ...(sources ? { sources } : {}) })
+    // it was made while this was read
+    const area = own.area?.id ? own.area : (this.data.area ?? own.area)
+    this.take(new Map([...levels, ...own.levels]), true, { ...(folders ? { folders: folders.folders } : {}), ...(sources ? { sources } : {}), area })
     for (const key of this.shown()) if (!this.data.levels.has(key)) void this.readNew(key)
+  }
+
+  private async readArea(): Promise<{ area: PrivateArea | null; levels: Awaited<ReturnType<KnowledgeTreeStore['readLevels']>> }> {
+    const area = await this.askArea()
+    if (!area?.id) return { area, levels: new Map() }
+    const { id } = area
+    const keys = [PRIVATE_TOP, ...[...this.needs.values()].flat().filter((key) => isPrivate(key) && key !== PRIVATE_TOP)]
+    const [levels, folders] = await Promise.all([
+      this.readLevels([...new Set(keys)], id),
+      this.client.call('specs.knowledge.project.folders.list', { params: { orgId: this.orgId, projectId: id } }).catch(() => null),
+    ])
+    return { area: { id, folders: folders?.folders ?? area.folders }, levels }
   }
 
   /** `isAll`: a level that was not asked for shows nowhere any more. One that somebody opened meanwhile stays. */
@@ -233,8 +291,10 @@ export class KnowledgeTreeStore {
       if ('items' in level) levels.set(key, levelOf(level))
       else if (codeOf(level.error) === 'not_found' || !levels.has(key)) levels.set(key, levelWithout(level.error))
     }
-    const top = read.get(TOP)
-    if (top && 'items' in top) return this.set({ ...more, levels, place: top.place, state: 'ready', error: null })
+    const [top, own] = [read.get(TOP), read.get(PRIVATE_TOP)]
+    if (top && 'items' in top) this.places.ours = top.place
+    if (own && 'items' in own) this.places.own = own.place
+    if (top && 'items' in top) return this.set({ ...more, levels, place: together(this.places.ours, this.places.own), state: 'ready', error: null })
     // what is there stays when it could only not be read again
     if (this.data.state !== 'ready') return this.set({ ...more, state: 'failed', error: top && 'error' in top ? top.error : null })
     this.set({ ...more, levels })
@@ -252,7 +312,7 @@ export class KnowledgeTreeStore {
     this.set({ levels: applyMove(this.data.levels, move) })
     const send = async (): Promise<MoveAnswer> => {
       try {
-        const { folderId } = await this.client.call('specs.knowledge.tree.move', { params: { orgId: this.orgId, placeId: this.projectId }, body: move.body })
+        const { folderId } = await this.client.call('specs.knowledge.tree.move', { params: { orgId: this.orgId, placeId: (isPrivate(move.from) && this.data.area?.id) || this.projectId }, body: move.body })
         return { folderId }
       } catch (refused) {
         return { refused }
@@ -266,6 +326,15 @@ export class KnowledgeTreeStore {
     if (this.moving === 0) await this.refresh()
     return answer
   }
+}
+
+const NEEDS = ['secret', 'unread', 'personal_data', 'old'] as const
+/** Both as one: the person sees the files of both. */
+function together(ours: KnowledgePlaceState | null, own: KnowledgePlaceState | null): KnowledgePlaceState | null {
+  if (!ours || !own) return ours ?? own
+  const needs = { ...ours.needs }
+  for (const need of NEEDS) needs[need] += own.needs[need]
+  return { reading: ours.reading + own.reading, needs }
 }
 
 /** Those of `more` that are not among `items`: something that was moved while a level is read page by page can come twice. */

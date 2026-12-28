@@ -35,7 +35,8 @@
 .spec-editor .spec-editor-content ol { list-style: decimal; padding-inline-start: 1.5rem; }
 .spec-editor .spec-editor-content blockquote { border-inline-start: 3px solid var(--border); padding-inline-start: 0.75rem; }
 .spec-editor .spec-editor-content code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.9em; }
-.spec-editor .spec-editor-content a { color: var(--accent-text); text-decoration: underline; }
+/* the padding makes a link that stands alone on its line 24px high to press, and moves nothing */
+.spec-editor .spec-editor-content a { padding-block: 2px; color: var(--accent-text); text-decoration: underline; }
 /* EDT-5: a highlight (`==text==`); the text keeps its own colour, so it reads the same in light and dark themes */
 .spec-editor .spec-editor-content mark.spec-highlight {
   color: inherit;

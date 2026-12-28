@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
 import type { KnowledgeTreeItem } from '@nexgile/platform-client'
 import type { RowWords } from '../components/ListRow'
-import { knowledgeFilePath, knowledgeFolderPath } from '../paths'
+import { knowledgeFilePath, knowledgeFolderPath, privateFolderPath } from '../paths'
 import type { KnowledgeWhere } from './KnowledgeMiddle'
 import { kindIcon, NEEDS } from './tree-look'
 
 export type ActionsOf = (item: KnowledgeTreeItem) => RowWords['actions']
 
-export function useItemRow({ orgSlug, projectKey }: Pick<KnowledgeWhere, 'orgSlug' | 'projectKey'>, actionsOf: ActionsOf): (item: KnowledgeTreeItem) => RowWords {
+/** `isPrivate`: the folders among them are ones that only the person sees (KNW-3). */
+export function useItemRow({ orgSlug, projectKey }: Pick<KnowledgeWhere, 'orgSlug' | 'projectKey'>, actionsOf: ActionsOf, isPrivate = false): (item: KnowledgeTreeItem) => RowWords {
   const { t } = useTranslation()
   return useCallback(
     (item) => {
@@ -24,11 +25,11 @@ export function useItemRow({ orgSlug, projectKey }: Pick<KnowledgeWhere, 'orgSlu
         name: item.name,
         symbol: <Icon aria-hidden="true" className="size-4" />,
         second,
-        href: item.fileId ? knowledgeFilePath(orgSlug, projectKey, item.fileId) : knowledgeFolderPath(orgSlug, projectKey, item.folderId!),
+        href: item.fileId ? knowledgeFilePath(orgSlug, projectKey, item.fileId) : (isPrivate ? privateFolderPath : knowledgeFolderPath)(orgSlug, projectKey, item.folderId!),
         actions: actionsOf(item) ?? [],
       }
     },
-    [t, orgSlug, projectKey, actionsOf],
+    [t, orgSlug, projectKey, isPrivate, actionsOf],
   )
 }
 

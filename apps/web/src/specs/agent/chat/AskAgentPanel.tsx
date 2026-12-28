@@ -46,7 +46,7 @@ import { LoadingStatus } from '../../../shell/LoadingState'
 import { SpecsIcon } from '../../components/SpecsIcon'
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, AtSign, Bot, ChevronDown, Info, Paperclip } from 'lucide-react'
+import { ArrowUp, AtSign, Bot, ChevronDown, Info, Lock, Paperclip } from 'lucide-react'
 import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -879,6 +879,12 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       {(message.keptFiles ?? 0) > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-kept-files={message.keptFiles}>
           {t('specs.agent.chat.keptFiles', { count: message.keptFiles })}
+        </p>
+      )}
+      {(message.privateFiles ?? 0) > 0 && (
+        <p className="flex gap-1.5 text-label-sm text-foreground/70" data-answer-private-files={message.privateFiles}>
+          <Lock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <span>{t('specs.agent.chat.privateFiles', { count: message.privateFiles })}</span>
         </p>
       )}
       {message.repositoriesNotRead && message.repositoriesNotRead.length > 0 && (

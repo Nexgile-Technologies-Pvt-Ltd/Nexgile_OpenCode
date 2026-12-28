@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BookOpen, Cloud, CloudAlert, Copy, FileArchive, FilePlus2, FileUp, FolderInput, FolderPlus, History, Pencil, TextCursorInput, Trash2, Undo2 } from 'lucide-react'
+import { BookOpen, Cloud, CloudAlert, Copy, FileArchive, FilePlus2, FileUp, FolderInput, FolderPlus, History, Lock, Pencil, TextCursorInput, Trash2, Undo2 } from 'lucide-react'
 import type { KnowledgeCopies, KnowledgeFileNeed, KnowledgeFolder, KnowledgeSource, KnowledgeSourceList } from '@nexgile/platform-client'
 import { KNOWLEDGE_TREE_LEVELS } from '@nexgile/spec-model/knowledge-tree'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -25,6 +25,7 @@ import { folderDepth, folderPath } from './folders-model'
 import { HiddenPages, useItemRow, type ActionsOf } from './item-rows'
 import { KnowledgeSources } from './KnowledgeSources'
 import { MailAddress } from './MailAddress'
+import { onlyYou } from './private/model'
 import { NamedFiles, NotChecked, SearchHits, type TextHref } from './SearchHits'
 import { SharedSourceRow, SharedSources } from './SharedSources'
 import { SimilarFilesLine } from './SimilarFiles'
@@ -138,7 +139,7 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
       entries: [
         hasOldSpecs && { id: 'old-specs', label: t('specs.oldSpecs.title'), icon: History, href: oldSpecsPath(orgSlug, projectKey) },
         !isPart && data.state === 'ready' && !isEmpty && { id: 'download', label: t('specs.knowledge.pages.download'), icon: FileArchive, onSelect: onDownload },
-        canManage && { id: 'deleted', label: t('specs.knowledge.pages.deleted.title'), icon: Undo2, href: knowledgeDeletedPath(orgSlug, projectKey) },
+        (canManage || !!data.area?.id) && { id: 'deleted', label: t('specs.knowledge.pages.deleted.title'), icon: Undo2, href: knowledgeDeletedPath(orgSlug, projectKey) },
       ],
     },
   ]
@@ -183,9 +184,11 @@ export function KnowledgeHome({ where, data, isPart, partFiles, copies, hasOldSp
   )
 }
 
-export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, isWriting, onMore, adds, onWrite, onRename, onMove, onCopy, onDelete, actionsOf }: {
+export function KnowledgeFolderPage({ where, folderId, isPrivate, folders, isRead, level, isWriting, onMore, adds, onWrite, onRename, onMove, onCopy, onDelete, actionsOf }: {
   where: KnowledgeWhere
   folderId: string
+  /** KNW-3: only the person sees it, and may change it whatever their role. */
+  isPrivate: boolean
   folders: readonly KnowledgeFolder[]
   /** The folders are read, so one that is not among them is gone. */
   isRead: boolean
@@ -205,10 +208,10 @@ export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, i
   const { t } = useTranslation()
   const { orgSlug, projectKey } = where
   const folder = folders.find((f) => f.id === folderId)
-  const rowOf = useItemRow(where, actionsOf)
+  const rowOf = useItemRow(where, actionsOf, isPrivate)
   const isGone = level?.state === 'gone' || (isRead && !folder)
   if (isGone) return <GonePage title={t('specs.knowledge.folder.title')} text={t('specs.knowledge.folder.gone')} href={knowledgePath(orgSlug, projectKey)} headingRef={where.headingRef} />
-  const isOurs = where.canManage && level !== undefined && level.noPages !== 'connected'
+  const isOurs = (where.canManage || isPrivate) && level !== undefined && level.noPages !== 'connected'
   const above = folderPath(folders, folder?.parentId ?? null)
   // the fifth level takes pages and files, and nothing below them
   const isDeepest = folderDepth(folders, folderId) >= KNOWLEDGE_TREE_LEVELS
@@ -221,7 +224,7 @@ export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, i
   return (
     <>
       <InFrame part="bar">
-        <PageBar headingRef={where.headingRef} title={folder?.name ?? t('specs.knowledge.folder.title')} fact={above.length > 0 ? t('specs.knowledge.folders.in', { path: above.join(' / ') }) : null} actions={[isOurs && { id: 'add-files', label: t('specs.knowledge.tree.add.files'), icon: FileUp, onSelect: adds.onAddFiles }]} menu={menu} />
+        <PageBar headingRef={where.headingRef} title={folder?.name ?? t('specs.knowledge.folder.title')} state={isPrivate ? onlyYou(t) : null} fact={above.length > 0 ? t('specs.knowledge.folders.in', { path: above.join(' / ') }) : null} actions={[isOurs && { id: 'add-files', label: t('specs.knowledge.tree.add.files'), icon: FileUp, onSelect: adds.onAddFiles }]} menu={menu} />
       </InFrame>
       <div className="flex min-w-0 flex-col gap-3 font-sans text-foreground" data-knowledge-folder-page={folderId}>
         {!level && <SkeletonRows rows={4} label={t('specs.knowledge.loading')} />}
@@ -252,15 +255,23 @@ export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, i
   )
 }
 
-/** Beside a page that shows no file: what the files are for, or what is known of the open folder. */
-/** `canAdd`: the person adds files here, and learns which; null for who only reads. */
-export function AboutKnowledge({ folder, canAdd }: { folder: KnowledgeFolder | undefined; canAdd: { recordings: boolean } | null }) {
+/**
+ * Beside a page that shows no file: what the files are for, or what is known of the open folder. `canAdd`: the person adds files here,
+ * and learns which; null for who only reads. `mayKeep`: they can keep something for themselves (KNW-3).
+ */
+export function AboutKnowledge({ folder, canAdd, mayKeep = false }: { folder: KnowledgeFolder | undefined; canAdd: { recordings: boolean } | null; mayKeep?: boolean }) {
   const { t } = useTranslation()
   return (
     <section aria-labelledby="about-knowledge" className="flex min-w-0 flex-col gap-2 text-label-sm" data-knowledge-about="">
       <h2 id="about-knowledge" className="text-label font-semibold">{t(folder ? 'specs.knowledge.folder.about' : 'specs.knowledge.home.about')}</h2>
       {folder && <p>{t('specs.knowledge.folder.counted', { files: t('specs.knowledge.folder.files', { count: folder.fileCount }), folders: t('specs.knowledge.folder.folders', { count: folder.folderCount }) })}</p>}
       <p className="text-foreground/70">{t('specs.knowledge.intro')}</p>
+      {mayKeep && (
+        <div className="flex min-w-0 flex-col gap-1" data-knowledge-about-private="">
+          <h3 className="flex items-center gap-1.5 font-semibold"><Lock aria-hidden="true" className="size-3.5" />{t('specs.knowledge.private.name')}</h3>
+          <p className="text-foreground/70">{t('specs.knowledge.private.about')}</p>
+        </div>
+      )}
       {canAdd && (
         <div className="flex min-w-0 flex-col gap-1" data-knowledge-types="">
           <h3 className="font-semibold">{t('specs.knowledge.add.title')}</h3>

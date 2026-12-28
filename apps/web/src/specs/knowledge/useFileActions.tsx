@@ -348,12 +348,15 @@ export function useFileActions(o: FileActionsOptions): FileActions {
     }
   }
 
+  /** KNW-3: what only the person sees is theirs to change, whatever their role. */
+  const mayChange = (file: KnowledgeFile) => canManage || file.private !== undefined
+
   const person = useCallback((userId: string | null) => (userId === null ? t('specs.knowledge.deletedUser') : names.get(userId) || t('specs.knowledge.someone')), [names, t])
 
   const of = (file: KnowledgeFile): FileActionProps => ({
     orgId,
     ...(orgSlug ? { orgSlug } : {}),
-    canManage,
+    canManage: mayChange(file),
     canApprove,
     locale,
     addedBy: addedByWords(file, names, t),
@@ -500,7 +503,7 @@ export function useFileActions(o: FileActionsOptions): FileActions {
           orgId={orgId}
           orgSlug={orgSlug}
           file={looking}
-          canManage={canManage}
+          canManage={mayChange(looking)}
           client={client}
           problemOf={knowledgeProblem}
           onClose={() => {
